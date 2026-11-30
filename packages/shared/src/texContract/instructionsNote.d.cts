@@ -19,3 +19,4 @@ export declare function instructionsForPrompt(instructions: unknown): string;
 export type ToolCall = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 export declare function readInstructions(call: ToolCall): Promise<({ found: true; etag: string | null } & InstructionsNote) | { found: false }>;
 export declare function setInstructions(call: ToolCall, change: InstructionsChange, fallback?: string): Promise<{ ok: true; instructions: string } | { ok: false; error: string }>;
+export declare function importInstructions(call: ToolCall, copy: unknown): Promise<"created" | "skipped" | "empty" | "error">;

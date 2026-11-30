@@ -183,6 +183,21 @@ async function setInstructions(call, change, fallback = "") {
   return written.ok ? { ok: true, instructions: next.instructions } : written;
 }
 
+/**
+ * The note made from a copy the caller holds (the control plane's, until the import is done), create-only: a note
+ * that is there already is never changed. Answers one outcome to count, never the text: `created`, `skipped` (a note
+ * is there), `empty` (no copy to make one from) or `error`.
+ */
+async function importInstructions(call, copy) {
+  const text = tidy(copy);
+  if (text === "") return "empty";
+  if (text.length > MAX_INSTRUCTIONS) return "error";
+  if ((await readInstructions(call)).found) return "skipped";
+  // No etag: the gateway refuses a write over a note that is there, so a read that failed is never an overwrite.
+  const written = await writeNote(call, INSTRUCTIONS_PATH, formatInstructionsNote({ instructions: text }), null);
+  return written.ok ? "created" : "error";
+}
+
 module.exports = {
   INSTRUCTIONS_PATH,
   MAX_INSTRUCTIONS,
@@ -195,4 +210,5 @@ module.exports = {
   instructionsForPrompt,
   readInstructions,
   setInstructions,
+  importInstructions,
 };

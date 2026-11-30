@@ -15,7 +15,7 @@ import { test } from "node:test";
 import { call as mcpCall, createEgressWorld, TOKEN_MCP, TOKEN_STRANGER_CONSOLE, textOf } from "./agentEgressFixtures.mjs";
 
 const require = createRequire(import.meta.url);
-const { INSTRUCTIONS_PATH, MAX_INSTRUCTIONS, TRUNCATED_MARK, QUICK_PICKS, parseInstructionsNote, formatInstructionsNote, applyInstructionsChange, instructionsForPrompt, readInstructions, setInstructions } = require("../../../packages/shared/src/texContract/instructionsNote.cjs");
+const { INSTRUCTIONS_PATH, MAX_INSTRUCTIONS, TRUNCATED_MARK, QUICK_PICKS, parseInstructionsNote, formatInstructionsNote, applyInstructionsChange, instructionsForPrompt, readInstructions, setInstructions, importInstructions } = require("../../../packages/shared/src/texContract/instructionsNote.cjs");
 
 const line = (id) => QUICK_PICKS.find((p) => p.id === id).line;
 
@@ -128,6 +128,26 @@ test("another person on the workspace can neither read nor write the note", asyn
     const wrote = await theirs("write_note", { path: INSTRUCTIONS_PATH, content: "Something else.\n" });
     assert.equal(wrote.isError, true, textOf(wrote));
     assert.equal((await readInstructions(mine)).instructions, "Answer in French.");
+  } finally {
+    world.restore?.();
+  }
+});
+
+test("the import makes the note once from the copy, and never changes one that is there", async () => {
+  const world = await createEgressWorld();
+  try {
+    const via = (name, args) => mcpCall(world.env, TOKEN_MCP, name, args);
+    assert.equal(await importInstructions(via, "  "), "empty");
+    assert.equal(await importInstructions(via, "x".repeat(MAX_INSTRUCTIONS + 1)), "error");
+    assert.equal(await importInstructions(via, "Answer in French."), "created");
+    assert.equal(await importInstructions(via, "An older copy."), "skipped");
+    const read = await readInstructions(via);
+    assert.equal(read.instructions, "Answer in French.");
+    assert.equal(read.before, undefined, "an import has nothing to undo");
+    // A read that fails is never an overwrite: the write goes without an etag, which the gateway refuses over a note.
+    const blind = async (name, args) => (name === "read_note" ? { isError: true, content: [{ type: "text", text: "failed" }] } : via(name, args));
+    assert.equal(await importInstructions(blind, "An older copy."), "error");
+    assert.equal((await readInstructions(via)).instructions, "Answer in French.");
   } finally {
     world.restore?.();
   }

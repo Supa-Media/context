@@ -32,7 +32,7 @@ import { json } from "../responses.js";
 import { answerPageAsk, fetchPageJobs, jobDetail, jobSummary, jobsOverview, slotsOf, steerPageJob } from "./jobs.js";
 import * as notes from "./notes.js";
 import { readHabits, settingSet } from "../../../../../packages/shared/src/texContract/settingHabits.cjs";
-import { readInstructions, setInstructions } from "../../../../../packages/shared/src/texContract/instructionsNote.cjs";
+import { importInstructions, readInstructions, setInstructions } from "../../../../../packages/shared/src/texContract/instructionsNote.cjs";
 import { ledgerView } from "./ledger.js";
 import { ledgerFor } from "../../texStore/wire.js";
 import { TEX_CONTACTS_PATH, handleTexContacts } from "./contacts.js";
@@ -174,6 +174,8 @@ async function list(env, page, chat, call, kind, cursor) {
   // Their own instructions come from `tex/instructions.md` in their Tex store; the control plane's copy only until imported.
   if (chat.kind === "me") {
     const [kept, habits] = await Promise.all([settled(() => readInstructions(call), { found: false }), settled(() => readHabits(call), null)]);
+    // Not there yet: made once from the control plane's copy, create-only (the import; counts only in the log).
+    if (!kept.found) console.log(JSON.stringify({ event: "tex_instructions_import", via: "page", outcome: await settled(() => importInstructions(call, chat.instructions), "error") }));
     return { items: [], instructions: kept.found ? kept.instructions : chat.instructions, habits };
   }
   return {
