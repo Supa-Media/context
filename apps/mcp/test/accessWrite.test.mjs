@@ -373,3 +373,21 @@ test("a base written with a path that differs only by case lands on the note's o
   assert.deepEqual(store.rows.rules("member").notes, [planRule("private")], "the real row took the base");
   assert.deepEqual(store.access.set().pending, [], "nothing was kept as pending access for a note that exists");
 });
+
+test("an edit grant in the person's Tex folder is refused; a read grant there, and an edit grant in a shared workspace, are not", async () => {
+  const { store, mirror } = await ready();
+  store.rows.put([{ id: "row-heartbeat", noteId: "0190aaaa-0000-7000-8000-0000000000c1", path: "tex/heartbeat.md", kind: "file", at: 2 }]);
+  const edit = { kind: "user", id: "user-u1", role: "edit" };
+  for (const path of ["tex", "tex/instructions.md", "TEX/heartbeat.md"]) {
+    for (const mode of ["add", "set"]) {
+      assert.deepEqual((await write(store, { path, grantees: [edit], mode, actor: OWNER }, 7)).body, { ok: false, code: "FORBIDDEN" }, `${mode} ${path}`);
+      assert.deepEqual((await write(store, { path, grantees: [edit], mode, actor: OWNER, workspaceKind: "personal" }, 7)).body, { ok: false, code: "FORBIDDEN" }, `${mode} ${path}, personal`);
+    }
+  }
+  assert.equal(mirror.pending?.()?.length ?? 0, 0, "nothing refused is queued");
+  // A folder merely named like it is not the Tex folder.
+  assert.equal((await write(store, { path: "texts/a.md", grantees: [edit], mode: "add", actor: OWNER }, 7)).body.code === "FORBIDDEN", false);
+  const read = await write(store, { path: "tex/heartbeat.md", grantees: [U], mode: "add", actor: OWNER }, 8);
+  assert.equal(read.body.ok, true, `a read grant stays the owner's choice: ${JSON.stringify(read.body)}`);
+  assert.equal((await write(store, { path: "tex/heartbeat.md", grantees: [edit], mode: "add", actor: OWNER, workspaceKind: "shared" }, 9)).body.ok, true, "a shared workspace's tex folder is not a person's");
+});

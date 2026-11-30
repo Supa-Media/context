@@ -54,7 +54,7 @@ function controlResolve(resolved) {
 
 // A resolver is always passed by default: with none, the object path is off (asserted in the last test), which would
 // make the object-path cases below pass for the wrong reason.
-const wire = ({ client, home = HOMES.OBJECT, role = "owner", canWrite = true, add, resolve = controlResolve([]), log }) =>
+const wire = ({ client, home = HOMES.OBJECT, role = "owner", canWrite = true, add, resolve = controlResolve([]), log, workspaceKind }) =>
   objectFirstAddGrantees(add.addGrantees, resolve.resolveHandles, {
     client,
     home,
@@ -63,6 +63,7 @@ const wire = ({ client, home = HOMES.OBJECT, role = "owner", canWrite = true, ad
     userId: ACTOR.userId,
     clientId: ACTOR.clientId,
     workspaceId: WS,
+    ...(workspaceKind ? { workspaceKind } : {}),
     ...(log ? { log } : {}),
   });
 
@@ -182,4 +183,15 @@ test("without the object's home or the resolver, the control plane's function is
     add.addGrantees,
     "no resolver",
   );
+});
+
+test("the workspace's kind goes with the add, so the object can refuse an edit grant in a person's Tex folder", async () => {
+  const add = controlAdd();
+  const object = objectClient({ ok: false, code: "FORBIDDEN" }, { ok: true, version: 8 });
+  const refused = await wire({ client: object, add, workspaceKind: "personal" })({ path: "tex/heartbeat.md", entries: [{ email: "ana@example.test", role: "edit" }] });
+  assert.deepEqual(refused, { ok: false, code: "FORBIDDEN" });
+  assert.equal(object.asked[0].workspaceKind, "personal");
+  assert.equal(add.asked.length, 0, "a refusal is not retried at the control plane");
+  await wire({ client: object, add, workspaceKind: "shared" })({ path: "tex/heartbeat.md", entries: [{ email: "ana@example.test", role: "edit" }] });
+  assert.equal(object.asked[1].workspaceKind, "shared");
 });

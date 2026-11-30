@@ -37,6 +37,8 @@ import { stampTreeAudiences } from "../../treeSignals";
 import { rulesForReaders } from "./readerRules";
 import { nodeAt } from "./paths";
 import { sealedChange } from "./sealedChats";
+import { texEditRefused } from "@context/shared/src/texFolderEdit.cjs";
+import { texFolderPath } from "../noteIds/texHome";
 
 export type Role = "view" | "edit";
 export type Base = "private" | "team" | "inherit";
@@ -260,6 +262,8 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
   const replaces = args.grantees !== undefined || base === "inherit";
   const wanted = await wantedOf(ctx, workspaceId, args.grantees === undefined || args.grantees === "inherit" ? [] : args.grantees);
   if (wanted === null) return { ok: false, code: "NOT_FOUND" };
+  // Nobody but the person and their Tex writes in a personal workspace's Tex folder: an edit grant there is refused.
+  if (wanted.some((grant) => grant.role === "edit") && (await texFolderEditRefused(ctx, workspaceId, path, wanted))) return { ok: false, code: "FORBIDDEN" };
   if (replaces && listDiffers(grants, wanted) && actor.role !== "owner") return { ok: false, code: "FORBIDDEN" };
 
   // Every refusal is above this line: a refused change writes nothing, not even the pending entry it would clear.
@@ -276,6 +280,13 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
     actorClientId: actor.clientId,
   });
   return { ok: true, version };
+}
+
+/** Whether an edit grant on `path` would reach inside this personal workspace's Tex folder (`texFolderEdit.cjs`). */
+async function texFolderEditRefused(ctx: MutationCtx, workspaceId: Id<"workspaces">, path: string, wanted: readonly Wanted[]): Promise<boolean> {
+  const workspace = await ctx.db.get(workspaceId);
+  if (workspace?.kind !== "personal") return false;
+  return texEditRefused(path, await texFolderPath(ctx.db, workspaceId), wanted);
 }
 
 /** Whether a list write changes who holds what, by grantee and role. Shares are not the owner's list and never count. */

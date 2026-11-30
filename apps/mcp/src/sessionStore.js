@@ -247,6 +247,7 @@ async function openSessionStore(session, env, controlPlane) {
     clientId: session.actorClientId ?? null,
     canWrite: (session.role === "owner" || session.role === "editor") && hasScope(session, SCOPE_WRITE),
     workspaceId: session.workspaceId,
+    workspaceKind: session.workspaceKind ?? null,
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
   };
   const authority =

@@ -52,7 +52,7 @@ const CHAT_KEY = /^[0-9a-f]{64}$/;
  * `tex` job, else a root `tex` folder doing none. `null` where there is none, or where two folders do the job (the
  * control plane picks one by its own index order, so the object leaves that to it).
  */
-function texFolderOf(rows) {
+export function texFolderOf(rows) {
   const doing = rows.foldersByRole("tex");
   if (doing.length > 1) return undefined;
   if (doing.length === 1) return doing[0].path;
