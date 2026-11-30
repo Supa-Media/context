@@ -1,0 +1,253 @@
+"use strict";
+/**
+ * Every v2 action, and the existing tool that carries it out.
+ *
+ * A v2 call (`write`, `manage`, `send`, `search`, `fetch`) is translated into
+ * one call of an existing tool before anything else happens (`translate.js`),
+ * so routing, the write gate, the egress gate, argument validation and audit
+ * all see exactly the call they saw before v2 and decide it the same way.
+ * Nothing here decides authority: a table entry only says which tool an
+ * action is, and how its arguments are spelled there.
+ *
+ * Adding a capability is adding a row. `orient` renders this table as the
+ * live manual, and the tool's own description and schema (what the row's
+ * `tool` advertises) are the reference for its arguments.
+ *
+ * Tools whose existence is masked from most callers (`EXISTENCE_MASKED_TOOLS`)
+ * are deliberately absent: an action name is listed to everybody, so mapping
+ * one would publish what the mask hides.
+ */
+const { actionOf } = require("./toolContract.cjs");
+
+/** Top-level `write` fields, merged under the action's own `args`. */
+function withNote(call, extra = {}) {
+  const inner = call.args || {};
+  const out = { ...inner, ...extra };
+  // A field left blank beside args is not given: a client that fills every field it is shown sends `content: ""` next to
+  // the args that carry the real content (Grok, 2026-11-25), and that blank took its place. A blank path or etag names
+  // nothing; a blank content alone is still a note emptied on purpose.
+  const blank = (value) => typeof value === "string" && value.trim() === "";
+  for (const key of ["path", "content", "expected_etag"]) {
+    const value = call[key];
+    if (value === undefined) continue;
+    if (blank(value) && (key !== "content" || inner.content !== undefined)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/** `rows`: path and etag may ride beside the call or inside args; the rest is the change. */
+function sheetRows(call) {
+  const { path, expected_etag: etag, ...rows } = call.args || {};
+  const out = { rows };
+  const filled = (value) => (typeof value === "string" && value.trim() === "" ? undefined : value);
+  const where = filled(call.path) ?? path;
+  if (where !== undefined) out.path = where;
+  const expected = filled(call.expected_etag) ?? etag;
+  if (expected !== undefined) out.expected_etag = expected;
+  return out;
+}
+
+/**
+ * `mail`'s args without the fields left blank: every one of them (join, text, to, kind, device) means nothing as
+ * `""`, and a client that fills every field it is shown sends `text: ""` beside `join` (Grok, 2026-11-25), which
+ * read as a join and a send at once.
+ */
+function filledMail(args) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return args;
+  return Object.fromEntries(Object.entries(args).filter(([, value]) => value !== null && !(typeof value === "string" && value.trim() === "")));
+}
+
+/** `{ path, <key>: args }`: the write_note sub-objects (comment, mail, site, upload). */
+function nested(key) {
+  return (call) => {
+    const out = { [key]: (key === "mail" ? filledMail(call.args) : call.args) || {} };
+    if (call.path !== undefined) out.path = call.path;
+    return out;
+  };
+}
+
+/**
+ * `manage website`: write_note's `site`, whose path is required but names no
+ * page (every site action is about the whole website). manage takes no path
+ * of its own, so one given in `args` moves beside `site`, and none means the
+ * website's home page.
+ */
+function website(call) {
+  const { path, ...site } = call.args || {};
+  return { path: path ?? "website/index.md", site };
+}
+
+/** The action's `args`, as the tool's own arguments. */
+const plain = (call) => ({ ...(call.args || {}) });
+
+const ACTIONS = {
+  write: {
+    save: { tool: "write_note", summary: "Create or replace a note (the default).", take: (call) => withNote(call) },
+    save_many: {
+      tool: "write_notes",
+      summary: "Create or replace up to 100 notes in one call, each saved exactly as save saves it.",
+      take: plain,
+      // Never a listed tool: `callToolForSession` turns the call into one `write` per note (`saveMany.js`).
+      // This is only the shape `orient` describes its arguments from.
+      carrier: {
+        name: "write_notes",
+        description:
+          "Save up to 100 notes in one call: args { notes: [{ path, content, expected_etag? }] }. Each note is saved exactly as " +
+          "write saves one (new or replaced, with expected_etag catching a concurrent edit), and the answer has one outcome line " +
+          "per note, in order. A note that is refused is reported beside the ones that saved; nothing is rolled back. " +
+          "A call that runs long stops starting saves and marks the rest NOT_STARTED: send just those again. " +
+          "Name each path once; to change visibility or add images, use save on that note.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            notes: {
+              type: "array",
+              minItems: 1,
+              maxItems: 100,
+              items: {
+                type: "object",
+                properties: { path: { type: "string" }, content: { type: "string" }, expected_etag: { type: "string" } },
+                required: ["path", "content"],
+              },
+            },
+          },
+          required: ["notes"],
+        },
+      },
+    },
+    comment: { tool: "write_note", summary: "Comment on words in a note, reply, resolve or delete.", take: nested("comment") },
+    rows: { tool: "write_note", summary: "Add, change or delete rows of a sheet (.csv): args { append } or { update: { match, set } } or { delete: { match } }.", take: sheetRows },
+    mail: { tool: "write_note", summary: "Join a note's mail or send mail to agents working on it.", take: nested("mail") },
+    upload: {
+      tool: "write_note",
+      summary: "Get upload commands for image files too big to send inline.",
+      // write_note's `upload` is a list, so it travels as `args.files`.
+      take: (call) => ({ ...(call.path !== undefined ? { path: call.path } : {}), upload: call.args?.files }),
+    },
+    remember: { tool: "remember", summary: "Save one durable fact about the person.", take: plain },
+    answer: { tool: "submit_form", summary: "Answer a Markdown form.", take: (call) => withNote(call) },
+    update_answer: { tool: "update_submission", summary: "Replace your answer to a form.", take: (call) => withNote(call) },
+    retract_answer: { tool: "retract_submission", summary: "Delete your answer to a form.", take: (call) => withNote(call) },
+    vote: { tool: "vote_form", summary: "Upvote, or take back a vote on, a form answer.", take: (call) => withNote(call) },
+    save_session: { tool: "save_context", summary: "Save what mattered from this session before it ends.", take: (call) => withNote(call) },
+    report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
+  },
+  manage: {
+    move: { tool: "move_note", summary: "Move or rename one note, also into another workspace.", take: plain },
+    move_many: { tool: "move_notes", summary: "Move up to 100 notes at once, all or none.", take: plain },
+    move_folder: { tool: "move_folder", summary: "Move or rename a folder and everything in it.", take: plain },
+    archive: { tool: "archive_note", summary: "Move a note into the archive (there is no delete).", take: plain },
+    visibility: { tool: "set_visibility", summary: "Make one note private or team, or name people who may open it.", take: plain },
+    folder_visibility: { tool: "set_folder_visibility", summary: "Make a folder private, team or inherited.", take: plain },
+    encrypt: { tool: "set_encryption", summary: "Encrypt or decrypt one note.", take: plain },
+    suggest_destination: { tool: "suggest_destination", summary: "Rank which workspace a note belongs in.", take: plain },
+    website: { tool: "write_note", summary: "Check, publish, screenshot or roll back the website, or set its domain.", take: website },
+    share_link: { tool: "create_link", summary: "Make a link to a note or folder (owners only).", take: plain },
+    revoke_link: { tool: "revoke_link", summary: "Turn a link off.", take: plain },
+    vault_add: { tool: "vault_add_link", summary: "Get a link where the person saves a login, secret or card. A login fills only on its site, so never guess the site from the name: unless they gave the address, search_web the company and what it's for first (theCut the barber app is thecut.co, not thecut.com) and name the domain of the result that is that company. When they ask you to save a login, send the link at once: never ask first which email they sign in with, since they fill that in on the link.", take: plain },
+    vault_share: { tool: "vault_share_link", summary: "Get a link to give a saved login to another member.", take: plain },
+    vault_view: { tool: "vault_view_link", summary: "Get a link where the person sees a saved entry.", take: plain },
+    create_workspace: {
+      tool: "create_workspace",
+      summary: "Create a shared workspace the person owns; dry_run checks the @handle is free.",
+      take: plain,
+    },
+    invite: {
+      tool: "invite_member",
+      summary: "Invite people into a shared workspace the person owns; they are emailed once the person says yes.",
+      take: plain,
+    },
+    layout: { tool: "apply_layout", summary: "Lay down a workspace's starting folders, or add one built-in folder.", take: plain },
+    folder_job: {
+      tool: "apply_layout",
+      summary: "Choose which folder does a built-in job (path), make its folder, or take an optional job away (remove).",
+      take: (call) => Object.fromEntries(["job", "path", "remove"].filter((key) => call.args?.[key] !== undefined).map((key) => [key, call.args[key]])),
+    },
+    connect_google: { tool: "connect_google", summary: "Get the link where the person connects Gmail or Calendar.", take: plain },
+    connect: { tool: "connect_app", summary: "Get the link where the person connects an app fetch apps: lists, through its own approval screen.", take: plain },
+    dream_now: { tool: "dream_now", summary: "Start Tex's dream now: it rewrites tex/about.md (owner only).", take: plain },
+    run_model: {
+      tool: "run_model",
+      summary: "Run one Workers AI model for the Architecture Lab (clef or glm-4.7-flash) on a JSON input; staff only, not for Tex.",
+      take: plain,
+    },
+    area: {
+      tool: "set_area",
+      summary: "Set an area's owner, its delegate (the one bot or Tex acting for a person owner there), modes, approval rules or metric, or a bot's card or webhook; or, from a bot's own main chat, setup_bot: \"<its name>\" for its whole setup in one call (bind_bot only binds); or, from a bot, start_helper: { task } before it starts Claude Code or another agent for deep work, and end_helper to end one.",
+      take: plain,
+    },
+    fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },
+    pair_device: {
+      tool: "pair_device",
+      summary: "Approve the code this session's own computer shows, so it gets note mail at once (mail only, never jobs).",
+      take: plain,
+    },
+  },
+  send: {
+    api: {
+      tool: "vault_list",
+      summary: "Call an API with a key from the vault; the key is added for you and never shown.",
+      take: (call) => ({ fetch: call.args || {} }),
+    },
+    email: {
+      tool: "send_email",
+      summary: "Show one email for a yes: the call sends nothing, and only the yes of whoever it goes from sends that exact email.",
+      take: plain,
+    },
+    email_draft: {
+      tool: "save_email_draft",
+      summary: "Save one email as a draft in the person's Gmail, for them to send; nothing is sent.",
+      take: plain,
+    },
+    notify: {
+      tool: "notify_me",
+      summary: "Have Tex text the person now: they asked to be told, or it is an emergency. Their settings may hold it.",
+      take: plain,
+    },
+    slack: {
+      tool: "slack_api",
+      summary:
+        "Call one Slack Web API method through the connected Slack; a post waits for the person's yes to its words. " +
+        "Find someone: users.list {match: their name or email}, which reads every active person at once. " +
+        "DM someone: chat.postMessage {channel: their user id or the email they use in that Slack, text}. " +
+        "Post in a channel: chat.postMessage {channel: \"#name\", text}; reply in a thread: add thread_ts (the message's ts). " +
+        "Read a channel: conversations.history {channel: \"#name\"}, newest first, with names; a thread: conversations.replies {channel, ts}. " +
+        "Find channels: conversations.list {match}; search: search.messages {query}; react: reactions.add {channel, timestamp, name}. " +
+        "Mention someone in text as <@their user id>. If Slack says a permission is missing, ask them to reconnect Slack in Settings.",
+      take: plain,
+    },
+    app: {
+      tool: "app_change",
+      summary: "Make one change through an app the person connected (app, tool, arguments), once they say yes to it.",
+      take: plain,
+    },
+    google_chat: {
+      tool: "google_chat",
+      summary:
+        "Send one Google Chat message as the person: to (a person's work email) for a direct message, or space (its name in Chat) " +
+        "for a space, with text. They are asked for a 👍 to the exact message, so just call it. action spaces lists their spaces. " +
+        "Use this, never the browser, for Google Chat; if it says to reconnect, give them the link from manage connect_google (kind gmail).",
+      take: plain,
+    },
+    calendar: {
+      tool: "calendar_event",
+      summary:
+        "Add, edit, move, cancel or RSVP to one event on the person's Google Calendar. Their own events change at once; one with guests " +
+        "(or an RSVP) is shown to them for one 👍, so just call it. edit finds the event by its exact title and start (fetch calendar: shows both) " +
+        "and changes any of new_title, new_start + new_end, location, notes, add_guests, remove_guests, meet, reminders, recurrence; " +
+        "all_events: true for every time a repeating one happens. Never tell them to change an event themselves.",
+      take: plain,
+    },
+    forward_rule: {
+      tool: "forward_rule",
+      summary: "Let a routine keep forwarding one kind of the person's mail to one address without asking, once they 👍 the rule; or stop it.",
+      take: plain,
+    },
+  },
+};
+
+/** The v2 tools whose calls carry an `action`. */
+const ACTION_TOOLS = new Set(Object.keys(ACTIONS));
+
+module.exports = { ACTIONS, ACTION_TOOLS, actionOf };

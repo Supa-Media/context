@@ -1,0 +1,25 @@
+{
+  "where": [
+    "1:1",
+    "group"
+  ],
+  "settings": [
+    {"key":"talk","section":"Tex","where":["1:1","group"],"byText":true,"via":"tex_instructions"},
+    {"key":"checkins","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
+    {"key":"quiet_hours","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
+    {"key":"pings","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
+    {"key":"overnight","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
+    {"key":"tidy","section":"Tex","where":["1:1"],"byText":true,"via":"setting"},
+    {"key":"name","section":"Profile","where":["1:1"],"byText":true,"via":"account_name"},
+    {"key":"review_sharing","section":"Tex","where":["1:1"],"byText":true,"via":"review_sharing"},
+    {"key":"vault","section":"Vault","where":["1:1","group"],"byText":true,"via":"vault_access"},
+    {"key":"vault_delete","section":"Vault","where":["1:1","group"],"byText":false,"appPath":"Context app → Vault, on the right rail (on a phone, in your account menu)"},
+    {"key":"computers","section":"Tex","where":["1:1","group"],"byText":true,"via":"computers"},
+    {"key":"mute","section":"Group chats","where":["group"],"byText":true,"via":"chat_mute"},
+    {"key":"chat_mail","section":"Group chats","where":["group"],"byText":true,"via":"chat_share_mail"},
+    {"key":"chat_calendar","section":"Group chats","where":["group"],"byText":true,"via":"chat_share_calendar"},
+    {"key":"workspaces","section":"Group chats","where":["1:1","group"],"byText":true,"via":"chat_add_everyone"},
+    {"key":"apps","section":"Tex","where":["1:1"],"byText":false,"appPath":"Context app → Settings → Apps Tex uses → Disconnect"},
+    {"key":"features","section":"Tex","where":["1:1"],"byText":false,"appPath":"Not changeable: the Context team turns these on"}
+  ]
+}

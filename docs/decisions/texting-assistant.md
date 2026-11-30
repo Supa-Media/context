@@ -1,0 +1,12 @@
+# The texting assistant
+
+Tex, the assistant people text, is a separate service in its own private repository. It reaches Context only through Context's door (`texMcpDoor` and the `tex_*` actions) and the `@supa-media/tex-contract` package, and it is an MCP client of Context like any other. Context keeps the parts of Tex that the non-negotiables place here: a person's Tex notes, the vault, group chat homes, and identity and grants in the control plane.
+
+- [tex-service](./texting-assistant/tex-service.md): Tex is its own service; the door's rules, the contract and the deploy wait.
+- [tex-dev-tool](./texting-assistant/tex-dev-tool.md): `tex_dev` is staff-only, forwarded to Tex's Worker, and every change is a revision that can be undone.
+- [capabilities](./texting-assistant/capabilities.md): one list of what Tex can do, held in the contract and checked by Context's CI.
+- [tex-durable-objects](./texting-assistant/tex-durable-objects.md): Tex's notes live in Durable Objects, one per personal workspace and one per group chat.
+- [chat-homes](./texting-assistant/chat-homes.md): a group chat's home is sealed in `@context-lc`, and only the chat's people open it.
+- [invited-family](./texting-assistant/invited-family.md): an invited phone number counts as a member of a workspace for a chat.
+- [vault](./texting-assistant/vault.md): an AI uses a login, key or card without seeing it, and only Context seals and opens it.
+- [gateway-keys](./texting-assistant/gateway-keys.md): Tex's Worker may hold the model keys as Worker secrets, the one exception to non-negotiable 1.

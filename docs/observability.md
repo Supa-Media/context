@@ -1,0 +1,379 @@
+# Observability
+
+Context uses Sentry for crash/error diagnosis and PostHog for product analytics
+and privacy-masked web session replay. Telemetry is optional: a missing key
+disables that pipeline, and an initialization failure never prevents the app
+from rendering.
+
+## Privacy contract
+
+Context is a notes product. Telemetry may describe app behavior, never note
+content.
+
+- PostHog web replay masks every text input, rendered text node, image,
+  sensitive DOM attribute, video, canvas, and file input.
+- Native replay is disabled. The native SDK cannot globally mask rendered text,
+  so enabling it would expose context names and other private interface text.
+- Replay does not capture console logs or network telemetry.
+- Screen names replace context handles and invite/share capabilities with route
+  parameters.
+- Sentry does not send default PII. Its final event and breadcrumb processors
+  redact authorization, cookie, secret, token, note-content, OAuth-code, and AWS
+  access-key shaped values.
+- User correlation uses the internal Convex user id only. Email, context slug,
+  note path, storage provider credentials, and note body are forbidden event
+  properties.
+
+The executable privacy boundary is
+`apps/mobile/features/observability/privacy.ts`; changes to it require tests.
+
+PostHog's top-level `properties.token` is its public, write-only project routing
+key, not a user credential. The web transport scrubs every ordinary property,
+then restores only that one top-level field from `EXPO_PUBLIC_POSTHOG_KEY`.
+Never preserve the event's incoming value, and never exempt nested `token`
+fields from redaction: without the routing key PostHog silently drops the
+event, while a broader exemption could leak a real credential.
+
+## Feedback reports and the Privacy & feedback switches
+
+Signed-in people can send a report from the bug button in the desktop top bar
+(beside Search), the account card's "Send feedback" row (the phone's way in),
+Settings → Privacy & feedback, and "Report this problem" on the broken page.
+The design was approved on the private-beta artboard (2026-09-29).
+
+- A report goes to the control plane, not straight to Sentry: the app calls
+  `submitFeedback` (`apps/convex/functions/feedback.ts`), which checks it and
+  sends it on as one Sentry user-feedback envelope, in the same project as the
+  error it is about and linked to it by event id. The app holds no Sentry key
+  for feedback; the deployment's `FEEDBACK_SENTRY_DSN` (synced from the app's
+  public DSN) is the only address, and `FEEDBACK_INTAKE=disabled` stops intake
+  without a deploy. With neither, `feedbackAvailable` is false and the app
+  draws no report button.
+- The server checks every limit the report screen promises, whatever client
+  sent it (`lib/feedback/report.ts`, shapes shared with the app in
+  `packages/shared/src/feedbackReport.ts`): signed in; a message of at most
+  4,000 characters; a screen and every log line made only of static route
+  names, placeholders and error class names; an error id of 32 hex; a JPEG or
+  PNG screenshot of at most 2 MiB whose first bytes say so; a platform, a
+  short build and a browser or system family with its major version. A
+  refusal names the field and never repeats its value.
+- Ten reports per person in any 24 hours, counted on the server across every
+  device, reports still being sent included. A retry carries the report's own
+  id, so a report is sent once however often it is retried; a send that died
+  half way is resumed under the same Sentry event id, so Sentry keeps one
+  copy. A failed send does not count.
+- The control plane keeps no report. `feedbackReceipts` holds the account id,
+  the report's id, the Sentry event id, a state and times; it goes with the
+  account and after 30 days (hourly cron). Sentry's user is the account id,
+  never the email.
+- What leaves the app is exactly what the report screen lists: the message,
+  the app's platform and build, the browser or system family and major
+  version (never the user agent), and, if left ticked, a log of the last ten
+  minutes (cleaned routes and error class names from
+  `features/observability/activity.ts`) and a web screenshot whose words are
+  covered in html2canvas's copy of the page unless the person pressed Show
+  text. `__tests__/feedbackTransport.test.ts` runs what the app sends through
+  the server's own check.
+- Offline, over the day's limit (held until the time the server names), or
+  "Send later" after a failure, a report waits in the device store and is
+  sent when the app opens or the device reconnects. A report the server
+  refuses on shape is not kept: it would fail every time.
+- The switches (crash reports, screen counts, web recordings) follow the
+  account: `telemetryPreferences` in the control plane holds three booleans
+  and a time per person (`functions/telemetry.ts`), and each device keeps a
+  copy so the choice applies before sign-in and offline. The later change
+  wins; a choice another person made on a shared device never reaches the
+  next person's account (`features/observability/accountPreferences.ts`,
+  `__tests__/telemetryAccountSync.test.ts`). Crash reports off drops error
+  events in `beforeSend`; reports still go, being an explicit act that does
+  not pass through the app's Sentry client at all.
+- Not yet: screenshots and shake-to-report in the native apps (both need a
+  native module and a new build).
+
+## Collection audit, 2026-09-29
+
+The current clients collect the following data when their public ingest key is
+present, each governed by a Privacy & feedback switch (above).
+
+| Pipeline | Web | Native |
+| --- | --- | --- |
+| Sentry | Unhandled and reported errors, auto session tracking, sampled traces, sanitized route breadcrumbs, and the internal Convex user id. | The same data, but only in a binary that includes the gated native module. |
+| PostHog | Sanitized screen views, named button presses, a thirty-second "in use" tick, two error-boundary recovery actions, the deployment (`app_env`), the internal Convex user id, and sampled replay with text and media masking. Autocapture, page views, console capture, and network bodies are off. Sent through `/ingest` on our own hosts (see below). | Sanitized screen views, named button presses, the "in use" tick, the two recovery actions, lifecycle events, `app_env`, and the internal Convex user id. Replay and automatic error tracking are off. |
+| Convex | Backend exceptions through Convex's Sentry integration. | The same control-plane pipeline serves every client. |
+
+The application does not set a retention period. Sentry and PostHog retain data
+according to their project settings, which this repository cannot verify; that
+check is still open. The privacy policy names both, and replay, under
+"Diagnostics and feedback" (`apps/mobile/features/legal/content.ts`).
+
+The quiet incident inbox now derives its note from bounded metadata only: the
+configured project, a restricted issue id, a restricted short id, a closed
+severity and environment value, and the issue's own page on the verified
+`sentry.io` host. It does
+not copy the Sentry title, exception type, message, culprit, stack, tags, or
+request fields into the team workspace. Redacting known secret shapes was not
+enough because arbitrary exception text can contain a note body or note path.
+
+## The staff Usage tab
+
+`/admin/usage` shows visits to context.lc and tex.lc, time in the app, and the
+most viewed pages, most pressed buttons, ordered conversion funnels and failed
+attempts, for the console's 7 / 30 / 90 day
+window. Asked for by the owner on 2026-10-21; the approach (read PostHog rather
+than count in Convex) and the artboard were approved the same day.
+
+- **Where the figures come from.** `functions/usageAnalytics.ts` (staff only)
+  asks PostHog's query API seven HogQL questions
+  (`functions/lib/adminFns/usageAnalytics.ts`) and returns hosts, days, cleaned
+  routes, fixed button names and counts. PostHog's own error text never reaches
+  the screen, and a route that is not a cleaned route or a button that is not
+  in the list is dropped on the server whatever PostHog holds.
+- **Production only.** Configure the private read key and project ID to the
+  existing production project. A web event counts when its `$host` is
+  context.lc or tex.lc, and a native one
+  when it says `app_env = production`. Visits are sessions; visitors are
+  PostHog's merged people.
+- **Buttons are named, never read.** A press is `button_tapped` with
+  `{ button }`, from the fixed list `USAGE_BUTTONS` in `@context/shared`, which
+  the app's `trackButton` takes as its type and the server filters by. Element
+  text is never sent. The table also counts the fixed semantic landing and Tex
+  handoff events from `USAGE_ACTIONS`. A button is counted
+  once somebody names it there and calls `trackButton` where it is pressed.
+- **Ordered journeys.** Context and Tex each have waitlist and sign-in funnels;
+  workspace setup and Tex's Messages handoff have their own cards. Each counts
+  merged people reaching steps in timestamp order within 24 hours (sign-in:
+  30 minutes), using `windowFunnel` on `toDateTime(timestamp)`. Percentages use
+  the first step as denominator; gaps count people not yet at the next step.
+  Recent visits may still progress. Only `app_analytics_version >= 2` events
+  qualify, so historical traffic without the new instrumentation cannot look
+  like abandonment. An empty funnel says unmeasured, not zero conversion.
+  Definitions are fixed in `packages/shared/src/usageJourneys.ts`.
+- **Friction.** Failed or refused signups, code verification failures, save
+  timeouts and queued offline saves show attempt counts and unique people.
+  Successes and unknown result strings are excluded from that panel. A queued
+  save is pending; a Messages click is a handoff, not proof of a sent text.
+- **Time in app is active time.** `features/observability/activeTime.ts` sends
+  `app_active` every thirty seconds while the tab is in front and somebody
+  touched, typed, scrolled or moved the pointer in the last two minutes (a
+  native app: while it is in the foreground). A session's time is its number of
+  thirty-second stretches with any event in them, so a tab left open does not
+  count and the last screen is not lost.
+- **First-party ingest.** On context.lc, tex.lc and their staging hosts the
+  web SDK sends to `<origin>/ingest`, which the router forwards to PostHog
+  (`infra/router/src/analyticsIngest.ts`), so blockers that drop PostHog's own
+  address do not hide visits. The router forwards an allowlist of headers:
+  never the session cookie, an `Authorization` header or the visitor's IP, and
+  it drops any `Set-Cookie` in PostHog's answer.
+- **Who is not counted.** People who turned off Screen counts, and visits from
+  before the tick and the button names shipped (their time is the gap between
+  screens, a floor).
+- **Setup.** A PostHog personal API key with the `query:read` scope, in
+  1Password as `POSTHOG_PERSONAL_API_KEY`, and the project's numeric id as
+  `POSTHOG_PROJECT_ID`, both synced to the GitHub environments and pushed to
+  Convex by `deploy-convex.yml`. Without the key the tab says PostHog isn't
+  connected; nothing else depends on it. Use the private `production` and
+  `staging` vault fields. The staff report reads production metrics in both
+  deployments, with project access restricted to that production project.
+  Retry/Refresh asks again without reloading the app. Never put this private
+  key in an `EXPO_PUBLIC_` variable.
+
+## Sign-up channels
+
+Each new account gets one sign-up channel (Dev2, 2026-11-28), read by the team's sign-up tally (`data/usage/sign-ups.csv` in the team workspace) and the
+Growth metrics. The flow:
+
+1. **First touch, web only, before sign-in.** `apps/mobile/features/auth/firstTouch.ts` keeps, in local storage, the
+   referrer's origin (never its path or query, and none for our own hosts), `utm_source`, `utm_medium`, `ref`, and the
+   landing path's first segment from a fixed list (`/other` for anything else, so no share token or handle). No other
+   query key is read.
+2. **Sent with the sign-up.** `waitlist.enter` and `phoneSignIn.start` store it on a new waitlist row; after sign-in
+   the app sends it once to `signupChannels.fromApp`, which counts it only for an account made in the last hour.
+3. **One channel on the account.** `signupChannelOf` (`packages/shared/src/signupChannel.ts`) turns the touch, and
+   what the server knows (an invitation or referral waiting for the address, a guest pass, an account set up by
+   texting Tex), into one of `ai`, `search`, `social`, `invite`, `direct`, `other`, `tex`, `agent`. Only the word is
+   kept, in `signupChannels`, written once and deleted with the account.
+4. **Into the sheet.** `usagePeople.exportRows` adds `channel` to each sign-up; `runUsage.js` writes a real exported
+   channel over a held `unknown` or empty one, and keeps the held value when the export has none, so a hand
+   correction survives. Accounts made before this shipped have no channel and stay `unknown`: nothing is backfilled.
+5. **"How did you hear about us?"** (Dev2, 2026-11-28). The handle screen shows five optional chips under Claim
+   (`HeardChips.tsx`) only when the browser saw no referrer, utm or ref and the account's channel is `direct` or not
+   yet written. One answer (`signupChannels.heard`, within a day of sign-up) replaces `direct` with search, ai,
+   social, invite or other; a channel anything else named is never replaced, and a second answer changes nothing.
+
+## Configuration
+
+Set these in the EAS environment used by each build/update. The sample rates
+accept numbers from `0` to `1` and default to `0.1` in production.
+
+```text
+EXPO_PUBLIC_SENTRY_DSN
+EXPO_PUBLIC_SENTRY_TRACES_SAMPLE_RATE
+SENTRY_AUTH_TOKEN
+SENTRY_ORG
+SENTRY_PROJECT
+
+EXPO_PUBLIC_POSTHOG_KEY
+EXPO_PUBLIC_POSTHOG_HOST
+EXPO_PUBLIC_POSTHOG_REPLAY_SAMPLE_RATE
+```
+
+The `EXPO_PUBLIC_*` values are public ingest configuration, not administrative
+credentials. `SENTRY_AUTH_TOKEN` is private and is used only by the build to
+upload source maps.
+
+Sentry adds native code. It is deliberately listed as `gated` in
+`apps/mobile/native-deps.json`, and the runtime check disables native capture on
+older binaries that receive a newer OTA bundle. A fresh EAS build is required
+before native crashes become available. PostHog analytics is cross-platform;
+masked replay is web-only and does not need a native bridge.
+
+Convex backend exceptions use Convex's native Sentry integration rather than
+the mobile SDK. Configure it independently for every Convex deployment in
+Deployment Settings → Integrations, using the same Sentry DSN and a static
+`service=context-control-plane` tag. The production integration is expected to
+be Active; mobile/EAS environment variables do not configure it.
+
+In PostHog, keep **Record user sessions** enabled, remove stale authorized-domain
+allowlists, select total-privacy masking, and leave console-log, canvas, network,
+header, and payload capture disabled. SDK masking remains the primary boundary;
+the project settings are defense in depth.
+
+## Release verification
+
+For staging first:
+
+1. Produce a new EAS build so the Sentry native module is linked.
+2. Confirm the build uploaded Hermes source maps to Sentry.
+3. Launch the app, sign in, move through two screens, and trigger a controlled
+   render error in a non-production build.
+4. In Sentry, confirm the issue has readable application frames, an internal
+   user id, environment/release data, and a `posthog.session_id` tag.
+5. Trigger one controlled, non-mutating Convex authorization error and confirm
+   it arrives in the same Sentry project with `service=context-control-plane`,
+   the Convex function name/type, deployment, environment, and request id.
+6. In PostHog web, confirm the matching session has screen events and a replay
+   in which text and images are masked. On native, confirm analytics only and no
+   replay.
+7. Inspect both payloads and verify there is no email, context handle, note path,
+   note body, OAuth code, share token, or storage credential.
+
+## Quiet incident inbox and alerts
+
+Sentry remains the diagnostic source, but a signed internal-integration webhook
+also files each newly created issue as one compact note under the configured
+Context incident prefix. The note contains a generic `What is happening`
+sentence, bounded Sentry identifiers, closed severity and environment values,
+and a link back to Sentry. Vendor-supplied error text, raw events, stack traces,
+note content, and request payloads are not copied. A stable issue id produces a
+stable note path, so retries and recurrences do not create a stream of duplicate
+files.
+
+`infra/sentry-worker` owns this adapter. Its request cannot choose a workspace
+or path, and a foreign Sentry project is ignored. A singleton Durable Object
+serializes Context OAuth refresh-token rotation. A failed Context write returns
+`503`, allowing Sentry to retry.
+
+Routine per-issue email notifications for the production Context project are
+disabled. The Context incident folder is the quiet review queue; urgent
+notifications should be reserved for an explicit outage or sustained-impact
+monitor, not every new exception.
+
+## Product analytics and drop-off
+
+Keep the existing project's ingest key. Every event has `app_env` (production,
+staging, development), `app_product` (context, tex), `app_platform` and
+`app_build`. Filter dashboards to `app_env = production`, then break down by
+product and platform. Internal Convex ids stitch signed-in sessions to the
+same person; no email, phone, workspace name or note title is sent.
+
+Web navigation sends `$pageview` for Web Analytics and `$screen` for the
+cross-platform screen path. Use one of these in an insight; adding them counts
+a visit twice. Expo Router owns pageviews; SDK automatic pageviews remain off.
+Pageleave events enable exit and scroll-depth analysis. Early screen and
+product events share a bounded ordered queue while the SDK loads. Signing out
+or switching analytics off discards that queue.
+
+### Event catalog
+
+| Event | When it happens | Safe properties |
+| --- | --- | --- |
+| `signup_started` | First nonempty phone/email edit in a form | method |
+| `signup_submitted` | Number/address is submitted or a code is requested again | method, source (email), resend |
+| `signup_result` | Server accepts the waitlist entry or answers the code request | method, result, source (email), resend |
+| `signin_code_submitted` | A complete code is submitted | method, source (email) |
+| `signin_code_result` | Auth explicitly succeeds or refuses the code | method, result, source (email) |
+| `onboarding_step_viewed` | A visible wizard step changes | step, resumed |
+| `workspace_created` | Workspace creation succeeds | kind |
+| `onboarding_completed` | The wizard hands off to the console | step, resumed |
+| `note_opened` | The main editor displays a loaded note or cached copy | cached |
+| `note_save_started` | The editor starts its bucket write | none |
+| `note_save_result` | That write succeeds, fails, times out, or is queued offline | result |
+| `button_tapped` | A named console action is pressed | button, from `USAGE_BUTTONS` |
+| `landing_cta_clicked` | Tex header navigation is pressed | action, placement |
+| `tex_messages_opened` | Open Messages is pressed | first_text |
+| `tex_contact_downloaded` | Save Tex's contact is pressed | none |
+| `tex_console_opened` | Open console on the Text Tex page is pressed | none |
+
+`signup_result = joined` is a waitlist conversion, **not** an activated account.
+`already` is an existing waitlist entry, `sent` is an accepted code request,
+and failure values identify which step needs attention. `tex_messages_opened`
+means the Messages handoff was clicked, not that a text was sent or received.
+Save events cover the main editor's conditional bucket-write path; a queued
+write is not a successful remote save, and collaboration sync is separate.
+No event contains the form's value, OTP, optional waitlist answer, backend
+error text, file path, contact card, or Messages URL.
+
+### Dashboard recipes
+
+Build these in the existing PostHog project, with a 30-day reporting window:
+
+1. **Acquisition:** daily unique people with `$pageview`, broken down by
+   `app_product`. The homepage step filters `$screen_name = /`.
+2. **Waitlist conversion:** homepage `$pageview` → `signup_started` →
+   `signup_submitted` (`resend = false`) → `signup_result` (`result = joined`).
+   Use an ordered funnel with a one-day conversion window; show drop-off and
+   median time between steps. Break down by product and method.
+3. **Code verification:** `signup_result` (`result = sent`, `resend = false`)
+   → `signin_code_submitted` → `signin_code_result` (`result = success`).
+   Use a 30-minute window. Keep admitted sign-ins separate from waitlist joins.
+4. **Context activation:** `signin_code_result` (`result = success`) →
+   `onboarding_completed` → `note_opened`, filtered to Context. A separate
+   wizard funnel uses `onboarding_step_viewed` steps `name` → `fork` →
+   `onboarding_completed`, filtered to `resumed = false`; the BYO path has
+   optional `storage` and `dryrun` steps rather than mandatory funnel steps.
+5. **Tex handoff:** `signin_code_result` (`result = success`) →
+   `$pageview` (`$screen_name = /text`) → `tex_messages_opened`, filtered to Tex.
+6. **Friction:** trend failed sign-up/code/save results and save timeouts;
+   break down `button_tapped` by `button`; use `$screen` in Paths and inspect
+   the masked recordings behind a failed funnel step.
+
+### Clicks, heatmaps and recordings
+
+Only `/` enables heatmaps and DOM autocapture, and autocapture accepts clicks
+on explicitly tagged `[data-analytics-action]` controls only. The SDK masks
+all text and attributes. The final outbound filter also drops element chains,
+classes, hrefs, element text, document titles, and arbitrary DOM-added
+properties. Semantic product events identify the actions without these fields.
+Private screens retain named console actions and masked recordings; they never
+enable DOM autocapture or heatmaps. Heatmap buffers are checked again before
+sending because the SDK keys them by raw URLs: only homepage coordinates are
+kept, under a URL with no query or fragment. Navigating in the SPA switches
+heatmaps and autocapture with the visible screen.
+
+Web replay remains sampled at 10% in production and globally masks text and
+sensitive media. Native replay remains disabled. The existing Privacy &
+feedback switches govern the new events and heatmaps too. No project migration,
+new key, increased replay sample rate, or billing change is needed.
+
+Allowed property classes remain boolean capability/state, coarse role,
+provider name, result enum, duration/count, release/build, and sanitized route.
+Never add a free-form string from a user or backend error response.
+
+## Incident loop
+
+Start with Sentry to identify the release and failure. Use its
+`posthog.session_id` tag to find the masked replay, reproduce against staging,
+and record the root cause and repair in the active `1-projects/context-lc`
+notes. If a privacy-sensitive value reaches either vendor, pause that pipeline,
+delete the affected event/replay in the vendor, update the redaction rule and
+regression test, then resume collection.

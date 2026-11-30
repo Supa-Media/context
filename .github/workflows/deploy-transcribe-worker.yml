@@ -1,0 +1,510 @@
+# Deploy `context-transcribe` — the Cloudflare Worker that transcribes one chunk
+# of meeting audio with a Workers AI binding — when called by the manual production workflow.
+#
+# Modelled on deploy-email-worker.yml: the suite is a hard gate, a preflight
+# names a missing secret instead of letting wrangler fail opaquely, the Worker's
+# secret is pushed from GitHub on every deploy, and the job does not report
+# success until it has proved the thing it deployed can actually work.
+#
+# ── THE ONE STEP THAT MATTERS: "Verify Workers AI is bound AND ENABLED" ─────
+#
+# Workers AI is an ACCOUNT-LEVEL feature. `wrangler deploy` succeeds whether or
+# not it is enabled on the account — an unprovisioned binding is simply absent
+# at runtime — so a pipeline without a live probe goes green while every single
+# transcription returns 500. That is the same failure this repository has now
+# met several times and which deploy-email-worker.yml's header records at
+# length: a green deploy of something that cannot work.
+#
+# `GET /health` answers `{ ok: true, ai: <boolean>, rateLimit: <boolean> }` from
+# inside the deployed Worker, so it is the only thing that can settle the
+# question. `ai: false` FAILS THIS JOB, with a runbook in the failure message,
+# because enabling Workers AI is a thing a human does in the Cloudflare
+# dashboard and a red build is the correct representation of "configured wrong".
+#
+# `rateLimit: false` FAILS THIS JOB TOO, and the reason it is not merely logged
+# is worth stating, because the obvious reason is wrong. It is NOT "the
+# `ratelimits` block went missing from wrangler.jsonc": that cause cannot reach
+# this step at all, because `deploy` has `needs: test`, and
+# src/wranglerConfig.test.ts reddens when the block is absent or renamed. By the
+# time this probe runs, CI has already proved the config declares the binding.
+#
+# So a `false` here means something the config cannot explain — the platform did
+# not attach a binding we declared, or the script answering is not the one this
+# run deployed. Both are broken deploys of exactly the `ai: false` kind: with no
+# CALLABLE limiter, `checkRateLimit` fails closed and every caller that gets past
+# the shared secret gets a `429` — one without a valid `X-Caller-Hash` gets a
+# `400` first — so the Worker transcribes nothing at all. There is no version of
+# that worth going green over — and note that this is the reason a binding that
+# meters nothing still has to be present, which the block in `wrangler.jsonc`
+# argues at length.
+#
+# A MISSING (or non-boolean) `rateLimit` key is a warning rather than a failure.
+# The likeliest cause is a script older than the flag, which is a propagation
+# question and not a configuration one. `ai` gets no such allowance because that
+# key has been in every version of this Worker since its first commit, so its
+# absence is a malformed answer rather than an old one.
+#
+# THE COST OF THAT ALLOWANCE, STATED RATHER THAN GLOSSED: one of the two causes
+# the `false` branch treats as fatal — a `/health` answered by a script this run
+# did not deploy — also lands in this warning branch, when that script is old
+# enough to omit the key. So the same fault is fatal in one branch and tolerated
+# in the other. The trade is deliberate: the 200-retry above does not cover a
+# stale-but-healthy answer, so failing on a missing key would red a deploy on
+# ordinary propagation lag. A permanently stale `TRANSCRIBE_WORKER_URL` is the
+# residual, and it was equally invisible before this flag existed — the flag
+# narrows that hole rather than opening it.
+#
+# WHAT A GREEN `rateLimit` DOES NOT MEAN, and this is the important part as of
+# 2026-09-05: it does NOT mean the caller is metered. A paced probe against the deployed Worker, on two
+# `namespace_id` values and with the binding confirmed attached, established
+# that this binding does not enforce on
+# this account — 30 requests on one key a second apart drew zero refusals.
+# `wrangler.jsonc` says so at length and says to treat this binding's limit as
+# absent. This flag reports that the binding is PRESENT AND CALLABLE, which is
+# the property `checkRateLimit` needs before it will trust it, and nothing more.
+#
+# THE CEILING THAT DOES ENFORCE IS NOT IN THIS WORKER. It is
+# `consumeTranscribeBudget` in the control plane, spent through the `rateLimits`
+# table before this Worker is called at all — twenty per account per minute,
+# the same two numbers as the binding here, pinned to each other by a convex
+# test. So callers ARE metered; they are not metered by the thing
+# this flag reports on, and that is the distinction to keep.
+#
+# So the obvious next step for THIS binding — send `limit + 1` requests and
+# demand a `429` — is NOT written here on purpose. It would go red on the first
+# run and stay red, because the thing it asserts is still false, and moving the
+# ceiling did not change that; it made it not matter. A permanently red step in a workflow
+# that runs after merge does not gate anything, it just leaves `main` red and
+# buries the signal a real `ai: false` would raise. The probe becomes worth
+# writing the day somebody watches this binding return a `429`, which is the
+# condition `wrangler.jsonc` names for trusting it again.
+#
+# ── WHY THE URL IS A SECRET AND NOT A LINE IN A FILE ────────────────────────
+#
+# The probe needs the Worker's address, which is the account's workers.dev
+# subdomain. This repository is public and self-hosting is a supported path, so
+# a deployment-specific hostname does not belong in it — the same treatment
+# `CONTROL_PLANE_URL` gets for the MCP gateway. It arrives as
+# `TRANSCRIBE_WORKER_URL`, which is also what the control plane uses to reach
+# this Worker, so the probe checks the address production actually calls rather
+# than one this workflow constructed.
+name: Deploy Transcribe Worker (production)
+
+on:
+  workflow_call:
+
+# Never on `pull_request`: a deploy triggered by a pull request from a branch
+# pushed HERE would run unreviewed code with the account's Cloudflare
+# credentials. A branch and not a fork — a fork's run inherits no secrets.
+concurrency:
+  group: deploy-transcribe-worker-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  # Must match `name` in infra/transcribe-worker/wrangler.jsonc. Cross-checked
+  # below rather than parsed out of it: wrangler.jsonc is JSONC and its comments
+  # are load-bearing documentation, so a JSON.parse here would either fail or
+  # invite someone to strip them.
+  WORKER_NAME: context-transcribe
+
+jobs:
+  test:
+    name: Test transcribe worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --filter "./infra/transcribe-worker..." --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: infra/transcribe-worker
+        run: pnpm typecheck
+
+      # The suite holds this Worker's two properties: one credential opens it,
+      # and the audio never reaches a log or an error. It gates the deploy for
+      # that reason.
+      - name: Test
+        working-directory: infra/transcribe-worker
+        run: pnpm test
+
+  deploy:
+    name: Deploy + verify context-transcribe
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      # A rename in wrangler.jsonc that this workflow did not follow would make
+      # every verification below check a Worker nobody deployed.
+      - name: Verify this workflow and wrangler.jsonc agree
+        run: |
+          set -euo pipefail
+          config=infra/transcribe-worker/wrangler.jsonc
+          if ! grep -qE "^\s*\"name\"\s*:\s*\"$WORKER_NAME\"" "$config"; then
+            echo "ERROR: $config does not declare name \"$WORKER_NAME\"."
+            echo "Update WORKER_NAME in this workflow to match, or vice versa —"
+            echo "every verification step below keys off it."
+            exit 1
+          fi
+          if ! grep -qE '"binding"\s*:\s*"AI"' "$config"; then
+            echo "ERROR: $config does not declare the Workers AI binding as \"AI\"."
+            echo "src/index.ts reads env.AI; a renamed binding means every request"
+            echo "answers 500 while this deploy stays green."
+            exit 1
+          fi
+          echo "OK — workflow and wrangler.jsonc agree on $WORKER_NAME and the AI binding."
+
+      - name: Verify required secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
+          TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for var in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID TRANSCRIBE_WORKER_SECRET TRANSCRIBE_WORKER_URL; do
+            if [ -z "${!var:-}" ]; then
+              echo "ERROR: missing required secret '$var' in the 'production' environment."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo ""
+            echo "TRANSCRIBE_WORKER_SECRET is this Worker's own credential — NOT"
+            echo "GATEWAY_SECRET and NOT EMAIL_WORKER_SECRET. The same value must also"
+            echo "be set on the Convex deployment, or every transcribe call is 401."
+            echo ""
+            echo "TRANSCRIBE_WORKER_URL is this Worker's address. It is a secret rather"
+            echo "than a line in the repository because the repository is public and the"
+            echo "hostname is deployment-specific."
+            exit 1
+          fi
+          echo "OK — every required secret is present."
+
+      # Prove the token can write to the account wrangler will deploy into,
+      # BEFORE the opaque wrangler failure ("Could not route ... [code: 7003]",
+      # which says nothing about the cause).
+      #
+      # This calls GET /accounts/{id}/workers/scripts — the same endpoint the
+      # "Verify the Worker exists and was just modified" step below already
+      # calls — rather than the bare GET /accounts/{id} this step used until
+      # 2026-09-07. The bare form needs "Account Settings: Read" — a
+      # permission this deploy has no other use for — and that day the token
+      # lost exactly that scope while otherwise unchanged (it could still
+      # deploy). Two sibling workflows (deploy-router.yml,
+      # deploy-email-worker.yml) died on Cloudflare 9109 ("Unauthorized to
+      # access requested resource") from the identical bare call; this
+      # workflow carried the same step and would have failed the same way on
+      # its next trigger. `/workers/scripts` needs only "Workers Scripts: Read",
+      # a strict subset of "Workers Scripts: Edit", which `wrangler deploy`
+      # below needs no matter what — so this preflight can never need a
+      # permission the deploy does not already require.
+      #
+      # It can no longer print the account's NAME — that field lives behind
+      # the same "Account Settings: Read" this step now deliberately avoids
+      # asking for — so it prints the script COUNT instead. A count is not an
+      # identifier; it proves the token can list this account's Workers, which
+      # is the fact this step exists to establish.
+      - name: Verify Cloudflare credentials (preflight)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          resp="$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
+          printf '%s' "$resp" | node -e '
+            let s = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", c => s += c).on("end", () => {
+              const d = JSON.parse(s || "{}");
+              if (d.success) {
+                console.log("[ok] token can list Workers scripts for this account (" + (d.result || []).length + " script(s)).");
+              } else {
+                console.error("[FAIL] CLOUDFLARE_API_TOKEN cannot read Workers scripts for CLOUDFLARE_ACCOUNT_ID.");
+                console.error("       Cloudflare errors: " + JSON.stringify(d.errors));
+                console.error("");
+                console.error("       Code 9109 (\"Unauthorized to access requested resource\") means one of:");
+                console.error("         - CLOUDFLARE_ACCOUNT_ID is wrong for this token, or");
+                console.error("         - CLOUDFLARE_API_TOKEN itself is invalid or expired, or");
+                console.error("         - the token is missing \"Workers Scripts: Read\" (or :Edit) on this account.");
+                console.error("       wrangler deploy below needs \"Workers Scripts: Edit\" regardless, so if");
+                console.error("       this is a permission gap, that same edit fixes both.");
+                process.exit(1);
+              }
+            });
+          '
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --filter "./infra/transcribe-worker..." --frozen-lockfile
+
+      # DEPLOY FIRST, secret after — the ordering `deploy-router.yml` and
+      # `deploy-email-worker.yml` fixed for the same reason.
+      # `wrangler secret put` acts on whatever version of the script is
+      # CURRENTLY LIVE. If a future edit to `wrangler.jsonc` ever declared
+      # `TRANSCRIBE_WORKER_SECRET` under `vars` — the exact mistake
+      # `infra/router/wrangler.jsonc` made — running the secret push before
+      # this step would collide with that plaintext var on every run, forever,
+      # because the one step that retires it (`wrangler deploy`) would never
+      # get to run: Cloudflare 10053, "Binding name '<NAME>' already in use".
+      # `wrangler.jsonc` declares no `vars` today (see its header), so this
+      # file has not hit that failure — but the ordering that prevents it
+      # costs nothing and matches its two siblings.
+      - name: Deploy context-transcribe
+        working-directory: infra/transcribe-worker
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # Push the Worker's secret from GitHub on every deploy, so the live Worker
+      # is reproducible from this repository rather than from whatever somebody
+      # once typed at a terminal. `wrangler secret put` is idempotent and reads
+      # the value from STDIN, so it is never placed on a command line, in the
+      # process table, or in a log.
+      - name: Sync the Worker's secret
+        working-directory: infra/transcribe-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TRANSCRIBE_WORKER_SECRET" | pnpm exec wrangler secret put TRANSCRIBE_WORKER_SECRET
+          echo "OK — the Worker's secret matches this repository's."
+
+      # ── Verification 1: something was actually deployed, by this run. ──────
+      #
+      # A `wrangler deploy` that no-ops, or that deployed into a different
+      # account, leaves the script either absent or untouched.
+      - name: Verify the Worker exists and was just modified
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          resp="$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
+          printf '%s' "$resp" | node -e '
+            let s = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", c => s += c).on("end", () => {
+              const d = JSON.parse(s || "{}");
+              const name = process.argv[1];
+              if (!d.success) {
+                console.error("[FAIL] could not list Workers: " + JSON.stringify(d.errors));
+                process.exit(1);
+              }
+              const script = (d.result || []).find((s) => s.id === name);
+              if (!script) {
+                console.error("[FAIL] no Worker named " + name + " exists in this account.");
+                console.error("       wrangler deploy reported success, so it deployed somewhere else.");
+                process.exit(1);
+              }
+              const age = (Date.now() - Date.parse(script.modified_on)) / 60000;
+              if (!Number.isFinite(age) || age > 30) {
+                console.error("[FAIL] " + name + " was last modified " + Math.round(age) +
+                  " minutes ago — this run did not deploy it.");
+                process.exit(1);
+              }
+              console.log("[ok] " + name + " was modified " + Math.round(age) + " minute(s) ago.");
+            });
+          ' "$WORKER_NAME"
+
+      # ── Verification 2: the secret is bound, not merely uploaded. ──────────
+      #
+      # Only the NAME is read. The value is never fetched, printed, or
+      # compared — the API does not return it, and this step must never become
+      # the reason someone wishes it did.
+      #
+      # The list can lag the put. Production email deploy 44202720278 uploaded
+      # its secrets and, one second later, read `(none)`. The existence check
+      # above does not wait, so a single read here can fail a deploy whose
+      # secret is bound. This step looks again for about 30 seconds, then
+      # fails with the same words the single read used. REQUIRED_SECRETS
+      # selects this Worker's name; the default pair belongs to the email Worker.
+      - name: Verify TRANSCRIBE_WORKER_SECRET is bound to the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          REQUIRED_SECRETS: TRANSCRIBE_WORKER_SECRET
+        run: node scripts/email-worker-binding.mjs
+
+      # ── Verification 3: WORKERS AI IS ACTUALLY ENABLED ON THIS ACCOUNT. ────
+      #
+      # THE STEP THIS WHOLE WORKFLOW EXISTS FOR.
+      #
+      # Everything above proves a script was uploaded and a secret attached to
+      # it. None of it says the account has Workers AI, and `wrangler deploy`
+      # never will: an unprovisioned binding is absent at runtime, not at deploy
+      # time. `/health` reports `ai` from inside the deployed Worker, which is
+      # the only place the truth exists.
+      #
+      # It is unauthenticated on purpose — it depends on no caller, no
+      # workspace and no secret, so it reveals nothing — which is what lets this
+      # probe run without putting a credential on the wire.
+      #
+      # Retried, because a fresh deploy takes a few seconds to become globally
+      # routable and a 404 here would otherwise be reported as a broken account.
+      - name: Verify Workers AI is bound AND ENABLED on the account
+        env:
+          TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
+        run: |
+          set -euo pipefail
+          base="${TRANSCRIBE_WORKER_URL%/}"
+          url="$base/health"
+
+          body=""
+          code=""
+          for attempt in $(seq 1 10); do
+            code="$(curl -s -o /tmp/transcribe-health.json -w '%{http_code}' --max-time 20 "$url" || true)"
+            if [ "$code" = "200" ]; then
+              break
+            fi
+            echo "Attempt $attempt: GET /health returned $code, waiting for the deploy to propagate."
+            sleep 10
+          done
+
+          if [ "$code" != "200" ]; then
+            echo "[FAIL] GET \$TRANSCRIBE_WORKER_URL/health returned $code; expected 200."
+            echo "       Either the Worker is not routable at that address, or"
+            echo "       TRANSCRIBE_WORKER_URL points somewhere else. The URL is not"
+            echo "       printed here: it is a secret because this repository is public."
+            exit 1
+          fi
+
+          body="$(cat /tmp/transcribe-health.json)"
+          rm -f /tmp/transcribe-health.json
+          node -e '
+            let d;
+            try { d = JSON.parse(process.argv[1] || ""); } catch { d = null; }
+            if (!d || d.ok !== true) {
+              console.error("[FAIL] /health did not answer { ok: true, ... }: " + process.argv[1]);
+              process.exit(1);
+            }
+            // `!== true` rather than `=== false`, so a MISSING `ai` fails here
+            // too — that key has been in every version of this Worker, so its
+            // absence is a malformed answer rather than an old one. The message
+            // says which was received, because "reports ai: false" was printed
+            // for an absent key as well and sent the reader looking for a
+            // setting that was not what they had.
+            if (d.ai !== true) {
+              console.error("[FAIL] the deployed Worker did not report ai: true (got " + JSON.stringify(d.ai) + ").");
+              console.error("");
+              console.error("  WORKERS AI IS NOT ENABLED ON THIS CLOUDFLARE ACCOUNT.");
+              console.error("");
+              console.error("  The script deployed, the secret is bound, and every single");
+              console.error("  POST /transcribe will answer 500 {\"error\":\"workers ai is not");
+              console.error("  bound\"} until somebody turns it on. Nothing in this repository");
+              console.error("  can do that.");
+              console.error("");
+              console.error("  Fix, in the Cloudflare dashboard:");
+              console.error("    Account -> AI -> Workers AI -> enable it for this account,");
+              console.error("    then re-run this workflow (Actions -> Deploy Transcribe");
+              console.error("    Worker (production) -> Run workflow).");
+              console.error("");
+              console.error("  If it is already enabled, check that wrangler.jsonc still");
+              console.error("  declares { \"ai\": { \"binding\": \"AI\" } } — src/index.ts reads");
+              console.error("  env.AI and a renamed binding looks identical from here.");
+              process.exit(1);
+            }
+            console.log("[ok] the deployed Worker reports ai: true — Workers AI is enabled.");
+            // The header of this file argues why this one is fatal and why a
+            // MISSING key is not. Short version: the config cause is already
+            // excluded by `needs: test`, so a `false` is the platform or the
+            // wrong script, and either way the Worker transcribes nothing.
+            if (d.rateLimit === true) {
+              console.log("[ok] the deployed Worker reports rateLimit: true — the limiter binding is");
+              console.log("     present and callable. NOT that IT meters: this binding does not enforce");
+              console.log("     on this account (see wrangler.jsonc), and is to be treated as absent");
+              console.log("     until somebody watches it return a 429. The ceiling that does enforce");
+              console.log("     is consumeTranscribeBudget in the control plane.");
+            } else if (d.rateLimit === false) {
+              console.error("[FAIL] the deployed Worker reports rateLimit: false.");
+              console.error("");
+              console.error("  THE DEPLOYED SCRIPT HAS NO CALLABLE RATE-LIMIT BINDING.");
+              console.error("");
+              console.error("  checkRateLimit fails closed, so every caller that gets past the");
+              console.error("  shared secret is being answered 429 and nothing transcribes.");
+              console.error("");
+              console.error("  This is NOT wrangler.jsonc losing the `ratelimits` block: this job");
+              console.error("  needs `test`, and src/wranglerConfig.test.ts reddens when that block");
+              console.error("  is missing or renamed, so the config was already proved green.");
+              console.error("");
+              console.error("  Two causes reach this branch, and neither is the config:");
+              console.error("    1. The platform did not attach a binding we declared. Check the");
+              console.error("       deployed version in the Cloudflare dashboard: Workers ->");
+              console.error("       context-transcribe -> Settings -> Bindings.");
+              console.error("    2. TRANSCRIBE_WORKER_URL points at a Worker this run did not");
+              console.error("       deploy — note that a script merely OLDER than the flag would");
+              console.error("       omit the key rather than report false, so this is a different,");
+              console.error("       post-flag Worker answering at that address.");
+              console.error("");
+              console.error("  Re-running is worth one attempt before either.");
+              process.exit(1);
+            } else {
+              // Absent, null, or any non-boolean. Not narrowed to "absent": the
+              // narrower sentence was measurably false for `null`, `"true"` and
+              // `1`, all of which land here.
+              console.log("[warn] /health answered no readable rateLimit flag (" + JSON.stringify(d.rateLimit) + ").");
+              console.log("       The likeliest cause is a script older than the flag, which is a");
+              console.log("       propagation question rather than a configuration one, so it is");
+              console.log("       not fatal. Re-run if it does not clear.");
+              console.log("       NOTE: this branch tolerates one fault the FAIL branch does not —");
+              console.log("       a /health answered by a script this run did not deploy. Making it");
+              console.log("       fatal would red a deploy on ordinary propagation lag, which the");
+              console.log("       200-retry above does not cover; a stale TRANSCRIBE_WORKER_URL is");
+              console.log("       the residual, and it was equally invisible before this flag.");
+            }
+          ' "$body"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Transcribe worker deploy (production)"
+            echo ""
+            echo "- **Worker:** \`$WORKER_NAME\`"
+            echo "- **Does:** one chunk of audio in, \`{ text, segments }\` out. No KV,"
+            echo "  no R2, no D1, no state. The audio is never written and never logged."
+            echo "- **Verified:** the script was modified by this run;"
+            echo "  \`TRANSCRIBE_WORKER_SECRET\` is bound; and \`GET /health\` reports"
+            echo "  \`ai: true\`, which is the only proof that Workers AI is enabled on"
+            echo "  the account; and that \`/health\` did not report"
+            echo "  \`rateLimit: false\`, which would have failed this job. A green run"
+            echo "  where the key was ABSENT proves nothing about the limiter — the"
+            echo "  step log says which happened."
+            echo "- **This binding does not meter:** proven by paced probe in"
+            echo "  the earlier checks; the ceiling that enforces is"
+            echo "  \`consumeTranscribeBudget\` in the control plane, which"
+            echo "  this workflow does not deploy and cannot probe. Nothing here"
+            echo "  asserts either limiter counts."
+            echo "- **Not verified by CI:** that the control plane holds the same"
+            echo "  \`TRANSCRIBE_WORKER_SECRET\`. Both halves come from this repository's"
+            echo "  GitHub secret, but nothing here compares them — see the equivalent"
+            echo "  step in \`deploy-email-worker.yml\` for what that gap cost once."
+            echo "- **Commit:** \`${GITHUB_SHA::7}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

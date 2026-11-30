@@ -1,0 +1,82 @@
+/**
+ * The Lab's three questions from Tex's Worker, behind its own secret (`AGENT_WORKER_SECRET`; `functions/labWho.ts`):
+ *
+ *  - `POST /agent-texts/lab-who` `{ accessToken }` → `{ status: "ok", userId, handle, developer }` | `{ status: "refused" }`
+ *  - `POST /agent-texts/lab-page` `{ accessToken }` → the developer's Tex page data, or `{ status: "refused" }`
+ *  - `POST /agent-texts/lab-shared` `{ accessToken, said? }` → `{ status: "ok", chats }`, or `{ status: "refused" }`;
+ *    `said` is the yeses Tex's Worker keeps (`[{ userId, sharedAt }]`, at most 500), counted in place of the table
+ *  - `POST /agent-texts/lab-tool-stats` `{ accessToken, days?, kind?, model? }` → `{ status: "ok", stats }` (the Lab's
+ *    Tools tab, from the turn log kept here), or `{ status: "refused" }`
+ *  - `POST /agent-texts/lab-tex-stats` `{ accessToken }` → `{ status: "ok", totals }` (tex_dev `tex_stats`'s chat
+ *    totals, counted from the rows kept here, for a developer), or `{ status: "refused" }`; the figures and spend are
+ *    Tex's Worker's own, read with its own analytics token
+ *
+ * Always 200 with a status, `bad_request` for a body without a token. The token is hashed here and the person is read
+ * from its grant; nothing in the body names who acts, and nothing is logged.
+ */
+
+import { internal } from "../../../_generated/api";
+import type { ActionCtx } from "../../../_generated/server";
+import { hashToken } from "../crypto";
+import { json, stringField } from "../gatewayAuth";
+
+async function hashedOf(body: Record<string, unknown>): Promise<string | null> {
+  const accessToken = stringField(body, "accessToken");
+  return accessToken === null ? null : await hashToken(accessToken);
+}
+
+export async function labWhoHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashedOf(body);
+  if (hashedAccessToken === null) return json({ status: "bad_request" });
+  return json(await ctx.runQuery(internal.functions.labWho.who, { hashedAccessToken }));
+}
+
+export async function labPageHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashedOf(body);
+  if (hashedAccessToken === null) return json({ status: "bad_request" });
+  return json(await ctx.runQuery(internal.functions.labWho.page, { hashedAccessToken }));
+}
+
+/** The most yeses one call may carry: the Lab's list reads at most this many (`lib/texLabShared.ts`). */
+const MAX_SAID = 500;
+const USER_ID = /^[a-z0-9]{1,64}$/;
+
+/** Tex's own yeses, `[{ userId, sharedAt }]`, or null when none were sent; "bad" for anything else. */
+export function saidOf(value: unknown): Array<{ userId: string; sharedAt: number }> | null | "bad" {
+  if (value === undefined) return null;
+  if (!Array.isArray(value) || value.length > MAX_SAID) return "bad";
+  const said = value.map((entry) => entry as { userId?: unknown; sharedAt?: unknown });
+  if (!said.every((e) => e !== null && typeof e === "object" && typeof e.userId === "string" && USER_ID.test(e.userId) && typeof e.sharedAt === "number" && Number.isFinite(e.sharedAt))) return "bad";
+  return said.map((e) => ({ userId: e.userId as string, sharedAt: e.sharedAt as number }));
+}
+
+export async function labSharedHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashedOf(body);
+  if (hashedAccessToken === null) return json({ status: "bad_request" });
+  const said = saidOf(body.said);
+  if (said === "bad") return json({ status: "bad_request" });
+  return json(await ctx.runQuery(internal.functions.labWho.shared, { hashedAccessToken, ...(said !== null ? { said } : {}) }));
+}
+
+export async function labToolStatsHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashedOf(body);
+  if (hashedAccessToken === null) return json({ status: "bad_request" });
+  return json(await ctx.runQuery(internal.functions.labWho.toolStats, { hashedAccessToken, days: body.days, kind: body.kind, model: body.model }));
+}
+
+export async function labTexStatsHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashedOf(body);
+  if (hashedAccessToken === null) return json({ status: "bad_request" });
+  if (!(await ctx.runQuery(internal.functions.labWho.isDeveloper, { hashedAccessToken }))) return json({ status: "refused" });
+  const totals = await ctx.runQuery(internal.functions.texChatTotals.totals, {});
+  return json({ status: "ok", totals });
+}
+
+/** Registered together in `http.ts`, each behind the agent Worker's secret. */
+export const LAB_WHO_ROUTES = [
+  ["/agent-texts/lab-who", labWhoHandler],
+  ["/agent-texts/lab-page", labPageHandler],
+  ["/agent-texts/lab-shared", labSharedHandler],
+  ["/agent-texts/lab-tool-stats", labToolStatsHandler],
+  ["/agent-texts/lab-tex-stats", labTexStatsHandler],
+] as const;

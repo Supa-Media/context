@@ -1,0 +1,158 @@
+/**
+ * Who a Lab caller is, for the Lab in Tex's Worker (the clean Tex/Context split, Dev, 2026-11-29). The Lab and its
+ * data left the control plane, but grants and people did not, so Tex's Worker asks here with the caller's own token,
+ * behind its own secret (`lib/gatewayRoutes/labWho.ts`):
+ *
+ *  - `who`: the person a live grant speaks for, their handle, and whether they develop on Tex;
+ *  - `page`: that developer's own Tex page data (`texPage.ts` `pageForUser`), as `tex_dev page` answered;
+ *  - `shared`: the chats people shared with the developers (`lib/texLabShared.ts`), as `tex_dev shared` answered;
+ *  - `toolStats`: the Lab's Tools tab and `tex_dev tool_stats`, counted from the turn log (`agentTurns`), which stays
+ *    here; `tex_stats` is its route's own action (`lib/gatewayRoutes/labWho.ts`), since its spend is a fetch.
+ *
+ * A developer is a live grant of an AI client of their own (never one of Context's `context_*` clients, which include
+ * Tex's), whose person owns or edits the pinned context and is staff, the Lab's own door before it moved.
+ *
+ * `mine` asks the same of a signed-in session instead of a grant (Dev, 2026-11-29: the Lab at tex.lc/lab signs in with
+ * tex.lc's own sign-in, not through the connect-an-app page). Tex's Worker calls it with the session's own token, so
+ * Convex checks the session; it only ever answers about its caller. A session is the person themself, so the
+ * own-AI-client rule has nothing to check; owner or editor of the pinned context, and staff, still hold.
+ */
+
+import { v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
+import { internalQuery, query, type QueryCtx } from "../_generated/server";
+import { userIsStaff } from "./lib/admin";
+import { getAuthUserId } from "./lib/signedIn";
+import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
+import { handleForUser } from "./lib/identities";
+import { pinnedContextWorkspace } from "./lib/pinnedContext";
+import { labReaches, sharedChats } from "./lib/texLabShared";
+import { getMembership } from "./lib/workspaceAuth";
+import { pageForUser } from "./texPage";
+import { toolStatsReport } from "./lib/adminFns/texToolStats";
+
+type Caller = { userId: Id<"users">; clientId: string };
+
+async function callerOf(ctx: QueryCtx, hashedAccessToken: string): Promise<Caller | null> {
+  const live = await resolveLiveGrant(ctx, hashedAccessToken);
+  const userId = live?.grant.userId;
+  if (!live || !userId) return null;
+  return { userId, clientId: live.grant.clientId };
+}
+
+/** Whether a caller develops on Tex: their own AI client, an owner or editor of the pinned context, and staff. */
+export async function developsOnTex(ctx: QueryCtx, caller: Caller): Promise<boolean> {
+  if (caller.clientId.startsWith("context_")) return false;
+  return await editsPinnedAsStaff(ctx, caller.userId);
+}
+
+/** An owner or editor of the pinned context, and staff. */
+async function editsPinnedAsStaff(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
+  const pinned = await pinnedContextWorkspace(ctx);
+  if (pinned === null) return false;
+  const membership = await getMembership(ctx, pinned._id, userId);
+  if (membership === null || (membership.role !== "owner" && membership.role !== "editor")) return false;
+  return await userIsStaff(ctx, userId);
+}
+
+export const who = internalQuery({
+  args: { hashedAccessToken: v.string() },
+  returns: v.union(
+    v.object({ status: v.literal("ok"), userId: v.string(), handle: v.union(v.string(), v.null()), developer: v.boolean() }),
+    v.object({ status: v.literal("refused") }),
+  ),
+  handler: async (ctx, { hashedAccessToken }) => {
+    const caller = await callerOf(ctx, hashedAccessToken);
+    if (caller === null) return { status: "refused" as const };
+    return {
+      status: "ok" as const,
+      userId: caller.userId,
+      handle: await handleForUser(ctx, caller.userId),
+      developer: await developsOnTex(ctx, caller),
+    };
+  },
+});
+
+async function developer(ctx: QueryCtx, hashedAccessToken: string): Promise<Id<"users"> | null> {
+  const caller = await callerOf(ctx, hashedAccessToken);
+  return caller !== null && (await developsOnTex(ctx, caller)) ? caller.userId : null;
+}
+
+export const page = internalQuery({
+  args: { hashedAccessToken: v.string() },
+  returns: v.any(),
+  handler: async (ctx, { hashedAccessToken }) => {
+    const userId = await developer(ctx, hashedAccessToken);
+    return userId === null ? { status: "refused" } : await pageForUser(ctx, userId);
+  },
+});
+
+export const shared = internalQuery({
+  // `said`: the yeses Tex's Worker keeps (the Tex/Context split; `lib/texLabShared.ts` `sharedChats`). None, none listed.
+  args: { hashedAccessToken: v.string(), said: v.optional(v.array(v.object({ userId: v.string(), sharedAt: v.number() }))) },
+  returns: v.any(),
+  handler: async (ctx, { hashedAccessToken, said }) => {
+    const userId = await developer(ctx, hashedAccessToken);
+    return userId === null ? { status: "refused" } : { status: "ok", chats: await sharedChats(ctx, userId, said) };
+  },
+});
+
+/** tex_dev `tool_stats`'s window: 1 to 90 days, 7 when none is given. */
+export function toolStatsDays(days: unknown): number {
+  if (typeof days !== "number" || !Number.isFinite(days)) return 7;
+  return Math.min(90, Math.max(1, Math.floor(days)));
+}
+
+function filterArg(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed === "" ? undefined : trimmed.slice(0, 200);
+}
+
+export const toolStats = internalQuery({
+  args: { hashedAccessToken: v.string(), days: v.optional(v.any()), kind: v.optional(v.any()), model: v.optional(v.any()) },
+  returns: v.any(),
+  handler: async (ctx, { hashedAccessToken, days, kind, model }) => {
+    const userId = await developer(ctx, hashedAccessToken);
+    if (userId === null) return { status: "refused" };
+    return { status: "ok", stats: await toolStatsReport(ctx, toolStatsDays(days), Date.now(), { kind: filterArg(kind), model: filterArg(model) }) };
+  },
+});
+
+/**
+ * Whether a developer's Lab reaches one chat's history (`lib/texLabShared.ts` `labReaches`), for the gateway's
+ * read-only Lab ledger door. `{ status: "refused" }` for anyone not a developer and for every owner the Lab page does
+ * not show them.
+ */
+export const reaches = internalQuery({
+  args: {
+    hashedAccessToken: v.string(),
+    owner: v.object({ person: v.optional(v.string()), chat: v.optional(v.string()) }),
+    said: v.optional(v.array(v.object({ userId: v.string(), sharedAt: v.number() }))),
+  },
+  returns: v.object({ status: v.union(v.literal("ok"), v.literal("refused")) }),
+  handler: async (ctx, { hashedAccessToken, owner, said }) => {
+    const userId = await developer(ctx, hashedAccessToken);
+    return { status: userId !== null && (await labReaches(ctx, userId, owner, said)) ? ("ok" as const) : ("refused" as const) };
+  },
+});
+
+export const isDeveloper = internalQuery({
+  args: { hashedAccessToken: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { hashedAccessToken }) => (await developer(ctx, hashedAccessToken)) !== null,
+});
+
+/** The signed-in session's own answer to `who`, for the Lab page on tex.lc (see the header). */
+export const mine = query({
+  args: {},
+  returns: v.union(
+    v.object({ status: v.literal("ok"), userId: v.string(), handle: v.union(v.string(), v.null()), developer: v.boolean() }),
+    v.object({ status: v.literal("refused") }),
+  ),
+  handler: async (ctx) => {
+    const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
+    if (userId === null) return { status: "refused" as const };
+    return { status: "ok" as const, userId, handle: await handleForUser(ctx, userId), developer: await editsPinnedAsStaff(ctx, userId) };
+  },
+});

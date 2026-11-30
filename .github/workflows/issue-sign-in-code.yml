@@ -1,0 +1,79 @@
+# Issue one sign-in code for an account that cannot read its own mail, and mail
+# it to the team inbox (owner, 2026-11-11; `apps/convex/functions/signInCodes.ts`).
+#
+# The CUJ account and the App Store and directory reviewers used to sign in
+# with fixed codes, which failed the CASA assessment (1.2.1, 1.3.1, 1.3.2,
+# 1.3.4). Now staff run this before a review: the code is random, works once,
+# expires after ten minutes, and ten wrong tries delete it. Running it again
+# replaces the last one. Give it to the reviewer only through the review's
+# private form. Google's verification reviewer no longer uses this; it signs in
+# with "Set a reviewer password" (2026-11-18).
+#
+# Manual only. The code goes to the deployment's team inbox
+# (`SIGNUP_ALERTS_EMAIL`) and never into this log: this repository is public,
+# and so is this log. The answer printed is only when the code expires.
+name: Issue a sign-in code
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment the account is on."
+        type: choice
+        options:
+          - production
+          - staging
+        default: production
+      account:
+        description: "connector-review is the App Store and Claude/ChatGPT directory reviewer."
+        type: choice
+        options:
+          - connector-review@supa.media
+          - directory-review@supa.media
+          # The CUJ account: its address is the environment's TEST_ACCOUNT_EMAIL
+          # variable, never written in this public repository.
+          - cuj-test-account
+        default: connector-review@supa.media
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-sign-in-code-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Issue and mail the code
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          ACCOUNT: ${{ inputs.account }}
+          TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+        run: |
+          set -euo pipefail
+          if [ "$ACCOUNT" = "cuj-test-account" ]; then
+            if [ -z "${TEST_ACCOUNT_EMAIL:-}" ]; then
+              echo "::error::TEST_ACCOUNT_EMAIL is not set on this environment."
+              exit 1
+            fi
+            ACCOUNT="$TEST_ACCOUNT_EMAIL"
+          fi
+          args=$(jq -cn --arg email "$ACCOUNT" '{email: $email}')
+          answer=$(npx convex run functions/signInCodes:mailToTeam "$args" 2>/dev/null)
+          # Only the expiry: the answer holds no code, and nothing else is echoed.
+          echo "Mailed to the team inbox; expires $(echo "$answer" | jq -r '.expiresAt / 1000 | todate')"

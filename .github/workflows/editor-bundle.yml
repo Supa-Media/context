@@ -1,0 +1,183 @@
+name: Editor bundle
+# Its own workflow file because ci.yml is at the 1,000-line cap
+# (architecture.config.json); its triggers and concurrency mirror ci.yml's.
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+
+# The same grouping as ci.yml: a newer push to a pull request cancels the run
+# for the older commit, and pushes to main are each kept.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ── THE COMMITTED EDITOR BUNDLE IS CHECKED HERE AND NOWHERE ELSE ──────────
+  #
+  # `apps/mobile/features/console/files/webview/bundle.generated.ts` is ~500kb
+  # of minified CodeMirror that ships to a phone and runs against somebody's
+  # private note. `__tests__/editorBundle.test.ts` opens with "THE COMMITTED
+  # BUNDLE IS THE CODE IN THIS REPOSITORY" and does not check that: it hashes
+  # the bundle's *inputs* — the six repo sources and the twenty package versions
+  # — and asserts a handful of shapes about the output (it starts `"use
+  # strict";(()=>{`, it is over 100kb, it contains no `eval(`). Measured: a
+  # `navigator.sendBeacon` snippet appended to the `EDITOR_BUNDLE` string passed
+  # that suite, `webviewHost.test.ts`, and all 2,459 mobile tests, because no
+  # source file was touched and nothing in the payload needs `eval`.
+  #
+  # The only guard that closes it is rebuilding and comparing, and that belongs
+  # here rather than in Jest for the reason the generator's own header gives:
+  # esbuild is deliberately not a dependency of `apps/mobile`, and adding a
+  # bundler to a React Native app's dependency tree to run one assertion is a
+  # worse trade than a job. It is also a fact about this job that it can only be
+  # written because the build IS reproducible — verified byte-identical on a
+  # clean tree before this was added. If that ever stops being true, this job
+  # goes red and says so, which is the right direction to fail in.
+  editor-bundle:
+    name: The committed editor and map bundles are what their sources build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          paths: |
+            apps/mcp/src/forms/**
+            apps/mcp/src/forms.js
+            apps/mcp/src/lists/**
+            apps/mcp/src/lists.js
+            apps/mcp/src/sheets/**
+            apps/mobile/features/console/faces/**
+            apps/mobile/features/console/files/**
+            apps/mobile/features/console/map/live/**
+            apps/mobile/features/console/presence/**
+            apps/mobile/features/chaos/figureGeometry.ts
+            apps/mobile/features/chaos/texMarkDom.ts
+            apps/mobile/features/design/tokens/colors.ts
+            apps/mobile/features/design/tokens/landingColors.ts
+            apps/mobile/features/voice/**
+            apps/mobile/package.json
+            packages/drawings/**
+            packages/shared/**
+            scripts/build-editor-bundle.mjs
+            scripts/build-map-bundle.mjs
+            scripts/lib/guest-bundle.mjs
+            .github/workflows/editor-bundle.yml
+
+      - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.affected == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.scope.outputs.affected == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The whole workspace: esbuild reaches this script through the repo root,
+      # where `convex` already installs it, and the generator records the
+      # resolved version of every package it bundles — so a partial install
+      # would rebuild against different code than the commit was built from.
+      - name: Install
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # What this binds, and what it does not. A hand-edited blob is caught:
+      # the rebuild does not reproduce it. A compromised *dependency* is not —
+      # it rebuilds to the same bytes and this job goes green. That is npm's
+      # threat model rather than this one, and saying so here stops the job
+      # reading as a broader promise than it is.
+      #
+      # `esbuild` is a root transitive of `convex` and deliberately not a
+      # bundle input, so a root lockfile bump changes the minified output and
+      # turns this red — with a message whose second branch reads "contains
+      # code that is not in this repository". That is the wrong sentence for
+      # that cause; the honest fix is to record esbuild's resolved version in
+      # the generated header so the failure can name itself.
+      - name: Rebuild the bundle from its sources
+        if: steps.scope.outputs.affected == 'true'
+        run: node scripts/build-editor-bundle.mjs
+
+      - name: It must be byte-for-byte what is committed
+        if: steps.scope.outputs.affected == 'true'
+        run: |
+          set -euo pipefail
+          file=apps/mobile/features/console/files/webview/bundle.generated.ts
+          if git diff --quiet -- "$file"; then
+            echo "OK — the committed bundle is exactly what its sources build."
+            exit 0
+          fi
+          echo "ERROR: $file is not what its sources build."
+          echo ""
+          echo "Either somebody edited a source and did not re-run the generator"
+          echo "— in which case run \`node scripts/build-editor-bundle.mjs\` and"
+          echo "commit the result — or the committed bundle contains code that"
+          echo "is not in this repository, which is the case this job exists for."
+          echo ""
+          # The bundle is one enormous line, so a real diff is unreadable and
+          # would print the injected code into a public log as the only record
+          # of it. The stat says the file moved; the artifact below is what a
+          # reviewer actually reads.
+          git diff --stat -- "$file"
+          exit 1
+
+      # The phone app's live map: the web build's canvas engine, run in a web
+      # view because React Native has no canvas. Same promise as the editor.
+      - name: Rebuild the map bundle from its sources
+        if: steps.scope.outputs.affected == 'true'
+        run: node scripts/build-map-bundle.mjs
+
+      - name: The map bundle must be byte-for-byte what is committed
+        if: steps.scope.outputs.affected == 'true'
+        run: |
+          set -euo pipefail
+          file=apps/mobile/features/console/map/live/webview/bundle.generated.ts
+          if git diff --quiet -- "$file"; then
+            echo "OK — the committed map bundle is exactly what its sources build."
+            exit 0
+          fi
+          echo "ERROR: $file is not what its sources build."
+          echo "Run \`node scripts/build-map-bundle.mjs\` and commit the result,"
+          echo "unless the committed bundle holds code that is not in this repository."
+          git diff --stat -- "$file"
+          exit 1
+
+      # Uploaded only on failure, and only the rebuilt file: a reviewer needs to
+      # compare it against the commit to see what was added, and scrolling a
+      # 500kb single-line diff in a job log is not that.
+      - name: What the sources actually build
+        if: failure() && steps.scope.outputs.affected == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-rebuilt
+          path: |
+            apps/mobile/features/console/files/webview/bundle.generated.ts
+            apps/mobile/features/console/map/live/webview/bundle.generated.ts
+          if-no-files-found: error
+
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
+  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
+  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  required-gate:
+    name: required gate (editor-bundle)
+    if: ${{ always() }}
+    needs: [editor-bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci-required-gate.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Every needed job passed, or skipped for an allowed reason
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: node scripts/ci-required-gate.mjs

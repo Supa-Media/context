@@ -1,0 +1,26 @@
+{
+  "name": "@context/meetings",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Meeting capture core: session state, transcripts, detection, and the Markdown a meeting becomes in the customer's own bucket",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./protocol": "./src/protocol.js",
+    "./note": "./src/note.js",
+    "./paths": "./src/paths.js",
+    "./detect": "./src/detect.js",
+    "./recorder": "./src/recorder.js",
+    "./chunks": "./src/chunks.js",
+    "./session": "./src/session.js",
+    "./recovery": "./src/recovery.js",
+    "./summary": "./src/summary.js",
+    "./scheduled": "./src/scheduled.js"
+  },
+  "scripts": {
+    "test": "node test/test.mjs",
+    "typecheck": "echo \"no typecheck (JSDoc-typed ESM, checked by consumers)\" && exit 0",
+    "lint": "echo \"no lint configured yet\" && exit 0"
+  }
+}

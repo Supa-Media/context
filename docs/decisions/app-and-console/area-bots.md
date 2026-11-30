@@ -1,0 +1,351 @@
+# Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to
+
+*Decided by the owner, 2026-11-25* (boards "Grok bots as area owners",
+approved with "build").
+
+**Why.** The owner runs several prompted bots (Grok bots: Finance, Pipeline,
+Architect and others) and wants each to own an area the way a person does:
+"I want to be able to support agents that can be prompted. In particular,
+different grok bots." A bot told only "you are connected to Context" orients
+as a general-purpose assistant; one told which area it holds orients there,
+keeps its notes there and knows what its modes ask of it.
+
+**What it is.**
+
+- **A bot is an agent with a card that says so.** It is a name in the
+  workspace's `agents:` list, and its card in the Areas folder's `people/`
+  says `bot: grok`, `belongs_to:` (whose bot it is, a person's handle) and
+  `reach:` (`mail`, it checks its mail; or `webhook`). Grok is the first kind;
+  another is one word in `BOT_KINDS` (`packages/shared/src/areaBots.cjs`).
+  A card never holds a login, a key or a webhook address: those are kept
+  sealed on the server (non-negotiable 1).
+- **Picking one.** The area panel's Owner menu lists the workspace's bots in
+  their own group, each with whose it is ("Alice's Grok bot"), and
+  "+ Add a Grok bot…", which asks whose bot it is and its name where it is
+  drawn, then writes the agents list, the card and the owner line.
+- **Its prompt.** A bot holding an area shows "Prompt for <name>" with Copy
+  prompt: who it is and whose, the area it owns, `orient { area }` first, its
+  notes and goals in the area, projects in the Projects folder with an
+  `area:` line naming this area unless they serve another, its mail, and
+  what its modes ask.
+- **One delegate per area** (decided by the owner, 2026-11-25: "1 delegate
+  per area please", replacing a delegate on the person's card and the area's
+  Helper). An area is owned one of two ways: a person owns it and at most one
+  bot, Tex or agent acts for them there (`delegate:` in its `about.md`), with
+  the person's approval rules; or a bot owns it outright and has no
+  delegate. A person is never a delegate ("a human shouldnt be a helper to a
+  bot"). The panel's Delegate row offers Nobody, Tex, the bots and the
+  agents, never a person; a bot made owner drops the delegate. The old
+  `helper:` line is still read as the delegate under a person owner, and
+  cleared when the delegate is written; a person card's `delegation:` lines
+  are cleared when the card is saved. A delegate bot gets the same setup
+  prompt as an owner bot, its areas marked "for" their owner, and
+  `orient { for: "<bot>" }` lists the areas it owns and the ones it is the
+  delegate of, with whose approval each needs. A bot can work at any size:
+  one area, several, or (later) one project. `setArea.test.mjs` fails if a
+  person is accepted as delegate or a bot owner keeps one;
+  `orientArea.test.mjs` fails if a bot-owned area's old helper reads as a
+  delegate.
+- **Modes are what the bot reads, never a rule.** The meanings are the
+  owner's, after The E-Myth: a Visionary sets course and corrects it and does
+  not check up on tasks; a Manager makes sure the work is done at high
+  quality (reviews, a loop so nothing is dropped, projects tracked and filed);
+  a Doer is the technician doing the work at the highest quality. They are
+  said in the prompt and in `orient { area }`, from one place
+  (`MODE_MEANINGS`), so the app and the gateway never disagree.
+- **`orient` gained `area` and `for`**, not a new tool. An app that froze its
+  tool list at connect and drops unknown arguments asks the same with
+  `about: "area <path>"` or `about: "for @who"`. Both read at the
+  connection's own clearance; an area it cannot see answers exactly as one
+  that does not exist.
+- **Mail is a folder, one note per sender** (the owner, 2026-11-25: "mail is a
+  folder and then per person it's one note, or per, not just per person, per
+  AI"): `<area>/mail/<sender>.md`, so a busy area's conversations never pile
+  into its `about.md`. The area panel's Mail lists each conversation with
+  its newest message, and "Write to <owner>…" starts the reader's own note
+  with the first message as note mail; the note's own mail box answers after
+  that. A bot joins each note under its name (lowercase, as mail names are)
+  and answers in it. The `mail/` folder is never a plain folder or a sub-area
+  on the List, the Chart or in `orient`. A bot that holds exactly one area
+  writes in another folder's mail under that area's name, not its own
+  (`<area>/mail/<seat>.md`, one note per pair of seats; Dev, 2026-11-28:
+  "mailing the President, not Barack"): a note it names after itself is kept
+  in the seat's note instead, and the answer says where
+  (`mail/boundBot.js` `seatNoteOf`). Notes from before stay where they are.
+- **A bot sends its own logo's bytes, never a link** (the owner, 2026-11-25,
+  option "Bot sends the image itself", after a Socials bot's setup stalled:
+  its prompt had it pass a logo URL, an outside fetch the sharing judge runs
+  only on the person's own words, and neither the pasted prompt nor a tapped
+  button in the bot's app counted). The setup prompt has the bot upload the
+  file from its shell (`write` action `upload`, then `images` by `sha256`)
+  or send it inline as base64; nothing is fetched, so nothing waits on a
+  yes. `manage` area's `bot.avatar.url` and `bot.avatar_dark.url` are judged as the same outside fetch
+  (`widening.js`), so the two ways cannot disagree. `egress.test.mjs` and
+  `areaBotPrompts.test.ts` fail if either goes back.
+- **Every orient says who holds each area, and to mail the area that owns a
+  problem, delegate first** (the owner, 2026-11-25: agents should know "when
+  there are connected agents with expertise that can help out with their
+  area? like for example reporting a slow CI to the Devops Area", and "always
+  reach out to delegate first"; option "Yes, build it"). The connected
+  workspace's block lists each area whose about.md names an owner, with its
+  delegate and its `mail/` folder, read at the connection's clearance, and
+  one line: tell the area in its mail, its delegate is alerted first, and its
+  owner only when it has no delegate or for what its approvals name. Mail in
+  a person-owned area alerts its delegate bot (`botMail.js` `botOfArea`).
+  `orientArea.test.mjs` fails if the list or the rule goes.
+
+- **A bot's webhook is sealed like an app connection** (the owner,
+  2026-11-25, option A of two: "ok A"). The bot's Reach is Webhook or
+  Checks its mail, on its card. For a webhook, an owner or editor types the
+  address and an optional `Name: value` header in the panel; the app makes a
+  signing key (`ctxbot_…`, `packages/shared/src/botHooks.cjs`) and shows it
+  once to copy into the bot. The control plane seals all three to the
+  workspace (`botHooks` table, `functions/botHooks.ts`); nobody reads them
+  back, and only whoever set it or an owner replaces it. Only a public https
+  address saves and is called (`packages/shared/src/publicAddress.cjs`,
+  checked against DNS before each call), with no redirects followed.
+- **A webhook stays with its own bot when mail names change** (approved by
+  Architect, 2026-11-30, after Seyi's Poke kept getting Sayo's Poke's Growth
+  mail). A webhook is kept under a mail name, and a mail name can pass to
+  another owner's bot: Seyi's Poke took `poke-seyi`, Sayo's kept `poke`, and
+  the webhook saved under `poke` went on waking Seyi's Poke. Two rules hold it
+  (`apps/convex/functions/lib/botHookCards.ts`). When `setup_bot` changes a
+  card's mail name, the webhook moves to the new name, or is dropped where the
+  new name already has one, so the old name never keeps it; only a row its
+  person set moves, never by an owner's override. And nobody saves a webhook
+  under a name whose card is another person's bot: `manage area { webhook }`
+  sends the card's `belongs_to`, and the control plane refuses a setter who is
+  not that person, the workspace's owner included. A mail name changed by hand
+  on a card moves nothing until `setup_bot` runs; the app's own panel and a
+  shell ticket send no card, and save as before. Simplifying either away sends
+  one owner's bot's mail to another's webhook;
+  `apps/convex/__tests__/botHooks.test.ts` "a bot renamed at setup takes its
+  webhook along" and "nobody saves a webhook under a name whose card is another
+  person's bot" fail.
+- **An agent can take a webhook down** (Seyi, 2026-11-30, through Grok Bot:
+  a stale row could not be removed from MCP). `manage area { webhook: { bot,
+  remove: true } }` removes it for whoever set it, the connection bound as
+  that bot, or an owner, and refuses anyone else. `bot` is the row's stored
+  name, taken exactly and never resolved through anyone's card or binding:
+  #4870 resolved it, and Grok Bot removing the stale `poke` row was sent to
+  the caller's own `poke-seyi`. `setArea.test.mjs` "webhook remove names the
+  row exactly" fails if it resolves again. `botHooks.test.ts` "the agents'
+  door removes a webhook" fails if anyone else may.
+- **The workspace notices new mail itself** (the owner, 2026-11-25: "A, plus
+  the workspace noticing"). The workspace object that saves a note sees a new
+  line in `<area>/mail/` wherever it was written: the app, an AI client's
+  `write { action: "mail" }` or by hand (`apps/mcp/src/workspaceStore/botMail.js`).
+  It is told once per new line, never for the bot's own reply or an edit
+  elsewhere in the note. A brand-new note's bytes land before its row, so the
+  object looks again when the row lands: the first line of a new mail note (a
+  new sender's, or the app's Refresh) is told like any other, and a note that
+  arrives holding only lines older than an hour (a move) tells nobody. Until
+  2026-11-25 that first line was missed (the owner: "the refresh didnt work";
+  `apps/mcp/test/botMailNewNote.test.mjs`). Then it posts `/gateway/bots/mail` behind the gateway's
+  secret alone, as the rows mirror does. That door can only make a bot that
+  already has a webhook in that workspace hear "mail arrived" for a path in
+  its area's mail, within 120 calls an hour per bot. It reads nothing back.
+- **A call says where, never what.** It is a POST signed with
+  `x-context-signature: v1=<HMAC-SHA256(key, "<timestamp>.<body>")>`, and its body
+  is the workspace, the bot, the area, the note's path and who wrote it. The bot reads
+  the message and answers through its own Context connection, at its own
+  clearance, so the control plane never carries a note's body.
+- **One call names one bot, first** (Dev, 2026-11-30, after bots said they were
+  woken for mail that was not theirs). Context calls only the bots a new line
+  is for: the folder's holder and the note's other senders, each by its own
+  saved webhook (`apps/mcp/src/workspaceStore/botMail.js`, `mailRoute.js`).
+  Several bots' webhooks can still land in one app's inbound routine, so every
+  mail and routine call's `instructions` opens with "This call is only
+  for the bot whose Context mail name is "<bot>": if that is not your mail
+  name, stop here and wake nobody"
+  (`packages/shared/src/botHooks.cjs`, held by `apps/convex/__tests__/botHooks.test.ts`).
+- **The webhook only wakes the bot; its main chat answers, as itself** (Dev,
+  2026-11-26: "Make the webhook routine a pure relay that wakes the main bot,
+  never a responder, and have Context set it up that way for everyone").
+  A routine that answered the webhook itself replied in its own app, or as
+  "Cursor" without the facts its main chat had. Now
+  (`packages/shared/src/botRelay.cjs`), said the same way in the setup
+  prompt, the app's Refresh mail and every call's `instructions`:
+  1. The bot's webhook routine runs one fixed prompt, `RELAY_PROMPT`: read the
+     note, wake the main chat with its exact text, sender, time and path, and
+     never write, reply or send from that run.
+  2. The main chat binds its login: `manage area { bind_bot }`
+     (`apps/mcp/src/tools/notes/botBind.js`), from an owner's or editor's
+     connection and, for a card with `belongs_to:`, only by that person or an
+     owner. The workspace's own object keeps which bot each connection is, by
+     grant (`apps/mcp/src/workspaceStore/mailBots.js`), never the control
+     plane: Convex keeps sign-in and little else, and a binding kept on the
+     grant was refused there for anyone whose connections live in their
+     object (Dev, 2026-11-26). Every mail line that login writes there is
+     signed by the bot and its reads say the bot; it joins only as the bot;
+     and another connection joining or sending under a bot's name is refused.
+     One connection may be several bots, because some apps give all their
+     bots one connector (Grok Bot, 2026-11-26: "whichever bot binds last
+     takes over the name for all of them"; Dev chose "Bot names itself per
+     call"). Binding adds a bot to the connection; each line is signed by the
+     bot it names (`as`, or the bot its mailbox joined as), else the bot
+     whose `bots/<bot>/` folder the note is in, else its only bot, and a
+     connection that is several bots and names none elsewhere is refused
+     rather than guessed (`apps/mcp/src/mail/boundBot.js` `botFor`). The
+     mail notice on every call reads only a mailbox joined as one of the
+     connection's bots, so one bound before as its app ("cursor") no longer
+     hears every bot's mail (`apps/mcp/src/mail/footer.js`). Test:
+     `apps/mcp/test/botLogins.test.mjs` "two bots on one connection each
+     sign as themselves".
+  3. Binding mails the bot a check (`<card folder>/mail/context.md`). Its
+     page says "not answering" when no line under the bot's name follows the
+     check within 5 minutes, read from that note in the app
+     (`areaMail.ts` `checkHealth`); only the bound login can write that name.
+  4. **All of it is one call** (Dev, 2026-11-27: "could we make a context
+     mcp action that makes it easier?", after none of one person's seven bots
+     finished the pasted steps). `manage area { setup_bot: "<name>" }`
+     (`botBind.js` `toolSetupBot`) binds as `bind_bot` does, mails the check,
+     and answers with every step left, filled in for that bot: answer the
+     check (the exact write), what to remember (its mail name and `as:`), the
+     relay routine when its card says `reach: webhook`, and its picture
+     (`pictureStep`). The pasted setup prompt and the app's Refresh name only
+     that call (`botRelay.cjs` `setupStep`), so a bot never stops part way
+     through a long list it was handed once. Test:
+     `apps/mcp/test/botLogins.test.mjs` "setup_bot binds, mails the check and
+     answers with every step left".
+  5. **A routine is passed on exactly like mail** (Dev, 2026-11-27: "Mail
+     also comes through a webhook", after the Capabilities bot's relay, an
+     older text that named only mail, read a routine wake and dropped it).
+     The relay stays a pure relay: `RELAY_PROMPT` says mail and routines go
+     to the main chat the same way, with the payload's job line. Every call
+     says that job in so many words and where the answer goes (`answer_in`:
+     the mail note, or for a routine `<area>/mail/<bot>.md`;
+     `botHooks.cjs`). And for a bot reached by webhook, `setup_bot` sends its
+     check as a test routine (`/gateway/bots/hook` `routine: true`, which
+     names only that bot's own check note) instead of asking for an answer
+     from the setup reply, so the check passes only when a routine wake
+     reached the main chat and got done. Tests: `botLogins.test.mjs`
+     "setup_bot binds", `apps/convex/__tests__/botHooks.test.ts` "the
+     agents' door".
+  6. **Every order a bot must follow is in the pasted prompt, never only in
+     a tool's reply** (2026-11-27: Muse ran `setup_bot`, and its app refused
+     the steps in the reply as possible prompt injection, so it never set up
+     its 5-minute check-in). The prompt says: connect; make the 5-minute
+     check-in job (a bot that checks in) or the relay routine and the
+     webhook, saved with no area named (a bot reached by webhook); run
+     `setup_bot` and answer its check; keep the rules below the line. The
+     rules (`areaBots.cjs` `botMemory`) are one text for every bot of a
+     reach, whatever it holds: no area is named, since which areas a bot
+     holds changes (Dev, 2026-11-27: "we shouldnt have area specific
+     wording as area assignments can change"), and `orient { for }` lists
+     them. A check-in bot's rules keep the check-in, as the one schedule of
+     its own it keeps. `setup_bot`'s reply still lists its steps, as a
+     reminder a bot may skip. Tests: `apps/mobile/__tests__/areaBotPrompts.test.ts`
+     "the setup prompt" and "what a bot keeps in memory",
+     `apps/mcp/test/setArea.test.mjs` "a webhook is saved and tested with no
+     area".
+     A call is
+  retried once when the bot can't be reached or answers 5xx, and audited with
+  its status. **Send a test** is the same call from an owner or editor.
+- **Everything the panel sets, an agent sets too** (the owner, 2026-11-25:
+  "someone should be able to make updates to the areas, the area settings,
+  assign metrics, update bot configs easily through tex or through the mcp").
+  It is `manage` action `area` (`set_area`, `apps/mcp/src/tools/notes/setArea.js`),
+  not a new tool: owner, the area's delegate, modes, approvals, the area's
+  one metric, a bot's card, and a bot's webhook. It writes the same
+  front matter the panel writes, at the connection's own clearance, with the
+  version it read. A metric must be one the workspace has in its data
+  folder's `metrics/`, matched ignoring case; a wrong name is refused with the
+  names there are. A webhook goes to `/gateway/bots/hook`, which takes both
+  proofs (the gateway's secret and the person's own token, cleared as an
+  editor). Its answer is the host and the header's last four characters. When
+  the agent passes no signing key, Context makes one nobody can see, and the
+  answer says how to set a known one.
+- **A bot sets itself up from one prompt** (the owner, 2026-11-25: "we
+  should just give people a prompt for their grokbot to set it up themselves,
+  also we cant assume that they have the mcp setup"). The area panel's "Set
+  up <bot>" prompt (`setupPrompt`) has the bot connect Context at the MCP
+  address and wait while the person signs in, hand Context its webhook, put
+  its logo on its card, and keep the rest in memory. A bot that owns several
+  areas gets one prompt covering them all, oriented with `orient for: <bot>`.
+  Typing a webhook in the panel is behind "Set the webhook up by hand".
+- **The secret goes from the bot's shell, never through a chat.** A bot may
+  hold its webhook's secret only in an environment variable. `manage area`
+  with `webhook.header_from_shell: "Authorization"` mints a ticket for that
+  one bot, address and header name (`/gateway/bots/hook`, action `ticket`;
+  `apps/convex/functions/botHookTickets.ts`) and answers with a curl command;
+  the bot runs it (`PUT /api/bot-hook`, `apps/mcp/src/http/botHookUpload.js`)
+  with the value as the body. The ticket is good once, for ten minutes; only
+  its hash is kept; spending it clears the person who minted it again with
+  the same token, so a revoked grant or a lost role spends nothing. A value
+  whose variable the shell never filled in (`$NAME`) is refused.
+- **No signing key with a header.** A webhook with a header already proves
+  each call is Context's, so its key is made and sealed but never shown; the
+  key is shown once only for a webhook with no header.
+- **A bot shows its own logo.** Its card's `avatar:` names a picture stored
+  in the workspace; the area list, the Owner row and mail draw it where the
+  robot was, read through the card (`readNoteImage`: the card is the gate). The
+  bot puts its own there from its setup prompt (`write` with `images`, which
+  rewrites `avatar:` like a page's `photo:`); `manage area` takes
+  `bot.avatar`; an editor can press "Upload logo" in the Owner row.
+  A logo that reads on only one background has a second: `avatar-dark:`
+  is drawn on a dark screen and `avatar:` everywhere else (Dev, 2026-11-27:
+  Grok Bot's white mark vanished on light); `manage area` takes
+  `bot.avatar_dark` the same way.
+  Grok bots of one person share a workspace where each saves its current
+  profile picture to one file, so the picture step has each take a lock
+  folder, copy the picture to a name of its own, release the lock and upload
+  only its copy; and a write that puts a picture on a bot card that another
+  bot card already shows is refused (Dev, 2026-11-27: four of one person's bots
+  uploaded one orange picture; "they all need file locks";
+  `notes/botPictureClash.js`, `setArea.test.mjs`). `setArea.test.mjs`, `mailPage.test.ts`
+  and `areasBotsView.test.ts` fail if a theme draws the other's logo.
+
+**What a simplification would cost.** A bot kept in a table of its own would
+be invisible to agents reading notes and to Download as folders. A webhook
+secret on the card would put a credential in Markdown. One shared mail note
+per area would mix every sender's thread into one log.
+
+**Tests.** `apps/mobile/__tests__/areaBotPrompts.test.ts` (the prompts and
+mode meanings), `areasPanel.test.ts` (adding a bot, its prompt, the delegate
+dropdown, and that no secret-like key is ever written to a card),
+`areasSeat.test.ts` (bot cards), `apps/mcp/test/orientArea.test.mjs` (orient
+by area and for a holder, and no oracle for an area the caller cannot see),
+`apps/convex/__tests__/botHooks.test.ts` (sealed, signed, no private address,
+owner-only replace, the mail door's limits), `apps/mcp/test/botMail.test.mjs`
+(told once per new line, never its own reply) and
+`apps/mobile/__tests__/areaBotHook.test.ts` (the key shown once, the address
+never shown again), `apps/mcp/test/setArea.test.mjs` (`manage area`'s front
+matter, the metric match and its refusal, no secret in the answer, the logo,
+the one-time command) and the agents' door and shell-ticket tests in
+`botHooks.test.ts` (once only, a revoked grant spends nothing), and
+`apps/mcp/test/botHookUpload.test.mjs` (the PUT never echoes the value, an
+unfilled variable is refused).
+
+**Routines and budgets.** An area's recurring jobs and how much of its bot's
+week it may spend: [area-routines](./area-routines.md).
+
+**Not built yet.** A bot's answer in the webhook's reply body is not written
+back as mail: the bot answers in the note through its own connection.
+
+**One setup guide for every bot, with a part per app** (Dev2, 2026-11-28, after
+setting up Poke: "we have to make sure we have general guides for bots please,
+but we can still keep platform specific skills"). `orient { about: "bots" }`
+(or `"webhook"`) is the whole setup for any bot: why `setup_bot` can't finish
+it alone (the schedule, the webhook routine, memory and picture live in the
+bot's own app, and a bot may refuse steps that arrive in a tool's reply), the
+order, the webhook call exactly (headers, the HMAC over `<timestamp>.<raw
+body>`, the body, what a 401 means), mail and pictures. `about: "bots <app>"`
+is one app's part, read from `packages/shared/src/botApps.cjs`, so a new app is
+a new entry there. Poke is one: its webhook is Poke's own API
+(`poke.com/api/v1/inbound/api-message`), which lands in its one chat and checks
+a key its person makes in Poke's Kitchen and saves on the bot page, never in a
+chat (`relay: false`: no relay routine, no 5-minute job; its memory says so as
+reach `direct`). Every step the bot takes, the logo included, is in the pasted
+prompt again: the app had passed the card while it had no logo, but the prompt
+had stopped reading it, so the picture step was only in `setup_bot`'s reply.
+`setup_bot` says what is done (a check answered within the hour still counts,
+and no new one is sent; the card's logo) and lists only what is left, and a
+webhook's 401 says which key it wants. The upload PUT takes a picture sent as
+base64 text, for a sandbox whose tools can't send raw bytes, and a refusal says
+what arrived. What a simplification would cost: one app's steps pasted into
+every bot, or a step only in a tool's reply. Tests:
+`apps/mcp/test/orientArea.test.mjs` ("orient about bots"),
+`apps/mcp/test/botLogins.test.mjs` (Poke, 401, run again, logo),
+`apps/mobile/__tests__/areaBotPrompts.test.ts` (the logo step, Poke) and
+`apps/mcp/test/imageUploadLinks.test.mjs` (base64, what arrived).

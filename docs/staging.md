@@ -1,0 +1,233 @@
+# Staging
+
+The staging app is served at `https://staging.context.lc`, with MCP at
+`https://mcp-staging.context.lc/mcp` and an EAS Update channel named `staging`.
+It has a separate Convex deployment in the existing Context project.
+
+Every merge to `main` runs `Deploy Staging`; it can also be run manually
+against a selected branch. That run does not gate production.
+`Promote to Production` (`promote-production.yml`) starts `Deploy to
+Production` when CI on `main` succeeds, for the newest commit whose CI
+succeeded (decided by the owner, 2026-11-17). A red CI run does not deploy.
+A collapsed or still-pending staging run does not hold the release. Set
+`AUTO_DEPLOY_PRODUCTION` to `off` to leave production to the
+manual press below. A merge made with `GITHUB_TOKEN` does not start CI, so
+it does not start production either. The automatic run is dispatched on
+`prod-deploy/<sha>`, a branch at that commit, because a dispatch of `main`
+would ship whatever the tip was at that moment.
+
+A staging run deploys only what the commit can affect. Its first job,
+`scripts/deploy-plan.mjs`, compares the commit with what staging is running
+(the newest successful run, plus any later run that failed part way) and
+selects Convex, each Worker, and the app (web export and OTA update) from the
+files that changed. A component owns its workspace directories, the workspace
+packages it declares, and every file its sources import, including files
+Convex and the app import from `apps/mcp/src`. The app declares Convex only to
+type its calls, so it owns just the Convex files it imports (`_generated/api.js`
+and a few shared helpers): a Convex-only merge rebuilds neither the web export
+nor the OTA update. Tests and READMEs do not deploy anything. Dependency, workflow or planner changes, a base that cannot be found,
+and any file the planner does not recognise deploy everything. The run summary
+lists each component and why it was or was not deployed. Independent jobs run
+in parallel, and the live staging check runs on every run.
+
+A manual run deploys everything unless `full` is unchecked. Run it with `full`
+after rotating a staging secret, since a component's secrets are synced only
+when that component deploys.
+
+To release by hand, open **Actions → Deploy to Production → Run workflow** and select
+`main`. The action requires a green CI run on `main` for that exact commit,
+then deploys the components that changed
+since production's last successful run, chosen by the same planner with
+`--target production`: Convex, the Workers, web and router. Tick `full` to
+redeploy everything, for recovery or after rotating a production secret. The
+OTA bundle is exported during the deploy; the upload starts after the backends
+succeed and does not hold the production queue. The gateway suite runs again on that same commit, beside the other deploy
+jobs; only the gateway deploy waits for it, and a failed suite fails the
+release. All jobs use the commit fixed when the action
+started, even if `main` moves while it runs. Production builds use production credentials; staging data is not
+copied. A failed deployment can be retried with GitHub's **Re-run failed jobs**.
+
+The component production workflows are reusable jobs called by this manual
+action. Desktop builds/releases and native store builds/submissions remain
+separate manual workflows. This release action does not build native binaries.
+
+Per-branch previews: see [preview environments](./decisions/testing/preview-environments.md).
+Every pushed branch with an open pull request gets its own isolated copy of the
+backend (named `context-*-pr<N>`, with its own Convex preview deployment). It holds seeded fictional data and sends no text or email, and it
+never touches staging or production data.
+
+## Deployment configuration
+
+The GitHub `staging` environment holds staging credentials, synced from the
+`staging` fields in the Context 1Password vault. Its
+`STAGING_CONVEX_DEPLOYMENT` variable identifies the backend. Before deployment,
+`scripts/staging-env.mjs` requires the deploy key, frontend URL, control-plane
+URL and app origin to agree with that target.
+
+Staging has separate signing keys, storage-encryption keys, gateway credentials,
+Workers, a gateway-job queue, Durable Objects and transcription rate limits.
+Cloudflare deployment credentials and the EAS project can be shared because
+resource names and update channels select distinct targets.
+
+The web deployment uses the EAS `staging` alias, never `--prod`. Native builds
+select the GitHub environment matching their EAS profile, and the staging
+profile sets the staging MCP endpoint and sharing origin. Creating a native
+binary or submitting one remains a separate manual action.
+
+The workflow verifies the served web bundle contains the staging backend and
+MCP endpoint, checks backend signing keys and MCP discovery, and probes the
+transcription bindings. Publishing a bundle alone does not pass this check.
+
+## Data and integrations
+
+A new staging backend starts empty. Deploying code never copies production
+users, workspaces, storage credentials, grants, billing records or jobs.
+Connecting an existing bucket exposes its actual files to the staging code;
+separate Convex databases do not isolate those writes.
+
+Any data import needs an explicit selection of workspaces and access policy.
+Do not import active sessions, OAuth grants, ingestion tickets, pending jobs,
+billing sessions or connector sync state as a shortcut to a working login.
+Encrypted storage credentials are bound to workspace IDs and encryption keys;
+a copied row cannot be decrypted with staging's independent key.
+
+Google requires its staging callback URL to be registered with the provider
+before enabling its connect UI. Google mail/calendar connection
+flags can remain disabled while registration is pending. Email ingestion uses
+`staging.context.lc` and requires its own MX records and Email Routing rule to
+`context-email-staging`; deploying the Worker does not change production MX.
+Billing requires Stripe test credentials and a staging webhook; never populate
+staging `appSecrets` with a live Stripe key or production provisioning tokens.
+
+## Free managed storage
+
+Workspace owners can create managed buckets on staging without entering Stripe
+or supplying a card. The normal workspace limits, tenant checks, credential
+encryption and bucket verification still apply. Staging creates its own buckets;
+it does not connect or copy production workspace data. This is free to testers;
+Context still pays Cloudflare for the storage and operations.
+
+The backend requires `APP_ENV=staging`, the staging app origin, and its own
+platform-provided `CONVEX_CLOUD_URL` to match `STAGING_CONVEX_DEPLOYMENT` before
+allowing the test-only Premium bypass. The staging sync sets these deployment
+selectors; a client flag or request origin cannot enable it. Production owners
+instead use the normal free managed tier: no card, with a 1,000-note cap, or the
+paid plan when they want its additional entitlements. Selected services activate
+through the existing test activation path, with a distinct staging audit event;
+fast search remains an explicit opt-in.
+
+Every managed bucket created by staging is named `staging-ctx-<workspaceId>`;
+production retains `ctx-<workspaceId>`. Inspect and select only the `staging-`
+prefix when cleaning up test storage. Deleting a bucket leaves its workspace
+binding in Convex, so the app may report missing storage afterwards.
+A compact Staging pill beside the console storage badge identifies the environment.
+Storage activation screens warn that data may be deleted at any time and must
+never be the only copy of vital information.
+
+## Seeded personas
+
+Sign in at `https://staging.context.lc` with a code issued for the persona:
+`CONVEX_DEPLOY_KEY=<staging deploy key> node scripts/staging-sign-in-code.mjs alpha`
+prints one, or run **Actions → Issue a sign-in code** for staging to have it
+mailed to the team inbox. Type the address and the code; do not press "send me
+a code" first, which replaces it. Each code works once and lasts ten minutes.
+The old fixed `000000` is gone (CASA 1.2.1, 2026-11-11), and only these five
+addresses can be issued codes this way, only on the isolated staging backend.
+They have ordinary workspace permissions, with no admin or production privileges.
+
+| Email | Persona | Personal workspace | Lumio | Maison Solenne | Common Ground |
+| --- | --- | --- | --- | --- | --- |
+| alpha@supa.media | Alpha Morgan, product founder and campaign collaborator | @alpha | Owner | Editor | None |
+| beta@supa.media | Beta Chen, freelance product and program operator | None | Editor | Read-only member | Editor |
+| gamma@supa.media | Gamma Ellis, pilot reviewer and volunteer | None | Read-only member | None | Read-only member |
+| delta@supa.media | Delta Brooks, creative director and nonprofit lead | @delta | None | Owner | Owner |
+| epsilon@supa.media | Epsilon Reed, new collaborator | None | Pending editor invitation | None | None |
+
+Lumio is a fictional tech company, Maison Solenne a fashion house, and Common
+Ground a nonprofit. Each shared workspace has eleven sample notes covering active
+projects, tasks, meeting decisions, reference material and archived work, plus
+an owner-only leadership note among those eleven. Each personal workspace has four
+private notes. All figures, suppliers and people are synthetic. The storage
+onboarding scaffold adds its usual root files and folder guides.
+
+Run **Actions → Seed Staging Personas** after deploying this version to staging.
+The workflow validates the deployment key and URL before making any changes.
+Its internal preparation mutation independently checks the server environment,
+app origin and platform deployment URL, and refuses name collisions or unrelated
+members. Storage provisioning, note writes and verification use normal user APIs.
+
+Check **reset** to restore the 41 fixture notes, fixture roles and Epsilon's
+seven-day invitation. Reset overwrites those known notes and removes fixture
+memberships that are absent from the matrix; it does not delete extra notes,
+other workspaces, storage buckets, or connected integrations. Extra workspaces
+created by testers will fail the exact workspace-list verification until cleaned
+up. Ordinary seeding fills missing notes and preserves existing fixture text.
+Neither operation runs automatically when code is deployed.
+
+Every run verifies all five OTP logins, storage, exact membership lists, denied
+cross-workspace reads, owner-only notes, a read-only write refusal, an editor save,
+and invitation acceptance. It restores Epsilon to an unjoined account with a new
+pending invitation before finishing, and signs out the verification sessions.
+
+Each persona's code is random and issued for it alone
+(`apps/convex/functions/signInCodes.ts`), so all five can be outstanding at
+once. Expiry, single use and verification rate limits are the ordinary ones.
+`issuedSignInCodes.test.ts` covers production/mismatched deployment rejection,
+non-allowlisted addresses, concurrent outstanding codes and single use.
+
+The operator seed claims the reserved `@alpha` name for its staging persona.
+Ordinary registration and production reservation rules stay in effect.
+
+### Waitlist and invites, live
+
+**Actions → Waitlist Live (staging)** walks invite-only sign-in end to end with
+real mail: a stranger joins from the homepage with a reason, staff (the alpha
+persona, which must be in staging's `ADMIN_EMAILS`) let them in, the mailed
+code signs them in, they take a new workspace to Premium with staging's
+no-card upgrade, and they invite a teammate into it and a friend to Context. The three people are `+tag` addresses on one AgentMail
+inbox (`AGENTMAIL_INBOX`, read with `AGENTMAIL_API_KEY`), codes and links are
+read from it, and the run deletes the accounts and link it made. The same journeys run on every pull request against a fake mailbox in
+`apps/convex/__tests__/waitlistJourney.test.ts`.
+
+### Fixture logos
+
+All five seeded workspaces have generated, distinct image logos. Sources and
+prompts live in `scripts/fixtures/staging-logos/`. The seed workflow applies
+missing logos after its account checks; reset restores them. To apply only the
+logos without changing notes or memberships, run `scripts/staging-logos.mjs`
+with the same staging environment variables (no deploy key required).
+
+## The CLI, live
+
+**Actions → CLI Live (staging)** runs `scripts/staging-cli-live.mjs` from the
+branch you pick: it signs in as `alpha@supa.media`, logs the
+`@supa-media/context` CLI in through the real OAuth flow (the persona's session
+approves where a browser would), lists workspaces, runs `orient` and a search
+from the terminal, fires the session-end hook and checks the capture lands,
+installs and uninstalls Cursor's MCP entry, and logs out. It archives the
+capture note and revokes the grant it made, so repeated runs leave the persona
+as the seed left it. It needs no secret, only the staging environment's
+`STAGING_CONVEX_DEPLOYMENT` variable.
+
+## Tex's browser, live
+
+**Actions → Browser Use Worker e2e (staging)** runs
+`scripts/staging-browser-use-e2e.mjs`, from `main` only (the job does not run
+for any other ref). The alpha persona signs in with a code the script issues
+for itself (never printed). If the simulated number (default `+12125550190`, a
+fictional 555-01XX one) is not alpha's yet, it texts Tex through
+`https://staging.context.lc/texts-simulator`, opens the "connect your account"
+link Tex sends with alpha's session and texts back the code, as a person
+would. Then it asks Tex to open the Air France check-in page, opening the
+guest "booking details" path if the fields are not on the first screen, with
+no sign-in and nothing typed or submitted.
+It passes when Tex reports the form's booking reference and last name fields
+and no bot wall or Chrome error. An idle reCAPTCHA badge with no challenge
+showing is not a bot wall. The simulator key is derived from the deploy
+key, so reruns reuse the number; if another key holds it (HTTP 409), dispatch
+with a different 555-01XX number. The script waits up to 12 minutes for Tex's
+verdict (Tex's browser job may run 15; the workflow job stops at 20). The log
+holds step names, timings, the verdict and Tex's browse reply masked and
+truncated (links, link codes and tokens replaced), also when the wait times
+out; never a code, key or raw text. The staging environment's
+`CONVEX_DEPLOY_KEY` is its only secret.

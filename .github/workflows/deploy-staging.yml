@@ -1,0 +1,539 @@
+name: Deploy Staging
+
+# Staging is a separate backend and separate Workers; never deploy from a PR.
+#
+# Only the components a commit can affect are deployed. `plan` compares this
+# commit with what staging is running (scripts/deploy-plan.mjs explains how,
+# and when it falls back to deploying everything) and the jobs below read its
+# answer. Independent work runs side by side:
+#
+#   plan ─┬─ convex ─── workers ─┬─ OTA publish ─┬─ verify
+#         ├─ OTA bundle ─────────┘               │
+#         ├─ worker-tests ───────────────────────┤
+#         └─ web-build ─── router-with-assets ───┘
+#
+# Why each edge exists:
+# - Workers deploy after Convex, because a new gateway may call functions the
+#   old backend does not have. Their tests (already green on the pull request)
+#   run alongside rather than in front, and `verify` waits for them, so a red
+#   suite still fails the run and blocks production.
+# - The web app is built once. Staging's router publishes that exact export as
+#   Static Assets in the same version as its routing code.
+# - The OTA update needs the same backends, not the web alias, so it publishes
+#   alongside the web deploy. Its bundle is exported from the start, beside the
+#   backends; only the upload waits for them.
+# - `verify` always runs, as the one end-to-end check, even when nothing else
+#   deployed.
+#
+# After rotating a staging secret, run this workflow manually with `full`: a
+# component's secrets are synced only when that component deploys.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Deploy every component, whatever changed
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Production starts from promote-production.yml after CI on main succeeds,
+  # outside this queue, so a merge waiting here never holds the starter.
+
+  plan:
+    name: Choose what to deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      convex: ${{ steps.plan.outputs.convex }}
+      app: ${{ steps.plan.outputs.app }}
+      router: ${{ steps.plan.outputs.router }}
+      workers: ${{ steps.plan.outputs.workers }}
+      any_worker: ${{ steps.plan.outputs.any_worker }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Compare with what staging is running
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL_DEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.full }}
+        run: node scripts/deploy-plan.mjs
+
+  convex:
+    name: Deploy Convex
+    needs: plan
+    if: ${{ needs.plan.outputs.convex == 'true' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+      EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
+      EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+      CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+      APP_ORIGIN: ${{ vars.APP_ORIGIN || secrets.APP_ORIGIN }}
+      GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
+      STORAGE_SECRET_ENCRYPTION_KEY: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY }}
+      STORAGE_SECRET_ENCRYPTION_KEY_ID: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY_ID }}
+      JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
+      JWKS: ${{ secrets.JWKS }}
+      EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
+      # Opens only /agent-texts/*, for the Worker people text (Tex's, deployed from Supa-Media/tex).
+      AGENT_WORKER_SECRET: ${{ secrets.AGENT_WORKER_SECRET }}
+      # The texting line's key, for the console's list of who may text Tex.
+      LINQ_API_KEY: ${{ secrets.LINQ_API_KEY }}
+      # Tex's dedicated Sendblue line(s): the number the "Text Tex at" SMS names.
+      TEX_LINE_NUMBERS: ${{ secrets.TEX_LINE_NUMBERS }}
+      TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
+      TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
+      ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+      TWILIO_API_KEY_SID: ${{ secrets.TWILIO_API_KEY_SID }}
+      TWILIO_API_KEY_SECRET: ${{ secrets.TWILIO_API_KEY_SECRET }}
+      TWILIO_VERIFY_SERVICE_SID: ${{ secrets.TWILIO_VERIFY_SERVICE_SID }}
+      TWILIO_MESSAGING_SERVICE_SID: ${{ secrets.TWILIO_MESSAGING_SERVICE_SID }}
+      PHONE_CHECK: ${{ vars.PHONE_CHECK || secrets.PHONE_CHECK }}
+      AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM || secrets.AUTH_EMAIL_FROM }}
+      GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      # The Slack connector's app (`docs/decisions/connectors.md`). Absent: off.
+      SLACK_CLIENT_ID: ${{ vars.SLACK_CLIENT_ID || secrets.SLACK_CLIENT_ID }}
+      SLACK_CLIENT_SECRET: ${{ secrets.SLACK_CLIENT_SECRET }}
+      MAIL_CONNECT_ENABLED: ${{ vars.MAIL_CONNECT_ENABLED || secrets.MAIL_CONNECT_ENABLED }}
+      CALENDAR_CONNECT_ENABLED: ${{ vars.CALENDAR_CONNECT_ENABLED || secrets.CALENDAR_CONNECT_ENABLED }}
+      # Google push for Gmail and Chat (`functions/lib/googlePush/config.ts`).
+      # Absent: they poll, as before. Calendar push needs neither.
+      GOOGLE_PUSH_TOPIC: ${{ secrets.GOOGLE_PUSH_TOPIC }}
+      GOOGLE_PUSH_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_PUSH_SERVICE_ACCOUNT }}
+      # Optional: a custom push audience, and `off` as the brake.
+      GOOGLE_PUSH_AUDIENCE: ${{ secrets.GOOGLE_PUSH_AUDIENCE }}
+      GOOGLE_PUSH: ${{ vars.GOOGLE_PUSH || secrets.GOOGLE_PUSH }}
+      PLUGIN_EGRESS_URL: ${{ secrets.PLUGIN_EGRESS_URL }}
+      PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
+      STRIPE_PRICE_ID: ${{ secrets.STRIPE_PRICE_ID }}
+      STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+      MANAGED_R2_ACCOUNT_ID: ${{ secrets.MANAGED_R2_ACCOUNT_ID }}
+      # Staging uses its own SaaS zone and provisioning credential; never
+      # point these at production's registry or wildcard router.
+      CUSTOM_DOMAINS_ZONE_ID: ${{ secrets.CUSTOM_DOMAINS_ZONE_ID }}
+      CUSTOM_DOMAINS_TARGET: ${{ vars.CUSTOM_DOMAINS_TARGET || secrets.CUSTOM_DOMAINS_TARGET }}
+      # In-app feedback reports (`functions/feedback.ts`), tagged with the
+      # staging environment. Absent: staging takes no reports.
+      FEEDBACK_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
+      # The gateway's mover: whole-bucket moves copy there, never through
+      # Convex (`functions/lib/storageMover.ts`). A public origin, not a secret.
+      STORAGE_MOVER_ORIGIN: https://mcp-staging.context.lc
+      # Content reports are mailed here too, subject marked [staging], so the
+      # path can be checked before production (`functions/contentReports.ts`).
+      REPORTS_EMAIL: context@supa.media
+      # The CUJ account's address (`functions/lib/testAccount.ts`), a GitHub
+      # variable: never written in this public repository.
+      TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Verify staging targets
+        run: node scripts/staging-env.mjs
+      - run: pnpm install --frozen-lockfile
+      - name: Verify staging configuration
+        run: node --test scripts/staging-config.test.mjs
+      - name: Sync staging backend variables
+        run: node scripts/staging-env.mjs --sync
+      - name: Deploy staging Convex
+        run: pnpm exec convex deploy --yes
+
+  worker-tests:
+    name: Test ${{ matrix.worker.name }}
+    needs: plan
+    if: ${{ needs.plan.outputs.any_worker == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: ${{ fromJSON(needs.plan.outputs.workers) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      # Only this Worker and what it imports, as production's deploy jobs do: a
+      # full install is ~20s of Expo this job never loads.
+      - run: pnpm install --filter "${{ matrix.worker.package }}..." --frozen-lockfile
+      - name: Test ${{ matrix.worker.package }}
+        # The gateway's unit suite runs unsharded here (PR CI splits it over three
+        # runners) and took 339s on 2026-11-19, so run.mjs's 7-minute stuck guard
+        # killed healthy runs on three main commits in a row. Give it 12 minutes
+        # under the job's 15; a test that never settles still fails by name at 120s.
+        env:
+          TEST_STUCK_MS: ${{ matrix.worker.name == 'mcp' && '720000' || '' }}
+        run: pnpm --filter "${{ matrix.worker.package }}" test
+
+  router-test:
+    name: Test router
+    needs: plan
+    if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "./infra/router..." --frozen-lockfile
+      - run: pnpm --dir infra/router typecheck
+      - run: pnpm --dir infra/router test
+
+  # The Worker suites run beside the deploy instead of in front of it. Every
+  # one of them already passed on the pull request; here they re-prove the
+  # merged commit, and `verify` needs them, so a red suite still fails this
+  # run, and production refuses any commit whose staging run failed. Staging
+  # may briefly serve that commit before the failure lands, which is the trade:
+  # about a minute and a half off every gateway deploy.
+  workers:
+    name: Deploy ${{ matrix.worker.name }}
+    needs: [plan, convex]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.any_worker == 'true' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 15
+    strategy:
+      # A Worker that already deployed must not be cancelled half way because
+      # another one failed; each one is independently recoverable by rerun.
+      fail-fast: false
+      matrix:
+        worker: ${{ fromJSON(needs.plan.outputs.workers) }}
+    env:
+      WORKER: ${{ matrix.worker.name }}
+      WORKER_DIR: ${{ matrix.worker.dir }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+      GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
+      EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
+      TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
+      TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
+      PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
+      AGENT_WORKER_SECRET: ${{ secrets.AGENT_WORKER_SECRET }}
+      BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+      GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
+      GOOGLE_DATA_CLIENT_ID: ${{ secrets.GOOGLE_DATA_CLIENT_ID }}
+      GOOGLE_DATA_CLIENT_SECRET: ${{ secrets.GOOGLE_DATA_CLIENT_SECRET }}
+      BROWSERBASE_API_KEY: ${{ secrets.BROWSERBASE_API_KEY }}
+      BROWSERBASE_PROJECT_ID: ${{ secrets.BROWSERBASE_PROJECT_ID }}
+      BROWSER_USE_API_KEY: ${{ secrets.BROWSER_USE_API_KEY }}
+      AI_GATEWAY_ACCOUNT_ID: ${{ secrets.AI_GATEWAY_ACCOUNT_ID }}
+      AI_GATEWAY_ID: ${{ secrets.AI_GATEWAY_ID }}
+      AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
+      ANTHROPIC_CREDIT_KEY: ${{ secrets.ANTHROPIC_CREDIT_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Verify Cloudflare credentials (preflight)
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" \
+            | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{if(!JSON.parse(s).success)process.exit(1);console.log("Cloudflare Workers access verified.");});'
+      # Only this Worker and what it imports (plus the screenshot Worker the
+      # gateway binds), as production's deploy jobs do.
+      # By package name: a bare path selector (`./apps/mcp...`) takes the
+      # directory without its workspace dependencies, which left the gateway
+      # without @context/collaboration's yjs (staging run 37667608603).
+      - run: pnpm install --filter "${{ matrix.worker.package }}..." ${{ matrix.worker.name == 'mcp' && '--filter "@context/site-shots..."' || '' }} --frozen-lockfile
+      # The gateway binds the screenshot browser (infra/site-shots) as a
+      # service, and Cloudflare refuses a binding to a script that does not
+      # exist, so that Worker deploys first, in this same job.
+      - name: Deploy the gateway's screenshot Worker
+        if: ${{ matrix.worker.name == 'mcp' }}
+        run: pnpm --dir infra/site-shots exec wrangler deploy --env staging
+      # Tex's live objects live in Tex's Worker, deployed from Supa-Media/tex; the gateway's
+      # bindings to them (`script_name`) are refused until they are there (scripts/wait-durable-object-home.mjs).
+      - name: Wait for the objects the gateway binds in other Workers
+        if: ${{ matrix.worker.name == 'mcp' }}
+        run: node scripts/wait-durable-object-home.mjs apps/mcp/wrangler.toml staging
+      # The deploy order (docs/deploy-order.md): live Tex must not be built against a newer tex-contract than this
+      # gateway serves. Soft when Tex is down; a Tex that answers with a newer contract fails it.
+      - name: Check the live Tex Worker fits this gateway's contract
+        if: ${{ matrix.worker.name == 'mcp' }}
+        run: node scripts/wait-health.mjs workers.dev:context-agent-staging --name "Tex's staging Worker" --max-contract "$(node -p "require('./scripts/tex-contract/package.json').version")" --timeout-ms 60000 --interval-ms 15000 --soft
+      - name: Deploy staging Worker
+        # The gateway records its commit (TEX_CODE_VERSION) on what it serves Tex.
+        # Photon secrets go on this deploy, not a later secret put: that second
+        # version restarts the container. Staging is off the line, and the same
+        # double start is still a second rollout.
+        run: |
+          set -euo pipefail
+          args=(--env staging)
+          secrets_file=""
+          cleanup() { if [ -n "${secrets_file}" ]; then rm -f "$secrets_file"; fi; }
+          trap cleanup EXIT
+          if [ "$WORKER" = "mcp" ]; then
+            # Both named on the gateway's /health for the deploy order's waits (apps/mcp/src/http/health.js).
+            args+=(--var "TEX_CODE_VERSION:${GITHUB_SHA}" --var "TEX_CONTRACT_VERSION:$(node -p "require('./scripts/tex-contract/package.json').version")")
+          fi
+          pnpm --dir "$WORKER_DIR" exec wrangler deploy "${args[@]}"
+      - name: Sync staging Worker secrets
+        run: |
+          set -euo pipefail
+          case "$WORKER" in
+            transcribe)
+              printf '%s' "$TRANSCRIBE_WORKER_SECRET" | pnpm --dir infra/transcribe-worker exec wrangler secret put TRANSCRIBE_WORKER_SECRET --env staging
+              ;;
+            egress)
+              printf '%s' "$PLUGIN_EGRESS_SECRET" | pnpm --dir infra/egress-service exec wrangler secret put EGRESS_SERVICE_SECRET --env staging
+              ;;
+            email)
+              printf '%s' "$EMAIL_WORKER_SECRET" | pnpm --dir infra/email-worker exec wrangler secret put EMAIL_WORKER_SECRET --env staging
+              printf '%s' "$CONTROL_PLANE_URL" | pnpm --dir infra/email-worker exec wrangler secret put CONTROL_PLANE_URL --env staging
+              ;;
+            mcp)
+              # One request and one new version for all of them; see
+              # scripts/worker-secrets.mjs. Optional (`?`): web search
+              # (without it the assistant has no search tool), maps on Tex's
+              # cards (OpenStreetMap without it), and model routing through
+              # Cloudflare AI Gateway (Workers AI without it), and the texting
+              # Worker's key to the gateway's Tex door.
+              # Whose Anthropic keys people's texts spend: packages/shared/src/texShared/models/aiKeys.json's prod list.
+              export AI_KEY_USE=prod
+              node scripts/worker-secrets.mjs CONTROL_PLANE_URL GATEWAY_SECRET '?TRANSCRIBE_WORKER_SECRET' '?TRANSCRIBE_WORKER_URL' '!BRAVE_SEARCH_API_KEY' '?GOOGLE_MAPS_KEY' '?GOOGLE_DATA_CLIENT_ID' '?GOOGLE_DATA_CLIENT_SECRET' '?AI_GATEWAY_ACCOUNT_ID' '?AI_GATEWAY_ID' '?AI_GATEWAY_TOKEN' '?AI_KEY_USE' '?ANTHROPIC_CREDIT_KEY' '?AGENT_WORKER_SECRET' \
+                | pnpm --dir apps/mcp exec wrangler secret bulk --env staging
+              # Tex's Browserbase browser lives in the screenshot Worker:
+              # both or neither, and with neither Tex drives Cloudflare's.
+              if [ -n "${BROWSERBASE_API_KEY:-}" ] && [ -n "${BROWSERBASE_PROJECT_ID:-}" ]; then
+                node scripts/worker-secrets.mjs BROWSERBASE_API_KEY BROWSERBASE_PROJECT_ID | pnpm --dir infra/site-shots exec wrangler secret bulk --env staging
+              else
+                echo "::notice::Browserbase is not configured in staging; Tex drives Cloudflare's browser."
+              fi
+              # Optional. Staging turns the fallback on; without this key the fallback refuses.
+              if [ -n "${BROWSER_USE_API_KEY:-}" ]; then
+                node scripts/worker-secrets.mjs BROWSER_USE_API_KEY | pnpm --dir infra/site-shots exec wrangler secret bulk --env staging
+              else
+                echo "::notice::Browser Use is not configured in staging; a site-block fallback refuses."
+              fi
+              ;;
+            *)
+              echo "No secret list for Worker '$WORKER'; add one before deploying it." >&2
+              exit 1
+              ;;
+          esac
+      # The deploy order's wait (docs/deploy-order.md): OTA and verify, and Tex's
+      # staging deploy waiting on this /health, see this commit or nothing.
+      - name: Wait for the gateway to serve this commit
+        if: ${{ matrix.worker.name == 'mcp' }}
+        run: node scripts/wait-health.mjs https://mcp-staging.context.lc/health --name "the staging gateway" --commit "$GITHUB_SHA"
+  web-build:
+    name: Export web
+    needs: plan
+    if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      APP_ENV: staging
+      EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
+      EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+      EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
+      EXPO_PUBLIC_MCP_URL: https://mcp-staging.context.lc/mcp
+      EXPO_PUBLIC_APP_BUILD: ${{ github.sha }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || secrets.EAS_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build drawing editor
+        run: node scripts/build-drawing-editor.mjs
+      - name: Export staging web
+        working-directory: apps/mobile
+        run: pnpm exec expo export --platform web --clear
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-web
+          path: apps/mobile/dist
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: error
+
+  router:
+    name: Deploy router with web assets
+    needs: [plan, convex, web-build, router-test]
+    if: ${{ !cancelled() && !failure() && (needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true') }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "./infra/router..." --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: staging-web
+          path: apps/mobile/dist
+      # Deploy first, then the secret — the order every other Worker here uses,
+      # and the one an earlier deploy paid for: `wrangler secret put` acts on the version that
+      # is currently live, so pushing a name the live script still declares as a
+      # plaintext `vars` entry collides (Cloudflare 10053) and the deploy that
+      # would have retired the var never runs. `check-workflow-secret-order.mjs`
+      # is the guard for it, and it could not see either of these lines.
+      - name: Deploy staging router and the exact export together
+        run: pnpm --dir infra/router exec wrangler deploy --env staging --message "Staging ${GITHUB_SHA}"
+      - name: Sync the staging Convex origin
+        run: printf '%s' "$CONTROL_PLANE_URL" | pnpm --dir infra/router exec wrangler secret put CONVEX_ORIGIN --env staging
+
+  # The OTA bundle builds as soon as the plan says the app changed, beside the
+  # backend deploys, and only the upload waits for them. Exporting is the slow
+  # half of `eas update` (about two minutes of Metro); doing it inside the
+  # gated job made it the last thing every staging run waited for. The upload
+  # keeps the old edge: new JS must not reach phones before the Convex
+  # functions and Workers it calls exist.
+  ota-bundle:
+    name: Build OTA bundle
+    needs: plan
+    if: ${{ needs.plan.outputs.app == 'true' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      APP_ENV: staging
+      EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
+      EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+      EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
+      EXPO_PUBLIC_MCP_URL: https://mcp-staging.context.lc/mcp
+      EXPO_PUBLIC_APP_BUILD: ${{ github.sha }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || secrets.EAS_PROJECT_ID }}
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build drawing editor
+        run: node scripts/build-drawing-editor.mjs
+      # The export `eas update --clear-cache` runs itself (eas-cli publish.js:
+      # ios + android, source and asset maps), so the upload
+      # below can pass --skip-bundler and publish exactly these files.
+      - name: Export the staging bundle
+        working-directory: apps/mobile
+        run: pnpm exec expo export --output-dir dist --dump-sourcemap --dump-assetmap --platform ios --platform android --clear
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staging-ota-dist
+          path: apps/mobile/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  ota:
+    name: Publish OTA
+    needs: [plan, convex, workers, ota-bundle]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.app == 'true' }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      APP_ENV: staging
+      EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
+      EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+      EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
+      EXPO_PUBLIC_MCP_URL: https://mcp-staging.context.lc/mcp
+      EXPO_PUBLIC_APP_BUILD: ${{ github.sha }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID || secrets.EAS_PROJECT_ID }}
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      # Still needed: `eas update` evaluates app.config.js for the manifest.
+      - run: pnpm install --frozen-lockfile
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: staging-ota-dist
+          path: apps/mobile/dist
+      - name: Publish staging OTA
+        working-directory: apps/mobile
+        run: eas update --branch staging --skip-bundler --input-dir dist --message "Staging ${GITHUB_SHA}" --non-interactive
+
+  verify:
+    name: Verify live staging
+    needs: [plan, convex, worker-tests, workers, router, ota]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 15
+    env:
+      EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
+      EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+      CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+      TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true' }}
+        with:
+          name: staging-web
+          path: apps/mobile/dist
+      - name: Verify live staging
+        run: node scripts/staging-smoke.mjs

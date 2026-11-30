@@ -1,0 +1,138 @@
+import { useMemo, useState } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { AsideStrip } from "../console/aside/AsideStrip";
+import { MailPage } from "../console/mailPage/MailPage";
+import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
+import type { MailNoteRow } from "../console/mailPage/model";
+import type { MailRead } from "../console/mailPage/receipts";
+import { useColors } from "../design/theme";
+import { densityFor } from "../app/frame";
+import { LOGOS } from "./BotsPageFixture";
+import { openAsk, parseMail } from "@context/shared/src/mail.cjs";
+import { mailQueryOf } from "../console/mailPage/mailQuery";
+
+/**
+ * `screen=mail-page`: the Mail page beside the right rail's Mail button, on notes shaped like a busy shared
+ * workspace's: an area's mail with its bot, a bot's own mail, two bots in one area, agents on a plan, and lines long
+ * enough to find out whether a row or a message overflows. Nothing here reaches a gateway.
+ */
+const AT = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+const LONG = "Here is the November spend so far, line by line: Grok is the biggest at $210, then Cloudflare at $96, Convex at $88, Resend at $41 and the rest under $20 each, which leaves $88 of room under the $600 target with five days to go.";
+
+/** Grok Bot and Pipeline, the newest conversation: top-level lines with threads under two of them, and older mail in Pipeline's own folder. */
+const R1 = AT(150);
+const R2 = AT(95);
+const PAIR = [
+  `- ${AT(200)} grok-bot (Grok) to pipeline [used 1%]: Please get a Claude helper to resolve #4576, then #4569, keeping both sides' behaviour and dropping no check from main.`,
+  `- ${R1} pipeline (Grok) to grok-bot [used 1%]: Done. I mailed Architect in its own mail, and asked for a Claude helper that resolves #4576 first, then #4569.`,
+  ...Array.from({ length: 7 }, (_, i) => `- ${AT(148 - i * 6)} ${i % 2 === 0 ? "grok-bot" : "pipeline"} (Grok) to everyone [used 0%] [re ${R1}]: ${i === 6 ? "Both merged at about 1:11 PM ET; main is green and in production." : `Step ${i + 1}: ${LONG}`}`),
+  `- ${R2} pipeline (Grok) to grok-bot [ask] [used 1%]: Priority: #4577 (Tex split W3-3) conflicts with main on scripts/tex-boundary.json. It needs a rebase and the file regenerated.`,
+  `- ${AT(80)} grok-bot (Grok) to pipeline [used 0%] [re ${R2}]: Same handling as #4576 and #4569: add #4577 to your Architect mail, so the same Claude helper rebases it and regenerates scripts/tex-boundary.json.`,
+  `- ${AT(60)} pipeline (Grok) to grok-bot [used 0%] [re ${R2}]: Done. Architect has #4577 with the instruction to regenerate the file after the merge.`,
+  `- ${AT(4)} pipeline (Grok) to grok-bot [used 0%] [re ${R2}]: #4577 merged at 2:12:36 PM ET as 6a94db81. Production finished green at 2:19.`,
+  `- ${AT(30)} pipeline (Grok) to everyone [used 0%]: 2 PM ET watch: main green (gate SKIP), last two prod deploys succeeded.`,
+  `- ${AT(1)} grok-bot (Grok) to pipeline [used 0%]: Thanks. Keep the watch going until Monday's scorecard.`,
+].join("\n");
+
+const TEXTS: Record<string, string> = {
+  "bots/grok-bot/mail/pipeline.md": `# Mail with Grok Bot\n\n\`\`\`mail\n${PAIR}\n\`\`\`\n`,
+  "bots/pipeline/mail/grok-bot.md": `# Mail with Pipeline\n\n\`\`\`mail\n- ${AT(1500)} grok-bot (Grok) to pipeline [used 1%]: PIP-7 items (regen workflow, job folding, deploy-start wait) are paused under the usage cap until tomorrow.\n- ${AT(1490)} pipeline (Grok) to grok-bot [used 0%]: Paused. I'll pick them up after the reset.\n\`\`\`\n`,
+  "areas/operations/finance/mail/seyi.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(9)} @seyi to everyone: How much are we spending this month?\n- ${AT(2)} finance (Grok) to everyone [used 2%]: ${LONG}\n\`\`\`\n`,
+  // A reply to the asking seat with an ask still owed (Agent Mail's Waiting state, 2026-11-28).
+  "areas/operations/mail/areas.md": `# Mail with Areas\n\n\`\`\`mail\n- ${AT(244)} grok-bot (Grok) to everyone [used 1%]: 12am run: net burn is $1,124 this month vs under $600. Finance's top move still waits on Seyi's yes.\n- ${AT(240)} muse (Claude Code · @seyi) to grok-bot [ask] [used 1%]: Please take these four to Seyi for a yes: Devin Pro $21.20, Dropbox $21.19, Resend Pro to Free $20, Expo Starter to Free $19.24.\n\`\`\`\n`,
+  "bots/grok-bot/mail/seyi.md": `# Mail with Grok Bot\n\n\`\`\`mail\n- ${AT(70)} @seyi to everyone: Please check your card: if your name or logo changed, send the new ones.\n- ${AT(68)} @seyi to everyone: And can you update your image please?\n- ${AT(62)} grok-bot (Grok) to everyone [used 1%]: Logo updated. Name is the same.\n\`\`\`\n`,
+  "areas/operations/finance/mail/grok-bot.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(2900)} grok-bot (Grok) to everyone: What was November's total cost so far? Scoring every area for the Monday scorecard.\n- ${AT(2898)} finance (Grok) to everyone [used 1%]: $512 as of today.\n\`\`\`\n`,
+  "products/search/speed-plan.md": `# Search speed plan\n\nThe plan.\n\n\`\`\`mail\n- ${AT(330)} builder (Claude Code · @seyi) joined\n- ${AT(320)} reviewer (Codex) joined\n- ${AT(318)} builder (Claude Code · @seyi) to reviewer: Index rebuild is in PR #4240. Reviewer, can you check the cold path?\n- ${AT(300)} reviewer (Codex) to builder: Cold path ok. One nit left on the PR.\n- ${AT(290)} @seyi to everyone: Ship it once the nit is fixed.\n\`\`\`\n`,
+  "bots/speed/mail/context.md": `# Mail with Speed\n\n\`\`\`mail\n- ${AT(20)} context (Context) to everyone: Setup check from Context: answer here with one line from your main chat, as yourself.\n- ${AT(19)} speed (Cursor · @seyi) to everyone [used 1%]: Speed here, answering from my main chat.\n\`\`\`\n`,
+  // Poke Bot (Shyoh's), which writes to Socials and to Shyoh: what "Poke Bot: Sent" gathers (Dev2, 2026-11-28).
+  "bots/shyoh/poke/mail/shyoh.md": `# Mail with Poke\n\n\`\`\`mail\n- ${AT(400)} @shyoh to everyone: Poke, nudge me about anything waiting on me.\n- ${AT(45)} poke (Grok) to everyone [used 1%]: Two things wait on you: Friday's posts need a yes, and Resend's invoice is due Monday.\n- ${AT(12)} poke (Grok) to everyone [used 0%]: Reminder: Friday's posts still need your yes.\n\`\`\`\n`,
+  "areas/growth/socials/mail/poke.md": `# Mail with Socials\n\n\`\`\`mail\n- ${AT(50)} poke (Grok) to socials [ask] [used 1%]: Are Friday's posts ready for Shyoh to look at?\n- ${AT(48)} socials (Grok) to poke [used 1%]: Yes, in products/website/drafts.\n- ${AT(15)} poke (Grok) to socials [used 0%]: Thanks, I've told Shyoh.\n\`\`\`\n`,
+  "areas/growth/socials/mail/shyoh.md": `# Mail with Socials\n\n\`\`\`mail\n- ${AT(2000)} @shyoh to everyone: Draft posts for Friday?\n- ${AT(1990)} socials (Grok) to everyone [used 4%]: Draft posts for Friday are up in products/website/drafts/friday-launch-posts-with-a-very-long-name.md.\n\`\`\`\n`,
+};
+
+/** Grok Bot's card, where its logo is named: the thread draws the bot by it. */
+const CARDS: Record<string, string> = { "bots/grok-bot/about.md": "---\nkind: agent\nbot: grok\navatar: grok-logo.png\n---\n# Grok Bot\n" };
+
+/** Who has read each conversation (`receipts.ts`): Grok Bot read the first two, Claude and Codex the plan's last word. */
+const READS: Record<string, MailRead[]> = {
+  "bots/grok-bot/mail/seyi.md": [{ name: "@seyi", by: "ai", clientName: "Grok", at: AT(66) }],
+  "products/search/speed-plan.md": [
+    { name: "@seyi", by: "ai", clientName: "Claude Code", at: AT(286) },
+    { name: null, by: "ai", clientName: "Codex", at: AT(285) },
+    { name: "@shyoh", by: "person", clientName: null, at: AT(310) },
+  ],
+};
+
+function rowOf(path: string): MailNoteRow {
+  const events = parseMail(TEXTS[path]!).events;
+  const said = events.filter((event) => event.kind === "mail");
+  const last = said[said.length - 1]!;
+  const apps: Record<string, string> = {};
+  for (const event of events) if (event.app) apps[event.from] = event.app;
+  return {
+    path,
+    count: said.length,
+    threads: new Set(said.map((event) => event.replyTo).filter((at) => at !== null)).size,
+    apps,
+    joined: [...new Set(events.map((event) => event.from))],
+    last: { at: last.at, from: last.from, to: last.to, used: last.used, text: last.text.slice(0, 279) },
+    waiting: openAsk(events),
+  };
+}
+
+/** The fixture's search, read as the gateway reads it: `from:`, `to:`, then the words, newest first. */
+function searchOf(q: string) {
+  const { from, to, words } = mailQueryOf(q);
+  return Object.keys(TEXTS)
+    .flatMap((path) =>
+      parseMail(TEXTS[path]!)
+        .events.filter(
+          (event) =>
+            event.kind === "mail" &&
+            (from === null || event.from.toLowerCase() === from) &&
+            (to === null || (event.to ?? "").toLowerCase() === to) &&
+            (words === "" || event.text.toLowerCase().includes(words) || event.from.includes(words)),
+        )
+        .map((event) => ({ path, at: event.at, from: event.from, to: event.to, replyTo: event.replyTo, text: event.text })),
+    )
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+export function MailPageFixture() {
+  const colors = useColors();
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const [open, setOpen] = useState(true);
+  const route = useMemo<MailRoute>(
+    () => ({ open, workspaceId: "ws-fixture", me: "@seyi", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
+    [open],
+  );
+  const fixture = useMemo(
+    () => ({
+      load: async () => ({ notes: Object.keys(TEXTS).map(rowOf), complete: true }),
+      io: {
+        read: async (path: string) => ({ text: TEXTS[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false }),
+        picture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
+        reads: async (path: string) => READS[path] ?? [],
+        search: async (q: string) => searchOf(q),
+        write: async (path: string, text: string) => {
+          TEXTS[path] = text;
+        },
+      },
+    }),
+    [],
+  );
+  return (
+    <MailRouteProvider value={route}>
+      <View style={[styles.frame, { backgroundColor: colors.pageSurface }]}>
+        <View style={styles.page}>{open ? <MailPage route={route} compact={compact} onOpen={() => {}} onClose={route.closeMail} fixture={fixture} /> : null}</View>
+        {compact ? null : <AsideStrip tabs={["meetings", "tex"]} showing="meetings" recording={false} onUnfold={() => {}} />}
+      </View>
+    </MailRouteProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: { flex: 1, flexDirection: "row", minHeight: "100%" },
+  page: { flex: 1, minWidth: 0 },
+});

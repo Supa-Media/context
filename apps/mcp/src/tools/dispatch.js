@@ -1,0 +1,416 @@
+/**
+ * `callTool` — the dispatch switch from a tool name to its handler. Its
+ * `case` labels are read off THIS FILE by toolArguments.test.mjs as the census
+ * of every tool the gateway dispatches, so keep each one a string literal.
+ */
+
+import { toolWriteSheetRows } from "./notes/sheetRows.js";
+import { loadPrivacyState } from "../privacy/state.js";
+import { historyWriteRefusal } from "../../../../packages/shared/src/texContract/chatHistoryPath.cjs";
+import { toolDefinitions } from "./registry.js";
+import { toolArchiveNote } from "./moves/archive.js";
+import {
+  toolCreateForm,
+  toolRetractSubmission,
+  toolSubmitForm,
+  toolUpdateSubmission,
+  toolVoteForm,
+} from "./forms/tools.js";
+import { toolCreateLink, toolListLinks, toolRevokeLink } from "./links.js";
+import { toolReportProblem } from "./reportProblem.js";
+import { toolSaveEmailDraft, toolSendEmail } from "./email.js";
+import { toolReadEmail, toolSearchEmail } from "./emailRead.js";
+import { toolListTexts, toolReadTexts, toolSearchTexts } from "./texts.js";
+import { toolCalendarEvent } from "./calendarWrite.js";
+import { toolGoogleChat } from "./googleChat.js";
+import { toolReadGoogleChat } from "./googleChatRead.js";
+import { toolForwardRule } from "./forwardRule.js";
+import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMember } from "./workspaces.js";
+import { toolDreamNow } from "./dreamNow.js";
+import { toolRunModel } from "./runModel.js";
+import { toolTexDev } from "../http/texDevForward.js";
+import { toolFillDates } from "./fillDates.js";
+import { toolSetArea } from "./notes/setArea.js";
+import { toolRedactNote } from "./notes/redact.js";
+import { toolPairDevice } from "./pairDevice.js";
+import { toolNotifyMe } from "./attention.js";
+import { toolVaultAddLink, toolVaultList, toolVaultShareLink, toolVaultViewLink } from "./vault.js";
+import { toolError, toolText } from "./results.js";
+import { ControlPlaneError } from "../controlPlane/client.js";
+import { failureText, logCallFailure } from "../mcp/publicError.js";
+import { bareEtagArguments } from "./etagPlace.js";
+import { takePartialEtags } from "./partialEtag.js";
+import { readWithNamedAlike } from "./notes/namedAlike.js";
+import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
+import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
+import { capBatch, capWhole } from "./notes/readCapped.js";
+import { toolExistenceMasked } from "./registry.js";
+import { toolSetEncryption } from "./encryption/setEncryption.js";
+import { toolListChanges } from "../activity/changes.js";
+import {
+  toolListChannelDays,
+  toolListContacts,
+  toolReadChannelDay,
+  toolReadContact,
+} from "./communications.js";
+import { toolListMeetings, toolReadMeeting } from "./meetings.js";
+import { toolReadCalendar } from "./calendarRead.js";
+import { toolListNotes, toolReadNote, toolReadNotes } from "./notes/read.js";
+import { withSyncLine } from "../data/sync/aboutStatus.js";
+import { withRoutineBrief } from "../orient/routineBrief.js";
+import { toolListPlugins } from "../plugins/listPluginsTool.js";
+import { toolMigrateStorageLayout } from "../notes/storage.js";
+import { toolMoveFolder } from "./moves/folder.js";
+import { toolMoveNote } from "./moves/note.js";
+import { toolMoveNotes } from "./moves/notes.js";
+import { botsRootRefusal } from "./notes/botsRoot.js";
+import { normalizePath } from "../notes/paths.js";
+import { toolOpenAiSearch, toolSearchNotes } from "./search.js";
+import { toolOpenAiFetch } from "./notes/openAiFetch.js";
+import { toolSearchDated } from "./searchDates.js";
+import { toolRelatedNotes } from "./related.js";
+import { toolOrient, toolScopeInfo } from "../orient/tool.js";
+import { toolReadActivity } from "../activity/readActivity.js";
+import { toolReadImage } from "./readImage.js";
+import { toolRenderPage } from "./renderPage.js";
+import { toolReadFile } from "./readFile.js";
+import { toolReadSheet } from "./readSheet.js";
+import { toolRotateEncryptionKeys } from "./encryption/rotate.js";
+import { toolSaveContext } from "./saveContext.js";
+import { toolSetFolderVisibility, toolSetVisibility } from "./visibility.js";
+import { toolWriteNote } from "./notes/write.js";
+import { toolImageUploadLinks } from "../notes/imageUploads.js";
+import { toolRemember } from "./notes/remember.js";
+import { toolCommentNote } from "./notes/comment.js";
+import { toolMailNote, toolReadMail } from "./notes/mail.js";
+import { toolSiteAction } from "./notes/site.js";
+import { toolEvaluateLists } from "./evaluateLists.js";
+import { toolConnectApp, toolSlackApi } from "./connectors.js";
+import { toolAppChange, toolAppRead } from "./apps.js";
+import { servedListingStore, TreeUnavailable } from "../tree/served.js";
+import { WorkspaceBusy } from "../store/objectLookup.js";
+import { reportOpenedNote } from "../search/quality.js";
+import { countAiRead } from "../search/opens.js";
+import { countAiMailRead } from "../mail/reads.js";
+
+/**
+ * The tools that only list and read: their walks are answered from the Convex
+ * tree (`tree/served.js`) and never from the bucket. Where the tree cannot
+ * answer, the call says so ("could not be read just now") rather than listing
+ * storage. A tool that writes is not in this set: the names it needs come from
+ * the tree too, one at a time (`tree/names.js`, `tree/twins.js`, `moves/folder.js`).
+ */
+export const TREE_LISTING_TOOLS = new Set([
+  "orient",
+  "list_notes",
+  "evaluate_lists",
+  "list_meetings",
+  "read_calendar",
+  "list_channel_days",
+  "list_contacts",
+]);
+
+/** The tools that change something, by their own annotations: each is held off a chat's history file. */
+let changingTools = null;
+const changes = (name) => (changingTools ??= new Set(toolDefinitions().filter((tool) => tool.annotations?.readOnlyHint !== true).map((tool) => tool.name))).has(name);
+
+/** Every string a call names a path with, at any depth, but a note's content. */
+function pathsNamed(value, found = []) {
+  if (typeof value === "string") found.push(value);
+  else if (Array.isArray(value)) for (const item of value) pathsNamed(item, found);
+  else if (value && typeof value === "object") for (const [key, inner] of Object.entries(value)) if (key !== "content" && key !== "text") pathsNamed(inner, found);
+  return found;
+}
+
+export async function callTool(name, args, store, scope, options = {}) {
+  // A part's etag (`;part`, `notes/readPart.js`) is made plain here for every tool, and a whole-note save made from one is refused.
+  {
+    const partial = takePartialEtags(name, args);
+    if (partial.refusal) return toolError(partial.refusal);
+    args = partial.args;
+  }
+  // A placed etag (`@name/id:version`) made bare: a routed call was checked in `session.js`; the gateway's own calls are in one store.
+  args = bareEtagArguments(args);
+  // A chat's history file is a view of its log, read only (`agent/historyFile.js`): nothing changes it, whoever asks.
+  if (changes(name)) {
+    const refusal = pathsNamed(args ?? {}).map(historyWriteRefusal).find((words) => words !== null);
+    if (refusal !== undefined) return toolError(refusal);
+  }
+  try {
+    const result = await runTool(name, args, TREE_LISTING_TOOLS.has(name) ? servedListingStore(store) : store, scope, options);
+    // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
+    reportOpenedNote(name, args, store, result);
+    // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).
+    countAiRead(name, args, store, result);
+    // And, for a note with mail, this client's read receipt (`mail/reads.js`).
+    countAiMailRead(name, args, store, result);
+    return result;
+  } catch (error) {
+    if (error instanceof TreeUnavailable) return toolError(error.message);
+    // The workspace's object could not answer now, and the control plane is never asked instead (`store/objectLookup.js`).
+    if (error instanceof WorkspaceBusy) return toolError(error.message);
+    // A control-plane call that failed under the tool: a short code for the caller, the route and status in the log.
+    if (error instanceof ControlPlaneError) return toolError(failureText(logCallFailure(error, { method: "tools/call", tool: name })));
+    throw error;
+  }
+}
+
+/**
+ * `read_note` for the gateway's own use, with the caller's privacy, outside
+ * the argument-checked dispatch above: the mail footer (`mail/footer.js`)
+ * reads the note a mailbox belongs to. The path comes from the control plane,
+ * never from the caller.
+ */
+export async function readNoteForGateway(store, scope, path) {
+  const privacy = await loadPrivacyState(store);
+  if (privacy.error) return toolError("privacy manifest invalid");
+  return toolReadNote(store, scope, privacy.rules, privacy.overrides, path);
+}
+
+/** The refusal for a move whose destination starts a folder in the bots folder that is nobody's, or null. */
+async function strayBotsMove(store, scope, rules, overrides, destinations, folder = false) {
+  for (const destination of destinations) {
+    const refusal = await botsRootRefusal(store, scope, rules, overrides, normalizePath(destination) ?? "", { folder, verb: "moved" });
+    if (refusal) return toolError(refusal);
+  }
+  return null;
+}
+
+async function runTool(name, args, store, scope, options = {}) {
+  const privacy = await loadPrivacyState(store);
+  if (privacy.error) {
+    return toolError(
+      `privacy manifest invalid; access failed closed without exposing content: ${privacy.error}`
+    );
+  }
+  const { rules, overrides } = privacy;
+  switch (name) {
+    case "orient":
+      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, for: args.for, check: args.check });
+    case "scope_info":
+      return toolScopeInfo(store, scope, rules, overrides, args.path, args.workspaces === true);
+    case "list_notes":
+      return toolListNotes(store, scope, rules, overrides, args.prefix);
+    case "read_note":
+      if (args.mail !== undefined) return toolReadMail(store, scope, rules, overrides, args);
+      if (wantsPart(args)) return toolReadNotePart(store, scope, rules, overrides, args);
+      // A model's fetch of a long note is its outline and first part unless it asks for full (`readCapped.js`).
+      // An area's routine comes with its run brief after the note, never cut by the cap (`orient/routineBrief.js`), worked
+      // out over the tree's listing as `orient` is: the plain store lists nothing, and the brief came back empty.
+      {
+        let read = await toolReadNote(store, scope, rules, overrides, args.path, { before: args.before, job: args.job });
+        // A data source's about.md carries its sync status in the header (`data/sync/aboutStatus.js`).
+        read = await withSyncLine(read, store);
+        // A group chat's Tex is told the notes beside it named alike (`notes/namedAlike.js`).
+        if (options.namedAlike === true) read = await readWithNamedAlike(read, servedListingStore(store), scope, rules, overrides);
+        if (options.fetchCap === true && args.full !== true) read = capWhole(read);
+        return withRoutineBrief(read, servedListingStore(store), scope, rules, overrides, args.path);
+      }
+    case "read_notes":
+      if (options.fetchCap === true) return capBatch(await toolReadNotes(store, scope, rules, overrides, args.paths));
+      return toolReadNotes(store, scope, rules, overrides, args.paths);
+    case "evaluate_lists":
+      return toolEvaluateLists(store, scope, rules, overrides, args.path);
+    case "suggest_destination":
+      if (typeof store.suggestDestination !== "function") {
+        return toolError("routing suggestions are unavailable on this deployment; pick the folder yourself");
+      }
+      return store.suggestDestination(args);
+    case "list_meetings":
+      return toolListMeetings(store, scope, rules, overrides, args.limit);
+    case "read_calendar":
+      return toolReadCalendar(store, scope, rules, overrides, args);
+    case "read_meeting":
+      return toolReadMeeting(store, scope, rules, overrides, args);
+    case "list_channel_days":
+      return toolListChannelDays(store, scope, rules, overrides, args);
+    case "read_channel_day":
+      return toolReadChannelDay(store, scope, rules, overrides, args);
+    case "list_contacts":
+      return toolListContacts(store, scope, rules, overrides, args);
+    case "read_contact":
+      return toolReadContact(store, scope, rules, overrides, args);
+    case "read_file":
+      return toolReadFile(store, scope, rules, overrides, args.path, args.from, args.summary ?? null);
+    case "read_sheet":
+      return toolReadSheet(store, scope, rules, overrides, args);
+    case "read_image":
+      return toolReadImage(store, scope, rules, overrides, args);
+    case "render_page":
+      return toolRenderPage(store, args);
+    case "write_note":
+      // An owner taking words out of a note for good: its text, then its earlier versions (`notes/redact.js`).
+      if (args.redact !== undefined) return toolRedactNote(store, scope, rules, overrides, args);
+      if (args.site !== undefined) return toolSiteAction(store, args);
+      if (args.upload !== undefined) return toolImageUploadLinks(store, args);
+      // A sheet's rows, changed in its text and saved as a note's save is (`sheetRows.js`).
+      if (args.rows !== undefined) return toolWriteSheetRows(store, scope, rules, overrides, args, options.noteWrite);
+      if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
+      if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args);
+      // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).
+      args = withoutBlankPart(args);
+      if (writesPart(args)) return toolWriteNotePart(store, scope, rules, overrides, args, options.noteWrite);
+      // From a tool call, so a save that would cut a long note by more than half is checked (`partialEtag.js`).
+      return toolWriteNote(store, scope, rules, overrides, args, { ...options.noteWrite, guardShrink: true });
+    case "remember":
+      return toolRemember(store, scope, rules, overrides, args);
+    case "set_visibility":
+      return toolSetVisibility(store, scope, rules, overrides, args);
+    case "set_encryption":
+      return toolSetEncryption(store, scope, rules, overrides, args);
+    // Owner-only, and masked exactly like an invented tool name for every
+    // other caller — the same idiom `docs/decisions/encryption.md` already
+    // uses for a team-tier read of a private encrypted note ("byte-identical
+    // to a path that never existed"), applied here to a *tool* rather than a
+    // path. There is no key export here: the owner removed it on 2026-10-08,
+    // and its name now gets the default's `unknown tool` like any other.
+    case "rotate_encryption_keys":
+      if (toolExistenceMasked(name, scope)) return toolError(`unknown tool: ${name}`);
+      return toolRotateEncryptionKeys(store, scope);
+    case "set_folder_visibility":
+      return toolSetFolderVisibility(store, scope, args);
+    case "search":
+      return toolOpenAiSearch(store, scope, rules, overrides, args.query, args.args?.prefix);
+    case "fetch":
+      return toolOpenAiFetch(store, scope, rules, overrides, args.id);
+    case "search_notes":
+      // A range of days: what the notes say is on each, across workspaces (`searchDates.js`).
+      if (args.from !== undefined || args.to !== undefined) return toolSearchDated(store, scope, rules, overrides, args);
+      // `boost` ranks a named workspace's hits up and never filters (`search.js`).
+      return toolSearchNotes(store, scope, rules, overrides, args.query, args.prefix, { boost: typeof args.boost === "string" ? args.boost : undefined, markPrivate: options.markPrivate === true });
+    case "related_notes":
+      return toolRelatedNotes(store, scope, rules, overrides, args);
+    case "archive_note":
+      return toolArchiveNote(store, scope, rules, overrides, args.path, args.expected_etag);
+    // A move may not start a folder in the bots folder that is nobody's (`notes/botsRoot.js`).
+    case "move_note":
+      return (
+        (await strayBotsMove(store, scope, rules, overrides, [args.destination])) ??
+        toolMoveNote(store, scope, rules, overrides, args.source, args.destination, args.expected_source_etag)
+      );
+    case "move_notes":
+      return (
+        (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [])) ??
+        toolMoveNotes(store, scope, rules, overrides, args.moves, args.dry_run === true)
+      );
+    case "move_folder":
+      return (
+        (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
+        toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, args.dry_run === true)
+      );
+    // `archive_chat` is the name this tool shipped under, and a client holding
+    // a cached tool list is still calling it. It is no longer *listed* — the
+    // rename is the point — but refusing it would drop sessions on the floor
+    // for every connection made before this deploy.
+    case "archive_chat":
+    case "save_context":
+      return toolSaveContext(store, scope, rules, overrides, args);
+    case "list_changes":
+      return toolListChanges(store, scope, rules, overrides, args.limit, { reads: args.reads === true });
+    case "read_activity":
+      return toolReadActivity(store, scope, rules, overrides, args);
+    case "migrate_storage_layout":
+      if (toolExistenceMasked(name, scope)) return toolError(`unknown tool: ${name}`);
+      return toolMigrateStorageLayout(store, scope, args);
+    case "create_link":
+      return toolCreateLink(store, scope, args);
+    case "vault_list":
+      return toolVaultList(store, args);
+    case "vault_add_link":
+      return toolVaultAddLink(store, args);
+    case "vault_share_link":
+      return toolVaultShareLink(store, args);
+    case "vault_view_link":
+      return toolVaultViewLink(store, args);
+    case "report_problem":
+      return toolReportProblem(store, args);
+    case "send_email":
+      return toolSendEmail(store, args);
+    case "save_email_draft":
+      return toolSaveEmailDraft(store, args);
+    case "search_email":
+      return toolSearchEmail(store, scope, rules, overrides, args);
+    case "read_email":
+      return toolReadEmail(store, args);
+    case "search_texts":
+      return toolSearchTexts(store, args);
+    case "list_texts":
+      return toolListTexts(store, args);
+    case "read_texts":
+      return toolReadTexts(store, args);
+    case "calendar_event":
+      return toolCalendarEvent(store, args);
+    case "read_google_chat":
+      return toolReadGoogleChat(store, args);
+    case "google_chat":
+      return toolGoogleChat(store, args);
+    case "forward_rule":
+      return toolForwardRule(store, args);
+    case "create_workspace":
+      return toolCreateWorkspace(store, args);
+    case "apply_layout":
+      return toolApplyLayout(store, args);
+    case "connect_google":
+      return toolConnectGoogle(store, args);
+    case "connect_app":
+      return toolConnectApp(store, args);
+    case "slack_api":
+      return toolSlackApi(store, args);
+    case "app_read":
+      return toolAppRead(store, args);
+    case "app_change":
+      return toolAppChange(store, args);
+    case "invite_member":
+      return toolInviteMember(store, args);
+    case "dream_now":
+      return toolDreamNow(store, scope);
+    case "run_model":
+      return toolRunModel(store, args);
+    case "tex_dev":
+      return toolTexDev(store, args);
+    case "fill_dates":
+      return toolFillDates(store, scope, args);
+    case "set_area":
+      return toolSetArea(store, scope, rules, overrides, args);
+    case "pair_device":
+      return toolPairDevice(store, args);
+    case "notify_me":
+      return toolNotifyMe(store, scope, rules, overrides, args);
+    case "list_links":
+      return toolListLinks(store, scope);
+    case "revoke_link":
+      return toolRevokeLink(store, scope, args);
+    case "create_form":
+      return toolCreateForm(store, scope, rules, overrides, args);
+    case "submit_form":
+      return toolSubmitForm(store, scope, rules, overrides, args);
+    case "update_submission":
+      return toolUpdateSubmission(store, scope, rules, overrides, args);
+    case "retract_submission":
+      return toolRetractSubmission(store, scope, rules, overrides, args);
+    case "vote_form":
+      return toolVoteForm(store, scope, rules, overrides, args);
+    case "list_plugins":
+      // **The owner's, like the note census.** `.obsidian/` sits outside the
+      // privacy manifest's reach, and `isPlumbing` hides every dot-segment from
+      // `read_note`, `list_notes` and search for every role — so this is the
+      // only read path into that prefix, and it was open at the lowest read
+      // tier because this line passed the store and not the scope.
+      //
+      // What that handed a plain `member` of somebody else's context: every
+      // plugin's id, name, version and author, which blocked internals each
+      // bundle names, and up to twelve hostnames pulled out of the bundle text.
+      // A count over what they cannot see, and then the list. That is the
+      // reasoning `getStorageBinding` already applies to the note census, and
+      // Widening who can ask, by making one connection reach every context
+      // its person belongs to.
+      if (scope !== "private") {
+        return toolError(
+          "reading this context's Obsidian plugins is the context owner's. Ask the owner.",
+        );
+      }
+      return toolListPlugins(store);
+    default:
+      return toolError(`unknown tool: ${name}`);
+  }
+}

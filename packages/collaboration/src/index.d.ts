@@ -1,0 +1,156 @@
+export interface StoredObject {
+  etag: string;
+  text(): Promise<string>;
+}
+
+export interface ContextStore {
+  capabilities?: {
+    conditionalWrite?: boolean;
+    conditionalCreate?: boolean;
+    conditionalDelete?: boolean;
+  };
+  get(path: string): Promise<StoredObject | null>;
+  put(
+    path: string,
+    value: string | Uint8Array | ArrayBuffer,
+    options?: { onlyIf?: { etagMatches?: string; absent?: boolean } },
+  ): Promise<{ etag: string } | null>;
+  delete?(path: string, options?: { onlyIf?: { etagMatches?: string } }): Promise<void | null>;
+  /** The note id of the live row at `path`, in a keyed workspace (`notes-by-id.md`); absent elsewhere. */
+  noteIdAt?(path: string): Promise<string | null>;
+  list?(options?: { prefix?: string; cursor?: string; limit?: number }): Promise<{
+    objects: Array<{ key: string; etag?: string }>;
+    truncated?: boolean;
+    cursor?: string;
+  }>;
+}
+
+export interface DocumentResult {
+  documentId: string;
+  /** Base64 encoding of the raw Yjs update for the complete document state. */
+  update: string;
+  text: string;
+  etag: string;
+  /** Provider object version corresponding to this acknowledged text. */
+  rawEtag: string;
+  /** The Markdown etag from before the document started, present while nothing has changed since. */
+  unchangedMarkdownEtag?: string;
+  /** False means the update is durably retained but waiting for Yjs dependencies. */
+  applied?: boolean;
+  pendingDependencies?: boolean;
+}
+
+export interface CommitUpdateInput {
+  documentId: string;
+  update: string;
+}
+
+export interface ReplaceTextInput {
+  documentId?: string;
+  expectedEtag: string;
+  text: string;
+  /** Refuse with `CONFLICT` unless `expectedEtag` is the current version. */
+  onlyCurrent?: boolean;
+}
+
+export interface SealDocumentInput {
+  /** Exact collaboration revision etag being sealed. */
+  expectedEtag: string;
+  /** The complete encrypted Markdown envelope; plaintext is never accepted. */
+  text: string;
+  documentId?: string;
+}
+
+export interface SealDocumentResult {
+  documentId: string;
+  generation: string;
+  sealed: true;
+  etag: string;
+}
+
+export interface MoveResult extends DocumentResult {
+  from: string;
+  to: string;
+}
+
+export interface TombstoneResult {
+  documentId: string;
+  generation: string;
+  deleted: true;
+}
+
+export interface LifecycleOptions {
+  expectedEtag?: string;
+  permanent?: boolean;
+  /** Internal file operations only: admit the existing .context/trash layout. */
+  internalTrash?: boolean;
+}
+
+export class CollaborationError extends Error {
+  readonly code: string;
+}
+
+export function supported(store: ContextStore | unknown): boolean;
+export function eligible(path: string, text?: string): boolean;
+/** Whether `etag` names the document's current version (its etag, or its unchanged Markdown etag). */
+export function isCurrentEtag(document: DocumentResult, etag: string | undefined): boolean;
+export function readDocument(store: ContextStore, path: string): Promise<DocumentResult>;
+/** The document when the path already has collaboration state; `null`, creating nothing, when it has none. */
+export function readDocumentIfStarted(store: ContextStore, path: string): Promise<DocumentResult | null>;
+/** Whether `path` has a collaboration document (a head, live or deleted). */
+export function documentStarted(store: ContextStore, path: string): Promise<boolean>;
+export function commitUpdate(store: ContextStore, path: string, input: CommitUpdateInput): Promise<DocumentResult>;
+export function replaceText(store: ContextStore, path: string, input: ReplaceTextInput): Promise<DocumentResult>;
+export function sealDocument(store: ContextStore, path: string, input: SealDocumentInput): Promise<SealDocumentResult>;
+export function moveDocument(store: ContextStore, from: string, to: string, options?: LifecycleOptions): Promise<MoveResult>;
+export function tombstoneDocument(store: ContextStore, path: string, options?: LifecycleOptions): Promise<TombstoneResult>;
+export function restoreDocument(store: ContextStore, path: string, options?: LifecycleOptions): Promise<DocumentResult>;
+
+/** What a keyed rename did: the document it carried, or why it did nothing. */
+export interface RenameResult {
+  renamed: boolean;
+  reason?: "no_document" | "already" | "not_active";
+  documentId?: string;
+  generation?: string;
+}
+
+/**
+ * Carry a note's collaboration heads and state from `from` to `to` after its
+ * row moved in a keyed workspace. Reads and writes no Markdown. With
+ * `internalTrash`, either end may be a trash location, for a row trash or restore.
+ */
+export function renameDocument(
+  store: ContextStore,
+  from: string,
+  to: string,
+  options?: { internalTrash?: boolean },
+): Promise<RenameResult>;
+
+/**
+ * Erase the collaboration history of the note whose trash name is `path`, when
+ * the trash is emptied in a keyed workspace: its document state, revisions,
+ * journals and the head at `path`. Reads and writes no Markdown.
+ */
+/** `noteId`: the id the trashed note's row had, so its head filed by id is erased too. `path` may be null then. */
+export function eraseDocument(
+  store: ContextStore,
+  path: string | null,
+  options?: { noteId?: string },
+): Promise<{ erased: boolean; documentId?: string }>;
+/**
+ * Purge a live note's editing history (its kept versions, its document state and head), leaving its Markdown as it
+ * is: the next edit starts a new document from that Markdown. `purged: false` when nothing has edited it together.
+ */
+export function purgeHistory(
+  store: ContextStore,
+  path: string,
+): Promise<{ purged: false } | { purged: true; documentId: string; removed: number }>;
+/** The note id a document was made for, or `null` when nothing records it. */
+export function noteOfDocument(store: ContextStore, documentId: string): Promise<string | null>;
+/** File one page of the bucket's path heads by note id (the backfill). */
+export function fileHeadsByNote(
+  store: ContextStore,
+  options?: { cursor?: string; limit?: number },
+): Promise<{ cursor: string | null; done: boolean; filed: number; left: number }>;
+/** Whether `path` still holds a live head filed at the name (before heads were filed by note id). One read. */
+export function pathHeadLive(store: ContextStore, path: string): Promise<boolean>;

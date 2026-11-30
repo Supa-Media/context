@@ -1,0 +1,62 @@
+# Move each group chat's old memory and voice notes, kept under tex/groups/ of the workspace it was bound to, into
+# that chat's home (Sayo and Patrick, 2026-11-30: item 5; `functions/chatNotesMove.ts`,
+# `docs/decisions/texting-assistant/chat-homes.md`). Notes no chat's key names, and every shared playbook, stay where
+# they are, sealed, undeleted.
+#
+# Manual only. Run it first with `dry_run` (counts only, nothing written), then for real. It pages through every
+# workspace and answers counts and fixed codes only, never a workspace id, a slug, a path, a name or a chat key: this
+# repository is public, and so is this job's log. Running it again is safe.
+name: Chat notes move
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment to move in."
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      dry_run:
+        description: "Count only; write nothing."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Move chat notes into their homes
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          cursor=null
+          for page in $(seq 1 1000); do
+            args=$(jq -cn --argjson dry "$DRY_RUN" --argjson cursor "$cursor" '{dryRun: $dry} + (if $cursor == null then {} else {cursor: $cursor} end)')
+            # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+            answer=$(npx convex run functions/chatNotesMove:run "$args" 2>/dev/null)
+            echo "page $page: $(echo "$answer" | jq -c 'del(.cursor)')"
+            if [ "$(echo "$answer" | jq -r .finished)" = "true" ]; then exit 0; fi
+            cursor=$(echo "$answer" | jq -c .cursor)
+          done
+          echo "stopped after 1000 pages" >&2
+          exit 1

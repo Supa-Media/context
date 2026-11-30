@@ -1,0 +1,236 @@
+import type { LegalPageContent } from "./LegalPage";
+
+export const privacyContent: LegalPageContent = {
+  eyebrow: "Privacy",
+  title: "Privacy Policy",
+  updated: "November 29, 2026",
+  intro:
+    "Context.lc is a workspace for notes and connected information. This policy explains what we collect, why we collect it, how Google-connected data is used, and what an AI assistant you connect can see and do.",
+  sections: [
+    {
+      title: "Information we collect",
+      body: [
+        "We collect account information you provide when you sign in, such as your email address, your phone number if you sign in with one, authentication identifiers, the profile photo you choose, workspace memberships, and settings.",
+        "If you turn on \"Names from my contacts\" in Tex's settings on your phone, the Context.lc app looks up, on your phone, the numbers of people in your Tex group chats who have no Context.lc account and no name yet, and sends us only the names it finds for those numbers, which are kept in that chat for everyone in it. Your contacts are never uploaded. It is off until you turn it on, and you can turn it off at any time.",
+        "If you record a meeting, and only after you allow AI for meeting notes, the audio is sent through Context.lc to an AI provider, today Cloudflare Workers AI, to be turned into text, and the transcript and your typed notes are sent to Anthropic to write a summary. The transcript and its summary are saved in your workspace like any other note. See \"Meeting transcripts and summaries\" below.",
+        "When you connect storage or an integration, we store the configuration needed to operate that connection, including encrypted OAuth tokens or provider credentials where applicable.",
+        "When you connect Google, Context.lc receives your Google account identity and, at the moment it is asked for, Gmail message metadata and content, Google Calendar event details, and Google Chat spaces and messages, depending on the scopes you approve.",
+      ],
+    },
+    {
+      title: "How we use Google data",
+      body: [
+        "When you connect Google, Context.lc and its assistant, Tex, use the permissions you approve to read Gmail messages, Calendar events and Google Chat spaces and messages from Google when they are needed: when you ask, when an AI assistant you connected asks for you, or during a check-in or routine Tex runs for you, which you can pause or turn off. Your mail, calendar and chat are not copied into your notes in bulk, and no background job syncs them into your workspace.",
+        "Where you turn the matching features on, we also use those permissions to act for you: to create Gmail drafts, to send email you approve, to create or change events on your calendar (asking you first when a change would notify a guest), and to send Google Chat messages you approve, starting a direct conversation with the person when it is your first message to them. Read-only permissions cannot do any of these.",
+        "Some Google data is kept in your personal workspace as part of your conversations with Tex. What you asked, Tex's answers, and the quotes, summaries and source names (such as a sender, a subject or an event title) those answers use are saved in Tex's transcripts and conversation history, and check-ins keep a record of what they looked at and texted. Anything you, Tex or an assistant you connected save as a note is kept the same way. These notes stay until you delete them.",
+        "Before October 21, 2026, Context.lc copied Gmail, Calendar and Google Chat into notes in your workspace. Those historical copies are hidden from search and from AI, are included when you download your workspace, and stay until you delete them, which you can do from Settings.",
+        "Google data may be processed by Tex and by AI assistants you connect, within the access you grant them. Disconnecting a Google account stops all future access to it. It does not delete notes already in your workspace, such as saved conversations and historical copies; deleting those is a separate step. Revoking Google access and deleting saved notes are separate controls.",
+        "We do not sell Google user data, use it for advertising, or use it to train third-party AI models.",
+      ],
+    },
+    {
+      title: "Where your data is stored",
+      body: [
+        "Context.lc stores context as files and folders in the storage connected to your account or in Context-managed storage when you choose that option.",
+        "Notes that hold Google data, such as saved Tex conversations and historical copies, are private to your personal workspace by default. Your mail, calendar and chat are read for your personal workspace only, never for a shared workspace.",
+        "OAuth tokens are encrypted server-side and are used only to maintain the connection you authorized.",
+      ],
+    },
+    {
+      title: "Diagnostics and feedback",
+      body: [
+        "Context.lc is in early beta. To find and fix problems, the app sends crash reports and a sample of performance timings to Sentry, and counts which screens are opened, which of the app's buttons are pressed (by a fixed name, never their words), how long the app is in use and when it is opened or closed with PostHog, linked to your internal account id rather than your name or email. On the web, PostHog also records some visits with every word, picture and form field hidden.",
+        "These never include your notes, their titles, your folder names, your links, your email address or your @handle. Addresses in the app are reduced to the kind of screen before they are sent.",
+        "You can turn crash reports, screen counts and recordings off in Settings, under Feedback. The switches follow your account to every device you sign in on.",
+        "Our public homepage at context.lc loads the advertising pixels of X (Twitter) and Meta (Facebook and Instagram), so we can tell whether our ads there bring people who join. They run only on that page, never inside the app or on your notes. When you join the waitlist or create an account on the web, we also tell X and Meta about the signup with a one-way hash of your email address and, if you arrived from one of their ads, that ad's click id and their browser id, never the address itself. Signups made in the iPhone or Android app are never reported to X, Meta or any other advertising network.",
+        "To learn how people find us, the first time you open Context.lc on the web, before you sign in, your browser keeps where you came from: the site that sent you (its address only, never the page), the utm_source, utm_medium and ref labels a link carried, and which kind of page you landed on. It is sent only when you sign up, and your account keeps just one word from it, such as search, social or invite. Nothing else in the address you arrived at is kept.",
+        "When you send a feedback report, it goes through Context.lc to Sentry with what you typed and only the attachments you left ticked: the app version and your browser or system version, a log of the screens and errors from the last ten minutes, and a screenshot, whose words are hidden unless you choose to show them. We use reports only to fix Context.lc and to reply to you.",
+      ],
+    },
+    {
+      title: "AI assistants you connect",
+      body: [
+        "You can connect AI assistants, such as Claude, ChatGPT, or Codex, to Context.lc. Each one signs in with your permission and gets its own access, which you can revoke at any time from your Context.lc settings.",
+        "A connected assistant can read and search only the notes you can already see, in the workspaces you belong to, filtered by each workspace's privacy settings. It can write, move, or comment only where your role allows, and every change it makes is recorded in that workspace's activity under the assistant's name.",
+        "Notes reach an assistant only when it asks for them on your behalf. What the assistant's provider does with that content is governed by its own terms and privacy policy, not this one.",
+        "We do not use your notes to train AI models, and we do not sell them.",
+      ],
+    },
+    {
+      title: "Meeting transcripts and summaries",
+      body: [
+        "Recording a meeting or sending a voice message to the assistant you text turns speech into text with an AI provider. Today that is Whisper, a speech recognition model made by OpenAI that runs on Cloudflare Workers AI. The audio goes to Cloudflare, not to OpenAI. A meeting's summary is written from its transcript and your typed notes by Anthropic's Claude, reached through Cloudflare. The recording can include your voice, other people's voices, and anything personal said during it.",
+        "Nothing is sent until you allow it. The first time you start a meeting, Context.lc asks once whether to use AI for meeting notes, which covers both transcripts and summaries. The question names Cloudflare for transcripts and Anthropic for summaries before you choose. If you choose Not now, no audio is recorded or sent, no summary is written, and you can still type notes. Your answer is kept on your account, so another person's answer never covers you. We ask again if the provider or what the AI is used for changes. The providers can change; this section always names the ones in use. A voice message you send to the assistant you text is different: sending it is asking the assistant to listen, so it is transcribed without this question, the same way a typed message is read without one.",
+        "You can turn it off at any time in Settings, under Meetings. The device you turn it off on stops sending straight away, including from a recording that is already running, and audio still waiting on it to be sent is deleted. No new summaries are written once it is off. Your other devices and our servers stop once the change reaches them, which takes moments when they are online. A piece of audio that was already on its way when you turned it off cannot be called back.",
+        "Context.lc does not store the audio: it is passed to Cloudflare for transcription and discarded once the words are in your note. Audio recorded without a connection waits on your device until it can be sent, or until you turn transcription off. Cloudflare states that it does not use content sent to Workers AI to train AI models.",
+      ],
+    },
+    {
+      title: "AI built into Context.lc",
+      body: [
+        "Some features use AI models that Context.lc runs for you: meeting transcripts and summaries, search by meaning, organizing your inbox, and the assistant you can text. They read only the notes and recordings the feature needs, from the workspaces you can see.",
+        "These features use Anthropic and Cloudflare Workers AI, which process your content only to answer the request and do not train their models on it. Tex makes pictures with Google's Gemini image model, which receives the description of the picture.",
+      ],
+    },
+    {
+      title: "Tex, the assistant you text",
+      body: [
+        "Tex works with your access and never more. In your own chat with Tex, it can use what you can open in Context: the notes in your workspaces and the accounts you connected. Anything that can't be taken back, such as sending an email, waits for your yes.",
+        "In a group chat, Tex reads only the notes everyone in the chat can open, plus a note the person asking names. It doesn't share anything from a private note in the group unless the person asking names that note, and when it isn't sure which note is meant, it asks first. Passwords, codes and other secrets are never posted in a group; Tex gives them to you in your own chat.",
+        "In a group, only your own words count as your yes. Nobody else in the chat can approve sharing your notes, reading your calendar or sending an email for you.",
+        "When you ask about your calendar in a group, Tex can use your events. When someone else asks, Tex says only whether you're free or busy.",
+        "When something asked in a group is better said privately, such as something from your notes, your calendar or your saved logins, Tex may text you in your own chat instead, and you can tell it what to share back with the group.",
+        "Each group chat has its own memory of what was said there, which only the people in that chat can read. People in a group who aren't on Context are treated like anyone else there: their phone number, and any name the chat uses for them, are kept in that chat's memory. They can't have a private chat with Tex until they set up an account.",
+      ],
+    },
+    {
+      title: "Sharing",
+      body: [
+        "Your private context is not shared with other users unless you explicitly share it, invite someone, publish a note, or move information into a workspace with broader access.",
+        "We process data with service providers that help operate Context.lc: Convex (accounts and workspace records), Cloudflare (hosting, storage, transcription and AI), Anthropic and Google (AI), Browserbase (the web browser Tex uses when you ask it to visit a site), Brave Search (Tex's web searches), Sendblue, Linq and Whapi (carrying your texts with Tex over iMessage, SMS and WhatsApp), Sentry and PostHog (diagnostics), Resend (email), Twilio (text messages and sign-in codes) and Stripe (payments, on the web). They are permitted to process data only for the service we provide.",
+      ],
+    },
+    {
+      title: "Google API Limited Use",
+      body: [
+        "Context.lc's use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.",
+        "We request only the Google scopes needed for the features you enable, and you can disconnect a Google account from Context.lc or revoke access from your Google Account permissions at any time.",
+      ],
+    },
+    {
+      title: "Retention and deletion",
+      body: [
+        "We retain your notes, including saved Tex conversations and historical Google copies, and your account records while your account or workspace remains active, unless you delete them sooner.",
+        "You can disconnect an integration, delete saved notes from your workspace, or revoke provider access at any time. You can delete your account yourself in Settings, under Profile; that removes your account, your sign-in details and every workspace you are the only owner of. Notes in storage you own stay in your storage. Notes and attachments in Context-managed storage for those workspaces are permanently erased, and the storage credentials are revoked; the app offers a download of every note first. Erasure starts when you delete your account and is retried automatically until it completes.",
+      ],
+    },
+    {
+      title: "Security",
+      body: [
+        "We use HTTPS in transit, encrypted credential storage, access controls, and operational monitoring to protect account and integration data.",
+        "No system can guarantee perfect security. If we learn of a security incident affecting your data, we will notify affected users when required by law and appropriate for the risk.",
+      ],
+    },
+    {
+      title: "Contact",
+      body: [
+        "For privacy questions, security concerns, or data requests, contact context@supa.media.",
+      ],
+    },
+  ],
+};
+
+export const termsContent: LegalPageContent = {
+  eyebrow: "Terms",
+  title: "Terms of Service",
+  updated: "November 29, 2026",
+  intro:
+    "These terms govern your use of Context.lc, a personal context workspace operated by Supa Media.",
+  sections: [
+    {
+      title: "Using Context.lc",
+      body: [
+        "You may use Context.lc to create, organize, sync, and share notes, files, and connected personal context.",
+        "You are responsible for your account, the content you add or sync, and the people or tools you choose to share it with.",
+      ],
+    },
+    {
+      title: "Connected services",
+      body: [
+        "You can connect services such as Google, S3-compatible storage, or other providers when the product supports them.",
+        "By connecting a provider, you authorize Context.lc to access and process the provider data needed to deliver the selected feature. You can disconnect providers through Context.lc settings or revoke access directly with the provider.",
+      ],
+    },
+    {
+      title: "Google integrations",
+      body: [
+        "Google integrations are optional. If you connect Gmail, Google Calendar, or Google Chat, Context.lc uses the scopes you approve to read the information you enabled from Google when you, an assistant you connected, or a check-in or routine you allowed asks for it, and, where you turn those features on, to create drafts, send the email and Chat messages you approve, and create or change your calendar events at your request.",
+        "Google-connected communications are meant for personal workspaces, not shared ones. You are responsible for ensuring that any Google content you save and later share is appropriate to share.",
+      ],
+    },
+    {
+      title: "Tex in group chats",
+      body: [
+        "When you add Tex to a group chat, everyone in it can ask Tex things, and Tex answers in the chat. Share in a group only what you're fine with everyone there seeing.",
+      ],
+    },
+    {
+      title: "Your content",
+      body: [
+        "You keep ownership of the notes, files, and source data you add to Context.lc.",
+        "You grant Context.lc the limited rights needed to host, process, sync, display, and transmit your content so the service can work.",
+      ],
+    },
+    {
+      title: "Acceptable use",
+      body: [
+        "Do not use Context.lc to violate law, infringe rights, compromise systems, send spam, distribute malware, or access data you are not authorized to access.",
+        "We may suspend or limit access when necessary to protect users, the service, connected providers, or the public.",
+      ],
+    },
+    {
+      title: "Objectionable content and abuse",
+      body: [
+        "There is no tolerance for objectionable or abusive content or behaviour on Context.lc. Do not share, invite, publish, or send anything that harasses, threatens, sexually exploits, or demeans another person, promotes violence or hate, or is otherwise illegal.",
+        "You can report a note, an invitation, or a public page from inside the app, and you can block a person so that nothing they share with you or invite you to reaches you.",
+        "We review reported content within 24 hours. We remove content that breaks these terms and remove the accounts of people who post it or behave abusively.",
+      ],
+    },
+    {
+      title: "Availability",
+      body: [
+        "Context.lc is provided as-is. We work to keep the service reliable, but we do not guarantee uninterrupted availability, error-free syncing, or compatibility with every provider configuration.",
+        "Third-party services may change their APIs, limits, pricing, or policies, and those changes can affect integrations.",
+      ],
+    },
+    {
+      title: "Privacy",
+      body: [
+        "Our Privacy Policy explains how we collect, use, store, and protect data. It is part of these terms.",
+      ],
+    },
+    {
+      title: "Changes",
+      body: [
+        "We may update these terms as the product changes. When changes are material, we will make reasonable efforts to notify users or make the update clear in the product.",
+      ],
+    },
+    {
+      title: "Contact",
+      body: ["Questions about these terms can be sent to context@supa.media."],
+    },
+  ],
+};
+
+export const supportContent: LegalPageContent = {
+  eyebrow: "Support",
+  title: "Support",
+  updated: "October 15, 2026",
+  intro:
+    "Questions, problems, or something that doesn't work the way you expected? Email context@supa.media and a person will answer, usually within a day.",
+  sections: [
+    {
+      title: "Contact us",
+      body: [
+        "Email context@supa.media. Tell us what you were doing, what you expected, and what happened instead. Say which device you use and whether it was the app or the website.",
+        "You can also send a report from inside the app, in Settings under Feedback. It can attach the app version and a log of recent screens and errors, so we can find the problem faster.",
+      ],
+    },
+    {
+      title: "Reporting and blocking",
+      body: [
+        "To report a note someone shared with you, or an invitation, choose Report or block beside it. You can say what is wrong, and block the person in the same step. Public pages have a Report link at the bottom; if you are not signed in, it opens an email to context@supa.media.",
+        "Blocking someone means nothing they share with you or invite you to reaches you. They are not told. You can unblock people in Settings, under Profile.",
+        "We review every report within 24 hours.",
+      ],
+    },
+    {
+      title: "Your account and your notes",
+      body: [
+        "To download every note as plain Markdown folders, use Download everything in Settings. It is free, always.",
+        "To delete your account, open Settings, then Profile, then Delete account.",
+        "For privacy questions or data requests, see the Privacy Policy or email the same address.",
+      ],
+    },
+  ],
+};

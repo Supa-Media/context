@@ -1,0 +1,18 @@
+{
+  "name": "@supa-media/tex-contract",
+  "version": "0.10.2",
+  "description": "The contract Context's gateway and Tex both keep: tool names, the MCP catalog snapshot, wire formats and the shared readings Tex takes with it",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Supa-Media/context.git",
+    "directory": "packages/shared/src"
+  },
+  "homepage": "https://github.com/Supa-Media/context/blob/main/docs/decisions/texting-assistant/tex-service.md",
+  "files": ["texContract", "texShared", "README.md", "LICENSE"],
+  "exports": {
+    "./texContract/*": "./texContract/*",
+    "./texShared/*": "./texShared/*",
+    "./package.json": "./package.json"
+  }
+}

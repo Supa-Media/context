@@ -1,0 +1,13 @@
+export declare const MEMBERS_STEP: "members";
+export declare const RELEASE_STEP: "release";
+export declare const MEMBERS_SNAPSHOT_READ: Readonly<{ kinds: string[]; steps: string[]; before: number; limit: number }>;
+export type Span = [number | null, number | null];
+export type MembersSnapshot = { started: number; members: Map<string, Span[]>; releases: { to: string; spans: Span[]; stopped: number | null }[] } | { broken: true } | null;
+export declare function membersSnapshot(entries: unknown): MembersSnapshot;
+export type RoomSeal = { broken: boolean; sealedAt(at: unknown): boolean; sealedEntry(entry: unknown): boolean; windows: number };
+export declare function roomSealOf(snapshotEntries: unknown): RoomSeal | null;
+export declare function brokenSeal(): RoomSeal;
+export declare function sealedAnswer<T extends { entries?: unknown[] }>(answer: T, seal: RoomSeal | null, options?: { threadIds?: Set<string> | null }): T & { entries: unknown[]; sealed?: number };
+export declare function sealedThreadIds(threadEntries: unknown, seal: RoomSeal | null): Set<string>;
+export declare function shownEntry<T>(entry: T): T;
+export declare function timeOfId(id: unknown): number;

@@ -1,0 +1,497 @@
+# Customer-owned collaboration
+
+The owner approved one editing system for Context's people, agents, and offline
+devices. Support for arbitrary external file editors is outside this change.
+
+## Files and editing history belong together
+
+Markdown remains readable at its ordinary path. Identity-preserving editing
+state lives under `.context/collaboration/` in the same customer storage. It is
+essential data, unlike a search index. Backups, transfers, and full workspace
+exports must include it. A plain Markdown export remains useful, but does not
+carry the history needed to reconnect an older offline device.
+
+The console's existing note/folder ZIP download contains readable Markdown,
+not a complete bucket backup. Preserving offline merge history requires a full
+bucket copy including the hidden `.context/` objects. The managed-storage
+migration copies all objects, including these records. Do not describe the
+note ZIP as a full collaboration backup.
+
+This explicitly extends the previous plain-files-only durability contract.
+Accepted operations may briefly precede their Markdown rendering. A completed
+save must include the operations in Markdown; a failed rendering keeps the
+durable state available for retry. Nothing belongs in a Convex content table.
+
+Presence is delivery and identity, not proof of saving. Losing a socket or the
+last browser does not permit deletion of customer editing history. Every
+device keeps its own pending edits until the storage acknowledgement covers
+them. A local persistence failure must be visible.
+
+## Live delivery is independent of saving
+
+For durable prose, each locally persisted Yjs edit can travel immediately over
+its presence socket. It does not wait for the bucket commit or replace the
+HTTP save queue. A socket receipt never means Saved. Writable recipients keep
+received operations in their own durable queue as well: if they type against
+an uncommitted peer insertion, those dependencies must survive the author
+closing their browser. Read-only recipients retain received operations locally
+but cannot publish them; a fresh bucket read confirms when they are saved.
+
+The relay does not store an authoritative document. Each frame carries a
+transient bearer to authorize the sender and obtain the workspace's storage
+binding through the existing two-proof boundary. It is not logged, attached to
+the socket, stored, or forwarded to peers. Socket attachments contain only
+server-derived grant, workspace, path, and document identities. A bounded
+control-plane lookup freshly checks recipient grants and memberships; current
+privacy rules and the active document generation decide delivery. Permission
+failures close ineligible recipients before content is sent. Old clients
+without a pinned document identity receive only content-free commit notices.
+
+One check covers a sender's frames for ten seconds (`LIVE_RECHECK_MS`) while
+the bearer and the people in the note stay the same; a sender alone is
+re-checked every thirty (`ALONE_RECHECK_MS`). Checking every keystroke cost a
+control-plane session, a grant lookup and the privacy state per key, a large
+share of the Convex reads billed for October 2026. The owner chose ten seconds
+(2026-10-30): someone whose access is taken away may go on receiving another
+person's keystrokes in a note they already had open for at most that long. A
+new bearer, anyone joining or leaving, or a new grant on either side asks
+again at once; only a yes for everyone is reused, so a refusal is asked about
+afresh; and each frame still checks every recipient's seat, grant and deadline
+before anything is sent. Reverting this means checking per frame again;
+`test/presence/relayV2SpeculativeUpdates.test.mjs` pins the window.
+
+Network and authorization latency still apply. This path removes bucket writes
+and a second document fetch from normal live typing; it does not promise a
+fixed production delay. Lost relay messages are repaired from the durable
+bucket state. Large updates can fall back to that same path.
+
+Cursors encode positions against the durable editor document, including empty
+notes, and reannounce the current selection after socket reconnects. The
+presence pile draws each other editor's face on the note's breadcrumb row, and
+its accessible name and the list it opens carry their names and the count
+(decided by the owner, 2026-09-27, replacing a pill that repeated the names
+beside the faces). Acceptance checks
+must inspect those rendered elements and require separately typed characters
+to appear in another browser while durable writes are deliberately held;
+eventual convergence alone does not verify the live editing experience.
+
+## One merge implementation
+
+`packages/collaboration` owns Yjs and the operation-to-Markdown adapter. This is
+the explicit exception to the gateway's previous zero-runtime-dependencies rule.
+Its workspace dependency is declared, installed in CI, and deployed whenever
+the package changes. Other gateway code may not import arbitrary npm packages
+or Node built-ins. Using the same merge implementation on both write paths
+avoids another split between console and agent saves.
+
+A replacement from an agent is based on the exact revision it read. Diffing it
+against today's live text can delete somebody else's additions. Retries must
+reuse the same operation identities. A version mismatch never authorizes a
+blind overwrite or a fresh seed of an existing document.
+
+An agent's whole-note write through `write_note` is refused when the revision
+it names is no longer the note's current one (decided by the owner,
+2026-10-28). It used to be merged from that retained base. On 2026-10-28 an
+agent wrote a website note from a version read before the owner's save; where
+both had changed the same lines the merge kept the agent's words, the owner's
+edit was gone, and the write reported success. `replaceText` takes
+`onlyCurrent`, checked on every attempt, and `write_note` passes it and answers
+the conflict with the current etag and text. The console's saves and offline
+replays do not pass it and keep the exact-base merge below.
+`packages/collaboration/test/currentBase.mjs` and
+`apps/mcp/test/staleEtagWrite.test.mjs` fail if it is reversed.
+
+The exact-base merge keeps everything the document gained since that base as a
+peer's unseen insertion, so it must not be handed the writer's *own* typing
+back. On 2026-09-30 a note typed in the browser came back as its text followed
+by interleaved copies of itself: typing that had already landed as Yjs updates
+was sent again as a whole-text replacement against an older base, and each
+replay inserted it a second time. `replay.js` now recognizes that case from the
+text: when the desired text still holds every run the document gained (most of
+each run intact, so a peer's short word cannot be absorbed into letters of an
+agent's rewrite), the replacement is applied as an edit of the current text;
+when it only lacks gained text, nothing changes. A peer deletion the writer
+never saw, or any other genuine concurrent edit, keeps the exact-base merge.
+Reversing this fails `packages/collaboration/test/replay.mjs`. The engine
+guard is the backstop, not the fix: a client must still never replay text it
+has already sent. The browser's replay came from a rebuilt controller (a
+refreshed console grant is enough) that found no local record, because an
+unwritable `localStorage` handed every opener a fresh empty map, and that sent
+the draft against the version the note was opened at. The in-memory fallback is
+now one per tab, and a replay names the newest acknowledged revision
+(`collaborationEtag`); `offlineStore.test.ts` and `fileEditor/replayBase.test.ts`
+fail if either is reversed. Deleted base text is judged per run as well, so
+letters of a title the writer replaced are not read as kept.
+
+## Permission and identity boundaries
+
+Every server request rechecks access. A revision token or document ID is not
+authority. Reads and writes stay within the resolved workspace's storage;
+internal state is never made accessible as an ordinary note. A read-only user
+cannot publish operations through a socket or the HTTP endpoint.
+
+A renamed note retains its identity. Deleting and recreating a filename must
+not attach an old device to the new note. Structural changes need recoverable
+ordering with content commits, not a best-effort sidecar copy after a move.
+In a keyed workspace a rename moves no bytes, so its heads and state are renamed
+as a journaled structural operation (`renameDocument`,
+[notes-by-id](./storage-and-credentials/notes-by-id.md)); the Markdown is never read.
+Encryption must never be downgraded to enable collaborative text editing.
+
+## Safe deletion and filename reuse
+
+R2's S3 API does not enforce the conditional delete needed by a resumable
+rename. The native R2 adapter's read-then-delete is not atomic either. A passing
+browser test against that adapter does not prove production lifecycle safety.
+The raw provider probe must continue to report the physical capabilities.
+
+For Context-controlled writes, the storage adapter instead atomically
+replace the object with a small, content-free deletion marker using conditional
+PUT. Reads and listings treat that marker as absent. A create at the same path
+replaces it only by matching its current version; concurrent creates cannot both
+succeed. Markers have unique nonces and are never physically cleaned up: an old
+cleanup request could otherwise delete a new note at the reused path. This is
+storage protocol data, including when the path used to hold an ordinary note.
+
+A provider ETag may be a content hash, even with atomic conditional DELETE.
+Delete followed by same-text recreation
+can therefore reuse it: a delayed delete could still match the new note. On
+supported Markdown, recreating a marker must add a unique reserved
+HTML footer to the physical bytes. Later writes preserve generation uniqueness;
+logical reads and downloads remove that footer. Existing untagged files remain
+readable and ordinary notes are not stamped until the path is reused. Internal
+metadata encodes its own document/operation identities. Valid encrypted Markdown
+can carry this footer outside its envelope; it remains excluded from plaintext
+collaboration, and the footer never enters the ciphertext or authentication
+data. Unsupported user files, including binary attachments and drawings, cannot
+reuse a logically deleted path until they have a compatible generation fence.
+
+This has a visible cost for people copying the raw bucket: retired paths can
+contain marker objects, and recreated notes can contain a reserved HTML footer.
+Context downloads hide the footer and listings hide the markers; listed object
+sizes can include the footer's small storage overhead. A full bucket
+backup must preserve the markers and their metadata alongside editing history;
+external tools must not interpret them as live Markdown notes. There is no
+periodic marker cleanup in this implementation. Storage adapters must recognize
+existing markers even if a later provider probe changes its capabilities.
+
+## Large folder move bound
+
+A folder move of at most 500 visible objects carries each collaborative
+document through its identity-preserving lifecycle. Above 500 objects, Context
+uses a logical cutover followed by bounded raw-object materialization. That
+large-folder path currently refuses before changing privacy rules, forwarding,
+move jobs, or note bytes if any Markdown source already has collaboration
+history. Move such a folder in smaller batches so each note uses the lifecycle
+path. This bound is a current product limitation; a logical cutover must not
+strand an active document identity to make a large move appear seamless.
+
+## What proves this works
+
+Core tests cover simultaneous commits, retries, exact-base agent edits, and
+failure between storage writes. The browser checks mount the real editor and
+hooks against a local Worker and R2 with distinct fake identities. Both layers
+are required: operations converging in a unit test does not prove that typing
+in the product reaches those operations.
+
+Migration, native delivery, structural changes, and permission failures remain
+release gates. A successful local fake-account run is not evidence that the
+production sign-in or membership service was exercised.
+
+## Console grants are shared within a browser, independent across browsers
+
+The editor, presence socket and agent share one in-memory, workspace-keyed
+console grant cache. Concurrent requests share the same pending mint, and
+switching notes reuses the live grant. Account changes discard the cache;
+no bearer is persisted. Each loaded console has an ephemeral instance id.
+The backend replaces grants only within the same user, workspace and instance,
+so opening another browser cannot revoke an editor's token. Expired first-party
+rows can be reused to keep the connections list bounded by recent instances.
+Legacy clients without an instance id retain their replacement behavior.
+Membership checks, scope clamping, expiry, revocation and the per-user mint
+limit still apply. An instance id is a cache identity, never authority.
+
+A consumer the gateway refused names the refused token when it asks again
+(`{ rejected }`), and the cache mints only if that token is still the one it
+holds. Minting for an instance revokes that instance's previous token, so a
+consumer that re-minted on news another consumer had already acted on would
+revoke the replacement everyone else was using. A mint that has not answered
+within fifteen seconds rejects every waiter and is never cached if it answers
+later; without that bound, one stalled mint was returned to every consumer for
+the life of the tab. Reversing either is caught by
+`apps/mobile/__tests__/consoleGrantCache.test.ts`.
+
+## A live connection recovers on its own, and only the control plane says no
+
+The presence socket is supervised as numbered attempts. Each attempt (mint,
+handshake and welcome together) has a 20-second deadline, and every callback
+from an abandoned attempt is ignored, so a late grant or a stale `onclose`
+cannot open a second socket or schedule a second retry. Backoff is capped at
+30 seconds, spread by jitter so a gateway deploy does not bring every console
+back on the same tick, and reset by a welcome.
+
+An OPEN socket is not assumed alive. The gateway answers every ping, so three
+on-time pings with nothing heard, plus a five-second grace, replace it. A
+heartbeat that ran late belonged to a throttled or suspended tab and is not
+counted; that tab's socket is probed instead when it returns (focus, becoming
+visible, or the network coming back). Hiding a tab is not a return.
+
+A browser reports a refused WebSocket upgrade as code 1006, the same as a
+network failure, so a socket close is never read as revocation. Two sockets in
+a row that never open earn one credential refresh per run of failures, and
+then it is backoff, never a mint per retry. The definitive answers are the
+control plane refusing to mint (`WORKSPACE_NOT_FOUND`, `NO_SCOPES_GRANTED`)
+and the gateway's `4003` close; both end the room quietly. A refreshed
+credential can never restore access, because minting re-checks membership.
+
+The durable HTTP path follows the same rule: a 401 is retried once with the
+refused token named, and a 401 against the replacement or any 403 is revoked.
+Its errors carry the HTTP status, not the gateway's body code; the body codes
+(`invalid_token`, `not_found`) matched none of the statuses the controller
+decides on, so real refusals and outages never reached them. Requests end
+after 30 seconds as network failures, keeping the queue, and concurrent
+repairs share one follow-up read.
+
+`apps/mobile/__tests__/presenceRecovery.test.ts`,
+`collaborationTransport.test.ts` and `durableCollaboration.test.ts` hold these
+contracts on every push; the daily browser run (`apps/mcp/test/browser/verifyEditor.mjs`,
+`collaboration.yml`) holds a
+silent handshake and a silently dead socket against the real gateway.
+
+## A reader that only looks starts no document
+
+Reading a note through `read_note` normally starts its collaboration document
+(head, state, seed revision) so the etag the caller gets back is the
+document's; `set_visibility`, the moves and `set_encryption` compare against
+that etag. Starting one costs about 15 storage calls, most of a first read. A
+caller that only reads (Tex's check-in, `store.readsStartNoDocument`) is
+instead served a note with no collaboration state as its Markdown, with the
+Markdown's etag (`readDocumentIfStarted`). A later `write_note` against that
+etag still merges: the write starts the document over the Markdown as it then
+is, and its starting etag is the one the reader was given.
+
+Why: on 2026-10-19 check-ins that read many changed inbox notes ran out of
+their Worker invocation's subrequests before writing their own log, so texts
+went out with no log entry and could be repeated. Widening this to every
+reader needs those etag comparisons to accept the starting etag too.
+`apps/mcp/test/readNoteCost.test.mjs` counts a check-in's reads and fails if a
+read starts a document or costs more than 11 subrequests.
+
+## A shared note takes typing before its document arrives
+
+A note opens in durable mode when its version is a `c2.` one, and the device
+must not invent Yjs character identities of its own, so the editor used to
+stay read-only until the gateway's first read handed it the document. On a
+phone with no connection that read never comes, and on a weak one it can take
+the whole request timeout: a note never opened on that phone showed its words
+and no cursor (Dev2, 2026-10-25). The same wait reported the note's text as
+`""` whenever the first read failed or the phone was offline, and the editor
+drew the note blank a moment after it opened.
+
+Now, with nothing of the document on the device, the note takes typing at once
+offline and after `DRAFT_WAIT_MS` online, as an **offline draft**: whole text,
+never Yjs updates, kept in the controller's record against the `c2.` version
+on screen when typing started (`apps/mobile/features/console/collaboration/offlineDraft.ts`).
+When the gateway answers it goes as the exact-base replacement an older
+offline draft already took, which diffs that version to the draft and applies
+the result to the document as it is now, so other people's edits made
+meanwhile are merged rather than overwritten. Typing during that request is
+sent next, against the version that answered, and the editor binds to the
+document only once the controller is ready (native and web alike). Before
+then the controller reports the text the editor opened with, never the empty
+document, and a kept record whose snapshot is an empty document no longer
+opens the note ready.
+
+Why not seed a local document from the text: two devices doing that would
+each mint identities for the same words, and the merge would hold the note
+twice. Why not wait: an offline phone is exactly who the cursor is for.
+`apps/mobile/__tests__/durableOfflineDraft.test.ts` fails if a failed read
+reports an empty note, if typing offline is dropped, or if a draft is merged
+against a version other than the one on screen.
+
+## A note that turns shared under the person typing keeps taking typing
+
+A note made in the console is saved by full-text writes until something reads
+it back, and the read after its rename is usually the first to answer with a
+`c2.` version. The note turns shared under somebody mid-sentence: a durable
+controller starts for it, and it used to hold the note read-only while it read
+the note and then sent the editor's unsaved typing as a replacement — two
+gateway round trips and a grant, about five seconds after every rename typed
+straight through, with nothing typed in that window taken (Dev2, 2026-10-27).
+
+Now the editor's draft (`legacyDraftFor`) with a `c2.` version to merge against
+is an offline draft from the controller's first moment (`draftFromLegacy`), and
+a controller that starts for a note already on screen unshared takes typing at
+once (`draftWaitMs: 0`, followed across this console's rename). It goes as one
+replacement, typing on top included, and still clears the full-text draft it
+began as (`adopt`), matched by what that draft was. It is laid over the
+device's kept record only when that record holds nothing of the note, as the
+editor's draft was only ever carried onto a cold start, and nothing is saved
+before that record is read. A draft with no shared version still waits for the
+read.
+
+`apps/mobile/__tests__/renameCollabFreeze.test.ts` mounts the console's file
+browser and note room and fails if the note stops taking typing at any render
+of the rename, or if words typed during it are lost;
+`durableOfflineDraft.test.ts` fails if a kept record is written over before it
+is read.
+
+## A closed shared note's unsent typing is sent without opening it
+
+A shared note's unsent typing (Yjs updates the bucket has not confirmed, or an
+offline draft) lives in its durable record, and only that note's controller
+sends it. The controller lived only while the editor had the note open, so an
+edit made offline in a note that was then closed stayed on the phone until
+somebody opened that note again.
+
+Now every launch and reconnection runs the same controller with no editor for
+each record that has something to send, one note at a time
+(`apps/mobile/features/console/collaboration/closedNotes.ts`). There is no
+second write path. A record has one writer at a time (`noteLease.ts`): a note
+the editor has open is skipped, and opening a note the background is sending
+stops that send and waits for its last save before the editor reads the
+record. Repeating a send cut off mid-request is safe, because the gateway keeps
+a replacement by its base and text and a Yjs update applied twice counts once.
+An older draft kept for review (a recovery not marked as an offline draft) is
+left for the editor.
+
+`apps/mobile/__tests__/durableClosedNotes.test.ts` fails if a closed note's
+draft or updates wait for it to be opened, if an open note is sent from the
+background, or if opening a note does not take it from the background sender.
+
+## A save renders its own commit without reading it back (2026-11-03)
+
+A whole-note save waited for nine storage round trips in a row. Two of them, after the commit, were reads of what the
+save had just written: the Markdown and the pending revision before rendering, then the Markdown again to check the
+rendering landed. The engine runs only on storage with verified conditional writes (`supported`), so the conditional
+write's own answer already says both.
+
+**Decision.** `commitSnapshot` tells `finalizePending` it has just committed the state (`committed`). The first
+attempt then writes the Markdown on the condition that it is still the version the commit saw
+(`pending.previousRawEtag`) and records the version that write answers. A refused condition means somebody changed the
+Markdown meanwhile, and that goes the ordinary way, from a fresh read, as before. The Markdown is still written before
+the save answers, so a completed save still includes its accepted edits.
+
+**What a simplification would cost.** Reading back again puts two round trips on every save.
+`packages/collaboration/test/roundTrips.mjs` holds a save to seven round trips and fails at nine without this, and its
+race check proves a Markdown change between the commit and its rendering still ends as the accepted text.
+
+## A save keeps one current copy of its history, and a version when the person goes idle (2026-11-04)
+
+Every save wrote four records: a new revision file holding a full Yjs snapshot of the note's whole history plus its
+text, the document's state twice (accepted, then rendered), and the Markdown. For a 68-byte note with a one-word
+change that was about 1.9 KB, the text appeared about six times, and every revision ever made was kept in the backup
+bucket for good. Only two things are essential: the Markdown a person reads, and the current snapshot, which is what
+merges an offline edit and from which everything else can be rebuilt (decided by the owner, 2026-11-04).
+
+**Decision.** A save writes the Markdown and the document's state, and the state carries the current snapshot
+(`current: {revision, snapshot, rawMarkdownEtag}`). The backup bucket gets one copy of each key a save wrote, where it
+ended, not every intermediate write. A version a person can go back to (a full revision file) is kept when they go
+idle: when a save comes five minutes or more after the one before it, the state the person stopped at is kept as a
+version, with no cap per hour. Taking the version never holds up a save: it is a local write in the workspace object
+and the backup copy goes after the response. An older version a client still holds as its merge base is found from a
+small marker the state keeps for each of its 16 most recent revisions: what that revision changed (the Yjs clocks it
+moved and the deletions it made), wound back from the current snapshot, which never forgets an item because
+documents keep `gc: false`. A marker holds only that change and never the whole state vector or delete set, which
+grow with every edit: on a note with a long history the whole set was 39 KB of every state write, about three times
+what a save wrote before, where its own change is about 180 bytes (2026-11-06).
+
+It ships in two steps, because a writer from before it cannot read a document whose revision has no file. First the
+state keeps its copy and readers prefer it while every save still writes its revision file. Once that is live
+everywhere the engine runs (the gateway and the control plane), saves stop writing per-save revision files. A
+document saved before then keeps its revision files, which still serve as its merge bases.
+
+**What a simplification would cost.** Trusting the state's copy for a revision it does not name serves an older note
+as the current one: a writer from before this carries the old copy along when it moves the revision on.
+`packages/collaboration/test/inlineRevision.mjs` fails if that check goes, and if a load reads the revision file
+again. Writing a revision file per save again, using a rebuilt base whose text does not match its marker, letting
+a version that cannot be kept fail the save, or rebuilding a marker without winding back the revisions after it each
+fail `packages/collaboration/test/versions.mjs`; it also fails if the markers grow past 4 KB on a long history.
+Handing back or copying every intermediate write sends the document state twice:
+`apps/mcp/test/collabReplaceInObject.test.mjs` "a save hands back and copies each key once" fails.
+
+## The app opens a note through the gateway, read by the object's one engine (2026-11-11)
+
+**What happened.** Typing in a note in the app, "This note cannot be opened safely for collaborative editing right
+now" appeared and the note went blank until a refresh (Dev2, 2026-11-11). Since 2026-11-09 the apps show the device's
+copy at once and let the person type while the server's read is still out. That read went to the control plane's
+`files.readNote`, which ran its own copy of the editing-history engine against the workspace object, one storage call
+at a time over the network, while the gateway saved the person's typing into the same history with another copy. A
+read caught between two saves (or behind an update still waiting on an earlier one, `DEPENDENCY_PENDING`) gave up,
+the control plane reported every such failure as `STORAGE_UNSAFE`, and the open treated that as a refusal and closed
+the editor. Dev2 asked why the control plane is involved at all; it is not needed for a note's text once the note
+lives in its object.
+
+**Decision.** The app opens a note with the gateway's `POST /files/read` (`apps/mcp/src/live/noteReadRoute.js`). The
+gateway judges the reader with the session's own scope and names, as `/collaboration` does, and only then asks the
+object to read the note and start its history if nothing has yet (`ws.collab.read` with `start: true`), in one call
+the object runs to the end before taking another. The control plane's `readNote` answers only what the gateway hands
+back with 409 `not_object`: a workspace whose notes are not in its object yet, a file that is not a Markdown note, a
+Tex note, and a name with no note this reader may open (missing and held back alike, so the control plane can follow
+a renamed note's old address). A read the engine cannot finish is 503 `unavailable`, which the app reads as
+`STORAGE_UNSAFE`. An open no longer closes the note for `STORAGE_UNSAFE` (`refusesOpen` in the app's
+`browser/errors.ts`): it is raised only after the reader passed the note's access check, so the copy on screen and
+the person's typing stay, with the reason said, and the live editing session catches the note up. Every other
+refusal still closes it.
+
+The editor's live session goes the same way (`apps/mcp/src/live/collaborationInObject.js`): its read
+(`ws.collab.read` with `start` and `whole`), each edit (`ws.collab.commit`) and its whole-text replacement
+(`ws.collab.replace` with `onlyCurrent: false`, which keeps the console's exact-base merge) each run in the object in
+one call. Where the object does not hold the note whole, the gateway runs the engine through its store as before. A
+commit that failed on the way is run again from the gateway, which is safe because a Yjs update applied twice is the
+same document; a replacement is not, and is left to the editor's own retry.
+
+Still to move: the mirror's batch read (`files.readNotes`) and whole-note saves of notes outside the live session
+(`files.writeNote`) still go to the control plane.
+
+**What a simplification would cost.** Sending the open back to the control plane puts the second engine back beside
+the first. Closing the editor on `STORAGE_UNSAFE` blanks a note under the person's fingers again:
+`apps/mobile/__tests__/offlineMirrorConsole.test.ts` "a read that could not finish keeps the copy the person is
+typing in" fails. Asking the object before the gateway's own `canSee` fails `apps/mcp/test/noteReadRoute.test.mjs`
+"the gateway judges the reader itself"; reading without `start` fails its "opens ready to edit live" case. Committing
+typing from the gateway again fails its "typing is committed inside the object"; a replacement with `onlyCurrent`
+fails "the editor's whole-text replacement keeps its merge".
+
+## An owner may purge a note's earlier versions (2026-11-30)
+
+Asked for on the owner's behalf (Grok Bot for Seyi, 2026-11-29) after a team note quoted somebody's personal details:
+the words were edited out, and the note's history still held them. Editing history is the customer's essential data
+(non-negotiable 3), and that is exactly why the customer may delete it: a note's history is theirs to keep, and theirs
+to take out. Documents keep `gc: false`, so deleted text stays in the current snapshot as well as in every kept
+version and recovery journal. No edit removes it; only removing the history does.
+
+**Decision.** `write_note { path, redact }` (through the six tools, `write { path, args: { redact } }`; it has no
+action row of its own while Tex's capability list, which every action must be on, is frozen in this repository during
+the split, so the row comes with the list's move to the contract):
+
+- `redact: { purge: true }` purges the note's editing history (`@context/collaboration` `purgeHistory`). Accepted
+  edits are rendered into the Markdown first, then every kept version, the document's own records, any recovery
+  journal naming it, its head and its state are deleted, in the workspace object and in the bucket's backup copy. The
+  note's text is not changed.
+- `redact: { phrase, with? }` first rewrites every appearance of the phrase in the note, its comments and its mail
+  lines, to `with` (`[redacted]` when not given), saved as any save is, then purges. This is the one save besides
+  `write action mail` that may change mail lines, and it changes only the phrase; a phrase may hold no fence or
+  comment marker, so each line keeps its time and sender.
+- **Owners only**, on the role the gateway resolved for the context the call reached, never an argument, and never a
+  Tex group chat's grant. The note is read as any read is, so one the caller may not see is "not found", and another
+  workspace's note cannot be reached.
+- **Audited without the words.** One `redact_note` audit line with the acting user, client and workspace, how many
+  appearances were rewritten and how many records went. Never the phrase, its replacement or any text.
+- It cannot be undone, and the call's description says so. It does not wait for a yes like an email: it lets nobody
+  see anything new, and only an owner may run it.
+
+**Mergeable after.** The note is then as one nobody has edited together: the next edit starts a new document from its
+Markdown, with a new document id, and merges as any document does. A device still holding the old document is refused
+as a generation mismatch and reopens the note, so the old items are never merged back in. Its unsent typing from before
+the purge is lost with that refusal; that is the cost of the words really going.
+
+**What it does not reach.** A device's offline copy until it reopens the note, an open live-typing room until its
+people leave (its flush is refused the same way), anything already exported, emailed or copied, and an AI's summary
+line in `activity.md`. A Tex note and an encrypted note keep no editing history here and are refused.
+
+**What a simplification would cost.** Rewriting the phrase without the purge leaves the words in the snapshot and
+the kept versions: `packages/collaboration/test/purgeHistory.mjs` reads every snapshot's deleted items and fails.
+Deleting the head without checking the state again loses a save that landed during the purge ("a save that lands
+during the purge"). Dropping the owner check lets an editor purge, and putting the phrase in the audit leaks it:
+`apps/mcp/test/redactNote.test.mjs`. Purging only the object's copy leaves the bucket's backup copy holding the words:
+`apps/mcp/test/purgeHistoryObjectHome.test.mjs`.

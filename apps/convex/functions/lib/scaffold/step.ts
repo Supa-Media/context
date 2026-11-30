@@ -1,0 +1,124 @@
+/**
+ * Laying a chosen layout into a bucket, as one step of `verifyStorageBinding`.
+ *
+ * Split out of `functions/provisioning.ts` because it is the one part of that
+ * action that **writes note surface**, and writing note surface has a rule the
+ * probe around it does not: it goes through whatever the workspace's readers
+ * use.
+ *
+ * A managed bucket may already be sealed. A workspace is enrolled when its
+ * bucket is bound, and a walk over an empty bucket reaches `encrypted` in a
+ * single pass — long before anybody picks a layout. A plain `privacy.md`
+ * written into that bucket is refused on every read that follows
+ * (`ENCRYPTED_UNREADABLE`), and the walk does not come back for it.
+ *
+ * The probe in the caller keeps the bare store deliberately: it writes and
+ * removes its own object under `.context/probes/` with that same store, and
+ * nothing reads a probe object through the gateway.
+ */
+
+import { consoleWorkspaceRouting } from "../rowWatch/consoleRouting";
+import { internal } from "../../../_generated/api";
+import type { ActionCtx } from "../../../_generated/server";
+import type { Id } from "../../../_generated/dataModel";
+import { storeForBinding } from "../../../../mcp/src/store/factory.js";
+import { managedEncryptionOption } from "../managedEncryptionFns/storeOption";
+import { consoleIdLayoutHooks } from "../noteIds/consoleLayer";
+import { redactSecrets } from "../verification";
+import { PARA_FOLDERS, type CustomFolder, type ScaffoldStore, scaffoldContext } from "../scaffold";
+
+/** The layout somebody chose, as `verifyStorageBinding` receives it. */
+export interface StructureChoice {
+  template: "para" | "custom";
+  folders: CustomFolder[];
+  kind?: "personal" | "shared";
+}
+
+/** What the caller records on the binding about this attempt. */
+export interface ScaffoldStepResult {
+  scaffolded: boolean;
+  /** One of `ScaffoldState`; the caller owns that type. */
+  reason: "existing-context" | "created" | "partial" | "failed" | "not-attempted";
+  error?: string;
+  missing?: string[];
+}
+
+export async function scaffoldStep(
+  ctx: ActionCtx,
+  options: {
+    workspaceId: Id<"workspaces">;
+    credential: Parameters<typeof storeForBinding>[0];
+    structure: StructureChoice;
+    resume: boolean;
+    /** Redacted out of anything this returns. */
+    secrets: (string | undefined)[];
+  },
+): Promise<ScaffoldStepResult> {
+  let store: ScaffoldStore;
+  let sealing: Awaited<ReturnType<typeof managedEncryptionOption>> = null;
+  try {
+    sealing = await managedEncryptionOption(ctx, options.workspaceId);
+    // The layout is written through the id switch, as every other console write is (`lib/noteIds/consoleLayer.ts`).
+    const idLayout = await consoleIdLayoutHooks(ctx, options.workspaceId);
+    const routing = await consoleWorkspaceRouting(ctx, options.workspaceId, { caller: "step" });
+    store = storeForBinding(routing.credential(options.credential), undefined, {
+      probeCapabilities: true,
+      managedEncryption: sealing,
+      idLayout,
+      ...routing.options,
+    }) as unknown as ScaffoldStore;
+  } catch (error) {
+    // A key that will not open is a refusal, never a plain write: the bucket
+    // is still connected and the layout can be applied again.
+    return {
+      scaffolded: false,
+      reason: "not-attempted",
+      error: redactSecrets(
+        String((error as { message?: unknown })?.message ?? error ?? "unknown error"),
+        options.secrets,
+      ),
+    };
+  }
+
+  const result = await scaffoldContext(store, {
+    structureTemplate: options.structure.template,
+    customFolders: options.structure.folders,
+    kind: options.structure.kind ?? "personal",
+    resume: options.resume,
+  });
+  // Laid plain: a walk that started meanwhile may have passed these files
+  // and declared the bucket sealed, leaving them unreadable (`reseal.ts`).
+  // The layout itself landed either way: a refusal here must not fail it,
+  // and staff's Seal again still reaches anything left plain.
+  // The access rows are the only access: a new context's folders take the access their scaffold gives them once
+  // their rows exist (`nodesPrivacy.scaffoldFolderDefaults`, which does nothing once the workspace has an access state).
+  if (result.scaffolded) {
+    const kind = options.structure.kind === "shared" ? "shared" : "personal";
+    const folders =
+      options.structure.template === "para" ? [...PARA_FOLDERS] : options.structure.folders.map((entry) => entry.folder);
+    await ctx.scheduler.runAfter(0, internal.functions.nodesPrivacy.scaffoldFolderDefaults, {
+      workspaceId: options.workspaceId,
+      kind,
+      folders,
+      attempt: 0,
+    });
+  }
+  if (sealing === null && result.written.length > 0) {
+    try {
+      await ctx.runMutation(internal.functions.managedEncryption.afterPlainWrites, { workspaceId: options.workspaceId });
+    } catch {
+      console.error("scaffold.after_plain_writes_failed", { workspaceId: options.workspaceId });
+    }
+  }
+  return {
+    scaffolded: result.scaffolded,
+    reason: result.reason,
+    ...(result.error ? { error: redactSecrets(result.error, options.secrets) } : {}),
+    // Recorded only when we actually tried to write. `existing-context` means
+    // the guard refused before the first `get`, so this attempt learned
+    // nothing about what the bucket still owes — and clearing the previous
+    // attempt's list there would strand a half-written bucket exactly the way
+    // issue #22 describes.
+    ...(result.reason !== "existing-context" ? { missing: result.missing } : {}),
+  };
+}

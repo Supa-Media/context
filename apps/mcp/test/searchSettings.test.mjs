@@ -1,0 +1,80 @@
+/**
+ * The search settings a deployment or a setup chooses (`src/search/settings.js`):
+ * read from the Worker's var, read from a setup's `search:` section, bounded,
+ * and laid one over the other.
+ *
+ * Sabotage record (temporary local edits, reverted):
+ *   `readSearchSettings` not checking bounds        → "a value out of bounds refuses the whole section" fails
+ *   `searchSettingsFor` throwing on bad JSON         → "a var that does not parse is the defaults" fails
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_SEARCH_SETTINGS, readSearchSettings, searchSettingsFor, searchSettingsOf, wireSearchSettings } from "../src/search/settings.js";
+
+test("a section's keys are read, checked and renamed; what it leaves out stays out", () => {
+  assert.deepEqual(readSearchSettings({ everywhere: "true", min_score: "0.35", extra_notes: "6", snippet_chars: "600" }), {
+    everywhere: true,
+    minScore: 0.35,
+    extraNotes: 6,
+    snippetChars: 600,
+  });
+  assert.deepEqual(readSearchSettings({ everywhere: false }), { everywhere: false });
+  assert.deepEqual(readSearchSettings({}), {});
+  assert.deepEqual(readSearchSettings(undefined), {});
+});
+
+test("a value out of bounds, a key it does not know, or a shape that is not a map refuses the whole section", () => {
+  for (const bad of [
+    { min_score: "1.5" },
+    { min_score: "-0.1" },
+    { extra_notes: "11" },
+    { extra_notes: "2.5" },
+    { snippet_chars: "10" },
+    { snippet_chars: "5000" },
+    { everywhere: "yes" },
+    { reads: "3" },
+    ["min_score"],
+    "min_score: 0.3",
+  ]) {
+    assert.equal(readSearchSettings(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("searching every workspace is the default, and a deployment or a setup may restrict it", () => {
+  // Decided by the owner 2026-10-10: a call with no `context` covers every
+  // workspace the person can reach; `everywhere: false` is the restriction.
+  assert.equal(DEFAULT_SEARCH_SETTINGS.everywhere, true);
+  assert.equal(searchSettingsFor({}).everywhere, true);
+  assert.equal(searchSettingsFor({ SEARCH_SETTINGS: '{"everywhere": false}' }).everywhere, false);
+  assert.equal(searchSettingsOf({ searchSettings: { everywhere: false } }).everywhere, false);
+  assert.equal(searchSettingsOf({}, { everywhere: false }).everywhere, false);
+});
+
+test("the deployment's var lays over the defaults; a var that does not parse is the defaults", () => {
+  assert.deepEqual(searchSettingsFor({}), DEFAULT_SEARCH_SETTINGS);
+  assert.deepEqual(searchSettingsFor({ SEARCH_SETTINGS: '{"everywhere": false, "min_score": 0.3}' }), { ...DEFAULT_SEARCH_SETTINGS, everywhere: false, minScore: 0.3 });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(searchSettingsFor({ SEARCH_SETTINGS: "not json" }), DEFAULT_SEARCH_SETTINGS);
+    assert.deepEqual(searchSettingsFor({ SEARCH_SETTINGS: '{"min_score": 7}' }), DEFAULT_SEARCH_SETTINGS);
+  } finally {
+    console.error = quiet;
+  }
+});
+
+test("a setup's section lays over the store's, which lays over the defaults", () => {
+  const store = { searchSettings: { ...DEFAULT_SEARCH_SETTINGS, minScore: 0.3 } };
+  assert.deepEqual(searchSettingsOf(store), { ...DEFAULT_SEARCH_SETTINGS, minScore: 0.3 });
+  assert.deepEqual(searchSettingsOf(store, { everywhere: false }), { ...DEFAULT_SEARCH_SETTINGS, minScore: 0.3, everywhere: false });
+  assert.deepEqual(searchSettingsOf({}), DEFAULT_SEARCH_SETTINGS);
+});
+
+test("settings go back to the var's names and read again as themselves", () => {
+  const settings = { everywhere: true, minScore: 0.3, extraNotes: 6, snippetChars: 600 };
+  const wire = wireSearchSettings(settings);
+  assert.deepEqual(wire, { everywhere: true, min_score: 0.3, extra_notes: 6, snippet_chars: 600 });
+  assert.deepEqual(searchSettingsFor({ SEARCH_SETTINGS: JSON.stringify(wire) }), { ...DEFAULT_SEARCH_SETTINGS, ...settings });
+});
+

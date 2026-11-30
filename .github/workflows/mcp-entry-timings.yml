@@ -1,0 +1,103 @@
+# How long each named step of an MCP call takes in production or staging, read from the gateway's
+# `mcp_entry` dataset (`apps/mcp/src/mcp/mcpEntryPoint.js`): per step, how many, the median and the 95th
+# percentile of its total milliseconds per request, and how many times it ran per request. Names, routes and times only: the dataset holds no path and no words, and this
+# prints no workspace. Read-only, manual only.
+name: MCP entry timings
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment to read."
+        type: choice
+        options: [production, staging]
+        default: production
+      call:
+        description: "Which call, e.g. tools/call:fetch, tools/call:manage (every action) or tools/call:manage:archive (one action)."
+        required: true
+        default: "tools/call:write"
+      exact:
+        description: "Only this call, without its actions: tools/call:write alone is a plain save, not save_many or remember."
+        type: boolean
+        default: false
+      hours:
+        description: "How far back to read, in hours (1 to 168)."
+        required: true
+        default: "1"
+      minutes:
+        description: "Instead of hours: how far back to read, in minutes (5 to 1440), e.g. since a deploy. Blank uses hours."
+        required: false
+        default: ""
+      split:
+        description: "Also split each step by the connection's app (client), or by the Cloudflare data center the call ran in (place, printed as place 1, 2, ... by volume, never the data center's code)."
+        type: choice
+        options: [none, client, place]
+        default: none
+
+permissions:
+  contents: read
+
+jobs:
+  timings:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 5
+    steps:
+      - name: Read the timings
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CALL: ${{ inputs.call }}
+          EXACT: ${{ inputs.exact }}
+          HOURS: ${{ inputs.hours }}
+          MINUTES: ${{ inputs.minutes }}
+          SPLIT: ${{ inputs.split }}
+          DATASET: ${{ inputs.environment == 'staging' && 'mcp_entry_staging' || 'mcp_entry' }}
+        run: |
+          set -euo pipefail
+          case "$CALL" in ''|*[!a-z_/:]*) echo "call must be lowercase letters, _, / and :" >&2; exit 1 ;; esac
+          case "$HOURS" in ''|*[!0-9]*) echo "hours must be a number" >&2; exit 1 ;; esac
+          if [ "$HOURS" -lt 1 ] || [ "$HOURS" -gt 168 ]; then echo "hours must be 1 to 168" >&2; exit 1; fi
+          window="$HOURS' HOUR"
+          span="$HOURS h"
+          if [ -n "${MINUTES:-}" ]; then
+            case "$MINUTES" in *[!0-9]*) echo "minutes must be a number" >&2; exit 1 ;; esac
+            if [ "$MINUTES" -lt 5 ] || [ "$MINUTES" -gt 1440 ]; then echo "minutes must be 5 to 1440" >&2; exit 1; fi
+            window="$MINUTES' MINUTE"
+            span="$MINUTES min"
+          fi
+          # A save names no action, so `tools/call:write` with its actions mixes a plain save with save_many's many notes.
+          calls="(blob2 = '$CALL' OR blob2 LIKE '$CALL:%')"
+          if [ "${EXACT:-false}" = "true" ]; then calls="blob2 = '$CALL'"; fi
+          by=""
+          limit=60
+          case "${SPLIT:-none}" in none) ;; client) by=", blob5 AS part"; limit=150 ;; place) by=", blob6 AS part"; limit=200 ;; *) echo "split must be none, client or place" >&2; exit 1 ;; esac
+          query="SELECT blob3 AS step, blob4 AS state$by, SUM(_sample_interval) AS n,
+            quantileWeighted(0.5)(double1, _sample_interval) AS p50_ms,
+            quantileWeighted(0.95)(double1, _sample_interval) AS p95_ms,
+            SUM(double3 * _sample_interval) / SUM(_sample_interval) AS calls
+            FROM $DATASET
+            WHERE blob1 = 'mcp' AND $calls AND timestamp > NOW() - INTERVAL '$window
+            GROUP BY step, state${by:+, part} ORDER BY ${by:+part, }p50_ms DESC LIMIT $limit FORMAT JSON"
+          curl -sS --fail-with-body -X POST \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/analytics_engine/sql" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --data "$query" > answer.json
+          SPAN="$span" node -e '
+            const { data } = JSON.parse(require("fs").readFileSync("answer.json", "utf8"));
+            const split = process.env.SPLIT === "client" || process.env.SPLIT === "place" ? process.env.SPLIT : null;
+            const lines = split
+              ? [`| step | state | ${split} | n | p50 ms | p95 ms | calls each |`, "| --- | --- | --- | ---: | ---: | ---: | ---: |"]
+              : ["| step | state | n | p50 ms | p95 ms | calls each |", "| --- | --- | ---: | ---: | ---: | ---: |"];
+            // An app name comes from the grant, so only letters, digits, spaces and dots are printed.
+            const app = (name) => String(name ?? "").replace(/[^A-Za-z0-9 .]/g, "").slice(0, 40) || "-";
+            // A data center is a rough location and these logs are public: each is numbered by its volume here instead.
+            const volume = new Map();
+            for (const row of data) volume.set(row.part, (volume.get(row.part) ?? 0) + Number(row.n));
+            const rank = new Map([...volume].filter(([part]) => part).sort((a, b) => b[1] - a[1]).map(([part], at) => [part, `place ${at + 1}`]));
+            const label = (part) => (split === "place" ? rank.get(part) ?? "unknown" : app(part));
+            if (split === "place") data.sort((a, b) => label(a.part).localeCompare(label(b.part), "en", { numeric: true }) || b.p50_ms - a.p50_ms);
+            for (const row of data) lines.push(`| ${row.step} | ${row.state} |${split ? ` ${label(row.part)} |` : ""} ${Math.round(row.n)} | ${Math.round(row.p50_ms)} | ${Math.round(row.p95_ms)} | ${Number(row.calls).toFixed(1)} |`);
+            const out = [`### ${process.env.CALL}, last ${process.env.SPAN}`, "", ...lines].join("\n");
+            console.log(out);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\n");
+          '

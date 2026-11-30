@@ -1,0 +1,194 @@
+# Comments on notes
+
+People and agents can highlight words in a note and comment on them. They can
+reply, resolve and reopen threads, and a resolved thread keeps its history, as
+in a shared document. The owner asked for this on 2026-09-27 and set two
+conditions: comments live in the note's own file, and agents can read, add
+and resolve them. The format is `packages/shared/src/comments.cjs`, which the
+gateway, the console and the publishing renderers all share.
+
+## Comments are in the note, never beside it
+
+A comment has two parts. The first is an anchor: a pair of HTML comments
+around the words, `<!--c:k7f2-->free, you cheapo<!--/c:k7f2-->`. The second is
+a fenced ` ```comments ` block at the end of the note, with one thread per
+header line and one log line per event:
+
+```
+```comments
+k7f2 "free, you cheapo"
+- 2026-09-27T07:30:12Z Codex: This seems a little unprofessional. Maybe tone it down.
+- 2026-09-27T07:31:40Z @dev2: eh, I don't really care
+- 2026-09-27T07:31:45Z @dev2 resolved
+```
+```
+
+Keeping comments in the file follows non-negotiable #3. They are exported
+with the note, readable in any editor, and nobody has to rebuild them from
+somewhere else. A sidecar file or a control-plane table might look simpler,
+but comments would then fall behind every rename and move, and a note taken
+out of the product would lose its conversation.
+
+## The log is append-only
+
+Resolving adds a `resolved` line, and reopening adds a `reopened` line. A
+thread's status is whichever of the two came last. Resolving never deletes
+anything, which is how resolved threads keep their history. Because every action is an
+insertion, two people replying at once merge through the collaborative editor
+without either reply being lost. A status field rewritten in place would make
+them compete for the same line.
+
+A comment's continuation lines are indented four spaces. A closing fence may
+be indented by at most three, so no comment can end the block early.
+`comments.test.mjs` sabotage-tests this.
+
+## Deleting is the one edit that removes
+
+Dev2 asked for a way to delete comments on 2026-09-29. A deleted comment's
+lines are removed from the file (`deleteComment`), not marked deleted: a
+tombstone would leave the words in the note, and taking words back is the
+point. Deleting a thread's first comment deletes the thread, with its replies,
+its two markers (the words stay) and, when it was the last thread, the whole
+block, so the note reads byte for byte as it did before the comment. Deleting
+a reply removes only its lines.
+
+- People delete their own comments, and a workspace's owners delete anyone's
+  (`mayDelete` in `files/comments/model.ts`, fed `isOwner` by
+  `BrowseDocument`). The iOS editor gets the owner flag with the `commenter`
+  bridge message. Since the block is plain Markdown that anyone who may edit
+  the note can change by hand, this is the rule the buttons follow, not a lock.
+- The Delete link asks first, inside the card, because the iOS web view draws
+  no `window.confirm`. The confirmation names what goes: "Delete this thread
+  and its replies?" on a first comment.
+- The delete names the comment the viewer saw (its time and author), so a
+  thread that changed under them refuses instead of removing another line.
+- Agents delete with `write_note` `comment: { action: "delete", thread }`,
+  which takes back the latest comment signed with the connection's own name in
+  that thread, and the thread when that comment started it. An agent never
+  deletes anyone else's comment.
+
+A removal can lose a reply typed into the same thread at the same moment by
+someone else, which an insertion never could. That is accepted: deletes are
+rare and deliberate, and the alternative keeps the words.
+
+## Agents comment through write_note, and cannot choose their name
+
+Dev2 asked for no new tool (2026-09-27), so agents use the tools they already
+have. `read_note` gains a `comments:` header line listing open threads, and
+`write_note` gains a `comment` argument (add by quoting the words, then reply,
+resolve or reopen). The gateway places the anchor and writes the log line.
+The author is the connection's client name, and there is no argument for it,
+so an agent cannot post as a person. People are written as their `@handle`,
+and that `@` is how the console tells a person from an agent. Commenting
+goes through `toolWriteNote`, so it needs the same write access as editing.
+
+## Comments are never published
+
+Share links and websites publish the note, not the conversation about it.
+Share links strip comments in the control plane (`readThroughShare`) before
+the text leaves, so a link holder never receives them. Websites strip them in
+`parseWebsitePage`, which every site surface reads its body from. The share
+viewer's `parseNote` strips them as well.
+
+## A thread opens under its words, and Tex is in it
+
+Dev2 approved the in-note Tex mock on 2026-11-20, and with it threads that
+open in a card under the highlighted words instead of a margin of cards beside
+the column. This replaces the margin Dev2 picked on 2026-09-27 and its folding
+rule of 2026-10-10: there is no margin to jump or to crowd, so the text never
+moves when a thread opens, and a busy paragraph shows one thread at a time.
+The card is `files/comments/popover.ts`; it sits 8px under the words (under a
+pending edit's new words, when there is one) and opens above them when the
+pane has no room below.
+
+Selecting words shows a toolbar with exactly two icons: Comment (⌘M, Ctrl+M)
+and Tex (⌘L, Ctrl+L) (`seltool.ts`). The Tex icon opens the same thread
+prefilled "@Tex ", so the mini chat and comments are one thing (Dev2,
+2026-11-20); ⌘L at a bare caret opens a thread on a point. Any message that
+names @Tex, or any message in a thread Tex is already in that names nobody
+else, starts a headless Tex run through the gateway. The editor writes Tex's answer and its suggested words into
+the block as `Tex:` and `Tex suggests:` lines, so collaborators see them
+through the room; the gateway never writes the note or the 1:1 chat. A
+suggestion shows in the note as struck old words and new words until somebody
+presses Keep (the words are replaced, a `kept` line) or Undo (an `undid`
+line). Each run uses the asker's own access.
+
+Resolved threads come back with "Show resolved (N)" where the block is hidden
+at the end of the note. Going back to a margin means bringing back
+`shiftFor`/`layoutMargin` and their e2e checks; the comments e2e test now
+checks that the card sits under its words and that the text stays still.
+
+## On a phone, a thread opens in a sheet
+
+Dev2 approved this on 2026-09-27 (phone artboards 3 and 4). Below the
+margin's width (`hasMargin` in `files/comments/model.ts`) the card draws
+nothing, and `files/comments/sheet.ts` takes over:
+
+- Tapping highlighted words opens the thread in a bottom sheet: the quoted
+  words, each message with its author and age, whether it is resolved, and a
+  reply field. There is no count badge in the text, since it would sit inside
+  headings. The highlight is enough.
+- A visitor can read threads. For them, the field reads "Sign in to reply" and
+  opens sign-in.
+- Selecting text shows a floating Comment chip under the selection. Tapping it
+  opens the same sheet with an empty composer. The keyboard bar gets no
+  Comment key: it already carries seven keys, and Mobile Safari does not let
+  a page add to its own text menu.
+- Every comment field is 16px on a phone. Below that size, iOS zooms the page
+  when a field takes focus.
+- The homepage cast's comment, reply and resolve steps point the editor at
+  their thread (`Presence.commentFocus`). On a phone that opens the same sheet
+  a visitor opens themselves, so the demo shows no UI of its own.
+
+The card and the sheet read the same width rule, so a thread never shows in
+both. The sheet sits on `<body>` rather than inside the editor, so a person
+typing a reply is not typing in the note, and the note's keyboard bar is
+hidden while they do. The iOS editor opens the same panel inline, under its
+line. That web view is as tall as its note, so the bottom of its page is the
+bottom of the note, not the bottom of the screen.
+
+## The iOS editor draws comments and lists
+
+The iOS guest installs the same comments extension
+(`webview/guestExtras.ts`), so markers and the log are hidden there too. The
+host sends the viewer's `@handle` over the bridge as a `commenter` message.
+Folder lists cross the bridge as `list-load`/`list-loaded`, read from the same
+`FolderListSource` the web editor uses, so a ```` ```list ```` block draws as
+it does on the web.
+
+## A sheet's cells have threads, kept in a comments column
+
+Dev decided on 2026-11-27 that a `.csv` sheet's cells take comments and @Tex
+the way a note's words do, and that the threads live in the file itself, in
+one column typed `comments` (`comments:comments` in the header;
+`packages/shared/src/cellComments.cjs`). Each row's cell in that column holds
+that row's threads as a note's comment log: a header line `<id> "<column>"`,
+then the same append-only `- <time> <author>: words` lines, resolves and
+reopens. A thread therefore moves with its row through any sort, insert or
+delete, and a column rename carries its threads (`renameColumn`). The column
+is made by the first comment, is never drawn in the grid, and is left out of a
+read unless a reader asks for it by name (`querySheet`, `readSheet.js`, which
+names the open threads in one line). A header comment was rejected because it
+cannot follow a row once the sheet is sorted.
+
+In the app (web and desktop) a selected cell shows the Comment and Tex
+toolbar (⌘M, ⌘L), the card opens 8px under the cell, and a cell with an open
+thread has an amber corner mark (`files/sheet/CellComments.web.tsx`). On a
+phone, a Comment chip under the selected cell opens the bottom sheet. Tex in a
+cell's thread runs through the same headless run, told the cell
+(`cell: { row, column }`), and may change any cell, add rows and delete rows
+of the whole sheet (Dev, 2026-11-27); its changes come back as a `sheet` event
+(`noteRunSheet.js`), and the app writes Tex's answer and the changes as one
+save, so one undo takes both back. A change naming a column or row the sheet
+does not have is refused whole, with the answer still written. The native iOS
+app does not show cell threads yet. Removing the column means losing every
+cell thread; the test that fails is `apps/mcp/test/cellComments.test.mjs`.
+
+## Known limits
+
+- On iOS, a reply field inside the note counts as focus in the note, so the
+  keyboard bar stays up while someone types a comment there.
+- An anchor that starts a paragraph puts `<!--` at the start of a line. In
+  CommonMark that begins an HTML block, so Obsidian and GitHub render that
+  one line's Markdown literally while the anchor exists. Our own renderers
+  strip the markers first.

@@ -1,0 +1,103 @@
+# Publish `@supa-media/tex-contract` to npmjs.com (public).
+#
+# The contract Context's gateway and Tex both keep (`scripts/tex-contract.mjs`,
+# `docs/decisions/texting-assistant/tex-service.md`): `packages/shared/src/texContract`
+# and `texShared`, laid out with the manifest in `scripts/tex-contract/`. Context
+# imports the source; Tex, in its own repository, pins a published version.
+#
+# `workflow_dispatch` only, as `publish-cli.yml` is and for the same reason: a
+# publish hands a tarball to a public registry once, and is a decision somebody
+# takes, not a side effect of a merge. Nothing new is exposed by it: this
+# repository is public and MIT licensed, and the contract holds no secrets and
+# no vault code.
+#
+# Auth is the org's existing npm automation token, `NPMJS_SECRET` in the
+# `production` environment, the one `publish-cli.yml` publishes
+# `@supa-media/context` with. `--provenance` attaches a signed build
+# attestation from this run's OIDC token.
+name: Publish Tex contract
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Pack and verify only — do not publish"
+        type: boolean
+        default: true
+
+# npm refuses a second publish of one version; queue rather than race.
+concurrency:
+  group: publish-tex-contract
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish @supa-media/tex-contract
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+          registry-url: "https://registry.npmjs.org"
+          scope: "@supa-media"
+
+      # The source matches the version it records, or nothing is packed.
+      - name: Check the contract's recorded version
+        run: |
+          node scripts/tex-contract.mjs --self-test
+          node scripts/tex-contract.mjs
+
+      - name: Pack and inspect the tarball
+        run: |
+          set -euo pipefail
+          node scripts/tex-contract.mjs --pack "$RUNNER_TEMP/tex-contract"
+          cd "$RUNNER_TEMP/tex-contract"
+          npm pack --dry-run
+          node -e 'for (const f of ["texContract/toolCatalog.cjs", "texContract/v2Translate.cjs", "texShared/toolArguments.cjs", "texContract/capabilities.cjs", "texContract/texSteps.cjs", "texContract/texSettings.cjs", "texContract/texStateFiles.cjs", "texContract/reactEmoji.cjs", "texContract/texNumber.cjs"]) require(`./${f}`)'
+
+      # A version already on the registry is never published again: bump it in scripts/tex-contract/package.json.
+      - name: Refuse a version already published
+        run: |
+          set -euo pipefail
+          name="$(node -p "require('./scripts/tex-contract/package.json').name")"
+          version="$(node -p "require('./scripts/tex-contract/package.json').version")"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::error::$name@$version is already published. Bump the version in scripts/tex-contract/package.json and run node scripts/tex-contract.mjs --write."
+            exit 1
+          fi
+
+      - name: Publish
+        if: ${{ inputs.dry_run != true }}
+        working-directory: ${{ runner.temp }}/tex-contract
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPMJS_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "ERROR: missing required secret 'NPMJS_SECRET' in the 'production' environment."
+            exit 1
+          fi
+          npm publish --provenance --access public
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Tex contract publish"
+            echo ""
+            if [ "${{ inputs.dry_run }}" = "true" ]; then
+              echo "Dry run only — nothing was published."
+            else
+              echo "Published \`$(node -p "require('./scripts/tex-contract/package.json').name")@$(node -p "require('./scripts/tex-contract/package.json').version")\`."
+            fi
+            echo ""
+            echo "- **Commit:** \`${GITHUB_SHA::7}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

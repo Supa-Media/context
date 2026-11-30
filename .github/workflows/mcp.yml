@@ -1,0 +1,767 @@
+# The gateway's own CI.
+#
+# apps/mcp is deliberately outside the Supa framework's reusable pipeline: that
+# workflow filters on apps/mobile, apps/convex, and packages/shared, so gateway
+# changes matched nothing and its suite never ran. The most security-sensitive
+# code in the repo — SigV4 signing, path handling, the privacy engine — was the
+# least covered in CI, which is how two HIGH-severity bugs reached a pull
+# request with a green check.
+#
+# The gateway installs one explicit dependency boundary: the shared
+# collaboration engine. Other standalone packages below retain their own
+# dependency policies.
+name: MCP Gateway
+
+# No `paths:` filter on pull_request, deliberately.
+#
+# These jobs are meant to be required status checks. A required check that is
+# filtered out never reports at all — GitHub leaves it pending as "Expected"
+# and the pull request can never merge. That is not hypothetical: it blocked
+# every PR that did not touch apps/mcp. The jobs take seconds, so running them
+# on every PR is far cheaper than the footgun.
+#
+# And no `branches:` filter on pull_request either — the same failure one level
+# up. `pull_request: branches: [main]` reads as "check pull requests" and means
+# "check pull requests INTO main", so a pull request based on any other branch
+# ran no checks at all. Measured: one pull request, based on `offline/notes-cache`, had zero
+# check runs across its whole life and was merged on local test runs alone.
+# Stacked pull requests are the normal shape here — basing a fix on the pull
+# request it fixes is what keeps its diff reviewable — so "merge only on green
+# CI" silently did not apply to exactly those, because there was no green to be
+# had.
+#
+# The key is absent rather than `branches: ['**']`. The two are equivalent to
+# GitHub, and only one of them has a footgun: a later tidy-up of `'**'` to `'*'`
+# stops matching any branch with a slash in it, which is every branch this repo
+# uses (`claude/…`, `offline/…`), and would restore this bug without touching
+# the word `main`. `scripts/check-workflow-triggers.mjs` enforces the rule on
+# every workflow.
+#
+# The `push:` filter below stays on `main` and must: a push run is the deploy
+# lane's neighbour, not a pull request's check.
+on:
+  pull_request:
+  # The merge queue asks for the required checks on its trial commit. No path
+  # filter exists for this event, so every job reports; ci-scope decides what
+  # runs from the merge group's own diff.
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+    paths:
+      - "apps/mcp/**"
+      - "packages/collaboration/**"
+      - "pnpm-lock.yaml"
+      # The meetings core, because `Test Meetings Core` below is its only CI
+      # anywhere and a push run that skipped it would leave the package with
+      # none on `main`. The pull-request trigger has no filter and covers the
+      # normal path; this closes the direct-push one rather than leaving an
+      # asterisk on the sentence above.
+      - "packages/meetings/**"
+      # And the communications core, for the same reason one line up: `Test
+      # Communications Core` below is its only CI anywhere.
+      - "packages/communications/**"
+      # And the desktop app, for exactly the same reason: `Test Desktop` below
+      # is its only CI anywhere, so a direct push that skipped it would leave
+      # the app with none on `main`.
+      - "apps/desktop/**"
+      # And the offline decryptor, same reason again: `Test Offline Decryptor`
+      # below is its only CI anywhere.
+      - "packages/encryption-decryptor/**"
+      # And the drawings core, same reason again: `Test Drawings Core` below is
+      # its only CI anywhere.
+      - "packages/drawings/**"
+      - "packages/obsidian-runtime/**"
+      - "infra/sentry-worker/**"
+      - ".github/workflows/mcp.yml"
+
+permissions:
+  contents: read
+
+# A newer push to a pull request supersedes the run for the older commit, so
+# that run is cancelled rather than holding runners (a free account gets 20
+# at once). Pushes to main are each kept: the group is the commit there.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Test Gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          packages: "@context/mcp"
+          # The five packages below are NOT in `@context/mcp`'s dependency
+          # closure and have to be named by hand, which is the one thing about
+          # this job that is not automatic.
+          #
+          # `ci-scope` derives a job's watched paths from the package's **pnpm
+          # dependencies**, and the gateway's are pinned to one entry —
+          # `@context/collaboration` — with a fast guard asserting that exact
+          # set, because dependency-freedom is a promise the gateway makes. It
+          # reaches everything else by **relative path**: `src/` imports
+          # `packages/shared/src/texShared/storageLayout.cjs`, the module that computes
+          # storage keys, and the suite imports `packages/communications`,
+          # `packages/drawings`, `packages/meetings` and
+          # `packages/obsidian-runtime`.
+          #
+          # Without them a pull request touching only one of those computed
+          # `affected: false` here, so all ~4,700 checks — tenant isolation,
+          # path resolution, the privacy engine's port parity — were skipped and
+          # the job still reported success. `browser.yml`'s full WebKit suite
+          # already enumerates the same packages for the same reason.
+          paths: |
+            scripts/check-worker-fetch-options.mjs
+            .github/workflows/mcp.yml
+            packages/shared/**
+            packages/bench/**
+            packages/communications/**
+            packages/drawings/**
+            packages/meetings/**
+            packages/obsidian-runtime/**
+
+      - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.affected == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.scope.outputs.affected == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Yjs is confined to the explicit collaboration package boundary.
+      - name: Worker fetch options workerd implements
+        if: steps.scope.outputs.affected == 'true'
+        run: node scripts/check-worker-fetch-options.mjs
+
+      - name: Install the collaboration engine
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm install --filter "@context/mcp..." --frozen-lockfile
+
+      # The package's own runner (test/run.mjs), not `node test/test.mjs`: that
+      # entry is one of several, and the `node --test` half — the tool
+      # annotations, the scope-info workspace set, the app-origin metadata, the
+      # logical delete, the note cap, the store HEAD, the encrypted generation
+      # footer, the gateway source guards and the OpenAI challenge — once ran
+      # in no lane at all. `check-package-tests-run.mjs` reported `apps/mcp`
+      # covered because this step names the directory, which was true of the
+      # package and false of nine of its files.
+      #
+      # `integration` is every entry but that half, which `Test Gateway units`
+      # below runs on a runner of its own (2026-10-20): together on one runner
+      # they were bound by its four cores, and this job took over a minute.
+      - name: Run test suite
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: apps/mcp
+        run: node test/run.mjs integration
+
+      - name: Test collaboration storage and recovery
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm --filter @context/collaboration test
+
+  # The unit files in three slices (2026-11-29; six from 2026-11-17, three
+  # since 2026-11-02). Six slices spent about 75 to 117 seconds each in
+  # `node --test`, but seven runners per pull request competed for the free
+  # plan's 20 at once, and the late slices queued for up to 10 minutes on a
+  # busy evening. Three slices hold about three to four and a half minutes
+  # each, inside the 10-minute timeout, on three fewer runners.
+  # `node --test --test-shard` splits them by file; `units` below is the one
+  # check that says whether every slice passed.
+  unit:
+    name: Test Gateway units (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          packages: "@context/mcp"
+          # The same inputs as `Test Gateway`'s scope; see its comment.
+          paths: |
+            scripts/check-worker-fetch-options.mjs
+            .github/workflows/mcp.yml
+            packages/shared/**
+            packages/bench/**
+            packages/communications/**
+            packages/drawings/**
+            packages/meetings/**
+            packages/obsidian-runtime/**
+
+      - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.affected == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.scope.outputs.affected == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install the collaboration engine
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm install --filter "@context/mcp..." --frozen-lockfile
+
+      # The `node --test` half of `pnpm test` (`test/unit.list`), beside
+      # `Test Gateway` above rather than inside it; see its `Run test suite` step.
+      - name: Run unit tests
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: apps/mcp
+        run: pnpm test:unit ${{ matrix.shard }}/3
+
+  # The name the slices used to share, kept as one check: red unless every
+  # slice passed or skipped as out of scope.
+  units:
+    name: Test Gateway units
+    needs: unit
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every slice passed
+        env:
+          RESULT: ${{ needs.unit.result }}
+        run: |
+          if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
+            echo "::error::A gateway unit slice did not pass ($RESULT)."
+            exit 1
+          fi
+          echo "Every gateway unit slice passed."
+
+  packages:
+    # Six suites that need no install, in one job (2026-10-07). Each was its
+    # own job — and its own runner, checkout and Node setup, ~10s of overhead
+    # for 1-5s of tests — and together they held six of the twenty runners a
+    # free account gets at once, so the jobs that matter queued behind them.
+    # Each keeps its own scope step and runs only when its package's inputs
+    # change; `scripts/check-ci-path-gates.mjs` checks every step is gated by
+    # its own package's scope. `!cancelled()` keeps one red suite from
+    # skipping the ones after it, so every suite still reports.
+    name: Test package cores
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      # Before the scopes, unconditionally: a few seconds, and the one step
+      # every suite below shares.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # ── Test Offline Decryptor ──
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: decryptor
+        with:
+          packages: "@supa-media/context-encryption-decryptor"
+          paths: |
+            apps/mcp/src/encryption.js
+            .github/workflows/mcp.yml
+
+      # NO CI JOB RAN THIS PACKAGE'S SUITE EITHER, for the same reason the
+      # comment on `Test Meetings Core` below records: `ci.yml`'s reusable
+      # pipeline filters on `apps/mobile`, `apps/convex` and `packages/shared`,
+      # and nothing else invoked `packages/encryption-decryptor/test`. It is
+      # `turbo run test`'s graph and nobody's workflow.
+      #
+      # This package is the one artifact in the repository whose whole job is
+      # to work after the customer has revoked our credential — the executable
+      # half of `docs/decisions/encryption.md`'s "you can still read your
+      # notes". Its suite is also the only thing that checks the gateway's
+      # envelope writer against an INDEPENDENT reader: it encrypts with
+      # `apps/mcp/src/encryption.js` and opens the result with its own parser,
+      # so a format bug the two would have shared is exactly what it catches.
+      # Local-only checks on that are the same bet as no checks on it.
+      #
+      # Here rather than in `ci.yml` for the reason in this file's header: no
+      # `paths:` filter on `pull_request`, so it runs on every pull request —
+      # including one that changes only the gateway's envelope module, which is
+      # the change most likely to break it. Bare node, no install: zero
+      # dependencies is this package's promise too.
+      - name: Run test suite
+        if: ${{ !cancelled() && steps.decryptor.outputs.affected == 'true' }}
+        working-directory: packages/encryption-decryptor
+        run: node test/decrypt.test.mjs
+
+      # ── Test Meetings Core ──
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: meetings
+        with:
+          packages: "@context/meetings"
+          paths: ".github/workflows/mcp.yml"
+
+      # NO CI JOB RAN THIS PACKAGE'S SUITE AT ALL. Measured on an earlier pull request, from that
+      # run's own `Detect Changes` log: `ci.yml` filters on
+      # `packages/shared/**`, `apps/mobile/**`, `apps/convex/**` and the e2e
+      # paths, all four false against a diff of five files under
+      # `packages/meetings/**` and `docs/`; and no other workflow invoked
+      # `packages/meetings/test`. So its checks were local-only, on code the
+      # gateway imports by relative path and files meetings into a customer's
+      # bucket with.
+      #
+      # The gateway's own suite is not a substitute, and the same pull request
+      # measured why: delete `normalizeMeetingFolder`'s idempotence rule and
+      # one gateway check goes red, but replace it with the per-segment variant
+      # that refuses 36 folders a real vault would have and the gateway stays
+      # GREEN while this package goes 2 red. A consumer's suite sees the
+      # behaviour it happens to exercise; the owning package's suite is the
+      # contract.
+      #
+      # It lives in this file rather than in `ci.yml` for the reason in the
+      # header above: this workflow carries no `paths:` filter on
+      # `pull_request`, so it runs on every pull request — including ones that
+      # change this package and touch nothing else, which is precisely the
+      # shape that ran nothing before. Bare node with no install, because this
+      # package has no dependencies either.
+      - name: Run test suite
+        if: ${{ !cancelled() && steps.meetings.outputs.affected == 'true' }}
+        working-directory: packages/meetings
+        run: node test/test.mjs
+
+      # ── Test Obsidian Runtime ──
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: obsidian
+        with:
+          packages: "@context/obsidian-runtime"
+          paths: ".github/workflows/mcp.yml"
+
+      # THE EIGHTH PACKAGE FOUND THIS WAY, AND THE FIRST FOUND BY A CHECK
+      # RATHER THAN BY SOMEBODY NOTICING. Every job above carries its own
+      # version of "no CI job ran this package's suite either"; this one was
+      # reported by `scripts/check-package-tests-run.mjs`, added in the same
+      # change so there is no ninth.
+      #
+      # What went unrun matters more than the count. This package is the
+      # plugin sandbox: `src/protocol.js` decides which capability each plugin
+      # operation requires and whether a grant authorises it, and its suite is
+      # what holds `vault.delete` away from a plugin granted only `vault:read`.
+      # 635 lines of assertions on the boundary between third-party code and a
+      # customer's notes, running only when a developer remembered.
+      #
+      # Here rather than in `ci.yml` for the reason in this file's header: no
+      # `paths:` filter on `pull_request`, so it runs on every pull request,
+      # including one that changes only the console's plugin host. Bare node,
+      # no install: this package's only dependency is a typechecker.
+      - name: Run test suite
+        if: ${{ !cancelled() && steps.obsidian.outputs.affected == 'true' }}
+        working-directory: packages/obsidian-runtime
+        run: node test/test.mjs
+
+      # ── Test Communications Core ──
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: communications
+        with:
+          packages: "@context/communications"
+          paths: ".github/workflows/mcp.yml"
+
+      # Beside `Test Meetings Core` and for the reason written there in full:
+      # a package whose suite no job runs has local-only checks, and this one
+      # decides what a stranger's mail looks like in a customer's bucket — the
+      # frontmatter escaping, the untrusted fence, and the slug that keeps a
+      # mailbox from becoming a hidden folder.
+      #
+      # The gateway's suite is not a substitute for the same measured reason:
+      # a consumer's suite sees the behaviour it happens to exercise, and the
+      # owning package's suite is the contract. Bare node with no install,
+      # because this package has no dependencies either.
+      - name: Run test suite
+        if: ${{ !cancelled() && steps.communications.outputs.affected == 'true' }}
+        working-directory: packages/communications
+        run: node test/test.mjs
+
+      # ── Test Drawings Core ──
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: drawings
+        with:
+          packages: "@context/drawings"
+          paths: ".github/workflows/mcp.yml"
+
+      # Beside `Test Meetings Core` and for the reason written there in full: a
+      # package whose suite no job runs has local-only checks. `ci.yml`'s
+      # reusable pipeline filters on `apps/mobile`, `apps/convex` and
+      # `packages/shared`, and nothing else invokes `packages/drawings/test`.
+      #
+      # This one decides what happens to a customer's Excalidraw files — which
+      # of them the gateway will describe rather than dump, and which writes it
+      # refuses so a diagram is not replaced by a paragraph about the diagram.
+      # Its consumers' suites are not a substitute for the same measured reason
+      # recorded on `Test Meetings Core`: a consumer's suite sees the behaviour
+      # it happens to exercise, and the owning package's suite is the contract.
+      # Concretely, the gateway suite never reaches the pre-`##` heading form or
+      # the uncompressed `json` fence at all, and both are shapes a real vault
+      # contains.
+      #
+      # Bare node with no install, because this package has no dependencies —
+      # the same promise the gateway makes, and the reason the gateway can
+      # import it by relative path.
+      # The package's own script, so the list cannot drift. Two files used to be
+      # named here instead, "so a suite added to the package but not to this
+      # list fails visibly here instead of silently not running" — and then
+      # `test/collab.test.mjs` was added to the package and not to the list, and
+      # its 27 checks ran in no lane at all. Naming files here is the same bet
+      # this workflow exists because of, made one level down.
+      #
+      # `npm test` rather than `pnpm test`: npm arrives with the runner's node,
+      # so running the script costs neither a package-manager setup step nor an
+      # install, and the promise above holds.
+      - name: Run test suite
+        if: ${{ !cancelled() && steps.drawings.outputs.affected == 'true' }}
+        working-directory: packages/drawings
+        run: npm test
+
+      # ── Test Sentry Inbox ── (was its own workflow, sentry-worker.yml)
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: sentry
+        with:
+          packages: "@context/sentry-worker"
+          paths: ".github/workflows/mcp.yml"
+
+      - name: Sentry inbox tests
+        if: ${{ !cancelled() && steps.sentry.outputs.affected == 'true' }}
+        run: node infra/sentry-worker/test/worker.test.mjs
+
+  desktop:
+    name: Test Desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          packages: "@context/desktop"
+          paths: ".github/workflows/mcp.yml"
+
+      - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.affected == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.scope.outputs.affected == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # NOTHING RAN THIS SUITE EITHER — the same hole this file's `meetings` job
+      # was added to close, one app over. `ci.yml` filters on
+      # `packages/shared/**`, `apps/mobile/**` and `apps/convex/**`, so a change
+      # touching only `apps/desktop/**` matched no job anywhere, and the app's
+      # 529 checks — the consent gate, the credential's whole life, and the one
+      # request in the product that carries somebody's meeting audio — were
+      # local-only.
+      #
+      # It lives in this workflow for the reason the header gives: no `paths:`
+      # filter on `pull_request`, so it runs on every pull request rather than
+      # only on the ones somebody remembered to name. The desktop app resolves
+      # its workspace imports through pnpm, including the live MCP tool contract
+      # its tests exercise. `@context/mcp` is therefore an explicit test-only
+      # dependency, and this uses the same filtered graph production's desktop
+      # deploy installs instead of repairing the graph in CI.
+      - name: Install
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+
+      - name: Run test suite
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: apps/desktop
+        run: node --experimental-strip-types test/test.mjs
+
+      - name: Typecheck
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: apps/desktop
+        run: pnpm exec tsc --noEmit
+
+      # The bundle is what Electron actually loads, and a main process that
+      # cannot be bundled is an app that does not start — a failure no unit
+      # test in this repository can see, because none of them import Electron.
+      - name: The app still bundles
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: apps/desktop
+        run: node scripts/build.mjs
+
+  no-nul-bytes:
+    name: Source stays diffable
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      # A raw NUL in a source file makes git call it binary, and a binary file
+      # has no diff: `git show` and GitHub both render `Bin 0 -> N bytes,
+      # 0 insertions(+)`. Five test files had one, as a hostile-input fixture —
+      # among them the security tests for the newest surfaces. In a repository
+      # whose stated model is that self-review is the only review, the files
+      # carrying the evidence for those pull requests could not be read by the
+      # only review they were going to get.
+      #
+      # This checks for the NUL, not for git's verdict, because the two are not
+      # the same set and the difference is a trap. Git sniffs only the FIRST
+      # 8000 BYTES: of the seven files that carried one, five had it early
+      # enough to be called binary and two did not — including one in
+      # production source. Those two were latent, one edit away from flipping,
+      # and a guard written against `git diff --numstat` would have missed
+      # them. Driven to confirm the mechanism: the same content with the NUL at
+      # byte 100 diffs as `-  -`, at byte 9000 as `3  0`.
+      #
+      # `\u0000` in the source is the same string at runtime, so nothing about
+      # any fixture's meaning changes.
+      #
+      # **The rule is NUL and nothing else, deliberately.** A raw DEL or ESC in
+      # a fixture is invisible to a reviewer too, which is the weaker half of
+      # the same argument — but it does not flip git's verdict, so it costs no
+      # diff, and a rule over C0 generally has to carve out tab, LF and CR and
+      # becomes a style rule with exceptions. The one raw DEL left in the tree
+      # is escaped in this commit for consistency on its own line; the job does
+      # not police it.
+      #
+      # **The skip list names what is binary, never what is text.** An
+      # allow-list of source extensions was written first and already missed
+      # six kinds present in the tree (.jsonc, .patch, .npmrc, .gitkeep,
+      # .gitignore, .example), and would have kept missing every kind added
+      # after it — silently, which is the failure this job exists to stop.
+      # Inverted, a new source type is covered the day it appears and a new
+      # binary asset type fails once, loudly, and gets added on purpose. That
+      # is the same trade `CREDENTIAL_BARRIERS` makes: the enumeration is the
+      # mitigation because extending it forces a conversation.
+      #
+      # It lives here rather than in a package suite because this workflow's
+      # `pull_request` trigger has no `paths:` filter — see the header. (Its
+      # `push` trigger does filter, so a direct push to main touching only
+      # apps/convex would not run this; merges go through the pull-request run,
+      # so coverage is real, and saying otherwise would be one of the
+      # overstatements this repository keeps a list of.) The rule spans four
+      # packages, and
+      # a guard in any one of their filtered jobs would be silent on pull
+      # requests touching the others, which is this repository's most-repeated
+      # failure shape.
+      - name: No tracked source file carries a NUL
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, sys, tempfile
+
+          BINARY_SUFFIXES = (
+              ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".icns",
+              ".woff", ".woff2", ".ttf", ".otf", ".eot",
+              ".pdf", ".wasm", ".zip", ".gz", ".tgz", ".mp4", ".mov", ".keystore",
+          )
+
+          def first_nul(blob):
+              return blob.find(b"\x00")
+
+          # The checker, checked. A sample it must flag and one it must not —
+          # otherwise a `return -1` here is a green run forever.
+          assert first_nul(b'const a = "x";\n') == -1
+          assert first_nul(b'const a = "\x00";\n') == 11
+          # A sample past git's window, because the comment above is an active
+          # invitation to "align the checker with git" by writing
+          # `blob[:8000].find(...)`. Both samples above are fifteen bytes, so
+          # they pass under that edit — and on the tree this job was written
+          # for it would find five of seven and still exit 1, looking like it
+          # worked while missing exactly the two files that motivated it.
+          assert first_nul(b"x" * 9000 + b"\x00") == 9000
+
+          def nul_report(path, blob):
+              # The WHOLE per-file decision, in one function, because the
+              # comparison at a call site is as mutable as the search itself:
+              # with `first_nul` pinned and the site left as `if at != -1`,
+              # rewriting that site to `if at > 0` passes every sample that
+              # does not begin with a NUL, and drops the byte-0 case silently.
+              at = first_nul(blob)
+              if at == -1:
+                  return None
+              line = blob[:at].count(b"\n") + 1
+              return f"{path}:{line} (byte {at})"
+
+          assert nul_report("a.ts", b'const a = "x";\n') is None
+          assert nul_report("a.ts", b"\x00rest") == "a.ts:1 (byte 0)"
+          assert nul_report("a.ts", b"x\n\x00") == "a.ts:2 (byte 2)"
+          assert nul_report("a.ts", b"x" * 9000 + b"\x00") == "a.ts:1 (byte 9000)"
+          # With a newline AFTER the NUL, because every sample above agrees
+          # with a whole-blob count and only this one distinguishes the prefix.
+          assert nul_report("a.ts", b"one\n\x00\nthree\n") == "a.ts:2 (byte 4)"
+
+          # A suffix, not a substring: `str.endswith` is happy with
+          # `"ingest.ts"`, which exempts one guilty file by name while the
+          # earn-your-skip rule below sees nothing wrong — that file really
+          # does hold a NUL. The wide edit is caught; this is the narrow one.
+          assert all(
+              suffix.startswith(".") and suffix.count(".") == 1
+              for suffix in BINARY_SUFFIXES
+          ), "BINARY_SUFFIXES holds file extensions, not names"
+
+          def read_blob(path):
+              # The whole file. `.read(8000)` here is the same "align it with
+              # git" edit the comment above invites, one line further down than
+              # the one the 9000-byte sample blocks — and it reproduces the
+              # original bug exactly: on the tree this job was written for it
+              # finds five files instead of seven, missing both of the two past
+              # the window, one of them production source. (Measured. An
+              # earlier version of this comment said ten of twelve, which was a
+              # reviewer's count over a scope that included the five PNGs this
+              # job skips — and it contradicted the correct figure written
+              # twice elsewhere in this same file.)
+              return open(path, "rb").read()
+
+          def classify(entries):
+              # The whole per-file loop, so a synthetic corpus can pin the
+              # counting, the reporting AND the earn-your-skip rule — which was
+              # the one guard here with prose defending it and no sample.
+              scanned = 0
+              failed = []
+              unearned = []
+              for path, blob in entries:
+                  report = nul_report(path, blob)
+                  if path.lower().endswith(BINARY_SUFFIXES):
+                      # The skip list has to EARN each entry. Pinning "is there
+                      # a NUL" while leaving "in which files" unpinned is a
+                      # guard whose decision is held and whose subject is not,
+                      # and the cheap edit is to quiet this job by adding `.ts`
+                      # to the tuple above — which passes, silently, and turns
+                      # the whole job off. A real binary asset contains a NUL;
+                      # a source file does not, so a skipped file with none is
+                      # a skip nobody justified.
+                      if report is None:
+                          unearned.append(path)
+                      continue
+                  scanned += 1
+                  if report is not None:
+                      failed.append(report)
+              return scanned, failed, unearned
+
+          assert classify([
+              ("a.ts", b"clean\n"),
+              ("b.ts", b"bad\x00\n"),
+              ("c.png", b"\x89PNG\x00"),
+              ("d.png", b"not a real asset"),
+          ]) == (2, ["b.ts:1 (byte 3)"], ["d.png"])
+
+          with tempfile.NamedTemporaryFile(suffix=".ts", delete=False) as probe:
+              probe.write(b"x" * 9000 + b"\x00")
+          assert classify([(probe.name, read_blob(probe.name))])[0] == 1
+          assert classify([(probe.name, read_blob(probe.name))])[1] != [], (
+              "read_blob is not reading past byte 8000"
+          )
+          os.unlink(probe.name)
+
+          def exit_code(failed, unearned):
+              # Whether this run fails, separated from the printing so both
+              # branches have a sample. Every helper above is self-tested and
+              # this was not: deleting `sys.exit(1)` from either report block
+              # is invisible to all of them, and the job then prints every
+              # FAIL line it found and exits 0 — the "green because it never
+              # executed" shape the floor's own comment cites.
+              return 1 if (failed or unearned) else 0
+
+          assert exit_code([], []) == 0
+          assert exit_code(["a.ts:1 (byte 0)"], []) == 1
+          assert exit_code([], ["d.png"]) == 1
+          assert exit_code(["a.ts:1 (byte 0)"], ["d.png"]) == 1
+
+          tracked = subprocess.run(
+              ["git", "ls-files", "-z"], capture_output=True, check=True
+          ).stdout.split(b"\0")
+
+          paths = [
+              raw.decode("utf-8", "surrogateescape") for raw in tracked if raw
+          ]
+          # A generator, so one 86KB asset is not held beside 514 other files.
+          scanned, failed, unearned = classify(
+              (path, read_blob(path)) for path in paths
+          )
+
+          # A floor, because every other way this job can be wrong ends in
+          # "scanned nothing, printed ok, exited 0" — an empty index, a
+          # `working-directory:` added to the step (plausible in a file called
+          # mcp.yml, and it would scan 28 files and pass with a NUL still in
+          # infra/), or `git ls-files` failing without `check=True`. Green
+          # because it never executed is this repository's most-repeated
+          # failure shape, and `workflows-parse` in this same file exists for
+          # exactly that reason.
+          assert scanned > 400, f"only {scanned} files scanned — wrong root, or an empty index"
+
+          # And the roots, because a count alone does not notice a directory
+          # going missing: narrowing to `git ls-files -- apps packages` still
+          # scans 441 and clears the floor above while dropping infra/ — which
+          # holds one of the seven files this job was written for. Named roots
+          # do not drift as the file count does.
+          roots = {path.split("/")[0] for path in paths}
+          assert {"apps", "infra", "packages", "scripts", ".github"} <= roots, (
+              f"whole directories missing from the walk: {sorted(roots)}"
+          )
+          # What this does NOT pin, stated rather than implied: a pathspec that
+          # names all five still passes, and would silently drop patches/,
+          # docs/ and the root files. Naming them all would make this list
+          # churn on every new directory, which is its own kind of untrue. The
+          # five are the ones that hold source, and scripts/ is in the list
+          # because dropping it takes three other CI guards with it.
+
+          # Conservation: every tracked path was either scanned or skipped, and
+          # the numbers printed below are the ones classify actually produced
+          # rather than a count with no counting rule behind it.
+          skipped = sum(1 for path in paths if path.lower().endswith(BINARY_SUFFIXES))
+          assert scanned + skipped == len(paths), (
+              f"{scanned} + {skipped} != {len(paths)} tracked paths"
+          )
+
+          print(f"scanned {scanned} tracked files, skipped {skipped}")
+          for entry in failed:
+              print(f"FAIL {entry}")
+          for entry in unearned:
+              print(f"FAIL {entry}: on the binary skip list and holds no NUL — it is text, so scan it")
+          if unearned and not failed:
+              print("")
+              print("BINARY_SUFFIXES is for binary assets. Something textual is being")
+              print("skipped by it, which switches this job off for that whole file")
+              print("type. Remove the suffix rather than the coverage.")
+          if failed:
+              print("")
+              print("A NUL makes git treat the file as binary, so it has no diff and")
+              print("cannot be reviewed. Write it as an escape instead — \\u0000 in a")
+              print("string literal is the same string at runtime. If this is a new")
+              print("kind of binary ASSET, add its suffix to BINARY_SUFFIXES above,")
+              print("deliberately, rather than widening the rule.")
+          if not failed and not unearned:
+              print("ok   every tracked source file can be diffed")
+          # One exit, from the tested function. Two `sys.exit(1)` calls inside
+          # print blocks were two places for the exit to go missing without a
+          # sample noticing.
+          sys.exit(exit_code(failed, unearned))
+          PY
+
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
+  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
+  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  required-gate:
+    name: required gate (mcp)
+    if: ${{ always() }}
+    needs: [test, unit, units, packages, desktop, no-nul-bytes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci-required-gate.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Every needed job passed, or skipped for an allowed reason
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: node scripts/ci-required-gate.mjs

@@ -1,0 +1,1000 @@
+name: Deploy Desktop (build the Mac and Linux apps)
+
+# A `.dmg` of the meeting recorder, built on a Mac runner — signed and notarised
+# when the credentials exist, and honestly unsigned when they do not. Linux is
+# the `linux` and `publish-linux` jobs at the end (`deploy-desktop-linux.yml`).
+# Desktop builds and releases are manual. Use the publish input to release a
+# signed, notarised build; a merge to main only deploys staging.
+#
+# ## Signed or not, and what the difference costs
+#
+# Everything in this file works with no signing credentials at all, and that is
+# deliberate: the certificate and the App Store Connect key do not exist yet, and
+# a workflow that cannot run until they do is a workflow nobody tests. So the
+# unsigned path produces a real `.dmg` you can install on the machine that built
+# it — enough to prove the app opens, the tray appears, and the microphone path
+# works.
+#
+# What an unsigned build does **not** get, and this is the whole reason the
+# signed path matters:
+#  - Gatekeeper refuses it on any other Mac.
+#  - macOS does not grant a hardened-runtime app TCC permissions it has not
+#    verified, so **system audio does not work** — the app degrades to mic-only
+#    and says so, which is the honest behaviour and not the intended one.
+#
+# The moment `CSC_LINK`, `CSC_KEY_PASSWORD`, `ASC_API_KEY_P8`, `ASC_KEY_ID` and
+# `ASC_ISSUER_ID` are in the `production` environment, the same dispatch signs,
+# notarises and staples with no change here: electron-builder reads the first
+# two itself, and `build/notarize.cjs` reads the other three and skips cleanly
+# without them.
+#
+# ## What this cannot check
+# That the signature is trusted on somebody else's Mac, that notarisation
+# actually granted TCC, or that ScreenCaptureKit hands over system audio. All
+# three need a person, a Mac and a meeting. The artifact is what they need to do
+# that with.
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why this build exists — it goes in the run's title"
+        required: false
+        default: "a build to try on a Mac"
+      publish:
+        description: "Publish a GitHub Release (needs a signed, notarised build; a version already released is refused)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-desktop
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the Mac app
+    outputs: # read by `publish-linux`, to attach Linux to this very release
+      version: ${{ steps.version.outputs.value }}
+      published: ${{ steps.publish.outputs.published }}
+    # macOS, and not optional: codesign, notarytool and dmg creation are all
+    # Apple's own tools. A Linux runner can produce a directory that looks like
+    # an app and nothing that installs.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    environment: production
+    # `contents: write`, overriding the workflow's own `contents: read` above,
+    # because a `publish: true` dispatch hands `GH_TOKEN` to the "Publish the
+    # release" step and asks it to create a GitHub Release. GitHub Actions has
+    # no conditional permission — a job declares one scope for every run it
+    # will ever have, not one per input — so the choice is between this
+    # override and a second job that duplicates the entire
+    # certificate-and-build sequence above it just to hold a narrower scope.
+    # That duplication is the worse trade: twice the signing surface, two
+    # keychains to leak instead of one, and a copy of ~180 lines that drifts
+    # the day only one of them is edited. What actually keeps this scope
+    # narrow is downstream of here rather than in this key: the token this run
+    # receives is minted for this run alone and expires with it, dispatching
+    # this workflow at all already requires write access to the repository,
+    # and the API call the elevated scope would allow is reached from exactly
+    # one place — the "Publish the release" step, gated on `publish == 'true'`
+    # AND a signed AND notarised build AND the launch step's own outcome
+    # (`docs/decisions/desktop.md`, "A release is a build that started"). The
+    # Build step itself always passes `--publish never` now and never touches
+    # this scope at all. Every dispatch that leaves `publish` at its default
+    # touches nothing this scope adds. See docs/decisions/desktop.md, "The
+    # shell updates itself", for the test that fails if that gate is ever
+    # removed instead of the scope.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Scoped to the app and its declared dependency graph. The desktop test
+      # suite imports the live MCP tool contract, so `@context/mcp` is a real
+      # test-only dependency and brings its collaboration engine (including
+      # Yjs) into this filtered install. Runtime packages are still bundled by
+      # esbuild; the rest of the workspace is not this build's business.
+      - name: Install
+        run: pnpm install --filter "@context/desktop..." --frozen-lockfile
+
+      # Before anything is built. A `.dmg` of a broken app is worse than no
+      # `.dmg`, because somebody installs it.
+      - name: Test
+        working-directory: apps/desktop
+        run: node --experimental-strip-types test/test.mjs
+
+      - name: Typecheck
+        working-directory: apps/desktop
+        run: pnpm exec tsc --noEmit
+
+      # Everything about the certificate that can be established before a build,
+      # established before the build — and then the keychain electron-builder
+      # will sign from, made here rather than by electron-builder.
+      #
+      # ## Why this workflow owns the keychain
+      #
+      # Handed `CSC_LINK`, electron-builder creates a throwaway keychain with a
+      # random password, imports the .p12 into it, and then runs
+      #
+      #   security set-key-partition-list -S apple-tool:,apple: -s -k <password>
+      #
+      # with the **certificate's** import password rather than that keychain's.
+      # Those are two different secrets and only the keychain's own unlocks it,
+      # so the command fails with "SecKeychainUnlock: The user name or
+      # passphrase you entered is not correct" and the build is over in forty
+      # seconds, before it has packaged anything. It is
+      # electron-userland/electron-builder#10066, its fix is in no released
+      # 26.x, and the two dispatches that failed this way are what this step
+      # exists for. The `security import` on the line before succeeded both
+      # times, which is what says the passphrase is right and the *keychain's*
+      # password was what was wrong.
+      #
+      # Avoiding that path costs one line: with no `CSC_LINK` in its
+      # environment, electron-builder signs from `CSC_KEYCHAIN` — a keychain
+      # somebody else made — instead of making one. So both signing secrets
+      # stop at this step, the Build step below is handed a keychain and no
+      # secrets at all, and the keychain is deleted in an `always()` step at
+      # the end whatever the build did.
+      #
+      # ## What it prints, and what it will not
+      #
+      # This repository is public and so are these logs. The certificate's
+      # subject names the company and carries the Apple team id, so it is never
+      # printed: the log gets the *kind* of certificate, whether the private key
+      # came with it, when it expires, and how many signing identities the
+      # keychain ended up holding. Each of those tells one failure from another,
+      # and none of them identifies anybody.
+      - name: Check the certificate, and make the keychain to sign from
+        id: certificate
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${CSC_LINK:-}" ]; then
+            echo "::warning::No signing certificate — this build is UNSIGNED."
+            echo "It installs on the machine that built it and nowhere else, and"
+            echo "macOS will not give it system audio. Mic-only is expected."
+            # Without this, electron-builder looks for an identity in the
+            # runner's own keychain and fails on a machine that has none.
+            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+            # Read by "Decide whether to publish" below — an unsigned build has
+            # nothing Squirrel.Mac can verify, so `updater.ts`'s own arming rule
+            # (`shouldArmUpdater`) would refuse it anyway; this is that same
+            # refusal, one step earlier, before any network call is attempted.
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "${CSC_KEY_PASSWORD:-}" ]; then
+            echo "::error::CSC_LINK is set but CSC_KEY_PASSWORD is not. A .p12 exported from Keychain Access always has an export password, and it is that one."
+            exit 1
+          fi
+
+          dir="$RUNNER_TEMP/desktop-signing"
+          mkdir -p "$dir"
+          chmod 700 "$dir"
+          p12="$dir/certificate.p12"
+
+          # `openssl base64 -d -A` rather than `base64 --decode`: the flag spelling
+          # differs between the BSD and GNU tools, and -A takes the whole thing as
+          # one line, which is what a secret pasted from `base64 -i cert.p12` is.
+          if ! printf '%s' "$CSC_LINK" | tr -d '\r\n' | /usr/bin/openssl base64 -d -A > "$p12" 2>/dev/null; then
+            echo "::error::CSC_LINK is not valid base64. It should be the whole .p12 file, base64-encoded, and nothing else."
+            exit 1
+          fi
+          if [ ! -s "$p12" ]; then
+            echo "::error::CSC_LINK decoded to nothing. It should be the whole .p12 file, base64-encoded."
+            exit 1
+          fi
+
+          # The certificate half. A wrong passphrase and a file that is not a
+          # PKCS#12 bundle at all fail here in the same breath, so they are told
+          # apart by what openssl said rather than reported as one guess. Its
+          # stderr is read, never echoed.
+          if ! /usr/bin/openssl pkcs12 -in "$p12" -clcerts -nokeys -passin env:CSC_KEY_PASSWORD -out "$dir/certificate.pem" 2> "$dir/openssl.err"; then
+            if grep -qi "mac verify" "$dir/openssl.err"; then
+              echo "::error::CSC_KEY_PASSWORD does not open CSC_LINK. The password wanted is the one typed when the certificate was exported from Keychain Access — check for a trailing space or newline in the secret."
+            else
+              echo "::error::CSC_LINK is not a PKCS#12 (.p12) bundle. Export the identity from Keychain Access as .p12 — a .cer or .pem is the certificate without its private key and cannot sign."
+            fi
+            exit 1
+          fi
+
+          # The private-key half, which the check above cannot see: a .p12 that
+          # holds only a certificate imports without complaint and then signs
+          # nothing. Piped, never written — an unencrypted private key does not
+          # go on a disk here.
+          keys="$(/usr/bin/openssl pkcs12 -in "$p12" -nocerts -nodes -passin env:CSC_KEY_PASSWORD 2>/dev/null | grep -c "PRIVATE KEY" || true)"
+          if [ "${keys:-0}" -eq 0 ]; then
+            echo "::error::CSC_LINK holds a certificate but no private key. Export the identity itself from Keychain Access — the row with the key under it — as .p12."
+            exit 1
+          fi
+
+          if ! /usr/bin/openssl x509 -in "$dir/certificate.pem" -noout -checkend 0 > /dev/null; then
+            echo "::error::The certificate in CSC_LINK has expired. A new Developer ID Application certificate is needed; nothing here can be signed with this one."
+            exit 1
+          fi
+          # The subject is read and NOT printed — it carries the team id. Into a
+          # variable rather than through `grep -q`, because `set -o pipefail`
+          # turns the SIGPIPE that a matching `grep -q` sends into a failure of
+          # the whole pipeline — a check that fails on the certificate it just
+          # accepted.
+          subject="$(/usr/bin/openssl x509 -in "$dir/certificate.pem" -noout -subject)"
+          case "$subject" in
+            *"Developer ID Application"*) ;;
+            *)
+              echo "::error::The certificate in CSC_LINK is not a Developer ID Application certificate. A Mac App Distribution or Development certificate cannot produce a dmg that opens on somebody else's Mac."
+              exit 1
+              ;;
+          esac
+          expires="$(/usr/bin/openssl x509 -in "$dir/certificate.pem" -noout -enddate | sed 's/^notAfter=//')"
+          echo "A Developer ID Application certificate, with its private key, valid until $expires."
+
+          # The keychain, with a password generated here and used for both the
+          # things that need it: creating it, and authorising codesign to use
+          # the key without a prompt no runner can answer.
+          keychain="$dir/signing.keychain-db"
+          keychain_password="$(/usr/bin/openssl rand -base64 24)"
+          echo "::add-mask::$keychain_password"
+          /usr/bin/security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//' > "$dir/keychains.before"
+          /usr/bin/security create-keychain -p "$keychain_password" "$keychain"
+          # No lock on sleep and a timeout longer than this job's, or a long
+          # notarisation returns to a locked keychain and a signature that fails.
+          /usr/bin/security set-keychain-settings -lut 21600 "$keychain"
+          /usr/bin/security unlock-keychain -p "$keychain_password" "$keychain"
+          /usr/bin/security import "$p12" -k "$keychain" -f pkcs12 -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productbuild
+          /usr/bin/security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          # Kept on the search list alongside the runner's own, so the chain up
+          # to Apple's intermediate can still be built.
+          # shellcheck disable=SC2046
+          /usr/bin/security list-keychains -d user -s "$keychain" $(cat "$dir/keychains.before")
+          rm -f "$p12" "$dir/certificate.pem" "$dir/openssl.err"
+
+          # Counted, not printed: each line names the company and the team id.
+          identities="$(/usr/bin/security find-identity -v -p codesigning "$keychain" | grep -c "Developer ID Application" || true)"
+          if [ "${identities:-0}" -eq 0 ]; then
+            echo "::error::The certificate imported but macOS will not sign with it. The usual cause is a .p12 whose private key did not survive the export."
+            exit 1
+          fi
+          echo "The keychain holds $identities Developer ID Application signing identity(ies)."
+
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "CSC_IDENTITY_AUTO_DISCOVERY=true" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+          if [ -n "${ASC_API_KEY_P8:-}" ]; then
+            echo "This build will be signed and notarised."
+          else
+            echo "::warning::This build will be signed but NOT notarised — the App Store Connect key is missing."
+            echo "Gatekeeper refuses an un-notarised build on another Mac, and macOS will not give it system audio."
+          fi
+
+      # The other credential, judged by the code that will use it.
+      #
+      # The first build to get past code signing died twenty-six seconds later,
+      # after Electron had been downloaded, the app packaged and the signature
+      # applied, on `Failed to notarize via notarytool. Error:
+      # invalidPEMDocument` — which says the file the hook wrote is not a PEM
+      # and nothing about why. A `.p8` is a multi-line PEM and a secret store is
+      # a text box, so `build/notarize.cjs` repairs the four unambiguous ways it
+      # arrives damaged and refuses anything that is not a private key; running
+      # it with `--check` here applies exactly that rule, before the build,
+      # instead of a second copy of it in shell. The key stays inside that
+      # process: it is not written, echoed or exported.
+      - name: Check the notarisation key
+        id: notarize_check
+        working-directory: apps/desktop
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          node build/notarize.cjs --check
+          # "Decide whether to publish" reads this rather than re-deriving it:
+          # `credentials()` in that file is "all three, or nothing", and this is
+          # the one place that already ran it.
+          if [ -n "${ASC_API_KEY_P8:-}" ] && [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER_ID:-}" ]; then
+            echo "notarized=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "notarized=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only an explicit publish input can create a signed, notarised release.
+      - name: Decide whether to publish
+        id: decide
+        env:
+          PUBLISH_REQUESTED: ${{ inputs.publish == true }}
+          SIGNED: ${{ steps.certificate.outputs.signed }}
+          NOTARIZED: ${{ steps.notarize_check.outputs.notarized }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH_REQUESTED" = "true" ] && [ "$SIGNED" = "true" ] && [ "$NOTARIZED" = "true" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "This build will publish a GitHub Release."
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            if [ "$PUBLISH_REQUESTED" = "true" ]; then
+              echo "::warning::publish was requested but this build is $( [ "$SIGNED" = "true" ] && echo unnotarised || echo unsigned ) — uploading an artifact only, no release."
+            fi
+          fi
+
+      # The app version that goes into Info.plist, latest-mac.yml and the tag.
+      #
+      # Artifact-only manual dispatches keep the committed
+      # `apps/desktop/package.json` version. Any manual dispatch with `publish: true`
+      # patches only this runner's checkout to `<major>.<minor>.<run_number>`.
+      # That gives every release a semver-increasing version without
+      # committing release-number churn back to `main`, and it keeps the Build
+      # step and the Publish step reading one value from the same package file.
+      - name: Resolve the app version
+        id: version
+        working-directory: apps/desktop
+        env:
+          PUBLISH_REQUESTED: ${{ steps.decide.outputs.publish }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const { readFileSync, writeFileSync, appendFileSync } = require("node:fs");
+          const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+          const base = String(pkg.version);
+          let version = base;
+          if (process.env.PUBLISH_REQUESTED === "true") {
+            const [major, minor] = base.split(".");
+            const run = process.env.GITHUB_RUN_NUMBER;
+            if (!/^\d+$/.test(major) || !/^\d+$/.test(minor) || !/^\d+$/.test(run ?? "")) {
+              throw new Error(`cannot derive desktop auto-release version from ${base} and run ${run}`);
+            }
+            version = `${major}.${minor}.${run}`;
+            pkg.version = version;
+            writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `value=${version}\n`);
+          console.log(`Desktop app version for this build: ${version}`);
+          NODE
+
+      - name: Refuse to publish a version already released
+        if: steps.decide.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # electron-builder's default tag scheme (`vPrefixedTagName`): the tag checked here is the one it reuses below.
+          TAG: v${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::$TAG already has a release. This workflow never overwrites one — bump the version in apps/desktop/package.json and dispatch again."
+            exit 1
+          fi
+          latest="$( (gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' 2>/dev/null || true) | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"; latest="${latest:-v0.0.0}" # newest app tag, not GitHub's latest (can be a runner release); a Mac release can be ahead of this run
+          [ "$(printf '%s\n%s\n' "${latest#v}" "${TAG#v}" | sort -V | tail -n 1)" = "${TAG#v}" ] || { echo "::error::$TAG is older than the latest release $latest. Dispatch again; a newer run number gives a newer version."; exit 1; }
+          echo "$TAG has no release yet and is newer than $latest; this dispatch may create it."
+
+      # The signing half arrives as `CSC_KEYCHAIN` and
+      # `CSC_IDENTITY_AUTO_DISCOVERY` from the step above, through `GITHUB_ENV`
+      # — and `CSC_LINK` deliberately does not arrive at all, because its
+      # presence is what makes electron-builder build its own keychain and fail.
+      # `build/notarize.cjs` reads the three ASC values, and treats absent as
+      # "do the unsigned thing" rather than as an error.
+      # electron-builder itself prints the signing identity at "info" level on
+      # every signed build — `MacPackager.doSign()` in app-builder-lib logs
+      # `identityName=Developer ID Application: <company> (<team id>) identityHash=<sha1>`
+      # unconditionally, with no flag to quiet it. That is the same subject the
+      # preflight above reads and refuses to print, arriving anyway through a
+      # dependency's own log line, so it is redacted here instead — on the way
+      # to the log, not before electron-builder ever sees it, and with
+      # `pipefail` so a redacted failure still fails the step. The expression
+      # itself lives in `build/redact-signing-log.sh`, not inline: an earlier
+      # inline `sed` used `[^\n]*`, which is a GNU extension that this
+      # `macos-latest` runner's BSD `sed` does not share (see that script's own
+      # header) — it matched nothing, silently, on the one platform this step
+      # ever runs on for a signed build, and both dispatches went out with the
+      # company name and Apple team id in a public log. One shared script
+      # means the workflow and `test/packaging.test.mjs` run the identical
+      # expression instead of two copies that can drift apart again the same
+      # way.
+      #
+      # Separately: `skipped macOS notarization reason=… unable to be
+      # generated`, a few lines into the Build step's own output, is
+      # electron-builder's *built-in* notarize step declining — expected and
+      # harmless. This repository notarises through its own `afterSign` hook
+      # (`build/notarize.cjs`, wired below it) instead of electron-builder's
+      # built-in support, precisely so the `.p8` can be repaired and checked
+      # the way that file's header explains; the hook's own
+      # "submitting … / done — notarised and stapled" lines, right after, are
+      # the notarisation that actually happens.
+      #
+      # ## Why this always passes `--publish never`, even when `publish: true` was dispatched
+      #
+      # It used to branch on `steps.decide.outputs.publish` and pass `always`
+      # there — which published straight out of electron-builder's own GitHub
+      # provider, *inside this step*, before anything downstream had a chance
+      # to object. A crashing build reaching a GitHub Release is not a
+      # theoretical risk: `electron-updater` polls that release and would
+      # auto-install the crash onto every Mac already running this app. So
+      # publishing is no longer a flag on this command at all — it is a
+      # separate step, "Publish the release" below, gated on the launch step
+      # in between actually passing. This step's only job is to produce the
+      # bits; nothing it does can put them in front of an installed base.
+      - name: Build the machine runner # Let Tex use this Mac; see the script
+        if: hashFiles('apps/machine-runner/Cargo.toml') != ''
+        run: bash apps/desktop/build/build-machine-runner.sh
+      - name: Build
+        working-directory: apps/desktop
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          # Baked into the main process bundle by `scripts/build.mjs` — see its
+          # header — never read live by the packaged app. `steps.certificate`
+          # already decided this; this is that decision reaching the code that
+          # arms `autoUpdater`.
+          CONTEXT_DESKTOP_SIGNED: ${{ steps.certificate.outputs.signed }}
+        run: |
+          set -o pipefail
+          pnpm run build
+          pnpm exec electron-builder --mac --config electron-builder.yml --publish never 2>&1 \
+            | bash build/redact-signing-log.sh && bash build/mac-update-floor.sh
+
+      - name: What was produced
+        working-directory: apps/desktop
+        env:
+          WILL_PUBLISH: ${{ steps.decide.outputs.publish }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          ls -la release/*.dmg
+          ls -la release/*.zip release/latest-mac.yml 2>/dev/null || true
+          if [ "$WILL_PUBLISH" = "true" ]; then
+            echo "This run will publish v$VERSION — that happens in the \"Publish the release\" step, and only if the launch check below passes."
+          fi
+
+      # `spctl --assess` on the `.dmg` itself always said "no usable
+      # signature" — correctly, because electron-builder does not sign the
+      # disk image by default and Gatekeeper never assesses one anyway: it
+      # assesses the app a person double-clicks their way into, after
+      # mounting the dmg, exactly like this step now does.
+      # `electron-builder.yml`'s `dmg.sign: true` signs the container too, so
+      # a real failure to sign or mount is no longer masked by a dmg check
+      # that was never going to pass regardless.
+      #
+      # Signed and notarised is the only shape this can honestly demand
+      # Gatekeeper accept, so that combination is what gates the step; an
+      # unsigned or un-notarised dispatch is expected to fail every one of
+      # these — that is the whole reason this workflow prints
+      # "::warning::This build is UNSIGNED" earlier rather than refusing to
+      # build at all — and is reported, not failed, the same way the dmg
+      # check it replaces always treated an unsigned build's rejection as the
+      # truth rather than a bug.
+      #
+      # None of the three tools' own output reaches the log: `spctl -vv` and
+      # `codesign -v` both print the signing identity on success, which is
+      # the same subject already redacted out of electron-builder's own log
+      # above — showing it here a second time would undo that. Only the
+      # PASS/FAIL line this step writes itself is printed.
+      - name: Verify the signed app inside each dmg
+        working-directory: apps/desktop
+        env:
+          SIGNED: ${{ steps.certificate.outputs.signed }}
+          NOTARIZED: ${{ steps.notarize_check.outputs.notarized }}
+        run: |
+          set -euo pipefail
+          strict=false
+          if [ "$SIGNED" = "true" ] && [ "$NOTARIZED" = "true" ]; then
+            strict=true
+          fi
+          status=0
+          for dmg in release/*.dmg; do
+            name="$(basename "$dmg")"
+            mnt="$(mktemp -d)"
+            if ! hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null 2>&1; then
+              echo "FAIL: could not mount $name"
+              status=1
+              rmdir "$mnt" 2>/dev/null || true
+              continue
+            fi
+            app="$(find "$mnt" -maxdepth 1 -name "*.app" -print -quit)"
+            if [ -z "$app" ]; then
+              echo "FAIL: no .app found inside $name"
+              status=1
+            else
+              if spctl --assess --type execute -vv "$app" >/dev/null 2>&1; then
+                echo "PASS: spctl accepts the app in $name"
+              else
+                echo "FAIL: spctl rejects the app in $name"
+                status=1
+              fi
+              if codesign --verify --deep --strict "$app" >/dev/null 2>&1; then
+                echo "PASS: codesign verifies the app in $name"
+              else
+                echo "FAIL: codesign verification failed for the app in $name"
+                status=1
+              fi
+              if xcrun stapler validate "$app" >/dev/null 2>&1; then
+                echo "PASS: the notarisation ticket is stapled in $name"
+              else
+                echo "FAIL: stapler could not validate the app in $name"
+                status=1
+              fi
+            fi
+            hdiutil detach "$mnt" -quiet >/dev/null 2>&1 || hdiutil detach "$mnt" -force >/dev/null 2>&1 || true
+          done
+          if [ "$status" -ne 0 ]; then
+            if [ "$strict" = "true" ]; then
+              echo "::error::A signed, notarised build failed a Gatekeeper check inside its own dmg — see PASS/FAIL lines above."
+              exit 1
+            fi
+            echo "::warning::Not every check passed, but this build is not both signed and notarised — Gatekeeper is expected to refuse it elsewhere. See PASS/FAIL lines above."
+          fi
+
+      # The icon is the one thing `electron-builder.yml` cannot prove about the
+      # app. `NSCameraUsageDescription` is in the shipped Info.plist and is
+      # declared nowhere in that file — it arrives from Electron's own default
+      # plist, which `extendInfo` is merged *into* rather than replacing. So the
+      # config is an additive, partial view of the plist, and a check that reads
+      # it is reasoning about an input, not about what was built. `icon:` has
+      # exactly that shape: the fallback that shipped the atom fires inside
+      # electron-builder, after the last line this repo controls.
+      #
+      # `CFBundleIconFile` is written at package time and cannot be read without
+      # packaging, so this is the earliest place the real answer exists. The
+      # bytes are compared, not the name: `CFBundleIconFile: icon.icns` pointing
+      # at a copy of `electron.icns` would satisfy every check that only reads a
+      # string, and is precisely the failure being guarded against.
+      - name: Check the icon the build actually bundled
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          status=0
+          for app in release/mac-arm64/Context.app release/mac/Context.app; do
+            if [ ! -d "$app" ]; then
+              echo "FAIL: $app was not built, so its icon could not be checked"
+              status=1
+              continue
+            fi
+            named="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$app/Contents/Info.plist" 2>/dev/null || true)"
+            if [ -z "$named" ]; then
+              echo "FAIL: $app declares no CFBundleIconFile at all"
+              status=1
+              continue
+            fi
+            case "$named" in
+              *.icns) file="$named" ;;
+              *) file="$named.icns" ;;
+            esac
+            if [ "$file" = "electron.icns" ]; then
+              echo "FAIL: $app ships electron.icns — the Dock tile is Electron's atom, which is the defect this check exists for"
+              status=1
+              continue
+            fi
+            bundled="$app/Contents/Resources/$file"
+            if [ ! -f "$bundled" ]; then
+              echo "FAIL: $app names $named as its icon but $bundled is not there"
+              status=1
+              continue
+            fi
+            if cmp -s "$bundled" build/icon.icns; then
+              echo "PASS: $app bundles build/icon.icns byte for byte, as $named"
+            else
+              echo "FAIL: $app bundles a $named that is not build/icon.icns — some other icon was packaged"
+              status=1
+            fi
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "::error::The packaged app does not carry this repo's icon — see FAIL lines above."
+            exit 1
+          fi
+
+      # 922 checks passed on a build that had never opened a window — see
+      # docs/decisions/desktop.md, "a release is a build that started". `--smoke`
+      # is the app's own contribution (`apps/desktop/src/main/index.ts`, a
+      # separate pull request): initialise, open the console window, log one
+      # line, and exit 0 inside its own 30s deadline; exit non-zero on any
+      # uncaught error, if no window was created, if the console address
+      # disagrees with `app.isPackaged`, or if the application menu is missing
+      # its clipboard and undo roles. This step is what makes that mode
+      # load-bearing rather than merely present: it is the first time anything
+      # in this repository has started the app it just built, and it runs
+      # before the artifact this job hands anybody exists as far as the rest of
+      # the job is concerned.
+      #
+      # ## Why the unsigned path gets this too
+      #
+      # `spctl`'s refusal is a check against the quarantine attribute a
+      # download sets; a binary this runner just built and executes by its own
+      # path, in the same job, never has one. So an unsigned build launches
+      # here exactly as a signed one does, which is what makes this step a real
+      # gate on the artifact-only path — the one most dispatches actually
+      # produce, `publish` defaulting to false. Nothing below is conditioned on
+      # `steps.certificate.outputs.signed` or `steps.notarize_check.outputs.notarized`.
+      #
+      # ## Why a runner is not a screen, and why that is fine here
+      #
+      # A GitHub-hosted `macos-latest` runner carries a real window server, so
+      # `BrowserWindow` construction does not need `--no-sandbox` or a virtual
+      # display the way it would on headless Linux — there is no framebuffer to
+      # fake. If a future `--smoke` needs a flag of its own, it is passed on the
+      # command line below and named in this comment; none is needed today.
+      #
+      # ## Why a background launch and `kill -9`, and not `perl -e 'alarm N; exec'`
+      #
+      # macOS ships no `timeout(1)`, so the deadline has to be built here. The
+      # first version of this step was `perl -e 'alarm 30; exec @ARGV'`: perl
+      # schedules `SIGALRM`, `exec` replaces its process image with the app in
+      # place, and the signal reaches the app if it is still running. Neat, and
+      # it rests on three assumptions this step cannot afford:
+      #
+      #   1. that a pending `alarm(2)` survives `execve(2)` on Darwin;
+      #   2. that nothing anywhere in Electron, Chromium, libuv or Node
+      #      catches, blocks or ignores `SIGALRM` — a *catchable* signal, in a
+      #      process that installs handlers for its own reasons;
+      #   3. that a signal whose handler ran would still end a process sitting
+      #      in a modal `NSAlert` run loop, which is the exact state this gate
+      #      exists to catch.
+      #
+      # A deadline that can be caught is not a deadline, and the failure it
+      # produces is the one thing worse than no gate: a release job that hangs
+      # for its full 45 minutes on a build that cannot start. The Mac session
+      # measured that state — the crash dialog, alive and silent at sixty
+      # seconds.
+      #
+      # So: launch in the background, `wait` for it, and have a watchdog send
+      # `SIGKILL` at the deadline. **`SIGKILL` cannot be caught, blocked or
+      # ignored**, by Electron or by anything else, and it does not care what
+      # run loop the main thread is in. The watchdog touches a marker file so
+      # "still alive at the deadline" is reported as itself, in words, rather
+      # than inferred from an exit code that could mean something else.
+      #
+      # Sixty seconds and not thirty: `--smoke` arms its own 30s deadline once
+      # its bundle evaluates, so this one is the backstop for the case that
+      # timer cannot see — a crash *during* module evaluation, before any line
+      # of the app's own code runs. A good launch was measured at 12s.
+      #
+      # ## Why `env -u ELECTRON_RUN_AS_NODE`
+      #
+      # Deleted, not merely left unset. That variable makes the Electron binary
+      # run as plain Node: it swaps the module loader, hands the bundle a real
+      # CommonJS `require`, and never creates an `app` object at all — so the
+      # build that shipped, the one that threw `Dynamic require of "events"`,
+      # loads under it without complaint and `--smoke` never gets far enough to
+      # find anything wrong. It is the one environment variable that turns this
+      # gate into a check that proves nothing, and a runner, an action, or a
+      # future `env:` block on this job could all set it. `NODE_ENV` is
+      # deliberately not set either: the app chooses its console address from
+      # `app.isPackaged`, and a workflow that supplied `NODE_ENV` would be
+      # proving a packaged launch works under a variable no packaged launch
+      # has. `test/launch.smoke.mjs` deletes the same variable for the same
+      # reason, and `test/packaging.test.mjs` asserts both halves of this
+      # paragraph against this file.
+      #
+      # ## Why this gates publishing too, not just the artifact upload
+      #
+      # The Build step above always passes `--publish never` now — nothing it
+      # does can reach a GitHub Release. Whether this dispatch publishes at
+      # all is decided by the "Publish the release" step below, and that step
+      # is gated on `steps.smoke.outcome == 'success'` (this step's own id).
+      # `electron-updater` polls the latest published release and would
+      # auto-install whatever is there onto every Mac already running this
+      # app, so a build that cannot start must never reach that release in
+      # the first place — not "fail the job after the fact," which is what
+      # gating only the artifact upload would still have left true of
+      # publishing.
+      - name: Launch the app it just built
+        id: smoke
+        working-directory: apps/desktop
+        run: |
+          set -uo pipefail
+
+          # A crash caught and printed rather than left to a bare exit code:
+          # Electron's default uncaught-exception dialog and the CommonJS
+          # `require` failure that started this whole gate both say one of
+          # these three things, and none of them is expected to appear whether
+          # `--smoke` failed loudly (non-zero exit) or limped along and exited
+          # 0 anyway. Checked for on BOTH legs, unconditionally — see below for
+          # the one thing that does differ between them.
+          CRASH_STRINGS='Uncaught Exception|A JavaScript error occurred|Dynamic require'
+
+          # ## Two legs, two deadlines, and why only one of them is a gate
+          #
+          # arm64 is native on this runner (`macos-latest` has been an Apple
+          # Silicon image since macos-14): the app's own `--smoke` deadline is
+          # 30s, armed once its bundle evaluates, and this 60s is the backstop
+          # for what that timer cannot see — a crash *during* module
+          # evaluation. A good arm64 launch was measured at 12s, so 60s is
+          # already generous and a timeout here is a real hang: it stays the
+          # hard gate, unconditionally fatal.
+          #
+          # x64 runs under Rosetta emulation on this same arm64 runner, and the
+          # first gated release (run 34135737601) measured a GOOD x64 launch
+          # using 57 of the old shared 60s deadline — Rosetta's translation
+          # overhead, not the app doing anything different. One slightly slower
+          # runner iteration under that shared deadline fails a release for
+          # being slow, and that failure prints the exact same "was still alive
+          # ... and had to be killed with SIGKILL" line a real launch crash
+          # does — the worst kind of false positive, because it teaches people
+          # to re-run the gate rather than trust it. So x64 gets its own, much
+          # larger allowance, and ONLY a timeout on this leg is downgraded to a
+          # warning:
+          #
+          #  - a crash string in the x64 log, or a non-zero exit before its
+          #    deadline, still fails the job exactly as it does for arm64 —
+          #    those are evidence of an actual crash, not of a slow emulator.
+          #  - still being alive at 240s, under Rosetta, is not — it is
+          #    reported with `::warning::` and does not fail the job.
+          #
+          # Both legs still print their own elapsed time on every path, so the
+          # margin against whichever deadline applies is visible in the log —
+          # which is exactly what said 57-of-60s was cutting it close before
+          # this change existed. See docs/decisions/desktop.md, "A release is
+          # a build that started", for the incident and the reasoning in full.
+          SMOKE_DEADLINE_S=60
+          X64_SMOKE_DEADLINE_S=240
+
+          # `timeout_is_fatal`: "true" for the arm64 gate, "false" for x64.
+          # Nothing else about the two legs' checks differs — the crash-string
+          # grep and the non-zero-exit check below are never conditioned on
+          # this argument, on purpose: only the "still alive at the deadline"
+          # branch reads it.
+          launch() {
+            local app_path="$1" log_file="$2" deadline="$3" timeout_is_fatal="$4"
+            if [ ! -x "$app_path" ]; then
+              echo "FAIL: $app_path is missing or not executable — electron-builder did not produce it where this step expected it."
+              return 1
+            fi
+            local started killed_marker app_pid watchdog_pid status elapsed
+            started="$(date +%s)"
+            killed_marker="$log_file.killed"
+            rm -f "$killed_marker"
+
+            # `env -u ELECTRON_RUN_AS_NODE`: see the comment above this step.
+            # Inherited from anywhere, it turns this gate into a check that
+            # proves nothing.
+            env -u ELECTRON_RUN_AS_NODE "$app_path" --smoke > "$log_file" 2>&1 &
+            app_pid=$!
+
+            # SIGKILL, because the state this gate exists to catch is a modal
+            # crash dialog, and a signal the app can catch is not a deadline.
+            # Its own output goes to /dev/null so that the `sleep` this leaves
+            # orphaned on the fast path is holding no handle on this step's
+            # stdout — an orphan on the runner's log pipe is its own way of
+            # keeping a job open past the work being finished. Killed at
+            # `$deadline` regardless of which leg this is — only what happens
+            # next (fatal FAIL vs. non-fatal `::warning::`) depends on the leg.
+            ( sleep "$deadline"; kill -9 "$app_pid" 2>/dev/null && touch "$killed_marker" ) >/dev/null 2>&1 &
+            watchdog_pid=$!
+
+            wait "$app_pid"
+            status=$?
+            elapsed=$(( $(date +%s) - started ))
+            kill "$watchdog_pid" 2>/dev/null || true
+            wait "$watchdog_pid" 2>/dev/null || true
+
+            if [ -f "$killed_marker" ]; then
+              if [ "$timeout_is_fatal" = "true" ]; then
+                echo "FAIL: $app_path was still alive ${elapsed}s after it was started (a ${deadline}s deadline) and had to be killed with SIGKILL. That is what a launch crash looks like: Electron raises a modal dialog and waits forever, so this build never got as far as printing a verdict."
+                return 1
+              fi
+              echo "::warning::$app_path was still alive ${elapsed}s after it was started under Rosetta (a ${deadline}s deadline) and had to be killed with SIGKILL. Rosetta emulation is slow, not a crash signal — run 34135737601 measured a good x64 launch at 57s of a 60s deadline — so a timeout on this leg warns instead of failing the job. A crash string in its log, or a non-zero exit before the deadline, still would have failed it."
+              return 2
+            fi
+            if [ "$status" -ne 0 ]; then
+              echo "FAIL: $app_path exited $status after ${elapsed}s."
+              return 1
+            fi
+            if grep -qE "$CRASH_STRINGS" "$log_file"; then
+              echo "FAIL: $app_path exited 0 but its log names a crash — a caught exception is still a crash."
+              return 1
+            fi
+            echo "PASS: $app_path started, ran --smoke, and exited 0 after ${elapsed}s (of ${deadline}s allowed)."
+            return 0
+          }
+
+          # Only the last 40 lines, and through the same redaction script the
+          # Build step's own output goes through: a crash log is exactly the
+          # kind of output somebody pastes into an issue, and electron-builder's
+          # signing-identity line (redacted above, for a signed build) can
+          # appear again here if Electron's own crash reporter echoes recent
+          # log output on the way out.
+          show_log() {
+            local log_file="$1" label="$2"
+            echo "--- last 40 lines of the $label log (redacted) ---"
+            if [ -f "$log_file" ]; then
+              tail -n 40 "$log_file" | bash build/redact-signing-log.sh
+            else
+              echo "(no log — the app never started)"
+            fi
+          }
+
+          status=0
+
+          # arm64: the gate. A timeout here (fourth arg "true") fails the job.
+          arm64_log="$RUNNER_TEMP/smoke-arm64.log"
+          launch "release/mac-arm64/Context.app/Contents/MacOS/Context" "$arm64_log" "$SMOKE_DEADLINE_S" true
+          arm64_rc=$?
+          if [ "$arm64_rc" -eq 1 ]; then
+            status=1
+          fi
+          show_log "$arm64_log" "arm64"
+
+          # This runner is arm64 (`macos-latest` has been an Apple Silicon
+          # image since macos-14), so the x64 build under `release/mac/` needs
+          # Rosetta to run at all — and GitHub's arm64 runner images do not
+          # carry it by default. Probed rather than assumed: `arch -x86_64`
+          # against a no-op fails cleanly with "Bad CPU type in executable"
+          # when Rosetta is absent, and that failure is reported as a skip, not
+          # folded into `status`, because it is a fact about the runner rather
+          # than about the app. If a later runner image ships Rosetta, or
+          # `macos-latest` ever means an Intel image again, this starts
+          # covering the x64 artifact with no edit needed here.
+          runner_arch="$(uname -m)"
+          if [ "$runner_arch" != "arm64" ]; then
+            echo "Runner reports $runner_arch, not arm64 — running the x64 build natively."
+            run_x64=true
+          elif arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
+            echo "Rosetta is available on this arm64 runner — running the x64 build under it too."
+            run_x64=true
+          else
+            echo "::warning::Rosetta is not installed on this arm64 runner, so the x64 build cannot be launched here. The arm64 launch above is what gates this job; the x64 artifact ships unverified by this step until Rosetta is available on this image or a Mac confirms it by hand."
+            run_x64=false
+          fi
+
+          if [ "$run_x64" = "true" ]; then
+            # x64: its own 240s allowance under Rosetta, and a timeout here
+            # (fourth arg "false") is a warning, not a job failure — a crash
+            # string or non-zero exit before that deadline still is one,
+            # because return code 1 (never 2) is what sets $status below.
+            x64_log="$RUNNER_TEMP/smoke-x64.log"
+            launch "release/mac/Context.app/Contents/MacOS/Context" "$x64_log" "$X64_SMOKE_DEADLINE_S" false
+            x64_rc=$?
+            if [ "$x64_rc" -eq 1 ]; then
+              status=1
+            fi
+            show_log "$x64_log" "x64"
+          fi
+
+          exit "$status"
+
+      # electron-builder's own GitHub provider used to do this, from inside
+      # the Build step, before the app it was publishing had ever been run.
+      # This step is what replaces that: it runs only after the launch step
+      # above has actually started the app, so a build that cannot open a
+      # window never reaches the release `electron-updater` polls.
+      #
+      # ## Why `gh release create`/`upload` and not a second electron-builder invocation
+      #
+      # Re-running `electron-builder --publish always` here would re-sign,
+      # re-notarise and re-package from scratch — a *different* set of bytes
+      # than the ones the launch step just tested, which defeats the entire
+      # point of testing them first. `gh release create` instead uploads the
+      # exact files already sitting in `release/` from the Build step above,
+      # untouched.
+      #
+      # ## What actually needs to be there
+      #
+      # Read from `node_modules/electron-updater`'s own `GitHubProvider.js`:
+      # `getLatestVersion()` fetches `<tag>/<channel>.yml` — `latest-mac.yml`
+      # on macOS (`getChannelFilePrefix()` returns `-mac` there) — parses the
+      # file list out of it, and resolves each entry's URL against the same
+      # release. So the updater needs exactly `latest-mac.yml` and the zip(s)
+      # it names, both under this tag; it never asks for the dmg at all. The
+      # dmg is uploaded anyway, for the same reason it always has been: it is
+      # what a person double-clicks their way through on a first install, and
+      # `electron-builder.yml`'s "Why the zip target is not cosmetic" already
+      # explains why both exist. Nothing here changes what gets uploaded, only
+      # who uploads it and when.
+      #
+      # ## Why this is gated the way it is
+      #
+      # `steps.decide.outputs.publish` is already "the dispatch asked for it,
+      # AND signed, AND notarised" (see "Decide whether to publish" above) —
+      # `steps.smoke.outcome == 'success'` adds the one condition that step
+      # cannot see. GitHub Actions already skips every later step once one
+      # fails, so a failed launch step alone would stop this from running —
+      # this condition is the explicit, testable version of that rather than
+      # a reliance on default behaviour surviving the next edit to this file.
+      #
+      # `gh release create` on a tag this repository already released fails
+      # outright rather than overwriting it — the same refusal
+      # "Refuse to publish a version already released" already gives earlier,
+      # now backstopped here too rather than trusted to have been the only
+      # check.
+      - name: Publish the release
+        id: publish
+        if: steps.decide.outputs.publish == 'true' && steps.smoke.outcome == 'success'
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            release/*.dmg release/*.zip release/latest-mac.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" \
+            --notes "Built and smoke-tested by deploy-desktop.yml — the app in this release opened a window before it was published."
+          echo "Published $TAG — electron-updater reads latest-mac.yml and the zip(s) it names; the dmg is for a first, manual install."
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          # Everything a Mac needs to install this build or test the updater
+          # against it by hand: the dmg for a first install, the zip and
+          # `latest-mac.yml` that `electron-updater` reads on every launch
+          # after that one. Produced by every build now, signed or not —
+          # `writeUpdateInfo` is on by default and costs nothing to generate;
+          # only a signed, notarised build can ever have it acted on.
+          name: context-desktop-release
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/latest-mac.yml
+          if-no-files-found: error
+          # A build to try, not a release to keep. Long retention on an unsigned
+          # binary is how somebody installs last month's app. A *published*
+          # build's durable copy is the GitHub Release itself, not this
+          # artifact.
+          retention-days: 14
+
+      # The private key does not outlive the job that needed it. `always()`
+      # because the run that failed is exactly the one that would otherwise
+      # leave a Developer ID key in a keychain on a machine somebody else gets
+      # next — and because the runner being thrown away afterwards is a
+      # property of GitHub's infrastructure, not a decision this repository
+      # gets to rely on.
+      - name: Delete the signing keychain
+        if: always()
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/desktop-signing"
+          if [ -n "${SIGNING_KEYCHAIN:-}" ] && [ -f "$SIGNING_KEYCHAIN" ]; then
+            if [ -s "$dir/keychains.before" ]; then
+              # shellcheck disable=SC2046
+              /usr/bin/security list-keychains -d user -s $(cat "$dir/keychains.before")
+            fi
+            /usr/bin/security delete-keychain "$SIGNING_KEYCHAIN" || true
+            echo "The signing keychain is gone."
+          fi
+          rm -rf "$dir"
+
+  # Linux, built beside the Mac job: `deploy-desktop-linux.yml` says the rest.
+  linux:
+    uses: ./.github/workflows/deploy-desktop-linux.yml
+    with:
+      publish: ${{ inputs.publish == true }}
+
+  # Attaches Linux only to a release the Mac job created, at the same version.
+  publish-linux:
+    name: Attach the Linux app to the release
+    needs: [build, linux]
+    if: needs.build.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: context-desktop-linux, path: linux }
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAC_VERSION: ${{ needs.build.outputs.version }}
+          LINUX_VERSION: ${{ needs.linux.outputs.version }}
+        run: bash apps/desktop/build/attach-linux-release.sh linux

@@ -1,0 +1,214 @@
+import { CollaborationFixture } from "./collaboration/Fixture";
+import { CHECKOUT_PARAM, checkoutOutcomeFrom } from "@context/shared";
+import { AppFrameFixture } from "./AppFrameFixture";
+import { AiLibraryFixture } from "./AiLibraryFixture";
+import { FeaturesFixture } from "./FeaturesFixture";
+import { DomainFixture } from "./DomainFixture";
+import { MailFixture } from "./MailFixture";
+import { MailPageFixture } from "./MailPageFixture";
+import { BotsPageFixture } from "./BotsPageFixture";
+import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
+import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
+import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
+import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../console/files/comments/tex/fixtureTransport";
+import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
+import { HeardFixture } from "../onboarding/HeardFixture";
+import { VaultImportFixture } from "../onboarding/VaultImportFixture";
+import { ProjectsFixture } from "./projects/ProjectsFixture";
+import { CastStudioFixture } from "./CastStudioFixture";
+import { LiveMapFixture } from "./LiveMapFixture";
+import { SharedLinkFixture } from "./SharedLinkFixture";
+import { SharedInboxFixture } from "./SharedInboxFixture";
+import { PhoneCheckScreen } from "../auth/PhoneCheckScreen";
+import { PaletteFilterFixture } from "./PaletteFilterFixture";
+import { PaletteResultsFixture } from "./PaletteResultsFixture";
+import { MeetingCardFixture } from "./MeetingCardFixture";
+import { MeetingJoinFixture } from "./MeetingJoinFixture";
+import { TranscriptionConsentFixture } from "./TranscriptionConsentFixture";
+import { MoveNoticeFixture } from "./MoveNoticeFixture";
+import { SetupDoneFixture } from "./SetupDoneFixture";
+import { MembersFixture } from "./MembersFixture";
+import { TexPageFixture } from "./TexPageFixture";
+import { TexChatFixture } from "./TexChatFixture";
+import { HistoryFileFixture } from "./HistoryFileFixture";
+
+/**
+ * Which fixture `/e2e-fixture` is showing, decided off the query.
+ *
+ * In `features/` rather than in the route, because the route may not hold
+ * logic — `@supa-media/route-file-no-logic`, which counts lines and was right
+ * to count these. The route reads the URL and hands the parameters here; this
+ * decides what to mount.
+ *
+ * **One route with a parameter, not two routes.** `app/e2e-fixture.tsx` and an
+ * `app/e2e-fixture/` directory would be a routing conflict, and the
+ * framework's own guardrails fail the build for it.
+ */
+export interface FixtureParams {
+  /**
+   * `screen=collaboration`: which note. `screen=resume&surface=menu`: `0` draws
+   * the console with no meeting note open. No `screen`: the console opened on
+   * this note, `#anchor` and all, as the real route's `?note=` is read.
+   */
+  note?: string | string[];
+  user?: string | string[];
+  /** No `screen`: `fake` gives the open note a Tex answered by a scripted pretend gateway. */
+  tex?: string | string[];
+  /** `screen=phone-check`: `1` draws the step for an account that may skip it. */
+  skip?: string | string[];
+  /** `screen=projects`: `member` draws the page for somebody who may only read. */
+  role?: string | string[];
+  /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
+  anyone?: string | string[];
+  /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
+  warn?: string | string[];
+  checkout?: string | string[];
+  /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
+  tabs?: string | string[];
+  screen?: string | string[];
+  /** `screen=heard`: `0` draws the handle screen without the "How did you hear about us?" row. */
+  heard?: string | string[];
+  /** No `screen`: `1` draws the open note as moved to the trash. */
+  trashed?: string | string[];
+  /**
+   * Which of the visual board's optional surfaces to draw.
+   *
+   * `panel=meetings` opens the console's right panel on Meetings with a
+   * recording running, which is the one state of it worth reviewing and the
+   * one no board could show while the panel defaulted shut. Off by default
+   * because the artboards this fixture is compared against draw the console
+   * with the panel closed, and a fixture that changes the resting state is
+   * reviewing a screen the design does not have.
+   */
+  panel?: string | string[];
+  at?: string | string[];
+  /** `screen=domain`: which website switch state to draw above the domain card. */
+  site?: string | string[];
+  /** `screen=projects`: how many milliseconds a note's words take to arrive, as the bucket's do. */
+  slow?: string | string[];
+  failed?: string | string[];
+  available?: string | string[];
+  /** `screen=resume`: which Resume surface to draw. See `ResumeFixture`. */
+  surface?: string | string[];
+  /** `screen=tex-page`: which chat, sub-page or job it opens on. */
+  chat?: string | string[];
+  view?: string | string[];
+  job?: string | string[];
+}
+
+/** Expo hands a repeated query parameter back as an array. */
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function FixtureScreen({ params }: { params: FixtureParams }) {
+  if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
+  if (first(params.screen) === "vault-import") return <VaultImportFixture />;
+  if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
+  // The staff console's Features tab on invented flags and groups; `at=empty` draws it with no groups.
+  if (first(params.screen) === "features") return <FeaturesFixture empty={first(params.at) === "empty"} />;
+  // A projects folder's List, Board and side peek on an in-memory folder. See its own header.
+  if (first(params.screen) === "projects") {
+    const slow = Number(first(params.slow) ?? "0");
+    return <ProjectsFixture member={first(params.role) === "member"} slowBodies={Number.isFinite(slow) ? slow : 0} />;
+  }
+  // The cast studio over a fixed scene; its stage is the real homepage.
+  if (first(params.screen) === "cast-studio") return <CastStudioFixture />;
+  if (first(params.screen) === "cast-studio-pages") return <CastStudioFixture pages />;
+  if (first(params.screen) === "cast-studio-folders") return <CastStudioFixture folders />;
+  if (first(params.screen) === "mail") return <MailFixture />;
+  // The Mail page beside the rail's Mail button, on long, real-shaped mail. See its own header.
+  if (first(params.screen) === "mail-page") return <MailPageFixture />;
+  if (first(params.screen) === "bots-page") return <BotsPageFixture />;
+  // The notice band's lines for a move into another workspace. See its own header.
+  if (first(params.screen) === "move-notice") return <MoveNoticeFixture at={first(params.at)} />;
+  if (first(params.screen) === "meeting-join") return <MeetingJoinFixture view={first(params.at)} />;
+  if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
+  if (first(params.screen) === "meeting-card") return <MeetingCardFixture warn={first(params.warn)} at={first(params.at)} />;
+  if (first(params.screen) === "domain") return <DomainFixture at={first(params.at)} site={first(params.site)} />;
+  // The live map open over Browse, on invented data. See its own header.
+  if (first(params.screen) === "live-map") return <LiveMapFixture />;
+  if (first(params.screen) === "setup-done") return <SetupDoneFixture />;
+  // Settings › People with an owner and a co-owner; `at=co-owner` draws it as the co-owner. See its own header.
+  if (first(params.screen) === "members") return <MembersFixture asCoOwner={first(params.at) === "co-owner"} />;
+  if (first(params.screen) === "history-file") return <HistoryFileFixture phone={first(params.at) === "phone"} />;
+  if (first(params.screen) === "tex-page") return <TexPageFixture params={params as Record<string, string | string[] | undefined>} />;
+  // The console frame with the right panel on the Tex tab, fed by a local fake chat. See its own header.
+  if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;
+  // The phone check; `at=code` opens on the code step. Nothing is sent until a button is pressed.
+  if (first(params.screen) === "phone-check") {
+    return (
+      <PhoneCheckScreen
+        initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined}
+        canSkip={first(params.skip) === "1"}
+      />
+    );
+  }
+  // ⌘K's in: filter and workspace chips, on invented workspaces. See its own header.
+  if (first(params.screen) === "palette-filters") return <PaletteFilterFixture />;
+  // ⌘K's answered search: rich rows, preview, Tab narrows the tree. See its own header.
+  if (first(params.screen) === "palette-results") return <PaletteResultsFixture />;
+  if (first(params.screen) === "shared") return <SharedInboxFixture at={first(params.at)} />;
+  if (first(params.screen) === "shared-link") return <SharedLinkFixture anyone={first(params.anyone) !== "no"} folder={first(params.at) === "folder"} />;
+
+  /*
+    The application frame, which is otherwise on no browser-reachable screen
+    either — `E2EFixtureScreen` reproduces the console's panes and says in its
+    own header that it does not reproduce `AppFrame`. The folding panels are all
+    layout claims, which is the one class jsdom cannot check.
+  */
+  if (first(params.screen) === "app-frame") return <AppFrameFixture />;
+  // The same frame with real contents, for looking at. See its own header for
+  // why it is a separate screen rather than a flag on the one above.
+  if (first(params.screen) === "app-frame-visual") {
+    const tabs = first(params.tabs);
+    return (
+      <AppFrameVisualFixture
+        panel={first(params.panel) === "meetings"}
+        shape={tabs === undefined ? undefined : { tabs: fixtureTabs(Number(tabs)) }}
+      />
+    );
+  }
+
+  // Every surface that offers a stopped meeting back. See its own header.
+  if (first(params.screen) === "resume") {
+    const surface = first(params.surface);
+    return (
+      <ResumeFixture
+        surface={isResumeSurface(surface) ? surface : "menu"}
+        noteOpen={first(params.note) !== "0"}
+      />
+    );
+  }
+
+  /*
+    The storage step, which is otherwise on no browser-reachable screen:
+    `/welcome` needs a session and a deployment, and the three screens behind
+    that step are all layouts — the one class jsdom cannot check.
+  */
+  // The handle screen with "How did you hear about us?" under Claim; `heard=0` draws it without the row.
+  if (first(params.screen) === "heard") return <HeardFixture shown={first(params.heard) !== "0"} />;
+
+  if (first(params.screen) === "first-run-storage") {
+    const at = first(params.at);
+    return (
+      <FirstRunStorageFixture
+        start={at === "confirm" || at === "settling" ? at : "choose"}
+        available={first(params.available) !== "no"}
+        slow={first(params.slow) === "yes"}
+        failed={first(params.failed) === "yes"}
+      />
+    );
+  }
+
+  // `tex=fake`: Tex in the open note, answered by a scripted pretend gateway (`fixtureTransport.ts`).
+  if (first(params.tex) === "fake" && texInNoteFixture() === null) setTexInNoteFixture(fakeNoteRunFetch());
+  // The console, and whatever a return from Stripe said on the way in.
+  return (
+    <E2EFixtureScreen
+      returned={checkoutOutcomeFrom(first(params[CHECKOUT_PARAM]))}
+      note={first(params.note) ?? null}
+      trashed={first(params.trashed) === "1"}
+    />
+  );
+}

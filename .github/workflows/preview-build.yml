@@ -1,0 +1,137 @@
+name: Preview build
+
+# The first half of a pull request's preview: the branch's own code, built with
+# no secret at all (P-24, 2026-11-30). The second half is deploy-preview.yml,
+# which runs main's copy of its scripts on `workflow_run` once this succeeds,
+# holds the preview environment's keys, and runs nothing from the branch.
+#
+# What runs here is untrusted by design: the branch's lockfile, its package
+# scripts are skipped (--ignore-scripts) but its build code is not, and any
+# writer or agent can push a branch. So this file names no `secrets.` value,
+# no `environment:`, no cache (a poisoned cache would reach main's runs) and no
+# write permission; packages/sandbox/src/trust.mjs fails CI if it ever does.
+# The token below can read this public repository and its runs, nothing else.
+#
+# Hosts that only the deploy can know (the Convex deployment, the workers.dev
+# subdomain, which names the account) are built in as placeholders from
+# packages/sandbox/src/build-artifact.mjs, and the deploy fills them in.
+#
+# Triggers. `push` covers every branch but main (scripts/check-workflow-triggers.mjs
+# rule C allows that lane for this file alone). `workflow_dispatch` rebuilds a
+# branch on request; `full` builds every part, the web app included, for a
+# preview whose router went missing. A pull request from a fork never runs
+# this, and so never gets a preview.
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Build every part, the web app included, whatever the branch changed."
+        type: boolean
+        default: false
+
+concurrency:
+  group: preview-build-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the branch with no secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Finds the branch's pull request, and the earlier deploys the plan compares with.
+      pull-requests: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.ref_name }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Find the open pull request
+        id: pr
+        run: |
+          set -euo pipefail
+          pr="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f "head=$OWNER:$BRANCH" -f state=open --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            echo "No open pull request for branch $BRANCH; nothing to build." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "has_pr=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_pr=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+
+      - uses: actions/setup-node@v5
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install without package scripts
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The same plan the deploy makes, only to skip the web export when the
+      # app and the router did not change. A wrong answer here can only leave
+      # the web app out, and the deploy then stops and says to rebuild with `full`.
+      - name: Choose whether to build the web app
+        id: plan
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        env:
+          FULL_DEPLOY: ${{ inputs.full && 'true' || 'false' }}
+          PLAN_BRANCH: ${{ github.ref_name }}
+        run: node scripts/deploy-plan.mjs --target preview || echo "app=true" >> "$GITHUB_OUTPUT"
+
+      # The configs are rendered with placeholder names only so Wrangler can
+      # bundle; the deploy renders the branch's configs again with the real ones.
+      - name: Bundle the gateway, the emulators and the router
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/preview-build"
+          node packages/sandbox/src/config.mjs render --pr 1 --subdomain ctxph-build
+          mkdir -p "$OUT" apps/mobile/dist
+          pnpm --dir apps/mcp exec wrangler deploy --dry-run --outdir "$OUT/mcp" --config wrangler.preview.toml --env preview --name context-mcp-pr1 --define '__CONTEXT_EMULATORS__:"https://ctxph-emulators.invalid"'
+          pnpm --dir packages/emulators exec wrangler deploy --dry-run --outdir "$OUT/emulators" --env preview --name context-emulators-pr1
+          pnpm --dir infra/router exec wrangler deploy --dry-run --outdir "$OUT/router" --config wrangler.preview.jsonc --env preview --name context-router-pr1
+
+      - name: Export the web app with placeholder hosts
+        if: ${{ steps.pr.outputs.has_pr == 'true' && (steps.plan.outputs.app == 'true' || steps.plan.outputs.router == 'true') }}
+        run: |
+          set -euo pipefail
+          node scripts/build-drawing-editor.mjs
+          cd apps/mobile
+          EXPO_PUBLIC_CONVEX_URL="https://ctxph-convex.invalid" \
+          EXPO_PUBLIC_MCP_URL="https://ctxph-mcp.invalid/mcp" \
+          EXPO_PUBLIC_SITE_ORIGIN="https://ctxph-router.invalid" \
+          EXPO_PUBLIC_APP_ORIGIN="https://ctxph-router.invalid" \
+          EXPO_PUBLIC_APP_BUILD="$GITHUB_SHA" \
+          APP_ENV=preview \
+          pnpm exec expo export --platform web --clear
+          cp -R dist "$RUNNER_TEMP/preview-build/web"
+
+      - name: Name the commit this build is for
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        run: printf '{"sha":"%s"}\n' "$GITHUB_SHA" > "$RUNNER_TEMP/preview-build/build.json"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ steps.pr.outputs.has_pr == 'true' }}
+        with:
+          name: preview-build
+          path: ${{ runner.temp }}/preview-build/
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: error

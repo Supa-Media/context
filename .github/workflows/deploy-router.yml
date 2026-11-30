@@ -1,0 +1,254 @@
+# Deploy context-router — the Cloudflare Worker fronting https://context.lc —
+# when called by the manual production workflow.
+#
+# The router is the front door. Its code and the exact production web export
+# are one Cloudflare version, and a failed live check automatically rolls back
+# both to the version that was serving 100% of traffic before this job.
+name: Deploy Router (production)
+
+on:
+  workflow_call:
+
+# Never on `pull_request`: a deploy triggered by a pull request from a branch
+# pushed HERE would run unreviewed code with the account's Cloudflare
+# credentials. A branch and not a fork — a fork's run inherits no secrets.
+concurrency:
+  group: deploy-router-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  deploy:
+    name: Deploy router + production web
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CONTROL_PLANE_URL: ${{ secrets.CONTROL_PLANE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download the production web export
+        uses: actions/download-artifact@v4
+        with:
+          name: production-web
+          path: apps/mobile/dist
+
+      # infra/router has to be a pnpm workspace member for the filtered install
+      # below to resolve it from the root lockfile. Without the glob, pnpm's
+      # error is about a filter matching no projects, which reads like a typo
+      # rather than a missing one-line config. Say the actual fix instead.
+      - name: Verify infra/* is a workspace package
+        run: |
+          set -euo pipefail
+          if ! grep -qE '^\s*-\s*"?infra/\*"?\s*$' pnpm-workspace.yaml; then
+            echo "ERROR: pnpm-workspace.yaml does not include infra/*."
+            echo ""
+            echo "Add this line under 'packages:' and regenerate the lockfile:"
+            echo "  - \"infra/*\""
+            echo ""
+            echo "infra/router carries devDependencies (vitest, wrangler, typescript)"
+            echo "that have to be resolvable from the root pnpm-lock.yaml."
+            exit 1
+          fi
+          echo "OK — infra/* is a workspace package."
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Scoped to infra/router and its dependencies — all this job needs.
+      - name: Install dependencies
+        run: pnpm install --filter "./infra/router..." --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: infra/router
+        run: pnpm typecheck
+
+      # Gates the deploy. The routing decisions are pure functions precisely so
+      # this can prove them without a network or the Workers runtime.
+      - name: Test
+        working-directory: infra/router
+        run: pnpm test
+
+      - name: Verify required secrets
+        run: |
+          set -euo pipefail
+          missing=0
+          for var in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CONTROL_PLANE_URL; do
+            if [ -z "${!var:-}" ]; then
+              echo "ERROR: missing required secret '$var' in the 'production' environment."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+          echo "OK — every required secret is present."
+
+      # Prove the token can actually write to the account wrangler will deploy
+      # into, BEFORE the opaque wrangler failure. A mis-scoped token otherwise
+      # dies with "Could not route ... [code: 7003]", which says nothing about
+      # the cause.
+      #
+      # This calls GET /accounts/{id}/workers/scripts rather than the bare
+      # GET /accounts/{id} it used until 2026-09-07. The bare form needs
+      # "Account Settings: Read" — a permission this deploy has no other use
+      # for — and that day the token lost exactly that scope while otherwise
+      # unchanged (it could still deploy). The preflight died on Cloudflare
+      # 9109 ("Unauthorized to access requested resource") for a permission
+      # nothing downstream spends, five minutes after re-running Sync Secrets
+      # changed nothing, because the token's VALUE was never wrong. This
+      # endpoint needs only "Workers Scripts: Read", a strict subset of
+      # "Workers Scripts: Edit", which `wrangler deploy` below needs no matter
+      # what — so this preflight can never need a permission the deploy does
+      # not already require.
+      #
+      # It can no longer print the account's NAME — that field lives behind
+      # the same "Account Settings: Read" this step now deliberately avoids
+      # asking for — so it prints the script COUNT instead. A count is not an
+      # identifier; it proves the token can list this account's Workers, which
+      # is the fact this step exists to establish, without spending a
+      # permission never claimed to be needed.
+      - name: Verify Cloudflare credentials (preflight)
+        run: |
+          set -euo pipefail
+          resp="$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
+          printf '%s' "$resp" | node -e '
+            let s = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", c => s += c).on("end", () => {
+              const d = JSON.parse(s || "{}");
+              if (d.success) {
+                console.log("[ok] token can list Workers scripts for this account (" + (d.result || []).length + " script(s)).");
+              } else {
+                console.error("[FAIL] CLOUDFLARE_API_TOKEN cannot read Workers scripts for CLOUDFLARE_ACCOUNT_ID.");
+                console.error("       Cloudflare errors: " + JSON.stringify(d.errors));
+                console.error("");
+                console.error("       Code 9109 (\"Unauthorized to access requested resource\") means one of:");
+                console.error("         - CLOUDFLARE_ACCOUNT_ID is wrong for this token, or");
+                console.error("         - CLOUDFLARE_API_TOKEN itself is invalid or expired, or");
+                console.error("         - the token is missing \"Workers Scripts: Read\" (or :Edit) on this account.");
+                console.error("       wrangler deploy below needs \"Workers Scripts: Edit\" regardless, so if");
+                console.error("       this is a permission gap, that same edit fixes both.");
+                process.exit(1);
+              }
+            });
+          '
+
+      - name: Deploy, verify, and roll back automatically on failure
+        working-directory: infra/router
+        run: |
+          set -euo pipefail
+
+          status=$(pnpm exec wrangler deployments status --json --env="")
+          previous=$(node -e '
+            const deployment = JSON.parse(process.argv[1]);
+            const stable = deployment.versions.filter(version => Number(version.percentage) === 100);
+            if (stable.length !== 1 || deployment.versions.length !== 1) {
+              console.error("Production must have exactly one version serving 100% before an automatic release.");
+              process.exit(1);
+            }
+            process.stdout.write(stable[0].version_id);
+          ' "$status")
+          echo "Rollback target: $previous"
+          deployed=false
+          rollback() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ] && [ "$deployed" = true ]; then
+              echo "Release verification failed; rolling code and assets back to $previous."
+              pnpm exec wrangler rollback "$previous" --yes --env="" --message "Automatic rollback after failed release ${GITHUB_SHA}"
+            fi
+            exit "$result"
+          }
+          trap rollback EXIT
+
+          pnpm exec wrangler deploy --message "Production ${GITHUB_SHA}" --env=""
+          deployed=true
+          # The repository-wide secret-order guard requires deploy-then-secret:
+          # the old live script may still declare this name as a plaintext var,
+          # and pushing first would collide with it before the deploy can retire
+          # that binding (Cloudflare 10053). The EXIT trap covers this second
+          # version too, so a failed secret push or live check restores the
+          # stable code-and-assets version captured above.
+          printf '%s' "$CONTROL_PLANE_URL" | pnpm exec wrangler secret put CONVEX_ORIGIN --env=""
+
+          bundle=$(node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("../../apps/mobile/dist/index.html", "utf8");
+            const match = html.match(/\/_expo\/static\/js\/web\/[A-Za-z0-9._-]+\.js/);
+            if (!match) process.exit(1);
+            process.stdout.write(match[0]);
+          ')
+          for attempt in $(seq 1 12); do
+            root=$(curl -fsSL --max-time 20 https://context.lc/ || true)
+            deep=$(curl -fsSL --max-time 20 https://context.lc/console/storage || true)
+            if [[ "$root" == *"$bundle"* && "$deep" == *"$bundle"* ]]; then
+              auth=$(curl -sS --max-time 20 -X POST -H 'Content-Type: application/json' \
+                -d '{}' -w $'\n%{http_code}' https://context.lc/api/auth/signin/github || true)
+              auth_code=${auth##*$'\n'}
+              auth_body=${auth%$'\n'*}
+              if [[ "$auth_code" =~ ^[234][0-9][0-9]$ && "$auth_body" != *"$bundle"* ]]; then
+                echo "OK — root, deep link, and OAuth routing serve production version $GITHUB_SHA."
+                trap - EXIT
+                {
+                  echo "## Router + web deploy (production)"
+                  echo ""
+                  echo "- Previous version: \`$previous\`"
+                  echo "- New commit: \`${GITHUB_SHA::7}\`"
+                  echo "- Root, SPA deep link, and OAuth routing verified live."
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            echo "Attempt $attempt: production has not converged on $bundle yet."
+            sleep 5
+          done
+          echo "ERROR: production did not serve the exact artifact from this run."
+          exit 1
+
+      # What iMessage's fetcher reads for the note link Tex texts
+      # (`/note/@slug/<path>`): a note card with a loadable image. A separate
+      # step and never a rollback: a failure here leaves the deploy live and
+      # the run red. `@context` is a reserved name, so no note is named or read.
+      - name: Verify a note link unfurls for iMessage
+        run: |
+          set -euo pipefail
+          ua='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0'
+          for attempt in $(seq 1 6); do
+            card=$(curl -fsSL --max-time 20 -A "$ua" https://context.lc/note/@context/deploy-check.md || true)
+            image=$(curl -fsS --max-time 20 -A "$ua" -o /dev/null -w '%{http_code} %{content_type}' https://context.lc/og/card.png || true)
+            if [[ "$card" == *'property="og:title" content="A note in Context"'* \
+               && "$card" == *'property="og:image" content="https://context.lc/og/card.png"'* \
+               && "$image" == "200 image/png"* ]]; then
+              echo "OK — a note link unfurls for iMessage, and its card image loads."
+              echo "- A note link's iMessage card verified live." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: no note card for iMessage yet (image: $image)."
+            sleep 5
+          done
+          echo "ERROR: a note link does not unfurl for iMessage. What it served:"
+          printf '%s\n' "$card" | head -40
+          exit 1
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Router + web deploy (production)"
+            echo ""
+            echo "- **Worker:** \`context-router\` (code and Static Assets together)"
+            echo "- **Serves:** https://context.lc and https://www.context.lc"
+            echo "- **Custom domains are attached in the Cloudflare dashboard,** not by this"
+            echo "  workflow — see the comment at the top of \`infra/router/wrangler.jsonc\`."
+            echo "- A failed live check automatically restores the prior version."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,157 @@
+/**
+ * The public agent docs: one markdown source per guide, served as markdown
+ * and as HTML, plus /llms.txt. No auth, and the words match the gateway.
+ */
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { MCP_ENDPOINT } from "./agentFront";
+import {
+  CLAUDE_MARKDOWN,
+  GROK_MARKDOWN,
+  AGENTS_MARKDOWN,
+  LLMS_FULL_TEXT,
+  LLMS_TEXT,
+  agentDocFor,
+  agentDocResponse,
+  markdownToHtml,
+  renderGuideHtml,
+} from "./agentDocs";
+
+const notesPage = readFileSync(
+  fileURLToPath(new URL("../../../apps/mobile/features/landing/NotesPage.web.tsx", import.meta.url)),
+  "utf8",
+);
+
+describe("agent docs", () => {
+  it("llms.txt is plain text and points at both guides", async () => {
+    const response = agentDocResponse("llms", "GET");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    const body = await response.text();
+    expect(body).toBe(LLMS_TEXT);
+    expect(body).toContain("# Context");
+    expect(body).toContain(MCP_ENDPOINT);
+    expect(body).toContain("https://context.lc/grokbot.md");
+    expect(body).toContain("https://context.lc/claude.md");
+    expect(body).toContain("https://context.lc/agents");
+    expect(body).toContain("https://context.lc/agents.md");
+    expect(body).toContain("https://context.lc/grokbot)");
+    expect(body).toContain("https://context.lc/llms-full.txt");
+    expect(body).toContain("https://context.lc/claude");
+    expect(body).toContain("orient");
+    // Pablo's AEO draft: no links to pages a crawler gets as a sign-in stub.
+    expect(body).not.toContain("/privacy");
+    expect(body).not.toContain("/terms");
+  });
+
+  it("the agent primer says what Context is, where it connects, and the six tools", async () => {
+    const response = agentDocResponse("agents-md", "GET");
+    expect(response.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
+    expect(response.headers.get("Vary")).toBe("Accept");
+    expect(await response.text()).toBe(AGENTS_MARKDOWN);
+    expect(AGENTS_MARKDOWN).toContain("shared notes workspace");
+    expect(AGENTS_MARKDOWN).toContain(`**Server URL:** \`${MCP_ENDPOINT}\``);
+    expect(AGENTS_MARKDOWN).toContain("Context has an MCP server.");
+    expect(AGENTS_MARKDOWN).toContain(`claude mcp add --transport http context ${MCP_ENDPOINT}`);
+    for (const tool of ["orient", "search", "fetch", "write", "manage", "send"]) {
+      expect(AGENTS_MARKDOWN).toContain(`- \`${tool}\`:`);
+    }
+    expect(AGENTS_MARKDOWN).toContain("Download as folders");
+    // The owner's three layers (docs/decisions/vocabulary-and-workspaces.md).
+    expect(AGENTS_MARKDOWN).toContain("## LLMs, agents and bots");
+    for (const layer of ["- **LLM**:", "- **Agent**:", "- **Bot**:"]) expect(AGENTS_MARKDOWN).toContain(layer);
+    expect(AGENTS_MARKDOWN).toContain("a bot's behavior comes from its design, not its model");
+    expect(AGENTS_MARKDOWN).toContain("Agents and bots both connect over MCP, and use it differently.");
+    expect(AGENTS_MARKDOWN).toContain("to the domain expert for it");
+    expect(AGENTS_MARKDOWN).not.toContain("API key to paste, and");
+  });
+
+  it("llms-full.txt is the primer and both guides, in one plain-text file", async () => {
+    const response = agentDocResponse("llms-full", "GET");
+    expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    const body = await response.text();
+    expect(body).toBe(LLMS_FULL_TEXT);
+    expect(body.startsWith(AGENTS_MARKDOWN)).toBe(true);
+    expect(body).toContain(CLAUDE_MARKDOWN);
+    expect(body).toContain(GROK_MARKDOWN);
+  });
+
+  it("names every new path, and folds a trailing slash", () => {
+    expect(agentDocFor("/llms-full.txt")).toBe("llms-full");
+    expect(agentDocFor("/agents.md")).toBe("agents-md");
+    expect(agentDocFor("/grokbot")).toBe("grokbot");
+    expect(agentDocFor("/grokbot/")).toBe("grokbot");
+    expect(agentDocFor("/agents")).toBe("agents");
+  });
+
+  it("the markdown guides are text/markdown and name the real endpoint", async () => {
+    for (const [doc, source] of [
+      ["grok-md", GROK_MARKDOWN],
+      ["claude-md", CLAUDE_MARKDOWN],
+    ] as const) {
+      const response = agentDocResponse(doc, "GET");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
+      expect(await response.text()).toBe(source);
+      expect(source).toContain(MCP_ENDPOINT);
+      expect(source).not.toContain("https://mcp.context.lc/mcp/chatgpt");
+      expect(source).not.toContain("https://@name/");
+    }
+    expect(GROK_MARKDOWN).toContain("https://mcp.context.lc/@name/mcp");
+  });
+
+  it("the HTML pages are the markdown, not a second copy", async () => {
+    const grok = await agentDocResponse("grokbot", "GET").text();
+    const claude = await agentDocResponse("claude", "GET").text();
+    const agents = await agentDocResponse("agents", "GET").text();
+    expect(agentDocResponse("agents", "GET").headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(agents).toContain(markdownToHtml(AGENTS_MARKDOWN));
+    expect(agents).toContain("<h1>Context for AI agents</h1>");
+    expect(agents).toContain(`<a href="/agents.md">Markdown</a>`);
+    expect(agents).toContain(MCP_ENDPOINT);
+    expect(grok).toContain(markdownToHtml(GROK_MARKDOWN));
+    expect(claude).toContain(markdownToHtml(CLAUDE_MARKDOWN));
+    expect(grok).toContain("<h1>Set up Context in Grok Bot</h1>");
+    expect(claude).toContain("<h1>Set up Context in Claude</h1>");
+    expect(grok).toContain(`<a href="/grokbot.md">Markdown</a>`);
+    expect(claude).toContain(`<a href="/claude.md">Markdown</a>`);
+    expect(grok).toContain(MCP_ENDPOINT);
+    expect(claude).toContain("claude mcp add --transport http context https://mcp.context.lc/mcp");
+  });
+
+  it("does not ask for a session", () => {
+    for (const doc of ["llms", "llms-full", "agents-md", "grok-md", "claude-md", "agents", "grokbot", "claude"] as const) {
+      expect(agentDocResponse(doc, "GET").headers.get("WWW-Authenticate")).toBeNull();
+      expect(agentDocResponse(doc, "POST").status).toBe(405);
+    }
+  });
+
+  it("says only what the two clients actually do for a second account", () => {
+    expect(GROK_MARKDOWN).toContain("Add a second account on the same connector");
+    expect(GROK_MARKDOWN).toContain("Label each account with the person's name");
+    expect(GROK_MARKDOWN).toContain("Tell the bot which label to use for whom");
+    expect(GROK_MARKDOWN).toContain("does not use a cookie");
+    expect(GROK_MARKDOWN).not.toContain("If this connector shows a way to add another account");
+    expect(CLAUDE_MARKDOWN).toContain("Each member connects it and signs in with their own Context account");
+    expect(CLAUDE_MARKDOWN).toContain("private notes stay private");
+    expect(CLAUDE_MARKDOWN).toContain("One Claude login does not hold two Context accounts");
+    expect(CLAUDE_MARKDOWN).not.toContain("separate Claude account");
+    expect(CLAUDE_MARKDOWN).not.toContain("separate computer");
+    expect(CLAUDE_MARKDOWN).toContain("Register automatically");
+    expect(CLAUDE_MARKDOWN).toContain("Free can add one");
+  });
+
+  it("escapes markup in the guide renderer", () => {
+    const html = renderGuideHtml("# Hi\n\n<script>alert(1)</script>\n", { path: "/agents", markdownPath: "/grokbot.md" });
+    expect(html).not.toContain("<script>alert");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("the notes page links the same guides the index does", () => {
+    expect(notesPage).toContain('href="/agents"');
+    expect(notesPage).toContain('href="/claude"');
+    expect(notesPage).toContain('href="/llms.txt"');
+    expect(notesPage).toContain(MCP_ENDPOINT);
+  });
+});

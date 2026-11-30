@@ -1,0 +1,645 @@
+{
+  "searchConfig": 1,
+  "about": "Search's own config (Dev2, 2026-11-21: \"not only Tex uses search\"): every step a search runs, its settings and the wires between them. Read by the gateway's search for every caller (an AI client's search_notes, the app's search bar, Tex) through searchConfig.cjs, and edited in the Lab on the Search page. A Lab Promote changes this file in a pull request.",
+  "nodes": [
+    {
+      "id": "search",
+      "label": "Query",
+      "goal": "A search arrives (an AI client's search_notes, the app's search bar, Tex): pick the workspaces it asks, every one the person reaches unless a folder, a scope or the person's setting narrows it.",
+      "on": true,
+      "model": "code",
+      "kind": "input",
+      "icon": "door",
+      "file": "apps/mcp/src/search/config/nodes.js",
+      "x": 0,
+      "y": 0,
+      "settings": {},
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "only", "type": "list", "optional": true },
+        { "name": "boost", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "to", "type": "choice", "options": "open, none" },
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "names", "type": "ids" },
+        { "name": "here", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true }
+      ]
+    },
+    {
+      "id": "open",
+      "label": "Open as you",
+      "goal": "Open every workspace asked the way a tool call naming it does: the person's role there and its own privacy rules. One that cannot be opened now is left out and named unreached, never guessed at.",
+      "on": true,
+      "model": "code",
+      "icon": "shield",
+      "file": "apps/mcp/src/search/config/nodes.js · privacy/state.js",
+      "x": 240,
+      "y": 0,
+      "settings": {},
+      "inSchema": [
+        { "name": "to", "type": "text", "optional": true },
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "names", "type": "ids" },
+        { "name": "here", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "words",
+      "label": "Words",
+      "goal": "Nominates: notes holding the query's words in every workspace at once, ranked by the word index (BM25, titles and headings weighted), retried with any word when no note holds them all (those are marked loose). contentWords 1: where some note holds every word, the notes holding every word that is not filler (\"what did we\") are the hits instead. Only notes the person may see.",
+      "on": true,
+      "model": "code",
+      "icon": "text",
+      "file": "apps/mcp/src/search/visibleNotes.js · objectSearch.js",
+      "x": 480,
+      "y": -110,
+      "settings": { "contentWords": 1 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "byWords", "type": "object" }
+      ]
+    },
+    {
+      "id": "rerankWords",
+      "label": "Rerank word hits",
+      "goal": "Ranks: each workspace’s first word hits (rerankTop, rerankChars of each) read beside the query by the cross-encoder one call per workspace, sent by Words the moment that workspace answers, while the others and Meaning still run, so its time hides behind theirs; each hit keeps its score for Rerank, which then reads it no more. Never adds or drops a note.",
+      "on": true,
+      "model": "code",
+      "icon": "star",
+      "file": "apps/mcp/src/search/rerank.js",
+      "x": 480,
+      "y": -270,
+      "settings": { "rerankTop": 8, "rerankChars": 400, "waitAfterMeaning": 5000 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "workspace", "type": "text" },
+        { "name": "found", "type": "object" }
+      ],
+      "outSchema": [
+        { "name": "found", "type": "object" }
+      ]
+    },
+    {
+      "id": "meaning",
+      "label": "Meaning",
+      "goal": "Nominates: the nearest passages to the query's embedding (embedded once per search) in every workspace at once, at least minScore close. Only notes the person may see; never plumbing or a search probe.",
+      "on": true,
+      "model": "code",
+      "icon": "star",
+      "file": "apps/mcp/src/search/meaning/serve.js meaningMatches",
+      "x": 480,
+      "y": 110,
+      "settings": { "minScore": 0.4 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "byMeaning", "type": "object" }
+      ]
+    },
+    {
+      "id": "visible",
+      "label": "Only what you may see",
+      "goal": "Filters: both lists side by side per workspace, every note checked once more against the person's access there. A workspace whose word search failed is left out and named unreached.",
+      "on": true,
+      "model": "code",
+      "icon": "shield",
+      "file": "apps/mcp/src/search/config/nodes.js visibleStep",
+      "x": 720,
+      "y": 0,
+      "settings": {},
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true },
+        { "name": "byWords", "type": "object", "optional": true },
+        { "name": "byMeaning", "type": "object", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "probes",
+      "label": "Drop search probes",
+      "goal": "Filters: a benchmark's search-probe note is never an answer.",
+      "on": true,
+      "model": "code",
+      "icon": "trash",
+      "file": "apps/mcp/src/search/stages.js dropProbes",
+      "x": 960,
+      "y": 0,
+      "settings": {},
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "floor",
+      "label": "Close meaning only",
+      "goal": "Filters: once the words found a note with every word, a note only meaning found must be at least meaningFloor close.",
+      "on": true,
+      "model": "code",
+      "icon": "trash",
+      "file": "apps/mcp/src/search/stages.js closeMeaning",
+      "x": 1200,
+      "y": 0,
+      "settings": { "meaningFloor": 0.5 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "merge",
+      "label": "Merge",
+      "goal": "Merges: one row per note from the word list and the meaning list, each adding 1 / (rrfK + rank + 1), so a note both find rises. A hit whose words sit only in a link counts as loose, and loose hits go last. No merge when meaning found nothing: the word hits stand as they are.",
+      "on": true,
+      "model": "code",
+      "icon": "wire",
+      "file": "apps/mcp/src/search/stages.js mergeLists",
+      "x": 1440,
+      "y": 0,
+      "settings": { "rrfK": 60 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "title",
+      "label": "Title and phrase",
+      "goal": "Ranks: a word hit gains titleWeight for each share of the query's terms its title or file name holds, and phraseBonus when the whole query is a phrase in its title or file name (snippetPhraseBonus when only in its text). Only when one workspace is searched; across several, Merge across workspaces does it.",
+      "on": true,
+      "model": "code",
+      "icon": "queue",
+      "file": "apps/mcp/src/search/stages.js addEvidence · evidence.js",
+      "x": 1680,
+      "y": 0,
+      "settings": { "phraseBonus": 0.00819672131147541, "snippetPhraseBonus": 0, "titleWeight": 0.003278688524590164 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "prior",
+      "label": "Lower logs and archive",
+      "goal": "Ranks: an archived note or a log (Inbox captures, Tex's own logs, review logs, retired setups) scores logPrior of a live note with the same evidence. A note still unfiled in the Inbox scores inboxPrior.",
+      "on": true,
+      "model": "code",
+      "icon": "queue",
+      "file": "apps/mcp/src/search/stages.js lowerByPath · priors.js",
+      "x": 1920,
+      "y": 0,
+      "settings": { "inboxPrior": 0.5, "logPrior": 0.5 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "opens",
+      "label": "Opened before",
+      "goal": "Ranks: a note people open rises, counted in the note's own workspace: the searcher's own opens in the app (openMine), everyone else's (openPeople) and AI clients' reads (openAi), each apart and each as weight x log2(1 + opens), and only for a note holding every word, so opens order the notes a query is about and never lift one it merely brushes. Being listed by a search never counts, only an open.",
+      "on": true,
+      "model": "code",
+      "icon": "star",
+      "file": "apps/mcp/src/search/stages.js byOpens · opens.js · workspaceStore/opens.js",
+      "x": 2160,
+      "y": 0,
+      "settings": { "openMine": 0.3, "openPeople": 0.1, "openAi": 0.02 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "budget",
+      "label": "Meaning-only budget",
+      "goal": "Filters: every word hit stays; of the notes only meaning found, the best extraNotes (looseReads when no note held every word).",
+      "on": true,
+      "model": "code",
+      "icon": "trash",
+      "file": "apps/mcp/src/search/stages.js meaningBudget",
+      "x": 2400,
+      "y": 0,
+      "settings": { "extraNotes": 3, "looseReads": 6 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "snippets",
+      "label": "Read snippets",
+      "goal": "Each kept note only meaning found is read for its title and the passage that matched, snippetChars long, all at once.",
+      "on": true,
+      "model": "code",
+      "icon": "card",
+      "file": "apps/mcp/src/search/meaning/serve.js readMeaningOnly",
+      "x": 2640,
+      "y": 0,
+      "settings": { "snippetChars": 200 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "rerank",
+      "label": "Rerank",
+      "goal": "Ranks: each workspace’s first rows (rerankTop, rerankChars of each) read beside the query by a cross-encoder, every workspace in one call; a row Rerank word hits already scored is not read again, and with readLate 0 the rest keep their places unread (no call here). Each adds a part for its place (rerankWeight, as one more reciprocal-rank list, under the path prior) and keeps the model’s score, which Rank across workspaces ranks together. Never adds or drops a note. Off on main until a Lab draft shows it helps.",
+      "on": true,
+      "model": "code",
+      "icon": "star",
+      "file": "apps/mcp/src/search/rerank.js",
+      "x": 2880,
+      "y": 0,
+      "settings": { "readLate": 0, "rerankChars": 400, "rerankTop": 8, "rerankWeight": 1 },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" }
+      ]
+    },
+    {
+      "id": "code",
+      "label": "Drop code passages",
+      "goal": "Filters: a code passage found only by meaning is not offered for a question in prose (one workspace; across several, Merge across workspaces does it), and a note that could not be read is dropped.",
+      "on": true,
+      "model": "code",
+      "icon": "trash",
+      "file": "apps/mcp/src/search/stages.js answerHits",
+      "x": 3120,
+      "y": 0,
+      "settings": {},
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "choice", "options": "one, several" }
+      ]
+    },
+    {
+      "id": "fuse",
+      "label": "Merge across workspaces",
+      "goal": "Merges and ranks when several workspaces answered: one list ranked by evidence rather than by workspace: word rank (a loose hit counted lower), rank among every meaning match, title and phrase evidence, the path prior and a named workspace's boost; the meaning-only budget once for the whole answer; at most hits shown.",
+      "on": true,
+      "model": "code",
+      "icon": "wire",
+      "file": "apps/mcp/src/search/config/nodes.js · tools/search.js",
+      "x": 3360,
+      "y": 110,
+      "settings": {
+        "boostFactor": 1.2,
+        "hits": 12,
+        "inboxPrior": 0.5,
+        "logPrior": 0.5,
+        "loosePenalty": 10,
+        "looseReads": 6,
+        "meaningFloor": 0.5,
+        "phraseBonus": 0.00819672131147541,
+        "rrfK": 60,
+        "snippetPhraseBonus": 0,
+        "titleWeight": 0.003278688524590164,
+        "rerankWeight": 1,
+        "sharedWords": 2,
+        "workspaceWeight": 0,
+        "openMine": 0.3,
+        "openPeople": 0.1,
+        "openAi": 0.02
+      },
+      "inSchema": [
+        { "name": "query", "type": "text" },
+        { "name": "prefix", "type": "text" },
+        { "name": "several", "type": "yesno" },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list" },
+        { "name": "unreached", "type": "ids" },
+        { "name": "to", "type": "text", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "answer", "type": "object" }
+      ]
+    },
+    {
+      "id": "answer",
+      "label": "Answer",
+      "goal": "The fused list across workspaces, or the one workspace's, with who answered and who could not be reached.",
+      "on": true,
+      "model": "code",
+      "icon": "send",
+      "file": "apps/mcp/src/search/config/nodes.js answerStep",
+      "x": 3600,
+      "y": 0,
+      "settings": {},
+      "inSchema": [
+        { "name": "query", "type": "text", "optional": true },
+        { "name": "prefix", "type": "text", "optional": true },
+        { "name": "several", "type": "yesno", "optional": true },
+        { "name": "boost", "type": "text", "optional": true },
+        { "name": "workspaces", "type": "list", "optional": true },
+        { "name": "unreached", "type": "ids", "optional": true },
+        { "name": "to", "type": "text", "optional": true },
+        { "name": "answer", "type": "object", "optional": true }
+      ],
+      "outSchema": [
+        { "name": "answer", "type": "object" }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "search",
+      "to": "open",
+      "mode": "wait",
+      "when": ["open"]
+    },
+    {
+      "from": "open",
+      "to": "words",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "open",
+      "to": "meaning",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "words",
+      "to": "rerankWords",
+      "mode": "uses",
+      "when": ["*"]
+    },
+    {
+      "from": "words",
+      "to": "visible",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "meaning",
+      "to": "visible",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "visible",
+      "to": "probes",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "probes",
+      "to": "floor",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "floor",
+      "to": "merge",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "merge",
+      "to": "title",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "title",
+      "to": "prior",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "prior",
+      "to": "opens",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "opens",
+      "to": "budget",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "budget",
+      "to": "snippets",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "snippets",
+      "to": "rerank",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "rerank",
+      "to": "code",
+      "mode": "wait",
+      "when": ["*"]
+    },
+    {
+      "from": "code",
+      "to": "fuse",
+      "mode": "wait",
+      "when": ["several"]
+    },
+    {
+      "from": "code",
+      "to": "answer",
+      "mode": "wait",
+      "when": ["one"]
+    },
+    {
+      "from": "fuse",
+      "to": "answer",
+      "mode": "wait",
+      "when": ["*"]
+    }
+  ]
+}

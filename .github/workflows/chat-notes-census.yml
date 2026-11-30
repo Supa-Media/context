@@ -1,0 +1,48 @@
+# Count group chat notes kept under tex/groups/ outside the pinned workspace, by kind, how many a chat owns and
+# has a home for, and how many readers the seal took them from (Sayo and Patrick, 2026-11-30: item 5, the seal in
+# every workspace; `docs/decisions/texting-assistant/chat-homes.md`).
+#
+# Manual only, read only. It runs `functions/chatNotesCensus:run`, which answers
+# counts only, never a workspace id, a slug, a path, a name or a chat key: this
+# repository is public, and so is this job's log.
+name: Chat notes census
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment to count."
+        type: choice
+        options:
+          - staging
+          - production
+        default: production
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Count chat notes outside the pin
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+          answer=$(npx convex run functions/chatNotesCensus:run '{}' 2>/dev/null)
+          echo "census: $(echo "$answer" | jq -c .)"

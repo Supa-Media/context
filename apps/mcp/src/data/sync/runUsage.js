@@ -1,0 +1,431 @@
+/**
+ * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
+ * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
+ * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
+ * gateway config"), in seven sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
+ * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
+ * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset.
+ *
+ * Every run asks again:
+ * 1. **That this deployment still names a usage workspace.** Unset, the source stops. (Which workspace was checked
+ *    when it was armed, by its slug; the sync object is pinned to that workspace's id from then on.)
+ * 2. **That the person who armed it is still an owner**, by the workspace object's own members.
+ * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
+ *    `source: usage`.
+ * 4. **That its seven sheets are owners only**, by both of the workspace's renderings (member and guest): each must
+ *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
+ *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
+ *    path is checked before anything is read, and only then is it skipped.
+ *
+ * Then it reads what happened since its last rows (`controlPlane.usageExport`), puts every account id through the
+ * person MAC (`usage/person.js`), and merges each sheet by its key, as every sync does. No name, address, path or
+ * word reaches a sheet: the export never carried one.
+ */
+
+import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
+import { parsedRules } from "../../workspaceStore/serve.js";
+import { createControlPlane } from "../../controlPlane.js";
+import { usagePersonId, usagePersonKeyOf } from "../../usage/person.js";
+import { frontMatterFields } from "./about.js";
+import { mergeSynced } from "./keep.js";
+import { sourceFolderOf } from "./run.js";
+import { ownerReader } from "./runApp.js";
+import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
+
+const LATER = "it will try again within the hour";
+const DAY_MS = 86_400_000;
+/** A run reads back this far once its sheets have rows, and this far the first time (the export keeps 30 days of texts). */
+const SINCE_MS = 2 * DAY_MS;
+const FIRST_SINCE_MS = 30 * DAY_MS;
+/** What "returning" looks back over: active today and active on another day in the 7 before. */
+const RETURNING_DAYS = 7;
+
+/**
+ * The seven sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
+ * added after the source was armed, so a deployment whose owners have not made it yet still runs the others: a missing
+ * one is skipped (its path is still checked owners only), and the run says so.
+ */
+export const USAGE_SHEETS = Object.freeze({
+  activity: {
+    file: "activity.csv",
+    key: "id",
+    date: "day",
+    keepDays: 90,
+    columns: [
+      { name: "id", type: "text" },
+      { name: "day", type: "date" },
+      { name: "person", type: "text" },
+      { name: "texted", type: "number" },
+      { name: "wrote", type: "number" },
+      { name: "called", type: "number" },
+      { name: "active", type: "number" },
+      { name: "returning", type: "number" },
+    ],
+  },
+  signups: {
+    file: "sign-ups.csv",
+    key: "person",
+    date: "day",
+    keepDays: 400,
+    columns: [
+      { name: "person", type: "text" },
+      { name: "day", type: "date" },
+      { name: "channel", type: "text" },
+      { name: "day1_active", type: "number" },
+    ],
+  },
+  replies: {
+    file: "tex-replies.csv",
+    key: "id",
+    date: "at",
+    keepDays: 30,
+    columns: [
+      { name: "id", type: "text" },
+      { name: "at", type: "date" },
+      { name: "kind", type: "text" },
+      { name: "seconds", type: "number" },
+      { name: "answered", type: "number" },
+    ],
+  },
+  calls: {
+    file: "calls.csv",
+    key: "id",
+    date: "at",
+    keepDays: 14,
+    columns: [
+      { name: "id", type: "text" },
+      { name: "at", type: "date" },
+      { name: "tool", type: "text" },
+      { name: "ms", type: "number" },
+      { name: "ok", type: "number" },
+      { name: "client", type: "text" },
+      { name: "weight", type: "number" },
+    ],
+  },
+  // One row per outbound connector call, from its own unsampled dataset (`connector_calls`): the `send` catalog the
+  // gateway names (`apps/mcp/src/mcp/connectorCalls.js`), from an AI client (surface mcp) or Tex (surface tex). `ok` here is the call doing its job: a refusal, a JSON-RPC error
+  // or a 5xx is 0 and its cause says which; a call held for the person's yes is 1 with cause `held`. calls.csv's `ok`
+  // keeps its meaning (answered without a server failure), which Request errors depends on. 14 days: a few hundred rows
+  // a day at most.
+  connectors: {
+    file: "connector-calls.csv",
+    key: "id",
+    date: "at",
+    keepDays: 14,
+    optional: true,
+    columns: [
+      { name: "id", type: "text" },
+      { name: "at", type: "date" },
+      { name: "tool", type: "text" },
+      { name: "action", type: "text" },
+      { name: "ok", type: "number" },
+      { name: "cause", type: "text" },
+      { name: "client", type: "text" },
+      { name: "surface", type: "text" },
+      { name: "weight", type: "number" },
+    ],
+  },
+  // The app's own vitals (Start time, Load time, Clean sessions): one row per app session per kind, by a random
+  // session id the app made at launch (`apps/convex/functions/appVitals.ts`).
+  app: {
+    file: "app.csv",
+    key: "id",
+    date: "at",
+    keepDays: 30,
+    columns: [
+      { name: "id", type: "text" },
+      { name: "at", type: "date" },
+      { name: "platform", type: "text" },
+      { name: "kind", type: "text" },
+      { name: "ms", type: "number" },
+      { name: "session", type: "text" },
+    ],
+  },
+  bugs: {
+    file: "bug-reports.csv",
+    key: "reference",
+    date: "filed",
+    keepDays: 400,
+    // The team's own column: a new row says open, and a run never writes over what they set.
+    hand: ["status"],
+    columns: [
+      { name: "reference", type: "text" },
+      { name: "filed", type: "date" },
+      { name: "person", type: "text" },
+      { name: "channel", type: "text" },
+      { name: "status", type: "text" },
+    ],
+  },
+});
+
+/**
+ * The channels a sign-up can name, as `SIGNUP_CHANNELS` in `packages/shared/src/signupChannel.ts` says them (a test
+ * holds the two lists equal). Anything else an export carries is not written.
+ */
+export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "direct", "other", "tex", "agent"]);
+/** The ways a bug report comes in, as the control plane's receipts say them. */
+const BUG_CHANNELS = new Set(["app", "tex", "tex-group", "agent"]);
+/** The app's platforms and vital kinds (`apps/convex/functions/appVitals.ts`). */
+const APP_PLATFORMS = new Set(["web", "desktop", "ios", "android"]);
+const APP_KINDS = new Set(["start", "load", "session", "error"]);
+/** A report's reference: the 32-hex event id the person was told. */
+const REFERENCE = /^[0-9a-f]{32}$/;
+
+/** A connector call's tool and action, as the gateway names them (`send`, `email`). */
+const CONNECTOR_CODE = /^[a-z][a-z0-9_]{0,31}$/;
+/** The fixed cause codes a connector call can carry (`apps/mcp/src/mcp/connectorCalls.js`), and "other" for anything else. */
+const CONNECTOR_CAUSES = new Set(["", "held", "refused", "thrown", "5xx"]);
+const CONNECTOR_SURFACES = new Set(["mcp", "tex"]);
+/** A client's product name as the gateway writes it (`CLIENT` in `lib/usagePeopleTimings.ts`). */
+const CLIENT_NAME = /^[A-Za-z0-9 ._-]{0,40}$/;
+
+/** This deployment's usage workspace slug, lower-case without `@`, or null when it names none. */
+export function usageWorkspaceOf(env) {
+  const raw = typeof env?.USAGE_WORKSPACE === "string" ? env.USAGE_WORKSPACE.trim().replace(/^@/, "").toLowerCase() : "";
+  return /^[a-z0-9][a-z0-9-]{0,63}$/.test(raw) ? raw : null;
+}
+
+/** Whether the about.md says this is the usage source. */
+export function isUsageAbout(text) {
+  return String(frontMatterFields(text).source ?? "").trim().toLowerCase() === "usage";
+}
+
+const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+const instant = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+const flag = (value) => (value === true || value === "1" || value === 1 ? "1" : "0");
+
+/** Whether every path is owners only by both renderings: `private`, and under no sealed folder. Or `{unknown}`. */
+export async function ownersOnly(client, paths) {
+  const audiences = await Promise.all(["member", "guest"].map((audience) => client.rules.get(audience)));
+  const held = audiences.map((answer) => answer?.rules ?? null);
+  if (held.some((rules) => rules === null)) return { unknown: true };
+  for (const rules of held) {
+    const parsed = parsedRules(rules);
+    const open = paths.find((path) => sealedCovers(path, parsed.rules) || effectiveVisibility(path, parsed.rules, parsed.overrides) !== "private");
+    if (open !== undefined) return { open };
+  }
+  return { ok: true };
+}
+
+/**
+ * The export, MAC'd and shaped into each sheet's rows, merged with what `held` (each sheet's parsed rows by key)
+ * already says: a flag once set stays set, and a sign-up's day-1 mark is never taken back when its days age out.
+ * Pure but for the MAC.
+ */
+export async function usageRows(exported, { key, held, now }) {
+  const macs = new Map();
+  const mac = async (userId) => {
+    if (!macs.has(userId)) macs.set(userId, await usagePersonId(key, userId));
+    return macs.get(userId);
+  };
+
+  // Activity: one row per person-day, flags OR'ed over what the sheet holds and what the export says.
+  const days = new Map();
+  for (const row of held.activity.values()) {
+    if (typeof row.person !== "string" || row.person === "" || typeof row.day !== "string") continue;
+    days.set(`${row.day}:${row.person}`, { id: `${row.day}:${row.person}`, day: row.day, person: row.person, texted: flag(row.texted), wrote: flag(row.wrote), called: flag(row.called) });
+  }
+  const touch = (day, person) => {
+    const id = `${day}:${person}`;
+    if (!days.has(id)) days.set(id, { id, day, person, texted: "0", wrote: "0", called: "0" });
+    return days.get(id);
+  };
+  for (const row of exported.activity ?? []) {
+    if (typeof row?.person !== "string" || !/^[0-9a-f]{16}$/.test(row.person) || typeof row.day !== "string") continue;
+    const entry = touch(row.day, row.person);
+    if (row.wrote === true) entry.wrote = "1";
+    if (row.called === true) entry.called = "1";
+  }
+  const replies = [];
+  for (const text of exported.texts ?? []) {
+    const person = await mac(text?.userId);
+    if (person === null || !Number.isFinite(text.at)) continue;
+    touch(dayOf(text.at), person).texted = "1";
+    // An answered text is in the replies' timings already; one that wasn't answered is only here.
+    if (text.outcome !== "answered") replies.push({ id: `unanswered:${text.at}:${person}`, at: instant(text.at), kind: "one", seconds: "", answered: "0" });
+  }
+  // Returning counts the same people Returning users divides by: active (texted or wrote) that day and on another day
+  // in the 7 before. A day with only an AI client's call is neither, or the share passes 100% (it read 150% on
+  // 2026-11-25: one person whose client called today, and who texted last week, was counted over two active).
+  const activeDays = new Map();
+  for (const entry of days.values()) {
+    entry.active = entry.texted === "1" || entry.wrote === "1" ? "1" : "0";
+    if (entry.active !== "1") continue;
+    const list = activeDays.get(entry.person) ?? [];
+    list.push(Date.parse(`${entry.day}T00:00:00Z`));
+    activeDays.set(entry.person, list);
+  }
+  for (const entry of days.values()) {
+    const at = Date.parse(`${entry.day}T00:00:00Z`);
+    const before = entry.active === "1" ? activeDays.get(entry.person) : [];
+    entry.returning = before.some((other) => other < at && other >= at - RETURNING_DAYS * DAY_MS) ? "1" : "0";
+  }
+
+  // Sign-ups: one row per person, active on their sign-up day or the day after.
+  const signups = [];
+  for (const made of exported.signups ?? []) {
+    const person = await mac(made?.userId);
+    if (person === null || !Number.isFinite(made.at)) continue;
+    const day = dayOf(made.at);
+    const next = dayOf(made.at + DAY_MS);
+    const activeThen = [day, next].some((d) => days.has(`${d}:${person}`));
+    const old = held.signups.get(person);
+    // The channel the account recorded when it was made (`apps/convex/functions/signupChannels.ts`) wins; with none,
+    // what the sheet holds stays, so an empty export never clears a hand correction and an old `unknown` stays one.
+    const real = typeof made.channel === "string" && SIGNUP_CHANNELS.has(made.channel) ? made.channel : "";
+    const channel = real !== "" ? real : typeof old?.channel === "string" ? old.channel : "";
+    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0" });
+  }
+
+  for (const reply of exported.replies ?? []) {
+    if (!Number.isFinite(reply?.at) || !Number.isFinite(reply.seconds) || (reply.kind !== "one" && reply.kind !== "group")) continue;
+    replies.push({ id: `${reply.at}:${reply.kind}:${reply.seconds}`, at: instant(reply.at), kind: reply.kind, seconds: String(reply.seconds), answered: "1" });
+  }
+
+  const calls = [];
+  for (const call of exported.calls ?? []) {
+    if (!Number.isFinite(call?.at) || typeof call.tool !== "string" || !Number.isFinite(call.ms)) continue;
+    calls.push({ id: `${call.at}:${call.tool}:${call.ms}`, at: instant(call.at), tool: call.tool, ms: String(call.ms), ok: call.ok === true ? "1" : "0", client: typeof call.client === "string" ? call.client : "", weight: String(Number.isFinite(call.weight) ? call.weight : 1) });
+  }
+
+  // App vitals: the platform, the kind, the milliseconds (a timing only) and the random session id, nothing else.
+  const app = [];
+  for (const vital of exported.vitals ?? []) {
+    if (!Number.isFinite(vital?.at) || !APP_PLATFORMS.has(vital.platform) || !APP_KINDS.has(vital.kind) || typeof vital.session !== "string" || !/^[0-9a-f]{16}$/.test(vital.session)) continue;
+    const timed = vital.kind === "start" || vital.kind === "load";
+    if (timed && !(Number.isFinite(vital.ms) && vital.ms >= 0)) continue;
+    app.push({ id: `${vital.session}:${vital.kind}`, at: instant(vital.at), platform: vital.platform, kind: vital.kind, ms: timed ? String(Math.round(vital.ms)) : "", session: vital.session });
+  }
+
+  // Bug reports: one row per report, by the reference the person was told, so the report itself is found by it
+  // (a Tex bug note's `reference:`, the app's Sentry event). Never a word of the report.
+  const bugs = [];
+  for (const bug of exported.bugs ?? []) {
+    if (!Number.isFinite(bug?.at) || typeof bug.reference !== "string" || !REFERENCE.test(bug.reference) || !BUG_CHANNELS.has(bug.channel)) continue;
+    const person = await mac(bug.userId);
+    if (person === null) continue;
+    bugs.push({ reference: bug.reference, filed: instant(bug.at), person, channel: bug.channel, status: "open" });
+  }
+
+  // Connector calls: one row per call, by its surface, tool, action and time. The cause is one of the fixed codes
+  // or "other"; the client only if it is a product name. Nothing else the export carries reaches the sheet.
+  const connectors = [];
+  for (const call of exported.connectors ?? []) {
+    if (!Number.isFinite(call?.at) || !Number.isFinite(call.ms) || call.ms < 0) continue;
+    if (typeof call.tool !== "string" || !CONNECTOR_CODE.test(call.tool) || typeof call.action !== "string" || !CONNECTOR_CODE.test(call.action)) continue;
+    if (!CONNECTOR_SURFACES.has(call.surface)) continue;
+    const cause = CONNECTOR_CAUSES.has(call.cause) ? call.cause : "other";
+    const client = typeof call.client === "string" && CLIENT_NAME.test(call.client) ? call.client : "";
+    connectors.push({
+      id: `${call.at}:${call.surface}:${call.tool}:${call.action}:${call.ms}`,
+      at: instant(call.at),
+      tool: call.tool,
+      action: call.action,
+      ok: call.ok === true ? "1" : "0",
+      cause,
+      client,
+      surface: call.surface,
+      weight: String(Number.isFinite(call.weight) ? call.weight : 1),
+    });
+  }
+
+  return { activity: [...days.values()], signups, replies, calls, app, bugs, connectors };
+}
+
+/**
+ * Run the source. `deps` as `runUrlSource`'s: `{env, client, workspaceId, source: {noteId, armedBy}, now?,
+ * openStore?, controlPlane?, usageExport?, personKey?}`; the control plane's `usageExport(since)` is the read, and
+ * `usageExport` and `personKey` stand in for it and the MAC key in the suite.
+ */
+export async function runUsageSource(deps) {
+  const { client, workspaceId, source, env } = deps;
+  const now = typeof deps.now === "function" ? deps.now() : Date.now();
+
+  // 1. This deployment still names a usage workspace.
+  if (usageWorkspaceOf(env) === null) return stopped("Stopped: this deployment no longer names a workspace for Context usage.");
+
+  // 2. Whose standing: a live owner.
+  const owner = await ownerReader(client, source.armedBy);
+  if (owner.result) return owner.result;
+  const { reader } = owner;
+
+  // 3. That the source still is one.
+  const found = await noteAndDataFolder(client, reader, source.noteId, "its about.md");
+  if (found.result) return found.result;
+  const folder = sourceFolderOf(found.path, found.dataFolder);
+  if (folder === null) return stopped("Stopped: its about.md is no longer in a source folder of the Data folder.");
+  const about = await noteText(client, reader, found.path, "its about.md");
+  if (about.result) return about.result;
+  if (!isUsageAbout(about.text)) return stopped("Stopped: its about.md no longer says source: usage.");
+
+  const names = Object.keys(USAGE_SHEETS);
+  const pathOf = Object.fromEntries(names.map((name) => [name, `${folder}/${USAGE_SHEETS[name].file}`]));
+  const rowOf = {};
+  const absent = new Set();
+  for (const name of names) {
+    const row = await sheetRowAt(client, reader, pathOf[name], `Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only.`);
+    if (row.missing && USAGE_SHEETS[name].optional === true) {
+      absent.add(name);
+      continue;
+    }
+    if (row.result) return row.result;
+    rowOf[name] = row.row;
+  }
+  const present = names.filter((name) => !absent.has(name));
+
+  // 4. Owners only, every sheet (a missing optional one too: its path is checked before anything is read), every run.
+  let only;
+  try {
+    only = await ownersOnly(client, names.map((name) => pathOf[name]));
+  } catch {
+    return failed(`Context couldn't check who can see these sheets just now; ${LATER}.`);
+  }
+  if (only.unknown) return failed(`Context couldn't check who can see these sheets just now; ${LATER}.`);
+  if (only.open) return stopped(`Stopped: ${only.open} can be opened by more than this workspace's owners. Make ${folder} owners only, then press Sync now.`);
+
+  const key = deps.personKey !== undefined ? deps.personKey : await usagePersonKeyOf(env);
+  if (!key) return failed("Nothing was written: this deployment has no key for person ids.");
+
+  const opened = await openStoreFor(deps, workspaceId, source.armedBy);
+  if (opened.result) return opened.result;
+  const { store } = opened;
+  const read = {};
+  for (const name of present) {
+    const sheet = await readSheet(store, rowOf[name].key, pathOf[name]);
+    if (sheet.result) return sheet.result;
+    read[name] = sheet;
+  }
+  const keyed = (name) => new Map(read[name].sheet.rows.map((row) => [String(row?.[USAGE_SHEETS[name].key] ?? ""), row]).filter(([id]) => id !== ""));
+  const first = read.activity.sheet.rows.length === 0;
+  const firstBugs = read.bugs.sheet.rows.length === 0;
+
+  let exported;
+  try {
+    const since = now - (first ? FIRST_SINCE_MS : SINCE_MS);
+    const bugsSince = now - (firstBugs ? FIRST_SINCE_MS : SINCE_MS);
+    exported = typeof deps.usageExport === "function" ? await deps.usageExport(since, bugsSince) : await createControlPlane(env).usageExport(since, bugsSince);
+  } catch {
+    return failed(`Context couldn't read usage just now; ${LATER}.`);
+  }
+  if (!exported || typeof exported !== "object") return failed(`Context couldn't read usage just now; ${LATER}.`);
+
+  const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now });
+  let total = 0;
+  for (const name of present) {
+    const spec = USAGE_SHEETS[name];
+    const { sheet, text, current } = read[name];
+    const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [] });
+    if (!merged.ok) return failed(`Nothing more was written: ${merged.refused}.`);
+    total += merged.rows;
+    if (merged.text === text) continue;
+    const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
+    if (wrote !== null) return wrote.result;
+  }
+  if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
+  // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
+  const said = [];
+  if (absent.has("connectors")) said.push(`connector-calls.csv is missing, so connector calls weren't written. Make it with the columns ${USAGE_SHEETS.connectors.columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
+  if (typeof exported.timingsError === "string" && exported.timingsError !== "") said.push(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
+  if (said.length > 0) return { outcome: "ok", rows: total, path: folder, said: said.join(" ") };
+  return { outcome: "ok", rows: total, path: folder };
+}

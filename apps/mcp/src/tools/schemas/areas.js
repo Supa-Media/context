@@ -1,0 +1,126 @@
+/** An area's settings (owner and delegate among them), metric and bots (`manage area`). See `tools/notes/setArea.js`. */
+export function areaToolDefinitions() {
+  return [
+    {
+      name: "set_area",
+      title: "Set up an area",
+      description:
+        "Change an area's settings, as the app's area panel does: owner (@handle or bot name), delegate (the one bot or Tex acting for a " +
+        "person owner in this area), modes, approval rules and its one metric (a metric note's name in the data folder's metrics/, with a " +
+        "target). bot makes or changes a bot's card; webhook saves a bot's webhook sealed (never shown again), or with remove: true removes it; test_webhook sends it a signed test call; " +
+        "setup_bot, from a bot's own main chat, is its whole setup in one call: it binds and answers with every step left; bind_bot only binds; " +
+        "pulse: true writes the area's routines from templates (improve your metric, then one per mode), pulse: false pauses them; " +
+        "attach and detach say which projects serve the area; start_helper, from a bot, starts a helper (Claude Code or any agent) as its visible sub-agent, and end_helper ends one. " +
+        "area is needed for everything but setup_bot, bind_bot, start_helper and end_helper.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          area: { type: "string", description: 'The area\'s folder, like "areas/finance". Needed for everything but setup_bot and bind_bot.' },
+          owner: { type: ["string", "null"], description: "@handle or bot name; null clears it." },
+          delegate: { type: ["string", "null"], description: "The one bot's name (or Tex) that acts for this area's person owner here; never a person, none when a bot owns it; null clears it." },
+          modes: { type: "array", items: { type: "string" }, description: "Any of Visionary, Manager, Doer; [] clears them." },
+          approvals: { type: "array", items: { type: "string" }, description: "One-line rules that need the owner's approval first; [] clears them." },
+          metric: {
+            type: ["object", "null"],
+            description: "The area's one metric; null clears it.",
+            properties: { name: { type: "string" }, target: { type: "string", description: 'What good looks like, like "over $5" or "under 2 days".' } },
+            additionalProperties: false,
+          },
+          bot: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              kind: { type: "string", description: "The app it runs in: grok (the default), muse or instinct. A card with no reach is reached its app's way: grok by webhook, muse and instinct by checking in." },
+              whose: { type: "string", description: "The @handle of the person the bot belongs to." },
+              reach: { type: "string", enum: ["webhook", "mail"], description: "webhook: Context calls it; mail: it checks its mail on a timer." },
+              avatar: {
+                type: "object",
+                description: "Its logo, shown for it in the app: data (its base64), or url (https), which Context fetches only when the person's own words ask for it (person_said).",
+                properties: { url: { type: "string" }, data: { type: "string" } },
+                additionalProperties: false,
+              },
+              avatar_dark: {
+                type: "object",
+                description: "Its logo on a dark screen, for a logo that does not read on both; avatar draws everywhere else. Same shape as avatar.",
+                properties: { url: { type: "string" }, data: { type: "string" } },
+                additionalProperties: false,
+              },
+              works_in: {
+                type: ["array", "null"],
+                description: "Its cap in each area it holds: the whole percent of its weekly usage that area may spend (left out for no cap). Replaces the list; an area not on it, or null, has no cap.",
+                items: { type: "object", properties: { area: { type: "string" }, cap: { type: "number" } }, required: ["area"], additionalProperties: false },
+              },
+            },
+            required: ["name"],
+            additionalProperties: false,
+          },
+          webhook: {
+            type: "object",
+            properties: {
+              bot: { type: "string", description: "The bot's name; bot.name when left out." },
+              address: { type: "string", description: "A public https address." },
+              header: { type: "string", description: "One header to send, as Name: value." },
+              signing_key: { type: "string", description: "ctxbot_ and 64 hex characters from a random source; Context makes one nobody sees when left out." },
+              header_from_shell: { type: "string", description: "A header's name (Authorization): you get a one-time curl command that sends its value from your shell, so you never see the secret." },
+              remove: { type: "boolean", description: "true removes the bot's saved webhook (pass only bot, as the webhook's stored mail name, like poke: that exact row, never resolved through a card). Whoever set it, the bot itself or an owner may." },
+            },
+            additionalProperties: false,
+          },
+          test_webhook: { type: "string", description: "A bot's name: send its webhook a signed test call." },
+          pulse: {
+            type: "boolean",
+            description:
+              "true turns on pulse checks: writes this area's routines from templates (improve your metric, then one for each of its modes), keeping any already there; false pauses the ones a template wrote.",
+          },
+          bind_bot: {
+            type: "string",
+            description:
+              "Your own bot name, said from your main chat: this connection is that bot here from now on, so what it writes is signed by the bot, and Context mails you a check to answer within 5 minutes. Needs no area.",
+          },
+          setup_bot: {
+            type: "string",
+            description:
+              "Your own bot name, said from your main chat: your whole Context setup in one call. It binds this connection as that bot (as bind_bot does), mails you the check, and answers with every step left, filled in for you: answer the check, what to remember, your webhook routine and your picture. Do them in order. Needs no area; pass nothing else with it.",
+          },
+          start_helper: {
+            type: "object",
+            description:
+              "From a bot's own connection, before it starts Claude Code (claude -p) or any agent for deep work: makes that helper's note in your bots folder and answers with a one-time shell command that saves the helper's own Context connection to a file, the command line to start it, and its standard brief. The helper shows as \"<name> via <your name>\" and reports to you in its note. Needs no area.",
+            properties: {
+              task: { type: "string", description: "One line: what the helper is for." },
+              name: { type: "string", description: 'What the helper is called, like "Claude" (the default).' },
+              hours: { type: "number", description: "How long it may run, at most 24 (8 by default)." },
+              as: { type: "string", description: "Your mail name, when this connection is several bots." },
+            },
+            required: ["task"],
+            additionalProperties: false,
+          },
+          end_helper: {
+            type: "object",
+            description:
+              "Ends a helper: from the helper itself with { summary } when its job is done (its note says done and you are mailed the summary), or from its bot with { note, summary } to stop one. Its connection closes at once. Needs no area.",
+            properties: {
+              summary: { type: "string", description: "What was done, with links." },
+              note: { type: "string", description: "From the bot: the helper's note, bots/<you>/helpers/<its note>.md." },
+            },
+            required: ["summary"],
+            additionalProperties: false,
+          },
+          create: { type: "boolean", description: "Make the area's about.md when it is not there yet." },
+          attach: {
+            type: ["string", "array"],
+            items: { type: "string" },
+            description: 'A project\'s folder, or a list, like "projects/website": writes area: <this area> in its front note. A project serves one area, so this moves one that serves another.',
+          },
+          detach: {
+            type: ["string", "array"],
+            items: { type: "string" },
+            description: "A project's folder, or a list: removes its area line, only when it names this area or one inside it.",
+          },
+        },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+  ];
+}

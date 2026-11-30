@@ -1,0 +1,75 @@
+# Release Context's public Shopify app configuration (`shopify.app.toml`)
+# from a manual Actions run: compliance webhooks, redirect URLs, and the
+# read-only scopes. There are no app extensions. This is not a Worker
+# deploy; the gateway at https://mcp.context.lc/shopify/webhooks is
+# released by Deploy to Production / deploy-mcp.yml.
+#
+# Auth: a Dev Dashboard service-account token (app CLI, scoped to this
+# app) is stored as the repository secret SHOPIFY_CLI_PARTNERS_TOKEN.
+# Current Shopify CLI docs (CLI 5) want that value in
+# SHOPIFY_SERVICE_ACCOUNT_TOKEN, and refuse a run that also sets
+# SHOPIFY_CLI_PARTNERS_TOKEN or SHOPIFY_APP_AUTOMATION_TOKEN, so this
+# job maps the secret onto the new name only.
+#
+# `shopify app deploy --force` was removed in CLI 4.0. Non-interactive
+# updates use `--allow-updates`. This workflow does not pass
+# `--allow-deletes`.
+#
+# Scopes stay as written in shopify.app.toml (read_orders, read_customers,
+# read_reports). Do not add scopes in this job.
+
+name: Deploy Shopify app
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-shopify-app
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Release the app configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          # No pnpm in this job: the app has configuration only, no
+          # extensions or package install.
+          package-manager-cache: false
+
+      - name: Install Shopify CLI
+        run: npm install -g @shopify/cli@^5
+
+      - name: Verify the service-account token is present
+        env:
+          SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_CLI_PARTNERS_TOKEN }}
+        run: |
+          if [ -z "${SHOPIFY_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+            echo "ERROR: repository secret SHOPIFY_CLI_PARTNERS_TOKEN is missing."
+            exit 1
+          fi
+          echo "OK — the service-account token is present."
+
+      - name: Deploy and release
+        env:
+          SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_CLI_PARTNERS_TOKEN }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+        run: |
+          set -euo pipefail
+          shopify app deploy \
+            --config shopify.app.toml \
+            --allow-updates \
+            --source-control-url "$COMMIT_URL"
+
+      - name: Show the released version
+        env:
+          SHOPIFY_SERVICE_ACCOUNT_TOKEN: ${{ secrets.SHOPIFY_CLI_PARTNERS_TOKEN }}
+        run: shopify app versions list --config shopify.app.toml

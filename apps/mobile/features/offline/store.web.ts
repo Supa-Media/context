@@ -1,0 +1,126 @@
+import { memoryStore, type KeyValueStore } from "./memory";
+
+/**
+ * The durable store — web.
+ *
+ * `localStorage`, which is the only synchronous, origin-scoped, survives-a-
+ * reload store a browser gives without asking permission. IndexedDB is bigger
+ * and asynchronous and would be the right answer for attachments; this holds
+ * note text, drafts and a small queue, and a dependency-free 5MB bucket is the
+ * proportionate tool.
+ *
+ * ## Why every call is wrapped
+ *
+ * `localStorage` is not a function that returns errors, it is a function that
+ * **throws**, in three separate ways that all reach real people:
+ *
+ *  - Safari in Private Browsing used to throw `QuotaExceededError` on the
+ *    first `setItem`, and some embedded webviews still do.
+ *  - A browser configured to block site data throws on *access to the property
+ *    itself* — reading `window.localStorage` is the throw, before any method
+ *    is called. That is why the probe below touches it inside the `try`.
+ *  - A full bucket throws `QuotaExceededError` on a write that would not fit,
+ *    at any time, not only at startup.
+ *
+ * The first two are answered by the probe: a store that cannot be written at
+ * startup is not used at all, and `memoryStore()` takes over with
+ * `durable: false`, which the console then says out loud. The third cannot be
+ * answered by a probe — it happens later — so `set` rejects and the caller
+ * decides. **`set` deliberately does not swallow a failed write.** A cache
+ * write that silently did nothing is a cache; a *queue* write that silently
+ * did nothing is somebody's typing, gone, with the UI still claiming it is
+ * safe. `outbox.ts` keeps the entry in memory either way and `copy.ts` has a
+ * sentence for a queue that could not be written down.
+ *
+ * ## And `keys` does not swallow either, for a different reason
+ *
+ * A failed **listing** looks like a failed read and is not one. `get`'s callers
+ * are reads, and "nothing" is an honest cache miss to every one of them.
+ * `keys()` has no read callers at all: `forgetEverything`, `forgetWorkspace`,
+ * `forgetDepartedContexts`, `sweep`, `forgetPlace`, `forgetAllMeetings` and the
+ * verification `forget.ts` performs afterwards are every one of them a *clear*,
+ * and an empty listing does not tell a clear "nothing cached", it tells it
+ * **done**.
+ *
+ * Swallowing one therefore produced the failure `forget.ts` exists to prevent:
+ * signing out with the listing broken removed nothing, re-listed nothing,
+ * concluded that nothing was left, and answered `cleared` — with no warning,
+ * over note bodies still sitting in this origin's `localStorage`. The probe
+ * does not cover it: site data can be blocked, or the bucket filled, after a
+ * probe that succeeded.
+ *
+ * ## Why the probe writes rather than feature-detects
+ *
+ * `typeof window.localStorage !== "undefined"` is true in every one of the
+ * failure modes above. The only honest test of "can I write here" is a write.
+ */
+
+/** The key the probe writes and removes. Namespaced so it cannot collide. */
+const PROBE_KEY = "context.lc.probe";
+
+function canWrite(): boolean {
+  try {
+    // Property access included: a browser blocking site data throws here.
+    const storage = window.localStorage;
+    storage.setItem(PROBE_KEY, "1");
+    storage.removeItem(PROBE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The one in-memory stand-in for this tab, when `localStorage` cannot be
+ * written.
+ *
+ * One, not one per call: every caller opens its own store, and a fresh empty
+ * map each time made every rebuilt collaboration controller start as if this
+ * device had never seen the note. With a full `localStorage` that was every
+ * rebuild, and each one replayed the editor's draft (2026-09-30). Shared, it
+ * behaves like the storage it stands in for, for as long as the tab lives.
+ */
+let fallback: KeyValueStore | null = null;
+
+export function openStore(): KeyValueStore {
+  if (typeof window === "undefined" || !canWrite()) return (fallback ??= memoryStore());
+
+  const storage = window.localStorage;
+  return {
+    durable: true,
+    get: async (key) => {
+      try {
+        return storage.getItem(key);
+      } catch {
+        // A read that throws is a read that found nothing we can trust. The
+        // caller's "nothing cached" branch is the honest one.
+        return null;
+      }
+    },
+    set: async (key, value) => {
+      // Deliberately unguarded — see the file comment. A quota failure has to
+      // reach the caller, because for the outbox it means "this is not written
+      // down anywhere".
+      storage.setItem(key, value);
+    },
+    remove: async (key) => {
+      try {
+        storage.removeItem(key);
+      } catch {
+        // Nothing useful to do, and nothing at risk: a key that could not be
+        // removed is stale data, which every reader here is already required
+        // to tolerate.
+      }
+    },
+    // Deliberately unguarded too, and for a different reason than `set` —
+    // see the file comment.
+    keys: async () => {
+      const found: string[] = [];
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (key !== null) found.push(key);
+      }
+      return found;
+    },
+  };
+}

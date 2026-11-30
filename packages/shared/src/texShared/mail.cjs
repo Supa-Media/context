@@ -1,0 +1,406 @@
+/**
+ * Mail on a note: messages agents (and people) working on one note leave for
+ * each other, kept in the note's own file.
+ *
+ * Decided with the owner, 2026-10-15 (docs/decisions/note-mail.md). Agents
+ * cannot be woken by a server, so this is mail, not chat: an orchestrator sets
+ * how often everyone checks, and every Context answer to an agent that joined
+ * says how many messages are new for it.
+ *
+ * ## The format
+ *
+ * One fenced block with the info string `mail`, append-only, one entry per
+ * line:
+ *
+ *     ```mail
+ *     - 2026-10-15T18:20:00.000Z lead (Claude) joined
+ *     - 2026-10-15T18:21:04.512Z lead (Claude) to everyone: Plan is above. We check mail every 10 minutes.
+ *     - 2026-10-15T18:25:40.001Z builder (Codex) to lead: Pricing page done.
+ *         A second line is indented four spaces.
+ *     - 2026-10-15T18:26:00.000Z @seyi to everyone: Keep the launch on Tuesday.
+ *     ```
+ *
+ * A sender is a name an agent chose when it joined (`[a-z0-9-]`, up to 24) with
+ * its app in brackets, or a person's `@handle`. A recipient is `everyone` or a
+ * name. Later lines of a message are indented four spaces, deeper than a
+ * closing fence may be, so no message can end the block.
+ *
+ * A message may carry a kind tag right after the recipient: `[ask]` (it wants
+ * an answer) or `[interrupt]` (it should be read now). No tag is a `note`, and
+ * a note is never written with one, so every line from before the tag existed
+ * reads the same. Any other bracketed word is not a tag: the line is skipped,
+ * as it always was.
+ *
+ * After the kind tag a bot may say how much of its weekly usage the work it is
+ * answering took: `[used 3%]`, a whole percent from 0 to 100 (the owner,
+ * 2026-11-25: an area's budget is a share of its bot's week, and Context can't
+ * read a bot's own meter, so the bot says). It is part of the line, so anyone
+ * reading the mail sees it; `workspaceStore/botMail.js` adds it up per area and
+ * week (`docs/decisions/app-and-console/area-routines.md`).
+ *
+ * Last, a reply names the message it answers by that message's time: `[re
+ * 2026-11-28T17:49:00.000Z]`. The replies to one message are its thread, read
+ * beside the conversation as in Slack, one level deep (Dev2, 2026-11-28: "The
+ * thread should live inside of the chat, sort of like a Slack thread").
+ *
+ * ## Why append-only, and why here
+ *
+ * Every write is an insertion at the end of the block, which the collaborative
+ * editor merges without losing anybody's line, and nothing here edits or
+ * removes one. The block is plain Markdown in the note (non-negotiable #3),
+ * so, as with comments, anybody who may write the note may also edit it by
+ * hand; the tools never do. It is hidden wherever comments are (share links,
+ * websites, search: `stripComments` removes both), and does not count
+ * towards a note's length.
+ */
+
+"use strict";
+
+const comments = require("./comments.cjs");
+
+const MAIL_INFO = "mail";
+const EVERYONE = "everyone";
+const NAME = "[a-z0-9][a-z0-9-]{0,23}";
+const NAME_RE = new RegExp(`^${NAME}$`);
+const PERSON = "@[a-z0-9][a-z0-9-]{0,63}";
+const MAIL_KINDS = ["note", "ask", "interrupt"];
+/** The kinds written with a tag; a note is written without one. */
+const TAGGED_KINDS = ["ask", "interrupt"];
+const LINE_RE = new RegExp(
+  `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined)|to (${NAME})(?: \\[(ask|interrupt)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
+);
+/** The most a `[used N%]` tag says: a bot's whole week. */
+const MAX_USED = 100;
+const CONTINUATION = "    ";
+/** Longest message kept, in characters. */
+const MAX_TEXT = 4000;
+/** The deepest chain of asks; a judge on the sender side reads it, nothing here refuses. */
+const MAX_ASK_DEPTH = 3;
+/** Messages one sender may send one recipient in an hour; a limit for the caller to apply. */
+const MAX_PER_PAIR_PER_HOUR = 20;
+
+/** The note's mail block: the last closed ```mail fence, or null. */
+function findMailBlock(text) {
+  const blocks = comments.fencedBlocks(typeof text === "string" ? text : "").filter((b) => b.info === MAIL_INFO && b.closed);
+  return blocks.length ? blocks[blocks.length - 1] : null;
+}
+
+/**
+ * Every entry, oldest first: `{ at, from, app, kind: "joined" | "mail", to,
+ * mailKind, text, start, end }`, where `mailKind` is `"note" | "ask" |
+ * "interrupt"` on a mail and null on a join. Lines the parser does not
+ * recognise are skipped: people may edit the file by hand.
+ */
+function parseMail(text) {
+  const source = typeof text === "string" ? text : "";
+  const block = findMailBlock(source);
+  if (!block) return { block: null, events: [] };
+  const events = [];
+  let last = null;
+  // Blank lines inside a message, held until the next line says whether the message goes on (2026-11-06: a blank
+  // line was written empty, and everything after it in a spec was dropped from the mail view).
+  let blanks = 0;
+  for (const row of comments.lines(source.slice(block.bodyStart, block.bodyEnd))) {
+    if (block.bodyStart + row.start >= block.bodyEnd) break;
+    if (last && last.kind === "mail" && row.text.trim() === "") {
+      blanks += 1;
+      continue;
+    }
+    const match = LINE_RE.exec(row.text);
+    if (match && Number.isFinite(Date.parse(match[1]))) {
+      blanks = 0;
+      last = {
+        at: match[1],
+        from: match[2],
+        app: match[3] ?? null,
+        kind: match[4] ? "joined" : "mail",
+        to: match[4] ? null : match[5],
+        mailKind: match[4] ? null : match[6] ?? "note",
+        used: match[4] || match[7] === undefined || Number(match[7]) > MAX_USED ? null : Number(match[7]),
+        replyTo: match[4] || match[8] === undefined || !Number.isFinite(Date.parse(match[8])) ? null : match[8],
+        text: match[4] ? "" : match[9],
+        start: block.bodyStart + row.start,
+        end: block.bodyStart + row.next,
+      };
+      events.push(last);
+      continue;
+    }
+    if (last && last.kind === "mail" && row.text.startsWith(CONTINUATION)) {
+      last.text += `${"\n".repeat(blanks + 1)}${row.text.slice(CONTINUATION.length)}`;
+      last.end = block.bodyStart + row.next;
+      blanks = 0;
+      continue;
+    }
+    blanks = 0;
+    last = null;
+  }
+  return { block, events };
+}
+
+/**
+ * A name an agent may join as: lower case, spaces become dashes, anything
+ * else dropped; `null` when nothing usable is left or it is `everyone`.
+ */
+function mailName(raw) {
+  const name = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/^-+/, "")
+    .slice(0, 24)
+    .replace(/-+$/, "");
+  if (!NAME_RE.test(name) || name === EVERYONE) return null;
+  return name;
+}
+
+/** An app's name as it may appear in brackets: no brackets, colons or line breaks. */
+function appName(raw) {
+  const cleaned = String(raw ?? "")
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029()]/g, " ")
+    .replace(/:/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40)
+    .trim();
+  return cleaned || null;
+}
+
+/** Between an app and the `@handle` of the person whose app it is, in a sender's brackets: `builder (Claude Code · @seyi)`. */
+const OWNER_MARK = " · ";
+const OWNER_RE = /^(.*) · (@[a-z0-9][a-z0-9-]{0,63})$/;
+
+/**
+ * The app a line is signed with, and whose it is: `Claude Code · @seyi`, the app cut short so the person always fits
+ * in the 40 characters an app may take (Dev, 2026-11-26: mail from Claude should say whose Claude it is). With no
+ * person, the app alone, as every line before this was signed.
+ */
+function appWithOwner(raw, owner) {
+  // The owner mark before a handle is folded out of the raw name first, because the mark is this module's own
+  // punctuation and an app's name is only what the client asserted at registration (`oauth/registration.js`, which
+  // marks a first-party name but keeps the rest). A client calling itself "Claude Code · @seyi" would otherwise be
+  // read back by `splitApp` as @seyi's Claude — on the mail list's faces (`mailIndex.js`), in the app, and by any
+  // agent reading the log. Only this function may say whose an app is. `appName` itself is left alone: it is run
+  // again over an already-signed app (`appendMail`), where the mark is this function's own and must survive.
+  const app = appName(String(raw ?? "").replace(/ \u00b7 (?=@)/g, " - "));
+  if (app === null) return null;
+  if (typeof owner !== "string" || !/^@[a-z0-9][a-z0-9-]{0,63}$/.test(owner) || owner.length > 30) return app;
+  const room = 40 - OWNER_MARK.length - owner.length;
+  return `${app.slice(0, room).trim()}${OWNER_MARK}${owner}`;
+}
+
+/** `{app, owner}` from a signed app; `owner` is null on a line signed without one. */
+function splitApp(signed) {
+  if (typeof signed !== "string" || signed === "") return { app: null, owner: null };
+  const match = OWNER_RE.exec(signed);
+  return match ? { app: match[1], owner: match[2] } : { app: signed, owner: null };
+}
+
+/** A message as log lines: the first after the colon, the rest indented. */
+function formatText(text) {
+  const rows = String(text ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u2028\u2029]/g, "\n")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+    .trim()
+    .split("\n");
+  return rows.map((row, i) => (i === 0 ? row : row ? `${CONTINUATION}${row}` : CONTINUATION)).join("\n");
+}
+
+/**
+ * Append one entry. Returns `{ changes }` against `text` (apply them with
+ * `applyChanges`), or `{ error }`. `entry` is `{ at, from, app, kind, to,
+ * text, mailKind, used?, replyTo? }`; `from` is a joined name or an `@handle`; `mailKind` is
+ * `"note"` (the default), `"ask"` or `"interrupt"`.
+ */
+function appendMail(text, entry) {
+  const source = typeof text === "string" ? text : "";
+  const at = typeof entry?.at === "string" && Number.isFinite(Date.parse(entry.at)) ? entry.at : new Date().toISOString();
+  const from = String(entry?.from ?? "");
+  if (!new RegExp(`^(${NAME}|${PERSON})$`).test(from)) return { error: "mail needs a sender name" };
+  const mailKind = entry?.mailKind === undefined ? "note" : entry.mailKind;
+  if (!MAIL_KINDS.includes(mailKind)) return { error: 'mail.kind must be "note", "ask" or "interrupt"' };
+  const app = entry?.app ? appName(entry.app) : null;
+  const who = app ? `${from} (${app})` : from;
+  let line;
+  if (entry?.kind === "joined") {
+    line = `- ${at} ${who} joined`;
+  } else {
+    const to = entry?.to ?? EVERYONE;
+    if (!NAME_RE.test(to)) return { error: `mail.to must be "${EVERYONE}" or a name that joined` };
+    const body = formatText(entry?.text);
+    if (!body) return { error: "mail.text is empty" };
+    if (body.length > MAX_TEXT) return { error: `mail.text is too long; keep a message under ${MAX_TEXT} characters` };
+    const tag = TAGGED_KINDS.includes(mailKind) ? ` [${mailKind}]` : "";
+    let usedTag = "";
+    if (entry?.used !== undefined && entry?.used !== null) {
+      const used = Number(entry.used);
+      if (!Number.isFinite(used) || used < 0 || used > MAX_USED) return { error: `mail.used is a whole percent of your weekly usage, 0 to ${MAX_USED}` };
+      usedTag = ` [used ${Math.round(used)}%]`;
+    }
+    let reTag = "";
+    if (entry?.replyTo !== undefined && entry?.replyTo !== null) {
+      if (typeof entry.replyTo !== "string" || /\s|\]/.test(entry.replyTo) || !Number.isFinite(Date.parse(entry.replyTo))) {
+        return { error: "mail.reply_to is the time of the message you answer, as read_note lists it" };
+      }
+      reTag = ` [re ${entry.replyTo}]`;
+    }
+    line = `- ${at} ${who} to ${to}${tag}${usedTag}${reTag}: ${body}`;
+  }
+  const block = findMailBlock(source);
+  if (block) {
+    // Before the closing fence. `bodyEnd` is where that fence line starts.
+    const before = source.slice(block.bodyStart, block.bodyEnd);
+    const insert = before === "" || before.endsWith("\n") ? `${line}\n` : `\n${line}\n`;
+    return { changes: [{ from: block.bodyEnd, to: block.bodyEnd, insert }] };
+  }
+  const lead = source === "" ? "" : source.endsWith("\n\n") ? "" : source.endsWith("\n") ? "\n" : "\n\n";
+  return { changes: [{ from: source.length, to: source.length, insert: `${lead}\`\`\`${MAIL_INFO}\n${line}\n\`\`\`\n` }] };
+}
+
+/**
+ * A whole-note rewrite that left out the stored note's mail block, with that
+ * block put back at its end; `null` when there is nothing to put back (the
+ * stored note has no mail, or the rewrite kept a mail block of its own). The
+ * mail is a record the agents on the note share: a save of the note's text is
+ * never a reason to lose it (2026-11-06: a reviewer's whole-note save wiped a
+ * split job's mail, and every join with it).
+ */
+/** A note's mail block as written, for comparing one save against another; null when it has none. */
+function mailBlockText(text) {
+  const source = typeof text === "string" ? text : "";
+  const block = findMailBlock(source);
+  return block === null ? null : source.slice(block.start, block.end).replace(/\s+$/, "");
+}
+
+/**
+ * Whether a whole-note save would write the note's mail itself. Only `write action mail` adds a line, where the name
+ * comes from the joined mailbox or the caller's own identity and the loop guards run (`tools/notes/mail.js`); the
+ * workspace hands that name to a bot whose folder the note sits in (`workspaceStore/botMail.js`), so a save that
+ * carries a line nobody sent would put another person's name on an ask. A save that leaves the block out is not this:
+ * `keepMailBlock` gives it back.
+ */
+function mailBlockWritten(stored, next) {
+  const now = mailBlockText(next);
+  return now !== null && now !== mailBlockText(stored);
+}
+
+function keepMailBlock(stored, next) {
+  const block = findMailBlock(stored);
+  if (!block || typeof next !== "string" || findMailBlock(next)) return null;
+  const kept = stored.slice(block.start, block.end).replace(/\n*$/, "\n");
+  const body = next.replace(/\s+$/, "");
+  return `${body}${body === "" ? "" : "\n\n"}${kept}`;
+}
+
+/** The note without its mail block, and the blank lines that led up to it. */
+function stripMail(text) {
+  const source = typeof text === "string" ? text : "";
+  const block = findMailBlock(source);
+  if (!block) return source;
+  let start = block.start;
+  while (start > 0 && source[start - 1] === "\n") start -= 1;
+  const tail = source.slice(block.end).replace(/^\n+/, "");
+  return source.slice(0, start) + (start > 0 ? "\n" : "") + tail;
+}
+
+/**
+ * The messages that are new for one member: after `since` (an ISO time),
+ * addressed to them or to everyone, and not their own.
+ */
+function newFor(events, name, since) {
+  const after = Number.isFinite(Date.parse(since)) ? Date.parse(since) : -Infinity;
+  return events.filter(
+    (event) =>
+      event.kind === "mail" &&
+      Date.parse(event.at) > after &&
+      event.from !== name &&
+      (event.to === EVERYONE || event.to === name)
+  );
+}
+
+/** One entry as an agent reads it. */
+function describeEntry(event) {
+  const who = event.app ? `${event.from} (${event.app})` : event.from;
+  if (event.kind === "joined") return `- ${event.at} ${who} joined`;
+  const body = event.text.split("\n").join(`\n${CONTINUATION}`);
+  const tag = TAGGED_KINDS.includes(event.mailKind) ? ` [${event.mailKind}]` : "";
+  const used = typeof event.used === "number" ? ` [used ${event.used}%]` : "";
+  const re = typeof event.replyTo === "string" ? ` [re ${event.replyTo}]` : "";
+  return `- ${event.at} ${who} to ${event.to}${tag}${used}${re}: ${body}`;
+}
+
+/** Mail from `from` to `to` (a name or everyone) in the `windowMs` (an hour) before `nowMs`. */
+function pairCount(events, from, to, nowMs, windowMs = 60 * 60 * 1000) {
+  return events.filter(
+    (event) => event.kind === "mail" && event.from === from && event.to === to && Date.parse(event.at) > nowMs - windowMs
+  ).length;
+}
+
+/**
+ * The depth a new ask from `from` would have now. An ask is open for X when it
+ * went to X, or to everyone from someone other than X, and X has sent no mail
+ * of any kind to its sender (or to everyone) since. An ask sent by S has depth
+ * 1 + the deepest ask open for S when it was sent, or 1 when none was. Walks
+ * the events oldest first and returns 1 + the deepest ask open for `from`, or 1.
+ */
+function askDepth(events, from) {
+  const asks = [];
+  const openFor = (ask, who) => ask.from !== who && (ask.to === who || ask.to === EVERYONE) && !ask.answeredBy.has(who);
+  const deepestOpenFor = (who) => asks.reduce((max, ask) => (openFor(ask, who) ? Math.max(max, ask.depth) : max), 0);
+  for (const event of events) {
+    if (event.kind !== "mail") continue;
+    const sender = event.from;
+    // The depth comes from what was open when the ask was sent, so it is read before this message closes anything.
+    const depth = 1 + deepestOpenFor(sender);
+    for (const ask of asks) {
+      if (openFor(ask, sender) && (event.to === ask.from || event.to === EVERYONE)) ask.answeredBy.add(sender);
+    }
+    if ((event.mailKind ?? "note") === "ask") asks.push({ from: sender, to: event.to, depth, answeredBy: new Set() });
+  }
+  return 1 + deepestOpenFor(from);
+}
+
+/**
+ * The newest ask still waiting for an answer, as `{at, from, to}`, or null (Agent Mail's Waiting state; Dev,
+ * 2026-11-28). An ask to a name waits until that name writes to its sender or to everyone; an ask to everyone waits
+ * until anybody else writes. Only the note's own lines decide it, as `askDepth` does.
+ */
+function openAsk(events) {
+  const open = [];
+  for (const event of events) {
+    if (event.kind !== "mail") continue;
+    for (let index = open.length - 1; index >= 0; index -= 1) {
+      const ask = open[index];
+      const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : event.from === ask.to;
+      if (fromAsked && (event.to === ask.from || event.to === EVERYONE)) open.splice(index, 1);
+    }
+    if ((event.mailKind ?? "note") === "ask") open.push({ at: event.at, from: event.from, to: event.to });
+  }
+  return open.length === 0 ? null : open[open.length - 1];
+}
+
+module.exports = {
+  openAsk,
+  MAIL_INFO,
+  EVERYONE,
+  MAIL_KINDS,
+  MAX_ASK_DEPTH,
+  MAX_PER_PAIR_PER_HOUR,
+  MAX_USED,
+  findMailBlock,
+  parseMail,
+  mailName,
+  appName,
+  appWithOwner,
+  splitApp,
+  appendMail,
+  stripMail,
+  keepMailBlock,
+  mailBlockText,
+  mailBlockWritten,
+  newFor,
+  describeEntry,
+  pairCount,
+  askDepth,
+};

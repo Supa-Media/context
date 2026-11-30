@@ -1,0 +1,59 @@
+# Mark every mailbox that files mail into notes due, once, on production.
+#
+# 2026-11-29: a Gmail push that landed used to clear the mailbox's
+# due mark, so the mail-in-notes copy (`mailCopy`) never ran for it. The fix
+# keeps the mark; this one-shot marks the mailboxes already passed over due
+# now, so the next sweep copies their mail. It runs the internal mutation
+# `functions/gmailPush:markFlaggedDueNow`, which takes no arguments and
+# answers `{ marked: n }`.
+#
+# Manual only, production only, and it refuses to start without the typed
+# confirmation. It prints the count and never an id, an email or a handle:
+# this repository is public, and so is this job's log.
+name: Gmail push mark due
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "mark-flagged-due-now" to mark every mail-in-notes mailbox due on production.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  mark-due:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - name: Refuse to run without the confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "mark-flagged-due-now" ]; then
+            echo "::error::Type mark-flagged-due-now in the confirm input to run this."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Mark flagged mailboxes due
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+          answer=$(npx convex run functions/gmailPush:markFlaggedDueNow '{}' 2>/dev/null)
+          echo "marked: $(echo "$answer" | jq -c '{marked}')"

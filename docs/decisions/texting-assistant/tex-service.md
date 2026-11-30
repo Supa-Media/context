@@ -1,0 +1,46 @@
+# Tex is a separate service and reaches Context through its door
+
+Decided by the owner, 2026-11-28.
+
+## What
+
+Tex runs as a Worker of its own, built and deployed from its own private repository. Context is the MCP server, and Tex is an MCP client of it like any other. It reaches notes, the calendar, mail and the rest only through MCP, acting as the person under their grant, with the same tools and the same privacy check as the app and every AI client. Tex's memory is notes in the person's workspace.
+
+Outside MCP there are only three small calls: finding whose grant a phone number is, a vault fill that never lets a credential leave Context, and the app or a timer reaching Tex.
+
+What stays in Context, because the non-negotiables put it there:
+
+- A person's Tex tables stay in their personal workspace object, and a group chat's sealed home stays where it is. Tex reads and writes them over MCP.
+- Vault credentials are decrypted only in the gateway. Tex asks for a fill and never holds the sealed store.
+- A step nobody can take back (an email, a handle claim, a vault key's first use) still waits for a yes the gateway checks, never the model.
+
+Tex gets no power the person could not use through MCP, apart from the three calls above.
+
+## The door
+
+Tex's calls arrive at `texMcpDoor`, which resolves the person's grant token exactly as `/mcp` does and runs the call through the same dispatcher. Tex reaches it over a service binding to a named entrypoint with no public URL. The binding is half the check and the token is the other half. There is no shared token and no secret of the binding's own (non-negotiable 4).
+
+The door enforces Context's rules, whatever Tex asks:
+
+- **The words are Context's.** The person's words for a turn are written once, before the turn's first call. Context keeps them only when the sender's phone belongs to the grant's own person (or, in a group, to a person the chat's newest tag was minted for). Every call of the turn is judged on exactly those words, so the model cannot name the words it is judged by.
+- **The egress ledger stays in Context.** What a turn read from outside, and the asks and offers it raised, are kept in the person's own object for the turn, bound to the grant that first named it. Tex sends none of it.
+- **The texting token is Context's.** The fifteen-minute token Tex acts with is minted by the gateway when the person's object opens a text's session, never by Tex.
+- **Console grants are read-only.** A console grant's call is refused unless the tool is a read. The check is by name, before routing.
+- **A group chat's home is held to its own.** A chat's grant can't publish, share or change who sees something, and can't reach past its home.
+- **Outbound sends come from Context's records.** What a texted turn may send out is set from Context's records, never from the call's arguments.
+
+**Calls of one turn may go together (2026-11-30).** Each door request resolves its token, opens the workspace's storage binding and opens and saves the turn's ledger. A warm text made about 22 of them before its model, each paying all of that, so its calls before the model ran at four to five times their Nov 13 count. Tex's Worker sends the calls it makes in the same tick as one `/tex-mcp/batch` request (`apps/mcp/src/http/texMcpBatch.js`, the contract's `doorBatch.cjs`): one token, one session, one binding, one turn opened and saved after every entry answered. Each entry still meets every gate its single request meets, a connector call is answered `not_batched` and sent alone, and the binding is still opened per request, never kept. Tests: `apps/mcp/test/texMcpBatch.test.mjs`.
+
+**A batch's answers stream as each call finishes (2026-11-30, Billy).** Answered as one JSON body, a batch waited for its slowest call, so a fast call and the step Tex chained on it waited too: group history went from 1.2 s to 2.4 s at p50 after Tex batched. With `params.stream` (contract 0.10.0) the door answers NDJSON, each entry's line as soon as it has answered and what it marked on the turn is kept, then `{ done: true }`. The turn is saved only when what it holds changed, one save at a time, before the answers that depend on it, and an answer whose marks cannot be kept is withheld as a single request's is. Each raised ask goes on the first answer after it was kept, so it reaches Tex once. Without `stream` a batch answers as before, so old callers keep working and there is no flag day. Reverting to one body brings back the slowest-neighbour wait. Tests: `apps/mcp/test/texMcpBatchStream.test.mjs`.
+
+**What a simplification would cost:** a Tex that reads the bucket or holds a long-lived token becomes a second gateway with none of its tests. A Tex that imports gateway modules skips the checks MCP applies. Tests: `apps/mcp/test/texMcpDoor.test.mjs` (another person's token, no token, a token in the URL and the door's paths asked of the public Worker are each refused); the `forbidden` list in `architecture.config.json` fails CI when Context names Tex's code.
+
+## The contract
+
+The shapes Tex and Context share live in `packages/shared/src/texContract`, published as `@supa-media/tex-contract`. Context's gateway imports the workspace source. Tex's repository pins a version.
+
+A change to the door changes the contract in the same pull request and publishes a new version. A contract change must work with the previous release, since the two Workers deploy on their own clocks. `scripts/tex-contract.mjs` in the fast guards fails a change to the contract until its version is bumped.
+
+Each side's `/health` names the contract version it was built with, and never a setting's value. A deploy that needs a version the other side does not yet run waits for that side's `/health` to report it. If the wait times out, the deploy fails and the old version keeps running. It never deploys anyway.
+
+**What a simplification would cost:** a copied contract folder kept in step by a check drifts silently between the two repositories. A shared source with a pinned version is one copy, and the version says what is deployed.

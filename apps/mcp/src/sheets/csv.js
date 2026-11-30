@@ -1,0 +1,41 @@
+/**
+ * The sheet functions live in `packages/shared/src/sheetCsv.cjs`: pure, and shared with Tex, so every surface
+ * reads a sheet the same way. Re-exported here so the gateway's importers keep working.
+ */
+
+export {
+  SHEET_EXTENSION,
+  COLUMN_TYPES,
+  MAX_SHEET_BYTES,
+  MAX_SHEET_ROWS,
+  dateMs,
+  isSheetPath,
+  MIN_COLUMN_WIDTH,
+  MAX_COLUMN_WIDTH,
+  parseHeaderCell,
+  renderHeaderCell,
+  setColumnLayout,
+  parseCsvRecords,
+  cellText,
+  cellProblem,
+  typedValue,
+  parseSheet,
+  serializeSheet,
+  splitOptions,
+  joinOptions,
+  selectOptions,
+  FILTER_OPS,
+  rowMatches,
+  queryProblems,
+  querySheet,
+  latestByGroup,
+  changeRows,
+  addColumn,
+  renameColumn,
+  isCommentsColumn,
+  commentsColumnOf,
+  setColumnType,
+  deleteColumn,
+  moveColumn,
+  newSheetText,
+} from "../../../../packages/shared/src/sheetCsv.cjs";

@@ -1,0 +1,51 @@
+# Tex's notes live in Durable Objects, not the bucket
+
+Decided by the owner, 2026-10-31: a person's Tex notes and each group chat's memory are kept in Durable Objects, one per personal workspace and one per group chat, and the file tree marks them as living there rather than in a bucket. The owner decided on 2026-11-02 that a person's Tex shares its workspace's object, and on 2026-11-28 where the code lives.
+
+## What it is
+
+Tex's own notes (its chats and transcripts, about-me, the jobs list, routines, dreams, handbacks, style, a group chat's memory) keep their text in a Durable Object. A person's are in their personal workspace's own object, and each group chat's in an object of its own. Each note still has its row in the file tree, with its id for a file name, as every note does. The row is marked as living in the object, so the app shows it, search finds it, other AI clients read and edit it, and Download as folders includes it, through the same paths as any note.
+
+The mark is the row's key: `tex/<owner>/notes/<noteId>.md`, where the owner is `person:<workspaceId>` or `chat:<chatId>`. Every store routes a key of that form to its owner's object, so whatever holds a row's key reaches the right place without knowing about Tex. A key naming another workspace's owner is refused. With no way to reach the object, the key is refused rather than looked for in the bucket.
+
+Notes Tex writes for the person (a packing list, a meeting's notes) are ordinary notes in their bucket.
+
+The control plane reaches the objects only through the gateway's door, with the gateway secret plus a five-minute ticket minted for one workspace's own objects. The secret alone opens nothing.
+
+## One object for a person's workspace and their Tex
+
+A person's Tex (its notes and records, its one-to-one ledger, its page sockets and its routine alarms) lives in their personal workspace's object. Its notes sit in tables of their own, never among the workspace's own notes, so no workspace read, listing, fact or copy check sees them. A call for a person's Tex names its owner, and the object answers only that one person; it refuses every call made for another owner.
+
+**What a reversal would cost:** a person's turn calls two objects again, and the 10 GB ceiling of one object is shared by the workspace's notes and its Tex, so a heavy Tex user reaches it sooner.
+
+## The non-negotiables
+
+- **#1**: a note body lives in the workspace's object (or its bucket, until switched over), except a note whose row says it lives in Tex's store. Leaving still takes everything: export reads these as it reads any note.
+- **#2**: the account that holds customer data also holds these objects, beside the buckets. Still nothing of ours.
+- **#3**: these notes are plain Markdown through every read and export.
+
+## Which object a turn may reach
+
+A store is built with the one object key its session carries, so a person's turn reaches no chat's object and one chat's turn reaches no other's. A person reading a chat's home from an AI client or the app reaches that chat's object only when the control plane says that home is in the workspace they read. Which notes they see is still each row's access. See [chat-homes](./chat-homes.md).
+
+## Wiped with what owns them
+
+A person's object is wiped when their personal workspace is deleted with their account. A group chat's is wiped when the chat ends. Unlinking a phone wipes nothing: the notes are rows in the person's own workspace, still read, searched and exported like any note, and an unlink is texted from the phone, so whoever holds the number could send it. Cloudflare encrypts Durable Object storage at rest. The object decides no access; the gateway has already checked who is asking before it calls.
+
+## Routine alarms
+
+A routine's time is kept in the object that keeps its notes: one row per routine, with the time it is due and the payload needed to find the run again. The object holds one runtime alarm, armed at the earliest row. When it fires, each due row is handed on, and a row that ran is removed.
+
+The control plane's due list stays the source of truth, and the once-a-minute cron stays as the backstop. The alarm only makes a run happen on time. A claim hands each run out once, so the alarm and the cron cannot both run it. The object never holds a grant or any other credential: the run's Worker fetches the run and its token from the control plane. The alarm reaches the Worker through a named entrypoint on a service binding, which has no HTTP route.
+
+## Tex's own live state is not here
+
+Tex's chats, its background jobs and its credit records are Tex's own state, and run in Tex's own Worker. Context's `TexStore` holds only Tex's notes, because notes are notes (non-negotiable 1).
+
+## Where the code lives
+
+The store's Durable Object classes, their engine and their answering side live in `apps/mcp/src/texStore/`, bound in `apps/mcp/wrangler.toml`. Tex reaches them only through a client over the `@supa-media/tex-contract` package, and Tex's code lives in its own repository, so it cannot import the store's modules.
+
+**What a reversal would cost:** Tex's state goes back to many bucket reads per turn, which is what made a greeting take a minute before the warm copy.
+
+Tests: `apps/mcp/test/texStore.test.mjs`, `apps/mcp/test/texAlarms.test.mjs`.

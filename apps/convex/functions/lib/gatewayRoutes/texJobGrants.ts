@@ -1,0 +1,63 @@
+/**
+ * Tex's own jobs over HTTP, behind the texting Worker's secret
+ * (`functions/texJobGrants.ts`). Tex keeps the schedule and asks here only
+ * when a job is due:
+ *
+ *  - `POST /agent-texts/jobs/grant` `{ userId, job }` →
+ *    `{ grant: { accessToken, workspaceId, timeZone, phones } | null }`.
+ *  - `POST /agent-texts/jobs/end` `{ userId, job }` → `{ status }`.
+ *  - `POST /agent-texts/jobs/linked` `{ cursor }` → `{ userIds, cursor }`.
+ *
+ * None carries note text. The plaintext token is made here and returned once;
+ * only its hash reaches the database.
+ */
+
+import { internal } from "../../../_generated/api";
+import type { Id } from "../../../_generated/dataModel";
+import type { ActionCtx } from "../../../_generated/server";
+import { hashToken } from "../crypto";
+import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { isTexJob } from "../texJobGrant";
+
+function userIdOf(body: Record<string, unknown>): string | null {
+  const userId = stringField(body, "userId");
+  return userId === null || userId.length > 64 ? null : userId;
+}
+
+async function normalizedUser(ctx: ActionCtx, raw: string): Promise<Id<"users"> | null> {
+  return await ctx.runQuery(internal.functions.texJobGrants.normalizeUserId, { userId: raw });
+}
+
+export async function agentJobGrantHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const raw = userIdOf(body);
+  if (raw === null || !isTexJob(body.job)) return badRequest();
+  const userId = await normalizedUser(ctx, raw);
+  if (userId === null) return json({ grant: null });
+  const accessToken = `cat_${randomOpaqueToken(32)}`;
+  const granted = await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, {
+    userId,
+    job: body.job,
+    token: {
+      hashedAccessToken: await hashToken(accessToken),
+      hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
+    },
+  });
+  if (granted === null) return json({ grant: null });
+  const { token: _token, ...grant } = granted;
+  return json({ grant: { ...grant, accessToken } });
+}
+
+export async function agentJobEndHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const raw = userIdOf(body);
+  if (raw === null || !isTexJob(body.job)) return badRequest();
+  const userId = await normalizedUser(ctx, raw);
+  if (userId === null) return json({ status: "unknown" });
+  const status = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, { userId, job: body.job });
+  return json({ status });
+}
+
+export async function agentJobLinkedHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const cursor = body.cursor === undefined || body.cursor === null ? null : stringField(body, "cursor");
+  if (body.cursor !== undefined && body.cursor !== null && cursor === null) return badRequest();
+  return json(await ctx.runQuery(internal.functions.texJobGrants.linkedPeople, { cursor }));
+}

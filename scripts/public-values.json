@@ -1,0 +1,8 @@
+{
+  "note": "Counts only go down: scripts/check-public-values.mjs.",
+  "counts": {
+    "fixture: email outside the reserved domains": 349,
+    "hostname: R2 endpoint": 4,
+    "secret: private key": 13
+  }
+}

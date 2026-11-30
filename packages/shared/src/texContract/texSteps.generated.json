@@ -1,0 +1,41 @@
+{
+  "steps": [
+    {"id":"decide","label":"Decide","model":"clef","on":true},
+    {"id":"decideWhy","label":"Decide's reason","model":"clef","on":true},
+    {"id":"fd","label":"Front door","model":"haiku-5-5","on":true},
+    {"id":"advisor","label":"Advisor","model":"sonnet-5-5","on":true},
+    {"id":"mail","label":"Mail checker","model":"haiku-5-5","on":true},
+    {"id":"card","label":"Card check","model":"haiku-5-5","on":true},
+    {"id":"job","label":"Background job","model":"haiku-5-5","on":true},
+    {"id":"handback","label":"Hand-back judge","model":"haiku-5-5","on":true},
+    {"id":"egress","label":"Egress judge","model":"haiku-5-5","on":true},
+    {"id":"picture","label":"Picture maker","model":"gemini","on":true},
+    {"id":"shapeGate","label":"Shape gate","model":"clef","on":false},
+    {"id":"jobadv","label":"Job advisor","model":"sonnet-5-5","on":true},
+    {"id":"learn","label":"Learn","model":"haiku-5-5","on":true},
+    {"id":"afterReply","label":"After the reply","model":"haiku-5-5","on":true},
+    {"id":"answerCheck","label":"Answer check","model":"haiku-5-5","on":true},
+    {"id":"reviewer","label":"Reply reviewer","model":"haiku-5-5","on":true},
+    {"id":"recheck","label":"Still answers them?","model":"clef","on":true},
+    {"id":"chatDays","label":"Chat day summaries","model":"haiku-5-5","on":true},
+    {"id":"moveJudge","label":"Move judge","model":"haiku-5-5","on":true},
+    {"id":"stickerLook","label":"Sticker look","model":"haiku-5-5","on":true},
+    {"id":"askGate","label":"Before asking","model":"clef-flash","on":true},
+    {"id":"connect","label":"Connect notes","model":"haiku-5-5","on":false},
+    {"id":"noteRun","label":"Tex in a note","model":"haiku-5-5","on":true},
+    {"id":"mailRun","label":"Tex in mail","model":"haiku-5-5","on":true},
+    {"id":"nudgeOffer","label":"Nudge","model":"haiku-5-5","on":false},
+    {"id":"quietCheck","label":"Quiet check","model":"haiku-5-5","on":true},
+    {"id":"checkinResearch","label":"Research","model":"haiku-5-5","on":true},
+    {"id":"groupCard","label":"Group card","model":"haiku-5-5","on":true},
+    {"id":"friendCheck","label":"Friend check","model":"haiku-5-5","on":true},
+    {"id":"guestNames","label":"Guest names","model":"haiku-5-5","on":true},
+    {"id":"dream","label":"Dream","model":"haiku-5-5","on":true},
+    {"id":"daysum","label":"Day summaries","model":"haiku-5-5","on":true},
+    {"id":"housekeep","label":"Housekeeping","model":"haiku-5-5","on":true},
+    {"id":"aboutCheck","label":"Recheck About me","model":"sonnet-5-5","on":true}
+  ],
+  "fallbacks": [
+
+  ]
+}

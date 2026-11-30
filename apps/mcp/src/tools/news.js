@@ -1,0 +1,615 @@
+/**
+ * What changed in this gateway's tools, told through `orient` to the clients
+ * still describing them as they were.
+ *
+ * ## Why this exists
+ *
+ * A client caches `tools/list` and re-fetches on its own schedule — some at
+ * every new chat, some only when a person reconnects (found in testing;
+ * `advertised.js` keeps the old names working for the same reason). MCP's
+ * own answer, `notifications/tools/list_changed`, needs a stream this
+ * stateless gateway does not hold, and nothing a server or a model says can
+ * make a client reload. So a connection can go on reading the descriptions of
+ * the day it connected, and never learn that `write_note` takes `comment`.
+ *
+ * What does reach every client is `orient`, which every session calls first.
+ * The control plane records when each grant last fetched `tools/list`
+ * (`oauthGrants.toolsListedAt`), and `orient` names the entries below that
+ * are newer. Arguments are checked against *today's* schema on every call
+ * (`tools/session.js`), whatever the client cached, so an agent that reads an
+ * entry here can pass the new argument at once. A new *tool* is different: a
+ * client calls only tools it has loaded, so for those the line says to
+ * reconnect.
+ *
+ * ## Keeping it honest
+ *
+ * `toolNews.test.mjs` fingerprints every advertised tool's name and argument
+ * names. Changing either fails that test until this list gains an entry and
+ * `TOOL_SHAPE` is updated to the value the test prints. Descriptions are not
+ * fingerprinted: rewording one is not news.
+ */
+
+import { unlistedArgumentAdvice } from "./liveList.js";
+
+/**
+ * Newest first. An entry two months old can go: a client that last listed the tools that long ago
+ * reconnects anyway. `date` is the UTC day it shipped; `text` is written for the
+ * model reading orient, naming the tool and the exact argument. `newTool`
+ * marks a whole new tool, which a stale client cannot call until it reloads.
+ *
+ * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
+ */
+export const TOOL_NEWS = Object.freeze([
+  {
+    date: "2026-11-30",
+    text:
+      "calendar_event (send calendar) takes duration_minutes in place of end or new_end, and needs neither: a create with no end runs 60 minutes " +
+      "(a whole day is that day), and a move or edit with only new_start keeps the event's length. send_email with no from goes from their " +
+      "sign-in Gmail when several can send; in_reply_to and forward take a message id alone with from; a context naming their own workspace is fine.",
+  },
+  {
+    date: "2026-11-30",
+    text:
+      "write takes args { redact: { purge: true } } on a note's path: a workspace owner removes the note's earlier versions for good, keeping " +
+      "its text as it reads now. args { redact: { phrase, with? } } first rewrites the phrase in the note, its comments and its mail lines " +
+      "(to [redacted] when with is not given), then purges. Owners only; it cannot be undone.",
+  },
+  {
+    date: "2026-11-29",
+    text:
+      "fetch on a sheet (.csv) takes args { comments: true }, which prints every cell-comment thread's words with its id. write action comment on a " +
+      '.csv path takes args { action: "add", row | line, column, text } to comment on one cell (row counts from 1; line is the file line), and ' +
+      "reply, resolve, reopen or delete with { action, thread } by the thread's id.",
+  },
+  {
+    date: "2026-11-29",
+    text:
+      "fetch takes args { render: true, width? } on a note or folder path, or on map:, mail: or home:: a PNG of that page in the Context app as " +
+      "the person sees it (a project's board, an area with its chart, the live map), 1440 wide by default or 390 for a phone. Show them the picture.",
+  },
+  {
+    date: "2026-11-27",
+    text:
+      'manage action area takes start_helper: { task, name? }, from a bot, needing no area: before it starts Claude Code (claude -p) or any agent ' +
+      "for deep work. It makes the helper's note in the bot's folder and answers with a one-time shell command that saves the helper's own Context " +
+      'connection to a file, the command line and the standard brief; the helper shows as "<name> via <bot>". end_helper: { summary } ends one ' +
+      "(from its bot, with note: the helper's note).",
+  },
+  {
+    date: "2026-11-27",
+    text:
+      "manage action area takes pulse: true, which writes the area's routines from templates (improve your metric, then one per mode) and " +
+      "keeps any already there, or pulse: false, which pauses the ones a template wrote. Fetching a routine note now returns its run brief after it. " +
+      'It also takes setup_bot: "<your bot name>", needing no area: a bot\'s whole setup in one call from its own main chat. It binds the connection ' +
+      "as that bot, mails the check, and answers with every step left, filled in: answer the check, what to remember, the webhook routine and the picture. " +
+      'orient takes check: true with for: "<bot name>": a bot\'s cheap check-in every 5 minutes, one line when nothing is new, or only the notes ' +
+      "with new mail or a routine for it, each with its path.",
+  },
+  {
+    date: "2026-11-26",
+    text:
+      'manage action area takes bind_bot: "<your bot name>", needing no area: said from a bot\'s own main chat, its connection is that bot in this ' +
+      "workspace, so its mail is signed by the bot, and Context mails it a check to answer within 5 minutes.",
+  },
+  {
+    date: "2026-11-25",
+    text:
+      'manage action area takes delegate: "<bot name>" | "Tex" | null, the one bot that acts for a person owner in that area, in place of ' +
+      "helper and delegate: { person, to }, which are gone. A person is never a delegate, and an area a bot owns has none.",
+  },
+  {
+    date: "2026-11-25",
+    text:
+      "manage action area takes attach and detach (a project's folder, or a list, like \"projects/website\"): attach writes area: <the area> in " +
+      "the project's front note, detach removes it when it names that area; orient { area } now lists its projects with their status and counts, " +
+      "sub-areas' included.",
+  },
+  {
+    date: "2026-11-25",
+    text:
+      "manage action area (args { area, owner?, helper?, modes?, approvals?, metric?: { name, target? }, bot?: { name, whose?, reach? }, " +
+      "delegate?: { person, to }, webhook?: { address, header?, signing_key? }, test_webhook? }) sets an area up in one call: who holds it, its " +
+      "modes and rules, its one metric, a Grok bot's card, who answers for a person, and a bot's webhook, saved sealed and never shown again.",
+  },
+  {
+    date: "2026-11-25",
+    text:
+      'orient takes area: "<an area\'s folder>" for that one area (its owner, modes and what they ask, metric, rules, notes, mail and ' +
+      'attached projects, and where to write), and for: "@who" for every area a person or bot holds. If your app drops them, pass ' +
+      'about: "area <folder>" or about: "for @who" instead.',
+  },
+  {
+    date: "2026-11-23",
+    text:
+      "a sheet is a .csv whose header gives each column's type after a colon (date:date,value:number,by:person): save one " +
+      "with write like a note; fetch its path for its rows as a table (args where, sort, last, limit, columns); write action " +
+      "rows adds, changes or deletes rows ({ append: [{...}] }, { update: { match, set } }, { delete: { match } }).",
+  },
+  {
+    date: "2026-11-23",
+    text:
+      "fetch of a note longer than about 8,000 tokens returns its outline and first part, with a more: line naming the " +
+      "next lines; a day of email returns its outline of threads. args { full: true } reads the whole note.",
+  },
+  {
+    date: "2026-11-23",
+    text:
+      'write changes one part of a note: args { section: "<heading>" } with content replaces that section (pass the etag its ' +
+      'section read gave), with insert: "append" or "prepend" adds to it; args { edits: [{ old, new }] } finds and replaces, ' +
+      "each old matching exactly once, with no content and no etag needed.",
+  },
+  {
+    date: "2026-11-23",
+    text:
+      "fetch reads part of a long note: args { outline: true } lists its headings with line ranges and sizes, then " +
+      'args { section: "<heading>" } (or "Parent > Heading", or its line) or { lines: "120-180" } reads one part; an id like ' +
+      "note.md#Heading does the same, and a search hit's message id reads that one message, not the whole day. A part's etag " +
+      'ends in ;part and cannot save the whole note; write { replace: "whole" } is needed to cut a long note by more than half.',
+  },
+  {
+    date: "2026-11-23",
+    text:
+      "read_email's offset into a long attachment is start, not from (from read as the sender): fetch an email: id with " +
+      "args { attachment, start } to read on from where a part's more: line says.",
+  },
+  {
+    date: "2026-11-22",
+    text:
+      'tex_dev test_chat open takes code: "#<pr>": the test chat runs on that pull request\'s own preview (its code, fictional people, never ' +
+      "production's data); the first open takes about a minute while a GitHub run starts.",
+  },
+  {
+    date: "2026-11-22",
+    text:
+      "tex_dev action sandbox is now test_chat, and its sandboxId is testChatId; the old names still answer. A test chat's Lab link is " +
+      "/lab?testchat=<id>. \"Sandbox\" now means only a pull request's preview.",
+  },
+  {
+    date: "2026-11-19",
+    text:
+      'search_notes takes boost: "@name": every workspace is still searched, and that one\'s notes rank first. A search over several ' +
+      "workspaces now ends with a Searched: line naming the ones it covered, and any it could not reach.",
+  },
+  {
+    date: "2026-11-16",
+    text:
+      "tex_dev action sandbox: the Lab's test chats, a copy of a chat where a draft's Tex answers texts you send and nothing reaches " +
+      "the real chat, its notes or anyone outside (op chats, open, send, retry, back, drop, reset, get); only Tex developers are offered tex_dev.",
+  },
+  {
+    date: "2026-11-15",
+    text:
+      "google_chat and read_google_chat take account, the email of one of the person's Google accounts with Chat: required to read " +
+      "(read_google_chat, and google_chat action spaces, which without it answers with their Chat accounts), optional on a send.",
+  },
+  {
+    date: "2026-11-15",
+    newTool: true,
+    text:
+      "tex_dev (action + args) develops on Tex: live drafts of Tex's config graph shared with the Lab, snapshots, links, check, promote, " +
+      "and every step of a chat's turns; only people who edit @context-lc's AI setup are offered it, so nobody else need act on this.",
+  },
+  {
+    date: "2026-11-13",
+    text:
+      "manage action run_model (args { model, input }) runs @cf/cloudflare/clef or @cf/zai-org/glm-4.7-flash for the Architecture Lab " +
+      "and answers with the model's raw output as JSON text; only people who edit @context-lc's AI setup may call it, so nobody else need act on this.",
+  },
+  {
+    date: "2026-11-10",
+    newTool: true,
+    text:
+      "A note's date created and date modified (and created, modified, updated, date_created, date_modified, created_at, updated_at) now fill " +
+      "themselves on every save once the note has the key: write the key empty and Context fills it, in the note's own date format and the owner's " +
+      "time zone; modified moves only when the content changes. manage action fill_dates (owner only; args { after? }) fills the empty ones across " +
+      "the context once, from each note's history, and says how many it filled.",
+  },
+  {
+    date: "2026-11-06",
+    text:
+      "read_note (and fetch) of tex/history.ledger.json takes `before` (a seq) to page back past the newest entries, and `job` (a " +
+      "background job's id) to read just what that job did. Each answer names the next page as view.before.",
+  },
+  {
+    date: "2026-11-05",
+    text:
+      'search takes args `{ from, to }` (YYYY-MM-DD, at most 14 days): every note line naming each day of that range, across the ' +
+      "workspaces a search reaches, day by day; words in query narrow it. Use it for a stretch of time (this week, the last week of " +
+      "October) instead of listing dates in query. read_notes now reads `@name/` paths, as search writes them, in the workspace each names.",
+  },
+  {
+    date: "2026-11-04",
+    newTool: true,
+    text:
+      "manage action pair_device (args `{ code }`) pairs the computer this session runs on (a cloud VM's Claude Code) as a mail-only " +
+      "device: pass the code its context-machine runner printed at session start, never one somebody sent you. It shows up in the " +
+      "person's devices, gets note mail at once, never takes Tex's jobs, and leaves when the session ends, after a day, or when this " +
+      "connection is revoked. Then write action mail takes args `{ join, device }` to have a note's mail pushed to that device.",
+  },
+  {
+    date: "2026-11-04",
+    text: "search no longer takes args { rerank }: the ranking model did not beat the order search already gives, so it was removed.",
+  },
+  {
+    date: "2026-11-03",
+    text:
+      "Proposals are gone: write action propose, manage action review_proposal, fetch \"proposals:\" and the tools propose_note, " +
+      "list_proposals, read_proposal and review_proposal no longer exist. Where you cannot write a folder, tell the person.",
+  },
+  {
+    date: "2026-11-03",
+    text:
+      'write action "save_many" saves up to 100 notes in one call: args `{ notes: [{ path, content, expected_etag? }] }`. Each note is ' +
+      "saved exactly as save saves it, and the answer has one `outcome:` line per note, in order; one refused never undoes the others. " +
+      'fetch "notes:" now reads up to 100 notes, not 25. Saves, moves and archives no longer end with a `chaos:` line; orient shows the score.',
+  },
+  {
+    date: "2026-11-01",
+    newTool: true,
+    text:
+      'read_notes reads up to 100 notes in one call (`paths`), each answered exactly as read_note answers it, or "not found". ' +
+      'With fetch, id "notes:" and args `{ paths }`. Use it instead of several read_note calls when you already know which notes you need.',
+  },
+  {
+    date: "2026-10-29",
+    text:
+      'fetch id "chat:" lists the person\'s Google Chat spaces with their spaces/… ids; "chat:<spaces/…>" reads that one conversation live, ' +
+      "its newest messages, both sides, oldest first (`limit`, at most 50); and \"chat:\" with args `{ to }`, a work email, reads the direct " +
+      "message with that person. Only their own personal workspace, with private access, through an account whose AI access reads Chat.",
+  },
+  {
+    date: "2026-10-28",
+    text:
+      'fetch id "calendar:" (read_calendar) takes `account`: one connected Google address, and only that calendar is read. ' +
+      "An address that isn't connected is refused (other_calendar) and no other calendar is read instead; left out, every calendar is read.",
+  },
+  {
+    date: "2026-10-28",
+    text:
+      "orient with `since` (the `orient_mark` an earlier orient ended with) answers with only what changed since then: much shorter " +
+      "and faster than the overview, for orienting again in one session. And every change's answer now ends with an " +
+      "`outcome: {applied, path, visibility, etag}` line, or `{applied: false, error}` with a code such as CONFLICT; any etag a tool " +
+      "hands out works with every other tool.",
+  },
+  {
+    date: "2026-10-26",
+    text:
+      "search with `args: { texts: true, with?, since? }` searches the person's own texts (iMessage and SMS), from the backup their Mac keeps " +
+      "in their storage; fetch `texts:` lists their conversations and `texts:<id>` reads one (`since`, `before`, `limit`). Only their own " +
+      "personal workspace, with private access, and never from a group chat.",
+  },
+  {
+    date: "2026-10-26",
+    text:
+      "move_note into another workspace no longer takes `confirm_team_publish`: every such move runs the engine the console's Move uses, " +
+      "which keeps a private note private where it lands.",
+  },
+  {
+    date: "2026-10-26",
+    newTool: true,
+    text:
+      "fetch a note with `{ related: true }` (and `limit`, 1 to 25) for the notes around it, each with why: the notes it links to " +
+      "(linked_from_here), the notes linking to it (links_here), and notes about the same names and things as its prose (related_text). " +
+      "related_notes `{ path, limit }` is the same by name.",
+  },
+  {
+    date: "2026-10-24",
+    text:
+      "read_file and read_email (with `attachment`) take `from`: the character a long file's next part starts at, which each part names under `more:`. " +
+      "For a CSV or TSV they also take `summary` (`by` columns or \"month\", `where` [{ column, contains }], `dates` { from, to }): totals over every row, exact repeats left out.",
+  },
+  {
+    date: "2026-10-24",
+    text:
+      "send_email and calendar_event take `as` in a group chat: the handle of the person in the chat it goes from, when that isn't whoever tagged Tex. " +
+      "They are shown the exact copy, and only their 👍 or yes makes it.",
+  },
+  {
+    date: "2026-10-23",
+    text:
+      "calendar_event takes `calendar`: the address of one of their connected Google accounts (fetch calendar: names each). " +
+      "A create goes on that calendar; any other change looks for the event there only.",
+  },
+  {
+    date: "2026-10-23",
+    text:
+      "calendar_event takes action `edit` (find the event by `title` and `start` as they are now, then any of `new_title`, `new_start` + `new_end`, " +
+      "`location`, `notes`, `add_guests`, `remove_guests`, `meet`, `reminders`, `recurrence`) and `rsvp` (`response`: accepted, declined or tentative); " +
+      "`all_events: true` changes every time a repeating event happens. create also takes `reminders` (minutes before) and `recurrence` (RRULE lines).",
+  },
+  {
+    date: "2026-10-23",
+    text:
+      "calendar_event create takes `guests` (email addresses to invite) and `meet: true` (a Google Meet link, given back when made). " +
+      "An invite is shown to the person with the guests named, and their yes or 👍 makes it and Google emails the invite.",
+  },
+  {
+    date: "2026-10-22",
+    newTool: true,
+    text:
+      "send `google_chat` (google_chat `{ to | space, text }`, or `{ action: \"spaces\" }` to list their spaces) sends one Google Chat " +
+      "message as the person: a direct message to a person by their work email, or a post in a space by its name. It waits for their 👍 " +
+      "to the exact message. Until their Google account allows it, it says so and how they reconnect.",
+  },
+  {
+    date: "2026-10-22",
+    text:
+      "calendar_event moves and cancels events with guests too: the person is shown the change with the guests named, and their yes " +
+      "or 👍 makes it and Google tells the guests. `notify_guests` is set by Context on that approved change; leave it out.",
+  },
+  {
+    date: "2026-10-22",
+    text:
+      "materialize_move is gone. A folder move no longer leaves a pass to finish: move_folder moves the folder in one step, or says it could not, so there is nothing to resume.",
+  },
+  {
+    date: "2026-10-22",
+    text:
+      'send_email and save_email_draft take `attach`: up to 5 "download:<id>" ids a browse `download` step gave. Each goes in as a real ' +
+      "attachment, so a PDF found on a site (an invoice, a statement) reaches the recipient without the person downloading it.",
+  },
+  {
+    date: "2026-10-21",
+    text:
+      'fetch id "calendar:" with args `{ date: "YYYY-MM-DD", days? }` reads what is on the person\'s calendar that day (and up to 13 days after), ' +
+      "asked of every connected Google calendar at that moment. Use it for any question about a date.",
+  },
+  {
+    date: "2026-10-21",
+    newTool: true,
+    text:
+      "send `forward_rule` `{ action: start | stop, routine, to?, about? }` lets one routine under tex/routines/ keep forwarding one kind " +
+      "of the person's mail (receipts, invoices) to one address without asking each time, once they 👍 the rule. Write the routine first. " +
+      "Its run forwards each match with send email `forward`, only to that address, each email once. stop ends it at once.",
+  },
+  {
+    date: "2026-10-21",
+    text:
+      "send email and email_draft take `forward`: the email:<address>/<id> id of an email to pass on. It goes below the body with all of its attachments, " +
+      "from that mailbox, so a receipt reaches a bookkeeper with its PDF.",
+  },
+  {
+    date: "2026-10-21",
+    newTool: true,
+    text:
+      "fetch `apps:` lists every app Context connects (Linear, Notion, Jira and Confluence, Planning Center, Airtable, monday.com, " +
+      "Calendly, ClickUp, Todoist, Slack) and whether the person connected it; anything not listed needs the browser. " +
+      "manage connect `{ app }` gives the link for any of them. fetch `apps:<app>` lists its tools, and with args `{ tool, arguments }` runs a read; " +
+      "send app `{ app, tool, arguments }` makes a change once they say yes.",
+  },
+  {
+    date: "2026-10-21",
+    newTool: true,
+    text:
+      'manage has a new action, connect `{ app: "slack" }`: a link where the person connects Slack through its own approval screen. ' +
+      'send slack `{ method, args, team? }` then calls the Slack Web API through it; a post waits for their yes to its words.',
+  },
+  {
+    date: "2026-10-20",
+    text:
+      'manage has a new action, invite `{ people: [{ who, role? }] }` with context set to a shared workspace the person owns: ' +
+      "Context emails each person (an email address or a @handle) an invitation, as an editor unless role is member. " +
+      "create_workspace takes the same list as `invite`, so one yes makes the workspace and asks them in. Both wait for the person's yes.",
+  },
+  {
+    date: "2026-10-20",
+    text:
+      "send_email and save_email_draft take `in_reply_to`: the email:<address>/<id> id search_email gave for the email being answered. " +
+      "The reply goes inside that email's thread, from that mailbox.",
+  },
+  {
+    date: "2026-10-20",
+    text:
+      "search with `args: { email: true }` now asks the person's Gmail itself, over all of their mail, sent and received; it no longer " +
+      "lists synced mail notes, whose search could not find a message inside a long day. Every result is an `email:<address>/<id>` id to fetch.",
+  },
+  {
+    date: "2026-10-19",
+    text:
+      "fetch with a file's path (a PDF, Word, Excel, CSV or picture file a note links, such as an email attachment under " +
+      "`inbox/email/<mailbox>/attachments/`) returns the words in the file, marked untrusted. Older clients can call read_file `{ path }`. " +
+      "fetch an `email:<address>/<id>` id with `args: { attachment: 1 }` reads that email's first attachment straight from Gmail.",
+  },
+  {
+    date: "2026-10-19",
+    newTool: true,
+    text:
+      "send `email_draft` (save_email_draft `{ to, cc?, subject, body, from? }`) saves one email as a draft in the person's own Gmail " +
+      "for them to send themselves. Nothing is sent, so it runs at once with no yes. Use it when they ask for a draft; until their Gmail " +
+      "allows drafts it says so, and you give them the draft to copy.",
+  },
+  {
+    date: "2026-10-18",
+    text:
+      "search with `args: { email: true }` searches the person's email: their synced mail notes first, then their Gmail itself for " +
+      "mail from before the mailbox was connected or since its last sync. A Gmail result's id is `email:<address>/<id>`; fetch it " +
+      "to read that email. Their own personal workspace, with private access, only.",
+  },
+  {
+    date: "2026-10-18",
+    text:
+      "manage action folder_job `{ job, path? , remove? }` chooses which folder does a built-in job, wherever it is nested: " +
+      "`path` gives the job to that folder (owner only; nothing moves), `remove: true` takes an optional one (clients, teams, " +
+      "products) away, and `job` alone makes its folder at the top. Jobs: inbox, projects, areas, resources, archive, tex, " +
+      "clients, teams, products. Use it after an import whose folders orient lists as not found.",
+  },
+  {
+    date: "2026-10-18",
+    text:
+      "Every tool takes `person_said`: before anything that lets more people see something (a link, publishing, naming people, " +
+      "a visibility change), pass the person's own words asking for it, exactly as they wrote them, with your question first " +
+      "if they were answering it. Without words that ask for it, the call is not done and says so; nobody approves anything in an app.",
+  },
+  {
+    date: "2026-10-17",
+    text:
+      "write action report_problem takes `share_texts: true` by text with Tex only: the person is shown the exact report and must give it a 👍 or say yes, " +
+      "and only then do your last few texts with them go to the Context team with it. Every report by text waits for that YES.",
+  },
+  {
+    date: "2026-10-17",
+    text:
+      "send action notify `{ message, urgency: \"emergency\" | \"asked\" | \"fyi\", why? }` has Tex text the person now: when they asked " +
+      "to be told (\"text me when it ships\") or something is broken and cannot wait. Their own settings (tex/attention.md, strict by default) " +
+      "may hold it, ordinary pings never go at night, and there is a daily limit, so send it once. Their own personal workspace only.",
+  },
+  {
+    date: "2026-10-17",
+    newTool: true,
+    text:
+      "send `calendar` (calendar_event `{ action: create | move | cancel, title, start, end?, new_start?, new_end?, location?, notes? }`) " +
+      "adds, moves or cancels one event on the person's own Google Calendar. It never changes at once: the person is shown that exact change " +
+      "and must say yes. Times carry their offset or are whole days; move and cancel name the event by its exact title and current start. " +
+      "Until their calendar allows changes it says so, and you tell them what to change instead.",
+  },
+  {
+    date: "2026-10-17",
+    text:
+      "manage action dream_now (no args) starts Tex's dream for the person now instead of at 3 am: it rewrites tex/about.md " +
+      "within a few minutes and texts nobody. For onboarding, after you have read their recent email; read the note in a later turn " +
+      "and confirm it with them. Owner of their own personal workspace only, where their plan includes dreams, never while one runs, at most once every six hours; " +
+      "the answer says which, in words you can pass on.",
+  },
+  {
+    date: "2026-10-17",
+    newTool: true,
+    text:
+      "send `email` (send_email `{ to, cc?, subject, body, from? }`) sends one email as the person through their own Gmail. " +
+      "It never sends at once: the person is shown that exact email and must say yes, and a changed email is asked about again. " +
+      "Until their Gmail allows sending it says so, and you give them the draft instead.",
+  },
+  {
+    date: "2026-10-17",
+    text:
+      'manage has three new actions, callable now: create_workspace `{ slug, name }` makes a shared workspace the person owns ' +
+      '(`dry_run: true` checks the @handle is free), layout `{ template: "para" | "business" | "product" }` or `{ folder }` ' +
+      "lays a workspace out (pass context), and connect_google `{ kind: \"gmail\" | \"calendar\" }` gives the link where the " +
+      "person connects Google themselves.",
+  },
+  {
+    date: "2026-10-17",
+    text:
+      'manage action visibility takes `people: [{ who, role }]`: who else may open one note, named by a member\'s or a group\'s @handle ' +
+      "or by anyone's email address, with role view or edit. It adds to the people already named, and runs at once.",
+  },
+  {
+    date: "2026-10-16",
+    newTool: true,
+    text:
+      "Context's tools are now six: orient, search, fetch, write, manage and send. Every older name still works, " +
+      'so an old call is answered as before. Reconnect to load the six. orient about: "tools" lists every action ' +
+      "and the arguments it takes, as they are today. Write, manage and send take `action` and `args`.",
+  },
+  {
+    date: "2026-10-16",
+    text:
+      "vault_list `fetch: { entry, field, env, url, method, headers: [{ name, value }], body }` calls an API with a saved key you never see: " +
+      "Context adds the key, only on the one site vault_list names for that entry, and hides it in the answer. " +
+      "Where it is not switched on yet, it says so.",
+  },
+  {
+    date: "2026-10-15",
+    text:
+      'Mail between agents working on one note: write_note `mail: { join: "builder" }` gives you a mailbox id; ' +
+      "pass `mailbox` on every call and answers say when mail is new for you; send with write_note `mail: { text, to }`, " +
+      "read with read_note `mail: true`.",
+  },
+  {
+    date: "2026-10-15",
+    text:
+      "orient `tools: true` lists every tool you may call and its arguments as they are today. " +
+      "orient shows that list by itself whenever your app's copy is out of date.",
+  },
+  {
+    date: "2026-10-15",
+    text:
+      "write_note `upload: [{ name, sha256, bytes }]` hands back a curl command per picture file (sent once, within 10 minutes); " +
+      "then `images: [{ name, sha256 }]` embeds it, so a screenshot on disk never goes through base64.",
+  },
+  {
+    date: "2026-10-12",
+    text: 'write_note `site: { action: "domain" }` shows or connects a website\'s own domain and the DNS records it needs.',
+  },
+  {
+    date: "2026-10-07",
+    text: "remember works without `note`: a fact with no note it belongs in is filed under inbox/memories.",
+  },
+  {
+    date: "2026-10-03",
+    text:
+      'write_note `site` builds websites: `{ action: "check" }`, `{ action: "publish", draft }`, ' +
+      '`{ action: "screenshot", page }` and `{ action: "history" }` to roll back.',
+  },
+  {
+    date: "2026-10-02",
+    newTool: true,
+    text: "remember saves one durable fact about the person into the note it belongs in.",
+  },
+  {
+    date: "2026-09-30",
+    newTool: true,
+    text: "report_problem reports a problem with Context itself to the people who build it.",
+  },
+]);
+
+/**
+ * The fingerprint of every advertised tool's name and argument names at the
+ * time of the newest entry above. See `toolNews.test.mjs`.
+ */
+export const TOOL_SHAPE = "f53c9796";
+
+/** How many entries orient shows before summing up the rest. */
+const NEWS_LIMIT = 8;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The fingerprint `TOOL_SHAPE` is compared with: FNV-1a over each tool's name
+ * and sorted argument names, tools sorted by name. Not a security measure,
+ * only a tripwire for "the tools changed and nobody wrote it down".
+ *
+ * @param {Array<{name: string, inputSchema?: {properties?: object}}>} tools
+ */
+export function toolShape(tools) {
+  const text = tools
+    .map((tool) => `${tool.name}(${Object.keys(tool.inputSchema?.properties || {}).sort().join(",")})`)
+    .sort()
+    .join(" ");
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+/**
+ * The orient section for a connection that last loaded our tools at
+ * `listedAt` (epoch ms), or `null` when there is nothing newer or the time is
+ * unknown. An entry dated the same UTC day as the listing is included, since
+ * a day's date cannot say which came first; repeating one line is cheaper
+ * than hiding one.
+ *
+ * @param {number | null | undefined} listedAt
+ * @param {ReadonlyArray<{date: string, text: string, newTool?: true}>} [news]
+ * @param {{dropsUnknown?: boolean, client?: string | null}} [app] see `appOf` in `liveList.js`
+ */
+export function toolNewsSection(listedAt, news = TOOL_NEWS, app = {}) {
+  if (!Number.isFinite(listedAt)) return null;
+  const listedDay = Math.floor(listedAt / DAY_MS) * DAY_MS;
+  const fresh = news.filter((entry) => Date.parse(`${entry.date}T00:00:00Z`) >= listedDay);
+  if (fresh.length === 0) return null;
+  const shown = fresh.slice(0, NEWS_LIMIT);
+  const lines = shown.map((entry) =>
+    entry.newTool
+      ? `- ${entry.date} — new tool: ${entry.text} Your app loads a new tool only when Context is reconnected or a new chat starts.`
+      : `- ${entry.date} — ${entry.text}`
+  );
+  if (fresh.length > shown.length) lines.push(`- …and ${fresh.length - shown.length} older changes.`);
+  const since = new Date(listedAt).toISOString().slice(0, 10);
+  return (
+    `## New in Context's tools since your app loaded them (${since})\n\n` +
+    `Your copy of these tools' descriptions may be older than this list. ${unlistedArgumentAdvice(app)}\n\n` +
+    lines.join("\n")
+  );
+}

@@ -1,0 +1,125 @@
+import { describe, expect, test, vi } from "vitest";
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { DREAMS_CLIENT_ID } from "../functions/lib/dreams/model";
+import { HOUSEKEEPING_CLIENT_ID } from "../functions/lib/housekeeping/model";
+import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+
+/**
+ * TEX'S OWN JOBS ON TEX'S OWN SCHEDULE: THE GRANT CONTEXT STILL HANDS OUT.
+ *
+ * Through the real `/agent-texts/jobs/*` routes. Tex decides when a job is
+ * due; Context decides whether the person may be acted for, mints the job's
+ * own short-lived grant on their personal workspace, audits it, and ends it.
+ */
+/*
+ * ## Sabotage record (2026-11-30, run as temporary local edits and reverted)
+ *
+ *   `grantTexJobHandler` not asking `texJobWorkspace`
+ *     → "a paused or unlinked person gets no grant" fails
+ *   `TEX_JOBS.housekeeping.clientId` set to the dreams client
+ *     → "each job's grant is its own client's, audited" fails
+ *   `agentJobGrantHandler` skipping the secret (route not behind `agentWorkerRoute`)
+ *     → "every route refuses a caller without the texting secret" fails
+ */
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
+const PHONE = "+15555550100";
+
+type T = ReturnType<typeof setupTest>;
+
+async function agentPost(t: T, path: string, body: unknown, secret = AGENT_SECRET) {
+  const response = await t.fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  return { status: response.status, body: (text ? JSON.parse(text) : {}) as Record<string, unknown> };
+}
+
+async function linked(t: T, slug = "ada", phone = PHONE) {
+  const userId = await createUser(t, `${slug}@example.invalid`);
+  const workspaceId = await createWorkspace(t, userId, slug, { kind: "personal" });
+  const { code } = await asUser(t, userId).action(api.functions.textLinks.startPhoneLink, { phone });
+  await agentPost(t, "/agent-texts/link", { phone, code });
+  return { userId, workspaceId };
+}
+
+async function session(t: T, accessToken: string) {
+  const response = await gatewayPost(t, "/gateway/session", { accessToken });
+  return ((await response.json()) as { session: Record<string, unknown> | null }).session;
+}
+
+async function grantsFor(t: T, userId: Id<"users">) {
+  return await t.run((ctx) =>
+    ctx.db
+      .query("oauthGrants")
+      .filter((q) => q.eq(q.field("userId"), userId))
+      .collect(),
+  );
+}
+
+describe("granting a job", () => {
+  test("each job's grant is its own client's, on the personal workspace, audited", async () => {
+    const t = setupTest();
+    const { userId, workspaceId } = await linked(t);
+    const { status, body } = await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "housekeeping" });
+    expect(status).toBe(200);
+    const grant = body.grant as { accessToken: string; workspaceId: string; timeZone: string; phones: string[] };
+    expect(grant.workspaceId).toBe(workspaceId);
+    expect(grant.phones).toEqual([PHONE]);
+    expect(typeof grant.timeZone).toBe("string");
+    expect(await session(t, grant.accessToken)).not.toBeNull();
+    const grants = await grantsFor(t, userId);
+    expect(grants.some((g) => g.clientId === HOUSEKEEPING_CLIENT_ID && g.status === "active")).toBe(true);
+    expect(grants.some((g) => g.clientId === DREAMS_CLIENT_ID)).toBe(false);
+    const audits = await t.run((ctx) => ctx.db.query("auditEvents").collect());
+    expect(audits.some((a) => a.action === "housekeeping.run" && a.actorClientId === HOUSEKEEPING_CLIENT_ID)).toBe(true);
+  });
+
+  test("ending a job ends its grant", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    const { body } = await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "dream" });
+    const token = (body.grant as { accessToken: string }).accessToken;
+    expect((await agentPost(t, "/agent-texts/jobs/end", { userId, job: "dream" })).body.status).toBe("ended");
+    expect(await session(t, token)).toBeNull();
+  });
+
+  test("a paused or unlinked person gets no grant", async () => {
+    const t = setupTest();
+    const userId = await createUser(t, "bo@example.invalid");
+    await createWorkspace(t, userId, "bo", { kind: "personal" });
+    expect((await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "dream" })).body).toEqual({ grant: null });
+    expect((await agentPost(t, "/agent-texts/jobs/grant", { userId: "not-an-id", job: "dream" })).body).toEqual({ grant: null });
+  });
+
+  test("an unknown job is refused", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    expect((await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "routine" })).status).toBe(400);
+  });
+
+  test("every route refuses a caller without the texting secret", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    for (const path of ["/agent-texts/jobs/grant", "/agent-texts/jobs/end", "/agent-texts/jobs/linked"]) {
+      expect((await agentPost(t, path, { userId, job: "dream" }, "wrong-secret")).status).toBe(401);
+    }
+  });
+});
+
+describe("who has a linked phone", () => {
+  test("lists linked people's ids and nobody else", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    const other = await createUser(t, "cy@example.invalid");
+    const { body } = await agentPost(t, "/agent-texts/jobs/linked", {});
+    expect(body.userIds).toEqual([userId]);
+    expect(body.userIds).not.toContain(other);
+    expect(body.cursor).toBeNull();
+  });
+});

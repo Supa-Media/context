@@ -1,0 +1,737 @@
+/**
+ * `callToolForSession` — the one path from a client's tool call to a tool: cross-context routing,
+ * the per-call scope refusals, argument validation, and then `callTool`. Read off THIS FILE by
+ * toolArguments.test.mjs and crossContext.test.mjs (see test/gatewaySource.mjs).
+ */
+
+import { withAppLink } from "../notes/appLink.js";
+import "./texConnection.js"; // hands Tex the parts it takes from the gateway, this dispatcher among them, once it loads
+import { sandboxGateOf, toolAnswer } from "../labSandbox/policy.js";
+import { afterRead, sandboxNamedAlike } from "../labSandbox/sandboxTools.js";
+import { withMailFooter } from "../mail/footer.js";
+import { AGENT_ACTIVITY_TOOLS, recordAgentActivity } from "../live/agentActivity.js";
+import { activityHintOf } from "../live/activityHint.js";
+import { recordAgentRead } from "../live/readLog.js";
+import { recordSheetRead } from "../data/sync/sheetReads.js";
+import { callTool } from "./dispatch.js";
+import { reportOpenedNote } from "../search/quality.js";
+import { inWordsOf, translateV2Params } from "./v2/translate.js";
+import { SAVE_MANY_TOOL, saveMany } from "./v2/saveMany.js";
+import { readNotesAcross, readsAcross } from "./readNotesAcross.js";
+import { checkEtagPlaces, etagRefusalByName, noteOwnWorkspace, placeAnswerEtags } from "./etagPlace.js";
+import { addressByPath } from "./pathAddress.js";
+import { disabledToolNames, disabledToolRefusal } from "../plugins/enablement.js";
+import {
+  FORM_TOOLS,
+  STAFF_ONLY_TOOLS,
+  isUsableContextName,
+  ROUTING_PLANNING_TOOLS,
+  toolIsWriting,
+  toolDefinitions,
+} from "./registry.js";
+import {
+  hasScope,
+  participatesInForms,
+  SCOPE_WRITE,
+  SessionRefusal,
+  StorageUnavailable,
+  writesAnywhere,
+} from "../session.js";
+import { isPlumbing, PrivacyOverrides } from "../privacy/engine.js";
+import { editsPinnedContext } from "../context/identity.js";
+import { RUN_MODEL_WHO } from "./runModel.js";
+import { normalizePath } from "../notes/paths.js";
+import { pluginForTool } from "../plugins/catalog.js";
+import { measuredCall, reportToolUsage } from "../mcp/usage.js";
+import { splitMessageAnchor } from "../search/commsIndex.js";
+import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./advertised.js";
+import { toolError } from "./results.js";
+import { heldFacts, okFromOf } from "./heldFacts.js";
+import { MACHINE_RUN_REFUSAL, machineRunRefuses } from "./machineRun.js";
+import { texMachineCall } from "../machines/texTools.js";
+import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
+import { NoteCapReached, asRelocation } from "../store/noteCap.js";
+import { recordRead } from "../privacy/egress.js";
+import { createPending, findPending, ALREADY_ASKED, shownBefore, takeDone } from "./approvals.js";
+import { HELD_GATES } from "./heldGates.js";
+import { irreversibleOf } from "./irreversible.js";
+import { slackPlace } from "./connectors.js";
+import { likedPreviewAllows } from "./likedPreview.js";
+import { wordsOfTurn } from "../../../../packages/shared/src/texContract/turnWords.cjs";
+import { actsOnOwnAccount } from "../../../../packages/shared/src/texContract/groupSession.cjs";
+import { wideningOf } from "../privacy/widening.js";
+import { judgeSubject } from "../privacy/judgeSubject.js";
+import { loadPrivacyState } from "../privacy/state.js";
+import { recordChange } from "../activity/record.js";
+import { TEXTS_GROUP_CLIENT_ID } from "../machines/reach.js";
+import { TEX_ASKS_TOOL, texAsks } from "./texAsks.js";
+import { ownAccountRoute } from "./ownAccountTarget.js";
+import { EMAIL_TOOL } from "../../../../packages/shared/src/texContract/toolContract.cjs";
+import { CALENDAR_TOOL } from "./calendarWrite.js";
+import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
+import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
+
+/** The tools that only ever act as the connection's own account, through its own grant (`ownAccountTarget.js`). */
+const OWN_ACCOUNT_TOOLS = new Set([EMAIL_TOOL, CALENDAR_TOOL, GOOGLE_CHAT_TOOL, FORWARD_RULE_TOOL]);
+
+/**
+ * Tools that rearrange notes inside one context. A move adds nothing, so on a
+ * context at its free-tier note cap these run inside `asRelocation` and are
+ * never refused for it; a move *into* a context from another one is not here.
+ */
+const RELOCATING_TOOLS = new Set([
+  "move_note",
+  "move_notes",
+  "move_folder",
+  "archive_note",
+]);
+
+/**
+ * A create refused at the free tier's note cap, as the sentence that says what
+ * still works — never an unhandled throw. Anything else is rethrown.
+ */
+async function answeringNoteCap(run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof NoteCapReached) return toolError(error.message);
+    throw error;
+  }
+}
+
+/**
+ * THE ASK-FIRST GATE, at the one place every AI client's call passes.
+ *
+ * Only the few calls nobody can take back wait for the person: an email and a
+ * calendar change (`HELD_GATES`, each with its exact copy), claiming a
+ * workspace's @handle, which is never freed, and inviting people, whose email
+ * cannot be unsent (`irreversible.js`). Everything else runs at once.
+ * The widening holds that once sat here — a link, a publish, a visibility
+ * change, a write into another workspace, held for a yes as a guard against
+ * prompt injection — were removed by the owner on 2026-10-17 ("everything
+ * needed approval"; docs/decisions/privacy-and-sharing/agent-egress.md).
+ *
+ * A held call is a pending approval in the connection's own context and the
+ * model is told, in band, what it would have done and who can allow it. Never
+ * thrown, never silent: a refusal the model cannot read is one it retries.
+ * `supplied` — the arguments as the client sent them, `context` included — is
+ * what is stored and what is replayed, so an approved call routes exactly as
+ * the asked one did.
+ */
+async function egressGate(suppliedName, supplied, args, { store, session, target, targetStore, into, personSaid }) {
+  // Read by the name it is dispatched under (`archive_chat` is `save_context`);
+  // stored and replayed as supplied, so a released call routes as asked.
+  const name = canonicalToolName(suppliedName);
+  // An email or a calendar change always waits for a yes to its exact copy.
+  if (Object.hasOwn(HELD_GATES, name)) return await HELD_GATES[name](supplied, { store, session, target });
+  if (typeof session.sharingJudge === "function" && session.egress?.approved !== true) {
+    const refused = await judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid });
+    if (refused) return refused;
+  }
+  if (session.egress?.approved === true) return null;
+  // A Slack post is asked about by the name Slack gives its channel or person, never an id.
+  const slack = name === "slack_api" ? await slackPlace(targetStore ?? store, args) : null;
+  const held = irreversibleOf(name, args, { into: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : null, slack });
+  if (held === null) return null;
+  const { because, ...claim } = held;
+  const userId = session.actorUserId;
+  // Their 👍 on Tex's own preview of exactly this message (`likedPreview.js`).
+  if (name === "slack_api" && likedPreviewAllows(session, args, slack)) {
+    await recordChange(store, "approve_action", session.scope, [], {
+      tool: suppliedName,
+      by: "thumbs_up_on_preview",
+      client_id: session.actorClientId ?? null,
+      team_visible: false,
+    }).catch(() => {});
+    console.log(JSON.stringify({ event: "thumbs_up_preview", tool: name, released: true }));
+    return null;
+  }
+  const released = await takeDone(store, {
+    name: suppliedName,
+    args: supplied,
+    userId,
+    clientId: session.actorClientId,
+  });
+  if (released) return released;
+  const ledger = session.egress?.ledger ?? null;
+  const texting = session.egress?.texting === true;
+  const existing = await findPending(store, { name: suppliedName, args: supplied, userId });
+  if (session.egress?.texting === true && shownBefore(existing)) return toolError(ALREADY_ASKED);
+  const record =
+    existing?.record ??
+    (await createPending(store, {
+      name: suppliedName,
+      args: supplied,
+      actor: store.actor,
+      // The asking connection's own tier and scopes, for the trail: the
+      // replay runs as the person who approved (`replayAsAsked`).
+      tier: session.scope,
+      scopes: session.scopes,
+      widening: claim,
+      workspaceId: target.workspaceId,
+      texting,
+      armed: false, // armed by `textedAsk` once the ask goes out whole
+    }));
+  if (record === null) {
+    return toolError(
+      `Not done: this would ${claim.summary}, and the person has too many approvals waiting already. ` +
+        "Ask them to clear some first.",
+    );
+  }
+  if (ledger && !ledger.asked.some((asked) => asked.id === record.id)) ledger.asked.push(record);
+  // `held` tells the turn (and so the turn log and the bench) that this call
+  // was not refused but is waiting for the person; it runs when they say yes.
+  // Texted: the facts, and Tex's own answer is the ask (`heldFacts.js`).
+  if (texting) return heldFacts({ copy: record.detail ?? null, what: claim.summary, okFrom: okFromOf(session), because });
+  return {
+    ...toolError(
+      `Not done: this would ${claim.summary}. It needs the person's approval first, because ${because}. ` +
+        "They can approve it in the Context app. " +
+        "Once they have, call this tool again with exactly the same arguments and it will run.",
+    ),
+    held: true,
+  };
+}
+
+/**
+ * THE SHARING JUDGE (`SHARING_JUDGE = "on"`; the owner, 2026-10-17 and
+ * 2026-10-18: "ship the judge for sharing approvals and turn it on in
+ * production").
+ *
+ * A call that would let more people see something (`privacy/widening.js`)
+ * runs when the person's own words ask for it, as a small model with almost
+ * no context reads them (`privacy/judge.js`); otherwise the model is told to
+ * ask them in the chat and call again. Nothing is held, nobody taps anything.
+ *
+ * The words are the person's message when this gateway ran the turn itself
+ * (`session.egress.turn`, set by `/agent`; `wordsOfTurn`), or, over Tex's MCP
+ * door, the words the inbound handoff kept for the turn (`texTurn.js`), and only then: a model's
+ * `person_said` is never read for such a turn, and a turn of ours with no
+ * person behind it (a dream, a try-it run) has no words. An MCP client's chat
+ * is never seen here, so its `person_said` is the client's report of them.
+ *
+ * An ordinary write into another workspace the caller belongs to
+ * (`elsewhereOnly`) is not judged: it names no link, no publication and
+ * nobody new, and it was the friction approvals were removed for. Nor is a
+ * note made team-visible inside a folder that already reads team
+ * (`folderDefaultOnly`, the owner, 2026-11-09): it only matches the folder,
+ * and the judge's answers on it were a coin toss (10 of 20 identical yeses).
+ */
+async function judgedGate(name, suppliedName, args, { store, session, target, targetStore, into, personSaid }) {
+  const writes =
+    typeof into === "string" && into !== "" && toolIsWriting(name) && !ROUTING_PLANNING_TOOLS.has(name);
+  const widening = await wideningOf(name, args, {
+    into,
+    writes,
+    // The exact-note overrides are the owner's alone, so a team-tier caller is
+    // measured without them, as `scope_info` shows that tier the folder rules.
+    privacy: async () => {
+      const privacy = await loadPrivacyState(targetStore);
+      return { rules: privacy.rules, overrides: target.scope === "private" ? privacy.overrides : new PrivacyOverrides() };
+    },
+  });
+  if (widening === null || widening.elsewhereOnly === true) return null;
+  // A note made team-visible in a folder that already reads team matches the
+  // folder: no judge (the owner, 2026-11-09), and the publish flag the tool
+  // asks for is supplied as a judged yes would supply it.
+  if (widening.folderDefaultOnly === true) {
+    if (advertisesTeamConfirmation(name)) args.confirm_team_publish = true;
+    await recordChange(store, "judge_skip_folder_default", session.scope, [], { tool: suppliedName, summary: widening.summary });
+    return null;
+  }
+  const ours = session.egress?.complete === true;
+  const turn = session.egress?.turn;
+  const own = turn ? turn.note ?? wordsOfTurn(turn.history ?? [], turn.question ?? "") : ours ? "" : null;
+  const words = own ?? (typeof personSaid === "string" ? personSaid : "");
+  const verdict = await session.sharingJudge({
+    words,
+    action: widening.summary,
+    workspace: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : undefined,
+    subject: await judgeSubject(targetStore, args),
+  });
+  if (verdict.allow === true) {
+    // Their yes, found in their words, is what the tools' own publish flag asks for.
+    if (widening.publishes === true && advertisesTeamConfirmation(name)) args.confirm_team_publish = true;
+    await recordChange(store, "judge_allow", session.scope, [], { tool: suppliedName, summary: widening.summary });
+    return null;
+  }
+  const why = verdict.reason ? ` (${verdict.reason.replace(/\.$/, "")})` : "";
+  return toolError(
+    own !== null
+      ? `Not done yet: this would ${widening.summary}, and the person's message doesn't ask for that${why}. ` +
+          "Ask them plainly whether they want it; if they say yes, call it again then."
+      : `Not done: this would ${widening.summary}, and Context runs that only when the person has asked for it${why}. ` +
+          "Ask them in this chat. When they say so, call again with the same arguments and person_said set to " +
+          "their words exactly as they wrote them, with your question first if they were answering it.",
+  );
+}
+
+/** Whether the advertised schema for `name` takes `confirm_team_publish`. */
+function advertisesTeamConfirmation(name) {
+  const tool = toolDefinitions().find((entry) => entry.name === name);
+  return Boolean(tool?.inputSchema?.properties?.confirm_team_publish);
+}
+
+/**
+ * A group chat's turn: the group client's grant, or a Lab group test chat's, which runs on the Lab user's own grant
+ * (`Supa-Media/tex:lab/gateway/labSandbox/chatRun.js`) and is told what a real group's turn is told.
+ */
+function groupTurn(session, sandbox) {
+  return session?.actorClientId === TEXTS_GROUP_CLIENT_ID || sandbox?.about?.kind === "group";
+}
+
+/**
+ * The Tex service's door: an action only Tex's own code makes (`tex_asks`, `vault_type`), never a model's: through
+ * `callToolForSession`, every model's way in, each is an unknown tool. A released held call replays through that.
+ * `door` is what the `TexMcp` binding hands over (`http/texMcpDoor.js`: the env and control plane), for `tex_model`.
+ */
+export async function callTexAction(params, store, session, door = {}) {
+  if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments);
+  if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
+  if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
+  if (params?.name === "tex_ledger") return (await import("./texLedger.js")).texLedgerAction(store, params.arguments);
+  if (params?.name === "tex_lab_ledger") return (await import("./texLabLedger.js")).texLabLedgerAction(params.arguments, session, door);
+  if (params?.name === "tex_connectors") return (await import("./texConnectors.js")).texConnectors(store, params.arguments, session);
+  if (params?.name === "tex_chat_home") return (await import("./texChatHome.js")).texChatHome(params.arguments, store, { callTool: callToolForSession });
+  if (params?.name === "tex_setup") return (await import("./texSetup.js")).texSetup(params.arguments, store, session);
+  if (params?.name === "tex_desk") return (await import("./texDesk.js")).texDesk(params.arguments, store, session);
+  if (params?.name === "tex_notes") return (await import("./texNotes.js")).texNotes(params.arguments, store, session);
+  if (params?.name === "tex_model") return (await import("./texModel.js")).texModelAction(params.arguments, session, door);
+  if (params?.name === "tex_review") return (await import("./texReview.js")).texReviewAction(params.arguments, store, session, door);
+  if (params?.name === "tex_forward_tools") return (await import("./forwardRule.js")).forwardToolsAction(store, session, params.arguments);
+  if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);
+  if (params?.name === "tex_web") return (await import("./texWeb.js")).texWebAction(params.arguments, session, door);
+  if (params?.name === "tex_control") return (await import("./texControl.js")).texControlAction(store, session, params.arguments, door);
+  if (params?.name !== TEX_ASKS_TOOL) return toolError(`Call ${TEX_ASKS_TOOL} here.`);
+  return texAsks(params.arguments, store, session, {
+    replay: (approver, record) => callToolForSession({ name: record.tool, arguments: record.args }, store, approver),
+  });
+}
+
+/** Run one tool call for this session, enforcing scope. Shared by both eras. */
+export async function callToolForSession(params, store, session, options = {}) {
+  const { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
+  if (error) return toolError(error);
+  // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
+  // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.
+  const sandbox = sandboxGateOf(store?.env) ?? session?.labSandbox ?? null;
+  if (sandbox !== null) {
+    // The test chat answers its writes itself, so an etag from another workspace is refused here, by name (`etagPlace.js`).
+    // Which workspace a plain path means here, for the test chat's own write stub (`policy.js` `toolAnswer`).
+    noteOwnWorkspace(sandbox, workspaceNameOf(session));
+    const wrongPlace = etagRefusalByName(call?.name, call?.arguments, workspaceNameOf(session));
+    if (wrongPlace) return inWordsOf(v2, toolError(wrongPlace));
+    const stubbed = await toolAnswer(canonicalToolName(call?.name), call?.arguments, sandbox);
+    // A note the test chat wrote is told the notes beside it named alike, as a real read is (`notes/namedAlike.js`).
+    if (stubbed !== null) return groupTurn(session, sandbox) ? await sandboxNamedAlike(canonicalToolName(call?.name), call?.arguments, stubbed, sandbox) : stubbed;
+  }
+  // A job part on the person's computer never reaches outside, by either the v2 name or the tool it translated to.
+  if (machineRunRefuses(session, canonicalToolName(params?.name)) || machineRunRefuses(session, canonicalToolName(call?.name))) return toolError(MACHINE_RUN_REFUSAL);
+  // Tex's own machine tools, never listed: Tex's texting clients only, answered here and never routed (`machines/texTools.js`).
+  const texMachines = await texMachineCall(call?.name, call?.arguments, store, session, sandbox);
+  if (texMachines !== null) return texMachines;
+  // A staff-only tool (`STAFF_ONLY_TOOLS`) is refused before it is routed anywhere: a cross-context call must not reach it either.
+  if (STAFF_ONLY_TOOLS.has(canonicalToolName(call?.name)) && !editsPinnedContext(session)) {
+    return toolError(RUN_MODEL_WHO);
+  }
+  // `save_many` is one ordinary `write` per note, each back through this function and every gate in it (`saveMany.js`).
+  if (v2 && call?.name === SAVE_MANY_TOOL) {
+    return inWordsOf(v2, await saveMany(call.arguments, (one) => callToolForSession({ name: "write", arguments: one }, store, session, { appLinks: options.appLinks })));
+  }
+  // Paths in other workspaces (`@band/...`, as search writes them): one read per workspace, each back through here (`readNotesAcross.js`).
+  if (readsAcross(call?.name, call?.arguments)) {
+    return inWordsOf(v2, await readNotesAcross(call.arguments, (args) => callToolForSession({ name: "read_notes", arguments: args }, store, session, { ...options, legacy: true })));
+  }
+  // A model's fetch reads a long note in part unless it asks for full (`notes/readCapped.js`); the gateway's own reads are whole.
+  if (v2?.tool === "fetch") options = { ...options, fetchCap: true };
+  // A group chat's Tex is told which search hits are private notes (`search.js` `PRIVATE_HIT_LABEL`; `roomCheck.js`)
+  // and, on a read, which notes beside it are named alike (`notes/namedAlike.js`).
+  const groupClient = groupTurn(session, sandbox);
+  if (groupClient) options = { ...options, markPrivate: true, namedAlike: true };
+  const result = await measuredCall(store, session, call, (routed) => routeToolCall(call, store, session, routed, options));
+  // A real read in a Lab test chat, with what its turns wrote put in (`labSandbox/sandboxTools.js`).
+  if (sandbox !== null && typeof sandbox.call === "function") {
+    const read = await afterRead(canonicalToolName(call?.name), call?.arguments, result, sandbox);
+    return inWordsOf(v2, groupClient ? await sandboxNamedAlike(canonicalToolName(call?.name), call?.arguments, read, sandbox) : read);
+  }
+  return inWordsOf(v2, result);
+}
+
+async function routeToolCall(params, store, session, routed, options = {}) {
+  // Read as the advertised types: a stale client sends an argument its copy lacks as text (`advertised.js`).
+  const supplied = coercedArguments(params?.name, params?.arguments);
+  const args = supplied && typeof supplied === "object" && !Array.isArray(supplied) ? { ...supplied } : {};
+
+  /**
+   * The addressed context, if the call named one.
+   *
+   * **Everything below this point runs against the addressed context, and nothing above it
+   * decided anything** (the v2 translation above only renames the call). This function and
+   * `toolsForSession` are the only two places authority is decided, and a call into somebody
+   * else's workspace is clamped by *their* membership, not the connected one's. Resolving a
+   * context anywhere else — in a tool, in a path parser — is a second authority decision, and
+   * the second one is the one that drifts.
+   *
+   * `context` is dropped from the arguments before the tool sees them: it addresses the call, it
+   * is not an input to any tool, and a tool that grew an argument of that name would otherwise be
+   * handed a routing token.
+   */
+  /*
+    THE `@name/path` SUGAR, in the same one place. A path that opens with a
+    workspace's name (`@band/gigs/show.md`), as a search across workspaces
+    writes it (`search.js`), addresses the call the way `context: "@band"`
+    with `gigs/show.md` does: the name goes to `context`, the rest stays the
+    path. A call that names a context and opens its path with the same name
+    has said one place twice, and the name leaves the path; one that writes
+    another's name there has said two things, and is refused saying which to
+    drop (`addressedTwice`, 2026-11-08). Planned in
+    CLAUDE.md as sugar over the same routing; measured on 2026-10-10 when a
+    cheap model passed the prefixed path as-is 120 times in one round.
+  */
+  const crossed = addressByPath(params?.name, args);
+  if (crossed) return toolError(crossed);
+  const requested = args.context;
+  delete args.context;
+  // The person's words, for the sharing judge only (`judgedGate`); never a tool's input.
+  const personSaid = args.person_said;
+  delete args.person_said;
+
+  let target = session;
+  let targetStore = store;
+  /*
+    Present but unusable is a refusal, never a fall-through to the default.
+    A `context` of `123`, of `""`, or of an object is a client that meant to
+    address somewhere else and failed to say where — and quietly serving the
+    context it did not ask for is how a note gets written into the wrong workspace.
+    Absent is the only thing that means "here".
+  */
+  if (requested !== undefined && requested !== null && !isUsableContextName(requested)) {
+    return toolError("this connection has no access to that context; call orient to see the ones it reaches");
+  }
+  if (isUsableContextName(requested)) {
+    // A deployment that never installed the opener — a self-host shim, a test
+    // harness — refuses rather than silently serving the default context. The
+    // failure a person can act on is "that did not happen"; the one they cannot
+    // is a note filed in the wrong workspace.
+    if (typeof store.openContext !== "function") {
+      return toolError("this connection cannot address another context; leave context out");
+    }
+    try {
+      ({ session: target, store: targetStore } = await store.openContext(requested));
+      routed.workspaceId = target.workspaceId;
+    } catch (error) {
+      // One answer for a name that is not covered, a name that is not a name,
+      // and a name nobody has ever registered — the refusal `selectWorkspace`
+      // gives the URL form, for the reason it gives: a distinguishable answer
+      // is an existence oracle over a global namespace.
+      if (error instanceof SessionRefusal) {
+        return toolError("this connection has no access to that context; call orient to see the ones it reaches");
+      }
+      // Reachable, and its bucket is not. Said plainly, because it is the one
+      // failure here the person can fix — and said WITHOUT the reason, because
+      // `StorageUnavailable`'s own doc comment reserves that for this gateway's
+      // structured logs: "It never reaches a caller: `index.js` answers every
+      // one of these with the same 503." Interpolating `error.message` here
+      // made that false, and the reasons it published are plumbing state
+      // (`workspace mismatch` — the two-party disagreement signal — plus
+      // `no proof of authorization`, `refresh token in binding`,
+      // `cross-provider credential`, `binding not allowed`, `unknown
+      // provider`), pollable by any member of any covered context.
+      if (error instanceof StorageUnavailable) {
+        // Named, and the action attributed to whoever can take it. This branch
+        // is reached only on the cross-context hop, so it is by definition
+        // about another context — often one the caller is a `member` of and
+        // cannot reconnect. The identically-worded 503 is about the caller's
+        // own context, where "reconnect it" is advice they can act on.
+        return toolError(
+          `${target?.name || "that context"} has no reachable storage right now; ` +
+            "its owner can reconnect it from their dashboard. Tell the person, and try again later.",
+        );
+      }
+      throw error;
+    }
+    // An email, a Google Chat message, a calendar change or a forward rule always acts as the connection's own account:
+    // a context naming the caller's own personal workspace changes nothing, so the call runs as if it named none
+    // (`ownAccountTarget.js`). Any other context reaches the gate's refusal.
+    ({ target, targetStore } = ownAccountRoute(OWN_ACCOUNT_TOOLS.has(canonicalToolName(params?.name)), { session, store, target, targetStore }));
+    routed.workspaceId = target.workspaceId;
+  }
+
+  if (
+    params?.name === "move_note" &&
+    (args.source_context !== undefined || args.destination_context !== undefined)
+  ) {
+    if (
+      (args.source_context !== undefined && !isUsableContextName(args.source_context)) ||
+      (args.destination_context !== undefined && !isUsableContextName(args.destination_context))
+    ) {
+      return toolError("this connection has no access to that context; call orient to see the ones it reaches");
+    }
+    const openNamedContext = async (name) => {
+      if (!isUsableContextName(name)) return { session: target, store: targetStore };
+      if (typeof store.openContext !== "function") {
+        throw new SessionRefusal(403, "insufficient_scope", "This connection cannot address another context.");
+      }
+      return store.openContext(name);
+    };
+    let sourceTarget;
+    let destinationTarget;
+    try {
+      sourceTarget = await openNamedContext(args.source_context);
+      destinationTarget = await openNamedContext(args.destination_context);
+      routed.workspaceId = destinationTarget.session.workspaceId;
+    } catch (error) {
+      if (error instanceof SessionRefusal) {
+        return toolError("this connection has no access to that context; call orient to see the ones it reaches");
+      }
+      if (error instanceof StorageUnavailable) {
+        return toolError(
+          "one of those contexts has no reachable storage right now; its owner can reconnect it from their dashboard. Tell the person, and try again later.",
+        );
+      }
+      throw error;
+    }
+    const wrongPlace = await checkEtagPlaces(args, { workspace: workspaceNameOf(sourceTarget.session), store: sourceTarget.store });
+    if (wrongPlace) return toolError(wrongPlace);
+    const crossArgs = { ...args };
+    delete crossArgs.source_context;
+    delete crossArgs.destination_context;
+    const badArguments = toolArgumentRefusal(params?.name, supplied, target.scope);
+    if (badArguments) return toolError(badArguments);
+    if (!hasScope(sourceTarget.session, SCOPE_WRITE)) {
+      return toolError(
+        writesAnywhere(session)
+          ? `permission denied: you have read-only access to @${sourceTarget.session.workspaceSlug}.`
+          : "permission denied: this connection holds a read-only grant. " +
+              "Reconnect the client with write access from the Context dashboard."
+      );
+    }
+    if (!hasScope(destinationTarget.session, SCOPE_WRITE)) {
+      return toolError(
+        writesAnywhere(session)
+          ? `permission denied: you have read-only access to @${destinationTarget.session.workspaceSlug}.`
+          : "permission denied: this connection holds a read-only grant. " +
+              "Reconnect the client with write access from the Context dashboard."
+      );
+    }
+    if (
+      sourceTarget.session.workspaceId !== destinationTarget.session.workspaceId &&
+      destinationTarget.session.scope === "private" &&
+      sourceTarget.session.scope !== "private"
+    ) {
+      return toolError(
+        "permission denied: moving a note into a private owner workspace from another workspace requires owner access to both contexts. Ask an owner of both to move it, or copy it with write instead."
+      );
+    }
+    if (sourceTarget.session.workspaceId === destinationTarget.session.workspaceId) {
+      // One context on both sides: a relocation, never refused by the cap.
+      const result = await answeringNoteCap(() =>
+        asRelocation(sourceTarget.store, () =>
+          (callTool)(params?.name, crossArgs, sourceTarget.store, sourceTarget.session.scope)
+        )
+      );
+      reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
+      return placeAnswerEtags(result, workspaceNameOf(sourceTarget.session));
+    }
+    const result = await answeringNoteCap(() =>
+      toolMoveNoteAcrossContexts(
+        sourceTarget.store,
+        sourceTarget.session,
+        destinationTarget.session,
+        crossArgs.source,
+        crossArgs.destination,
+        crossArgs.expected_source_etag
+      )
+    );
+    reportToolUsage(store, params?.name, sourceTarget.session.workspaceId);
+    reportToolUsage(store, params?.name, destinationTarget.session.workspaceId);
+    // A refusal is about the source (its current version); a move done names where the note is now.
+    return placeAnswerEtags(result, workspaceNameOf((result?.isError ? sourceTarget : destinationTarget).session));
+  }
+
+  // Enforced here as well as filtered in `toolsForSession`: the listing is a
+  // courtesy, this is the control. A client that remembers a tool name from a
+  // wider grant, or simply guesses one, gets refused.
+  //
+  // Read off `target`, never `session`: the grant's write scope survives only
+  // where the caller's role in *that* context can back it up, so a `member` in
+  // somebody's workspace is refused here even holding a full-access grant.
+  if (
+    toolIsWriting(params?.name) &&
+    !hasScope(target, SCOPE_WRITE) &&
+    !(FORM_TOOLS.has(params?.name) && participatesInForms(target)) &&
+    !(ROUTING_PLANNING_TOOLS.has(params?.name) && writesAnywhere(session)) &&
+    // A group chat's email or calendar change is its tagger's own, not the workspace's (`groupTurn.js`).
+    !actsOnOwnAccount(session, params?.name)
+  ) {
+    /*
+      Two refusals, because there are two causes and the fix differs. A grant
+      that was never given write is a reconnection; a role that cannot back one
+      up is not — telling somebody to reconnect for write they can never hold
+      in that context sends them round a loop that cannot end. The second case
+      only became reachable when one connection started covering several
+      contexts, and it names the context because that is now the part in doubt.
+    */
+    return toolError(
+      writesAnywhere(session)
+        ? `permission denied: you have read-only access to @${target.workspaceSlug}.`
+        : "permission denied: this connection holds a read-only grant. " +
+            "Reconnect the client with write access from the Context dashboard."
+    );
+  }
+  /*
+    The arguments have to match the schema this gateway advertised for this
+    tool, and this is the one place that is checked.
+
+    Ordering, which is the whole of the security argument here:
+
+      - After routing, because the addressing argument is `context`'s alone to
+        interpret and it is refused above on its own terms — a `context` of
+        `123` is "no access to that context", not a type complaint, and
+        `crossContext.test.mjs` pins that. By the time we get here `context` is
+        absent or a usable string, so validating the *supplied* object (the one
+        that still has it) checks it like any other advertised property.
+      - After the scope gate, so a read-only connection is told it holds a
+        read-only grant rather than being handed the argument shape of a tool
+        its own `tools/list` does not show it.
+      - Before `callTool`, which is the point: no handler, no privacy manifest
+        read, no storage round trip happens for a call whose arguments we never
+        said we would take. That is also why an argument naming another
+        workspace is refused identically whether that workspace exists or not
+        — nothing is looked up to answer it.
+  */
+  const badArguments = toolArgumentRefusal(params?.name, supplied, target.scope);
+  if (badArguments) return toolError(badArguments);
+
+  /*
+    The Context-plugin switch, enforced here as well as filtered out of the
+    listing — the listing is cached for a minute and a client can remember a
+    tool name for far longer than that, so this is the control.
+
+    Two things about where it sits.
+
+    **After the argument check**, which reverses the order scope uses, because
+    this one costs a storage read and the comment above is a promise that a
+    call with arguments we never advertised reaches no storage at all. A
+    malformed call to a switched-off tool is answered as malformed; the person
+    fixing it hits this refusal on the next attempt.
+
+    **Read off `targetStore`**, never the connection's own. The switch belongs
+    to the context the call was routed to, so a cross-context call into a
+    workspace whose owner turned forms off is refused with that owner's setting
+    and not with the caller's.
+  */
+  if (pluginForTool(params?.name)) {
+    const off = await disabledToolNames(targetStore);
+    if (off.has(params?.name)) return toolError(disabledToolRefusal(params?.name));
+  }
+
+  // A note's version names its workspace and note: one from anywhere else is refused, never rerouted (`etagPlace.js`).
+  // After the argument check, which promises a malformed call reaches no storage; the note's id is a lookup.
+  {
+    const wrongPlace = await checkEtagPlaces(args, { workspace: workspaceNameOf(target), store: targetStore });
+    if (wrongPlace) return toolError(wrongPlace);
+  }
+
+  // After every refusal above, so a call that would not have run anyway is
+  // never held for a person to look at; before dispatch, which is the point.
+  {
+    const held = await egressGate(params?.name, supplied, args, {
+      store,
+      session,
+      target,
+      targetStore,
+      into: target.workspaceId === session.workspaceId ? null : `@${target.workspaceSlug}`,
+      personSaid,
+    });
+    if (held) return held;
+  }
+
+  // A move inside one context adds no note, so it runs in the cap's
+  // relocation window (`store/noteCap.js`); everything else is capped.
+  const dispatch = async () => await callTool(params?.name, args, targetStore, target.scope, options);
+  let result = await answeringNoteCap(() =>
+    RELOCATING_TOOLS.has(params?.name) ? asRelocation(targetStore, dispatch) : dispatch()
+  );
+  // Whether the model now holds words from outside the workspace, for the turn's ledger.
+  recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
+  noteAgentActivity(targetStore, params?.name, args, result);
+  // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
+  // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
+  // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken
+  // off `args` above, so the address is rebuilt from the context the call was routed to.
+  if (target.workspaceId !== session.workspaceId && typeof target.workspaceSlug === "string") {
+    reportOpenedNote(params?.name, { ...args, context: `@${target.workspaceSlug}` }, store, result);
+  }
+  // When the caller joined a note's mail, the news rides on every answer.
+  result = await withMailFooter(result, args, params?.name, { store, session, targetStore, target });
+  // Counted after the call, against the context the call was *routed to* —
+  // `target`, never `session`. A cross-context call is activity in the workspace it
+  // reached, and attributing it to the connection's default context would
+  // quietly make one tenant's figures include another's work.
+  reportToolUsage(store, params?.name, target.workspaceId);
+  // An MCP client's write or read names the note's app link, in the workspace the call reached (`notes/appLink.js`).
+  // Tex adds its own (`noteLinks.js`), so only the MCP entry point asks for this.
+  if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug });
+  return placeAnswerEtags(result, workspaceNameOf(target));
+}
+
+/** `@slug` of a routed session, or null where it has none. */
+function workspaceNameOf(target) {
+  return typeof target?.workspaceSlug === "string" && target.workspaceSlug !== "" ? `@${target.workspaceSlug.toLowerCase()}` : null;
+}
+
+
+/**
+ * Record that an agent read or wrote a note, after the call succeeded.
+ *
+ * Reads the path the handler *reported* where it reports one: `read_note`
+ * follows a forwarding entry for a moved note, and the mark belongs on the
+ * row the note is on now rather than the address the agent was holding. A
+ * refusal records nothing, so "not found" costs the same with or without
+ * this.
+ *
+ * Whether a write created its note, and which notes a move moved, come from
+ * the handler's hint (`live/activityHint.js`); without one a write is an
+ * edit, as it always was, and a move records nothing. A move is notes only:
+ * a folder's images travel with it but are not dots on the map.
+ */
+function noteAgentActivity(store, name, args, result) {
+  // A Shopify source's sheet read through `read_sheet` or `read_file` is kept as a read too (`data/sync/sheetReads.js`).
+  recordSheetRead(store, name, args, result);
+  const kind = AGENT_ACTIVITY_TOOLS.get(name);
+  if (!kind || !result || result.isError) return;
+  const hint = activityHintOf(result);
+  // The mailbox a bot passes on every call says which of a shared connection's bots it is (`live/activityBot.js`).
+  const seen = { mailbox: typeof args?.mailbox === "string" ? args.mailbox : null };
+  // `read_notes`: each note it opened (`notesRead`, as the read reported its path), never one it refused.
+  if (name === "read_notes") {
+    const paths = (result.notesRead ?? []).filter((path) => !isPlumbing(path));
+    recordAgentActivity(store, paths.map((path) => ({ kind: "read", path })), seen);
+    for (const path of paths) recordAgentRead(store, { tool: name, path });
+    return;
+  }
+  if (kind === "move") {
+    const notePath = (value) => {
+      const path = normalizePath(value);
+      return path && path.endsWith(".md") && !isPlumbing(path) ? path : null;
+    };
+    const moves = (Array.isArray(hint?.moves) ? hint.moves : [])
+      .map((move) => ({ kind: "move", from: notePath(move?.from), path: notePath(move?.to) }))
+      .filter((move) => move.from && move.path && move.from !== move.path);
+    recordAgentActivity(store, moves, seen);
+    return;
+  }
+  const text = typeof result.content?.[0]?.text === "string" ? result.content[0].text : "";
+  // The header only: a note whose own text has a `path:` line must not move
+  // its mark to a path it merely mentions.
+  const header = text.split("\n\n", 1)[0];
+  const reported = kind === "read" ? header.match(/^path: (.+)$/m)?.[1] : undefined;
+  const raw = reported ?? (name === "fetch" ? args?.id : args?.path);
+  const path = splitMessageAnchor(normalizePath(raw) ?? "").path;
+  if (!path || isPlumbing(path)) return;
+  const done = kind === "read" ? "read" : hint?.created === true ? "create" : "edit";
+  recordAgentActivity(store, [{ kind: done, path }], seen);
+  // A read is also kept, for the trail and the replay (`live/readLog.js`).
+  if (done === "read") recordAgentRead(store, { tool: name, path });
+}

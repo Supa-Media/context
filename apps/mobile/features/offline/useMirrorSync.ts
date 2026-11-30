@@ -1,0 +1,518 @@
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { AppState } from "react-native";
+import { currentEpoch } from "./epoch";
+import { readIndex } from "./mirror";
+import { neededEtags } from "./mirrorHolds";
+import {
+  UNAVAILABLE,
+  mirrorStatuses,
+  publishMirrorStatus,
+  statusFromIndex,
+} from "./mirrorStatus";
+import { mirrorSupported, openMirrorStore } from "./mirrorStore";
+import {
+  onMirrorFolderRequest,
+  onMirrorRefreshRequest,
+  publishMirrorListed,
+  publishMirrorNotesChanged,
+  lastMirrorRefreshRequest,
+  requestMirrorRefresh,
+} from "./mirrorEvents";
+import { folderFreshener } from "./folderFreshener";
+import { freshenFolder } from "./mirrorFolder";
+import { holdServerTree, keepServerTree, walkServerTree } from "./serverTree";
+import {
+  refreshMetadata,
+  syncAll,
+  type BatchRead,
+  type ChangesPage,
+  type ManifestPage,
+  type MirrorRun,
+  type MirrorSyncDeps,
+} from "./mirrorSync";
+import { keepsBody, loadDownloadChoices, onDownloadChoiceChange } from "./downloadChoice";
+import { useReachability } from "./reachability";
+import { openStore } from "./store";
+import { readForMirror } from "./mirrorReads";
+import { visibilityTierForRole, type VisibilityTier } from "../console/visibility";
+
+/**
+ * When the mirror syncs, mounted once for the whole console.
+ *
+ * `mirrorSync.ts` decides what one sync does; this decides **when** and
+ * **for which contexts**:
+ *
+ *  - **When:** on mount once the device says it is online, when it comes back
+ *    online, when the app returns to the foreground, when a context's head in
+ *    the tree's change log moves (`feed`, `useNodeFeed.ts`), and every
+ *    `MIRROR_INTERVAL_MS` while it stays there for a context the feed does
+ *    not reach. Never while `offline`, and
+ *    never on `unknown` either — unlike the queue's drain, which has a person's
+ *    typing to deliver, a sync can wait the second it takes the platform to
+ *    say, and starting one on a guess is minutes of Convex actions with no
+ *    client-side timeout hanging on a socket that is not there.
+ *  - **Single flight.** A trigger that lands while a pass is running marks one
+ *    more pass to run after it rather than starting a second: two passes over
+ *    one context would read every changed note twice on somebody's quota.
+ *  - **For which:** the *live* context list and nothing else. A remembered
+ *    list is a memory, not an answer (`useLiveConsoleData` makes the same
+ *    refusal for the departed purge), and a sync is the thing that prunes.
+ *    Each at the clearance `visibilityTierForRole` gives, which is the one
+ *    place this app decides it; `unknown` is skipped by `syncContext`.
+ *
+ * Every Convex call is bounded by a timeout, because `action()` has none and
+ * "online" can be wrong — a captive portal, a dead uplink. A timeout is a
+ * failed page or batch, which `mirrorSync.ts` already treats as an
+ * interrupted, unpruned run.
+ */
+
+/** Five minutes while the app is in front of somebody. */
+export const MIRROR_INTERVAL_MS = 5 * 60 * 1000;
+/** A manifest page is one walk of up to a thousand keys per store page. */
+export const MANIFEST_TIMEOUT_MS = 60_000;
+/** The least time between two walks of one context's tree in a browser tab. */
+export const SERVER_TREE_FLOOR_MS = 15_000;
+/**
+ * The same, when the Convex tree answered (`nodes`): the folders on screen are
+ * live already, so the walk only keeps Home and the switcher current, and a
+ * walk per hint of a busy workspace would read its whole tree every second.
+ */
+export const NODES_TREE_FLOOR_MS = 10_000;
+/** Fifty notes, up to four megabytes. */
+export const READ_TIMEOUT_MS = 60_000;
+
+export interface MirrorActions {
+  syncManifest: (args: {
+    workspaceId: string;
+    cursor?: string;
+    source?: "tree";
+  }) => Promise<ManifestPage & { source?: "tree" | "bucket" | "nodes" }>;
+  readNotes: (args: { workspaceId: string; paths: string[]; plain?: boolean }) => Promise<{ results: BatchRead[] }>;
+  /** What changed since a cursor; absent, every sync walks the whole tree. */
+  syncTreeChanges?: (args: {
+    workspaceId: string;
+    since: number;
+    after: string;
+    privacy: string;
+  }) => Promise<ChangesPage>;
+}
+
+/** A promise that rejects after `ms`, so a hung action becomes a failed one. */
+export function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timed out")), ms);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
+export function useMirrorSync(options: {
+  /** The live list only — `undefined` until it has landed. */
+  contexts: readonly { workspaceId: string; role: string | undefined }[] | undefined;
+  actions: MirrorActions;
+  onSynced?: (runs: MirrorRun[]) => void;
+  /**
+   * Each context's live head from the tree's change log (`useNodeFeed.ts`).
+   * A head that moves is a catch-up now; a context with one needs no timed pass.
+   */
+  feed?: ReadonlyMap<string, string>;
+}): void {
+  const reachability = useReachability();
+  const epochRef = useRef(currentEpoch());
+  const kvRef = useRef<ReturnType<typeof openStore> | null>(null);
+  if (kvRef.current === null) kvRef.current = openStore();
+
+  const actionsRef = useRef(options.actions);
+  actionsRef.current = options.actions;
+  const onSyncedRef = useRef(options.onSynced);
+  onSyncedRef.current = options.onSynced;
+
+  /*
+    Keyed by ids and roles, not by the array: the list's identity changes on
+    every tick of any field on any row, and a rename is not a reason to walk
+    somebody's bucket again.
+  */
+  const key = (options.contexts ?? [])
+    .map((context) => `${context.workspaceId}:${visibilityTierForRole(context.role)}`)
+    .join(",");
+  const targets = useMemo<{ workspaceId: string; tier: VisibilityTier }[]>(
+    () =>
+      key === ""
+        ? []
+        : key.split(",").map((pair) => {
+            const at = pair.lastIndexOf(":");
+            return {
+              workspaceId: pair.slice(0, at),
+              tier: pair.slice(at + 1) as VisibilityTier,
+            };
+          }),
+    [key],
+  );
+  const targetsRef = useRef(targets);
+  targetsRef.current = targets;
+  const reachabilityRef = useRef(reachability);
+  reachabilityRef.current = reachability;
+
+  const running = useRef(false);
+  const again = useRef(false);
+  /**
+   * The context somebody last opened. Listed first, and downloaded first, on
+   * every pass: the list's order is `syncAll`'s priority.
+   */
+  const focused = useRef<string | null>(null);
+
+  /** The engine's dependencies for one session, shared by a pass and a refresh. */
+  const engine = useCallback(
+    (store: NonNullable<Awaited<ReturnType<typeof openMirrorStore>>>): MirrorSyncDeps => {
+      const epoch = epochRef.current;
+      const mine = () => epoch === currentEpoch();
+      const kv = kvRef.current!;
+      return {
+        store,
+        epoch,
+        mine,
+        now: () => Date.now(),
+        needed: (workspaceId) => neededEtags(kv, workspaceId),
+        keepsBody,
+        // The Convex tree's rows, as a tab's walk asks: the same `canSee` over
+        // the same keys. The bucket is never walked; a workspace the tree does
+        // not serve is refused instead (decided by the owner, 2026-10-13).
+        manifest: (workspaceId, cursor) =>
+          withTimeout(
+            actionsRef.current.syncManifest({
+              workspaceId,
+              source: "tree",
+              ...(cursor === undefined ? {} : { cursor }),
+            }),
+            MANIFEST_TIMEOUT_MS,
+          ),
+        // Only what changed since the last walk, while that walk is fresh
+        // (`mirrorListing.ts`): a sync that costs one page, not the tree.
+        ...(actionsRef.current.syncTreeChanges === undefined
+          ? {}
+          : {
+              changes: (workspaceId: string, cursor: { since: number; after: string; privacy: string }) =>
+                withTimeout(
+                  actionsRef.current.syncTreeChanges!({ workspaceId, ...cursor }),
+                  MANIFEST_TIMEOUT_MS,
+                ),
+            }),
+        readNotes: (workspaceId, paths) =>
+          readForMirror(
+            async (asked, plain) =>
+              (
+                await withTimeout(
+                  actionsRef.current.readNotes({ workspaceId, paths: asked, ...(plain ? { plain: true } : {}) }),
+                  READ_TIMEOUT_MS,
+                )
+              ).results,
+            paths,
+          ),
+        onListed: (workspaceId) => {
+          if (mine()) publishMirrorListed(workspaceId);
+        },
+        onFetched: (workspaceId) => {
+          if (mine()) publishMirrorNotesChanged(workspaceId);
+        },
+        onChecked: (workspaceId) => {
+          if (!mine()) return;
+          // Said without reading the index back: the point of a quiet
+          // catch-up is that it parses and writes nothing.
+          const before = mirrorStatuses().get(workspaceId);
+          if (before?.state === "synced" || before?.state === "partial") {
+            publishMirrorStatus(workspaceId, { ...before, lastSyncedAt: Date.now() });
+          }
+        },
+        onProgress: (workspaceId, progress) => {
+          if (!mine()) return;
+          const before = mirrorStatuses().get(workspaceId);
+          publishMirrorStatus(workspaceId, {
+            bytes: before?.bytes ?? 0,
+            lastSyncedAt: before?.lastSyncedAt ?? null,
+            state: "syncing",
+            notes: progress.done,
+            remaining: progress.total - progress.done,
+            total: progress.total,
+          });
+        },
+      };
+    },
+    [],
+  );
+
+  /** Say what is already on the device, before and without any sync. */
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const store = await openMirrorStore();
+      for (const target of targets) {
+        if (cancelled || epochRef.current !== currentEpoch()) return;
+        if (store === null) {
+          // A browser tab keeps no copy by design, and says nothing about one.
+          if (mirrorSupported()) publishMirrorStatus(target.workspaceId, UNAVAILABLE);
+          continue;
+        }
+        if (target.tier === "unknown") continue;
+        publishMirrorStatus(
+          target.workspaceId,
+          statusFromIndex(await readIndex(store, target.tier, target.workspaceId)),
+        );
+      }
+    })().catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [targets]);
+
+  const sync = useCallback(() => {
+    if (reachabilityRef.current !== "online") return;
+    if (targetsRef.current.length === 0) return;
+    if (epochRef.current !== currentEpoch()) return;
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    running.current = true;
+    again.current = false;
+
+    void (async () => {
+      const store = await openMirrorStore();
+      if (store === null) return;
+      // Which workspaces are online only, before the first body is asked for.
+      await loadDownloadChoices(kvRef.current!);
+      const deps = engine(store);
+      const { mine } = deps;
+      const first = focused.current;
+      const ordered = [...targetsRef.current].sort(
+        (a, b) => Number(b.workspaceId === first) - Number(a.workspaceId === first),
+      );
+      const runs = await syncAll(
+        deps,
+        ordered,
+        // Each context's line settles as soon as its own run does, rather than
+        // reading "Downloading…" until every other context has finished too.
+        async (run) => {
+          if (!mine()) return;
+          publishMirrorStatus(
+            run.workspaceId,
+            statusFromIndex(await readIndex(store, run.scope, run.workspaceId)),
+          );
+        },
+      );
+      if (mine()) onSyncedRef.current?.(runs);
+    })()
+      .catch(() => {
+        // `syncAll` does not throw; a store that does is a sync that did
+        // nothing, and the next trigger tries again.
+      })
+      .finally(() => {
+        running.current = false;
+        if (again.current) {
+          again.current = false;
+          sync();
+        }
+      });
+  }, [engine]);
+
+  /*
+    A project List or Board opened on a folder: that folder's notes now, not
+    whenever the pass reaches them (`mirrorFolder.ts`). Outside the pass's
+    single flight for the same reason a refresh is. Remembered until it can
+    run and run again on every trigger below (`folderFreshener.ts`).
+  */
+  const freshener = useMemo(
+    () =>
+      folderFreshener({
+        ready: (workspaceId) =>
+          reachabilityRef.current === "online" &&
+          epochRef.current === currentEpoch() &&
+          targetsRef.current.some((each) => each.workspaceId === workspaceId),
+        run: async (workspaceId, folder) => {
+          const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
+          const store = await openMirrorStore();
+          if (target === undefined || store === null) return;
+          await loadDownloadChoices(kvRef.current!);
+          await freshenFolder(engine(store), target, folder);
+        },
+      }),
+    [engine],
+  );
+  /*
+    A context somebody opened, re-listed now: one metadata walk, outside the
+    pass's single flight, so it never waits behind another context's
+    downloads. Concurrent with a pass is safe — the index is written under a
+    lock, and an older walk never undoes a newer one (`commitListing`) — and
+    one refresh per context at a time is all it runs; a request that lands
+    during one runs once more after it.
+  */
+  const refreshing = useRef(new Map<string, boolean>());
+  const walkedAt = useRef(new Map<string, number>());
+  const walkedFrom = useRef(new Map<string, string | undefined>());
+  const runRefresh = useCallback((workspaceId: string, walk: () => Promise<void>) => {
+    const inFlight = refreshing.current;
+    if (inFlight.has(workspaceId)) {
+      inFlight.set(workspaceId, true);
+      return;
+    }
+    inFlight.set(workspaceId, false);
+    void (async () => {
+      do {
+        inFlight.set(workspaceId, false);
+        await walk();
+      } while (inFlight.get(workspaceId) === true && epochRef.current === currentEpoch());
+    })()
+      .catch(() => {})
+      .finally(() => inFlight.delete(workspaceId));
+  }, []);
+  /** A walk with nowhere to write: a browser tab's tree (`serverTree.ts`). */
+  const serverDeps = useCallback(
+    (): Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "epoch"> => {
+      const epoch = epochRef.current;
+      return {
+        epoch,
+        mine: () => epoch === currentEpoch(),
+        now: () => Date.now(),
+        // The Convex tree's rows (`lib/nodes/treeReads.ts`), never the bucket;
+        // the answer says where it came from, and that sets how soon to walk again.
+        manifest: async (workspaceId, cursor) => {
+          const page = await withTimeout(
+            actionsRef.current.syncManifest({
+              workspaceId,
+              source: "tree",
+              ...(cursor === undefined ? {} : { cursor }),
+            }),
+            MANIFEST_TIMEOUT_MS,
+          );
+          walkedFrom.current.set(workspaceId, page.source);
+          return page;
+        },
+      };
+    },
+    [],
+  );
+  useEffect(
+    () =>
+      onMirrorRefreshRequest((workspaceId) => {
+        focused.current = workspaceId;
+        if (reachabilityRef.current !== "online") return;
+        if (epochRef.current !== currentEpoch()) return;
+        const target = targetsRef.current.find((each) => each.workspaceId === workspaceId);
+        if (target === undefined) return;
+        /*
+          A browser tab keeps no copy, so its walk is held in memory instead
+          (`serverTree.ts`): the side panel opens every folder from it, and
+          this request — the tree signal's, or opening the context — is how
+          it stays live.
+        */
+        if (!mirrorSupported()) {
+          if (target.tier === "unknown") return;
+          const scope = target.tier;
+          runRefresh(workspaceId, async () => {
+            // A busy workspace signals every few seconds; one walk of its
+            // bucket per `SERVER_TREE_FLOOR_MS` is live enough and spares it.
+            const from = walkedFrom.current.get(workspaceId);
+            const floor = from === "nodes" ? NODES_TREE_FLOOR_MS : SERVER_TREE_FLOOR_MS;
+            const wait = (walkedAt.current.get(workspaceId) ?? -Infinity) + floor - Date.now();
+            if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+            walkedAt.current.set(workspaceId, Date.now());
+            const deps = serverDeps();
+            await walkServerTree({
+              manifest: (cursor) => deps.manifest(workspaceId, cursor),
+              mine: deps.mine,
+              now: deps.now,
+              onTree: (tree) => {
+                if (!deps.mine() || !holdServerTree(scope, workspaceId, tree, deps.epoch)) return;
+                keepServerTree(scope, workspaceId, tree);
+                publishMirrorListed(workspaceId);
+              },
+            });
+          });
+          return;
+        }
+        /*
+          A project List or Board was opened in this context: its walk is the
+          freshen's, which commits the same listing and then fetches the notes
+          whose version moved. A metadata walk alone left the List on the old
+          bodies — an agent's new status reached the tree and not the page
+          until the five-minute pass ("not updating in real time").
+        */
+        if (freshener.wants(workspaceId)) {
+          freshener.retry(workspaceId);
+          return;
+        }
+        runRefresh(workspaceId, async () => {
+          const store = await openMirrorStore();
+          if (store !== null) await refreshMetadata(engine(store), target);
+        });
+      }),
+    [engine, freshener, runRefresh, serverDeps],
+  );
+
+  useEffect(() => onMirrorFolderRequest((workspaceId, folder) => freshener.request(workspaceId, folder)), [freshener]);
+
+  // Mount, reconnection, and a change in which contexts there are.
+  useEffect(() => {
+    if (reachability !== "online") return;
+    freshener.retry();
+    sync();
+    // A tab asks for its tree as the context opens, which on a cold load is
+    // before the connection is known or the context list has landed — and the
+    // request is dropped. Ask again now that both are here.
+    const wanted = focused.current ?? lastMirrorRefreshRequest();
+    if (!mirrorSupported() && wanted !== null) requestMirrorRefresh(wanted);
+  }, [reachability, sync, targets, freshener]);
+
+  /*
+    The feed: a context's head moved, so something this person may see
+    changed there (or the rules did). One pass catches up from the change log
+    (`listForSync`), a page or two rather than the tree, and fetches what moved.
+  */
+  const feedKey = [...(options.feed ?? new Map<string, string>())]
+    .map(([workspaceId, token]) => `${workspaceId}=${token}`)
+    .sort()
+    .join("\n");
+  const fedRef = useRef<ReadonlySet<string>>(new Set());
+  fedRef.current = new Set(options.feed?.keys() ?? []);
+  useEffect(() => {
+    if (feedKey !== "") sync();
+  }, [feedKey, sync]);
+
+  // A workspace switched to or from online only: drop or fetch its bodies now.
+  useEffect(() => onDownloadChoiceChange(() => sync()), [sync]);
+
+  // Back to the foreground, and a modest interval while it stays there.
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null;
+    // Only for a context the feed does not reach: where every one has a head,
+    // a change arrives as it lands and the interval would only repeat it.
+    const tick = () => {
+      if (targetsRef.current.every((target) => fedRef.current.has(target.workspaceId))) return;
+      sync();
+    };
+    const start = () => {
+      if (timer === null) timer = setInterval(tick, MIRROR_INTERVAL_MS);
+    };
+    const stop = () => {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+    };
+    if (AppState.currentState !== "background") start();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        start();
+        freshener.retry();
+        sync();
+      } else if (state === "background") {
+        stop();
+      }
+    });
+    return () => {
+      stop();
+      subscription.remove();
+    };
+  }, [sync, freshener]);
+}

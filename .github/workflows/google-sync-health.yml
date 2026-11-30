@@ -1,0 +1,92 @@
+# Ask production why the Google sweep is or is not starting passes.
+#
+# Run by hand, it prints counts from `functions/googleSyncHealth.ts:report`,
+# which answers with numbers and our own status codes and never a row id, an
+# address or a person's timestamp: this repository is public, and so is this
+# job's log. The second step reads every connected Gmail once the way a mail
+# search does (`functions/googleMailProbe.ts:report`) and prints where each
+# stopped, counted by our own codes and Google's status and reason words.
+#
+# Every 30 minutes it also asks `functions/gmailPush.ts:stalled` how many
+# flagged mailboxes got pushes and no copy pass for two hours, and keeps one
+# open issue labelled gmail-push-alert while any do (2026-11-29: a landed push
+# stopped marking its mailbox due and no mail reached notes for hours, and
+# nothing told anyone). Counts only, as above.
+name: Google sync health
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: google-sync-health
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Stalled Gmail push
+        id: stalled
+        run: |
+          set -euo pipefail
+          counts=$(npx convex run functions/gmailPush:stalled 2>/dev/null)
+          echo "$counts"
+          stalled=$(node -e 'const c = JSON.parse(process.argv[1]); console.log(Number.isInteger(c.stalled) ? c.stalled : 0)' "$counts")
+          flagged=$(node -e 'const c = JSON.parse(process.argv[1]); console.log(Number.isInteger(c.flagged) ? c.flagged : 0)' "$counts")
+          if [ "$stalled" -gt 0 ]; then
+            reasons=$(node -e 'const c = JSON.parse(process.argv[1]); console.log(Object.entries(c.reasons || {}).map(([code, n]) => `${code} ${n}`).join(", "))' "$counts")
+            echo "failing=true" >> "$GITHUB_OUTPUT"
+            echo "$stalled of $flagged flagged Gmail mailboxes got pushes and no mail copy pass for 2 hours." > report.md
+            echo "Last recorded reason for the stalled ones: ${reasons:-none}." >> report.md
+          fi
+          # A pass that succeeds and leaves a day empty or flat is not stalled, so it is named on its own.
+          day_notes=$(node -e 'const c = JSON.parse(process.argv[1]); const ok = /^GMAIL_DAY_(EMPTY|BYTE_CAP|FLAT)$/; console.log(Object.entries(c.dayNotes || {}).filter(([code, n]) => ok.test(code) && Number.isInteger(n) && n > 0).map(([code, n]) => `${code} ${n}`).join(", "))' "$counts")
+          if [ -n "$day_notes" ]; then
+            echo "failing=true" >> "$GITHUB_OUTPUT"
+            echo "Flagged Gmail mailboxes whose copy pass succeeded in the last 2 hours but left a day empty or flat: ${day_notes}." >> report.md
+          fi
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+
+      - name: Open or update the alert issue
+        if: steps.stalled.outputs.failing == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh label create gmail-push-alert --color B60205 --description "Flagged Gmail gets pushes but no mail copy pass" 2>/dev/null || true
+          open=$(gh issue list --label gmail-push-alert --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file report.md
+          else
+            gh issue create --title "Flagged Gmail gets pushes but no mail copy pass" --label gmail-push-alert --assignee lilseyi --body-file report.md
+          fi
+
+      - name: Report
+        if: github.event_name == 'workflow_dispatch'
+        run: npx convex run functions/googleSyncHealth:report 2>/dev/null
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+
+      - name: Live Gmail reads
+        if: github.event_name == 'workflow_dispatch'
+        run: npx convex run functions/googleMailProbe:report 2>/dev/null
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}

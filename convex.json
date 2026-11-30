@@ -1,0 +1,9 @@
+{
+  "functions": "apps/convex",
+  "node": {
+    "externalPackages": [
+      "satori",
+      "@resvg/resvg-wasm"
+    ]
+  }
+}

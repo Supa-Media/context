@@ -1,0 +1,426 @@
+/**
+ * The `FileBrowser` the hook hands back, memoised on everything in it.
+ *
+ * Part of `useFileBrowser`, moved out of that file verbatim. The facade calls
+ * each part in the order the code used to run, so every hook is still called
+ * in the same order with the same dependency lists; what a part reads from an
+ * earlier one arrives in `deps`, and is the same value the code closed over
+ * before.
+ */
+import type { FileBrowser } from "../browser";
+import { useMemo } from "react";
+import { put } from "../clipboard";
+import { localPathOf, opsOf } from "../../../offline/outbox";
+import { canSetVisibility } from "../../capabilities";
+import { describeOp } from "../pendingMarks";
+import type { FileBrowserOptions } from "./types";
+import type { FolderIconsValues } from "./useFolderIcons";
+import type { FolderJobsValues } from "./useFolderJobs";
+import type { BuiltInFoldersValues } from "./useBuiltInFolders";
+import type { BatchValues } from "./useBatch";
+import type { BrowserStateValues } from "./useBrowserState";
+import type { ConflictsAndDraftsValues } from "./useConflictsAndDrafts";
+import type { ContextMovesValues } from "./useContextMoves";
+import type { CreateAndMoveValues } from "./useCreateAndMove";
+import type { NoteCreateValues } from "./useNoteCreate";
+import type { LinkedTitleValues } from "./useLinkedTitle";
+import type { ListingsValues } from "./useListings";
+import type { NoteReadsValues } from "./useNoteReads";
+import type { OfflineQueueValues } from "./useOfflineQueue";
+import type { OpenNoteValues } from "./useOpenNote";
+import type { BesideNoteValues } from "./useBesideNote";
+import type { PendingOpsValues } from "./usePendingOps";
+import type { RowCommandsValues } from "./useRowCommands";
+import type { TrashedNoteValues } from "./useTrashedNote";
+import type { SavingValues } from "./useSaving";
+import type { ShareScopeValues } from "./useShareScope";
+import type { SharesValues } from "./useShares";
+import type { VisibilityValues } from "./useVisibility";
+import type { WritesAndImagesValues } from "./useWritesAndImages";
+
+type FileBrowserValueDeps =
+  & { options: FileBrowserOptions }
+  & Pick<
+    BrowserStateValues,
+    | "busy"
+    | "clipboard"
+    | "dismissToast"
+    | "editor"
+    | "expanded"
+    | "loading"
+    | "navigations"
+    | "renamed"
+    | "notice"
+    | "unreadable"
+    | "notFound"
+    | "opening"
+    | "say"
+    | "selectedPath"
+    | "setClipboard"
+    | "toasts"
+  >
+  & Pick<WritesAndImagesValues, "loadImage" | "storeImage" | "submitForm">
+  & Pick<
+    OfflineQueueValues,
+    | "listings"
+    | "mirrorStatus"
+    | "offline"
+    | "onExternalWrite"
+    | "onSaved"
+  >
+  & Pick<
+    NoteReadsValues,
+    | "conflict"
+    | "readFormResponses"
+    | "readRaw"
+    | "retractFormResponse"
+    | "updateFormResponse"
+    | "voteForm"
+  >
+  & Pick<ListingsValues, "collapseAll" | "contextId" | "ensureListing" | "openSearchResult" | "search" | "toggleFolder">
+  & Pick<BesideNoteValues, "beside" | "closeBeside" | "deselect" | "openBeside" | "select">
+  & Pick<LinkedTitleValues, "focusTitle" | "setTitleCaret" | "titleEdit" | "titleFocus">
+  & Pick<SavingValues, "flushAutosave" | "save">
+  & Pick<
+    ConflictsAndDraftsValues,
+    | "applyPluginNoteWrite"
+    | "discard"
+    | "discardLocalCopies"
+    | "dismissNotice"
+    | "encryptedElsewhere"
+    | "keepMine"
+    | "resolveWith"
+    | "setCollaborationDraft"
+    | "setCollaborationOwned"
+    | "setCollaborationState"
+    | "setDraft"
+    | "useTheirs"
+  >
+  & Pick<CreateAndMoveValues, "createFolder" | "move">
+  & Pick<NoteCreateValues, "createDrawing" | "createNote" | "createUntitled">
+  & Pick<
+    ContextMovesValues,
+    | "contextMoves"
+    | "destinationFolders"
+    | "dismissContextMove"
+    | "moveDestinations"
+    | "moveToContext"
+    | "resumeContextMove"
+  >
+  & Pick<
+    RowCommandsValues,
+    | "archive"
+    | "copyTo"
+    | "destroy"
+    | "download"
+    | "duplicate"
+    | "paste"
+    | "rename"
+  >
+  & Pick<BatchValues, "archiveMany" | "copyManyTo" | "destroyMany" | "moveMany" | "restoreMany">
+  & Pick<VisibilityValues, "setVisibility" | "updateStorageLayout">
+  & Pick<
+    SharesValues,
+    | "copyShareLink"
+    | "linkPaths"
+    | "mayShare"
+    | "openLinkPaths"
+    | "revokeShare"
+    | "setShareCollecting"
+    | "setShareSlug"
+    | "share"
+    | "shares"
+  >
+  & Pick<ShareScopeValues, "setScope" | "setSharePreviewTitle" | "shareWithGroup">
+  & Pick<PendingOpsValues, "answerOp" | "pending">
+  & Pick<FolderIconsValues, "iconOf" | "setIcon" | "suggestIcon">
+  & Pick<FolderJobsValues, "moveFolder" | "placeFolder" | "setFolderSort">
+  & Pick<BuiltInFoldersValues, "addBuiltInFolder" | "folderJobs" | "setFolderJob">
+  & Pick<OpenNoteValues, "prefetch">
+  & Pick<TrashedNoteValues, "trashed" | "restoreTrashed" | "restoringTrashed" | "keptOpen">;
+
+export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
+  const {
+    options, answerOp, applyPluginNoteWrite, archive, archiveMany, beside, busy, clipboard, closeBeside, collapseAll,
+    conflict, contextId, contextMoves, copyManyTo, copyShareLink, copyTo, createDrawing,
+    createFolder, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
+    discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
+    duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
+    linkPaths, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
+    moveMany, moveToContext, navigations, notice, unreadable, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
+    opening, paste, pending, readFormResponses, readRaw, rename, renamed, resolveWith,
+    restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
+    selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
+    setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
+    setShareCollecting, setSharePreviewTitle,
+    setShareSlug, setVisibility, share, shareWithGroup, shares, storeImage, submitForm, toasts,
+    toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
+    addBuiltInFolder, folderJobs, setFolderJob, prefetch, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
+    placeFolder, setFolderSort,
+  } = deps;
+
+  return useMemo(
+    () => ({
+      canEdit: options.canEdit,
+      iconOf,
+      setIcon,
+      suggestIcon,
+      addBuiltInFolder,
+      folderJobs,
+      setFolderJob,
+      moveFolder,
+      placeFolder,
+      setFolderSort,
+      submitForm,
+      loadImage,
+      storeImage,
+      readFormResponses,
+      voteForm,
+      updateFormResponse,
+      retractFormResponse,
+      readOnlyReason: options.readOnlyReason,
+      contextId,
+      loading,
+      busy,
+      listings,
+      expanded,
+      toggleFolder,
+      collapseAll,
+      selectedPath,
+      opening,
+      trashed,
+      restoreTrashed,
+      restoringTrashed,
+      keptOpen,
+      select,
+      prefetch,
+      navigations,
+      renamed,
+      deselect,
+      openBeside,
+      closeBeside,
+      beside,
+      search,
+      openSearchResult,
+      editor,
+      setDraft,
+      setCollaborationOwned,
+      setCollaborationDraft,
+      setCollaborationState,
+      save,
+      onExternalWrite,
+      onSaved,
+      applyPluginNoteWrite,
+      flushAutosave,
+      discardLocalCopies,
+      encryptedElsewhere,
+      useTheirs,
+      keepMine,
+      conflict,
+      resolveWith,
+      discard,
+      sync: {
+        reachability: offline.reachability,
+        counts: offline.counts,
+        ready: offline.ready,
+        durable: offline.durable,
+        conditionalWrite: options.conditionalWrite,
+        stuckPaths: [
+          ...offline.outbox.writes
+            .filter((write) => write.state !== "pending")
+            .map((write) => localPathOf(offline.outbox, write.path)),
+          ...opsOf(offline.outbox)
+            .filter((op) => op.state !== "pending")
+            .map((op) => describeOp(op)),
+        ],
+        ...(mirrorStatus === undefined ? {} : { mirror: mirrorStatus }),
+      },
+      pending,
+      answerOp,
+      notice,
+      unreadable,
+      notFound,
+      dismissNotice,
+      toasts,
+      say,
+      dismissToast,
+      clipboard,
+      copy: (path: string) => setClipboard(put("copy", path)),
+      cut: (path: string) => setClipboard(put("cut", path)),
+      paste,
+      copyTo,
+      createNote,
+      createDrawing,
+      createFolder,
+      createUntitled,
+      rename,
+      move,
+      moveDestinations,
+      destinationFolders,
+      moveToContext,
+      contextMoves,
+      resumeContextMove,
+      dismissContextMove,
+      duplicate,
+      download,
+      archive,
+      destroy,
+      moveMany,
+      copyManyTo,
+      archiveMany,
+      restoreMany,
+      destroyMany,
+      setVisibility,
+      shareWithGroup,
+      setScope,
+      openLinkPaths,
+      linkPaths,
+      updateStorageLayout: options.isOwner === true ? updateStorageLayout : undefined,
+      // A control that cannot work is a control that is not drawn. All three
+      // have to hold: the manifest is broken, this is the owner, and this
+      // console can act.
+      // Both derived in `../capabilities`, not here. Inline, each was
+      // unreachable by any test — dropping the `isOwner` half of either failed
+      // nothing across 1476 checks, and `canSetVisibility` is the capability
+      // the console's one real authorization defect was about.
+      canSetVisibility: canSetVisibility({
+        canEdit: options.canEdit,
+        isOwner: options.isOwner === true,
+      }),
+      canShare: mayShare,
+      // A real console always has one. See `canDownload` in `browser.ts` for
+      // why this is a capability rather than a permission.
+      canDownload: true,
+      copyShareLink,
+      shares,
+      share,
+      revokeShare,
+      setShareSlug,
+      setShareCollecting,
+      setSharePreviewTitle,
+      ensureListing,
+      readRaw,
+      titleEdit,
+      setTitleCaret,
+      titleFocus,
+      focusTitle,
+    }),
+    [
+      titleEdit,
+      setTitleCaret,
+      titleFocus,
+      focusTitle,
+      submitForm,
+      loadImage,
+      storeImage,
+      readFormResponses,
+      voteForm,
+      updateFormResponse,
+      retractFormResponse,
+      archive,
+      busy,
+      clipboard,
+      contextId,
+      copyTo,
+      createFolder,
+      createNote,
+      createDrawing,
+      createUntitled,
+      destroy,
+      moveMany,
+      copyManyTo,
+      archiveMany,
+      restoreMany,
+      destroyMany,
+      discard,
+      discardLocalCopies,
+      encryptedElsewhere,
+      dismissNotice,
+      dismissToast,
+      download,
+      duplicate,
+      editor,
+      expanded,
+      conflict,
+      flushAutosave,
+      keepMine,
+      linkPaths,
+      listings,
+      loading,
+      move,
+      moveDestinations,
+      destinationFolders,
+      moveToContext,
+      contextMoves,
+      resumeContextMove,
+      dismissContextMove,
+      notice,
+      unreadable,
+      notFound,
+      mirrorStatus,
+      offline.counts,
+      offline.durable,
+      offline.outbox,
+      offline.reachability,
+      offline.ready,
+      pending,
+      answerOp,
+      options.canEdit,
+      options.conditionalWrite,
+      options.isOwner,
+      options.readOnlyReason,
+      paste,
+      rename,
+      updateStorageLayout,
+      resolveWith,
+      save,
+      applyPluginNoteWrite,
+      search,
+      openSearchResult,
+      select,
+      prefetch,
+      navigations,
+      renamed,
+      deselect,
+      openBeside,
+      closeBeside,
+      beside,
+      selectedPath,
+      opening,
+      trashed,
+      restoreTrashed,
+      restoringTrashed,
+      keptOpen,
+      setDraft,
+      setCollaborationOwned,
+      setCollaborationDraft,
+      setVisibility,
+      shareWithGroup,
+      setScope,
+      openLinkPaths,
+      share,
+      revokeShare,
+      setShareSlug,
+      setShareCollecting,
+      toasts,
+      setSharePreviewTitle,
+      copyShareLink,
+      shares,
+      mayShare,
+      toggleFolder,
+      collapseAll,
+      useTheirs,
+      ensureListing,
+      readRaw,
+      iconOf,
+      setIcon,
+      suggestIcon,
+      addBuiltInFolder,
+      folderJobs,
+      setFolderJob,
+      moveFolder,
+      placeFolder,
+      setFolderSort,
+    ],
+  );
+}

@@ -1,0 +1,377 @@
+# Deploy the control plane (apps/convex) when called by the manual production workflow.
+#
+# ## The secrets this pushes, and why it pushes any
+#
+# `deploy-mcp.yml` has a "Sync the gateway's secrets" step whose comment gives
+# the reason: so the live deployment is "reproducible from this repository
+# rather than from whatever somebody once typed at a terminal". That argument
+# is not about Workers. It applies to this deployment identically, and until
+# now nothing applied it — every Convex environment variable
+# (`STORAGE_SECRET_ENCRYPTION_KEY`, `GATEWAY_SECRET`, `RESEND_API_KEY`, …) was
+# set by hand in the dashboard, with nothing anywhere recording what a working
+# deployment needs.
+#
+# So the variables below are pushed from the GitHub `production` environment on
+# every deploy, and GitHub becomes the one place a value is written. Two of
+# them are *halves of a shared secret* — `GATEWAY_SECRET` must be byte-identical
+# here and on the gateway Worker — and pushing both from one source is what
+# stops the failure that already cost this project hours: two halves set from
+# two places, no check comparing them, and a 401 that names nothing.
+#
+# ## What is deliberately NOT here
+#
+# The sync is additive and this workflow never *unsets* anything. A
+# variable removed from the list below stays live on the deployment until
+# somebody removes it there too. That is the safe direction — a deploy must not
+# be able to take the encryption key away from a running control plane — but it
+# does mean this file is a floor on what is set, not a description of it.
+#
+# An absent GitHub secret is skipped rather than pushed as an empty string.
+# Writing `""` over a live `STORAGE_SECRET_ENCRYPTION_KEY` would make every
+# stored credential undecryptable, and a workflow that can do that on a typo is
+# a workflow that eventually does.
+name: Deploy Convex
+
+on:
+  workflow_call:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Deploy to Convex
+        run: npx convex deploy
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+
+      # The pinned workspace's object takes its access set again, so it holds
+      # every chat home's key by its words and places a new note in a home
+      # without asking the control plane (`functions/chatHomesPush.ts`). Best
+      # effort: without it, those notes are placed by the control plane as
+      # before. Prints only whether a push was queued.
+      - name: Send the chat homes to the pinned workspace's object
+        continue-on-error: true
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: npx convex run functions/chatHomesPush:push '{}' 2>/dev/null
+
+      # After the deploy, so a function that reads a new variable is already
+      # deployed when the variable arrives rather than the other way round.
+      #
+      # Values reach the sync through this step's `env:` block — never
+      # interpolated into the script text, which is where a `${{ secrets.* }}`
+      # in a `run:` block would put them — and leave in an HTTPS request body.
+      # The step prints the NAME of each variable it set and never its value.
+      - name: Sync the control plane's secrets
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          # Shared with the gateway Worker, which `deploy-mcp.yml` pushes the
+          # other half of from this same GitHub secret.
+          GATEWAY_SECRET: ${{ secrets.GATEWAY_SECRET }}
+          # Who may reach `/admin`. An allowlist of exact, verified addresses;
+          # unset authorizes nobody. See `functions/lib/admin.ts` for why this
+          # is an environment variable and not a column.
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          STORAGE_SECRET_ENCRYPTION_KEY: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY }}
+          STORAGE_SECRET_ENCRYPTION_KEY_ID: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY_ID }}
+          # The key being rotated out, and its id. Both absent is the ordinary
+          # state; during a rotation they are what lets envelopes written under
+          # the old key still decrypt while `rekeyStorageBindings` moves them
+          # forward. Here so that putting the outgoing key on the deployment is
+          # the same GitHub edit as every other secret rather than a visit to
+          # the Convex dashboard — clearing them afterwards is still a manual
+          # `convex env remove`, because this workflow never unsets anything.
+          STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS }}
+          STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS_ID: ${{ secrets.STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_API_KEY_SID: ${{ secrets.TWILIO_API_KEY_SID }}
+          TWILIO_API_KEY_SECRET: ${{ secrets.TWILIO_API_KEY_SECRET }}
+          TWILIO_VERIFY_SERVICE_SID: ${{ secrets.TWILIO_VERIFY_SERVICE_SID }}
+          # Sign-in codes in Context's own words (`functions/phoneCodes.ts`):
+          # the A2P-registered Messaging Service they are sent through. Unset,
+          # codes go through Twilio Verify as before.
+          TWILIO_MESSAGING_SERVICE_SID: ${{ secrets.TWILIO_MESSAGING_SERVICE_SID }}
+          # The phone check (`lib/phoneCheck.ts`), on in production since people
+          # sign in with their phone (Dev2, 2026-10-09). A `PHONE_CHECK` secret
+          # set to anything but `required` turns it back off.
+          PHONE_CHECK: ${{ vars.PHONE_CHECK || secrets.PHONE_CHECK || 'required' }}
+          # The From: address on sign-in codes and invitations. Missing from this
+          # list until 2026-09-05, so it was the one Convex variable the deploy
+          # did not keep in step with GitHub.
+          AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM || secrets.AUTH_EMAIL_FROM }}
+          # The From: address on form notifications, separate from AUTH_EMAIL_FROM
+          # so an operator can give them their own subdomain and reputation.
+          # Absent is a working state: `functions/formNotify.ts` falls back to
+          # forms@context.lc, which has to be a domain Resend will send for.
+          FORM_NOTIFY_EMAIL_FROM: ${{ vars.FORM_NOTIFY_EMAIL_FROM || secrets.FORM_NOTIFY_EMAIL_FROM }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN || secrets.APP_ORIGIN }}
+          EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
+          # Opens only /agent-texts/*, for the Worker people text (Tex's, deployed from Supa-Media/tex).
+          # Absent is a working state: those routes refuse every request.
+          AGENT_WORKER_SECRET: ${{ secrets.AGENT_WORKER_SECRET }}
+          # The texting line's Partner API key, the same one the texting Worker
+          # replies with: the console's Tex tab reads and changes the shared
+          # line's contact list with it (`lib/adminFns/texAllowlist.ts`).
+          # Absent, the tab says Linq isn't connected.
+          LINQ_API_KEY: ${{ secrets.LINQ_API_KEY }}
+          # Tex's dedicated Sendblue line(s), comma-separated E.164: the number
+          # the "Text Tex at" SMS names. Set, the Linq list is not used.
+          TEX_LINE_NUMBERS: ${{ secrets.TEX_LINE_NUMBERS }}
+          # The number people are told to text (`lib/adminFns/texAllowlist.ts`
+          # `texNumberHere`; the Tex contract's `texNumber.cjs`): configuration,
+          # not code, so this public repository holds no real line. Public by
+          # design (every screen shows it), hence a variable. Absent is a
+          # working state: Settings and the waitlist name no number.
+          TEX_NUMBER: ${{ vars.TEX_NUMBER }}
+          # Google communications connect. The client id is not itself secret,
+          # but keeping both halves beside the feature gates in the production
+          # environment stops a deploy from serving UI whose control plane
+          # cannot start the OAuth flow.
+          GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          # The client AI reads Google through, and its switch
+          # (`docs/decisions/communications/google-clients.md`). Absent or
+          # not `true`: AI stays on the standard grant, as before.
+          GOOGLE_AGENT_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_AGENT_OAUTH_CLIENT_ID || secrets.GOOGLE_AGENT_OAUTH_CLIENT_ID }}
+          GOOGLE_AGENT_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_AGENT_OAUTH_CLIENT_SECRET }}
+          GOOGLE_AGENT_CLIENT_ACTIVE: ${{ vars.GOOGLE_AGENT_CLIENT_ACTIVE || secrets.GOOGLE_AGENT_CLIENT_ACTIVE }}
+          # `required` closes the staff console to staff with no authenticator
+          # (`docs/decisions/identity-and-access/staff-second-factor.md`).
+          # Absent: enrolled staff step up, the rest are offered enrollment.
+          STAFF_SECOND_FACTOR: ${{ vars.STAFF_SECOND_FACTOR || secrets.STAFF_SECOND_FACTOR }}
+          # `owned` narrows Calendar's consent to the calendars the person owns
+          # (`docs/decisions/communications/google-clients.md`). Absent: the
+          # broader pair, as before; grants of either pair work either way.
+          GOOGLE_CALENDAR_SCOPE: ${{ vars.GOOGLE_CALENDAR_SCOPE || secrets.GOOGLE_CALENDAR_SCOPE }}
+          # Up to three workspace ids that run as though both cutover settings
+          # above were on (`cutoverCanary`, google-clients.md). Absent or `none`: nobody.
+          GOOGLE_CUTOVER_CANARY_WORKSPACES: ${{ secrets.GOOGLE_CUTOVER_CANARY_WORKSPACES }}
+          # The Slack connector's app (`docs/decisions/connectors.md`). Absent: off.
+          SLACK_CLIENT_ID: ${{ vars.SLACK_CLIENT_ID || secrets.SLACK_CLIENT_ID }}
+          SLACK_CLIENT_SECRET: ${{ secrets.SLACK_CLIENT_SECRET }}
+          MAIL_CONNECT_ENABLED: ${{ vars.MAIL_CONNECT_ENABLED || secrets.MAIL_CONNECT_ENABLED }}
+          CALENDAR_CONNECT_ENABLED: ${{ vars.CALENDAR_CONNECT_ENABLED || secrets.CALENDAR_CONNECT_ENABLED }}
+          # Google push for Gmail and Chat (`functions/lib/googlePush/config.ts`).
+          # Absent: they poll, as before. Calendar push needs neither.
+          GOOGLE_PUSH_TOPIC: ${{ secrets.GOOGLE_PUSH_TOPIC }}
+          GOOGLE_PUSH_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_PUSH_SERVICE_ACCOUNT }}
+          # Optional: a custom push audience, and `off` as the brake.
+          GOOGLE_PUSH_AUDIENCE: ${{ secrets.GOOGLE_PUSH_AUDIENCE }}
+          GOOGLE_PUSH: ${{ vars.GOOGLE_PUSH || secrets.GOOGLE_PUSH }}
+          # The transcription Worker `functions/meetings/transcribe.ts` posts a
+          # chunk of meeting audio to, and the shared secret that proves the
+          # post came from this control plane. Both or neither: the action
+          # refuses to run with one of them, because a URL with no secret would
+          # post somebody's meeting audio unauthenticated. Absent from the
+          # GitHub environment, they are skipped like everything else here and
+          # the action answers TRANSCRIPTION_NOT_CONFIGURED rather than
+          # silently transcribing nothing.
+          TRANSCRIBE_WORKER_URL: ${{ secrets.TRANSCRIBE_WORKER_URL }}
+          TRANSCRIBE_WORKER_SECRET: ${{ secrets.TRANSCRIBE_WORKER_SECRET }}
+          # The public-only socket service for approved plugin requests. It
+          # receives no workspace, user, plugin, or storage identity; both
+          # values are required before the server reports egress available.
+          PLUGIN_EGRESS_URL: ${{ secrets.PLUGIN_EGRESS_URL }}
+          PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
+          # The Cloudflare account that holds managed customer buckets, and
+          # nothing else of ours. An account identifier rather than a
+          # credential — the provisioning token lives in `appSecrets`, set in
+          # the staff console — but this repository is public, so it is synced
+          # like APPLE_TEAM_ID rather than committed. Absent is a working
+          # state: the deployment simply does not offer managed storage.
+          MANAGED_R2_ACCOUNT_ID: ${{ secrets.MANAGED_R2_ACCOUNT_ID }}
+          # The Stripe price Premium is sold at. An identifier rather than a
+          # credential — it is visible in every checkout URL the product opens
+          # — and here rather than committed only because this repository is
+          # public. Absent is a working state: the deployment sells nothing and
+          # the Premium section says so.
+          STRIPE_PRICE_ID: ${{ secrets.STRIPE_PRICE_ID }}
+          # The webhook's signing secret, and it is here rather than in
+          # `appSecrets` for the reason `docs/decisions/billing.md` argues: the
+          # check has to happen before anything the request says is trusted, and
+          # a database read would make the webhook the fourth HTTP route able to
+          # reach a decrypted credential. Absent refuses every delivery, which is
+          # the only safe direction — never "allow".
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          # The human check in front of collect links — the one write in this
+          # product with no account behind it. Absent is a working state and a
+          # deliberate one: `lib/turnstile.ts` refuses every submission rather
+          # than waving it through, so a deployment that never sets this simply
+          # does not take answers from strangers. That is also what makes the
+          # feature safe to ship before the key exists.
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          # Custom domains: the Cloudflare for SaaS zone customer hostnames are
+          # registered in, and the hostname customers point their CNAME at.
+          # Identifiers, not credentials — the registering token lives in
+          # `appSecrets` as CUSTOM_DOMAINS_API_TOKEN. Absent is a working
+          # state: the Domain section says the deployment does not offer them.
+          CUSTOM_DOMAINS_ZONE_ID: ${{ secrets.CUSTOM_DOMAINS_ZONE_ID }}
+          CUSTOM_DOMAINS_TARGET: ${{ vars.CUSTOM_DOMAINS_TARGET || secrets.CUSTOM_DOMAINS_TARGET }}
+          # Where in-app feedback reports go (`functions/feedback.ts`): the
+          # app's own Sentry DSN, now read by the control plane, which checks
+          # a report and counts it against the day's ten before sending it on.
+          # A DSN is a public ingest address, not a credential. Absent is a
+          # working state: the deployment takes no reports and the app hides
+          # its report button.
+          FEEDBACK_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
+          # X ads' Conversion API token (`functions/xConversions.ts`), generated in
+          # X Ads Manager. Absent is a working state: no sign-up is reported to X.
+          X_PIXEL_TOKEN: ${{ secrets.X_PIXEL_TOKEN }}
+          # Meta's Conversions API token (`functions/metaConversions.ts`), from
+          # Meta Events Manager. Absent is a working state: nothing goes to Meta.
+          META_CAPI_TOKEN: ${{ secrets.META_CAPI_TOKEN }}
+          # The staff AI costs tab's check against Cloudflare's own usage count
+          # (`functions/lib/adminFns/aiCostsCloudflare.ts`): a read-only
+          # Analytics token, and the account it reads, which is the AI gateway's.
+          # Absent is a working state: the tab says the check isn't connected.
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          CLOUDFLARE_ANALYTICS_ACCOUNT_ID: ${{ secrets.AI_GATEWAY_ACCOUNT_ID }}
+          # The staff Usage tab's read of PostHog
+          # (`functions/lib/adminFns/usageAnalytics.ts`): a personal API key
+          # with query read access, and the project it reads. Absent is a
+          # working state: the tab says PostHog isn't connected.
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          # Tex's saved browser profiles (`functions/browserProfiles.ts`): the
+          # same Browserbase key the screenshot Worker drives browsers with,
+          # here to make each profile and delete it with its account,
+          # workspace or "sign Tex out". Absent is a working state: Tex's
+          # browser keeps its sign-ins in the sealed jar alone.
+          BROWSERBASE_API_KEY: ${{ secrets.BROWSERBASE_API_KEY }}
+          BROWSERBASE_PROJECT_ID: ${{ secrets.BROWSERBASE_PROJECT_ID }}
+          # The same for Browser Use, when it is Tex's browser: the key the
+          # screenshot Worker drives Browser Use with, here to make and delete
+          # each person's Browser Use profile. Absent is a working state.
+          BROWSER_USE_API_KEY: ${{ secrets.BROWSER_USE_API_KEY }}
+          # The gateway's mover: whole-bucket moves copy bucket to bucket there,
+          # never through this deployment (`functions/lib/storageMover.ts`). A
+          # public origin rather than a secret; unset runs them here, as a
+          # self-hosted deployment does.
+          STORAGE_MOVER_ORIGIN: https://mcp.context.lc
+          # Where content reports are mailed (`functions/contentReports.ts`):
+          # the support address the Terms and /support name. Public, not a
+          # secret. Unset sends no mail; reports still list in /admin.
+          REPORTS_EMAIL: context@supa.media
+          # Where signup alerts go (`functions/signupAlerts.ts`): the team
+          # inbox, not each staff member who switched them on (Dev2,
+          # 2026-10-25). Unset mails each subscriber, as a self-hoster gets.
+          SIGNUP_ALERTS_EMAIL: context@supa.media
+          # The CUJ account's address (`functions/lib/testAccount.ts`): a
+          # GitHub variable, because this repository is public and a real inbox
+          # does not belong in it. Unset leaves the deployment with no CUJ account.
+          TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+          # The deployment the batched call goes to; checked against the key.
+          EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+        # One request for every variable (scripts/convex-env-sync.mjs) rather
+        # than one `convex env set` process each, which took ~30s per deploy.
+        # Same rules: an absent value is never pushed as empty, nothing is
+        # unset, and only names are printed. The URL is checked against the
+        # deploy key so the key cannot be sent to any other host.
+        run: |
+          CONVEX_URL="$EXPO_PUBLIC_CONVEX_URL" node scripts/convex-env-sync.mjs \
+            GATEWAY_SECRET ADMIN_EMAILS AUTH_EMAIL_FROM \
+            FORM_NOTIFY_EMAIL_FROM \
+            STORAGE_SECRET_ENCRYPTION_KEY STORAGE_SECRET_ENCRYPTION_KEY_ID \
+            STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS \
+            STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS_ID \
+            RESEND_API_KEY TWILIO_ACCOUNT_SID TWILIO_API_KEY_SID \
+            TWILIO_API_KEY_SECRET \
+            TWILIO_VERIFY_SERVICE_SID TWILIO_MESSAGING_SERVICE_SID PHONE_CHECK APP_ORIGIN EMAIL_WORKER_SECRET AGENT_WORKER_SECRET LINQ_API_KEY TEX_LINE_NUMBERS TEX_NUMBER \
+            GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SLACK_CLIENT_ID SLACK_CLIENT_SECRET \
+            GOOGLE_AGENT_OAUTH_CLIENT_ID GOOGLE_AGENT_OAUTH_CLIENT_SECRET GOOGLE_AGENT_CLIENT_ACTIVE \
+            STAFF_SECOND_FACTOR GOOGLE_CALENDAR_SCOPE GOOGLE_CUTOVER_CANARY_WORKSPACES \
+            MAIL_CONNECT_ENABLED CALENDAR_CONNECT_ENABLED \
+            GOOGLE_PUSH_TOPIC GOOGLE_PUSH_SERVICE_ACCOUNT \
+            GOOGLE_PUSH_AUDIENCE GOOGLE_PUSH \
+            TRANSCRIBE_WORKER_URL TRANSCRIBE_WORKER_SECRET \
+            PLUGIN_EGRESS_URL PLUGIN_EGRESS_SECRET \
+            MANAGED_R2_ACCOUNT_ID \
+            STRIPE_PRICE_ID STRIPE_WEBHOOK_SECRET \
+            TURNSTILE_SECRET_KEY \
+            CUSTOM_DOMAINS_ZONE_ID CUSTOM_DOMAINS_TARGET \
+            FEEDBACK_SENTRY_DSN X_PIXEL_TOKEN \
+            META_CAPI_TOKEN CLOUDFLARE_ANALYTICS_TOKEN CLOUDFLARE_ANALYTICS_ACCOUNT_ID \
+            POSTHOG_PERSONAL_API_KEY POSTHOG_PROJECT_ID \
+            BROWSERBASE_API_KEY BROWSERBASE_PROJECT_ID BROWSER_USE_API_KEY \
+            STORAGE_MOVER_ORIGIN REPORTS_EMAIL SIGNUP_ALERTS_EMAIL \
+            TEST_ACCOUNT_EMAIL
+
+      # The fixed sign-in codes the CUJ and reviewer accounts used, and the
+      # older TEST_OTP_* pair, failed the CASA assessment (1.2.1, 1.3.x;
+      # 2026-11-11). No function reads them any more; delete the values from
+      # the deployment too, so a retired code is gone rather than dormant.
+      # Those accounts sign in with codes staff issue
+      # (.github/workflows/issue-sign-in-code.yml). Only names are printed.
+      # The repo-admin token Lab runs were dispatched with. The Lab and its
+      # runs left the control plane for Tex's Worker (Supa-Media/tex, whose
+      # TexLabData dispatches tex-lab-run, lab-eval-run and tex-lab-promote
+      # with its own copy), so no function here reads it; delete it rather
+      # than leave a repo-admin token dormant in the control plane.
+      - name: Remove the retired Lab dispatch token
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -uo pipefail
+          if npx convex env remove GH_ADMIN_TOKEN >/dev/null 2>&1; then echo "removed or absent: GH_ADMIN_TOKEN"; else echo "could not remove: GH_ADMIN_TOKEN"; fi
+
+      - name: Remove retired fixed sign-in codes
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -uo pipefail
+          for name in REVIEWER_SIGNIN_CODE DIRECTORY_REVIEW_SIGNIN_CODE APP_REVIEW_SIGNIN_CODE \
+            GOOGLE_REVIEW_SIGNIN_CODE TEST_ACCOUNT_SIGNIN_CODE TEST_OTP_EMAIL TEST_OTP_CODE DEV_OTP_BYPASS; do
+            if npx convex env remove "$name" >/dev/null 2>&1; then echo "removed or absent: $name"; else echo "could not remove: $name"; fi
+          done
+
+      # A deployed control plane that cannot decrypt a storage credential, or
+      # cannot recognize its own gateway, is broken in a way no test catches and
+      # no screen reports. Ask the deployment what it has — by name, never by
+      # value — and fail the deploy rather than discovering it from a customer.
+      - name: Verify the control plane has what it needs
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          listed="$(npx convex env list)"
+          missing=0
+          for var in STORAGE_SECRET_ENCRYPTION_KEY GATEWAY_SECRET \
+                     GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET \
+                     MAIL_CONNECT_ENABLED CALENDAR_CONNECT_ENABLED; do
+            if ! printf '%s' "$listed" | grep -q "^$var="; then
+              echo "ERROR: $var is not set on this deployment."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo ""
+            echo "Set it as a secret in the GitHub 'production' environment so"
+            echo "this workflow can push it, rather than by hand in the Convex"
+            echo "dashboard — see this file's header."
+            exit 1
+          fi
+          # ADMIN_EMAILS is not required: a deployment with no staff is a
+          # deployment where /admin answers "not found" to everyone, which is
+          # the correct fail-closed state and is what a self-hoster gets.
+          if printf '%s' "$listed" | grep -q "^ADMIN_EMAILS="; then
+            echo "OK — required variables are set, and /admin has an allowlist."
+          else
+            echo "OK — required variables are set. ADMIN_EMAILS is unset, so"
+            echo "/admin authorizes nobody."
+          fi

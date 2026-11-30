@@ -1,0 +1,76 @@
+import type { LineState } from "../lineState";
+import type { HeldLink } from "../linkHold";
+import type { ScrollView } from "react-native";
+import type { useSurfacePadding } from "../../../app/Screen";
+import type { VoiceHost } from "../../../voice/VoiceHost";
+import type { DurableCollaboration } from "../../collaboration/durable";
+import type { saveButton } from "../editor";
+import type { EditorControls } from "../LiveEditor";
+import type { NoteEditorProps } from "./props";
+import type { NoteEditorStyles } from "./styles";
+import type { TexInNoteState } from "../comments/tex/useTexInNote";
+
+/**
+ * Everything the pieces of the note surface draw from, in one object.
+ *
+ * `NoteEditor` computes every one of these in its own body, in the order its
+ * hooks require, and hands the result to the functions that return its
+ * subtrees (`noteFlow`, `noteDocument`, `noteScroller`, `noteVoiceButton`).
+ * Those are plain functions called during `NoteEditor`'s render, not
+ * components, so the element tree React reconciles is exactly the one the
+ * single component used to return.
+ */
+export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditable"> & {
+  activityShared: boolean;
+  activityEditable: boolean;
+  styles: NoteEditorStyles;
+  editable: boolean;
+  passphraseLocked: boolean;
+  drawing: boolean;
+  /** A `.csv` note drawn as a sheet (`SheetView`) rather than as text. */
+  sheet: boolean;
+  activityList: boolean;
+  /** A `.page.md` note drawn as the page (rather than its text) right now. */
+  pageView: boolean;
+  openedAt: number;
+  button: ReturnType<typeof saveButton>;
+  compact: boolean;
+  bodyOnly: boolean;
+  collaborativeChange: (text: string) => void;
+  collaborativeVersionedChange: DurableCollaboration["onVersionedChange"] | undefined;
+  setFocused: (focused: boolean) => void;
+  dictateAsked: number | null;
+  setDictateAsked: (at: number | null) => void;
+  docWidth: number;
+  setDocWidth: (width: number) => void;
+  /** Where the web editor's property chips are drawn; null on native. */
+  chipHost: HTMLElement | null;
+  /** Bumped to open the Properties card on its Add row. */
+  addAsked: number;
+  setAddAsked: (asked: number) => void;
+  controls: { current: EditorControls | null };
+  /** The line under a new note's "Title" (`untitledTitle.ts`), or null. */
+  titleHint: string | null;
+  /** The caret line's style and list, which the Aa panel lights. */
+  setLineState: (state: LineState) => void;
+  /** A link was held: open its menu (`LinkHoldMenu.tsx`). */
+  setHeldLink: (link: HeldLink) => void;
+  padding: ReturnType<typeof useSurfacePadding>;
+  barUp: boolean;
+  voice: VoiceHost | null;
+  moving: { current: boolean };
+  settledAt: { current: number };
+  scroller: { current: ScrollView | null };
+  offset: { current: number };
+  frontmatter: string;
+  body: string;
+  titled: boolean;
+  durability: string;
+  canDiscard: boolean;
+  explains: boolean;
+  manualSave: boolean;
+  /** The viewer's \`@handle\` for signing comments, or null. */
+  commenter: string | null;
+  /** Tex in this note: its host and log, or null where there is no Tex here. */
+  texInNote: TexInNoteState | null;
+};

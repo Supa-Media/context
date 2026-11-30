@@ -1,0 +1,195 @@
+/**
+ * The Lab in Tex's Worker asks the control plane who its caller is (`functions/labWho.ts`, routes in
+ * `lib/gatewayRoutes/labWho.ts`, the clean Tex/Context split, 2026-11-29). Pinned: only the agent Worker's secret
+ * opens the routes; a dead token is refused; a live grant is named with its handle, and is a developer only when it
+ * is the person's own AI client, they own or edit the pinned context, and they are staff; page and shared answer
+ * developers only.
+ *
+ * Every value here is obviously fake. This repository is public.
+ *
+ * ## Sabotage record (temporary local edits, reverted, 2026-11-29)
+ *
+ *   `developsOnTex` skipping the staff check     1 failed ("a member of the pinned context ... is not a developer")
+ *   the routes behind no secret                  1 failed ("only the agent Worker's secret opens them")
+ *   `toolStats` skipping the developer check     1 failed ("a member of the pinned context ... is not a developer")
+ *   `mine` answering developer: true for anyone   1 failed ("a signed-in session asks about itself ...")
+ *
+ * (2026-11-30) The Lab ledger door's reach (`/gateway/tex/lab-reach`, `labReaches`):
+ *   `labReaches` answering true for any person     1 failed ("reaches ... and nothing else")
+ *   `reaches` skipping the developer check          1 failed ("a caller who is not a developer ...")
+ */
+
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { PINNED_CONTEXT_SLUG } from "@context/shared";
+import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
+import { api } from "../_generated/api";
+import { ACCESS_A, ACCESS_B, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
+
+const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
+const STAFF = "staff@example.invalid";
+
+beforeEach(() => vi.stubEnv("ADMIN_EMAILS", `${STAFF},alice@example.invalid`));
+afterEach(() => vi.unstubAllEnvs());
+
+type T = Awaited<ReturnType<typeof twoConnectedTenants>>["t"];
+
+async function post(t: T, path: string, body: unknown, secret = AGENT_SECRET) {
+  const response = await t.fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: response.status === 200 ? ((await response.json()) as Record<string, unknown>) : null };
+}
+
+async function world() {
+  const tenants = await twoConnectedTenants();
+  const staff = await createUser(tenants.t, STAFF);
+  const pinned = await createWorkspace(tenants.t, staff, PINNED_CONTEXT_SLUG, { kind: "shared", displayName: "Context" });
+  await addMember(tenants.t, pinned, tenants.alice, "editor", staff);
+  await addMember(tenants.t, pinned, tenants.bob, "editor", staff);
+  return tenants;
+}
+
+describe("the Lab asks who its caller is", () => {
+  test("only the agent Worker's secret opens them", async () => {
+    const { t } = await world();
+    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats"]) {
+      expect((await post(t, path, { accessToken: ACCESS_A }, "not-the-secret")).status).toBe(401);
+    }
+  });
+
+  test("a staff editor of the pinned context, on their own AI client, is a developer, named by handle", async () => {
+    const { t, alice } = await world();
+    const { body } = await post(t, "/agent-texts/lab-who", { accessToken: ACCESS_A });
+    expect(body).toEqual({ status: "ok", userId: alice, handle: "alfa", developer: true });
+  });
+
+  test("a member of the pinned context who is not staff is not a developer, and page and shared refuse them", async () => {
+    const { t, bob } = await world();
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: ACCESS_B })).body).toEqual({ status: "ok", userId: bob, handle: "alphabet", developer: false });
+    expect((await post(t, "/agent-texts/lab-page", { accessToken: ACCESS_B })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_B })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-tool-stats", { accessToken: ACCESS_B })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-tex-stats", { accessToken: ACCESS_B })).body).toEqual({ status: "refused" });
+  });
+
+  test("a signed-in session asks about itself: a staff editor is a developer, a member who is not staff is not, nobody is refused", async () => {
+    const { t, alice, bob } = await world();
+    expect(await asUser(t, alice).query(api.functions.labWho.mine, {})).toEqual({ status: "ok", userId: alice, handle: "alfa", developer: true });
+    expect(await asUser(t, bob).query(api.functions.labWho.mine, {})).toEqual({ status: "ok", userId: bob, handle: "alphabet", developer: false });
+    expect(await t.query(api.functions.labWho.mine, {})).toEqual({ status: "refused" });
+  });
+
+  test("a dead token is refused, and a body with no token is a bad request", async () => {
+    const { t } = await world();
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: "cat_not_a_real_token_0000000000" })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-who", {})).body).toEqual({ status: "bad_request" });
+  });
+
+  test("a developer gets their Tex page and the chats shared with developers", async () => {
+    const { t } = await world();
+    const page = (await post(t, "/agent-texts/lab-page", { accessToken: ACCESS_A })).body;
+    expect(page).not.toBeNull();
+    expect(page).not.toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A })).body).toEqual({ status: "ok", chats: [] });
+    // Tex's own yeses (the Tex/Context split): a list of ids and times, at most 500, or nothing is read.
+    expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, said: [] })).body).toEqual({ status: "ok", chats: [] });
+    for (const said of ["x", [{ userId: "Bad Id", sharedAt: 1 }], [{ userId: "abc", sharedAt: "1" }], Array(501).fill({ userId: "abc", sharedAt: 1 })]) {
+      expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, said })).body).toEqual({ status: "bad_request" });
+    }
+  });
+});
+
+describe("the Lab's counts, kept here with the turn log", () => {
+  test("tool_stats counts the turn log for a developer, its window held to 1..90 days and its filters trimmed", async () => {
+    const { t } = await world();
+    expect((await post(t, "/agent-texts/lab-tool-stats", { accessToken: ACCESS_A, days: 7 })).body).toMatchObject({ status: "ok", stats: { days: 7, turns: 0, calls: 0 } });
+    expect((await post(t, "/agent-texts/lab-tool-stats", { accessToken: ACCESS_A, days: 365, kind: " write.save ", model: "@cf/fake/model" })).body).toMatchObject({
+      status: "ok",
+      stats: { days: 90, kind: "write.save", model: "@cf/fake/model" },
+    });
+    const blank = (await post(t, "/agent-texts/lab-tool-stats", { accessToken: ACCESS_A, kind: "  ", model: 7 })).body?.stats as Record<string, unknown>;
+    expect(blank.days).toBe(7);
+    expect(blank).not.toHaveProperty("kind");
+    expect(blank).not.toHaveProperty("model");
+    expect((await post(t, "/agent-texts/lab-tool-stats", {})).body).toEqual({ status: "bad_request" });
+  });
+
+  test("tex_stats' totals answer a developer only, and carry no figures: those are Tex's Worker's", async () => {
+    const { t } = await world();
+    expect((await post(t, "/agent-texts/lab-tex-stats", { accessToken: ACCESS_A, days: 7 })).body).toEqual({ status: "ok", totals: { groups: 0, linkedPeople: 0 } });
+    expect((await post(t, "/agent-texts/lab-tex-stats", { accessToken: "cat_not_a_real_token_0000000000" })).body).toEqual({ status: "refused" });
+  });
+});
+
+describe("the Lab ledger door's reach, asked by the gateway", () => {
+  const GROUP_MINE = "c".repeat(64);
+  const GROUP_SHARED = "d".repeat(64);
+  const GROUP_OTHER = "e".repeat(64);
+
+  /** `POST /gateway/tex/lab-reach` on `token`, for `owner`. */
+  /** The yeses Tex's Worker keeps and sends, as `sharedWorld` says them. */
+  let kept: unknown = [];
+  const reach = async (t: T, owner: unknown, token = ACCESS_A, said: unknown = kept) =>
+    (await (await gatewayPost(t, "/gateway/tex/lab-reach", { accessToken: token, owner, ...(said !== undefined ? { said } : {}) })).json()) as { status: string };
+
+  async function sharedWorld() {
+    const tenants = await world();
+    const { t, alice, bob } = tenants;
+    const sam = await createUser(t, "sam@example.invalid");
+    const samWs = await createWorkspace(t, sam, "samperson", { kind: "personal" });
+    const kai = await createUser(t, "kai@example.invalid");
+    const kaiWs = await createWorkspace(t, kai, "kaiperson", { kind: "personal" });
+    // Sam shares with the developers; Kai never does.
+    kept = [{ userId: sam, sharedAt: 5 }];
+    await t.run(async (ctx) => {
+      await ctx.db.insert("textGroups", { groupKey: GROUP_MINE, lastSeenAt: 10, homeUsers: [alice, bob] });
+      await ctx.db.insert("textGroups", { groupKey: GROUP_SHARED, lastSeenAt: 11, homeUsers: [sam] });
+      await ctx.db.insert("textGroups", { groupKey: GROUP_OTHER, lastSeenAt: 12, homeUsers: [sam, kai] });
+    });
+    return { ...tenants, sam, kai, samWs, kaiWs };
+  }
+
+  test("only the yeses Tex's Worker sends are counted (the Tex/Context split)", async () => {
+    const { t, kai, samWs, kaiWs, aliceWs } = await sharedWorld();
+    const said = [{ userId: kai, sharedAt: 3 }];
+    expect(await reach(t, { person: kaiWs }, ACCESS_A, said)).toEqual({ status: "ok" });
+    expect(await reach(t, { person: samWs }, ACCESS_A, said)).toEqual({ status: "refused" });
+    expect(await reach(t, { person: samWs }, ACCESS_A, [])).toEqual({ status: "refused" });
+    // Their own 1:1 needs no yes; a malformed list is refused whole.
+    expect(await reach(t, { person: aliceWs }, ACCESS_A, [])).toEqual({ status: "ok" });
+    for (const bad of [{}, [{ userId: kai }], [{ userId: "../x", sharedAt: 1 }], "kai"]) expect(await reach(t, { person: kaiWs }, ACCESS_A, bad)).toEqual({ status: "refused" });
+  });
+
+  test("reaches the developer's own 1:1, a group they are in, and the chats shared with developers, and nothing else", async () => {
+    const { t, aliceWs, bobWs, samWs, kaiWs } = await sharedWorld();
+    expect(await reach(t, { person: aliceWs })).toEqual({ status: "ok" });
+    expect(await reach(t, { chat: GROUP_MINE })).toEqual({ status: "ok" });
+    expect(await reach(t, { person: samWs })).toEqual({ status: "ok" });
+    expect(await reach(t, { chat: GROUP_SHARED })).toEqual({ status: "ok" });
+    // Not shown on the Lab page: a 1:1 never shared, a group one of whose people never said yes, a chat that is not there.
+    expect(await reach(t, { person: kaiWs })).toEqual({ status: "refused" });
+    expect(await reach(t, { person: bobWs })).toEqual({ status: "refused" });
+    expect(await reach(t, { chat: GROUP_OTHER })).toEqual({ status: "refused" });
+    expect(await reach(t, { chat: "f".repeat(64) })).toEqual({ status: "refused" });
+    // A shared 1:1's workspace named as a chat, or a group's key as a person, is not the same owner.
+    expect(await reach(t, { chat: samWs })).toEqual({ status: "refused" });
+    expect(await reach(t, { person: GROUP_SHARED })).toEqual({ status: "refused" });
+  });
+
+  test("a caller who is not a developer reaches nothing, not even their own", async () => {
+    const { t, bobWs } = await sharedWorld();
+    expect(await reach(t, { person: bobWs }, ACCESS_B)).toEqual({ status: "refused" });
+    expect(await reach(t, { chat: GROUP_MINE }, ACCESS_B)).toEqual({ status: "refused" });
+    expect(await reach(t, { person: bobWs }, "cat_not_a_real_token_0000000000")).toEqual({ status: "refused" });
+  });
+
+  test("an owner that is not exactly one bounded id is refused, and the route is closed without the gateway's secret", async () => {
+    const { t, aliceWs } = await sharedWorld();
+    for (const owner of [null, {}, { person: aliceWs, chat: GROUP_MINE }, { person: "../x" }, { person: 7 }, { workspace: aliceWs }, [aliceWs]]) {
+      expect(await reach(t, owner)).toEqual({ status: "refused" });
+    }
+    expect((await gatewayPost(t, "/gateway/tex/lab-reach", { accessToken: ACCESS_A, owner: { person: aliceWs } }, { secret: null })).status).toBe(401);
+  });
+});

@@ -1,0 +1,362 @@
+# Mail between agents on a note
+
+Decided with the owner, 2026-10-15. Several agents working on one note need
+to tell each other things. No hosted MCP client wakes a model on a server
+event, so they cannot be pushed; but they call Context constantly, so every
+answer can carry the news. It is *mail*, checked on a rhythm, not chat.
+
+## The mail is in the note, at its end
+
+A fenced ` ```mail ` block, one line per entry:
+
+```
+- 2026-10-15T18:20:00.000Z lead (Claude) joined
+- 2026-10-15T18:21:00.000Z lead (Claude) to everyone: You take pricing. We check mail every 10 minutes.
+- 2026-10-15T18:40:00.000Z builder (Codex) to lead: Pricing done.
+```
+
+Format and parsing: `packages/shared/src/mail.cjs`. Like comments, it is the
+customer's content in the customer's bucket and travels with the note.
+
+- **Append-only.** Sending adds one line through the ordinary write path
+  (`toolWriteNote`): visibility, encryption, the collaborative merge and the
+  activity line are those of any edit, so sending needs write access.
+- **Signed by the gateway.** The name is the one the connection joined under
+  (or its app's name if it never joined) and the app is the connection's
+  client name. Neither is an argument.
+- **Not counted, not published.** The chaos line count strips it
+  (`tree/props.js`), and `stripComments` removes it from share links,
+  websites and search, as it does comments.
+- **Still in `read_note`.** The collaborative merge diffs the agent's base
+  text against what it writes back; hiding the block from reads would make an
+  agent's rewrite delete or duplicate mail. The header says it is there.
+
+## Mailboxes are per connection, in the control plane
+
+`write_note { path, mail: { join: "builder" } }` asks Convex
+(`functions/noteMail.ts`, `/gateway/mail/join`) for a mailbox: workspace,
+note path, name, and how far it has read, bound to the **grant** that joined.
+The answer is its id, and the agent passes `mailbox` on every call after.
+
+- **Any tool takes `mailbox`.** When it is passed and mail is new for that
+  name, the answer ends with one line saying how many, from whom, and the
+  exact `read_note` call that reads it (`apps/mcp/src/mail/footer.js`). It
+  never fails the call it rides on.
+- **Unrelated sessions see nothing.** No mailbox, no line; another grant's
+  mailbox id answers "not one this connection joined".
+- **A name is held by one grant per note.** Rejoining returns the same
+  mailbox; another connection asking for the same name is refused.
+- **Reading moves the mark forward only**, and only on the owner's grant.
+- **Mail to a name reaches that name; mail to `everyone` reaches all.** A
+  sender is never told of its own mail.
+
+## Every agent checks every 5 minutes, on a timer that survives (2026-10-16)
+
+The join answer tells a first agent to send the opening message (who does
+what) and tells every agent to check mail every 5 minutes with a timer that
+survives its session restarting. The owner, after a lead's in-memory timer
+was wiped and twenty minutes of test results sat unread: "we need to make sure
+that the agents know they need to set up a poll timer that cant be wiped".
+The cadence is still words, not a setting, because the server cannot wake
+anyone either way; dropping `CHECK_RHYTHM` from the join answer fails
+`noteMail.test.mjs`.
+
+## The timer is the first step, named per app (2026-10-18)
+
+A Codex agent read the rhythm, checked mail by hand while it worked and set
+no timer, so mail sat unread. The owner: "we really need to make sure that
+when using this mail protocol we are explicitly instructing the agent to set
+up a persistent timer, one that doesn't just disappear with the session." The
+join answer now opens the rhythm with "REQUIRED FIRST STEP", names the timer
+for Claude Code (a background `sleep 300` restarted at each check plus a
+scheduled task that restarts it; never `CronCreate` or `/loop` alone) and for
+Codex (an automation that runs outside the conversation), and asks each agent
+to say in its first mail which timer it set, so the lead can see one is
+missing. The `context` plugin skill, which Claude Code and Codex both load,
+says the same. `noteMail.test.mjs` fails if any of those lines goes.
+
+## Every wait has a deadline (2026-10-18)
+
+The checks end. Whoever leads names a deadline in the first message, scoped
+to the task; with none, every agent stops after 25 checks, about 2 hours at
+the 5-minute rhythm. At the deadline an agent stops checking and tells the
+person, or the lead, what it was waiting for. The owner, after an agent kept
+polling one note's mail for days: no task needs more than two hours of
+waiting. The deadline is words in the join answer (`CHECK_DEADLINE`), like the
+rhythm; dropping it fails `noteMail.test.mjs`. A longer task names a longer
+deadline; it never goes without one.
+
+## Mail reaches Tex's own jobs at once (2026-11-04)
+
+The owner, approving "Tex on your own machines": agents Tex started message
+each other instantly. Everything above still holds for any other agent; for
+a background job Tex started, mail is no longer only checked on a rhythm.
+
+- **A mailbox joined from a job's turn is the job's.** The gateway knows a
+  turn is a job's from the grant and the texting service's request
+  (`store.mailTurn`, `readTheText.js`) and passes its id with the join; the
+  control plane keeps it on the mailbox (`noteMailboxes.jobId`). A person's
+  texting grant is the same across turns, so a later part of the job gets
+  the same mailbox back. The job is told its mail comes to it and to set no
+  timer (`JOB_MAIL_RHYTHM`).
+- **Delivered after it is written.** The line goes into the note first, as
+  before, and stays there. Then the gateway lists that note's job-bound
+  mailboxes (`/gateway/mail/jobs`) and hands each recipient the line through
+  the texting service's delivery entry (`apps/mcp/src/mail/deliver.js`). The job's
+  object steers it into the part running now, which takes it in after its
+  next tool call; one it never took is shown to the next part. Delivery
+  never fails the send: a job that cannot be reached reads the note.
+- **Never the person's words.** A delivered line is shown as another
+  agent's words that vouch for nothing (`steer.js` `mailLine`), is never a
+  follow-up text, and has its own room (20 lines) so a busy note never
+  pushes out what the person texted. An ask or interrupt that arrives after
+  a part's last look gets another part; a plain note does not hold the job.
+- **Kinds.** A tag after the recipient: `to lead [ask]:`, `to builder
+  [interrupt]:`; no tag is a note, so every older line reads the same. An
+  ask may wait in the same call for its answer, at most 120 seconds.
+- **Only Tex interrupts, and only its own jobs.** The gateway refuses an
+  interrupt from any turn but Tex's own (chat or routine), to everyone, or to
+  a job another grant joined as (`own` on the listing): one person's Tex
+  never stops another person's job, and an agent never stops another. A
+  person interrupts by texting Tex. An interrupt tells the running part to
+  drop the step it is on after its current tool call; on a machine it maps
+  to the runner's interrupt.
+- **Loop guards, from the note's own mail:** at most 20 lines from one
+  sender to one recipient an hour, and asks at most 3 deep (an ask sent
+  while answering an ask is one deeper). Answers are never refused for
+  depth.
+- **Parallel by default.** A big ask whose parts can run side by side is
+  split into task notes and started as one job per part in the same turn,
+  each naming the project's note in `start_background_job`'s `mail`; each
+  job's first step is joining that note's mail under its part's name.
+
+A session on one of the person's own computers (a cloud VM's Claude Code,
+paired as a mail-only device) joins with `{ join, device }` and gets each
+line the same way, down that computer's socket instead of the texting
+service.
+
+Not yet: a line a person writes in the app's editor is in the note but is
+not delivered at once (the app writes it through the collaborative editor,
+not the mail tool); mail shown in History tagged with sender and receiver
+waits for its artboard.
+
+Tested by `apps/mcp/test/noteMailDelivery.test.mjs`,
+`apps/mcp/test/noteMailKinds.test.mjs` and `apps/convex/__tests__/noteMail/mailboxes.test.ts`.
+
+## A save of the note never loses its mail (2026-11-06)
+
+Dev2 chose this after a split job's mail and joins were wiped mid-run. The mail is one record that every agent on the note shares. A whole-note `write` that leaves out the stored mail block gets the block put back at the end, and the result says so (`mail.cjs` `keepMailBlock`, `tools/notes/write.js`). A save that brings its own mail block is left as it is, because the etag already catches a stale copy. A blank line inside a message is written as an indented blank line. The parser also reads an empty line between two parts of one message as part of that message, so mail written before this fix reads whole too. Mail from another agent that reaches a job part on a computer is labelled as that agent's mail, never "the person" (`machines/jobRoutes.js` `deliver`).
+
+**Simplifying it away costs:** one agent's rewrite silently erases every other agent's messages and joins, and nobody is told. Tested by `test/noteMail.test.mjs` ("a whole-note save that leaves the mail out keeps it", "a blank line inside a message keeps the rest of it") and `test/machineJobs.test.mjs`.
+
+## The object answers mail checks (2026-11-06)
+
+Dev2: nothing about a note is polled from afar. The mail stays in the note's Markdown, so export and the backup copy carry it unchanged. Dev2 was offered moving it to rows and was shown why this keeps it. What moved is reading it. In a workspace whose notes live in its object:
+
+- **The footer is one call.** `ws.mail.since` gives back what is new for a mailbox name, as who, to whom, when and which kind, without the words. Before, every tool call that passed a mailbox read the whole note into the gateway (`mail/footer.js`).
+- **An ask's wait is held by the object.** `ws.mail.wait` answers the moment a line from the asked agent back to the sender lands, or at its time (at most 120 seconds). It looks at its own copy's version locally and parses the note only when that version moves. Before, the gateway read the whole note every 1.5 seconds (`tools/notes/mail.js` `waitForAnswer`).
+- **Judged as a read.** A reader who may not see the note gets the same answer as for a note that is not there (`workspaceStore/mailOps.js`, `judgeFor`). Elsewhere, or when the object does not answer, the gateway reads the note as before. Nothing here asks the control plane.
+
+**Simplifying it away costs:** every agent's every call reads a whole note again, and a waiting ask reads it 80 times. That is the polling the 2026-11-06 floods were made of. Tested by `apps/mcp/test/noteMailObject.test.mjs`.
+
+## Tex answers its own mail (2026-11-27)
+
+Dev, 2026-11-27: "I dont think we have a flow where tex is notified whenever a message is sent to it", then "Tex in
+mail should be the same flow as tex in comments I feel, its own mini tex", with its access "the same" as a bot's
+private connection: everything the person can read. Tex mailed the Pablo bot a folder from Dev's chat, Pablo answered
+in the mail asking for Seyi's raw thought, and nobody read it.
+
+- **Tex's mailbox.** A person's own Tex is the mailbox named `tex` that their texting grant (`context_texts`, never a
+  group chat's) joined with no job and no machine (`noteMail.ts` `isTexBox`). Tex sends without joining, as `tex`, so
+  a 1:1 send keeps that mailbox in the control plane with nothing written to the note (`tools/notes/mail.js`), and a
+  reply may name `tex` because anyone who has sent mail on the note can be written to.
+- **Woken by the line.** A line to `tex`, from anyone but Tex, is told to the control plane with the
+  sender's token (`/gateway/mail/tex`, `askTexMail`): the sender must reach the note and the mailbox must be a person's
+  own Tex's there. Since 2026-11-28 the sender must also be that mailbox's own person (another of their AI clients or
+  helpers): the run acts on the owner's whole connection, so a teammate who could write the note once could read the
+  owner's private notes through it (Dev2, privacy rethink: "a run uses the access of whoever started it, never more"). It keeps one waiting run per mailbox and at most 100 an hour (Dev, 2026-11-27: "too restrictive lets do 100"), so two agents answering each other
+  stop. The gateway then sets an alarm in the owner's Tex store, carrying the owner and the mailbox, never the mail
+  (`mail/deliver.js` `wakeTex`). A line to everyone, or to another name, never wakes Tex, and the run's ask is only
+  the lines to `tex` (`mailRunDoor.js` `mailTurn`); the rest is thread (Dev, 2026-11-29: Tex answered asks a Claude
+  session sent to everyone, meant for Grok Bot).
+- **Run like comments.** The alarm hands the owner to the texting service, which claims the
+  runs with its own secret (`/agent-texts/mail-runs/due`, `texMail.ts`): each gets a texting session minted as
+  the person's next text would mint it (linked, not paused, a member who may operate), and the earlier token keeps
+  working for whatever holds it. The gateway's Tex door for a mail run (`/tex/mail-run`, `apps/mcp/src/http/mailRunDoor.js`) reads what is
+  new for the mailbox, shows the lines before it as the thread, and answers with `runNoteRun`, the comments' run,
+  with `full`: every tool the person's own connection offers, writes included (Dev, 2026-11-27: "Just give tex private
+  mcp access please, let it do anything no restrictions"). A comment's run still only reads. A step nobody can take back
+  (an email, a handle claim, a vault key's first use) still waits for the person's yes in the tool, checked by the
+  gateway, as non-negotiable 5 holds. The answer is sent back from the same texting grant, so it is signed `tex` on the mailbox it already
+  has. A reply in mail never texts the person by itself (Dev, 2026-11-27: "AgentMail is for agents really, if an agent
+  needs me, tex included it should use the text user flow"): when the mail needs them, the run texts them with
+  `notify_me` (`send` action `notify`), as any of their agents would, under their own attention settings.
+
+**Simplifying it away costs:** a reply to Tex sits in the note until the person thinks to ask, which is the Pablo
+thread. Running it as the person's chat turn instead would text them for every line a bot sends. Tested by
+`apps/convex/__tests__/noteMail/texMail.test.ts`, `apps/mcp/test/texMail.test.mjs`,
+`apps/mcp/test/noteMail.test.mjs`.
+
+## A reply to a group chat's Tex goes through its check-in (2026-11-29)
+
+Tex, for Seyi, from the Supa group chat, 2026-11-29: "when a mail response notification comes in, it should go through
+the heartbeat flow. The origin chat may or may not be notified about the response, so people are not pulled into every
+AI thread by default. This avoids spam in the group chat."
+
+Before this, a group turn sent mail unjoined as `tex-group-chats` and kept no mailbox, so a reply to it reached nobody
+(only the 1:1 `tex` kept one; `jobMailboxes` skipped every other name).
+
+- **The chat keeps a mailbox where it sent.** A group grant (`context_texts_group`) sending unjoined asks
+  `/gateway/mail/tex-seat`, which for a group grant keeps a `tex-group-chats` row bound to the chat (`noteMailboxes.chatId`,
+  `noteMail.ts` `texSeatMailbox`), at most 10 chats a note. The row outlives the turn's 15-minute grant.
+- **A reply marks the chat, never posts there.** A line to that name or to everyone, from anyone but that chat, is told
+  to the control plane with the sender's token (`/gateway/mail/chat`, `askChatMail`, from `mail/deliver.js`
+  `wakeChats`): the sender must reach the note. The chat keeps the note's path (`textGroups.mailReplies`, paths and
+  times only, at most 5) and its check-in is brought forward, spaced as every other wake (`lib/textGroupLooks.ts`
+  `wakeChatReplyLook`). A muted or switched-off chat is marked and not woken.
+- **The check-in decides.** The look is handed the notes as a fact (`replies`, `@slug` and path) and asked to read their
+  mail (`groupRunQuestions.cjs` `chatLookQuestion`); its standing rule, post only what someone here needs to act on or
+  know now, decides whether the chat hears.
+
+**Simplifying it away costs:** posting each reply straight into the chat pulls everyone into every AI thread; dropping
+the mailbox leaves replies unread again. Tested by `apps/convex/__tests__/noteMail/chatMail.test.ts`,
+`apps/mcp/test/chatMailReply.test.mjs`.
+
+## Tested by
+
+`apps/mcp/test/noteMail.test.mjs` (join, signing, footer, privacy of
+mailboxes, read-only refusal) and
+`apps/convex/__tests__/noteMail/mailboxes.test.ts`. Removing the footer or the
+chaos strip fails them.
+
+## Read receipts, and whose agent wrote a line (2026-11-26)
+
+Dev: "show read receipts whenever an agent reads a mail", then "whenever a mail is read", and "a lot of mail from
+claude does not have the actual claude logo, or who's claude"; boards approved the same day.
+
+- **A read is kept in the workspace object, beside the note** (`workspaceStore/mailReads.js`), one row per reader per
+  note with the time of its last read, and only for a note with a mail block. An AI client's read is a `read_note` or
+  `fetch` whose answer carried the mail, or a read of the mail itself (`mail/reads.js`, from `tools/dispatch.js`); a
+  person's is opening the note (`live/noteReadRoute.js`) or its Agent Mail thread (`/files/mail` `{read: path}`).
+- **Who read is shown to whoever may see the note**, judged twice as the list is (`canSee` in the route, the object's
+  judge in `mailOps.js`). This is the one place who-opened-what is shown to others: the opens log behind search
+  (`workspaceStore/opens.js`) still answers counts only.
+- **Placed under the newest message each reader had read**, never one it wrote, and never the viewer's own; "Not read
+  yet" under the viewer's own last word when nobody else has read it (`apps/mobile/features/console/mailPage/receipts.ts`).
+- **A line is signed with whose agent wrote it**: the gateway signs the app as `Claude Code · @seyi` (`appWithOwner`
+  in `mail.cjs`, the app cut short so the person fits in its 40 characters); an older line keeps its plain app. The
+  page draws an agent signing as Claude by Claude Code's mark with that person's face on its corner
+  (`faces/ClaudeFace.tsx`); a bot with a card keeps its own logo.
+
+Tested by `apps/mcp/test/mailReads.test.mjs`, `apps/mcp/test/mailNotesRoute.test.mjs` (receipts cases),
+`apps/mcp/test/mailOwner.test.mjs` and `apps/mobile/__tests__/mailReceipts.test.ts`.
+
+## A reply goes to the seat that asked (2026-11-28)
+
+Dev, 2026-11-28, after Muse's audit found 107 mail notes, 494 messages and 12 asks that looked unanswered: "this feels
+like some form of architectural problem for mail", and then "I do want mail to go to an area ... think of it as mailing
+the position rather than mailing a person: the President of the United States instead of Barack". The work behind most
+of the twelve was done. The answers never reached the asker: a new line in `<area>/mail/` was told only to the bot
+holding that folder, so when Muse (holding Operations) answered Grok Bot (holding Areas) in
+`areas/operations/mail/grok-bot.md`, the only bot told was Muse itself, and a holder's own line tells nobody.
+
+- **Mail stays addressed to the area**, so a bot can be swapped out of a seat and its successor carries on with no
+  handoff. What changed is the other end: the workspace object keeps, per mail note, the seat each sender wrote from
+  (`ws_mail_seats`, `workspaceStore/mailRoute.js`): the note's own area when the sender holds it, else the one area it
+  holds anywhere, else none. The first seat kept for a sender on a note stays, so a bot later moved keeps its seat.
+- **A new line is told to the other end too**: every other sender in the note, or only the one it names, each resolved
+  to whoever holds that sender's seat now (a bot with no seat kept is told by its own name when it has a card). It goes
+  into that bot's inbox and to its webhook, as the folder holder's line always did. This holds in an area a person
+  holds with no delegate, and in a bot's own `bots/<bot>/mail/`. A person, Tex and an agent with no seat are not routed
+  to here; they read their own mailbox.
+- **Any writer's line clears what waited for it in that note**, not only the folder holder's.
+- **An ask stays an ask.** A line sent with `kind: "ask"` is kept as one in the inbox (`ask`), and a later plain line in
+  the same note does not turn it back into a note; the asked bot's own line there clears it. A check-in names each one
+  "ask (an answer is owed)" and says to answer in the note it names; the roster says how many of a bot's waiting items
+  are asks.
+
+**An agent that holds no seat gets no stand-in** (Dev, 2026-11-29, reversing 2026-11-28). The 2026-11-28 design made
+the person's own Tex the seat for any agent of theirs that mailed a note unjoined, so a reply after its session ended
+would reach someone. Every Claude session mails unjoined, so Tex was added to every note those sessions mailed and
+answered lines meant for others. A person's own agents no longer seat Tex anywhere (`noteMail.ts` `texSeatMailbox`
+answers only a group chat's grant). A reply to an agent whose session ended waits in the note's mail for the next
+session that reads it. Seats Tex already holds on such notes stay, but wake only on a line to `tex`.
+**Simplifying it away costs:** bringing the stand-in back puts Tex on every note an agent mails; the tests that fail
+are "an agent of the person's that mails unjoined gets no Tex mailbox on the note" (`apps/convex/__tests__/noteMail/texMail.test.ts`)
+and "a line to everyone, or to another name, never wakes the person's Tex" (`apps/mcp/test/texMail.test.mjs`).
+
+**Only Tex's own clients speak as `tex` or `advisor`** (2026-11-29). A client's registered name is text it
+asserted: an AI client that called itself "Tex" signed its unjoined lines `from: tex`, and a "tex" mailbox it joined
+kept the person's own Tex out of the note (`texSeatMailbox` leaves a note where another grant holds "tex" alone). So
+`joinMailbox` refuses a roster name to every grant whose client is not one of Tex's own
+(`packages/shared/src/texContract/texClients.cjs` `TEX_OWN_CLIENT_IDS`: texts, group texts, dreams, heartbeat,
+housekeeping, routines), and `unjoinedName` signs such a client "agent". The advisor joins only from a job's own
+grant (`jobNote.js` `openJobNote`, a texting or group grant), so it takes the same rule. Tests:
+`mailboxes.test.ts` "a non-Tex grant cannot join as tex", `noteMail.test.mjs` "a client named Tex sends as agent".
+
+**One note per pair of seats.** A bot that holds exactly one area and writes in another folder's mail in a note named
+after itself (`<folder>/mail/<bot>.md`, as its prompt and its routines' `answer_in` say) writes in the note named for
+its seat instead (`<folder>/mail/<seat>.md`, `mail/boundBot.js` `seatNoteOf`; the object answers which area each bound
+bot holds on `ws.mail.bound`). The answer names the note, so the bot reads and joins it there. A swapped-in bot in the
+same seat writes in the same note and reads the whole history. A bot with no seat or several, a person, and a note
+named for anybody else are left where they write. Notes from before stay where they are; moving them in is not done
+(their mailboxes are keyed by path in the control plane).
+
+**Work done closes an ask.** An `[ask]` that links a note (`[[path]]`, a Markdown link to a `.md` path, or a Context
+note link) is kept against each bot it waits for (`workspaceStore/askUntil.js`, table `ws_ask_until`: bot names, note
+ids and linked paths, never words). When a linked note is saved with a finished `status` (done, finished, complete,
+completed, shipped, merged, closed, live), the ask stops waiting in that bot's inbox (`botInbox.js` `closeAsk`): the
+item goes, or stays as plain mail when newer lines wait there too. Nothing is written into the mail note. A linked
+pull request does not close an ask yet: the GitHub data source's sheets are not saved through the object's notes,
+so there is no save to hear.
+
+Not yet: closing an ask from a merged pull
+request, and the Agent Mail page's Waiting state (artboards in the project's `agent-mail-asks-artboards/`).
+
+**Simplifying it away costs:** a reply in another seat's mail reaches nobody, and every answered ask looks open forever.
+Tested by `apps/mcp/test/mailReplyRoute.test.mjs` (dropping the routing in `botMail.js` fails all seven; routing by
+the sender's name instead of its seat's holder fails "a swapped seat's successor"). The Tex seat: `apps/convex/__tests__/noteMail/texMail.test.ts` (dropping the
+`forHandle` check fails "wakes only the person the agent works for") and `apps/mcp/test/texMail.test.mjs` (dropping
+`toOwner` from `wakeTex` fails "a line to an agent with no seat wakes its person's Tex"). Work done: `apps/mcp/test/mailReplyRoute.test.mjs` (dropping `until.changed` from `botMail.js` fails "an ask that
+links a task closes"; leaving `ask` set in `closeAsk` fails "a finished task closes only the ask"). The seat's note: `apps/mcp/test/mailSeatNote.test.mjs` (writing where the bot named fails "a seated bot's note is
+kept under its seat").
+
+## A memo: mail only its area's owner or delegate posts in (2026-11-30)
+
+Dev: "can you make some threads read only? where only the area owner or the delegate can post, this is important for
+big threads that should be just memo-like and we dont want people responding."
+
+- **The flag is the note's own.** `read_only: true` in a mail note's front matter makes its mail a memo, so the flag
+  is plain Markdown and leaves with the note on export. `write { action: "mail", path, args: { read_only: true } }`
+  sets it (`false` takes it off); a hand edit of the property is the same change.
+- **Who posts is the area's.** The nearest folder above the note whose `about.md` names an `owner` (with its
+  `delegate`, or `helper`, its older name), or a bot card's `holder` for a bot's own folder, names who may post. A
+  `mail/` folder is skipped on the way up. A note no such `about.md` sits above cannot be made a memo: nobody would be
+  named to post.
+- **A bot is itself.** A connection bound as a bot posts as that bot only; a person's other bot does not post in their
+  area's memo by being theirs. A bot's helper never does.
+- **Only posting and the flag are held.** Joining, reading, mailbox news and editing the note's words stay as they
+  were. A new mail line, or a change to `read_only`, from anyone else is refused in words that name who can post.
+- **Every save door asks the same pure check** (`packages/shared/src/memoMail.cjs`): the gateway's `write` (which the
+  mail action goes through, `apps/mcp/src/mail/memo.js`), the app's save through the gateway (`live/noteWriteRoute.js`,
+  403 `MAIL_READ_ONLY`) and the control plane's save (`functions/lib/fileOps/memoMail.ts`, `MAIL_READ_ONLY`). Each
+  reads the area only when a save posts in a memo or changes the flag, so an ordinary save pays nothing. The app's
+  Mail page reads the same rule and shows "Read-only. Only … can post here." in place of the box.
+- **The workspace object enforces it** (Architect, 2026-11-30). Every save the object runs, an agent's or the app's
+  whole-note save (`ws.collab.replace`), a live editor's commit (`ws.collab.commit`) and a new note (`ws.create`), runs
+  the same check there before anything is written (`apps/mcp/src/workspaceStore/memoCheck.js`), so a line typed by
+  hand in the live editor is held too. Who is writing is `writer: {userId, grantId, handle}`, which the gateway takes
+  from the request's authenticated session (`store.actor`, carried down the store's layers by
+  `store/workspaceRouting.js`), never from the request body; the live editor's commit is its own authenticated
+  request, so it is judged as the person whose session sent it. The grant's bound bots are the object's own. A memo
+  save with no writer is refused.
+- **What still checks it outside the object, and until when.** The gateway's check stays for a save the object
+  declines (`served: false`), which the gateway then runs itself; it goes with that fallback (`TODO(memo)`). The
+  control plane's check stays while the app still saves there for people without `files.app-saves-in-objects`: that
+  save runs the engine itself and writes the object's keys through its door, so the object's check never sees it; it
+  goes when every app save goes through the gateway. A live edit the object declines is not checked.
+
+**Simplifying it away costs:** a memo anyone can answer, or a flag anyone can take off. Tested by
+`apps/mcp/test/mailMemo.test.mjs`, `apps/mcp/test/memoInObject.test.mjs`, `apps/mcp/test/noteWriteRoute.test.mjs` ("a line saved into a memo…"),
+`apps/convex/__tests__/fileOps/memoMail.test.ts`, and the app's `__tests__/mailPage.test.ts` and
+`__tests__/gatewayNoteWrite.test.ts`.

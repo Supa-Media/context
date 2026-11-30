@@ -1,0 +1,613 @@
+/**
+ * One conversation on Agent Mail: the mail between one group of mailboxes, read like a Slack channel, and a box that
+ * adds to it. A conversation may gather several notes (`mailboxes.ts`): every line from each, oldest first. A message
+ * with replies shows how many and when the last came, and its thread opens beside it (`ThreadPanel`; Dev2,
+ * 2026-11-28: "The thread should live inside of the chat, sort of like a Slack thread").
+ *
+ * Writing here is mail, never a chat: the line is appended to a note's ```mail block, signed with the reader's
+ * `@handle`, and whoever holds the area or the bot is told by the workspace, as for any new line. A new line goes to
+ * the reader's own note in the conversation, else its newest; a reply goes to the note its thread is in.
+ *
+ * Read Slack style (Dev2, 2026-11-26): every message left-aligned under a header with the sender's face, name and
+ * time, a run from one sender under one header, a line between days. The head names the people in the mail by face,
+ * a bot by its own logo from its card, and links the note; it never shows the file's path.
+ */
+
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+import { ConvexError } from "convex/values";
+import { appendMail, openAsk, parseMail, type MailEvent } from "@context/shared/src/mail.cjs";
+import { areaAboutPaths, isReadOnly, mayPost, postersFromAbouts, postersWords } from "@context/shared/src/memoMail.cjs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Text } from "../../design/components/Text";
+import { pointerType, radii, space } from "../../design/tokens";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { OwnerFace } from "../files/folderPage/Glyphs";
+import type { FaceOf } from "./useBotFaces";
+import { readByWords, receiptsFor, type MailRead, type Receipt } from "./receipts";
+import { cardSlug } from "../files/folderPage/areas/seat";
+import { clockLabel, isMe, messageLines, placeOf, sideName, waitedFor, waitingOnOf, type Conversation } from "./model";
+import { agoLabel } from "../files/mail/model";
+import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
+import { MailComposer } from "./MailComposer";
+import { MailMessage, RepliesLink } from "./MailMessage";
+import { ThreadPanel } from "./ThreadPanel";
+import { messageKey, threadsOf } from "./threads";
+
+export { appWords } from "./MailMessage";
+
+/** How the page reads a note and writes it back: the app's own note reads and saves (`useMailIO`). */
+export interface MailNoteIO {
+  read(path: string): Promise<{
+    text: string;
+    etag: string;
+    readOnly: boolean;
+    encrypted?: boolean;
+  }>;
+  write(path: string, text: string, expectedEtag: string): Promise<unknown>;
+  /** A picture named on a note (a bot's logo on its card), as a `src`; absent where pictures can't be read. */
+  picture?(notePath: string, leaf: string): Promise<string | null>;
+  /** The picture's cache key: the stored picture's name is a hash of its bytes. */
+  pictureKey?(leaf: string): string;
+  /** Keeps the reader's read of the note's mail and answers who has read it; absent, or null, where it can't. */
+  reads?(path: string): Promise<readonly MailRead[] | null>;
+  /** The lines holding `q` in mail the reader may see (`/files/mail` `{q}`); absent, or null, where it can't. */
+  search?(q: string): Promise<readonly MailHit[] | null>;
+}
+
+/** A line a search found: its note, its time and sender, the message it answers, and its words. */
+export interface MailHit {
+  readonly path: string;
+  readonly at: string;
+  readonly from: string;
+  /** Who the line was to, "everyone" for the whole conversation; null from a gateway that does not say. */
+  readonly to: string | null;
+  readonly replyTo: string | null;
+  readonly text: string;
+}
+
+/** How near the end, in points, still counts as reading at the end: new lines then keep the view at the newest. */
+export const END_SLACK = 80;
+
+/** Whether a scrolled conversation is at (or within `END_SLACK` of) its newest line. */
+export function readingAtEnd(at: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } }): boolean {
+  return at.contentSize.height - (at.contentOffset.y + at.layoutMeasurement.height) < END_SLACK;
+}
+
+/** How often an open conversation asks again who has read it. */
+export const READS_REFRESH_MS = 60_000;
+
+/** `text` with `entry` appended to its mail block, or the reason it cannot be; `replyTo` threads it under that message. */
+export function withMail(text: string, from: string, words: string, replyTo?: string): { text: string } | { error: string } {
+  const result = appendMail(text, {
+    from,
+    kind: "mail",
+    to: "everyone",
+    text: words,
+    ...(replyTo === undefined ? {} : { replyTo }),
+  });
+  if (result.error !== undefined) return { error: result.error };
+  let out = text;
+  for (const change of [...result.changes].sort((a, b) => b.from - a.from)) out = out.slice(0, change.from) + change.insert + out.slice(change.to);
+  return { text: out };
+}
+
+/** The height of the page's one header row: the list's head on the left, the thread's on the right (`MailPage`). */
+export const MAIL_BAR = 92;
+
+/** "You and Grok Bot", "@shyoh, Finance and You". */
+function listedNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** One note of the conversation as read: its lines and whether the reader may write there. */
+type NoteRead =
+  | { status: "failed" }
+  | { status: "sealed" }
+  | {
+      status: "read";
+      events: readonly MailEvent[];
+      readOnly: boolean;
+      /** A memo (`read_only: true`): who may post in it, from its area's `about.md`; null when it is no memo. */
+      memo: { posters: readonly string[] | null } | null;
+    };
+
+/** The words of a save refused because the mail is read-only (`MAIL_READ_ONLY`), or null for any other failure. */
+export function memoRefusalOf(error: unknown): string | null {
+  const data = error instanceof ConvexError ? (error.data as { code?: unknown; message?: unknown } | null) : null;
+  if (data === null || typeof data !== "object" || data.code !== "MAIL_READ_ONLY") return null;
+  return typeof data.message === "string" && data.message !== "" ? data.message : "This mail is read-only.";
+}
+
+/** Who may post in a memo at `path`: the nearest area `about.md` above it that names an owner, delegate or holder. */
+async function memoPostersAt(io: MailNoteIO, path: string): Promise<readonly string[] | null> {
+  const abouts = await Promise.all(areaAboutPaths(path).map((about) => io.read(about).then((note) => (note.encrypted === true ? null : note.text)).catch(() => null)));
+  return postersFromAbouts(abouts);
+}
+type Read = { status: "reading" } | { status: "read"; notes: ReadonlyMap<string, NoteRead> };
+
+/** The note a line or thread sits in, and its time: where search or a link asks the page to look. */
+export interface MailFocus {
+  readonly path: string;
+  readonly at: string;
+}
+
+export function MailThread({
+  conversation,
+  io,
+  me,
+  onOpenNote,
+  onSent,
+  onBack,
+  onClose,
+  faceOf,
+  focus = null,
+  wide = true,
+  onSender,
+  combined,
+}: {
+  conversation: Conversation;
+  io: MailNoteIO;
+  /** The face for a name in this mail, and the app its line was signed with: the page's, shared with its list (`useBotFaces`). */
+  faceOf: FaceOf;
+  me?: string;
+  onOpenNote: (path: string) => void;
+  onSent: () => void;
+  onBack?: () => void;
+  /** On a wide page the thread's head is the page's header row on the right, and Close sits in it. */
+  onClose?: () => void;
+  /** A line to open at: a search hit, washed, with its thread open when it is a reply. */
+  focus?: MailFocus | null;
+  /** Whether a thread opens beside the conversation (a wide page) or in its place (a phone). */
+  wide?: boolean;
+  /** Shows all a sender's mail (a click on their name). */
+  onSender?: (from: string) => void;
+  /**
+   * A bot's or area's combined history (`facets.ts`): read-only, every line marked with the conversation it is in, a
+   * press on that opening it. No receipts are kept, and there is no box: mail is written in its own conversation.
+   */
+  combined?: { readonly chats: number; readonly sourceTitle: (path: string) => string; readonly onSource: (path: string) => void };
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const [read, setRead] = useState<Read>({ status: "reading" });
+  const path = conversation.path;
+  const paths = useMemo(() => conversation.paths ?? [conversation.path], [conversation.paths, conversation.path]);
+  const pathsKey = paths.join("\n");
+  const bot = conversation.place.kind === "bot" ? conversation.place.bot : null;
+
+  const load = useCallback(async () => {
+    const notes = new Map<string, NoteRead>();
+    await Promise.all(
+      paths.map(async (each) => {
+        try {
+          const note = await io.read(each);
+          notes.set(
+            each,
+            note.encrypted === true
+              ? { status: "sealed" }
+              : {
+                  status: "read",
+                  events: parseMail(note.text).events,
+                  readOnly: note.readOnly,
+                  memo: isReadOnly(note.text) ? { posters: await memoPostersAt(io, each) } : null,
+                },
+          );
+        } catch {
+          notes.set(each, { status: "failed" });
+        }
+      }),
+    );
+    setRead({ status: "read", notes });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [io, pathsKey]);
+  useEffect(() => {
+    void load();
+  }, [load, conversation.last?.at]);
+
+  // Who has read the reader's own note here: opening it keeps this reader's read too, asked again while it stays open.
+  const [reads, setReads] = useState<readonly MailRead[]>([]);
+  useEffect(() => {
+    setReads([]);
+    if (io.reads === undefined || combined !== undefined) return;
+    let live = true;
+    const ask = () =>
+      void io
+        .reads?.(path)
+        .then((answer) => live && answer !== null && setReads(answer))
+        .catch(() => undefined);
+    ask();
+    const timer = setInterval(ask, READS_REFRESH_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [io, path, conversation.last?.at, combined === undefined]);
+
+  const noteOf = (each: string): NoteRead | undefined => (read.status === "read" ? read.notes.get(each) : undefined);
+  const home = noteOf(path);
+  const notesRead = useMemo(
+    () => (read.status === "read" ? [...read.notes].flatMap(([each, note]) => (note.status === "read" ? [{ path: each, events: note.events }] : [])) : []),
+    [read],
+  );
+  const threaded = useMemo(() => threadsOf(notesRead), [notesRead]);
+  const all = useMemo(
+    () => notesRead.flatMap((note) => note.events.filter((event) => event.kind === "mail").map((event) => ({ ...event, path: note.path }))),
+    [notesRead],
+  );
+  const lines = useMemo(() => messageLines(threaded.top), [threaded]);
+
+  // Read receipts on the reader's own note's lines in the conversation.
+  const receipts = useMemo(() => {
+    const own = threaded.top.filter((message) => message.path === path);
+    const byIndex = receiptsFor(own, reads, me);
+    const out = new Map<string, Receipt | "unread">();
+    for (const [index, receipt] of byIndex) out.set(messageKey(own[index]!), receipt);
+    return out;
+  }, [threaded, path, reads, me]);
+  // A name's app in this mail, its newest line's, for its face in the head.
+  const appOf = useCallback(
+    (name: string) => [...all].reverse().find((event) => event.from === name)?.app ?? conversation.apps?.[name] ?? null,
+    [all, conversation.apps],
+  );
+  // Each note's ask still owed an answer, and who owes it (the artboards, 2026-11-28).
+  const owed = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const note of notesRead) {
+      const ask = openAsk(note.events);
+      if (ask === null) continue;
+      const slug = withoutTextExtension(note.path.slice(note.path.lastIndexOf("/") + 1));
+      const sender = conversation.joined.find((name) => cardSlug(name) === slug) ?? slug;
+      const on = waitingOnOf(ask, placeOf(note.path, areasFolderNow()), sender, me);
+      if (on !== null) out.set(messageKey({ path: note.path, at: ask.at }), `Waiting on ${on} · ${waitedFor(agoLabel(ask.at))}`);
+    }
+    return out;
+  }, [notesRead, conversation.joined, me]);
+  // Who is in this mail: the names that joined, else whoever wrote; the bot first, the reader last.
+  const people = useMemo(() => {
+    const names = conversation.joined.length > 0 ? [...conversation.joined] : [...new Set(all.map((event) => event.from))];
+    if (bot !== null && !names.some((name) => cardSlug(name) === bot)) names.unshift(bot);
+    const rank = (name: string) => (bot !== null && cardSlug(name) === bot ? 0 : isMe(name, me) ? 2 : 1);
+    return names.sort((a, b) => rank(a) - rank(b));
+  }, [conversation.joined, all, bot, me]);
+
+  // The thread open beside the conversation, by its root's key; a search hit in a reply opens its thread.
+  const [openRoot, setOpenRoot] = useState<string | null>(null);
+  const focusKey = focus === null ? null : messageKey(focus);
+  useEffect(() => {
+    setOpenRoot(null);
+    if (focus === null) return;
+    const hit = all.find((message) => message.path === focus.path && message.at === focus.at);
+    if (hit?.replyTo) setOpenRoot(messageKey({ path: hit.path, at: hit.replyTo }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathsKey, focusKey, all.length > 0]);
+  const rootMessage = openRoot === null ? null : (threaded.top.find((message) => messageKey(message) === openRoot) ?? null);
+
+  // A conversation opens at its newest message, and stays there as lines land while the reader is at the end; one
+  // scrolled up to read back is left where it is (Dev2, 2026-11-28: clicking a mail "opens at the top of the convo and
+  // not the end"). A search hit opens at its line instead.
+  const scroller = useRef<ScrollView>(null);
+  const atEnd = useRef(true);
+  const placed = useRef(new Map<string, number>());
+  useEffect(() => {
+    atEnd.current = focusKey === null;
+  }, [pathsKey, focusKey]);
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    atEnd.current = readingAtEnd(event.nativeEvent);
+  }, []);
+  const toEnd = useCallback(() => {
+    if (atEnd.current) return scroller.current?.scrollToEnd({ animated: false });
+    if (focusKey === null) return;
+    const y = placed.current.get(focusKey) ?? placed.current.get(openRoot ?? "");
+    if (y !== undefined) scroller.current?.scrollTo({ y: Math.max(0, y - 48), animated: false });
+  }, [focusKey, openRoot]);
+
+  /** Writes one line to `target`, read again just before and passed back at that version, tried twice. */
+  const sendTo = useCallback(
+    async (target: string, words: string, replyTo?: string): Promise<string | null> => {
+      if (me === undefined) return "Sign in to write here.";
+      for (let attempt = 0; ; attempt += 1) {
+        const note = await io.read(target);
+        const next = withMail(note.text, me, words, replyTo);
+        if ("error" in next) return next.error;
+        try {
+          await io.write(target, next.text, note.etag);
+          return null;
+        } catch (error) {
+          // A read-only memo's refusal names who can post: said as it is, and never tried again.
+          const refused = memoRefusalOf(error);
+          if (refused !== null) return refused;
+          if (attempt >= 1) throw error;
+        }
+      }
+    },
+    [io, me],
+  );
+  const sent = useCallback(async () => {
+    atEnd.current = true;
+    await load();
+    onSent();
+  }, [load, onSent]);
+
+  const canWriteIn = (each: string) => {
+    const note = noteOf(each);
+    if (combined !== undefined || me === undefined || note?.status !== "read" || note.readOnly) return false;
+    return note.memo === null || mayPost(note.memo.posters, { person: me });
+  };
+  /** What the box says instead of taking words, in a memo the reader may not post in. */
+  const closedIn = (each: string): string | undefined => {
+    const note = noteOf(each);
+    if (note?.status !== "read" || note.memo === null || canWriteIn(each)) return undefined;
+    return `Read-only. Only ${postersWords(note.memo.posters)} can post here.`;
+  };
+  const failed = read.status === "read" && [...read.notes.values()].every((note) => note.status === "failed");
+  const sealed = home?.status === "sealed";
+
+  const panel =
+    rootMessage === null ? null : (
+      <ThreadPanel
+        root={rootMessage}
+        replies={threaded.replies.get(openRoot!) ?? []}
+        title={conversation.title}
+        me={me}
+        faceOf={faceOf}
+        canWrite={canWriteIn(rootMessage.path)}
+        {...(closedIn(rootMessage.path) === undefined ? {} : { closed: closedIn(rootMessage.path) })}
+        focus={focusKey}
+        bar={MAIL_BAR}
+        phone={!wide}
+        {...(onSender ? { onSender } : {})}
+        onClose={() => setOpenRoot(null)}
+        onReply={async (words, also) => {
+          const failure = await sendTo(rootMessage.path, words, rootMessage.at);
+          if (failure === null && also) await sendTo(path, words);
+          if (failure === null) await sent();
+          return failure;
+        }}
+      />
+    );
+  if (!wide && panel !== null) return <View style={styles.thread}>{panel}</View>;
+
+  const conversationView = (
+    <View style={styles.thread} testID="mail-thread">
+      {onBack !== undefined ? (
+        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Agent Mail" style={styles.back} testID="mail-back">
+          <Text variant="treeMeta" style={styles.link}>
+            ‹ Agent Mail
+          </Text>
+        </Pressable>
+      ) : null}
+      <View style={[styles.head, onClose !== undefined && styles.headBar]}>
+        <View style={styles.faces} aria-hidden>
+          {people.slice(0, 3).map((name, at) => (
+            <View key={name} style={at === 0 ? undefined : styles.faceBehind}>
+              <OwnerFace face={faceOf(name, appOf(name))} size={at === 0 ? 34 : 24} />
+            </View>
+          ))}
+        </View>
+        <View style={styles.grow}>
+          <Text variant="tree" style={styles.title} numberOfLines={1}>
+            {conversation.place.kind === "note" ? conversation.title : conversation.title}
+          </Text>
+          <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="mail-people">
+            {combined !== undefined ? `Combined history · ${combined.chats} ${combined.chats === 1 ? "chat" : "chats"}` : listedNames(people.map((name) => sideName(name, me)))}
+          </Text>
+        </View>
+        {combined !== undefined ? null : (
+        <Pressable
+          onPress={() => onOpenNote(path)}
+          accessibilityRole="link"
+          style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.openNote, hovered && styles.hover]}
+          testID="mail-open-note"
+        >
+          <Text variant="treeMeta">Open note</Text>
+        </Pressable>
+        )}
+        {onClose !== undefined ? (
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close Agent Mail"
+            style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.close, hovered && styles.hover]}
+            testID="mail-close"
+          >
+            <Text variant="treeMeta" style={styles.muted}>
+              Close
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <ScrollView
+        ref={scroller}
+        style={styles.messages}
+        contentContainerStyle={styles.messagesInner}
+        onScroll={onScroll}
+        scrollEventThrottle={64}
+        onContentSizeChange={toEnd}
+        onLayout={toEnd}
+        testID="mail-messages"
+      >
+        {read.status === "reading" ? (
+          <Text variant="treeMeta" style={[styles.muted, styles.notice]}>
+            Reading…
+          </Text>
+        ) : null}
+        {failed ? (
+          <Text variant="treeMeta" style={[styles.muted, styles.notice]}>
+            This mail couldn't be read just now.
+          </Text>
+        ) : null}
+        {sealed ? (
+          <Text variant="treeMeta" style={[styles.muted, styles.notice]}>
+            This note is encrypted: open it to read its mail.
+          </Text>
+        ) : null}
+        {lines.map(({ event, header, day }, at) => {
+          const key = messageKey(event);
+          // In a combined history a line says which conversation it is in whenever that changes.
+          const source = combined !== undefined && (header || lines[at - 1]?.event.path !== event.path) ? event.path : null;
+          const replies = threaded.replies.get(key);
+          const waiting = owed.get(key);
+          return (
+            <View key={key} onLayout={(layout: LayoutChangeEvent) => placed.current.set(key, layout.nativeEvent.layout.y)}>
+              <MailMessage
+                message={event}
+                header={header}
+                day={day}
+                me={me}
+                faceOf={faceOf}
+                focused={focusKey === key || openRoot === key}
+                {...(onSender ? { onSender } : {})}
+                {...(canWriteIn(event.path) && replies === undefined ? { onReply: () => setOpenRoot(key) } : {})}
+              >
+                {source !== null && combined !== undefined ? (
+                  <Pressable onPress={() => combined.onSource(source)} accessibilityRole="link" style={styles.source} testID="mail-source">
+                    <Text variant="treeMeta" style={styles.sourceWord} numberOfLines={1}>
+                      {`in ${combined.sourceTitle(source)}`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {replies !== undefined ? (
+                  <RepliesLink replies={replies} open={openRoot === key} faceOf={faceOf} onPress={() => setOpenRoot(openRoot === key ? null : key)} />
+                ) : null}
+                {waiting !== undefined ? (
+                  <View style={styles.owed} testID="mail-waiting">
+                    <View style={[styles.owedDot, { backgroundColor: colors.warn }]} />
+                    <Text variant="treeMeta" style={styles.owedWord}>
+                      {waiting}
+                    </Text>
+                  </View>
+                ) : null}
+              </MailMessage>
+              <ReadReceipt receipt={receipts.get(key)} faceOf={faceOf} />
+            </View>
+          );
+        })}
+      </ScrollView>
+      {combined !== undefined ? null : (
+      <MailComposer
+        canWrite={canWriteIn(path)}
+        {...(closedIn(path) === undefined ? {} : { closed: closedIn(path) })}
+        label={`Write to ${conversation.other}`}
+        placeholder={`Write to ${conversation.other}…`}
+        onSend={async (words) => {
+          const failure = await sendTo(path, words);
+          if (failure === null) await sent();
+          return failure;
+        }}
+      />
+      )}
+    </View>
+  );
+  if (panel === null) return conversationView;
+  return (
+    <View style={styles.split}>
+      {conversationView}
+      {panel}
+    </View>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    owed: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x1,
+      marginTop: space.x1,
+    },
+    owedDot: { width: 6, height: 6, borderRadius: 3 },
+    source: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: space.x2, paddingVertical: 1, borderRadius: radii.pill, backgroundColor: colors.accentDim },
+    sourceWord: { color: colors.accentText, fontWeight: "600" },
+    owedWord: { color: colors.warnText },
+    thread: { flex: 1, minHeight: 0, minWidth: 0 },
+    split: { flex: 1, flexDirection: "row", minHeight: 0 },
+    head: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x3,
+      paddingHorizontal: space.x4,
+      paddingVertical: space.x2,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.line,
+    },
+    headBar: { height: MAIL_BAR, paddingVertical: 0 },
+    faces: { flexDirection: "row", alignItems: "flex-end" },
+    faceBehind: {
+      marginLeft: -10,
+      borderRadius: 999,
+      borderWidth: 2,
+      borderColor: colors.pageSurface,
+    },
+    back: { paddingHorizontal: space.x4, paddingTop: space.x2 },
+    hover: { backgroundColor: colors.chrome },
+    close: {
+      paddingVertical: space.x1,
+      paddingHorizontal: space.x2,
+      borderRadius: radii.control,
+    },
+    link: { color: colors.accent },
+    title: { fontWeight: "700", fontSize: pointerType.body },
+    muted: { color: colors.muted },
+    grow: { flexGrow: 1, flexShrink: 1, gap: 2 },
+    openNote: {
+      paddingVertical: space.x1,
+      paddingHorizontal: space.x3,
+      borderRadius: radii.sm,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    messages: { flex: 1 },
+    messagesInner: { paddingVertical: space.x3 },
+    notice: { paddingHorizontal: space.x4 },
+    receipt: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingLeft: space.x4 + 32 + space.x3,
+      paddingRight: space.x4,
+      paddingTop: 4,
+      paddingBottom: space.x2,
+    },
+    receiptFaces: { flexDirection: "row" },
+    receiptFaceBehind: {
+      marginLeft: -5,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      borderColor: colors.pageSurface,
+    },
+  });
+
+/**
+ * Under a message: who had read it last, by face and name, and when the newest of them did; or, under the reader's own
+ * newest word, that nobody has yet (`receipts.ts`, the boards Dev approved on 2026-11-26). Read as one sentence.
+ */
+function ReadReceipt({ receipt, faceOf }: { receipt: Receipt | "unread" | undefined; faceOf: FaceOf }) {
+  const styles = useThemedStyles(makeStyles);
+  if (receipt === undefined) return null;
+  if (receipt === "unread") {
+    return (
+      <View style={styles.receipt} accessible accessibilityLabel="Not read yet" testID="mail-not-read">
+        <Text variant="treeMeta" style={styles.muted}>
+          Not read yet
+        </Text>
+      </View>
+    );
+  }
+  const words = readByWords(receipt.readers);
+  const time = clockLabel(new Date(receipt.at).toISOString());
+  return (
+    <View style={styles.receipt} accessible accessibilityLabel={`${words}, ${time}`} testID="mail-read">
+      <View style={styles.receiptFaces} aria-hidden>
+        {receipt.readers.slice(0, 3).map((reader, at) => (
+          <View key={`${reader.label}|${at}`} style={at === 0 ? undefined : styles.receiptFaceBehind}>
+            <OwnerFace face={faceOf(reader.face.name, reader.face.app)} size={16} />
+          </View>
+        ))}
+      </View>
+      <Text variant="treeMeta" style={styles.muted}>{`${words} · ${time}`}</Text>
+    </View>
+  );
+}

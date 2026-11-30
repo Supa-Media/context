@@ -1,0 +1,57 @@
+# Tex's browser on staging, end to end (Backlog #1): the Browser Use Worker
+# path, asked for by text through https://staging.context.lc/texts-simulator.
+#
+# Runs scripts/staging-browser-use-e2e.mjs: the alpha persona signs in with a
+# code issued for this run (single-use, ten minutes; never printed), links the
+# simulated 555-01XX number through Tex's own "connect your account" link if
+# it is not alpha's yet, then asks Tex to open the Air France check-in page.
+# Load only: nothing is typed or submitted on the airline's form. It passes
+# when Tex reports the form's fields and no bot wall or Chrome error, and logs
+# only step names, timings and the verdict.
+#
+# Manual, from main only: the job and its secret run only for a dispatch of
+# main. Staging only: the staging environment, and the script refuses any
+# other APP_ENV or origin. The Browser Use fallback flag is not touched here.
+name: Browser Use Worker e2e (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      phone:
+        description: "Simulated number (+1, area code, 555-0100 to 555-0199). Change it only if the default is claimed by another key."
+        required: false
+        default: "+12125550190"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-use-staging
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Air France load through the staging texts simulator
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+      SIMULATED_PHONE: ${{ inputs.phone }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Load the Air France check-in page through Tex on staging
+        # The deploy key is on this step alone, not on the install: it issues
+        # alpha's sign-in code inside the script (scripts/staging-sign-in-code.mjs)
+        # and keys the simulator claim. Neither is ever printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: node scripts/staging-browser-use-e2e.mjs

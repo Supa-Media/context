@@ -1,0 +1,173 @@
+# The Context usage source
+
+*Decided by the owner, 2026-11-25: the area metrics plan (Active humans,
+Returning users, Weekly texters, writers and callers, New actives, Day-1
+active, First text p95, Texts answered, Orient p50, Fetch p50, Request
+errors, Search p95, Call success), "we should get started on these metrics
+asap", and, on where the rows go, "Only @supa, named in gateway config".*
+
+- **Context-wide, into one workspace.** These metrics count every person
+  using Context, so the rows come from all of Context and land in the one
+  workspace the gateway's config names (`USAGE_WORKSPACE`, a slug, in
+  `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
+  page) is refused in any other workspace, and by anyone but an owner there.
+  It is a source folder like any other (`data/usage/`, `source: usage`).
+- **Owners only, checked every run.** Every sheet it writes (seven now) must
+  be `private`, by both the member and the guest rendering, and under no
+  sealed folder. A sheet or folder loosened later stops the source before
+  anything is read, so a wider setting never publishes a row.
+- **Nobody can tell who a row is.** A person is 16 hex of HMAC-SHA-256 over
+  their account id, under a key derived from the root the gateway's
+  `SEARCH_QUALITY_KEY` object keeps (`apps/mcp/src/usage/person.js`), never
+  `GATEWAY_SECRET`, which the control plane holds. The control plane keeps the
+  MAC, not the account (`usagePeopleDaily`, one row per person per day, 90
+  days); the account ids it hands the gateway for texts and sign-ups are
+  MAC'd before anything is written. Deleting that object rotates every id.
+- **What each sheet holds.** `activity.csv` (one row per person-day: texted,
+  wrote, called, `active` = texted or wrote, `returning` = active that day
+  and on another day in the 7 before, so a day with only an AI client's call
+  is neither and Returning users never passes 100%; 90 days), `sign-ups.csv` (one row per person: day,
+  channel, `day1_active` = active that day or the next; 400 days),
+  `tex-replies.csv` (one row per answered text with the seconds to its first
+  bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
+  (one row per sampled MCP tool call: tool, ms, ok, the client's product name
+  and Analytics Engine's sample weight; **14 days, not the plan's 30**: about
+  2,600 calls on a busy day would take 30 days past a sheet's 50,000 rows).
+- **Where each fact comes from, and nothing new where something exists.**
+  Texted: a person's own 1:1 texts, already `agentTurnMarks` in their personal
+  workspace (a group's turn runs on its sponsor's grant, so it can't say who
+  texted). Wrote: the app's own saves (`update_note`, `create_note` by the
+  console), marked behind the response. Called: any tool call by a client that
+  is not the app or Tex. Calls and replies: the gateway's Analytics Engine
+  points, read by the control plane with the staff stats' token. `ok` is the
+  request answering without a server failure; a tool that answers with an
+  error still reads ok.
+- **What the first week could and could not fill.** Texted, Tex replies and
+  calls go back as far as those records do (30 days of turns). Wrote and
+  called start the day this shipped: rebuilding them would mean reading every
+  customer's editing history, which the usage source never does.
+
+## The app's own vitals in the same source
+
+*Decided 2026-11-25, on the owner's pick of the recommended option: the app
+reports Start time, Load time and Clean sessions itself rather than reading
+them out of Sentry.*
+
+- **One row per session per kind, in `app.csv`** beside the other sheets, so
+  it inherits every check above. Columns: `id` (`<session>:<kind>`), `at`,
+  `platform` (web, desktop, ios, android), `kind`, `ms`, `session`; 30 days.
+- **What a session is.** One launch of the app, named by 16 random hex the app
+  makes at launch (`apps/mobile/features/observability/vitals.ts`). It names
+  nobody: the control plane's `appVitals` table keeps no account, device,
+  screen or error text, and deletes rows after 30 days.
+- **The kinds.** `session` (it happened), `start` on a phone or `load` in a
+  browser or the desktop shell (milliseconds to the first frame: since the
+  page was asked for in a browser, since the app's code began on a phone, so
+  a phone's number reads a little short), and `error` (the session reached
+  `reportError` at least once). Clean sessions is one minus sessions with an
+  error over all sessions.
+- **Only with Crash reports on, and only signed in.** Off, the app notes
+  nothing; signed out, nothing is sent. The control plane keeps one row per
+  session per kind and 40 a person an hour, so a loop cannot fill the sheet.
+
+## Bug reports in the same source
+
+*Decided 2026-11-25, on the owner's "ship user reported bugs going into a
+sheet overnight, either through tex or in the app".*
+
+- **One row per report, in `bug-reports.csv`** beside the other sheets,
+  so it inherits every check above: the named workspace only, armed by an
+  owner, owners only by both renderings, re-checked every run. Columns:
+  `reference`, `filed`, `person`, `channel`, `status`.
+- **Which reports.** Every report sent through the one intake
+  (`lib/feedback/deliver.ts`): the app's bug button (`app`), a text to Tex
+  (`tex`), Tex in a group chat (`tex-group`) and another AI's
+  `report_problem` (`agent`). A report about content (`functions/reports.ts`)
+  is not a bug and never listed. The receipt the intake already keeps for the
+  daily budget now carries that one word (`channel`); receipts made before it
+  carry none and are not listed (the hand-kept `data/feedback/reports.csv`
+  covers those).
+- **No words of the report.** A row holds the reference the person was told
+  (the Tex bug note's `reference:`, or the app's Sentry event id), the time,
+  the person MAC shared with `activity.csv`, and the channel. The report
+  itself stays where it was filed: a Tex bug note readable by the pinned
+  workspace's members, or Sentry. Who reads the sheet (the usage workspace's
+  owners) is not provably within who reads the report, so a summary or a
+  path, whose name carries the report's first words, is left out until that
+  is checked per row.
+- **`status` is the team's.** A new row says `open`; a run never writes over
+  it (`mergeSynced`'s `handColumns`), so triage edits in the sheet stay.
+- **Backfill.** The sheet's first run reaches back 30 days on its own
+  (`bugsSince`), as far as receipts are kept.
+
+**What a simplification would cost.** Keying a row by account id, or by a MAC
+under `GATEWAY_SECRET`, lets the control plane or a sheet reader name the
+person. Checking visibility only when armed lets a later setting publish the
+rows. Letting any owner arm it gives every workspace everyone's activity.
+Listing a bug report's text or note path in the sheet would hand it to
+owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs`,
+`apps/convex/__tests__/usagePeople.test.ts`.
+
+## Connector call outcomes in the same source
+
+*Call success (target 99%) was in the owner's area metrics plan of
+2026-11-25; its rows were added 2026-11-29, after a hand reading of 58% on
+2026-11-28 had no sheet behind it.*
+
+- **One row per outbound connector call, in `connector-calls.csv`**,
+  beside the other sheets, so it inherits every check above: the named
+  workspace only, armed by an owner, owners only by both renderings,
+  re-checked every run, and no sealed folder. Columns: `id`, `at`, `tool`,
+  `action`, `ok`, `cause`, `client`, `surface`, `weight`; 14 days, as
+  `calls.csv` keeps.
+- **Which calls.** Every `send` action but `notify`, by its v2 name or its
+  legacy tool name (the catalog in `apps/mcp/src/mcp/connectorCalls.js`); not
+  fetch, write, search or orient. From an AI client (`surface` mcp) and from
+  Tex (`surface` tex). The gateway writes one `connector:<tool>:<action>`
+  point per request, alone, to a dataset of its own, `connector_calls`
+  (binding `CONNECTOR_CALLS`, `_staging` and `_preview` twins), and the
+  control plane reads them with the staff stats' token, as it reads the
+  calls.
+- **Unsampled, and why (2026-11-30).** The point first rode in `mcp_entry`
+  among up to 240 timing points of its request. Analytics Engine samples at
+  write time when points arrive too fast into one index, and a request that
+  writes hundreds is what it samples, so each point of one request was kept
+  or dropped on its own and weighted 1 to 6. Production showed it: the
+  sheet's 3 rows (refused ×3, refused ×3, ok ×1) read 14% for what were 4
+  real `send:api` calls, one of them with no connector row at all, and Tex's
+  one `google_chat` call of 2026-11-29 left none. Tex makes one or two
+  connector calls a day, so a sampled source cannot say whether it meets
+  99%. One point per call into a dataset nothing else writes is far below
+  where sampling starts, so its `_sample_interval` is 1. The reader still
+  takes `_sample_interval` as each row's weight, so read-time sampling of a
+  large query, or any write sampling that does happen, is counted rather
+  than hidden. Rows before this change's deploy came from the sampled
+  `mcp_entry` source (the three of 2026-11-29 among them); the new dataset
+  starts empty at the deploy and nothing older is copied into it. The
+  sheet keeps those earlier rows until its 14 days age them out, so a
+  reading that spans the deploy mixes the two sources.
+- **What counts.** `ok` is 1 when the call did its job. A held call (waiting
+  for the person's yes, cause `held`) counts as ok: it is waiting, not
+  failing. A refusal (the tool answered an error, `refused`), a JSON-RPC
+  error (`thrown`) and a 5xx are 0, and the cause says which; a call that
+  succeeded has no cause. Causes are a closed set, and anything else reads
+  `other`. The cause is read from the tool result's `isError` and `held`
+  flags only, never its words.
+- **`calls.csv`'s `ok` keeps its meaning**: the request answered without a
+  server failure. Request errors is measured on it, so a refused connector
+  call stays an answered request there.
+- **An optional sheet.** It was added after the source was armed, so a
+  deployment whose owners have not made it yet still runs its other sheets.
+  A missing `connector-calls.csv` is skipped (no read, no write) and the run
+  says so, with the columns to make it. Its path is still checked owners only
+  before anything is read, so a loosened path stops the source as it stops the
+  others.
+
+**What a simplification would cost.** Counting refusals as failed in
+`calls.csv` instead would move Request errors, which counts server failures
+only; counting a held call as failed would read every email that waits for a
+yes as a failure. Putting the connector point back among `mcp_entry`'s
+timing points brings back the sampling that weighted one call as six and
+dropped others. Tests: `apps/mcp/test/dataSyncUsage.test.mjs`,
+`apps/mcp/test/mcpEntryPoint.test.mjs`, `apps/mcp/test/texMcpDoor.test.mjs`,
+`apps/convex/__tests__/usagePeople.test.ts`.

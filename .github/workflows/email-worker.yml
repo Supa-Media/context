@@ -1,0 +1,186 @@
+# The email worker's own CI.
+#
+# Same gap `mcp.yml` and `workers.yml` were written to close: the Supa
+# framework's reusable pipeline filters on apps/mobile, apps/convex and
+# packages/shared, so nothing under infra/ is covered. Without this job the
+# 210 tests that hold this worker's security properties — DMARC before the
+# allowlist, personal contexts only, one indistinguishable bounce for every
+# refusal — would only ever run on a developer's machine.
+name: Email Worker
+
+# No `paths:` filter on pull_request. A filtered-out required check never
+# reports and leaves the PR pending forever; see the note in mcp.yml.
+#
+# And no `branches:` filter on pull_request either — see mcp.yml. A base-branch
+# filter means a pull request stacked on another branch runs no checks at all,
+# which is how one pull request merged with zero check runs. The key is absent rather than
+# `branches: ['**']` so that a tidy-up to `'*'` cannot silently stop matching
+# `claude/…`-shaped branches; `scripts/check-workflow-triggers.mjs` enforces it.
+# The `push:` filter below stays on `main`.
+on:
+  pull_request:
+  # The merge queue asks for the required checks on its trial commit. No path
+  # filter exists for this event, so every job reports; ci-scope decides what
+  # runs from the merge group's own diff.
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+    paths:
+      - "infra/email-worker/**"
+      # The email bundle imports the shared storage adapters and path rules.
+      - "apps/mcp/src/**"
+      - "apps/convex/functions/lib/names.ts"
+      - "apps/convex/functions/lib/ingestion.ts"
+      - "packages/shared/**"
+      - "packages/collaboration/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/email-worker.yml"
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: email-worker-ci-${{ github.event.merge_group.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+
+jobs:
+  test:
+    name: Test Email Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # Runs before install: it needs only bash and node, and a workflow whose
+      # shell does not parse is worth failing fast on. See the script's header
+      # for the apostrophe that made this necessary.
+      #
+      # `--self-test` first, same reason every sibling checker below runs one:
+      # this script used to read `process.argv` nowhere at all, so passing
+      # `--self-test` here did nothing — it silently fell through to the
+      # ordinary scan and printed OK, verifying none of the cases the header
+      # claims it catches. See the script's `resolveMode`.
+      - name: Workflow run blocks parse as shell
+        run: |
+          node scripts/check-workflow-shell.mjs --self-test
+          node scripts/check-workflow-shell.mjs
+
+      # The third of the same family, and this file is its second host for the
+      # same reason it is the trigger checker's: a workflow that does not parse
+      # is not a failing check, GitHub ignores the file entirely, so a checker
+      # that lives only inside the file that broke goes down with it silently.
+      # `mcp.yml` once held the only copy and was the file it could not check.
+      # `fast-guards.yml` is now the other host.
+      - name: Every workflow file is one GitHub will load
+        run: |
+          node scripts/check-workflow-yaml.mjs --self-test
+          node scripts/check-workflow-yaml.mjs
+
+      # The second half of the same idea, and the second host for it: this
+      # asserts what the `on:` blocks SAY rather than what their run blocks do.
+      # fast-guards.yml runs it too, so narrowing either host is caught by the
+      # other.
+      - name: Workflow triggers reach pull requests, and deploys reach none
+        run: |
+          node scripts/check-workflow-triggers.mjs --self-test
+          node scripts/check-workflow-triggers.mjs
+          node scripts/check-workflow-interpolation.mjs --self-test
+          node scripts/check-workflow-interpolation.mjs
+
+      # Second host for the browser-scope guard. The first is in workers.yml, not
+      # in either workflow whose path gates the script validates.
+      - name: Expensive CI stays scoped to its dependency graph
+        run: |
+          node scripts/ci-change-scope.mjs --self-test
+          node scripts/check-ci-path-gates.mjs --self-test
+          node scripts/check-ci-path-gates.mjs
+
+      # And the second host for the package-coverage half of the same idea:
+      # every package with a test suite must be run by a pull-request
+      # workflow. fast-guards.yml is the other host.
+      - name: Every package with a test suite is run by a pull request
+        run: |
+          node scripts/check-package-tests-run.mjs --self-test
+          node scripts/check-package-tests-run.mjs
+
+      # A deploy preflight calling the bare GET /accounts/{id} endpoint is
+      # what took down deploy-router.yml and this workflow's own deploy job on
+      # 2026-09-07 — see the script's header. fast-guards.yml runs it too, same
+      # two-host reasoning as the trigger checker above.
+      - name: No deploy preflight calls the bare accounts/{id} endpoint
+        run: |
+          node scripts/check-workflow-cloudflare-preflight.mjs --self-test
+          node scripts/check-workflow-cloudflare-preflight.mjs
+
+      # `wrangler secret put` before `wrangler deploy` collided with a stale
+      # plaintext var on every run of deploy-router.yml because the
+      # secret push acts on whatever version is currently live — see the
+      # script's header. fast-guards.yml runs it too, with the same two-host
+      # reasoning as the checkers above.
+      - name: No deploy workflow pushes a secret before deploying
+        run: |
+          node scripts/check-workflow-secret-order.mjs --self-test
+          node scripts/check-workflow-secret-order.mjs
+
+      # The other half of that fix: `infra/router/wrangler.jsonc` once committed
+      # `CONVEX_ORIGIN` as a plaintext var, which is what the ordering above
+      # collided with. This proves no Wrangler config — this worker's
+      # included — carries a secret it also pushes via `wrangler secret put`
+      # as a `vars` entry. fast-guards.yml runs it too, with the same two-host
+      # reasoning as the checkers above.
+      - name: No Wrangler config commits a pushed secret as a var
+        run: |
+          node scripts/check-wrangler-vars-not-secrets.mjs --self-test
+          node scripts/check-wrangler-vars-not-secrets.mjs
+
+      - uses: ./.github/actions/ci-scope
+        id: scope
+        with:
+          packages: "@context/email-worker"
+          paths: ".github/workflows/email-worker.yml"
+
+      - uses: pnpm/action-setup@v4
+        if: steps.scope.outputs.affected == 'true'
+
+      - uses: actions/setup-node@v5
+        if: steps.scope.outputs.affected == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        if: steps.scope.outputs.affected == 'true'
+        run: pnpm install --filter @context/email-worker... --frozen-lockfile
+
+      - name: Typecheck
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: infra/email-worker
+        run: npx tsc --noEmit
+
+      - name: Ingestion tests
+        if: steps.scope.outputs.affected == 'true'
+        working-directory: infra/email-worker
+        run: npx vitest run
+
+  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
+  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
+  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
+  required-gate:
+    name: required gate (email-worker)
+    if: ${{ always() }}
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci-required-gate.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Every needed job passed, or skipped for an allowed reason
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
+        run: node scripts/ci-required-gate.mjs

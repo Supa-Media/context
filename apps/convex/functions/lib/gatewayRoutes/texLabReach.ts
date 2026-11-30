@@ -1,0 +1,45 @@
+/**
+ * `POST /gateway/tex/lab-reach` `{ accessToken, owner }` → `{ status: "ok" | "refused" }`: whether the developer this
+ * token belongs to may read one chat's history through the gateway's read-only Lab ledger door
+ * (`apps/mcp/src/tools/texLabLedger.js`, for `tex_dev` in Tex's Worker). Yes only for an owner the Lab page shows them
+ * (`labWho.reaches`): their own 1:1, a group chat they are in, or a chat shared with the developers.
+ *
+ * Every refusal is the same bytes: a dead token, a caller who is not a developer, an owner that does not exist and one
+ * that is not theirs to read. The owner is only ever `{ person }` or `{ chat }`, each a bounded string. `said` is the
+ * yeses Tex's Worker keeps (`[{ userId, sharedAt }]`, read by `saidOf`), counted instead of Convex's table since the
+ * Tex/Context split (2026-11-30); anything else in the body is not read, and nothing is logged.
+ */
+
+import { internal } from "../../../_generated/api";
+import type { ActionCtx } from "../../../_generated/server";
+import { hashToken } from "../crypto";
+import { json, stringField } from "../gatewayAuth";
+import { saidOf } from "./labWho";
+
+const REFUSED = { status: "refused" } as const;
+const OWNER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** `{ person }` or `{ chat }`, exactly one, each a bounded id; null for anything else. */
+export function labOwnerOf(value: unknown): { person: string } | { chat: string } | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== 1) return null;
+  const [key] = keys;
+  const id = (value as Record<string, unknown>)[key];
+  if (typeof id !== "string" || !OWNER_ID.test(id)) return null;
+  if (key === "person") return { person: id };
+  if (key === "chat") return { chat: id };
+  return null;
+}
+
+export async function gatewayTexLabReachHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const accessToken = stringField(body, "accessToken");
+  const owner = labOwnerOf(body.owner);
+  const said = saidOf(body.said);
+  if (accessToken === null || owner === null || said === "bad") return json(REFUSED);
+  try {
+    return json(await ctx.runQuery(internal.functions.labWho.reaches, { hashedAccessToken: await hashToken(accessToken), owner, ...(said !== null ? { said } : {}) }));
+  } catch {
+    return json(REFUSED);
+  }
+}

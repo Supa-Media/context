@@ -1,0 +1,46 @@
+# Context's public Shopify app, as the Shopify CLI deploys it (`shopify app deploy`).
+# docs/decisions/data-and-metrics/shopify.md, "One-click: Context's own Shopify app".
+#
+# Configuration only: no extensions, and no secret. The client secret lives in the
+# Dev Dashboard and as the gateway's SHOPIFY_DATA_CLIENT_SECRET Worker secret.
+# A self-hoster makes their own app and puts their own client_id and URLs here.
+
+client_id = "ee7df7a262c6b501d7c5fdfd0132b2eb"
+name = "Context"
+# Where Shopify opens Context after an install from the App Store or a store's admin (and when the merchant opens the
+# app there): `apps/mobile/app/data/shopify/install.tsx`, which goes on to Shopify's approve page, full page. Shopify's
+# OAuth then returns to the callback in [auth] redirect_urls below.
+application_url = "https://context.lc/data/shopify/install"
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false
+include_config_on_deploy = true
+
+[access_scopes]
+# Read-only, every one. read_all_orders is requested from Shopify and pending;
+# add it here once Shopify grants it.
+scopes = "read_orders,read_customers,read_reports"
+
+[auth]
+redirect_urls = [
+  "https://context.lc/data/shopify/callback",
+  "https://staging.context.lc/data/shopify/callback",
+]
+
+[webhooks]
+api_version = "2026-10"
+
+  # The privacy webhooks every public app must answer, checked against the app
+  # secret's HMAC and acted on by the gateway (apps/mcp/src/data/connect/shopifyApp.js).
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "https://mcp.context.lc/shopify/webhooks"
+
+  # The uninstall: the store's token is forgotten and its source stops.
+  [[webhooks.subscriptions]]
+  topics = ["app/uninstalled"]
+  uri = "https://mcp.context.lc/shopify/webhooks"
+
+[pos]
+embedded = false

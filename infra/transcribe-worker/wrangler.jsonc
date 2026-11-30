@@ -1,0 +1,206 @@
+{
+  // context-transcribe: one chunk of meeting audio in, text out, nothing kept.
+  //
+  // The cloud half of the transcription seam in docs/decisions/meetings.md. The
+  // free tier transcribes on-device and audio never leaves the machine; on the
+  // paid tier it does, and the product says so out loud. What makes that
+  // survivable is that this Worker is trivially auditable: it has no KV, no R2,
+  // no D1, no Durable Object, no queue and no storage credential, so there is
+  // nowhere here for audio to be kept even by accident.
+  //
+  // ── WORKERS AI IS A BINDING, NOT THE REST API ─────────────────────────────
+  //
+  // The `ai` block below is the whole integration. It matters that it is a
+  // binding rather than a `fetch` to api.cloudflare.com:
+  //
+  //   - a binding needs no API token, so this Worker holds no credential that
+  //     could be exfiltrated and reused against the account;
+  //   - the account's deploy token does not carry the Workers AI scope, so the
+  //     REST path would not work even if we wanted it;
+  //   - the call never leaves Cloudflare's network, so the audio takes one hop
+  //     fewer than it otherwise would.
+  //
+  // ── DEPLOYMENT IS NOT COMPLETE WHEN `wrangler deploy` SUCCEEDS ────────────
+  //
+  // Workers AI is an ACCOUNT-LEVEL feature, and `wrangler deploy` succeeds
+  // whether or not it is enabled: an unprovisioned binding is simply absent at
+  // runtime. A pipeline with no probe therefore goes green while every single
+  // transcription returns 500 — the same shape as the four green deploys that
+  // deployed nothing, recorded in the header of deploy-email-worker.yml.
+  //
+  // So `GET /health` answers `{ ok: true, ai: <boolean>, rateLimit: <boolean> }`
+  // honestly and unauthenticated, and
+  // .github/workflows/deploy-transcribe-worker.yml FAILS THE JOB when `ai` is
+  // false. If it fails, Workers AI must be enabled on the Cloudflare account —
+  // nothing in this repository can do that.
+  //
+  // `rateLimit` reports the binding declared below, by the same reasoning and
+  // with the same consequence: the deploy FAILS THE JOB on `rateLimit: false`
+  // too. What differs is the remedy, not the severity — see the `ratelimits`
+  // block below, and the workflow's header for why a MISSING key there is a
+  // warning while a false one is fatal.
+  //
+  // A `true` says the binding is present and callable and NOTHING about whether
+  // it meters. It does not meter here — the block below carries the probe that
+  // established that, the instruction to treat its limit as absent, and the
+  // pointer to the control-plane ceiling that replaced it. The flag exists so
+  // that "is it even attached?" stops being answerable only from the account,
+  // which is the question those investigations opened with; it is not evidence
+  // for the question they closed. It is still worth failing on, because an
+  // absent binding does not un-limit anything — it makes `checkRateLimit` fail
+  // closed and refuse every request.
+  //
+  // ── THE ADDRESS IS NOT IN THIS FILE ───────────────────────────────────────
+  //
+  // `workers_dev` is true, so the deployed Worker answers on the account's
+  // workers.dev subdomain. That hostname is deployment-specific and is NOT
+  // written down here: this repository is public, and a self-hoster's Worker
+  // has a different address. It reaches the control plane as the
+  // `TRANSCRIBE_WORKER_URL` secret, the same way `CONTROL_PLANE_URL` reaches
+  // the MCP gateway, and the deploy workflow reads it from there to run the
+  // health probe against the thing it just deployed.
+  //
+  // No custom domain and no route are attached here, matching infra/router and
+  // infra/email-worker: attaching one requires the zone to already be on
+  // Cloudflare DNS, which a CI deploy cannot do and should not silently try to.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "context-transcribe",
+  "main": "src/index.ts",
+  // A stable past date rather than "today": a future-dated (or clock-skewed)
+  // CI runner rejects a compatibility_date that resolves to the future.
+  "compatibility_date": "2026-07-01",
+
+  // The account's workers.dev subdomain is provisioned, and this is how the
+  // control plane reaches this Worker. See the note above on why the resulting
+  // hostname is a secret rather than a line in this file.
+  "workers_dev": true,
+
+  "ai": {
+    "binding": "AI"
+  },
+
+  // ── THE RATE LIMIT, AND WHY IT IS *THIS* KIND OF RATE LIMIT ───────────────
+  //
+  // A signed-in account used to be the only thing between a caller and this
+  // account's Workers AI budget, and sign-up is open email OTP with no invite
+  // gate — so it was a barrier of approximately zero, with 8 MiB of audio per
+  // request and nothing recording who spent it. src/rateLimit.ts is the whole
+  // argument; this block is the enforcement.
+  //
+  // The Workers native rate limiting binding is declared entirely here and
+  // PROVISIONS NOTHING: no KV namespace, no D1 database, no Durable Object, no
+  // account resource at all. That is not only a convenience. This Worker's
+  // auditability claim, stated at the top of this file and again in
+  // src/index.ts, is that there is nowhere here for audio to be kept even by
+  // accident — and a rate-limit KV would have been the first storage binding
+  // to weaken it.
+  //
+  // `namespace_id` is NOT arbitrary, and the comment that used to sit here said
+  // it was. Cloudflare requires "a string containing a positive integer, unique
+  // per account" — the scope is the ACCOUNT, not this Worker, so a second
+  // Worker reusing the number would share one bucket with this one. Nothing
+  // else on the account declares a `ratelimit` binding today, which was checked
+  // against the Workers API rather than assumed.
+  //
+  // It is "1001" because "1" did not enforce. Deployed with `namespace_id: 1`
+  // the binding was present on the live script and printed by `wrangler deploy
+  // --dry-run`, and 30 requests on one key paced a second apart — inside the
+  // 60s window, and slow enough for the documented eventual consistency to
+  // catch up — drew zero refusals. "1001" is the value Cloudflare's own example
+  // uses.
+  //
+  // ⚠️ THE PROBE WAS RE-RUN ON "1001" AND STILL DREW NO 429. Same 30 requests,
+  // same one key, same second-apart pacing, against the redeployed Worker with
+  // the Workers API confirming `namespace_id: "1001"` attached. So the id was
+  // not the cause and **this binding does not enforce on this account** — two
+  // values, burst and paced, binding provably present, zero refusals.
+  //
+  // TREAT THIS LIMIT AS ABSENT until somebody watches it return a 429. It is
+  // left declared because `checkRateLimit` fails closed on an absent binding
+  // and would refuse every request, which is worse than the status quo, and
+  // because the attribution beside it — the `X-Caller-Hash` the Worker logs on
+  // served requests as well as refused ones — does work and is what makes a
+  // surprising bill traceable. Appearance of metering is all that is here.
+  //
+  // ── THE REAL LIMIT IS NOT IN THIS FILE ────────────────────────────────────
+  //
+  // It is in the control plane, in `consumeTranscribeBudget` in
+  // apps/convex/functions/meetings/transcribe.ts, which spends one row of the
+  // `rateLimits` table per chunk before this Worker is called at all. Twenty
+  // per account per minute — the same two numbers as the block below, kept
+  // identical on purpose, and pinned in both directions by the convex test
+  // `the ceiling is the one the comment argues for, and the Worker's own`.
+  //
+  // The owner took the decision this comment used to leave open: a Convex-side
+  // limit means `transcribeChunk` gaining a `ctx.runMutation`, which gives up a
+  // stated property — that action held no db, storage or scheduler handle, so
+  // it was structurally unable to persist a transcript. What it holds now is
+  // one `ctx.runMutation` to one `internalMutation` whose arguments are
+  // `{ userId }` and nothing else, which writes one table; the widening and the
+  // three tests that bound it are argued in docs/decisions/meetings.md.
+  //
+  // So this block is now belt to that braces, not the braces. If somebody ever
+  // sees a 429 from it, both limits are 20/minute and agree.
+  //
+  // Do not conclude it works from a green test run: the unit tests exercise a
+  // fake limiter and passed throughout the whole failure, which is exactly the
+  // shape of "a guard nobody has checked is not a guard".
+  //
+  // `simple.period` may be 10 or 60 and nothing else; `simple.limit` is 20 a
+  // minute against a workload of 3 a minute per live recording — see
+  // src/rateLimit.ts for the arithmetic. src/wranglerConfig.test.ts pins these
+  // two numbers to the constants that comment reasons about, because a
+  // justification that drifts from the deployed value reads correctly while
+  // being wrong.
+  //
+  // Removing this block does NOT quietly remove the limit: `checkRateLimit`
+  // fails closed on an absent binding, so the Worker refuses every request
+  // instead. A bad deploy that says so is the point.
+  //
+  // It also does not get as far as a deploy. `src/wranglerConfig.test.ts`
+  // reddens when this block is missing or renamed, and the deploy job needs
+  // that suite — which is why `GET /health`'s `rateLimit: false` means the
+  // platform did not attach a binding we declared, or the script answering is
+  // not the one just deployed, and never that this file lost the block. That
+  // holds for deploys through the pipeline; a hand-run `wrangler deploy`
+  // bypasses CI and so bypasses the reasoning with it.
+  "ratelimits": [
+    {
+      "name": "TRANSCRIBE_RATE_LIMIT",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ],
+
+  // No `vars`. There is nothing to configure: the models are constants in
+  // src/transcribe.ts (so that the entry module exports only handlers — see
+  // src/entryExports.test.ts), and everything else about a request arrives in
+  // the request.
+  //
+  // TRANSCRIBE_WORKER_SECRET is a secret, set with `wrangler secret put` by
+  // .github/workflows/deploy-transcribe-worker.yml and never committed. It is
+  // this Worker's own credential and is NOT `GATEWAY_SECRET` or
+  // `EMAIL_WORKER_SECRET`: the three callers have different powers, and sharing
+  // one value would mean a compromise of the least privileged is a compromise
+  // of the most. This one is the least privileged of the three — it buys
+  // inference on our account and reaches no bucket, no context and no user.
+
+  "observability": {
+    "enabled": true
+  },
+  "env": {
+    "staging": {
+      "name": "context-transcribe-staging",
+      "workers_dev": true,
+      "ai": { "binding": "AI" },
+      "ratelimits": [{
+        "name": "TRANSCRIBE_RATE_LIMIT",
+        "namespace_id": "1002",
+        "simple": { "limit": 20, "period": 60 }
+      }]
+    }
+  }
+}

@@ -1,0 +1,638 @@
+/**
+ * ContextStore — the single seam between the gateway and a customer's bucket.
+ *
+ * Everything above this boundary works in real note keys ("1-projects/foo.md").
+ * Tenancy is bucket-level: an adapter must never namespace, rewrite, or
+ * decorate a key. The one exception is a customer-chosen `rootPrefix`, which is
+ * applied *inside* the adapter and is invisible to every caller above it.
+ *
+ * The surface is deliberately the smallest thing the worker actually uses:
+ *
+ *   get(key)                          → StoredObject | null
+ *   put(key, value, options?)         → { etag } | null   (null = precondition failed)
+ *   copy(sourceKey, destinationKey, options?) → { etag } | null   (optional same-store copy)
+ *   delete(key, options?)             → void | null       (null = precondition failed)
+ *   list({ prefix, delimiter, cursor, limit }) → ListResult
+ *
+ * Plus a capability descriptor:
+ *
+ *   store.capabilities = {
+ *     conditionalWrite: boolean,
+ *     conditionalCreate?: boolean,
+ *     conditionalDelete?: boolean,
+ *     serverSideCopy?: "same-store" | false
+ *   }
+ *
+ * `conditionalWrite` is what makes `put(key, value, { onlyIf: { etagMatches } })`
+ * meaningful. R2 and AWS S3 honour it. Backblaze B2 and Wasabi accept the
+ * header and ignore it, which would silently turn every conflict-safe write
+ * into a last-writer-wins overwrite — so a store's claim is never taken on
+ * faith. Call `probeStore()` at connect time and degrade honestly.
+ *
+ * @typedef {Object} StoredObject
+ * @property {string} etag              unquoted etag, comparable across backends
+ * @property {() => Promise<string>} text
+ * @property {() => Promise<ArrayBuffer>} arrayBuffer
+ * @property {string} [contentType]       preserved by storage-layout migration
+ *
+ * @typedef {Object} ListedObject
+ * @property {string} key
+ * @property {number} size
+ * @property {Date} uploaded
+ * @property {string} [etag]  R2 and S3 report one per listed object; a listing
+ *   may not. The search index's staleness diff reads it where it exists and
+ *   falls back to `uploaded`/`size` where it does not — see
+ *   `search/maintain.js`.
+ *
+ * @typedef {Object} ListResult
+ * @property {ListedObject[]} objects
+ * @property {string[]} [delimitedPrefixes]
+ * @property {boolean} truncated
+ * @property {string} [cursor]
+ *
+ * @typedef {Object} PutOptions
+ * @property {{ etagMatches?: string, absent?: boolean }} [onlyIf]
+ *
+ * @typedef {Object} DeleteOptions
+ * @property {{ etagMatches?: string }} [onlyIf]
+ *
+ * @typedef {Object} ContextStore
+ * @property {{ conditionalWrite: boolean, conditionalCreate?: boolean, conditionalDelete?: boolean, serverSideCopy?: "same-store" | false }} capabilities
+ * @property {(key: string) => Promise<StoredObject|null>} get
+ * @property {(key: string, value: string|ArrayBuffer|Uint8Array, options?: PutOptions) => Promise<{etag: string}|null>} put
+ * @property {(sourceKey: string, destinationKey: string, options?: PutOptions) => Promise<{etag: string}|null>} [copy]
+ * @property {(key: string, options?: DeleteOptions) => Promise<void|null>} delete
+ * @property {(options?: {prefix?: string, delimiter?: string, cursor?: string, limit?: number}) => Promise<ListResult>} list
+ */
+
+/** Probe objects live under Context's reserved tree, so they are never note surface. */
+export { PROBE_PREFIX } from "../../../../packages/shared/src/storageLayout.cjs";
+import { PROBE_PREFIX } from "../../../../packages/shared/src/storageLayout.cjs";
+
+/**
+ * An etag no real object can have. Used to prove that a wrong precondition is
+ * actually rejected rather than quietly ignored.
+ */
+const IMPOSSIBLE_ETAG = "00000000000000000000000000000000-probe";
+
+// What a store adapter accepts as a key, an etag and a root prefix, shared with Tex's store
+// (`packages/shared/src/texShared/storeKeys.cjs`).
+import { normalizeEtag, assertSafeEtag, assertSafeKey, assertSafePrefix, normalizeRootPrefix, applyRootPrefix, stripRootPrefix, stripListResult } from "../../../../packages/shared/src/texShared/storeKeys.cjs";
+export { normalizeEtag, assertSafeEtag, assertSafeKey, assertSafePrefix, normalizeRootPrefix, applyRootPrefix, stripRootPrefix, stripListResult };
+
+export {
+  MARKDOWN_CONTENT_TYPE,
+  ATTACHMENT_CONTENT_TYPE,
+  LOGICAL_DELETE_CONTENT_TYPE,
+  WRITABLE_CONTENT_TYPES,
+  assertWritableContentType,
+} from "./contentTypes.js";
+
+
+// The decoding lives with `normalizePath` in a pure contract Tex reads too (`packages/shared/src/texContract/notePath.cjs`).
+export { decodeSegment } from "../../../../packages/shared/src/texContract/notePath.cjs";
+
+function isContextStore(store) {
+  return Boolean(
+    store &&
+      typeof store.get === "function" &&
+      typeof store.put === "function" &&
+      typeof store.delete === "function" &&
+      typeof store.list === "function"
+  );
+}
+
+function errorMessage(error) {
+  return String(error?.message || error || "unknown error").slice(0, 300);
+}
+
+/**
+ * Verify a store is reachable, writable, and whether conditional writes are
+ * *actually* enforced. Both halves of the contract are tested, because either
+ * one alone passes backends that corrupt notes in production:
+ *
+ * 1. **A wrong `If-Match` must be rejected.** A backend that accepts it has no
+ *    conflict detection at all — every conflict-safe write silently becomes
+ *    last-writer-wins.
+ * 2. **A correct `If-Match` must be accepted.** A backend that 412s *every*
+ *    `If-Match` passes step 1, and then makes every visibility change fail
+ *    with "changed concurrently" after five useless retries.
+ * 3. **A now-stale but well-formed `If-Match` must be rejected.** A backend
+ *    that only validates the *shape* of an etag passes steps 1 and 2, then
+ *    does last-writer-wins on a real conflict: two concurrent
+ *    `set_visibility` calls lose one, and a note meant to be private stays
+ *    team-readable.
+ *
+ * `conditionalWrite.verified` is true only when all three hold.
+ *
+ * Never throws, and never reports a capability it did not observe. The temp
+ * object is cleaned up; `cleanedUp: false` says it was left behind.
+ *
+ * @returns {Promise<{
+ *   ok: boolean,
+ *   reachable: boolean,
+ *   writable: boolean,
+ *   capabilities: { conditionalWrite: boolean, conditionalCreate: boolean, conditionalDelete: boolean, serverSideCopy: "same-store" | false },
+ *   conditionalWrite: {
+ *     declared: boolean,
+ *     verified: boolean,
+ *     rejectsWrong: boolean,
+ *     acceptsCorrect: boolean,
+ *     rejectsStale: boolean,
+ *     mismatch: boolean,
+ *     detail: string,
+ *   },
+ *   conditionalCreate: {
+ *     declared: boolean,
+ *     verified: boolean,
+ *     acceptsAbsent: boolean,
+ *     rejectsExisting: boolean,
+ *     mismatch: boolean,
+ *     detail: string,
+ *   },
+ *   serverSideCopy: {
+ *     declared: boolean,
+ *     verified: boolean,
+ *     rejectsDestinationConflict: boolean,
+ *     rejectsSourceMismatch: boolean,
+ *     mismatch: boolean,
+ *     detail: string,
+ *   },
+ *   conditionalDelete: {
+ *     declared: boolean,
+ *     verified: boolean,
+ *     rejectsWrong: boolean,
+ *     acceptsCorrect: boolean,
+ *     mismatch: boolean,
+ *     detail: string,
+ *   },
+ *   cleanedUp: boolean,
+ *   errors: string[],
+ * }>}
+ */
+export async function probeStore(store, { keyPrefix = PROBE_PREFIX } = {}) {
+  const declared = Boolean(store?.capabilities?.conditionalWrite);
+  const declaredCreate = Boolean(store?.capabilities?.conditionalCreate);
+  const declaredDelete = Boolean(store?.capabilities?.conditionalDelete);
+  const declaredCopy = store?.capabilities?.serverSideCopy === "same-store";
+  const result = {
+    ok: false,
+    reachable: false,
+    writable: false,
+    capabilities: {
+      conditionalWrite: false,
+      conditionalCreate: false,
+      conditionalDelete: false,
+      serverSideCopy: false,
+    },
+    conditionalWrite: {
+      declared,
+      verified: false,
+      rejectsWrong: false,
+      acceptsCorrect: false,
+      rejectsStale: false,
+      mismatch: declared,
+      detail: "not tested",
+    },
+    conditionalDelete: {
+      declared: declaredDelete,
+      verified: false,
+      rejectsWrong: false,
+      acceptsCorrect: false,
+      mismatch: false,
+      detail: declaredDelete ? "not tested" : "not declared",
+    },
+    conditionalCreate: {
+      declared: declaredCreate,
+      verified: false,
+      acceptsAbsent: false,
+      rejectsExisting: false,
+      mismatch: false,
+      detail: declaredCreate ? "not tested" : "not declared",
+    },
+    serverSideCopy: {
+      declared: declaredCopy,
+      verified: false,
+      rejectsDestinationConflict: false,
+      rejectsSourceMismatch: false,
+      mismatch: false,
+      detail: declaredCopy ? "not tested" : "not declared",
+    },
+    cleanedUp: true,
+    errors: [],
+  };
+
+  if (!isContextStore(store)) {
+    result.errors.push("not a ContextStore: get/put/delete/list are required");
+    result.conditionalWrite.detail = "store is unusable";
+    return result;
+  }
+
+  try {
+    await store.list({ prefix: keyPrefix, limit: 1 });
+    result.reachable = true;
+  } catch (error) {
+    result.errors.push(`list failed: ${errorMessage(error)}`);
+    result.conditionalWrite.detail = "store unreachable";
+    return result;
+  }
+
+  const key = `${keyPrefix}${crypto.randomUUID()}.probe`;
+  const original = "context store capability probe";
+  const overwrite = "context store capability probe — must not land";
+  const conditionalOverwrite = "context store capability probe — a correct If-Match must land";
+  const staleOverwrite = "context store capability probe — a stale If-Match must not land";
+  let realEtag = null;
+  try {
+    const written = await store.put(key, original);
+    result.writable = Boolean(written && written.etag);
+    realEtag = written?.etag || null;
+    if (!result.writable) result.errors.push("put returned no etag; the store may be read-only");
+  } catch (error) {
+    result.errors.push(`put failed: ${errorMessage(error)}`);
+    result.conditionalWrite.detail = "store not writable";
+    return result;
+  }
+  if (!result.writable) {
+    result.conditionalWrite.detail = "store not writable";
+    await cleanUpProbe(store, key, result);
+    return result;
+  }
+
+  try {
+    const conditional = await store.put(key, overwrite, {
+      onlyIf: { etagMatches: IMPOSSIBLE_ETAG },
+    });
+    if (conditional === null || conditional === undefined) {
+      result.conditionalWrite.rejectsWrong = true;
+      result.conditionalWrite.detail = "a deliberately wrong If-Match was rejected";
+    } else if ((await readProbe(store, key)) === original) {
+      // Refused the write but signalled success. Callers branch on a null
+      // return, so this store cannot be trusted to report conflicts.
+      result.conditionalWrite.detail =
+        "the store reported success for a write that did not land; conflicts are not reportable";
+    } else {
+      result.conditionalWrite.detail =
+        "the store overwrote an object despite a wrong If-Match; conditional writes are ignored";
+      result.errors.push("conditional write is not enforced by this backend");
+    }
+  } catch (error) {
+    // Some backends signal a failed precondition by throwing. That still keeps
+    // the object safe, but it is not the contract callers branch on.
+    const unchanged = (await readProbe(store, key)) === original;
+    result.conditionalWrite.detail = unchanged
+      ? `conditional write raised instead of returning null: ${errorMessage(error)}`
+      : `conditional write raised and the object changed: ${errorMessage(error)}`;
+    result.errors.push("conditional write did not return null on a failed precondition");
+  }
+
+  // Rejecting a wrong etag proves nothing on its own: a backend can 412 the
+  // malformed probe etag — or every etag — without ever comparing a real one.
+  // The correct etag must therefore be accepted...
+  if (result.conditionalWrite.rejectsWrong) {
+    try {
+      const accepted = await store.put(key, conditionalOverwrite, {
+        onlyIf: { etagMatches: realEtag },
+      });
+      if (accepted && accepted.etag) {
+        if ((await readProbe(store, key)) === conditionalOverwrite) {
+          result.conditionalWrite.acceptsCorrect = true;
+          result.conditionalWrite.detail =
+            "a wrong If-Match was rejected and a correct one was accepted";
+        } else {
+          result.conditionalWrite.detail =
+            "the store reported success for a correct If-Match whose write did not land";
+          result.errors.push("conditional write reports success without writing");
+        }
+      } else {
+        // Passes the rejection half and fails every real conflict-safe write:
+        // in production every retry loop exhausts and throws.
+        result.conditionalWrite.detail =
+          "the store rejected a correct If-Match; every conflict-safe write would fail";
+        result.errors.push("conditional write rejects a correct precondition");
+      }
+    } catch (error) {
+      result.conditionalWrite.detail = `a correct If-Match raised instead of writing: ${errorMessage(error)}`;
+      result.errors.push("conditional write raised on a correct precondition");
+    }
+  }
+
+  // ...and the etag that was correct a moment ago must now be refused. This is
+  // the mode the first two steps cannot see: a backend that only validates the
+  // *shape* of an etag passes both, then silently does last-writer-wins on a
+  // real stale precondition — exactly the concurrent `set_visibility` loss the
+  // probe exists to prevent.
+  if (result.conditionalWrite.acceptsCorrect) {
+    try {
+      const stale = await store.put(key, staleOverwrite, {
+        onlyIf: { etagMatches: realEtag },
+      });
+      if (stale === null || stale === undefined) {
+        result.conditionalWrite.rejectsStale = true;
+        result.conditionalWrite.detail =
+          "wrong, correct, and stale If-Match preconditions all behaved correctly";
+      } else if ((await readProbe(store, key)) === staleOverwrite) {
+        result.conditionalWrite.detail =
+          "the store accepted a stale If-Match; it checks etag shape, not the object";
+        result.errors.push("conditional write does not detect a real conflict");
+      } else {
+        result.conditionalWrite.detail =
+          "the store reported success for a stale If-Match whose write did not land; conflicts are not reportable";
+        result.errors.push("conditional write does not report a real conflict");
+      }
+    } catch (error) {
+      result.conditionalWrite.detail = `a stale If-Match raised instead of returning null: ${errorMessage(error)}`;
+      result.errors.push("conditional write did not return null on a stale precondition");
+    }
+  }
+
+  result.conditionalWrite.verified =
+    result.conditionalWrite.rejectsWrong &&
+    result.conditionalWrite.acceptsCorrect &&
+    result.conditionalWrite.rejectsStale;
+
+  if (declaredCreate) {
+    const createKey = `${keyPrefix}${crypto.randomUUID()}.create-probe`;
+    try {
+      const createAbsent = await store.put(createKey, original, {
+        onlyIf: { absent: true },
+      });
+      const landed = await readProbe(store, createKey);
+      if (createAbsent?.etag && landed === original) {
+        result.conditionalCreate.acceptsAbsent = true;
+      } else if ((createAbsent === null || createAbsent === undefined) && landed === original) {
+        result.conditionalCreate.detail =
+          "create-only write landed but reported refusal";
+        result.errors.push("conditional create reports refusal after creating");
+      } else {
+        result.conditionalCreate.detail =
+          "create-only write did not create an absent object with a usable etag";
+        result.errors.push("conditional create does not create absent objects");
+      }
+      const createExisting = await store.put(key, overwrite, {
+        onlyIf: { absent: true },
+      });
+      if (createExisting === null || createExisting === undefined) {
+        if ((await readProbe(store, key)) === conditionalOverwrite) {
+          result.conditionalCreate.rejectsExisting = true;
+          result.conditionalCreate.detail = "create-only write refused an existing object";
+        } else {
+          result.conditionalCreate.detail =
+            "create-only write reported refusal but changed the object";
+          result.errors.push("conditional create reports refusal after writing");
+        }
+      } else if ((await readProbe(store, key)) === overwrite) {
+        result.conditionalCreate.detail =
+          "create-only write overwrote an existing object";
+        result.errors.push("conditional create is not enforced by this backend");
+      } else {
+        result.conditionalCreate.detail =
+          "create-only write reported success without a visible write";
+        result.errors.push("conditional create does not report conflicts");
+      }
+    } catch (error) {
+      result.conditionalCreate.detail = `create-only write raised instead of returning null: ${errorMessage(error)}`;
+      result.errors.push("conditional create probe raised");
+    } finally {
+      await cleanUpProbe(store, createKey, result);
+    }
+  }
+  result.conditionalCreate.verified =
+    result.conditionalCreate.acceptsAbsent && result.conditionalCreate.rejectsExisting;
+  result.capabilities.conditionalCreate = result.conditionalCreate.verified;
+  result.conditionalCreate.mismatch = declaredCreate && !result.conditionalCreate.verified;
+
+  const deleteProbeEtag = await readProbeEtag(store, key);
+  if (declaredDelete && deleteProbeEtag) {
+    try {
+      const wrongDelete = await store.delete(key, {
+        onlyIf: { etagMatches: IMPOSSIBLE_ETAG },
+      });
+      if (wrongDelete === null || wrongDelete === undefined) {
+        const stillThere = (await readProbe(store, key)) !== null;
+        if (stillThere) {
+          result.conditionalDelete.rejectsWrong = true;
+          result.conditionalDelete.detail = "a deliberately wrong If-Match delete was rejected";
+        } else {
+          result.conditionalDelete.detail =
+            "the store reported a refused delete, but the object was deleted";
+          result.errors.push("conditional delete reports refusal after deleting");
+        }
+      } else {
+        result.conditionalDelete.detail =
+          "the store accepted a delete despite a wrong If-Match";
+        result.errors.push("conditional delete is not enforced by this backend");
+      }
+    } catch (error) {
+      const stillThere = (await readProbe(store, key)) !== null;
+      result.conditionalDelete.detail = stillThere
+        ? `conditional delete raised instead of returning null: ${errorMessage(error)}`
+        : `conditional delete raised and the object was deleted: ${errorMessage(error)}`;
+      result.errors.push("conditional delete did not return null on a failed precondition");
+    }
+
+    if (result.conditionalDelete.rejectsWrong) {
+      try {
+        const correctDelete = await store.delete(key, {
+          onlyIf: { etagMatches: deleteProbeEtag },
+        });
+        if (correctDelete === null || (await readProbe(store, key)) !== null) {
+          result.conditionalDelete.detail =
+            "the store rejected a correct If-Match delete";
+          result.errors.push("conditional delete rejects a correct precondition");
+        } else {
+          result.conditionalDelete.acceptsCorrect = true;
+          result.conditionalDelete.detail =
+            "wrong and correct If-Match deletes behaved correctly";
+        }
+      } catch (error) {
+        result.conditionalDelete.detail = `a correct If-Match delete raised: ${errorMessage(error)}`;
+        result.errors.push("conditional delete raised on a correct precondition");
+      }
+    }
+  }
+  result.conditionalDelete.verified =
+    result.conditionalDelete.rejectsWrong && result.conditionalDelete.acceptsCorrect;
+  result.capabilities.conditionalDelete = result.conditionalDelete.verified;
+  result.conditionalDelete.mismatch = declaredDelete && !result.conditionalDelete.verified;
+
+  if (declaredCopy && typeof store.copy === "function" && result.conditionalWrite.verified) {
+    const sourceKey = `${keyPrefix}${crypto.randomUUID()}.copy-source`;
+    const destinationKey = `${keyPrefix}${crypto.randomUUID()}.copy-destination`;
+    try {
+      const sourceWrite = await store.put(sourceKey, "context store copy probe source");
+      await store.put(destinationKey, "context store copy probe existing");
+      const destinationConflict = await store.copy(sourceKey, destinationKey, {
+        onlyIf: { absent: true },
+        sourceOnlyIf: sourceWrite?.etag ? { etagMatches: sourceWrite.etag } : undefined,
+      });
+      const destinationUnchanged =
+        (await readProbe(store, destinationKey)) === "context store copy probe existing";
+      if ((destinationConflict === null || destinationConflict === undefined) && destinationUnchanged) {
+        result.serverSideCopy.rejectsDestinationConflict = true;
+      } else {
+        result.serverSideCopy.detail = "same-store copy ignored destination create-only precondition";
+      }
+      await store.delete(destinationKey);
+      const sourceMismatch = await store.copy(sourceKey, destinationKey, {
+        onlyIf: { absent: true },
+        sourceOnlyIf: { etagMatches: IMPOSSIBLE_ETAG },
+      });
+      if ((sourceMismatch === null || sourceMismatch === undefined) && (await readProbe(store, destinationKey)) === null) {
+        result.serverSideCopy.rejectsSourceMismatch = true;
+      } else {
+        result.serverSideCopy.detail = "same-store copy ignored source If-Match precondition";
+      }
+      result.serverSideCopy.verified =
+        result.serverSideCopy.rejectsDestinationConflict &&
+        result.serverSideCopy.rejectsSourceMismatch;
+      if (result.serverSideCopy.verified) {
+        result.serverSideCopy.detail =
+          "destination create-only and source If-Match copy preconditions behaved correctly";
+      }
+    } catch (error) {
+      result.serverSideCopy.detail = `same-store copy probe raised: ${errorMessage(error)}`;
+    } finally {
+      await cleanUpProbe(store, sourceKey, result);
+      await cleanUpProbe(store, destinationKey, result);
+    }
+  }
+  result.capabilities.serverSideCopy = result.serverSideCopy.verified ? "same-store" : false;
+  result.serverSideCopy.mismatch = declaredCopy && !result.serverSideCopy.verified;
+
+  await cleanUpProbe(store, key, result);
+
+  result.capabilities.conditionalWrite = result.conditionalWrite.verified;
+  result.conditionalWrite.mismatch = declared && !result.conditionalWrite.verified;
+  result.ok = result.reachable && result.writable && !result.conditionalWrite.mismatch;
+  return result;
+}
+
+async function readProbe(store, key) {
+  try {
+    const object = await store.get(key);
+    return object ? await object.text() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readProbeEtag(store, key) {
+  try {
+    const object = await store.get(key);
+    return object?.etag || null;
+  } catch {
+    return null;
+  }
+}
+
+async function cleanUpProbe(store, key, result) {
+  try {
+    await store.delete(key);
+  } catch (error) {
+    result.cleanedUp = false;
+    result.errors.push(`probe cleanup failed: ${errorMessage(error)}`);
+  }
+}
+
+/**
+ * Remove the folders an operation has just emptied, on a backend that has any.
+ *
+ * ## The one place the "no empty folders" assumption is not true
+ *
+ * `createFolder` writes it down: object storage has no folders, a folder is a
+ * shared key prefix, and deleting the last key under one removes it because it
+ * was never anything else. Every path in this codebase that moves, archives,
+ * trashes or deletes a folder is built on that, and on R2 and S3 it holds.
+ *
+ * **A backend with real directories keeps them.** The files go and the folder stays, the
+ * listing goes on reporting it, and a folder move therefore reads as a *copy*
+ * on that kind of backend and on no other — the notes at the new name, the old folder
+ * still sitting beside them. That is the bug this exists to close, and it is
+ * closed at the adapter boundary rather than by teaching every caller which
+ * backend it is on.
+ *
+ * `removeEmptyFolder` is absent on the adapters with no folders to remove, so
+ * this is a no-op there, in one branch, once.
+ *
+ * ## Deepest first, and the parents follow only if they empty too
+ *
+ * Moving `1-projects/foo/` carries `1-projects/foo/bar/note.md` with it, so
+ * `bar` empties and then `foo` does. Sorting by depth is what lets one pass
+ * clear the whole tree: a parent is only ever considered after every child
+ * under it has been, and the adapter refuses a parent that still holds
+ * anything — including a note this caller could not see, which is exactly the
+ * case that must leave the folder alone.
+ *
+ * Failures are swallowed on purpose. Every caller has already done the thing a
+ * person asked for; a folder that could not be tidied up afterwards is litter,
+ * and reporting the move as failed over it would be the false half of a move
+ * that happened.
+ *
+ * ## A top-level folder is the customer's layout, unless they moved it
+ *
+ * `1-projects` is a folder they chose and `privacy.md` has a rule for; emptying
+ * it by archiving the last note in it is not a reason to delete it, so the
+ * ancestors derived from a key stop one level short of the root. A folder the
+ * operation itself moved or deleted is a different question — the person asked
+ * for that one to stop being there — and callers name it in `roots`.
+ *
+ * @param {object} store
+ * @param {Iterable<string>} keys the source keys the operation removed
+ * @param {{ keep?: Iterable<string>, roots?: Iterable<string> }} [options]
+ *   `keep`: folders never to remove, whatever the listing says. The
+ *   destination and every folder above it, for a move within one context —
+ *   `1-projects/a/b` → `1-projects/a/c` empties `b` and leaves `1-projects/a`
+ *   looking like a candidate, and it is holding the move's own destination.
+ *   `roots`: folders the operation removed in their own right, eligible even at
+ *   the top level.
+ * @returns {Promise<string[]>} the folders that were removed
+ */
+export async function pruneEmptyFolders(store, keys, options = {}) {
+  if (typeof store?.removeEmptyFolder !== "function") return [];
+
+  const keep = new Set();
+  for (const path of options.keep || []) {
+    for (const folder of ancestorFolders(path)) keep.add(folder);
+    keep.add(String(path).replace(/\/+$/, ""));
+  }
+
+  const candidates = new Set();
+  for (const key of keys) {
+    for (const folder of ancestorFolders(key)) {
+      if (!keep.has(folder)) candidates.add(folder);
+    }
+  }
+  for (const root of options.roots || []) {
+    const folder = String(root || "").replace(/\/+$/, "");
+    if (folder && !keep.has(folder)) candidates.add(folder);
+  }
+
+  const removed = [];
+  // Deepest first: a parent is only asked about once its children have been.
+  for (const folder of [...candidates].sort((a, b) => depthOf(b) - depthOf(a))) {
+    try {
+      if (await store.removeEmptyFolder(folder)) removed.push(folder);
+    } catch {
+      // See the header: tidying is never allowed to fail the operation.
+    }
+  }
+  return removed;
+}
+
+/** Every folder above a key, longest first: `a/b/c.md` → `a/b`, `a`. */
+function ancestorFolders(key) {
+  const parts = String(key || "").split("/").filter(Boolean);
+  // The last segment is the object itself, and the first is a root folder the
+  // customer chose — `1-projects` is part of their layout, not a container this
+  // created, so emptying it is not a reason to remove it.
+  const folders = [];
+  for (let end = parts.length - 1; end > 1; end -= 1) {
+    folders.push(parts.slice(0, end).join("/"));
+  }
+  return folders;
+}
+
+function depthOf(folder) {
+  return folder.split("/").length;
+}

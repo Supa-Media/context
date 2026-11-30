@@ -1,0 +1,364 @@
+import type { ComponentProps, Dispatch, SetStateAction } from "react";
+import { AsidePanel } from "../aside/AsidePanel";
+import { ownPersonalContext } from "../identity";
+import { ConsoleBottomBar } from "../ConsoleBottomBar";
+import { noteQuickActions, type NoteQuickId } from "../NoteQuickBar";
+import type { FileEntry } from "../files/types";
+import { noteActionItems } from "./noteActions";
+import { runNoteAction } from "./NoteActionsSheet";
+import { isPagePath } from "@context/shared/src/pages/index.cjs";
+import { PAGE_VIEW_AVAILABLE } from "../files/pageView/PageView";
+import { pageAsText } from "../files/pageView/pageText";
+import { Explorer, type Dialog } from "../files/Explorer";
+import type { TreePick } from "../files/selection";
+import { saveChip } from "../files/status";
+import { SyncPill } from "../files/SyncSheet";
+import type { useTabs } from "../files/useTabs";
+import { PhoneBack } from "../home/PhoneBack";
+import { VaultTopLeft } from "../vault/VaultPage";
+import { goToLevel, phoneBackLevels } from "../home/phoneBack";
+import type { HomeView } from "../home/homeView";
+import type { MapRoute } from "../map/live/route";
+import { SwitcherMenu } from "../SwitcherMenu";
+import { selectedContext, type ConsoleData } from "../types";
+import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
+import { dataSourceOffered } from "../files/dataSource";
+import type { ConsoleRouter } from "./types";
+import type { ConsoleAside } from "./useConsoleAside";
+import type { SeenBody } from "../../tex/chat/appChatSeen";
+
+/*
+  The console's pieces of `AppFrame`'s slots: the phone's sync pill,
+  the right panel, the file tree, and the phone's toolbar. Each
+  is a function returning the element rather than a component, so the tree the
+  layout renders is exactly the one it rendered when these were inline.
+*/
+
+export function consoleSyncSlot({
+  phone,
+  browsing,
+  data,
+  setSyncOpen,
+}: {
+  phone: boolean;
+  browsing: boolean;
+  data: ConsoleData;
+  setSyncOpen: Dispatch<SetStateAction<boolean>>;
+}) {
+  /*
+    The phone's half of the status strip — Offline, the queue, and the
+    open note's own `Queued` / `Cached copy` — as a pill in the header
+    that opens a sheet naming the notes. `SyncPill` renders nothing when
+    there is nothing to say, which is almost always.
+
+    `browsing`, as the Recent sheet is: the sheet's rows open notes, and
+    Browse is where a note is opened. `AppFrame` refuses the slot at a
+    pointer density on its own, where the strip and `SaveMark` say it.
+  */
+  return (
+    phone && browsing ? (
+      <SyncPill
+        sync={data.files.sync}
+        save={saveChip({ editor: data.files.editor, now: Date.now() })}
+        onPress={() => setSyncOpen(true)}
+      />
+    ) : undefined
+  );
+}
+
+/**
+ * The phone's top-left: the workspace's own button on Home, and ‹ back on
+ * every page below it (owner, 2026-10-01), which opens the levels above the
+ * page (owner, 2026-10-13). See `home/phoneBack.ts`.
+ *
+ * A signed-out visitor keeps Sign in beside the back button: it is the one call
+ * to action the top bar carries, and the homepage opens on a page, not on Home.
+ */
+export function consoleAccountSlot({
+  phone,
+  browsing,
+  data,
+  switcherProps,
+  map,
+  view = "inbox",
+  previous = null,
+}: {
+  phone: boolean;
+  browsing: boolean;
+  data: ConsoleData;
+  switcherProps: ComponentProps<typeof SwitcherMenu>;
+  /** The live map's route, when the console has one: ‹ Home closes it. */
+  map?: MapRoute;
+  /** Inbox or Folders, when nothing is open (`useHomeView`). */
+  view?: HomeView;
+  /** The page shown before this one (`usePreviousPage`): where ‹ goes. */
+  previous?: string | null;
+}) {
+  const account = <SwitcherMenu {...switcherProps} trigger="phone" />;
+  const named = <SwitcherMenu {...switcherProps} trigger="phone" phoneNamed={data.visitor === undefined} />;
+  const mapOpen = map?.open === true;
+  const levels = phone && browsing ? phoneBackLevels(data.files.selectedPath, mapOpen, view, data.visitor !== undefined, previous) : [];
+  // Inbox and Folders: the mark with its @name and ⌄ (board 1).
+  // The phone's Vault page puts "‹ Notes" here instead (`vault/VaultPage.tsx`).
+  if (levels.length === 0) return <VaultTopLeft>{phone && browsing && (data.files.selectedPath ?? "") === "" ? named : account}</VaultTopLeft>;
+  return (
+    <PhoneBack
+      levels={levels}
+      onGo={(target) => {
+        if (mapOpen) map?.closeMap();
+        goToLevel(target, data.files);
+      }}
+      after={switcherProps.onSignIn !== undefined ? account : undefined}
+      bare={isPagePath(data.files.selectedPath ?? "") && PAGE_VIEW_AVAILABLE && !pageAsText(data.files.selectedPath ?? "")}
+    />
+  );
+}
+
+export function consoleAsidePanel({
+  data,
+  meetingsAt,
+  router,
+  approvals,
+  joinMeeting = null,
+  onSearch = null,
+  texSeen = null,
+  vaultAt = null,
+  vaultIn = null,
+}: {
+  data: ConsoleData;
+  meetingsAt: number | null;
+  /** When `?vault=1` last asked for the Vault tab. */
+  vaultAt?: number | null;
+  /** The workspace whose vault the Vault tab shows; `null` hides the tab (the demo, a visitor, outside a workspace). */
+  vaultIn?: string | null;
+  router: ConsoleRouter;
+  approvals: ConsoleAside["approvals"];
+  /** Join and take notes, for a meeting on the calendar; `null` where there is no calendar. */
+  joinMeeting?: ConsoleAside["joinMeeting"];
+  /** Open the search palette, from the rail's magnifier; `null` outside a context. */
+  onSearch?: (() => void) | null;
+  /** What the person has open in the console, sent with each text to Tex. */
+  texSeen?: (() => SeenBody | null) | null;
+}) {
+  /*
+    The right panel's contents. Supplied here rather than by the pane for
+    `explorer`'s reason: it is a region of the frame, so the frame owns
+    whether it is a column or an overlay, and this owns what is in it.
+
+    **No `browsing` guard, deliberately**, where `explorer` has one. The
+    tree is about a route — Map and Connections have none — and the panel
+    is about the context, so a meeting recorded from the Map is a meeting
+    in the same workspace. `regionsFor` says the same thing by taking no
+    `hasExplorer` term for it.
+  */
+  /*
+    Tex's chat is the person's own, not the open workspace's, so the tab is
+    there in every workspace they open, always on their personal workspace's
+    chat (Dev2, 2026-11-19: it was missing from a shared workspace). Not on
+    the demo, and not for someone without a personal workspace.
+  */
+  const tex = texChatTarget(data);
+  /*
+    Past meetings come from the person's own workspace, where meetings are
+    filed by default, and from the one open, when that is another: a
+    meeting filed into a shared workspace is listed while you are in it.
+  */
+  const own = ownPersonalContext(data.contexts);
+  const open = data.contexts.find((c) => c.id === data.selectedContextId) ?? null;
+  const pastFrom = data.demo
+    ? null
+    : [own, open]
+        .filter((c): c is NonNullable<typeof c> => c !== null)
+        .filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i)
+        .map((c) => ({ id: c.id, slug: c.slug }));
+  return (
+    data.demo && data.visitor?.meetings === undefined ? undefined : (
+      <AsidePanel
+        started={meetingsAt}
+        tex={tex}
+        vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}
+        vaultAt={vaultAt}
+        /*
+          The homepage's visitor and the demo get the Meetings tab alone:
+          their demo meeting runs here, and no AI client acts for them.
+          Approvals feeds the Tex chat's inline approval cards, and its count
+          rides on the Tex tab; there is no Approvals tab.
+        */
+        approvals={data.demo ? undefined : approvals}
+        onJoin={joinMeeting}
+        onSearch={onSearch}
+        texSeen={texSeen}
+        pastFrom={pastFrom}
+        /*
+          A finished meeting's note, opened in the editor behind the
+          panel. `noteEditorHref` builds a console address out of the
+          record's own two halves, so this is the ordinary "open a note"
+          the console already does rather than a route of this feature's.
+        */
+        onOpenNote={
+          data.visitor?.meetings !== undefined
+            ? (_href, path) => data.visitor?.meetings?.openNote(path)
+            : data.demo
+              ? null
+              : (href) => router.push(href)
+        }
+      />
+    )
+  );
+}
+
+export function consoleExplorer({
+  browsing,
+  data,
+  contextLabel,
+  treePick,
+  setTreePick,
+  tabs,
+  setTreeOverlay,
+  switcherProps,
+  router,
+  setBarDialog,
+}: {
+  browsing: boolean;
+  data: ConsoleData;
+  contextLabel: string;
+  treePick: TreePick;
+  setTreePick: Dispatch<SetStateAction<TreePick>>;
+  tabs: ReturnType<typeof useTabs>;
+  setTreeOverlay: Dispatch<SetStateAction<boolean>>;
+  switcherProps: ComponentProps<typeof SwitcherMenu>;
+  router: ConsoleRouter;
+  /** The console's dialogs, where right-click Share goes: one share sheet for the tree, the toolbar and the keys. */
+  setBarDialog: Dispatch<SetStateAction<Dialog>>;
+}) {
+  return (
+    browsing ? (
+      <Explorer
+        files={data.files}
+        contextLabel={contextLabel}
+        pick={treePick}
+        onPickChange={setTreePick}
+        /*
+          The foot line and the tree's dots. Absent on the demo console,
+          which has no control plane — the column then ends at the counts
+          line, exactly as it did before this existed.
+        */
+        activity={data.activity}
+        // The tree's agent squares and the foot's "N agents active".
+        agents={data.agents}
+        personal={selectedContext(data)?.kind === "personal"}
+        dataSource={dataSourceOffered(selectedContext(data)?.kind, data.files.canEdit)}
+        onStartBusiness={() => router.push(NEW_WORKSPACE_ROUTE)}
+        /*
+          **No `vault` and no `vaultDetail` any more, and the line they
+          composed has not been deleted — it has moved.**
+
+          They were the phone's: the context's name with a chevron and a
+          gear, and under it `binding · index · counts`. The line existed
+          on a phone because **the status bar does not** — at `compact` the
+          frame draws a bottom toolbar and no status strip
+          (`features/app/frame.ts`), so without it the only way to learn
+          how far a backfill had got was to open settings, which is the
+          state that made a stuck backfill and a working one look the same
+          for hours.
+
+          A phone has no file tree now, so that footer has no supplier and
+          the three facts needed a surface that still exists. They are the
+          foot of the context's own page — `features/console/files/contextFoot.ts`
+          composes them and `FolderView` draws them — and this component
+          is a pointer-layout column, where the top bar's chips and the
+          status strip already say all three.
+        */
+        onOpenPinned={(path) => {
+          data.files.select(path);
+          tabs.pin(path);
+        }}
+        onOverlayChange={setTreeOverlay}
+        onShare={(path) => setBarDialog({ kind: "share", path })}
+        /*
+          You, at the foot of the column: the account button, and behind it
+          the workspaces, Settings and Sign out. Discord's shape, which the
+          owner asked for on 2026-09-26 in place of the title bar's chip and
+          the row of recent-workspace marks that used to sit here — see
+          `SwitcherMenu`'s header. When the tree is folded away, `AppFrame`
+          draws the same menu behind an avatar in the status bar instead.
+
+          `phone` is not a condition here. A phone has no file tree at all
+          (`features/app/frame.ts`), so this slot has no supplier at that
+          density and the account sheet in its top-left slot (this same
+          component, `trigger="phone"`) is its answer.
+        */
+        workspaces={<SwitcherMenu {...switcherProps} />
+        }
+      />
+    ) : undefined
+  );
+}
+
+export function consoleBottomBar({
+  browsing,
+  data,
+  setPaletteOpen,
+  setSearchScope,
+  canCreate,
+  setBarDialog,
+  note,
+  mapOpen = false,
+}: {
+  browsing: boolean;
+  /** The live map is open: it has its own sheet at the bottom, and no bar goes under it. */
+  mapOpen?: boolean;
+  data: ConsoleData;
+  setPaletteOpen: Dispatch<SetStateAction<boolean>>;
+  setSearchScope: (scope: string | null) => void;
+  canCreate: boolean;
+  setBarDialog: Dispatch<SetStateAction<Dialog>>;
+  /**
+   * The note on screen, for the phone's note bar: its entry, the workspace's
+   * label its actions name. `null` on Home, on a folder, and off a phone.
+   */
+  note: { entry: FileEntry; contextLabel: string } | null;
+}) {
+  const quick =
+    note === null
+      ? undefined
+      : {
+          actions: noteQuickActions(
+            noteActionItems({
+              entry: note.entry,
+              canEdit: data.files.canEdit,
+              canShare: data.files.canShare,
+              visitor: data.visitor !== undefined,
+            }).map((item) => item.id),
+          ),
+          onAction: (id: NoteQuickId) =>
+            runNoteAction(id, { data, entry: note.entry, contextLabel: note.contextLabel, setBarDialog }),
+        };
+  // A page opens as nothing but the page: no bar of note actions or compose button under it (owner, 2026-10-27);
+  // its ••• sheet has them. Shown as text ("Edit as text"), it is a note being edited and gets the bar back.
+  const page = note !== null && PAGE_VIEW_AVAILABLE && isPagePath(note.entry.path) && !pageAsText(note.entry.path);
+  return (
+    browsing && !mapOpen && !page ? (
+      <ConsoleBottomBar
+        data={data}
+        note={quick}
+        onSearch={(scope) => {
+          setSearchScope(scope);
+          setPaletteOpen(true);
+        }}
+        onCreate={
+          canCreate ? (folder) => setBarDialog({ kind: "create", folder }) : null
+        }
+        onAskWhere={() => setBarDialog({ kind: "newNoteWhere" })}
+      />
+    ) : undefined
+  );
+}
+
+/** The person's own Tex chat, whichever workspace is open; null on the demo or with no personal workspace. */
+export function texChatTarget(
+  data: Pick<ConsoleData, "demo" | "contexts" | "endpoint">,
+): { workspaceId: string; endpoint: string } | null {
+  const own = ownPersonalContext(data.contexts);
+  return !data.demo && own !== null ? { workspaceId: own.id, endpoint: data.endpoint } : null;
+}

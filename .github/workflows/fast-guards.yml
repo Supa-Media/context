@@ -1,0 +1,264 @@
+name: Fast repository guards
+
+on:
+  pull_request:
+    # Not `edited`. A description edit re-ran every guard and cancelled an
+    # in-progress run. pr-description.yml re-runs this workflow only when the
+    # owner's skip line changed, and the steps below read the live description
+    # so that re-run sees the new line. Any other line the guards read is read
+    # on the next push, and on that re-run.
+    types: [opened, synchronize, reopened]
+  # The merge queue asks for the required checks on its trial commit. The
+  # guards that grade a diff or read the description grade the merge group's
+  # diff and the description of the pull request it was built for.
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# A newer push to a pull request supersedes the run for the older commit, so
+# that run is cancelled rather than holding runners (a free account gets 20
+# at once). Pushes to main are each kept: the group is the commit there.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guards:
+    name: Fast repository guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      # These guards use only Node built-ins and need no package install.
+      # Pin the runtime: the public policy check reads its canonical TypeScript
+      # data with Node's built-in type stripping.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Record the runner Node version
+        run: node --version
+
+      - name: The pull request description, as it is now
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          # A merge group carries no pull request; its branch names the one it
+          # was built for (gh-readonly-queue/main/pr-<n>-<sha>).
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
+          EVENT_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/pr-description.mjs --print-body > "$RUNNER_TEMP/pr-body"
+
+      # A pull request's title, body and commit messages are public the moment they are posted, and no later commit
+      # takes them back: they hold no value the file scanner refuses (scripts/check-public-values.mjs --pr, the same
+      # rules). Each finding names only the rule and where (`body line 3`, `commit 1a2b3c4 line 1`), never any part
+      # of the value, since this log is public. Read live with `gh api graphql`, every page of the pull request's
+      # commits, and the step fails if the count read is not GitHub's count. It runs on opened, synchronize and
+      # reopened, so every push re-reads every commit, and on merge_group; a description edit re-checks the words in
+      # pr-description.yml. It uses only the workflow's read-only `contents: read` and `pull-requests: read` token and
+      # no secret, so a fork's pull request, which gets a read-only token and no secrets, runs it the same way. This
+      # stays `pull_request`, never `pull_request_target`. On a push there is no pull request, and precheck scans the
+      # branch's own commits.
+      - name: The pull request's words hold no value that must never be public
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
+        run: node scripts/check-public-values.mjs --pr
+
+      # precheck runs these steps on a full clone before a push. This fails when a guard `run:` drifts, or when
+      # `mobile-typecheck` in ci.yml drifts. Node built-ins only, so it needs no install. It also runs as one of
+      # the guards below; that second pass is the same check, not a second copy of the rules.
+      - name: Precheck matches the fast guards and the app typecheck
+        run: node scripts/precheck.mjs --self-test
+
+      - name: The public privacy page contains the current policy without app execution
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/public-privacy.test.mjs
+
+      - name: Workflow files and triggers are valid
+        run: |
+          node scripts/ci-change-scope.mjs --self-test
+          node scripts/check-workflow-shell.mjs --self-test
+          node scripts/check-workflow-shell.mjs
+          node scripts/check-workflow-yaml.mjs --self-test
+          node scripts/check-workflow-yaml.mjs
+          node scripts/check-workflow-triggers.mjs --self-test
+          node scripts/check-workflow-triggers.mjs
+          node scripts/pr-description.mjs --self-test
+          node scripts/merge-group.mjs --self-test
+          node scripts/check-workflow-interpolation.mjs --self-test
+          node scripts/tex-preview-ref.mjs --self-test
+          node scripts/check-workflow-interpolation.mjs
+          node scripts/check-workflow-output-secrets.mjs --self-test
+          node scripts/check-workflow-output-secrets.mjs
+          node scripts/check-package-tests-run.mjs --self-test
+          node scripts/check-package-tests-run.mjs
+          node scripts/check-workflow-cloudflare-preflight.mjs --self-test
+          node scripts/check-workflow-cloudflare-preflight.mjs
+          node scripts/check-workflow-secret-order.mjs --self-test
+          node scripts/check-workflow-secret-order.mjs
+          node scripts/check-wrangler-vars-not-secrets.mjs --self-test
+          node scripts/check-wrangler-vars-not-secrets.mjs
+          node scripts/check-convex-run-stderr.mjs --self-test
+          node scripts/check-convex-run-stderr.mjs
+          node scripts/tex-tool-catalog.mjs
+          node scripts/tex-contract.mjs --self-test
+          node scripts/tex-contract.mjs
+          node scripts/check-public-values.mjs --self-test
+          node scripts/check-public-values.mjs
+
+      # ── THE PATH-GATE CHECKER HAS TO RUN UNGATED, AND DID NOT ─────────────
+      #
+      # `check-ci-path-gates.mjs` asserts what every scoped job watches: the
+      # WebKit path sets, that each scoped job names its packages and gates
+      # every step, and that the editor-bundle job watches every source the
+      # bundle records. It was hosted only in `router.yml` (now `workers.yml`)
+      # and `email-worker.yml`, and since then both of those are themselves
+      # `ci-scope`d — to `@context/router` plus its workflow, and
+      # `@context/email-worker` plus `email-worker.yml`.
+      #
+      # So on a pull request that changes only `.github/workflows/ci.yml`, both
+      # hosts answered `affected: false` and skipped, and every assertion this
+      # checker makes about `ci.yml` went unmade on the one diff that could
+      # break them. Measured with the scope module's own `decide()`, not
+      # assumed. The two gated hosts stay — they are the two-host reasoning
+      # every other checker here uses — and this lane is the ungated one,
+      # because a guard about a path filter must not sit behind one.
+      #
+      # Plain Node over files in this repository, like its neighbours, so it
+      # needs no install.
+      - name: CI path gates are what the jobs they describe actually watch
+        run: |
+          node scripts/check-ci-path-gates.mjs --self-test
+          node scripts/check-ci-path-gates.mjs
+          node scripts/check-mobile-outside-reads.mjs --self-test
+          node scripts/check-mobile-outside-reads.mjs
+
+      # ── AND THE GUARD OVER EVERY WORKER, NOT JUST THE GATEWAY ────────────
+      #
+      # `check-worker-fetch-options.mjs` scans four Worker source trees: the
+      # gateway, the email worker, the router and the transcribe worker. Its
+      # only host was `mcp.yml`'s `Test Gateway`, which is `ci-scope`d to
+      # `@context/mcp` plus five named packages — so a pull request touching
+      # only `infra/email-worker/src`, `infra/router/src` or
+      # `infra/transcribe-worker/src` computed `affected: false` and the guard
+      # did not run over the very trees it was written for. Its own header
+      # records that `redirect: "error"` shipped twice and each time stopped a
+      # Worker dead before the request was made.
+      #
+      # It stays in `mcp.yml` too — two hosts is the idiom here — and this is
+      # the ungated one. `check-ci-path-gates.mjs` now asserts the relationship
+      # rather than leaving it to a comment.
+      - name: No Worker source asks for a fetch option workerd lacks
+        run: |
+          node scripts/check-worker-fetch-options.mjs --self-test
+          node scripts/check-worker-fetch-options.mjs
+
+      # Every Durable Object is placed in eastern North America (decided by the
+      # owner, 2026-11-01). An object is placed once, near its first caller,
+      # and never moves: Tex's objects had no hint and six of them were placed
+      # in London and Amsterdam beside a gateway in Virginia.
+      - name: Every Durable Object stub names the eastern North America hint
+        run: |
+          node scripts/check-durable-object-location.mjs --self-test
+          node scripts/check-durable-object-location.mjs
+
+      # A path's kind is asked of packages/shared/src/texShared/fileKinds.cjs, never a
+      # hard-coded `.md` or `.csv` test (docs/decisions/file-kinds.md). The
+      # sites from before the list are a baseline that only shrinks.
+      - name: File kinds come from one list
+        run: |
+          node scripts/check-file-kinds.mjs --self-test
+          node scripts/check-file-kinds.mjs
+
+      # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
+      #
+      # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does
+      # not pass, so it has never run — a skip indistinguishable from the
+      # change-scoped ones around it. Nothing is unexercised today
+      # (`@context/shared` has no `test` script and its coverage lives in
+      # `apps/convex/__tests__`), and this guard is what keeps that true: the
+      # day that package gains a `test` script, the job that would run it must
+      # be turned on in the same commit.
+      - name: A package's tests and the job that runs them agree
+        run: |
+          node scripts/check-ci-shared-tests.mjs --self-test
+          node scripts/check-ci-shared-tests.mjs
+
+      - name: Secrets, identifiers, and export remain safe
+        run: |
+          node scripts/check-secrets-allowlist.mjs --self-test
+          node --test scripts/secrets-sync-plan.test.mjs
+          node --test scripts/staging-config.test.mjs
+          node --test scripts/staging-browser-use-e2e.test.mjs
+          # What a manual job prints into its own public log is the same rule:
+          # the image probe repeats a provider's prose, and prose quotes ids.
+          node --test scripts/image-model-probe.test.mjs
+          # The reach-based test selection precheck runs before a push (scripts/precheck-tests.mjs), proved on a
+          # throwaway repository: a break in a reached file fails, and an unrelated change runs nothing.
+          node --test scripts/precheck-tests.test.mjs
+          node --test scripts/cloudflare-retry.test.mjs
+          node scripts/check-secrets-allowlist.mjs
+          node scripts/check-no-identifiers.mjs --self-test
+          node scripts/check-no-identifiers.mjs
+          node scripts/check-exit-is-ungated.mjs --self-test
+          node scripts/check-exit-is-ungated.mjs
+
+      - name: Gateway dependency boundary remains explicit
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const manifest = JSON.parse(readFileSync('apps/mcp/package.json', 'utf8'));
+          assert.deepEqual(manifest.dependencies, { '@context/collaboration': 'workspace:*', 'js-tiktoken': '1.0.21' });
+          for (const field of ['optionalDependencies', 'peerDependencies', 'bundleDependencies']) {
+            assert.deepEqual(manifest[field] ?? {}, {}, `apps/mcp declared ${field}`);
+          }
+          JS
+          node scripts/check-gateway-imports.mjs --self-test
+          # js-tiktoken: the usage tokenizer, in its one file (docs/decisions/observability/token-usage.md).
+          node scripts/check-gateway-imports.mjs --allow-import=js-tiktoken/lite:src/mcp/tokens.js --allow-import=js-tiktoken/ranks/o200k_base:src/mcp/tokens.js apps/mcp/src
+
+      - name: Gateway health probe can still fail
+        run: node scripts/health-check-gateway.mjs --self-test
+
+      - name: Site health probe can still fail
+        run: node scripts/health-check-sites.mjs --self-test
+
+      # The contract Tex reads from Context matches what the gateway serves.
+      - name: Tex contract parity
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tex-contract/parity.test.mjs
+          node --experimental-strip-types --disable-warning=ExperimentalWarning --test scripts/tex-contract/githubOidc.test.mjs
+
+      # Every pull request says what it follows up, so the follow-up fix rate can be counted (docs/decisions/observability/follow-up-rate.md, Dev2 2026-11-27).
+      - name: A pull request says what it follows up
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          TEX_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -f "$RUNNER_TEMP/pr-body" ]; then TEX_PR_BODY="$(cat "$RUNNER_TEMP/pr-body")"; export TEX_PR_BODY; fi
+          node scripts/pr-follows.mjs --self-test
+          node scripts/pr-follows.mjs
+
+      # Everything a pull request's preview creates has a teardown and a gone-check (packages/sandbox/src/resources.mjs):
+      # a new binding kind, Workflow, Worker or Cloudflare API family fails here until it is registered.
+      - name: Every preview resource has a teardown
+        run: node packages/sandbox/src/resources-check.mjs && node --test packages/sandbox/src/resources.test.mjs
+
+      # P-24: a job that runs branch code holds no key, the keyless preview build names no secret, and no
+      # preview Worker secret comes from a production-only name (packages/sandbox/src/trust.mjs).
+      - name: No workflow hands a key to branch code
+        run: node packages/sandbox/src/trust.mjs && node --test packages/sandbox/src/trust.test.mjs packages/sandbox/src/build-artifact.test.mjs
+
+      - name: Every benchmark folder checks, and the list of benchmarks is current
+        run: node packages/bench/scripts/registry.mjs --check

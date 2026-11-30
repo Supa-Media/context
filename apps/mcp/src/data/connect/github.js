@@ -1,0 +1,527 @@
+/**
+ * GitHub's three datasets and how a run reads them, with a read-only installation token it mints itself
+ * (`githubApp.js`). The source keeps them beside its `about.md`, in the data folder's `github/`:
+ *
+ * - `pull-requests.csv`: one row per pull request, keyed `<repo>#<number>`, with when it was opened, merged and
+ *   deployed, the commit its merge made on the default branch, the lines it added and removed, and the kind from its
+ *   `follow-up:<kind>` label (`follow_up`, for the follow-up fix rate; a label, never the body), and the branch it was
+ *   opened from (`branch`, its head ref's name, clipped to 120 characters). Kept 400 days. A run reads the ones updated in the last three
+ *   days, then carries the history back toward 90 days, a slice a run, by when they were opened. Kept rows opened before that window that still lack a merge commit are asked for it by number, the oldest 50 a run, until each has one.
+ * - `deploys.csv`: one row per production deployment (an environment named production or prod), with its commit,
+ *   when it started and finished, and how it ended. Kept 90 days.
+ * - `workflow-runs.csv`: one row per finished Actions run, with its commit, on the repository's default branch, and every run of its
+ *   production deploy workflow (`DEPLOY_WORKFLOWS`) on any branch, since a deploy runs on a `prod-deploy/<sha>` branch
+ *   of its own. Kept 30 days: a busy repository runs thousands a week.
+ *
+ * `deployed` is when the first production release that ships the pull request's merge finished successfully, so
+ * "open to live" is `deployed - opened`. A release is a successful run of the production deploy workflow, or a
+ * deployment GitHub still says succeeded; it ships the commit it deployed and every commit before it on the default
+ * branch. Pull requests are squash-merged, so a release's commit is some pull request's merge commit, and the release
+ * ships every pull request merged at or before that one. A release is matched by its commit, never by when it
+ * started: a deploy that starts after a merge may still be shipping an older commit (2026-11-26: 104 of 573 pull
+ * requests in a week read about 5 minutes early). A release whose commit is no pull request's known merge ships
+ * nothing here. A deployment is no good alone: GitHub marks every older one `inactive` once a newer one goes out,
+ * stamped when it was superseded. A pull request merged but not yet deployed is filled in by a later run.
+ *
+ * The merge commit is the pull request's own `merge_commit_sha`, from the REST list of closed pull requests, which the
+ * installation's pull_requests:read covers. GraphQL's `mergeCommit` is a Commit and needs Contents, which the read-only
+ * installation does not hold: asking for it failed every run (2026-11-26). The list is sorted by creation,
+ * so by number, and each wanted number's page is found by galloping search: a bounded number of pages a run, never one
+ * call per pull request, and history 90 days deep is reachable. That list answers with whole pull requests, bodies
+ * included, since REST picks no fields: only each one's number and merge_commit_sha are taken, and nothing else is kept.
+ *
+ * No body, comment, review, commit message or file is read: a title, a login and a branch name are the most a row
+ * says. `branch` arrived 2026-11-30 and is not backfilled: a kept row gains it when a run next reads its pull request. At most 10 repositories are read, in name order, when the owner picked none.
+ */
+
+import { cellText } from "../../sheets/csv.js";
+import { appJson } from "./appFetch.js";
+import { GITHUB_API, REACH_AGAIN, githubAppOf, githubHeaders, installationRepos, installationToken, withinReach } from "./githubApp.js";
+
+const NAME = "GitHub";
+const DAY_MS = 86_400_000;
+/** How far back a new source reads, then each run carries it to. */
+export const GITHUB_DAYS = 90;
+const RECENT_MS = 3 * DAY_MS;
+export const MAX_REPOS = 10;
+/** Kept merged pull requests, oldest first, whose merge commit a run asks for by number when the read window did not reach them. */
+export const MERGE_BACKFILL_PER_RUN = 50;
+const MAX_PAGES = 10;
+const PRODUCTION = ["production", "Production", "prod", "Prod"];
+/** Production deploy workflow files whose runs are read on every branch, since a deploy runs on a branch of its own. */
+export const DEPLOY_WORKFLOWS = Object.freeze(["deploy-production.yml"]);
+/** Those workflows by the name a run row keeps, so a successful run counts as a release. */
+const DEPLOY_WORKFLOW_NAMES = new Set(["Deploy to Production"]);
+/** The branch a deploy runs on names its commit, so a run kept before `sha` was read still says what it shipped. */
+const DEPLOY_BRANCH = "prod-deploy/";
+
+const text = (name) => ({ name, type: "text" });
+const date = (name) => ({ name, type: "date" });
+const number = (name) => ({ name, type: "number" });
+
+export const GITHUB_SETS = Object.freeze([
+  Object.freeze({
+    dataset: "pull-requests",
+    key: "id",
+    date: "opened",
+    keepDays: 400,
+    columns: Object.freeze([text("id"), text("repo"), number("number"), text("title"), text("author"), date("opened"), date("merged"), date("deployed"), number("lines_added"), number("lines_removed"), text("merge_commit"), text("follow_up"), text("branch")]),
+    added: Object.freeze(["merge_commit", "follow_up", "branch"]),
+  }),
+  Object.freeze({
+    dataset: "deploys",
+    key: "id",
+    date: "started",
+    keepDays: 90,
+    columns: Object.freeze([text("id"), text("repo"), text("sha"), text("environment"), date("started"), date("finished"), text("status")]),
+  }),
+  Object.freeze({
+    dataset: "workflow-runs",
+    key: "id",
+    date: "started",
+    keepDays: 30,
+    columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha")]),
+    added: Object.freeze(["sha"]),
+  }),
+]);
+
+export const GITHUB_SOURCE = Object.freeze({ app: "github", name: NAME, dataset: "pull-requests", key: "id", date: "opened", columns: GITHUB_SETS[0].columns, sets: GITHUB_SETS });
+
+const iso = (value) => {
+  const ms = Date.parse(String(value ?? ""));
+  return Number.isFinite(ms) ? new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z") : "";
+};
+const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+const clip = (value, length) => String(value ?? "").replace(/[\r\n]+/g, " ").slice(0, length);
+
+const PR_FIELDS = "number title headRefName createdAt mergedAt updatedAt additions deletions author { login } labels(first: 20) { nodes { name } }";
+
+/** A label `follow-up:<kind>` names what the pull request follows up (the repository's own convention; Context's is `scripts/pr-follows.mjs`). */
+const FOLLOW_UP = "follow-up:";
+
+/** The kind from a pull request's first `follow-up:` label, or "" when it has none. A label is metadata: no body is read. */
+export function followUpOf(pr) {
+  const names = Array.isArray(pr?.labels?.nodes) ? pr.labels.nodes.map((node) => String(node?.name ?? "")) : [];
+  const label = names.find((name) => name.toLowerCase().startsWith(FOLLOW_UP));
+  return label === undefined ? "" : clip(label.slice(FOLLOW_UP.length).trim().toLowerCase(), 40);
+}
+
+/**
+ * `mergeSha` is the pull request's REST `merge_commit_sha`: a string, `null` when GitHub names none, or `undefined`
+ * when this run did not reach it, which leaves a merged row's `merge_commit` empty so a later run reads it again.
+ */
+export function pullRequestRow(repo, pr, mergeSha = undefined) {
+  if (!pr || !Number.isInteger(pr.number)) return null;
+  const opened = iso(pr.createdAt);
+  if (opened === "") return null;
+  return {
+    id: `${repo}#${pr.number}`,
+    repo,
+    number: String(pr.number),
+    title: clip(pr.title, 200),
+    author: clip(pr.author?.login, 60),
+    opened,
+    merged: iso(pr.mergedAt),
+    deployed: "",
+    lines_added: Number.isFinite(pr.additions) ? String(pr.additions) : "",
+    lines_removed: Number.isFinite(pr.deletions) ? String(pr.deletions) : "",
+    merge_commit: iso(pr.mergedAt) === "" ? "" : mergeCommitOf(mergeSha),
+    follow_up: followUpOf(pr),
+    branch: clip(pr.headRefName, 120),
+  };
+}
+
+/** A merged pull request GitHub names no merge commit for says "none", so it is not read again for one; one not reached says "". */
+function mergeCommitOf(mergeSha) {
+  if (mergeSha === undefined) return "";
+  return clip(mergeSha, 40) || "none";
+}
+
+export function deployRow(repo, node) {
+  if (!node || !Number.isInteger(node.databaseId)) return null;
+  const started = iso(node.createdAt);
+  if (started === "") return null;
+  const state = String(node.latestStatus?.state ?? "").toLowerCase();
+  const ended = ["success", "failure", "error", "inactive"].includes(state);
+  return {
+    id: String(node.databaseId),
+    repo,
+    sha: clip(node.commitOid, 40),
+    environment: clip(node.environment, 60),
+    started,
+    finished: ended ? iso(node.latestStatus?.createdAt) : "",
+    status: clip(state, 20),
+  };
+}
+
+export function workflowRunRow(repo, run) {
+  if (!run || !Number.isInteger(run.id)) return null;
+  const started = iso(run.run_started_at ?? run.created_at);
+  if (started === "") return null;
+  return {
+    id: String(run.id),
+    repo,
+    workflow: clip(run.name, 120),
+    branch: clip(run.head_branch, 120),
+    started,
+    finished: iso(run.updated_at),
+    conclusion: clip(run.conclusion, 30),
+    sha: clip(run.head_sha, 40),
+  };
+}
+
+async function graphql(fetcher, token, query, variables) {
+  const answered = await appJson(fetcher, `${GITHUB_API}/graphql`, { method: "POST", headers: { ...githubHeaders(token), "content-type": "application/json" }, body: JSON.stringify({ query, variables }) }, NAME);
+  if (!answered.ok) return answered;
+  if (Array.isArray(answered.body?.errors) && answered.body.errors.length > 0) return { ok: false, status: 200, said: "GitHub couldn't answer that question" };
+  return { ok: true, data: answered.body?.data ?? null };
+}
+
+const parts = (repo) => {
+  const [owner, name] = repo.split("/");
+  return { owner, name };
+};
+
+/** Pull requests updated since `sinceMs`, newest first. */
+async function recentPulls({ fetcher, token, repo, sinceMs }) {
+  const query = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){pullRequests(first:100,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{${PR_FIELDS}} pageInfo{hasNextPage endCursor}}}}`;
+  const rows = [];
+  let after = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const got = await graphql(fetcher, token, query, { ...parts(repo), after });
+    if (!got.ok) return got;
+    const block = got.data?.repository?.pullRequests;
+    const nodes = Array.isArray(block?.nodes) ? block.nodes : [];
+    for (const pr of nodes) {
+      if (!(Date.parse(pr?.updatedAt) >= sinceMs)) return { ok: true, rows, more: false };
+      const row = pullRequestRow(repo, pr);
+      if (row !== null) rows.push(row);
+    }
+    if (block?.pageInfo?.hasNextPage !== true) return { ok: true, rows, more: false };
+    after = block.pageInfo.endCursor;
+  }
+  return { ok: true, rows, more: true };
+}
+
+/** Pull requests opened from `fromMs` up to `beforeMs`, through GitHub's search: the history a run carries back. */
+async function olderPulls({ fetcher, token, repo, fromMs, beforeMs }) {
+  const query = `query($q:String!,$after:String){search(query:$q,type:ISSUE,first:100,after:$after){nodes{... on PullRequest{${PR_FIELDS}}} pageInfo{hasNextPage endCursor}}}`;
+  const q = `repo:${repo} is:pr created:${day(fromMs)}..${day(beforeMs)} sort:created-desc`;
+  const rows = [];
+  let after = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const got = await graphql(fetcher, token, query, { q, after });
+    if (!got.ok) return got;
+    const nodes = Array.isArray(got.data?.search?.nodes) ? got.data.search.nodes : [];
+    for (const pr of nodes) {
+      const row = pullRequestRow(repo, pr);
+      if (row !== null) rows.push(row);
+    }
+    if (got.data?.search?.pageInfo?.hasNextPage !== true) return { ok: true, rows, more: false };
+    after = got.data.search.pageInfo.endCursor;
+  }
+  return { ok: true, rows, more: true };
+}
+
+/** Closed pull requests a REST page holds, newest first: 50, since each carries both repositories and stays well under the answer cap. */
+const SHA_PAGE = 50;
+/** The most REST pages one repository's merge commits read in a run. */
+const MAX_SHA_READS = 4 * MAX_PAGES;
+
+/**
+ * The REST `merge_commit_sha` of each merged pull request in `numbers`, by number: `{ok: true, shas}` with a string or
+ * null for each one reached, or the failed read. The closed list sorted by creation descends by number, so the page
+ * holding a number is the first whose lowest number is at or below it, found by galloping from the last page found.
+ */
+export async function mergeShas({ fetcher, token, repo, numbers }) {
+  const shas = new Map();
+  const wanted = [...new Set(numbers)].filter(Number.isInteger).sort((a, b) => b - a);
+  const pages = new Map();
+  let reads = 0;
+  let failed = null;
+  const read = async (page) => {
+    if (pages.has(page)) return pages.get(page);
+    if (failed !== null || reads >= MAX_SHA_READS) return null;
+    reads += 1;
+    const query = new URLSearchParams({ state: "closed", sort: "created", direction: "desc", per_page: String(SHA_PAGE), page: String(page) });
+    const got = await appJson(fetcher, `${GITHUB_API}/repos/${repo}/pulls?${query}`, { headers: githubHeaders(token) }, NAME);
+    if (!got.ok) {
+      failed = got;
+      return null;
+    }
+    const pulls = (Array.isArray(got.body) ? got.body : []).filter((pull) => Number.isInteger(pull?.number));
+    for (const pull of pulls) shas.set(pull.number, typeof pull.merge_commit_sha === "string" && pull.merge_commit_sha !== "" ? pull.merge_commit_sha : null);
+    pages.set(page, pulls);
+    return pulls;
+  };
+  const reaches = (pulls, number) => pulls.length === 0 || pulls[pulls.length - 1].number <= number;
+  // Every page at or before `base` holds only numbers above the one sought.
+  let base = 0;
+  for (const number of wanted) {
+    if (shas.has(number)) continue;
+    let low = base;
+    let step = 1;
+    let high = base + step;
+    let pulls = await read(high);
+    while (pulls !== null && !reaches(pulls, number)) {
+      low = high;
+      step *= 2;
+      high = base + step;
+      pulls = await read(high);
+    }
+    if (pulls === null) break;
+    let found = true;
+    while (low + 1 < high) {
+      const mid = Math.floor((low + high) / 2);
+      const at = await read(mid);
+      if (at === null) {
+        found = false;
+        break;
+      }
+      if (reaches(at, number)) high = mid;
+      else low = mid;
+    }
+    // Out of reads, or past the last page: no smaller number is reached either.
+    if (!found || pages.get(high).length === 0) break;
+    base = high - 1;
+  }
+  if (failed !== null) return failed;
+  return { ok: true, shas: new Map(wanted.filter((number) => shas.has(number)).map((number) => [number, shas.get(number)])) };
+}
+
+/** Production deployments created since `sinceMs`, newest first. */
+async function deployments({ fetcher, token, repo, sinceMs }) {
+  const query = `query($owner:String!,$name:String!,$envs:[String!],$after:String){repository(owner:$owner,name:$name){deployments(first:100,after:$after,environments:$envs,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId commitOid environment createdAt latestStatus{state createdAt}} pageInfo{hasNextPage endCursor}}}}`;
+  const rows = [];
+  let after = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const got = await graphql(fetcher, token, query, { ...parts(repo), envs: PRODUCTION, after });
+    if (!got.ok) return got;
+    const block = got.data?.repository?.deployments;
+    const nodes = Array.isArray(block?.nodes) ? block.nodes : [];
+    for (const node of nodes) {
+      if (!(Date.parse(node?.createdAt) >= sinceMs)) return { ok: true, rows, more: false };
+      const row = deployRow(repo, node);
+      if (row !== null) rows.push(row);
+    }
+    if (block?.pageInfo?.hasNextPage !== true) return { ok: true, rows, more: false };
+    after = block.pageInfo.endCursor;
+  }
+  return { ok: true, rows, more: true };
+}
+
+/**
+ * Finished runs created from `fromMs` (up to `beforeMs`, when given): on `branch` of all the repository's workflows,
+ * or, when `workflow` is set, that workflow's runs on any branch. A repository without that workflow answers 404,
+ * which is no rows, not a failure.
+ */
+async function workflowRuns({ fetcher, token, repo, branch = null, workflow = null, fromMs, beforeMs = null }) {
+  const rows = [];
+  const created = beforeMs === null ? `>=${new Date(fromMs).toISOString()}` : `${new Date(fromMs).toISOString()}..${new Date(beforeMs).toISOString()}`;
+  const path = workflow === null ? "actions/runs" : `actions/workflows/${encodeURIComponent(workflow)}/runs`;
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const query = new URLSearchParams({ ...(workflow === null && branch !== null ? { branch } : {}), status: "completed", per_page: "100", page: String(page), created });
+    const got = await appJson(fetcher, `${GITHUB_API}/repos/${repo}/${path}?${query}`, { headers: githubHeaders(token) }, NAME);
+    if (!got.ok) return workflow !== null && got.status === 404 ? { ok: true, rows: [], more: false } : got;
+    const runs = Array.isArray(got.body?.workflow_runs) ? got.body.workflow_runs : [];
+    for (const run of runs) {
+      const row = workflowRunRow(repo, run);
+      if (row !== null) rows.push(row);
+    }
+    if (runs.length < 100) return { ok: true, rows, more: false };
+  }
+  return { ok: true, rows, more: true };
+}
+
+const short = (sha) => String(sha ?? "").trim().toLowerCase().slice(0, 12);
+/** The commit a run deployed: its own `sha`, or for a run kept before that was read, the one its branch names. */
+const runSha = (run) => run.sha || (String(run.branch ?? "").startsWith(DEPLOY_BRANCH) ? String(run.branch).slice(DEPLOY_BRANCH.length) : "");
+
+/**
+ * `deployed` for each merged pull request: when the first production release of its repository that ships its merge
+ * finished. A release ships a pull request when its commit is the merge commit of one merged at or after it (`known`
+ * holds every pull request whose merge commit places a release; by default `pulls`). A release is a successful run of
+ * the deploy workflow, or a deployment still marked success. A row that already has a time is checked again once the
+ * releases read reach back to its merge, so a time filled wrong is corrected; one merged before them keeps what it
+ * had. Answers the rows it filled or changed.
+ */
+export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
+  const mergedAt = new Map();
+  for (const pull of known) {
+    const at = Date.parse(pull.merged);
+    const sha = short(pull.merge_commit);
+    if (sha.length === 12 && Number.isFinite(at)) mergedAt.set(`${pull.repo} ${sha}`, at);
+  }
+  const byRepo = new Map();
+  const add = (repo, sha, started, finished) => {
+    const at = Date.parse(started);
+    const done = Date.parse(finished);
+    if (!Number.isFinite(at) || !Number.isFinite(done)) return;
+    const list = byRepo.get(repo) ?? [];
+    list.push({ started: at, done, finished, ships: mergedAt.get(`${repo} ${short(sha)}`) ?? Number.NaN });
+    byRepo.set(repo, list);
+  };
+  for (const deploy of deploys) if (deploy.status === "success") add(deploy.repo, deploy.sha, deploy.started, deploy.finished);
+  for (const run of runs) if (run.conclusion === "success" && DEPLOY_WORKFLOW_NAMES.has(run.workflow)) add(run.repo, runSha(run), run.started, run.finished);
+  for (const list of byRepo.values()) list.sort((a, b) => a.started - b.started);
+  const filled = [];
+  for (const pull of pulls) {
+    if (pull.merged === "") continue;
+    const merged = Date.parse(pull.merged);
+    const releases = byRepo.get(pull.repo) ?? [];
+    if (pull.deployed !== "" && !(releases.length > 0 && merged >= releases[0].started)) continue;
+    let first = null;
+    for (const release of releases) if (release.ships >= merged && (first === null || release.done < first.done)) first = release;
+    if (first && first.finished !== pull.deployed) filled.push({ ...pull, deployed: first.finished });
+  }
+  return filled;
+}
+
+const cellOf = (value) => cellText(value).trim();
+/** A kept sheet row as a pull request row of plain text cells. */
+const pullOfSheet = (row) => Object.fromEntries(GITHUB_SETS[0].columns.map(({ name }) => [name, cellOf(row[name])]));
+const deployOfSheet = (row) => Object.fromEntries(GITHUB_SETS[1].columns.map(({ name }) => [name, cellOf(row[name])]));
+const runOfSheet = (row) => Object.fromEntries(GITHUB_SETS[2].columns.map(({ name }) => [name, cellOf(row[name])]));
+
+/** When the newest kept pull request of `repo` merged since `sinceMs` with no `merge_commit` was opened (ms); NaN for none. */
+function unplacedSince(rows, repo, sinceMs) {
+  let newest = Number.NaN;
+  for (const row of rows) {
+    if (cellOf(row.repo) !== repo || cellOf(row.merged) === "" || cellOf(row.merge_commit) !== "") continue;
+    const merged = Date.parse(cellOf(row.merged));
+    const opened = Date.parse(cellOf(row.opened));
+    if (merged >= sinceMs && Number.isFinite(opened) && !(opened <= newest)) newest = opened;
+  }
+  return newest;
+}
+
+const failedOf = (got) => ({ ok: false, refused: got.refused === true, said: got.said ?? "GitHub didn't answer" });
+
+/** The newest and oldest `started` (ms) over the sheet rows `keep` passes; NaN for none. */
+function runSpan(rows, keep) {
+  const times = rows.filter(keep).map((row) => Date.parse(cellOf(row.started))).filter(Number.isFinite);
+  return times.length === 0 ? { newestMs: Number.NaN, oldestMs: Number.NaN } : { newestMs: Math.max(...times), oldestMs: Math.min(...times) };
+}
+
+/**
+ * A run's catch-up for one read: the window since the newest kept run (a day back, for late finishes), then the
+ * history back toward `runFloor` when the kept rows do not reach it yet. `read({fromMs, beforeMs?})` is one read.
+ */
+async function catchUpRuns({ read, span, runFloor }) {
+  const fresh = await read({ fromMs: Number.isFinite(span.newestMs) ? Math.max(span.newestMs - DAY_MS, runFloor) : runFloor });
+  if (!fresh.ok) return fresh;
+  if (!(Number.isFinite(span.oldestMs) && span.oldestMs > runFloor + 60 * 60_000)) return fresh;
+  const older = await read({ fromMs: runFloor, beforeMs: span.oldestMs });
+  if (!older.ok) return older;
+  return { ok: true, rows: [...fresh.rows, ...older.rows], more: fresh.more || older.more };
+}
+
+/**
+ * One run's reading: `{ok: true, sets: {<dataset>: {rows, more}}}` or `{ok: false, said, refused}`. `spans` are each
+ * kept sheet's newest and oldest dates; `sheets` the kept rows, read so a pull request merged earlier gets its
+ * `deployed` once a later deployment ships it.
+ */
+export async function readGithub({ kept, spans = {}, sheets = {}, now, fetcher, env }) {
+  const app = githubAppOf(env);
+  if (app === null) return { ok: false, refused: false, said: "This deployment has no GitHub App set up" };
+  const minted = await installationToken({ app, installation: kept?.installation, fetcher, nowMs: now });
+  if (!minted.ok) return failedOf(minted);
+  const listed = await installationRepos({ token: minted.token, fetcher });
+  if (!listed.ok) return failedOf(listed);
+  const reached = withinReach(kept, listed.repos);
+  if (reached === null) return failedOf({ refused: true, said: REACH_AGAIN });
+  const picked = Array.isArray(kept.repos) ? new Set(kept.repos) : null;
+  const repos = reached.filter((repo) => picked === null || picked.has(repo.name)).slice(0, MAX_REPOS);
+  const floor = now - GITHUB_DAYS * DAY_MS;
+  const span = (dataset) => spans[dataset] ?? { newestMs: Number.NaN, oldestMs: Number.NaN };
+  const out = { "pull-requests": { rows: [], more: false }, deploys: { rows: [], more: false }, "workflow-runs": { rows: [], more: false } };
+  const add = (dataset, got) => {
+    out[dataset].rows.push(...got.rows);
+    out[dataset].more ||= got.more;
+  };
+  for (const { name: repo, branch } of repos) {
+    const pulls = span("pull-requests");
+    const recent = await recentPulls({ fetcher, token: minted.token, repo, sinceMs: Number.isFinite(pulls.newestMs) ? Math.max(now - RECENT_MS, floor) : floor });
+    if (!recent.ok) return failedOf(recent);
+    add("pull-requests", recent);
+    if (Number.isFinite(pulls.oldestMs) && pulls.oldestMs > floor + DAY_MS) {
+      const older = await olderPulls({ fetcher, token: minted.token, repo, fromMs: floor, beforeMs: pulls.oldestMs });
+      if (!older.ok) return failedOf(older);
+      add("pull-requests", older);
+    }
+    // Pull requests kept before `merge_commit` was read are read again, newest first, a slice a run, so every
+    // release can be placed by its commit.
+    const unplaced = unplacedSince(sheets["pull-requests"] ?? [], repo, Math.max(floor, now - GITHUB_SETS[1].keepDays * DAY_MS));
+    if (Number.isFinite(unplaced)) {
+      const again = await olderPulls({ fetcher, token: minted.token, repo, fromMs: floor, beforeMs: Math.min(unplaced + DAY_MS, now) });
+      if (!again.ok) return failedOf(again);
+      add("pull-requests", again);
+    }
+    // Merge commits come from the REST pull request field, joined by number: GraphQL's mergeCommit needs Contents.
+    const pullRows = out["pull-requests"].rows.filter((row) => row.repo === repo && row.merged !== "");
+    if (pullRows.length > 0) {
+      const named = await mergeShas({ fetcher, token: minted.token, repo, numbers: pullRows.map((row) => Number(row.number)) });
+      if (!named.ok) return failedOf(named);
+      for (const row of pullRows) if (named.shas.has(Number(row.number))) row.merge_commit = mergeCommitOf(named.shas.get(Number(row.number)));
+    }
+    // Kept merged pull requests the read window did not reach keep an empty merge commit: the sheet's own empty cell is
+    // the cursor, so the oldest few are asked for by number each run. A row GitHub names no commit for gets "none", so
+    // it is not picked again. The backfill itself never changes a row's `deployed`; `fillDeployed` may still fill an empty one.
+    const readNow = new Set(out["pull-requests"].rows.map((row) => row.id));
+    const opened = (row) => {
+      const at = Date.parse(cellOf(row.opened));
+      return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY;
+    };
+    const picked = (sheets["pull-requests"] ?? [])
+      .filter((row) => cellOf(row.repo) === repo && cellOf(row.merged) !== "" && cellOf(row.merge_commit) === "" && !readNow.has(String(row.id)))
+      .sort((a, b) => opened(a) - opened(b))
+      .slice(0, MERGE_BACKFILL_PER_RUN);
+    if (picked.length > 0) {
+      const named = await mergeShas({ fetcher, token: minted.token, repo, numbers: picked.map((row) => Number(cellOf(row.number))) });
+      if (!named.ok) return failedOf(named);
+      for (const row of picked) {
+        const number = Number(cellOf(row.number));
+        if (named.shas.has(number)) out["pull-requests"].rows.push({ ...pullOfSheet(row), merge_commit: mergeCommitOf(named.shas.get(number)) });
+      }
+    }
+    const kept = span("deploys");
+    const fullDeploys = !Number.isFinite(kept.oldestMs) || kept.oldestMs > floor + DAY_MS;
+    const deploys = await deployments({ fetcher, token: minted.token, repo, sinceMs: fullDeploys ? floor : Math.max(now - RECENT_MS, floor) });
+    if (!deploys.ok) return failedOf(deploys);
+    add("deploys", deploys);
+    // Each read keeps its own span per repository, from the kept rows it could have written (default-branch rows for
+    // the branch read, other-branch rows for the deploy read), so deploy history neither hides a gap in default-branch
+    // runs nor is cut to the last day by a busy default branch.
+    const runFloor = now - GITHUB_SETS[2].keepDays * DAY_MS;
+    const keptRuns = (sheets["workflow-runs"] ?? []).filter((row) => cellOf(row.repo) === repo);
+    const defaultRuns = await catchUpRuns({ read: (window) => workflowRuns({ fetcher, token: minted.token, repo, branch, ...window }), span: runSpan(keptRuns, (row) => cellOf(row.branch) === branch), runFloor });
+    if (!defaultRuns.ok) return failedOf(defaultRuns);
+    add("workflow-runs", defaultRuns);
+    // A manual deploy on the default branch is found by both reads; `mergeSynced` keys the sheet by run id, so it is
+    // stored once.
+    for (const workflow of DEPLOY_WORKFLOWS) {
+      const deployRuns = await catchUpRuns({ read: (window) => workflowRuns({ fetcher, token: minted.token, repo, workflow, ...window }), span: runSpan(keptRuns, (row) => cellOf(row.branch) !== branch), runFloor });
+      if (!deployRuns.ok) return failedOf(deployRuns);
+      add("workflow-runs", deployRuns);
+    }
+  }
+  // A pull request read now, or kept from before, gets `deployed` from any release read now or kept.
+  // A pull request read again keeps the `deployed` it already had unless the releases kept reach back to its merge.
+  const keptById = new Map((sheets["pull-requests"] ?? []).map((row) => [String(row.id), row]));
+  out["pull-requests"].rows = out["pull-requests"].rows.map((row) => {
+    const before = keptById.get(row.id);
+    if (!before || cellOf(before.merged) !== row.merged) return row;
+    // A merge commit this run did not reach keeps the one already read.
+    const commit = row.merge_commit === "" ? cellOf(before.merge_commit) : row.merge_commit;
+    return { ...row, merge_commit: commit, deployed: cellOf(before.deployed) !== "" ? cellOf(before.deployed) : row.deployed };
+  });
+  const incomingIds = new Set(out["pull-requests"].rows.map((row) => row.id));
+  const keptPulls = (sheets["pull-requests"] ?? []).filter((row) => !incomingIds.has(String(row.id))).map(pullOfSheet);
+  const allDeploys = [...(sheets.deploys ?? []).map(deployOfSheet), ...out.deploys.rows];
+  const allRuns = [...(sheets["workflow-runs"] ?? []).map(runOfSheet), ...out["workflow-runs"].rows];
+  const known = [...out["pull-requests"].rows, ...keptPulls];
+  const filledNow = new Map(fillDeployed(out["pull-requests"].rows, allDeploys, allRuns, known).map((row) => [row.id, row]));
+  out["pull-requests"].rows = out["pull-requests"].rows.map((row) => filledNow.get(row.id) ?? row);
+  out["pull-requests"].rows.push(...fillDeployed(keptPulls, allDeploys, allRuns, known));
+  return { ok: true, sets: out, repos: repos.map((repo) => repo.name) };
+}

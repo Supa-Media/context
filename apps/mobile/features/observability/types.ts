@@ -1,0 +1,17 @@
+export type TelemetryProperties = Record<string, string | number | boolean | null>;
+
+/** The deliberately tiny common surface used by the native and web clients. */
+export interface AnalyticsClient {
+  ready(): Promise<void>;
+  capture(name: string, properties?: TelemetryProperties): void;
+  screen(name: string): void;
+  /** Properties sent with every event from here on. */
+  register(properties: TelemetryProperties): void;
+  identify(userId: string): void;
+  reset(): void;
+  getSessionId(): string;
+  /** Settings → Feedback: stop or resume sending anything at all. */
+  setCapturing(enabled: boolean): void;
+  /** Stop a session recording in progress. A no-op where there is none. */
+  stopRecording(): void;
+}
