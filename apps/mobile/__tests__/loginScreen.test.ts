@@ -166,14 +166,34 @@ describe("signing in", () => {
     view.unmount();
   });
 
-  test("the fixed-code test account is not asked about the waitlist", async () => {
+  test("the CUJ test account asks for a mailed code like anyone, and is told one is on its way", async () => {
+    // 2026-11-30: its own provider never mailed a code while this screen said
+    // one was coming. It now takes the ordinary path, waitlist check included.
     mockCalls.length = 0;
     mockEntered.length = 0;
+    mockProviders.length = 0;
     const view = mount();
     await view.type("login-email", "cuj@example.test");
     await view.press("login-submit");
-    expect(mockEntered).toEqual([]);
-    expect(mockCalls).toEqual([{ email: "cuj@example.test" }]);
+    expect(mockEntered).toHaveLength(1);
+    expect(mockProviders).toEqual(["email"]);
+    expect(view.text()).toContain("We sent a six-digit code");
+    view.unmount();
+  });
+
+  test("an account whose codes are not mailed is never told a code is on its way", async () => {
+    mockCalls.length = 0;
+    mockProviders.length = 0;
+    const view = mount();
+    await view.type("login-email", "connector-review@supa.media");
+    await view.press("login-submit");
+    expect(mockProviders).toEqual(["test-email-reviewer"]);
+    expect(view.text()).toContain("aren't mailed");
+    expect(view.text()).not.toContain("We sent");
+    expect(view.text()).not.toContain("Check your email");
+    await view.press("login-resend");
+    expect(view.text()).not.toContain("on its way");
+    expect(view.text()).toContain("No code was mailed");
     view.unmount();
   });
 
