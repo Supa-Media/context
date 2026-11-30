@@ -8,7 +8,7 @@ import { fonts, layout, leading, pointerType as t, tracking } from "../design/to
 import { useThemedStyles, type Colors } from "../design/theme";
 import { browseHref } from "../console/nav";
 import { headerLabel, stepTitle, type FlowShape, type StepKey } from "./flow";
-import { resolveWelcomeRoute } from "./route";
+import { resolveWelcomeRoute, welcomeNextFrom } from "./route";
 import { useOnboarding } from "./useOnboarding";
 import { NameStep } from "./steps/NameStep";
 import { StorageStep } from "./steps/StorageStep";
@@ -39,7 +39,17 @@ import { useMessageSlot } from "../messages/useInAppMessage";
 export function WelcomeScreen() {
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
-  const params = useLocalSearchParams<{ resume?: string | string[]; checkout?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    resume?: string | string[];
+    checkout?: string | string[];
+    next?: string | string[];
+  }>();
+  /*
+    Where to go back to at the end, when a link that needs a workspace sent
+    somebody here: Tex's texted link (`/texts/<token>`) for a person who
+    texted first and has just signed up. See `welcomeHref`.
+  */
+  const next = welcomeNextFrom(params.next);
   const resumeParam = Array.isArray(params.resume) ? params.resume[0] : params.resume;
   /*
     Back from Stripe. The payment page returns to `/welcome?checkout=…` —
@@ -90,6 +100,7 @@ export function WelcomeScreen() {
     owned: controller.owned,
     claimed: controller.claimed !== null,
     resuming,
+    next,
   });
 
   if (decision.action === "wait") return <View style={styles.ground} />;
@@ -97,9 +108,10 @@ export function WelcomeScreen() {
   /*
     The end of the run is the console — the canvas's "Take me to the console →"
     — opened on the workspace just made, where the setup widget carries on with
-    whatever is left.
+    whatever is left. Or the link that sent somebody here, when one did.
   */
   if (controller.finished) {
+    if (next !== null) return <Redirect href={next} />;
     const slug = controller.claimed?.slug;
     return <Redirect href={slug === undefined ? "/console" : browseHref(slug)} />;
   }

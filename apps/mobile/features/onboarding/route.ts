@@ -60,10 +60,36 @@ import {
   CONSOLE_ROUTE,
   INVITE_ROUTE,
   isInvitePath,
+  safeNextRoute,
   type RouteDecision,
 } from "../auth/redirect";
 
 export const WELCOME_ROUTE = "/welcome";
+
+/**
+ * `/welcome`, carrying the page to go back to once setup is done.
+ *
+ * A link that needs a workspace (the texted `/texts/<token>`) sends somebody
+ * who has none here, and the flow hands them back to that link at the end
+ * instead of the console, so they never have to find it again.
+ */
+export function welcomeHref(next?: string | null): string {
+  const back = welcomeNextFrom(next);
+  return back === null ? WELCOME_ROUTE : `${WELCOME_ROUTE}?next=${encodeURIComponent(back)}`;
+}
+
+/**
+ * The `next` a `/welcome` URL carries, narrowed like a sign-in's: a path on
+ * this app or nothing. Never the console, which is where the flow ends anyway,
+ * and never `/welcome` itself, which would loop.
+ */
+export function welcomeNextFrom(raw: string | string[] | null | undefined): string | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string" || value.trim().length === 0) return null;
+  const safe = safeNextRoute(value);
+  if (safe === CONSOLE_ROUTE || isWelcomePath(safe)) return null;
+  return safe;
+}
 
 /**
  * What this account has, as the gates need to see it.
@@ -314,6 +340,7 @@ export function resolveWelcomeRoute({
   owned,
   claimed,
   resuming = false,
+  next = null,
 }: {
   /** Personal contexts owned, or `undefined` while the list is outstanding. */
   owned: number | undefined;
@@ -327,6 +354,11 @@ export function resolveWelcomeRoute({
    * owner-gated and refuse an unverified binding.
    */
   resuming?: boolean;
+  /**
+   * The page that sent somebody here (`welcomeNextFrom`). An owner who opens
+   * it has nothing to set up, so they go straight back to it.
+   */
+  next?: string | null;
 }): RouteDecision {
   // Mid-flow. `owned` is 1 *because of* step 1.
   if (claimed) return { action: "render" };
@@ -345,5 +377,5 @@ export function resolveWelcomeRoute({
   // given access to another person's context has not run this flow and must
   // still be able to.
   if (owned === 0) return { action: "render" };
-  return { action: "redirect", href: CONSOLE_ROUTE };
+  return { action: "redirect", href: next ?? CONSOLE_ROUTE };
 }
