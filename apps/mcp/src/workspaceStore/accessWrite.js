@@ -28,7 +28,7 @@ import { CHAT_HOMES_FOLDER, PENDING_TTL_MS } from "./accessRows.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 import { handleKey } from "./handleCache.js";
 import { texFolderOf } from "./lookupMiss.js";
-import { texEditRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
+import { texEditRefused, texTeamRefused } from "../../../../packages/shared/src/texFolderEdit.cjs";
 
 /** The client the chat homes are kept under (`lib/nodes/sealedChats.ts` `CHAT_HOMES_CLIENT_ID`). */
 export const CHAT_HOMES_CLIENT_ID = "context_chat_homes";
@@ -124,9 +124,13 @@ export function writeAccess(ctx, body) {
   if (set === null) return refusal("NOT_READY");
   if (body.expectedVersion !== undefined && body.expectedVersion !== set.version) return refusal("CONFLICT", { version: set.version });
   if (sealedHere(ctx, body.path) && actor.clientId !== CHAT_HOMES_CLIENT_ID) return refusal("FORBIDDEN");
-  // Nobody but the person and their Tex writes in a personal workspace's Tex folder (`texFolderEdit.cjs`). The gateway
-  // says when the workspace is shared; told nothing, the object refuses, as the narrower answer.
-  if (body.workspaceKind !== "shared" && texEditRefused(body.path, texFolderOf(ctx.rows) ?? null, asked)) return refusal("FORBIDDEN");
+  // Nobody but the person and their Tex writes in a personal workspace's Tex folder (`texFolderEdit.cjs`): no edit grant
+  // and no team base there. The gateway says when the workspace is shared; told nothing, the object refuses, as the
+  // narrower answer.
+  if (body.workspaceKind !== "shared") {
+    const texFolder = texFolderOf(ctx.rows) ?? null;
+    if (texEditRefused(body.path, texFolder, asked) || texTeamRefused(body.path, texFolder, body.base)) return refusal("FORBIDDEN");
+  }
 
   // A path that differs from a live row's only by case is that row (Sayo's chat, 2026-11-16: `projects/…` for the row
   // `Projects/…` was kept as pending access, answered ok, and the note stayed private).

@@ -88,15 +88,9 @@ describe("a scan reads both roots", () => {
     await signal(f.t, { workspaceId: f.workspaceId, userId: f.owner, paths: [DAILY] });
     expect((await rows(f.t, f.workspaceId)).map((row) => row.path)).toEqual([DAILY]);
 
-    // The owner shares both roots, so the editor can see what they move.
-    for (const path of ["routines", "tex"]) {
-      await asUser(f.t, f.owner).action(api.functions.files.setDirectoryVisibility, {
-        workspaceId: f.workspaceId,
-        path,
-        visibility: "team",
-      });
-    }
-    await asUser(f.t, f.editor).action(api.functions.files.moveEntry, {
+    // The owner moves it: nobody but the person and their Tex writes in their Tex folder, so an editor cannot, and a
+    // team base there is refused (Architect, 2026-11-30; `texFolderEditShares.test.ts`).
+    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
       workspaceId: f.workspaceId,
       from: DAILY,
       to: "tex/routines/weekly/standup.md",
@@ -104,10 +98,10 @@ describe("a scan reads both roots", () => {
     await runPendingScans(f.t);
     const after = await rows(f.t, f.workspaceId);
     expect(after.map((row) => row.path)).toEqual(["tex/routines/weekly/standup.md"]);
-    expect(after[0]).toMatchObject({ writerUserId: f.editor, cadence: { unit: "week", every: 1 } });
+    expect(after[0]).toMatchObject({ writerUserId: f.owner, cadence: { unit: "week", every: 1 } });
 
     // And back again.
-    await asUser(f.t, f.editor).action(api.functions.files.moveEntry, {
+    await asUser(f.t, f.owner).action(api.functions.files.moveEntry, {
       workspaceId: f.workspaceId,
       from: "tex/routines/weekly/standup.md",
       to: DAILY,

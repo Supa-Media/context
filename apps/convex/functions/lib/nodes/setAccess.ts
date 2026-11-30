@@ -37,7 +37,7 @@ import { stampTreeAudiences } from "../../treeSignals";
 import { rulesForReaders } from "./readerRules";
 import { nodeAt } from "./paths";
 import { sealedChange } from "./sealedChats";
-import { texEditRefused } from "@context/shared/src/texFolderEdit.cjs";
+import { texEditRefused, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
 import { texFolderPath } from "../noteIds/texHome";
 
 export type Role = "view" | "edit";
@@ -242,6 +242,10 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
   // Group Tex's chat homes are set by Tex alone, an owner's hand included (`sealedChats.ts`).
   if (await sealedChange(ctx, workspaceId, [path], actor.clientId)) return { ok: false, code: "FORBIDDEN" };
 
+  // Nobody but the person and their Tex writes in a personal workspace's Tex folder: a team base there, pending or
+  // not, would open it to the workspace's editors, so it is refused as an edit grant is.
+  if (base === "team" && texTeamRefused(path, await texFolderOf(ctx, workspaceId), base)) return { ok: false, code: "FORBIDDEN" };
+
   const row = await nodeAt(ctx.db, workspaceId, path);
 
   const state = await ctx.db
@@ -282,11 +286,15 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
   return { ok: true, version };
 }
 
+/** A personal workspace's Tex folder, or `null` (a shared workspace has none). */
+async function texFolderOf(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<string | null> {
+  const workspace = await ctx.db.get(workspaceId);
+  return workspace?.kind === "personal" ? await texFolderPath(ctx.db, workspaceId) : null;
+}
+
 /** Whether an edit grant on `path` would reach inside this personal workspace's Tex folder (`texFolderEdit.cjs`). */
 async function texFolderEditRefused(ctx: MutationCtx, workspaceId: Id<"workspaces">, path: string, wanted: readonly Wanted[]): Promise<boolean> {
-  const workspace = await ctx.db.get(workspaceId);
-  if (workspace?.kind !== "personal") return false;
-  return texEditRefused(path, await texFolderPath(ctx.db, workspaceId), wanted);
+  return texEditRefused(path, await texFolderOf(ctx, workspaceId), wanted);
 }
 
 /** Whether a list write changes who holds what, by grantee and role. Shares are not the owner's list and never count. */

@@ -391,3 +391,16 @@ test("an edit grant in the person's Tex folder is refused; a read grant there, a
   assert.equal(read.body.ok, true, `a read grant stays the owner's choice: ${JSON.stringify(read.body)}`);
   assert.equal((await write(store, { path: "tex/heartbeat.md", grantees: [edit], mode: "add", actor: OWNER, workspaceKind: "shared" }, 9)).body.ok, true, "a shared workspace's tex folder is not a person's");
 });
+
+test("a team base in the person's Tex folder is refused, pending or not; their history file and a shared workspace's are not", async () => {
+  const { store } = await ready();
+  store.rows.put([
+    { id: "row-heartbeat", noteId: "0190aaaa-0000-7000-8000-0000000000c1", path: "tex/heartbeat.md", kind: "file", at: 2 },
+    { id: "row-history", path: "tex/history.ledger.json", kind: "file", at: 2 },
+  ]);
+  for (const path of ["tex/heartbeat.md", "tex/instructions.md"]) {
+    assert.deepEqual((await write(store, { path, base: "team", actor: OWNER }, 7)).body, { ok: false, code: "FORBIDDEN" }, path);
+  }
+  assert.equal((await write(store, { path: "tex/history.ledger.json", base: "team", actor: OWNER }, 8)).body.ok, true);
+  assert.equal((await write(store, { path: "tex/heartbeat.md", base: "team", actor: OWNER, workspaceKind: "shared" }, 9)).body.ok, true);
+});

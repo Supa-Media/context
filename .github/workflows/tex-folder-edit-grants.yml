@@ -1,5 +1,6 @@
-# Edit grants made on a person's Tex folder before they were refused (Architect, 2026-11-30): counted, then taken
-# away. Manual only, dry run first. It pages through `functions/texFolderEditGrants:sweep`, which answers counts and a
+# Edit grants and team bases made on a person's Tex folder before they were refused (Architect, 2026-11-30):
+# counted, then taken away (a team base becomes private). It also counts the personal workspaces with an edit grant on
+# a folder above the Tex folder, and changes nothing there. Manual only, dry run first. It pages through `functions/texFolderEditGrants:sweep`, which answers counts and a
 # cursor only, because this repository is public and so is this job's log.
 name: Tex folder edit grants
 
@@ -53,6 +54,9 @@ jobs:
           found=0
           revoked=0
           failed=0
+          teamBases=0
+          narrowed=0
+          above=0
           for page in $(seq 1 2000); do
             args=$(jq -cn --argjson dry "$DRY_RUN" '{dryRun: $dry}')
             if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
@@ -61,11 +65,14 @@ jobs:
             found=$((found + $(echo "$answer" | jq -r '.found')))
             revoked=$((revoked + $(echo "$answer" | jq -r '.revoked')))
             failed=$((failed + $(echo "$answer" | jq -r '.failed')))
+            teamBases=$((teamBases + $(echo "$answer" | jq -r '.teamBases')))
+            narrowed=$((narrowed + $(echo "$answer" | jq -r '.narrowed')))
+            above=$((above + $(echo "$answer" | jq -r '.above')))
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then break; fi
             cursor=$(echo "$answer" | jq -r '.cursor')
           done
-          line="dry_run=$DRY_RUN people=$people found=$found revoked=$revoked failed=$failed"
+          line="dry_run=$DRY_RUN people=$people found=$found revoked=$revoked team_bases=$teamBases narrowed=$narrowed above=$above failed=$failed"
           echo "$line"
           echo "### Tex folder edit grants" >> "$GITHUB_STEP_SUMMARY"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$failed" != "0" ]; then echo "::error::$failed grants could not be taken away"; exit 1; fi
+          if [ "$failed" != "0" ]; then echo "::error::$failed could not be taken away"; exit 1; fi
