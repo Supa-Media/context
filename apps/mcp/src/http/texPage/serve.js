@@ -32,6 +32,7 @@ import { json } from "../responses.js";
 import { answerPageAsk, fetchPageJobs, jobDetail, jobSummary, jobsOverview, slotsOf, steerPageJob } from "./jobs.js";
 import * as notes from "./notes.js";
 import { readHabits, settingSet } from "../../../../../packages/shared/src/texContract/settingHabits.cjs";
+import { readInstructions, setInstructions } from "../../../../../packages/shared/src/texContract/instructionsNote.cjs";
 import { ledgerView } from "./ledger.js";
 import { ledgerFor } from "../../texStore/wire.js";
 import { TEX_CONTACTS_PATH, handleTexContacts } from "./contacts.js";
@@ -170,7 +171,11 @@ async function list(env, page, chat, call, kind, cursor) {
   }
   // Settings: the person's own instructions, or the chat's. Quick picks and "when Tex answers" are retired (Dev2, 2026-11-11).
   // The person's own also reads the switches Tex changes by text (`texContract/settingHabits.cjs`, `agent/settingsTools.js`), for Settings in the app.
-  if (chat.kind === "me") return { items: [], instructions: chat.instructions, habits: await settled(() => readHabits(call), null) };
+  // Their own instructions come from `tex/instructions.md` in their Tex store; the control plane's copy only until imported.
+  if (chat.kind === "me") {
+    const [kept, habits] = await Promise.all([settled(() => readInstructions(call), { found: false }), settled(() => readHabits(call), null)]);
+    return { items: [], instructions: kept.found ? kept.instructions : chat.instructions, habits };
+  }
   return {
     items: [],
     instructions: chat.instructions,
@@ -261,10 +266,26 @@ async function act(env, controlPlane, session, page, chat, call, action) {
       if ((type === "settings") !== (chat.kind === "me")) return { ok: false, error: "invalid" };
       // Only the instructions text: a quick pick or a speak-up level from an old page is dropped, never saved (2026-11-11).
       const { pick: _pick, answers: _answers, ...values } = action.values ?? {};
+      if (type === "settings") return await saveOwnInstructions(controlPlane, session, chat, call, values);
       const answer = await controlPlane.texPageSettings(session.accessToken, chat.key, values).catch(() => null);
       return answer?.status === "done" ? { ok: true } : { ok: false, error: answer?.status ?? "unavailable" };
     }
   }
+}
+
+/**
+ * The person's own instructions, written to `tex/instructions.md` through the tool door with the etag it was read at
+ * (`texContract/instructionsNote.cjs`). The control plane's copy is kept in step, best effort, while Tex still reads it.
+ */
+async function saveOwnInstructions(controlPlane, session, chat, call, values) {
+  const typed = values.instructions;
+  if (typed !== undefined && typeof typed !== "string") return { ok: false, error: "invalid" };
+  const change = values.undo === true ? { undo: true } : typeof typed === "string" ? { replace: typed } : null;
+  if (change === null) return { ok: false, error: "invalid" };
+  const saved = await setInstructions(call, change, chat.instructions);
+  if (!saved.ok) return { ok: false, error: saved.error };
+  await controlPlane.texPageSettings(session.accessToken, chat.key, { instructions: saved.instructions }).catch(() => null);
+  return { ok: true };
 }
 
 /** A routine or check-in id names a note in the person's workspace or a group's; one in a group's is only that group's. */

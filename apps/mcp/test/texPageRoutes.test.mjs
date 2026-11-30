@@ -213,7 +213,7 @@ test("only alice's own handle, and only the Context app's client", async () => {
   }
 });
 
-test("job page, list and acts: a stop reaches her inbox's job; settings go to the control plane for her own chat", async () => {
+test("job page, list and acts: a stop reaches her inbox's job; her own settings go to her instructions note", async () => {
   const world = await setUp();
   try {
     const job = await ask(world, "/tex/page/job", { token: T.alice, body: { handle: "alice", chat: "me", id: "job2" } });
@@ -226,9 +226,12 @@ test("job page, list and acts: a stop reaches her inbox's job; settings go to th
     assert.deepEqual(stop.body, { ok: true });
     assert.deepEqual(world.texting.steered.at(-1), { chat: { phone: ALICE_PHONE }, id: "job2", stop: true });
     const settings = await ask(world, "/tex/page/act", { token: T.alice, body: { handle: "alice", chat: "me", action: { type: "settings", values: { instructions: "Be brief.", pick: "emoji_none" } } } });
-    assert.deepEqual(settings.body, { ok: true });
-    // Only the words go: a quick pick from an old page is dropped (quick picks retired, Dev2 2026-11-11).
-    assert.deepEqual(world.settings.at(-1), { accessToken: T.alice, chat: "me", values: { instructions: "Be brief." } });
+    // Her own words go to `tex/instructions.md` first (`texInstructionsNote.test.mjs` saves it through the door); this
+    // world's tree can't take a write, so the refusal is told and the control plane's copy is left as it was.
+    assert.deepEqual(settings.body, { ok: false, error: "failed" });
+    assert.equal(world.settings.length, 0);
+    const empty = await ask(world, "/tex/page/act", { token: T.alice, body: { handle: "alice", chat: "me", action: { type: "settings", values: { pick: "emoji_none" } } } });
+    assert.deepEqual(empty.body, { ok: false, error: "invalid" }, "a quick pick alone is dropped, never saved (Dev2 2026-11-11)");
     // A group's settings are not the person's.
     const crossed = await ask(world, "/tex/page/act", { token: T.alice, body: { handle: "alice", chat: "me", action: { type: "group.settings", values: { answers: "every" } } } });
     assert.deepEqual(crossed.body, { ok: false, error: "invalid" });
