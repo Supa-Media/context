@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
   asUser,
@@ -89,7 +89,22 @@ describe("the texted link", () => {
     const shown = await claim(t, ada, token);
     expect(shown.phoneEnding).toBe("0100");
     expect(shown.code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    // No dedicated line here, so no number for the page's "Text it to Tex" button.
+    expect(shown.line).toBeNull();
     expect(await link(t, PHONE, shown.code)).toEqual({ status: "linked", handle: "ada" });
+  });
+
+  test("names Tex's number with the code, so the page can open Messages to Tex", async () => {
+    vi.stubEnv("TEX_LINE_NUMBERS", "+15555550177");
+    vi.stubEnv("TEX_NUMBER", "+15555550177");
+    try {
+      const t = setupTest();
+      const ada = await person(t, "a@example.invalid", "ada");
+      const { token } = await invite(t);
+      expect((await claim(t, ada, token)).line).toBe("+15555550177");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   test("someone else opening a forwarded link gets a code only that phone can use", async () => {

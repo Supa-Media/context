@@ -8,7 +8,7 @@ import { fonts, layout, leading, pointerType as t, tracking } from "../design/to
 import { useThemedStyles, type Colors } from "../design/theme";
 import { browseHref } from "../console/nav";
 import { headerLabel, stepTitle, type FlowShape, type StepKey } from "./flow";
-import { resolveWelcomeRoute, welcomeNextFrom } from "./route";
+import { backToTex, resolveWelcomeRoute, welcomeNextFrom } from "./route";
 import { useOnboarding } from "./useOnboarding";
 import { NameStep } from "./steps/NameStep";
 import { StorageStep } from "./steps/StorageStep";
@@ -130,7 +130,7 @@ export function WelcomeScreen() {
         ) : null
       }
     >
-      <StepBody controller={controller} />
+      <StepBody controller={controller} fromTex={backToTex(next)} />
     </WelcomeChrome>
   );
 }
@@ -201,7 +201,14 @@ export function WelcomeChrome({
   );
 }
 
-function StepBody({ controller }: { controller: ReturnType<typeof useOnboarding> }) {
+function StepBody({
+  controller,
+  fromTex,
+}: {
+  controller: ReturnType<typeof useOnboarding>;
+  /** Setup came from Tex's texted link and ends back there. */
+  fromTex: boolean;
+}) {
   switch (controller.step) {
     case "name":
       return <NameStep controller={controller} />;
@@ -213,6 +220,7 @@ function StepBody({ controller }: { controller: ReturnType<typeof useOnboarding>
           failure={controller.forkFailure}
           onPickManaged={controller.pickManaged}
           onPickBYO={controller.pickOwn}
+          backTo={fromTex ? "tex" : "console"}
         />
       );
     case "storage":

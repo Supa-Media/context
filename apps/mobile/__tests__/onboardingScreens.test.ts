@@ -290,6 +290,14 @@ describe("the fork (A-04)", () => {
     view.unmount();
   });
 
+  test("opened from Tex's texted link, the one way on says it goes back to Tex", () => {
+    const view = renderLive(
+      createElement(ForkStep, { offer: { kind: "free" }, onPickManaged: () => {}, onPickBYO: () => {}, backTo: "tex" }),
+    );
+    expect(view.byId("welcome-fork-primary")?.textContent).toBe("Back to Tex →");
+    view.unmount();
+  });
+
   test("the fresh card names no cap, no price and no figure: Context is free", () => {
     const view = fork({ kind: "free" });
     expect(view.byId("welcome-fork-fresh")?.textContent).toContain(

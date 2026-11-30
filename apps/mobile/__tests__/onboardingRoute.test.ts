@@ -4,6 +4,7 @@ import {
   isWelcomePath,
   needsOnboarding,
   resolveWelcomeRoute,
+  backToTex,
   welcomeHref,
   welcomeNextFrom,
   ownedContexts,
@@ -218,6 +219,12 @@ describe("where /welcome goes back to", () => {
     expect(welcomeHref("/texts/abc")).toBe(`/welcome?next=${encodeURIComponent("/texts/abc")}`);
     expect(welcomeNextFrom("/texts/abc")).toBe("/texts/abc");
     expect(welcomeNextFrom(["/texts/abc", "/other"])).toBe("/texts/abc");
+  });
+
+  test("setup opened from Tex's texted link ends back at Tex", () => {
+    expect(backToTex("/texts/abc")).toBe(true);
+    expect(backToTex("/console/@maya")).toBe(false);
+    expect(backToTex(null)).toBe(false);
   });
 
   test("drops anything that is not a path on this app, the console, or /welcome itself", () => {

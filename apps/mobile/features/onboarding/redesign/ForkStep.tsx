@@ -44,6 +44,7 @@ export function ForkStep({
   failure,
   onPickManaged,
   onPickBYO,
+  backTo = "console",
 }: {
   offer: ForkOffer;
   /** The bucket has been asked for and the answer is on its way. */
@@ -52,6 +53,11 @@ export function ForkStep({
   failure?: string;
   onPickManaged: () => void;
   onPickBYO: () => void;
+  /**
+   * Where the free start lands. A person who came from Tex's texted link goes
+   * back to it (`welcomeHref`), so the button says so.
+   */
+  backTo?: "console" | "tex";
 }) {
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
@@ -119,7 +125,9 @@ export function ForkStep({
               starting
                 ? "Starting…"
                 : offer.kind === "free"
-                  ? "Take me to the console →"
+                  ? backTo === "tex"
+                    ? "Back to Tex →"
+                    : "Take me to the console →"
                   : // Paid goes to a confirmation of what is charged, not the
                     // console — the label says so.
                     "Continue →"

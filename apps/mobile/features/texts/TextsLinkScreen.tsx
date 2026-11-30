@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Linking, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useAction, useConvexAuth } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -91,17 +91,26 @@ export function TextsLinkBody({ view }: { view: TextsLinkView }) {
         <View testID="texts-link-ready">
           <Title size={titleSize}>Text this back</Title>
           <Text variant="heroSub" style={styles.sub}>
-            {`Go back to Messages and send this to your Context from the phone ending in ${view.phoneEnding}. It works for 10 minutes.`}
+            {`Send this to Tex from the phone ending in ${view.phoneEnding}. It works for 10 minutes.`}
           </Text>
           <View style={styles.codeBox}>
             <Text selectable style={styles.code} testID="texts-link-code">
               {view.message}
             </Text>
           </View>
+          {view.textHref !== null ? (
+            <Button
+              label="Text it to Tex"
+              variant="accent"
+              style={styles.copy}
+              onPress={() => void Linking.openURL(view.textHref as string)}
+              testID="texts-link-text"
+            />
+          ) : null}
           <Button
             label={copied ? "Copied" : "Copy"}
             variant="decision"
-            style={styles.copy}
+            style={view.textHref !== null ? styles.copyAfter : styles.copy}
             onPress={() => void copy()}
             testID="texts-link-copy"
           />
@@ -135,5 +144,6 @@ const makeStyles = (colors: Colors) =>
       color: colors.text,
     },
     copy: { marginTop: 16 },
+    copyAfter: { marginTop: 10 },
     foot: { marginTop: 18, color: colors.muted, lineHeight: leading(12.5, 1.5) },
   });

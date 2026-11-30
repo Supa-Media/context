@@ -91,6 +91,11 @@ export function welcomeNextFrom(raw: string | string[] | null | undefined): stri
   return safe;
 }
 
+/** True when setup was opened from Tex's texted link, so it ends back there. */
+export function backToTex(next: string | null): boolean {
+  return next !== null && next.startsWith("/texts/");
+}
+
 /**
  * What this account has, as the gates need to see it.
  *

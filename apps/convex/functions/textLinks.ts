@@ -25,6 +25,7 @@ import { armHousekeeping } from "./lib/housekeeping/model";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { refreshTexting } from "./lib/textingRefresh";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
+import { texNumberHere } from "./lib/adminFns/texAllowlist";
 import { clearTextingStopped, markTextingStopped, syncSignInNumber } from "./lib/numberList";
 import { forgetGrantResolveCache } from "./lib/controlPlane/grantCacheRows";
 
@@ -168,8 +169,9 @@ export const storeLinkCode = internalMutation({
  */
 export const claimPhoneLinkInvite = action({
   args: { token: v.string() },
-  returns: v.object({ code: v.string(), expiresAt: v.number(), phoneEnding: v.string() }),
-  handler: async (ctx, args): Promise<{ code: string; expiresAt: number; phoneEnding: string }> => {
+  // `line`: Tex's number, so the page opens Messages with the code typed; null without a dedicated line.
+  returns: v.object({ code: v.string(), expiresAt: v.number(), phoneEnding: v.string(), line: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args): Promise<{ code: string; expiresAt: number; phoneEnding: string; line: string | null }> => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) {
       throw new ConvexError({ code: "NOT_AUTHENTICATED", message: "Not authenticated" });
@@ -183,7 +185,8 @@ export const claimPhoneLinkInvite = action({
       hashedCode: await hashOneTimeCode("text-link", code),
       expiresAt,
     });
-    return { code, expiresAt, phoneEnding: phone.slice(-4) };
+    const line = texNumberHere({ TEX_NUMBER: process.env.TEX_NUMBER, TEX_LINE_NUMBERS: process.env.TEX_LINE_NUMBERS });
+    return { code, expiresAt, phoneEnding: phone.slice(-4), line };
   },
 });
 
