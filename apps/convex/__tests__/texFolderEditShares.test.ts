@@ -67,9 +67,12 @@ describe("edit grants made before the guard", () => {
       const tex = await nodeAt(ctx.db, ws, "tex");
       await ctx.db.patch(tex!._id, { access: { base: "team" } });
     });
-    const run = (dryRun: boolean) => t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun });
-    expect(await run(true)).toMatchObject({ found: 1, revoked: 0, teamBases: 1, narrowed: 0, failed: 0, above: 0, done: true });
-    expect(await run(false)).toMatchObject({ found: 1, revoked: 1, teamBases: 1, narrowed: 1, failed: 0, done: true });
+    const run = (dryRun: boolean, narrowTeam?: boolean) => t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun, ...(narrowTeam ? { narrowTeam } : {}) });
+    expect(await run(true)).toMatchObject({ found: 1, revoked: 0, teamBases: 1, teamOther: 1, narrowed: 0, failed: 0, above: 0, done: true });
+    // Revoking edit grants leaves team bases alone unless asked.
+    expect(await run(false)).toMatchObject({ found: 1, revoked: 1, teamBases: 1, narrowed: 0, failed: 0, done: true });
+    expect(await t.run(async (ctx) => (await nodeAt(ctx.db, ws, "tex"))?.access?.base)).toBe("team");
+    expect(await run(false, true)).toMatchObject({ found: 0, teamBases: 1, narrowed: 1, failed: 0, done: true });
     expect(await run(true)).toMatchObject({ found: 0, teamBases: 0 });
     expect(await t.run(async (ctx) => (await nodeAt(ctx.db, ws, "tex"))?.access?.base)).toBe("private");
     const roles = await t.run(async (ctx) => (await ctx.db.query("nodeAccess").withIndex("by_workspace", (q) => q.eq("workspaceId", ws)).collect()).map((grant) => `${grant.granteeUserId === reader ? "reader" : "other"}:${grant.role}`).sort());

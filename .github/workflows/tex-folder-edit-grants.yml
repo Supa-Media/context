@@ -18,6 +18,10 @@ on:
         description: "Count only; change nothing."
         type: boolean
         default: true
+      narrow_team_bases:
+        description: "Also set team bases in the Tex folder private (only once team_other is 0, or Billy agreed)."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,6 +51,7 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           DRY_RUN: ${{ inputs.dry_run }}
+          NARROW: ${{ inputs.narrow_team_bases }}
         run: |
           set -euo pipefail
           cursor=""
@@ -55,10 +60,11 @@ jobs:
           revoked=0
           failed=0
           teamBases=0
+          teamOther=0
           narrowed=0
           above=0
           for page in $(seq 1 2000); do
-            args=$(jq -cn --argjson dry "$DRY_RUN" '{dryRun: $dry}')
+            args=$(jq -cn --argjson dry "$DRY_RUN" --argjson narrow "$NARROW" '{dryRun: $dry, narrowTeam: $narrow}')
             if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
             answer=$(npx convex run functions/texFolderEditGrants:sweep "$args" 2>/dev/null)
             people=$((people + $(echo "$answer" | jq -r '.people')))
@@ -66,12 +72,13 @@ jobs:
             revoked=$((revoked + $(echo "$answer" | jq -r '.revoked')))
             failed=$((failed + $(echo "$answer" | jq -r '.failed')))
             teamBases=$((teamBases + $(echo "$answer" | jq -r '.teamBases')))
+            teamOther=$((teamOther + $(echo "$answer" | jq -r '.teamOther')))
             narrowed=$((narrowed + $(echo "$answer" | jq -r '.narrowed')))
             above=$((above + $(echo "$answer" | jq -r '.above')))
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then break; fi
             cursor=$(echo "$answer" | jq -r '.cursor')
           done
-          line="dry_run=$DRY_RUN people=$people found=$found revoked=$revoked team_bases=$teamBases narrowed=$narrowed above=$above failed=$failed"
+          line="dry_run=$DRY_RUN people=$people found=$found revoked=$revoked team_bases=$teamBases team_other=$teamOther narrowed=$narrowed above=$above failed=$failed"
           echo "$line"
           echo "### Tex folder edit grants" >> "$GITHUB_STEP_SUMMARY"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"

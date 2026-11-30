@@ -35,7 +35,9 @@ async function teamRowsInside(ctx: MutationCtx, workspace: Doc<"workspaces">, te
 }
 
 export const sweep = internalMutation({
-  args: { dryRun: v.boolean(), cursor: v.optional(v.string()) },
+  // `narrowTeam` sets team bases private; without it they are only counted (Architect, 2026-11-30: narrow them only when
+  // none is anything but the instructions note, else Billy decides first).
+  args: { dryRun: v.boolean(), narrowTeam: v.optional(v.boolean()), cursor: v.optional(v.string()) },
   returns: v.object({
     dryRun: v.boolean(),
     people: v.number(),
@@ -43,18 +45,21 @@ export const sweep = internalMutation({
     revoked: v.number(),
     failed: v.number(),
     teamBases: v.number(),
+    /** Of `teamBases`, those on anything but `<tex folder>/instructions.md`. */
+    teamOther: v.number(),
     narrowed: v.number(),
     above: v.number(),
     done: v.boolean(),
     cursor: v.string(),
   }),
-  handler: async (ctx, { dryRun, cursor }) => {
+  handler: async (ctx, { dryRun, narrowTeam, cursor }) => {
     const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: PAGE });
     let people = 0;
     let found = 0;
     let revoked = 0;
     let failed = 0;
     let teamBases = 0;
+    let teamOther = 0;
     let narrowed = 0;
     let above = 0;
     for (const workspace of page.page) {
@@ -66,7 +71,8 @@ export const sweep = internalMutation({
       for (const row of await teamRowsInside(ctx, workspace, texFolder)) {
         if (!texTeamRefused(row.path, texFolder, row.access?.base)) continue;
         teamBases += 1;
-        if (dryRun) continue;
+        if (row.path.toLowerCase() !== `${texFolder.toLowerCase()}/instructions.md`) teamOther += 1;
+        if (dryRun || narrowTeam !== true) continue;
         const answer = await setAccessRow(ctx, { workspaceId: workspace._id, path: row.path, base: "private", actor: { userId: workspace.createdBy, role: "owner", clientId: GUARD_CLIENT } });
         if (answer.ok) narrowed += 1;
         else failed += 1;
@@ -92,7 +98,7 @@ export const sweep = internalMutation({
       }
       if (aboveHere) above += 1;
     }
-    return { dryRun, people, found, revoked, failed, teamBases, narrowed, above, done: page.isDone, cursor: page.continueCursor };
+    return { dryRun, people, found, revoked, failed, teamBases, teamOther, narrowed, above, done: page.isDone, cursor: page.continueCursor };
   },
 });
 
