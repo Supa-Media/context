@@ -25,7 +25,6 @@ import type * as functions_texChatHomeCensus from "../functions/texChatHomeCensu
 import type * as functions_texChatHomeGrants from "../functions/texChatHomeGrants.js";
 import type * as functions_texChatHomeManifest from "../functions/texChatHomeManifest.js";
 import type * as functions_texChatHomePeople from "../functions/texChatHomePeople.js";
-import type * as functions_texChatMoves from "../functions/texChatMoves.js";
 import type * as functions_texFolderNamesRows from "../functions/texFolderNamesRows.js";
 import type * as functions_texHistoryShape from "../functions/texHistoryShape.js";
 import type * as functions_texLedgerExport from "../functions/texLedgerExport.js";
@@ -237,7 +236,6 @@ import type * as functions_textGroupUsage from "../functions/textGroupUsage.js";
 import type * as functions_textGroupsMarked from "../functions/textGroupsMarked.js";
 import type * as functions_textGroupNames from "../functions/textGroupNames.js";
 import type * as functions_textPhones from "../functions/textPhones.js";
-import type * as functions_texOldLine from "../functions/texOldLine.js";
 import type * as functions_textSetup from "../functions/textSetup.js";
 import type * as functions_textSignIn from "../functions/textSignIn.js";
 import type * as functions_tokenTransport from "../functions/tokenTransport.js";
@@ -322,7 +320,6 @@ declare const fullApi: ApiFromModules<{
   "functions/texChatHomeGrants": typeof functions_texChatHomeGrants;
   "functions/texChatHomeManifest": typeof functions_texChatHomeManifest;
   "functions/texChatHomePeople": typeof functions_texChatHomePeople;
-  "functions/texChatMoves": typeof functions_texChatMoves;
   "functions/texFolderNamesRows": typeof functions_texFolderNamesRows;
   "functions/texHistoryShape": typeof functions_texHistoryShape;
   "functions/texLedgerExport": typeof functions_texLedgerExport;
@@ -534,7 +531,6 @@ declare const fullApi: ApiFromModules<{
   "functions/textGroupsMarked": typeof functions_textGroupsMarked;
   "functions/textGroupNames": typeof functions_textGroupNames;
   "functions/textPhones": typeof functions_textPhones;
-  "functions/texOldLine": typeof functions_texOldLine;
   "functions/textSetup": typeof functions_textSetup;
   "functions/textSignIn": typeof functions_textSignIn;
   "functions/transcriptionConsent": typeof functions_transcriptionConsent;
