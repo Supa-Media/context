@@ -37,7 +37,7 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { allowlistProblems, loadAllowlist } from "./secrets-sync-plan.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -382,5 +382,8 @@ function selfTest() {
   console.log(`Self-test passed (${17} checks).`);
 }
 
-if (process.argv.includes("--self-test")) selfTest();
-else main();
+// Run only when invoked, so `secret-names-check.mjs` can import the readers above.
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv.includes("--self-test")) selfTest();
+  else main();
+}

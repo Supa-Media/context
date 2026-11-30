@@ -60,10 +60,14 @@ jobs:
       # Before the scopes, unconditionally: seconds, and shared by every suite.
       - uses: pnpm/action-setup@v4
 
+      # No pnpm cache here: this step runs before the scopes, so when no suite
+      # is affected nothing is installed, and on a cold cache the cache's post
+      # step fails on the missing store. Each suite installs only its own
+      # filter, which is quick uncached. mcp.yml does the same.
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: pnpm
+          package-manager-cache: false
 
       # ── Edge Router ──
       - uses: ./.github/actions/ci-scope

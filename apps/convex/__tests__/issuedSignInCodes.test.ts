@@ -27,12 +27,13 @@ const CONVEX_CLOUD = ["convex", "cloud"].join(".");
  * dependency bump that drops the patch fails here rather than in production.
  */
 
+// The CUJ account left this list on 2026-11-30: it signs in with mailed codes
+// through the ordinary provider (`__tests__/testAccountSignIn.test.ts`).
 const ACCOUNTS = [
-  { email: TEST_ACCOUNT_EMAIL, provider: "test-email" },
   { email: REVIEWER_EMAIL, provider: "test-email-reviewer" },
   { email: DIRECTORY_REVIEW_EMAIL, provider: "test-email-directory-review" },
 ] as const;
-const REVIEWER = ACCOUNTS[1];
+const REVIEWER = ACCOUNTS[0];
 
 const STAGING = {
   APP_ENV: "staging",

@@ -1,0 +1,119 @@
+# Does account mail still reach the test account's inbox? (2026-11-30)
+#
+# Sign-in and "Check it's you" codes stopped reaching the CUJ test account's
+# AgentMail inbox on 2026-11-29 and nothing noticed until a Lab runner slot
+# could not be reconnected. This sends one mail the way a code is sent
+# (production Convex, Resend, the auth sender, `TEST_ACCOUNT_EMAIL`;
+# `apps/convex/functions/mailCanary.ts`), waits for it in the inbox
+# (`scripts/test-account-mail.mjs`), and goes red when it does not land, after
+# asking Resend what became of it. A red scheduled run is the alert.
+#
+# The mail carries a letters-only token, so the box's code reader never takes
+# it for a code. Nothing here prints the address: it is masked, and the
+# Convex answers never carry it.
+#
+# The inbox is read with the staging environment's AGENTMAIL_API_KEY, which
+# stays staging only (`scripts/secrets-allowlist.json`). The production job
+# hands over only the mark, which is not secret. The address is never passed:
+# a job output used in env: is printed in the public log, so the inbox job
+# looks for the mark in every inbox the AgentMail key reaches.
+name: Test account mail
+
+on:
+  schedule:
+    # Every four hours, at :17 to stay off the top of the hour.
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-account-mail
+  cancel-in-progress: false
+
+jobs:
+  send:
+    name: Send the mail check (production)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    outputs:
+      mark: ${{ steps.send.outputs.mark }}
+      id: ${{ steps.send.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Send
+        id: send
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TEST_ACCOUNT_EMAIL:-}" ]; then echo "::error::TEST_ACCOUNT_EMAIL is not set on production."; exit 1; fi
+          if [ -z "${CONVEX_DEPLOY_KEY:-}" ]; then echo "::error::CONVEX_DEPLOY_KEY is not set on production."; exit 1; fi
+          answer=$(npx convex run functions/mailCanary:send '{}' 2>/dev/null)
+          sent=$(echo "$answer" | jq -r '.sent')
+          if [ "$sent" != "true" ]; then
+            echo "::error::Resend did not take the mail: status $(echo "$answer" | jq -r '.status // "none"'), reason $(echo "$answer" | jq -r '.reason // "none"')."
+            exit 1
+          fi
+          {
+            echo "mark=$(echo "$answer" | jq -r '.token')"
+            echo "id=$(echo "$answer" | jq -r '.id // ""')"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resend took the mail check."
+
+  arrive:
+    name: Wait for it in the test inbox
+    needs: send
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Wait
+        env:
+          AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
+          CANARY_MARK: ${{ needs.send.outputs.mark }}
+          WAIT_SECONDS: "300"
+        run: node scripts/test-account-mail.mjs
+
+  explain:
+    name: Ask Resend what became of it
+    needs: [send, arrive]
+    if: failure() && needs.send.result == 'success' && needs.send.outputs.id != ''
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Resend's last event
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          EMAIL_ID: ${{ needs.send.outputs.id }}
+        run: |
+          set -euo pipefail
+          args=$(jq -cn --arg id "$EMAIL_ID" '{id: $id}')
+          event=$(npx convex run functions/mailCanary:delivery "$args" 2>/dev/null | jq -r '.lastEvent')
+          case "$event" in
+            suppressed) echo "::error::Resend suppressed the mail: the test address is on Resend's suppression list. Remove it there (Resend > Suppressions)." ;;
+            bounced) echo "::error::The test inbox bounced the mail. Check the AgentMail inbox and its plan limits." ;;
+            *) echo "::error::Resend's last event for the mail check: $event." ;;
+          esac
+          exit 1
