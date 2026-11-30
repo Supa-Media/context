@@ -40,8 +40,14 @@ describe("the texted sign-in link", () => {
     expect(resolveTextsLinkView({ token: null, auth: signedIn, claim: { kind: "idle" } })).toEqual(dead);
   });
 
+  test("a person with no workspace yet is sent through setup and back to this link, never a dead end", () => {
+    // 2026-11-30, staging: somebody who texted Tex first signed up from the link and was told
+    // "Set up your workspace first ... then open this link again", with no button.
+    const view = resolveTextsLinkView({ token: "abc", auth: signedIn, claim: fail("NO_PERSONAL_WORKSPACE") });
+    expect(view).toEqual({ kind: "setUp", href: `/welcome?next=${encodeURIComponent("/texts/abc")}` });
+  });
+
   test("other refusals say what to do, and a surprise says to reload", () => {
-    expect(resolveTextsLinkView({ token: "abc", auth: signedIn, claim: fail("NO_PERSONAL_WORKSPACE") })).toMatchObject({ headline: "Set up your workspace first" });
     expect(resolveTextsLinkView({ token: "abc", auth: signedIn, claim: fail("RATE_LIMITED") })).toMatchObject({ headline: "Too many codes for now" });
     expect(resolveTextsLinkView({ token: "abc", auth: signedIn, claim: { kind: "failed", error: new Error("x") } })).toMatchObject({ headline: "We couldn't show your code" });
   });

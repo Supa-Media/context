@@ -42,7 +42,7 @@ export function TextsLinkScreen() {
 
   const view = resolveTextsLinkView({ token, auth, claim });
   if (view.kind === "wait") return <View style={styles.ground} />;
-  if (view.kind === "signIn") return <Redirect href={view.href} />;
+  if (view.kind === "signIn" || view.kind === "setUp") return <Redirect href={view.href} />;
 
   return (
     <InvitePage testID="texts-link-page">
@@ -66,6 +66,7 @@ export function TextsLinkBody({ view }: { view: TextsLinkView }) {
   switch (view.kind) {
     case "wait":
     case "signIn":
+    case "setUp":
       return null;
     case "loading":
       return (

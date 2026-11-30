@@ -9,6 +9,7 @@
 
 import { errorCodeOf } from "../consent/state";
 import { loginHref } from "../auth/redirect";
+import { welcomeHref } from "../onboarding/route";
 
 export const TEXTS_ROUTE = "/texts";
 
@@ -26,6 +27,8 @@ export type Claim =
 export type TextsLinkView =
   | { kind: "wait" }
   | { kind: "signIn"; href: string }
+  /** Signed in with no workspace of their own yet: set one up, then come back here. */
+  | { kind: "setUp"; href: string }
   | { kind: "loading" }
   | { kind: "ready"; message: string; phoneEnding: string; expiresAt: number }
   | { kind: "dead"; headline: string; detail: string };
@@ -53,6 +56,11 @@ export function resolveTextsLinkView(inputs: {
       expiresAt: claim.expiresAt,
     };
   }
+  if (errorCodeOf(claim.error) === "NO_PERSONAL_WORKSPACE") {
+    // Somebody who texted first and has just signed up. Texts answer from their
+    // own workspace, so make it, then come straight back for the code.
+    return { kind: "setUp", href: welcomeHref(textsLinkHref(inputs.token)) };
+  }
   return describeFailure(claim.error);
 }
 
@@ -66,12 +74,6 @@ function describeFailure(error: unknown): TextsLinkView {
   switch (errorCodeOf(error)) {
     case "INVITE_DEAD":
       return DEAD;
-    case "NO_PERSONAL_WORKSPACE":
-      return {
-        kind: "dead",
-        headline: "Set up your workspace first",
-        detail: "Texts answer from your own workspace, and this account doesn't have one yet. Finish setting up Context, then open this link again.",
-      };
     case "RATE_LIMITED":
       return {
         kind: "dead",

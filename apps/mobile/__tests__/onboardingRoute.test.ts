@@ -4,6 +4,8 @@ import {
   isWelcomePath,
   needsOnboarding,
   resolveWelcomeRoute,
+  welcomeHref,
+  welcomeNextFrom,
   ownedContexts,
   standingFrom,
   type ContextStanding,
@@ -211,6 +213,22 @@ describe("the (app) gate", () => {
   });
 });
 
+describe("where /welcome goes back to", () => {
+  test("carries a link's path through setup", () => {
+    expect(welcomeHref("/texts/abc")).toBe(`/welcome?next=${encodeURIComponent("/texts/abc")}`);
+    expect(welcomeNextFrom("/texts/abc")).toBe("/texts/abc");
+    expect(welcomeNextFrom(["/texts/abc", "/other"])).toBe("/texts/abc");
+  });
+
+  test("drops anything that is not a path on this app, the console, or /welcome itself", () => {
+    for (const raw of [undefined, null, "", "https://evil.example/x", "//evil.example", "/\\evil", "/console", "/welcome?next=/x", "/x\nSet-Cookie: a"]) {
+      expect(welcomeNextFrom(raw)).toBeNull();
+    }
+    expect(welcomeHref(undefined)).toBe("/welcome");
+    expect(welcomeHref("https://evil.example")).toBe("/welcome");
+  });
+});
+
 describe("the welcome screen's own gate", () => {
   test("runs the flow for an account that owns nothing", () => {
     expect(resolveWelcomeRoute({ owned: 0, claimed: false })).toEqual({
@@ -256,6 +274,13 @@ describe("the welcome screen's own gate", () => {
     expect(
       resolveWelcomeRoute({ owned: 1, claimed: false }),
     ).toEqual({ action: "redirect", href: CONSOLE_ROUTE });
+  });
+
+  test("an owner sent here by a link goes straight back to it", () => {
+    expect(resolveWelcomeRoute({ owned: 1, claimed: false, next: "/texts/abc" })).toEqual({
+      action: "redirect",
+      href: "/texts/abc",
+    });
   });
 
   test("waits rather than deciding while the standing is still loading", () => {
