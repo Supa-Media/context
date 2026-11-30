@@ -72,7 +72,7 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,63}$/;
  * `addGrantees` is the answer whenever the object cannot decide alone, and for an entry this does not read as a plain
  * name or address.
  */
-export function objectFirstAddGrantees(controlAddGrantees, controlResolveHandles, { client = null, home = null, role, userId = null, clientId = null, canWrite, workspaceId, log = () => {} }) {
+export function objectFirstAddGrantees(controlAddGrantees, controlResolveHandles, { client = null, home = null, role, userId = null, clientId = null, canWrite, workspaceId, workspaceKind = null, log = () => {} }) {
   if (!client || typeof client.write?.access !== "function" || home !== HOMES.OBJECT || typeof controlResolveHandles !== "function") {
     return controlAddGrantees;
   }
@@ -97,6 +97,7 @@ export function objectFirstAddGrantees(controlAddGrantees, controlResolveHandles
       client.write.access({
         path: change.path,
         mode: "add",
+        ...(workspaceKind === "personal" || workspaceKind === "shared" ? { workspaceKind } : {}),
         ...(grantees.length > 0 ? { grantees } : {}),
         ...(handles.length > 0 ? { handles } : {}),
         ...(resolved ? { resolved } : {}),

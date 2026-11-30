@@ -1,0 +1,85 @@
+# Edit grants and team bases made on a person's Tex folder before they were refused (Architect, 2026-11-30):
+# counted, then taken away (a team base becomes private). It also counts the personal workspaces with an edit grant on
+# a folder above the Tex folder, and changes nothing there. Manual only, dry run first. It pages through `functions/texFolderEditGrants:sweep`, which answers counts and a
+# cursor only, because this repository is public and so is this job's log.
+name: Tex folder edit grants
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment."
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      dry_run:
+        description: "Count only; change nothing."
+        type: boolean
+        default: true
+      narrow_team_bases:
+        description: "Also set team bases in the Tex folder private (only once team_other is 0, or Billy agreed)."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tex-folder-edit-grants-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Sweep
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          NARROW: ${{ inputs.narrow_team_bases }}
+        run: |
+          set -euo pipefail
+          cursor=""
+          people=0
+          found=0
+          revoked=0
+          failed=0
+          teamBases=0
+          teamOther=0
+          narrowed=0
+          above=0
+          for page in $(seq 1 2000); do
+            args=$(jq -cn --argjson dry "$DRY_RUN" --argjson narrow "$NARROW" '{dryRun: $dry, narrowTeam: $narrow}')
+            if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
+            answer=$(npx convex run functions/texFolderEditGrants:sweep "$args" 2>/dev/null)
+            people=$((people + $(echo "$answer" | jq -r '.people')))
+            found=$((found + $(echo "$answer" | jq -r '.found')))
+            revoked=$((revoked + $(echo "$answer" | jq -r '.revoked')))
+            failed=$((failed + $(echo "$answer" | jq -r '.failed')))
+            teamBases=$((teamBases + $(echo "$answer" | jq -r '.teamBases')))
+            teamOther=$((teamOther + $(echo "$answer" | jq -r '.teamOther')))
+            narrowed=$((narrowed + $(echo "$answer" | jq -r '.narrowed')))
+            above=$((above + $(echo "$answer" | jq -r '.above')))
+            if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then break; fi
+            cursor=$(echo "$answer" | jq -r '.cursor')
+          done
+          line="dry_run=$DRY_RUN people=$people found=$found revoked=$revoked team_bases=$teamBases team_other=$teamOther narrowed=$narrowed above=$above failed=$failed"
+          echo "$line"
+          echo "### Tex folder edit grants" >> "$GITHUB_STEP_SUMMARY"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$failed" != "0" ]; then echo "::error::$failed could not be taken away"; exit 1; fi

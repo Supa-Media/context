@@ -37,6 +37,8 @@ import { stampTreeAudiences } from "../../treeSignals";
 import { rulesForReaders } from "./readerRules";
 import { nodeAt } from "./paths";
 import { sealedChange } from "./sealedChats";
+import { texEditRefused, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
+import { texFolderPath } from "../noteIds/texHome";
 
 export type Role = "view" | "edit";
 export type Base = "private" | "team" | "inherit";
@@ -240,6 +242,10 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
   // Group Tex's chat homes are set by Tex alone, an owner's hand included (`sealedChats.ts`).
   if (await sealedChange(ctx, workspaceId, [path], actor.clientId)) return { ok: false, code: "FORBIDDEN" };
 
+  // Nobody but the person and their Tex writes in a personal workspace's Tex folder: a team base there, pending or
+  // not, would open it to the workspace's editors, so it is refused as an edit grant is.
+  if (base === "team" && texTeamRefused(path, await texFolderOf(ctx, workspaceId), base)) return { ok: false, code: "FORBIDDEN" };
+
   const row = await nodeAt(ctx.db, workspaceId, path);
 
   const state = await ctx.db
@@ -260,6 +266,8 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
   const replaces = args.grantees !== undefined || base === "inherit";
   const wanted = await wantedOf(ctx, workspaceId, args.grantees === undefined || args.grantees === "inherit" ? [] : args.grantees);
   if (wanted === null) return { ok: false, code: "NOT_FOUND" };
+  // Nobody but the person and their Tex writes in a personal workspace's Tex folder: an edit grant there is refused.
+  if (wanted.some((grant) => grant.role === "edit") && (await texFolderEditRefused(ctx, workspaceId, path, wanted))) return { ok: false, code: "FORBIDDEN" };
   if (replaces && listDiffers(grants, wanted) && actor.role !== "owner") return { ok: false, code: "FORBIDDEN" };
 
   // Every refusal is above this line: a refused change writes nothing, not even the pending entry it would clear.
@@ -276,6 +284,17 @@ export async function setAccessRow(ctx: MutationCtx, args: SetAccessArgs): Promi
     actorClientId: actor.clientId,
   });
   return { ok: true, version };
+}
+
+/** A personal workspace's Tex folder, or `null` (a shared workspace has none). */
+async function texFolderOf(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<string | null> {
+  const workspace = await ctx.db.get(workspaceId);
+  return workspace?.kind === "personal" ? await texFolderPath(ctx.db, workspaceId) : null;
+}
+
+/** Whether an edit grant on `path` would reach inside this personal workspace's Tex folder (`texFolderEdit.cjs`). */
+async function texFolderEditRefused(ctx: MutationCtx, workspaceId: Id<"workspaces">, path: string, wanted: readonly Wanted[]): Promise<boolean> {
+  return texEditRefused(path, await texFolderOf(ctx, workspaceId), wanted);
 }
 
 /** Whether a list write changes who holds what, by grantee and role. Shares are not the owner's list and never count. */
