@@ -248,6 +248,7 @@ import type * as functions_texDashboard from "../functions/texDashboard.js";
 import type * as functions_routines from "../functions/routines.js";
 import type * as functions_dreams from "../functions/dreams.js";
 import type * as functions_heartbeats from "../functions/heartbeats.js";
+import type * as functions_mailCanary from "../functions/mailCanary.js";
 import type * as functions_mailHealth from "../functions/mailHealth.js";
 import type * as functions_housekeeping from "../functions/housekeeping.js";
 import type * as functions_builtinModel from "../functions/builtinModel.js";
@@ -545,6 +546,7 @@ declare const fullApi: ApiFromModules<{
   "functions/routines": typeof functions_routines;
   "functions/dreams": typeof functions_dreams;
   "functions/heartbeats": typeof functions_heartbeats;
+  "functions/mailCanary": typeof functions_mailCanary;
   "functions/mailHealth": typeof functions_mailHealth;
   "functions/housekeeping": typeof functions_housekeeping;
   "functions/builtinModel": typeof functions_builtinModel;

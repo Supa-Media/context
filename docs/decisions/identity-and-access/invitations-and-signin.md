@@ -396,6 +396,33 @@ must fail the old-code and orphan-code tests.
 The implementation and database-only compromise model are described in
 [authentication verifiers](../../architecture/authentication-verifiers.md).
 
+### The CUJ test account signs in with a mailed code (2026-11-30)
+
+From 2026-11-11 the production CUJ account (`TEST_ACCOUNT_EMAIL`) had a
+provider of its own, `test-email`, that opened only with a code staff issued.
+Starting a sign-in through it minted nothing and mailed nothing, but the login
+page still said "A new code is on its way". The bots that run its journeys and
+reconnect the Lab runner slots read its inbox, so they asked, waited and got
+nothing; the newest mail there was a "Check it's you" code, which was always
+mailed. Billy asked, on 2026-11-30, that codes arrive and that no staff code be
+hand-issued to get past it.
+
+So the CUJ account now signs in through the ordinary `email` provider, like a
+customer: asking mails a random, single-use, ten-minute code to its inbox,
+under the same per-address send budget and guess limit. That satisfies the
+CASA controls the 2026-11-11 change was for; only the fixed code failed them,
+and it stays retired. The account keeps its test privileges, which follow its
+verified address, not its provider. Staff can still issue it a code, now under
+the ordinary provider (`issuedCodeAccounts`), and an ordinary code with no
+issued row is not an orphan (`beforeVerification`). The reviewer accounts keep
+their issued-code providers: their inboxes are not ours to read.
+
+Tests: `__tests__/testAccountSignIn.test.ts` (the code is mailed, signs in to
+the existing account, works once, a staff code still works, a stranger is
+still refused) and `__tests__/testAccount.test.ts`. The test inbox is checked
+on a schedule
+([account-mail-checks](../observability/account-mail-checks.md)).
+
 ### The YC review account signs in with a staff-set password (2026-11-14)
 
 The decision above says a long review window is not a reason to extend a
