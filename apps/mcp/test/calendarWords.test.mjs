@@ -70,3 +70,10 @@ test("an edit and an RSVP read as the change, in words", () => {
   const rsvp = calendarCopy({ action: "rsvp", title: "Party", start: "2026-10-24T19:00:00-04:00", response: "tentative" }, NOW, ["Lau"]);
   assert.equal(rsvp, "Reply to the invite on your Google Calendar:\nParty, Saturday, October 24, 7 pm\nAnswer: Maybe\nGoogle will let Lau know.");
 });
+
+test("a refused change with no Google calendar never makes a Google link the whole answer", async () => {
+  // Billy, 2026-11-30: someone whose calendar is in Outlook asked for an event and was sent a Google link and nothing else.
+  const { REFUSED } = await import("../src/tools/calendarWrite.js");
+  assert.match(REFUSED.no_calendar, /connect_google/);
+  assert.match(REFUSED.no_calendar, /when their calendar is Outlook, Microsoft 365 or iCloud, never send a Google link as the answer/);
+});
