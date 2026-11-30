@@ -131,6 +131,8 @@ test("with no calendar connected, it says so and how to connect, never that it c
   const out = text(await toolReadCalendar(liveStore({ ok: false, refused: "no_calendar" }), "private", [], new Map(), { date: "2026-10-23" }));
   assert.match(out, /Google Calendar isn't connected/);
   assert.match(out, /connect_google/);
+  // Billy, 2026-11-30: an Outlook calendar's person was sent a Google link and nothing else.
+  assert.match(out, /when their calendar is Outlook, Microsoft 365 or iCloud, never send a Google link as the answer/);
 });
 
 test("a calendar Google didn't answer for is named, not shown empty, and a broken sign-in is named", async () => {

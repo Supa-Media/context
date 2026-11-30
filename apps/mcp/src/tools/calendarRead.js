@@ -4,6 +4,7 @@ import { isCalendarDayDate } from "../../../../packages/communications/src/calen
 import { DEFAULT_HORIZON_DAYS } from "../../../../packages/communications/src/calendar/protocol.js";
 import { toolError, toolText } from "./results.js";
 import { AI_ACCESS_STEP, aiAccessLine } from "./googleAiAccess.js";
+import { NOT_GOOGLE } from "./calendarWrite.js";
 
 /** The most days one call reads. */
 export const MAX_CALENDAR_DAYS = DEFAULT_HORIZON_DAYS;
@@ -13,7 +14,9 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 export const REFUSED = {
   invalid: "date has to be a day spelled YYYY-MM-DD.",
   not_allowed: "This connection can't read the person's calendar: only the owner of their personal workspace, with private access, can.",
-  no_calendar: "Google Calendar isn't connected. Tell them that, and that manage connect_google with kind calendar gives the link.",
+  no_calendar:
+    "Google Calendar isn't connected. Tell them that, and that manage connect_google with kind calendar gives the link. " +
+    NOT_GOOGLE,
   other_calendar:
     "That address isn't one of their connected Google calendars, so nothing was read, and no other calendar was read instead. " +
     "Say so; never answer from another account.",

@@ -275,13 +275,23 @@ export function calendarSummary(change) {
   return `cancel ${title} on your calendar`;
 }
 
+/**
+ * Only Google calendars connect. Someone whose calendar is Outlook, Microsoft 365 or iCloud was sent a Google link and
+ * nothing else (Billy, 2026-11-30), so the refusal says a Google link is not their answer. The way around it is the
+ * client's own: Tex's is the Calendar line's can't in its capability list (Supa-Media/tex).
+ */
+export const NOT_GOOGLE =
+  "Only Google calendars connect: when their calendar is Outlook, Microsoft 365 or iCloud, never send a Google link as the answer; " +
+  "say plainly that one can't connect yet and offer any other way you have to read or change it.";
+
 /** What each refusal from the control plane tells the model. */
 export const REFUSED = {
   invalid: "Not changed: the calendar change was not valid.",
   not_allowed: "Not changed: this connection cannot change the person's calendar.",
   no_calendar:
     "Not changed: the person has no Google Calendar connected. Send them the link from manage connect_google " +
-    "(kind calendar) in one line, and make the change once they say it's connected; never tell them to make it themselves.",
+    "(kind calendar) in one line, and make the change once they say it's connected; never tell them to make it themselves. " +
+    NOT_GOOGLE,
   calendar_read_only:
     "Not changed: Google says just now that their Google Calendar can only be read: Context may not add or change events on it. " +
     "Never say it isn't connected. Say it once, in one short text: send the link from manage connect_google (kind calendar), " +
