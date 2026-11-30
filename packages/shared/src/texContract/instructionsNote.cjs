@@ -73,7 +73,7 @@ const whole = (raw) => ({ instructions: tidy(raw), broken: true });
  * front matter could not be read, and the whole text was taken as the instructions.
  */
 function parseInstructionsNote(text) {
-  const raw = String(text ?? "").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  const raw = String(text ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const lines = raw.split("\n");
   if (lines[0]?.trimEnd() !== "---") return { instructions: tidy(raw) };
   // The closing fence starts its line: an indented "---" is a line of the undo copy.
