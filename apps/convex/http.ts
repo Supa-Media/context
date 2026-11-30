@@ -958,8 +958,7 @@ for (const [path, handler] of texStyleRoutes.AGENT_GROUP_ROUTES) http.route({ pa
 http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agentWorkerRoute(texReviewSharing.agentTextsReviewSharingHandler) });
 /* The Lab in Tex's Worker asks who its caller is, their Tex page and the chats shared with developers (`labWho.ts`). */
 for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) });
-// The retired old-line rows, phone numbers hashed, for Tex's 30-day copy before they are cleared (`functions/retiredLines.ts`).
-http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute((ctx, body) => retiredLinesExportHandler(ctx, body)) });
+http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute(retiredLinesExportHandler) }); // retired old-line rows, phones hashed (`retiredLines.ts`)
 export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler);
 http.route({ path: "/agent-texts/setup", method: "POST", handler: agentTextsSetup });
 http.route({ path: "/agent-texts/ready", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsReadyHandler) });
