@@ -177,6 +177,8 @@ const TEX_PART_ICONS = Object.freeze({
   transcripts: contextPartMarker("tex_transcripts"),
   // How they talk (`personVoice.js`, a chat's `chatVoice.js`): a speech bubble, as the chats are.
   "voice.md": contextPartMarker("tex_chats"),
+  // How they asked Tex to talk to them (`texContract/instructionsNote.cjs`): drawn as how they talk is.
+  "instructions.md": contextPartMarker("tex_chats"),
   // Everything the chat's ledger keeps, read only (`texStore/historyView.js`), shown as "History": an arrow
   // turning back around a clock (Dev, 2026-11-03: "view history.ledger.json as “history” and also give it an image").
   "history.ledger.json": contextPartMarker("tex_history"),
