@@ -1,0 +1,74 @@
+# The retired old-line tables (`texOldLine`, `texChatMoves`), before they are dropped (the Tex/Context split;
+# Architect, 2026-11-30: retired, not moved). Tex's Worker keeps a 30-day copy, phone numbers hashed, in its
+# `TexLabData` object, pulled through `/agent-texts/lab-export` (`lab-data-import.yml` mode retire).
+# Manual only, and temporary: it is deleted with the tables.
+#
+#   count   prints each table's row count (`functions/retiredLines:retiredLineCounts`), for comparing with Tex's
+#   clear   deletes every row of both, a step at a time (`functions/retiredLines:clearRetiredLineRows`): only once Tex's
+#           counts match, and only with confirm set to "clear"
+#
+# This repository and this job's log are public: the log prints table names and counts, never a row.
+name: Convex retired line rows
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "count or clear"
+        type: choice
+        options: [count, clear]
+        default: count
+      confirm:
+        description: 'For clear only: type "clear".'
+        required: false
+        default: ""
+
+concurrency:
+  group: convex-retired-lines
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Count
+        if: inputs.mode == 'count'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          npx convex run functions/retiredLines:retiredLineCounts '{}' 2>/dev/null | jq -r 'to_entries[] | "\(.key) \(.value)"'
+
+      - name: Clear
+        if: inputs.mode == 'clear'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "clear" ]; then echo '::error::confirm must be "clear"'; exit 1; fi
+          for table in texOldLine texChatMoves; do
+            total=0
+            for step in $(seq 1 500); do
+              answer=$(npx convex run functions/retiredLines:clearRetiredLineRows "$(jq -cn --arg t "$table" '{table:$t}')" 2>/dev/null)
+              total=$((total + $(echo "$answer" | jq .deleted)))
+              [ "$(echo "$answer" | jq .more)" = "true" ] || break
+            done
+            echo "$table cleared $total"
+          done
+          npx convex run functions/retiredLines:retiredLineCounts '{}' 2>/dev/null | jq -r 'to_entries[] | "\(.key) left \(.value)"'
