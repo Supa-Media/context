@@ -77,17 +77,9 @@
  * Why the whole address is lowercased, RFC 5321 notwithstanding, is argued
  * where the rule now lives.
  */
+import { normalizeEmail } from "@context/shared";
 export { normalizeEmail as normalizeSignInEmail } from "@context/shared";
 
-/**
- * The production CUJ account's address, inlined at build from the
- * `TEST_ACCOUNT_EMAIL` GitHub variable (`EXPO_PUBLIC_TEST_ACCOUNT_EMAIL`), never
- * written here: this repository is public. Unset, no address takes the CUJ
- * provider and it signs in like anyone else's; the server repeats the check.
- */
-export const PRODUCTION_TEST_EMAIL: string | undefined =
-  process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL?.trim().toLowerCase() || undefined;
-export const TEST_EMAIL_PROVIDER_ID = "test-email";
 /** The directory reviewer's address; see apps/convex/functions/lib/reviewerAccount.ts. */
 export const REVIEWER_EMAIL = "connector-review@supa.media";
 export const REVIEWER_PROVIDER_ID = "test-email-reviewer";
@@ -126,11 +118,26 @@ export function mayUsePassword(email: string): boolean {
   return usesPassword(email) || email === REVIEWER_EMAIL;
 }
 
+/**
+ * Whether asking for a code mails one. Only the ordinary provider does: an
+ * issued-code account (a reviewer's) opens only with a code staff issue, so
+ * the screen must never say one is on its way (Billy, 2026-11-30).
+ */
+export function mailsSignInCode(email: string): boolean {
+  return signInProviderForEmail(normalizeEmail(email)) === "email";
+}
+
+/** The code step's line for an account whose codes are not mailed. */
+export const ISSUED_CODE_NOT_MAILED = "This account's codes aren't mailed. Enter the code staff issued for it.";
+/** What "Resend code" says for such an account: nothing was sent. */
+export const ISSUED_CODE_NOT_RESENT = "No code was mailed: this account's codes come from staff. Ask them for a new one.";
+
 /** Client routing only; the provider repeats the exact check server-side. */
 export function signInProviderForEmail(
   email: string,
-): "email" | typeof TEST_EMAIL_PROVIDER_ID | typeof REVIEWER_PROVIDER_ID | typeof DIRECTORY_REVIEW_PROVIDER_ID {
-  if (PRODUCTION_TEST_EMAIL !== undefined && email === PRODUCTION_TEST_EMAIL) return TEST_EMAIL_PROVIDER_ID;
+): "email" | typeof REVIEWER_PROVIDER_ID | typeof DIRECTORY_REVIEW_PROVIDER_ID {
+  // The CUJ account is not here: it signs in with a mailed code, like anyone
+  // (2026-11-30, apps/convex/functions/lib/testAccount.ts).
   if (email === DIRECTORY_REVIEW_EMAIL) return DIRECTORY_REVIEW_PROVIDER_ID;
   if (email === REVIEWER_EMAIL) return REVIEWER_PROVIDER_ID;
   return "email";

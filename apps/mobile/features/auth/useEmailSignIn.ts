@@ -13,7 +13,14 @@ import { reportWaitlistSignUp } from "./xPixel";
 import { metaBrowserIds } from "./metaBrowserIds";
 import { reportMetaLead } from "./metaPixel";
 import { OTP_LENGTH } from "./CodeBoxes";
-import { REVIEWER_PASSWORD_PROVIDER_ID, mayUsePassword, normalizeSignInEmail, signInProviderForEmail, usesPassword } from "./email";
+import {
+  REVIEWER_PASSWORD_PROVIDER_ID,
+  mailsSignInCode,
+  mayUsePassword,
+  normalizeSignInEmail,
+  signInProviderForEmail,
+  usesPassword,
+} from "./email";
 
 /**
  * The one email field, as state: sign in if you're let in, join the list if not.
@@ -240,6 +247,8 @@ export function useEmailSignIn(options: { source: "homepage" | "login"; onSigned
     submitting,
     error,
     resent,
+    // False for an issued-code account: nothing is mailed, so the screen says so.
+    mailsCode: mailsSignInCode(email),
     described,
     canSubmit:
       step === "request" ? email.trim().length > 3 : step === "password" ? password.trim().length > 0 : code.trim().length === OTP_LENGTH,

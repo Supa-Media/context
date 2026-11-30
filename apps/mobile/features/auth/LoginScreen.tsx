@@ -13,6 +13,7 @@ import { LANDING_ROUTE, LOGIN_ROUTE, safeNextRoute } from "./redirect";
 import { JOIN_HELPER, signInView, WRONG_EMAIL, type JoinVariant } from "./joinInvite";
 import { JoinHeading } from "./JoinHeading";
 import { useEmailSignIn } from "./useEmailSignIn";
+import { ISSUED_CODE_NOT_MAILED, ISSUED_CODE_NOT_RESENT } from "./email";
 import { WaitlistResult } from "./WaitlistResult";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
 import { SignInPreview } from "./SignInPreview";
@@ -177,12 +178,18 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
       ) : (
         <>
           <Text role="heading" aria-level={1} style={styles.pitch}>
-            Check your email.
+            {flow.mailsCode ? "Check your email." : "Enter your code."}
           </Text>
-          <Text variant="rowSub" style={styles.sent}>
-            We sent a six-digit code to <Text style={styles.strong}>{email.trim()}</Text>. It expires in ten
-            minutes.
-          </Text>
+          {flow.mailsCode ? (
+            <Text variant="rowSub" style={styles.sent}>
+              We sent a six-digit code to <Text style={styles.strong}>{email.trim()}</Text>. It expires in ten
+              minutes.
+            </Text>
+          ) : (
+            <Text variant="rowSub" style={styles.sent}>
+              {ISSUED_CODE_NOT_MAILED}
+            </Text>
+          )}
           <Text variant="eyebrow" style={styles.label}>
             Code
           </Text>
@@ -199,7 +206,7 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
           />
           {resent ? (
             <Text variant="foot" role="status" style={styles.resent}>
-              A new code is on its way. The last one no longer works.
+              {flow.mailsCode ? "A new code is on its way. The last one no longer works." : ISSUED_CODE_NOT_RESENT}
             </Text>
           ) : null}
         </>

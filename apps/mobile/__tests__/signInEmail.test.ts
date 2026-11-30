@@ -84,25 +84,12 @@ describe("the address that reaches auth", () => {
   });
 });
 
-describe("production CUJ provider routing", () => {
-  test("only the configured CUJ address uses the fixed-code provider", () => {
-    expect(signInProviderForEmail(normalizeSignInEmail(" CUJ@Example.Test "))).toBe("test-email");
+describe("issued-code provider routing", () => {
+  test("the CUJ account signs in with a mailed code, like a customer (2026-11-30)", () => {
+    // jest.setup.js builds in cuj@example.test as the CUJ address. Its own
+    // provider never mailed a code, so the test inbox waited for nothing.
+    expect(signInProviderForEmail(normalizeSignInEmail(" CUJ@Example.Test "))).toBe("email");
     expect(signInProviderForEmail(normalizeSignInEmail("customer@example.com"))).toBe("email");
-  });
-
-  test("with no CUJ address built in, no address takes its provider", () => {
-    const saved = process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-    delete process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL;
-    try {
-      jest.isolateModules(() => {
-        const fresh = require("../features/auth/email") as typeof import("../features/auth/email");
-        expect(fresh.PRODUCTION_TEST_EMAIL).toBeUndefined();
-        expect(fresh.signInProviderForEmail("cuj@example.test")).toBe("email");
-        expect(fresh.signInProviderForEmail("")).toBe("email");
-      });
-    } finally {
-      process.env.EXPO_PUBLIC_TEST_ACCOUNT_EMAIL = saved;
-    }
   });
 
   test("only the directory reviewer's address uses the reviewer provider", () => {

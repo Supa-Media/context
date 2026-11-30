@@ -7,6 +7,7 @@ import { leading, pointerType as t, radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "./CodeBoxes";
 import { landAfterSignIn } from "./landing";
+import { ISSUED_CODE_NOT_MAILED, ISSUED_CODE_NOT_RESENT } from "./email";
 import { CONSOLE_ROUTE } from "./redirect";
 import { useEmailSignIn, type EmailSignIn } from "./useEmailSignIn";
 import { WaitlistResult } from "./WaitlistResult";
@@ -97,10 +98,16 @@ export function JoinCard({
       ) : (
         <>
           <Text role="heading" aria-level={2} style={styles.title}>
-            Check your email
+            {flow.mailsCode ? "Check your email" : "Enter your code"}
           </Text>
           <Text variant="rowSub" style={styles.foot}>
-            We sent a six-digit code to <Text style={styles.strong}>{email.trim()}</Text>.
+            {flow.mailsCode ? (
+              <>
+                We sent a six-digit code to <Text style={styles.strong}>{email.trim()}</Text>.
+              </>
+            ) : (
+              ISSUED_CODE_NOT_MAILED
+            )}
           </Text>
           <CodeBoxes
             value={code}
@@ -113,7 +120,7 @@ export function JoinCard({
           />
           {resent ? (
             <Text variant="foot" role="status" style={styles.foot}>
-              A new code is on its way. The last one no longer works.
+              {flow.mailsCode ? "A new code is on its way. The last one no longer works." : ISSUED_CODE_NOT_RESENT}
             </Text>
           ) : null}
           <Text variant="foot" style={styles.links}>

@@ -1,7 +1,6 @@
 import { createSupaAuth } from "@supa-media/convex/auth";
 import { productionOtpGuard, sealDevOtpBypass } from "./functions/lib/otpBypass";
 import { APP_REVIEW_PHONE, reviewerTestEmail, directoryReviewTestEmail } from "./functions/lib/reviewerAccount";
-import { testAccountEmail } from "./functions/lib/testAccount";
 import { mayCreateUser } from "./functions/lib/waitlist";
 import { limitEmailCodeSends } from "./functions/lib/emailCodeSends";
 import { userWithSignInEmail } from "./functions/lib/signInEmails";
@@ -113,8 +112,9 @@ const supaAuth = createSupaAuth({
   // life for it. Seven days here would lengthen only that code and would buy
   // the invitation link nothing at all.
   magicLink: { maxAge: 60 * 60 },
-  // The CUJ account and the outside reviewers' accounts each get a provider
-  // of their own that refuses every other address. None has a fixed code: the
+  // The outside reviewers' accounts each get a provider of their own that
+  // refuses every other address. (The CUJ account signs in like a customer,
+  // with a mailed code, since 2026-11-30: `functions/lib/testAccount.ts`.) None has a fixed code: the
   // only codes they accept are ones staff issue (`functions/signInCodes.ts`),
   // single-use, expiring and attempt-limited like any customer's, and starting
   // a sign-in through one mints nothing (`patches/@convex-dev__auth.patch`).
@@ -143,7 +143,7 @@ const supaAuth = createSupaAuth({
       },
     },
   ],
-  testEmail: [...testAccountEmail(), ...reviewerTestEmail(), ...directoryReviewTestEmail()],
+  testEmail: [...reviewerTestEmail(), ...directoryReviewTestEmail()],
   // The framework honours `DEV_OTP_BYPASS` — which changes what the ORDINARY
   // customer provider mints, for every address — unless this is truthy and
   // `CONVEX_SITE_URL` contains it. Passing nothing is not "no opinion": it is
