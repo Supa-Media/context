@@ -27,14 +27,14 @@ export function isProductionTestAccount(user: {
 }
 
 /**
- * The CUJ account's provider. Registered when the address is set, and it opens only with a code
- * staff issue for it (`functions/signInCodes.ts`): random, single-use,
- * expiring, attempt-limited. Until 2026-11-11 it took a fixed code from
- * `TEST_ACCOUNT_SIGNIN_CODE` (and before that `TEST_OTP_EMAIL` /
- * `TEST_OTP_CODE` through the auth patch); nothing reads those now, because a
- * code that works every time fails CASA 1.2.1 / 1.3.x.
+ * The CUJ account signs in like a customer (2026-11-30): asking for a code
+ * mails a random, single-use, ten-minute, rate-limited code to its inbox
+ * through the ordinary `email` provider. From 2026-11-11 it had a provider of
+ * its own (`test-email`) that never mailed anything and opened only with a code
+ * staff issued, while the login page still said "A new code is on its way";
+ * the bots that run its journeys read its inbox, and waited for mail that was
+ * never sent. Staff can still issue it a code (`functions/signInCodes.ts`),
+ * under the ordinary provider, but nothing needs one. The fixed code that
+ * failed CASA 1.2.1 / 1.3.x (`TEST_ACCOUNT_SIGNIN_CODE`, `TEST_OTP_EMAIL`,
+ * `TEST_OTP_CODE`) stays retired.
  */
-export function testAccountEmail(env: Env = process.env): Array<{ email: string; id: string }> {
-  const email = testAccountAddress(env);
-  return email === undefined ? [] : [{ email, id: "test-email" }];
-}

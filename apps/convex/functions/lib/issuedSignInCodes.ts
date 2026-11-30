@@ -25,7 +25,9 @@ export function issuedCodeAccounts(
 ): ReadonlyArray<{ email: string; provider: string }> {
   const cuj = testAccountAddress(env);
   return [
-    ...(cuj === undefined ? [] : [{ email: cuj, provider: "test-email" }]),
+    // The CUJ account signs in with mailed codes through the ordinary provider
+    // (`testAccount.ts`); a code staff issue it goes under the same provider.
+    ...(cuj === undefined ? [] : [{ email: cuj, provider: "email" }]),
     { email: REVIEWER_EMAIL, provider: REVIEWER_PROVIDER_ID },
     { email: DIRECTORY_REVIEW_EMAIL, provider: DIRECTORY_REVIEW_PROVIDER_ID },
   ];
@@ -129,13 +131,23 @@ export async function beforeVerification(ctx: MutationCtx, call: VerifyCall): Pr
   const email = call.params.email.trim().toLowerCase();
   const row = await ctx.db.query("issuedSignInCodes").withIndex("by_email", (q) => q.eq("email", email)).first();
   if (row === null) {
-    const account = issuedCodeAccounts().find((entry) => entry.email === email && entry.provider === call.provider);
+    // The ordinary provider's codes are mostly mailed (the CUJ account's, since
+    // 2026-11-30): a code with no issued row is an ordinary one, not an orphan.
+    const account = issuedCodeAccounts().find(
+      (entry) => entry.email === email && entry.provider === call.provider && entry.provider !== "email",
+    );
     if (account === undefined) return true;
     await dropCodes(ctx, account.provider, email);
     return false;
   }
   if (row.provider !== call.provider) return true;
   if (Math.min(row.expiresAt, row.issuedAt + ISSUED_CODE_LIFETIME_MS) > Date.now()) return true;
+  if (row.provider === "email") {
+    // An issued ordinary code has the library's own ten-minute expiry, and the
+    // code being typed may be a newer mailed one: drop only the bookkeeping.
+    await ctx.db.delete(row._id);
+    return true;
+  }
   await dropCodes(ctx, row.provider, email);
   await ctx.db.delete(row._id);
   return false;

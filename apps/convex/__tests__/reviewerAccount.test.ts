@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import * as reviewerAccountModule from "../functions/lib/reviewerAccount";
 
-import { isProductionTestAccount, testAccountEmail, testAccountAddress } from "../functions/lib/testAccount";
+import { isProductionTestAccount, testAccountAddress } from "../functions/lib/testAccount";
 
 const TEST_ACCOUNT_EMAIL = testAccountAddress() as string;
 import {
@@ -32,9 +32,8 @@ const RETIRED = [
 
 describe("the exception accounts' providers", () => {
   test("each names one address and a provider of its own, and no code", () => {
-    const all = [...testAccountEmail(), ...reviewerTestEmail(), ...directoryReviewTestEmail()];
+    const all = [...reviewerTestEmail(), ...directoryReviewTestEmail()];
     expect(all).toEqual([
-      { email: TEST_ACCOUNT_EMAIL, id: "test-email" },
       { email: REVIEWER_EMAIL, id: "test-email-reviewer" },
       { email: DIRECTORY_REVIEW_EMAIL, id: "test-email-directory-review" },
     ]);
@@ -54,7 +53,6 @@ describe("Google's reviewer has no issued-code provider", () => {
     const auth = readFileSync(new URL("../auth.ts", import.meta.url), "utf8");
     expect(auth).not.toContain("googleReviewTestEmail");
     expect(auth).not.toContain("test-email-google-review");
-    expect(testAccountEmail().map((entry) => entry.email)).not.toContain(GOOGLE_REVIEW_EMAIL);
     expect(Object.keys(reviewerAccountModule)).not.toContain("googleReviewTestEmail");
     expect(Object.keys(reviewerAccountModule)).not.toContain("GOOGLE_REVIEW_PROVIDER_ID");
   });
