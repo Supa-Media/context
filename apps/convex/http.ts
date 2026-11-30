@@ -985,10 +985,11 @@ http.route({ path: "/agent-texts/heartbeats/result", method: "POST", handler: ag
 /* Tex's housekeeping (`functions/housekeeping.ts`): the same shape as dreams; it texts nobody. */
 http.route({ path: "/agent-texts/housekeeping/due", method: "POST", handler: agentWorkerRoute(housekeeping.agentHousekeepingDueHandler) });
 http.route({ path: "/agent-texts/housekeeping/result", method: "POST", handler: agentWorkerRoute(housekeeping.agentHousekeepingResultHandler) });
-/* Tex's own jobs on Tex's own schedule (`functions/texJobGrants.ts`): a grant when one is due, its end, and who has a linked phone. */
+/* Tex's own jobs on Tex's own schedule (`functions/texJobGrants.ts`): a grant when one is due, its end, who has a linked phone, whose one is. */
 http.route({ path: "/agent-texts/jobs/grant", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobGrantHandler) });
 http.route({ path: "/agent-texts/jobs/end", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobEndHandler) });
 http.route({ path: "/agent-texts/jobs/linked", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobLinkedHandler) });
+http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler) });
 
 /* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`). Each path is built by the gateway factory. */
 for (const [path, handler] of TEX_MACHINE_GATEWAY_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) });

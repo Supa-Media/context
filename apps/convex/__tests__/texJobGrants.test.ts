@@ -106,20 +106,28 @@ describe("granting a job", () => {
   test("every route refuses a caller without the texting secret", async () => {
     const t = setupTest();
     const { userId } = await linked(t);
-    for (const path of ["/agent-texts/jobs/grant", "/agent-texts/jobs/end", "/agent-texts/jobs/linked"]) {
+    for (const path of ["/agent-texts/jobs/grant", "/agent-texts/jobs/end", "/agent-texts/jobs/linked", "/agent-texts/jobs/person"]) {
       expect((await agentPost(t, path, { userId, job: "dream" }, "wrong-secret")).status).toBe(401);
     }
   });
 });
 
 describe("who has a linked phone", () => {
-  test("lists linked people's ids and nobody else", async () => {
+  test("lists linked people with their zones and nobody else, never a phone", async () => {
     const t = setupTest();
     const { userId } = await linked(t);
-    const other = await createUser(t, "cy@example.invalid");
+    await t.run((ctx) => ctx.db.insert("accountTimeZones", { userId, timeZone: "Europe/London", updatedAt: Date.now() }));
+    await createUser(t, "cy@example.invalid");
     const { body } = await agentPost(t, "/agent-texts/jobs/linked", {});
-    expect(body.userIds).toEqual([userId]);
-    expect(body.userIds).not.toContain(other);
+    expect(body.people).toEqual([{ userId, timeZone: "Europe/London" }]);
     expect(body.cursor).toBeNull();
+    expect(JSON.stringify(body)).not.toContain(PHONE);
+  });
+
+  test("says whose a phone is, and null for one nobody linked", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    expect((await agentPost(t, "/agent-texts/jobs/person", { phone: PHONE })).body.person).toMatchObject({ userId });
+    expect((await agentPost(t, "/agent-texts/jobs/person", { phone: "+15555550199" })).body).toEqual({ person: null });
   });
 });

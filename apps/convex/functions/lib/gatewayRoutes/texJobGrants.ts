@@ -6,7 +6,8 @@
  *  - `POST /agent-texts/jobs/grant` `{ userId, job }` →
  *    `{ grant: { accessToken, workspaceId, timeZone, phones } | null }`.
  *  - `POST /agent-texts/jobs/end` `{ userId, job }` → `{ status }`.
- *  - `POST /agent-texts/jobs/linked` `{ cursor }` → `{ userIds, cursor }`.
+ *  - `POST /agent-texts/jobs/linked` `{ cursor }` → `{ people: [{ userId, timeZone }], cursor }`.
+ *  - `POST /agent-texts/jobs/person` `{ phone }` → `{ person: { userId, timeZone } | null }`.
  *
  * None carries note text. The plaintext token is made here and returned once;
  * only its hash reaches the database.
@@ -60,4 +61,10 @@ export async function agentJobLinkedHandler(ctx: ActionCtx, body: Record<string,
   const cursor = body.cursor === undefined || body.cursor === null ? null : stringField(body, "cursor");
   if (body.cursor !== undefined && body.cursor !== null && cursor === null) return badRequest();
   return json(await ctx.runQuery(internal.functions.texJobGrants.linkedPeople, { cursor }));
+}
+
+export async function agentJobPersonHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const phone = stringField(body, "phone");
+  if (phone === null || phone.length > 32) return badRequest();
+  return json({ person: await ctx.runQuery(internal.functions.texJobGrants.personOfPhone, { phone }) });
 }
