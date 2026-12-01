@@ -61,6 +61,7 @@ import { ConvexError } from "convex/values";
 import { action, internalAction, internalQuery, query, type ActionCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
+import { recordOnboarding } from "./texOnboarding";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "./lib/crypto";
 import { encryptSecret, decryptSecret, requireKeyset } from "./lib/crypto";
@@ -395,6 +396,8 @@ export const consumeAttemptAndExchange = internalMutation({
     // backfill window and a mailbox folder — out of a consent screen that
     // only ever named a calendar. An attempt is for the products it parked.
     if (!attempt.products.includes("gmail")) return null;
+    // Tex onboarding metrics: back from Google's screen with a code (`functions/texOnboarding.ts`).
+    for (const product of attempt.products) await recordOnboarding(ctx, attempt.startedBy, { kind: "connect", name: product, outcome: "returned" });
 
     await ctx.scheduler.runAfter(0, internal.functions.googleConnect.exchangeAndBind, {
       workspaceId: attempt.workspaceId,
@@ -428,6 +431,7 @@ export const consumeGoogleAttemptAndExchange = internalMutation({
     await ctx.db.delete(attempt._id);
     if (attempt.expiresAt < Date.now()) return null;
     if (attempt.hashedCompletion !== args.hashedCompletion) return null;
+    for (const product of attempt.products) await recordOnboarding(ctx, attempt.startedBy, { kind: "connect", name: product, outcome: "returned" });
 
     await ctx.scheduler.runAfter(0, internal.functions.googleConnect.exchangeAndBindGoogle, {
       ...(attempt.client === "agent" ? { client: "agent" as const } : {}),
@@ -551,6 +555,7 @@ export const exchangeAndBindGoogle = internalAction({
           error instanceof GoogleOAuthError
             ? error.message
             : "Google did not complete the connection.",
+        products: args.products,
       });
       return null;
     }

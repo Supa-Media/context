@@ -11,6 +11,9 @@
  *    totals, counted from the rows kept here, for a developer), or `{ status: "refused" }`; the figures and spend are
  *    Tex's Worker's own, read with its own analytics token
  *
+ *  - `/agent-texts/onboarding` and `/agent-texts/lab-onboarding`: Tex onboarding metrics, registered from here
+ *    (`./texOnboarding.ts`)
+ *
  * Always 200 with a status, `bad_request` for a body without a token. The token is hashed here and the person is read
  * from its grant; nothing in the body names who acts, and nothing is logged.
  */
@@ -19,6 +22,7 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { json, stringField } from "../gatewayAuth";
+import { TEX_ONBOARDING_ROUTES } from "./texOnboarding";
 
 async function hashedOf(body: Record<string, unknown>): Promise<string | null> {
   const accessToken = stringField(body, "accessToken");
@@ -79,4 +83,6 @@ export const LAB_WHO_ROUTES = [
   ["/agent-texts/lab-shared", labSharedHandler],
   ["/agent-texts/lab-tool-stats", labToolStatsHandler],
   ["/agent-texts/lab-tex-stats", labTexStatsHandler],
+  // Tex onboarding metrics: a texter's setup steps and facts, and the Lab's onboarding counts (`./texOnboarding.ts`).
+  ...TEX_ONBOARDING_ROUTES,
 ] as const;

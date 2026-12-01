@@ -18,8 +18,16 @@ import { grantedScopesFor } from "../googleOAuth";
 import { planForBinding } from "./consentPlan";
 import { DEFAULT_MAIL_QUOTA_BYTES } from "./config";
 import { defaultGoogleDestinationFolder } from "./validation";
+import { recordOnboarding, recordOnboardingForWorkspace } from "../../texOnboarding";
+import { causeOf } from "../texOnboarding";
 
-export const recordConnectFailureArgs = { workspaceId: v.id("workspaces"), errorCode: v.string(), message: v.string() };
+export const recordConnectFailureArgs = {
+  workspaceId: v.id("workspaces"),
+  errorCode: v.string(),
+  message: v.string(),
+  /** Which products the failed attempt was for; absent is Gmail's own connect. */
+  products: v.optional(v.array(v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat")))),
+};
 
 export const recordConnectFailureReturns = v.null();
 
@@ -36,6 +44,10 @@ export async function recordConnectFailureHandler(
   console.log(
     JSON.stringify({ event: "mail.connect_failed", workspaceId: args.workspaceId, errorCode: args.errorCode }),
   );
+  // Tex onboarding metrics: the connect failed, by its code (`functions/texOnboarding.ts`).
+  for (const product of args.products ?? ["gmail" as const]) {
+    await recordOnboardingForWorkspace(ctx, args.workspaceId, { kind: "connect", name: product, outcome: "failed", cause: causeOf(args.errorCode) });
+  }
   return null;
 }
 
@@ -200,6 +212,7 @@ export async function applyGmailConnectionBindingHandler(
     action: existing === null ? "mail.connected" : "mail.reconnected",
     details: { mailboxSlug: fields.gmail.mailboxSlug, backfillDays: args.backfillDays },
   });
+  await recordOnboarding(ctx, args.boundBy, { kind: "connect", name: "gmail", outcome: "finished" }, now);
   // Tex is told every turn which Google accounts they have connected (`lib/texIdentity/identity.ts`): their person object hears now.
   await refreshTexting(ctx, args.boundBy);
   // Its "Send mail as" addresses, read once the grant is in place (`functions/gmailSendAs.ts`); the hourly sweep retries.

@@ -481,7 +481,7 @@ export const exchangeAndBindChat = internalAction({
       await ctx.runMutation(internal.functions.googleConnect.recordConnectFailure, {
         workspaceId: args.workspaceId,
         errorCode: isGoogleReconnectRequired(error) ? "CHAT_CODE_EXPIRED" : "CHAT_EXCHANGE_FAILED",
-        message: error instanceof GoogleOAuthError ? error.message : "Google did not complete the connection.",
+        message: error instanceof GoogleOAuthError ? error.message : "Google did not complete the connection.", products: ["chat"],
       });
       return null;
     }

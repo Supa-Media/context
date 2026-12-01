@@ -59,6 +59,7 @@ import { cardInputValidator, checkedCard } from "./lib/vaultCard";
 import { deleteKey, editEntry } from "./lib/vaultEdit";
 import { allowClient, cutClients, giveKey, listFor, takeKey } from "./lib/vaultPeople";
 import { requestChatValidator, shareChoiceValidator, type ShareChoice } from "./lib/vaultChat";
+import { recordOnboarding } from "./texOnboarding";
 import {
   fieldValuesValidator,
   kindValidator,
@@ -245,15 +246,15 @@ export const checkVaultRequest = internalMutation({
 });
 
 /**
- * Spend a request, after its write landed. Same checks as before the write,
- * again, in one transaction: of two saves that both wrote, exactly one spends
- * the link and the other is told it was used.
+ * Spend a request, after its write landed. Same checks as before the write, again, in one transaction: of two saves
+ * that both wrote, exactly one spends the link and the other is told it was used. An add spent is a saved login.
  */
 export const consumeVaultRequest = internalMutation({
   args: requestCheckArgs,
   handler: async (ctx, args): Promise<LiveRequest> => {
     const row = await liveRequest(ctx, args);
     await ctx.db.patch(row._id, { usedAt: Date.now() });
+    if (row.kind === "add") await recordOnboarding(ctx, row.userId, { kind: "fact", name: "saved_login", value: 1 }); // the Logins rung's fact
     return { workspaceId: row.workspaceId, entryId: row.entryId ?? null, granteeUserId: row.granteeUserId ?? null };
   },
 });

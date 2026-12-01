@@ -61,6 +61,7 @@ import { archivedAccountTables } from "./functions/lib/schema/archivedAccounts";
 import { agentTurnTables } from "./functions/lib/schema/agentTurns";
 import { usagePeopleTables } from "./functions/lib/schema/usagePeople";
 import { signupChannelTables } from "./functions/lib/schema/signupChannels";
+import { texOnboardingTables } from "./functions/lib/schema/texOnboarding";
 import { appVitalsTables } from "./functions/lib/schema/appVitals";
 import { mcpToolFailureTables } from "./functions/lib/schema/mcpToolFailures";
 import { searchTimingTables } from "./functions/lib/schema/searchTimings";
@@ -175,6 +176,7 @@ const schema = defineSchema({
   ...agentTurnTables,
   ...usagePeopleTables,
   ...signupChannelTables,
+  ...texOnboardingTables,
   ...appVitalsTables,
   ...mcpToolFailureTables,
   ...searchTimingTables,

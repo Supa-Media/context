@@ -2,9 +2,10 @@
  * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
  * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
  * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
- * gateway config"), in seven sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
+ * gateway config"), in nine sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
  * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
- * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset.
+ * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset, and
+ * Tex onboarding's events and each recent sign-up's life rung (`onboarding.csv`, `rungs.csv`).
  *
  * Every run asks again:
  * 1. **That this deployment still names a usage workspace.** Unset, the source stops. (Which workspace was checked
@@ -12,7 +13,7 @@
  * 2. **That the person who armed it is still an owner**, by the workspace object's own members.
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
- * 4. **That its seven sheets are owners only**, by both of the workspace's renderings (member and guest): each must
+ * 4. **That its nine sheets are owners only**, by both of the workspace's renderings (member and guest): each must
  *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
  *    path is checked before anything is read, and only then is it skipped.
@@ -39,9 +40,11 @@ const SINCE_MS = 2 * DAY_MS;
 const FIRST_SINCE_MS = 30 * DAY_MS;
 /** What "returning" looks back over: active today and active on another day in the 7 before. */
 const RETURNING_DAYS = 7;
+/** The capability catalog's entries, as `CAPABILITIES` in `apps/convex/functions/lib/texOnboarding.ts` says them (a test holds the two equal). */
+export const ONBOARDING_CAPABILITIES = Object.freeze(["habit", "calendar", "email", "checkins", "connectors", "logins", "knows_context"]);
 
 /**
- * The seven sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
+ * The nine sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
  * added after the source was armed, so a deployment whose owners have not made it yet still runs the others: a missing
  * one is skipped (its path is still checked owners only), and the run says so.
  */
@@ -117,6 +120,7 @@ export const USAGE_SHEETS = Object.freeze({
     date: "at",
     keepDays: 14,
     optional: true,
+    rows: "connector calls",
     columns: [
       { name: "id", type: "text" },
       { name: "at", type: "date" },
@@ -143,6 +147,45 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "kind", type: "text" },
       { name: "ms", type: "number" },
       { name: "session", type: "text" },
+    ],
+  },
+  // Tex onboarding (`apps/convex/functions/texOnboarding.ts`, `docs/decisions/data-and-metrics/onboarding-funnel.md`):
+  // one row per setup step outcome, connect moment (started, returned, finished, failed) and change in a fact Tex
+  // reports. Codes and numbers only. 400 days, as sign-ups keep.
+  onboarding: {
+    file: "onboarding.csv",
+    key: "id",
+    date: "at",
+    keepDays: 400,
+    optional: true,
+    rows: "onboarding events",
+    columns: [
+      { name: "id", type: "text" },
+      { name: "at", type: "date" },
+      { name: "person", type: "text" },
+      { name: "kind", type: "text" },
+      { name: "name", type: "text" },
+      { name: "outcome", type: "text" },
+      { name: "cause", type: "text" },
+      { name: "value", type: "number" },
+    ],
+  },
+  // One row per person who signed up: their life rung (a-d) now, a day and a week after sign-up (empty until that
+  // day has passed), and 1 or 0 for each capability catalog entry they have (B2a). Rewritten every run from facts.
+  rungs: {
+    file: "rungs.csv",
+    key: "person",
+    date: "day",
+    keepDays: 400,
+    optional: true,
+    rows: "rungs",
+    columns: [
+      { name: "person", type: "text" },
+      { name: "day", type: "date" },
+      { name: "rung", type: "text" },
+      { name: "day1", type: "text" },
+      { name: "day7", type: "text" },
+      ...ONBOARDING_CAPABILITIES.map((name) => ({ name, type: "number" })),
     ],
   },
   bugs: {
@@ -181,6 +224,10 @@ const APP_KINDS = new Set(["start", "load", "session", "error"]);
  * equal): a short lower-case token, never a URL or another query key. Anything else an export carries is not written.
  */
 export const REF_TOKEN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** An onboarding event's kind, and the shape of its name, outcome and cause codes (`apps/convex/functions/lib/texOnboarding.ts`). */
+const ONBOARDING_KINDS = new Set(["step", "connect", "fact"]);
+const ONBOARDING_CODE = /^[a-z][a-z0-9_]{0,39}$/;
+const LIFE_RUNGS = new Set(["a", "b", "c", "d"]);
 /** A report's reference: the 32-hex event id the person was told. */
 const REFERENCE = /^[0-9a-f]{32}$/;
 
@@ -344,7 +391,31 @@ export async function usageRows(exported, { key, held, now }) {
     });
   }
 
-  return { activity: [...days.values()], signups, replies, calls, app, bugs, connectors };
+  // Tex onboarding: one row per event by its person, kind, name and time, and one row per person's rung. Codes only;
+  // anything that is not one is not written.
+  const onboarding = [];
+  for (const event of exported.onboarding?.events ?? []) {
+    if (!Number.isFinite(event?.at) || !ONBOARDING_KINDS.has(event.kind) || typeof event.name !== "string" || !ONBOARDING_CODE.test(event.name)) continue;
+    const outcome = typeof event.outcome === "string" && ONBOARDING_CODE.test(event.outcome) ? event.outcome : "";
+    if (event.kind !== "fact" && outcome === "") continue;
+    const value = event.kind === "fact" && Number.isInteger(event.value) && event.value >= 0 ? String(event.value) : "";
+    if (event.kind === "fact" && value === "") continue;
+    const person = await mac(event.userId);
+    if (person === null) continue;
+    const cause = event.kind === "connect" && outcome === "failed" && typeof event.cause === "string" && ONBOARDING_CODE.test(event.cause) ? event.cause : "";
+    onboarding.push({ id: `${event.at}:${person}:${event.kind}:${event.name}:${outcome || value}`, at: instant(event.at), person, kind: event.kind, name: event.name, outcome, cause, value });
+  }
+  const rungs = [];
+  for (const row of exported.onboarding?.rungs ?? []) {
+    if (!Number.isFinite(row?.joined) || !LIFE_RUNGS.has(row.now)) continue;
+    const person = await mac(row.userId);
+    if (person === null) continue;
+    const has = new Set(Array.isArray(row.has) ? row.has : []);
+    const checkpoint = (value) => (LIFE_RUNGS.has(value) ? value : "");
+    rungs.push({ person, day: dayOf(row.joined), rung: row.now, day1: checkpoint(row.day1), day7: checkpoint(row.day7), ...Object.fromEntries(ONBOARDING_CAPABILITIES.map((name) => [name, has.has(name) ? "1" : "0"])) });
+  }
+
+  return { activity: [...days.values()], signups, replies, calls, app, bugs, connectors, onboarding, rungs };
 }
 
 /**
@@ -439,7 +510,7 @@ export async function runUsageSource(deps) {
   if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
   const said = [];
-  if (absent.has("connectors")) said.push(`connector-calls.csv is missing, so connector calls weren't written. Make it with the columns ${USAGE_SHEETS.connectors.columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
+  for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") said.push(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "ok", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };
