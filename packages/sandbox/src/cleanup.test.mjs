@@ -322,3 +322,20 @@ test("deployingPullRequests finds the numbers with a run still going, reads each
     : new Response(JSON.stringify({ workflow_runs: "nope" }), { status: 200 }));
   await assert.rejects(deployingPullRequests("t", "owner/repo", ["7"], { fetchImpl: notAList }), /not a list/);
 });
+
+test("deployingPullRequests treats a pull request GitHub no longer has (404) as not deploying, and still fails closed on any other status", async () => {
+  const requested = [];
+  const respond = (status) => async (url) => {
+    requested.push(url);
+    if (url === "https://api.github.com/repos/owner/repo/pulls/3963") return new Response("{}", { status });
+    if (url === "https://api.github.com/repos/owner/repo/pulls/7") return new Response(JSON.stringify({ head: { ref: "b1" } }), { status: 200 });
+    if (url.includes("/runs?")) return new Response(JSON.stringify({ workflow_runs: [{ status: "in_progress", display_title: `Preview: b1 ${"a".repeat(40)}` }] }), { status: 200 });
+    return new Response("{}", { status: 500 });
+  };
+  const deploying = await deployingPullRequests("t", "owner/repo", ["3963", "7"], { fetchImpl: respond(404) });
+  assert.deepEqual([...deploying], ["7"], "the gone pull request is skipped and the sweep goes on to the next");
+  assert.equal(requested.filter((url) => url.includes("/runs?")).length, 2, "no runs are read for the gone pull request");
+  for (const status of [401, 403, 410, 422, 429, 500, 502]) {
+    await assert.rejects(deployingPullRequests("t", "owner/repo", ["3963", "7"], { fetchImpl: respond(status) }), new RegExp(`#3963 \\(HTTP ${status}\\)`));
+  }
+});
