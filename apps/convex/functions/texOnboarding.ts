@@ -29,6 +29,7 @@ import {
   lifeRung,
   capabilitiesAt,
   LIFE_RUNGS,
+  MAX_FACT_VALUE,
   ONBOARDING_STEPS,
   onboardingEventOf,
   RUNG_CHECKPOINTS,
@@ -89,6 +90,25 @@ export async function recordOnboardingForWorkspace(ctx: MutationCtx, workspaceId
   const workspace = await ctx.db.get(workspaceId);
   if (workspace === null || workspace.kind !== "personal") return false;
   return await recordOnboarding(ctx, workspace.createdBy, event);
+}
+
+/**
+ * One more real ask for a personal workspace's owner (B2a's Habit fact): a 1:1 text Tex answered and did something
+ * for, using at least one tool that worked. A greeting with nothing done is not one. Counted up to `MAX_FACT_VALUE`.
+ */
+export async function countRealAsk(ctx: MutationCtx, turn: { workspaceId: Id<"workspaces">; client: string; kind?: string; outcome: string; trace: readonly unknown[] }): Promise<boolean> {
+  if (turn.client !== "texts" || turn.kind !== "one" || turn.outcome !== "answered") return false;
+  if (!turn.trace.some((step) => (step as { kind?: unknown }).kind === "tool" && (step as { ok?: unknown }).ok === true)) return false;
+  const workspace = await ctx.db.get(turn.workspaceId);
+  if (workspace === null || workspace.kind !== "personal") return false;
+  const latest = await ctx.db
+    .query("texOnboardingEvents")
+    .withIndex("by_user_kind_name", (q) => q.eq("userId", workspace.createdBy).eq("kind", "fact").eq("name", "real_asks"))
+    .order("desc")
+    .first();
+  const value = (latest?.value ?? 0) + 1;
+  if (value > MAX_FACT_VALUE) return false;
+  return await recordOnboarding(ctx, workspace.createdBy, { kind: "fact", name: "real_asks", value });
 }
 
 /** Tex's Worker reporting a texter's events by their phone. Unknown phones and unlisted words are dropped. */

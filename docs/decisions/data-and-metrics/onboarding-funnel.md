@@ -2,8 +2,11 @@
 
 *Approved to build by Sayo through Billy, 2026-11-30 10:52 PM ET, with the listed defaults ("Yes, start building
 onboarding with those defaults"). The design is `@supa` `projects/tex-onboarding/brain-dump-2026-11-30-sayo-seyi.md`
-(A6, B2a, B3, Success metrics); the sub-project is `projects/tex-onboarding/metrics.md`. Billy's privacy call on a
-per-person view is still open, so everything here is counts, or rows nobody can tell the person of.*
+(A6, B2a, B3, Success metrics); the sub-project is `projects/tex-onboarding/metrics.md`. Billy's privacy call
+(decided by Billy, 2026-11-30): inferred facts and suggested workspaces are saved only after the person confirms them;
+the Lab and anything outside the owners stays counts only; per-person rows are fine in the owners-only
+`onboarding.csv` and `rungs.csv`, keyed by the MAC'd person id like every usage sheet, with no names, numbers,
+message text or raw mail-derived content.*
 
 ## What is recorded
 
@@ -13,13 +16,16 @@ per-person view is still open, so everything here is counts, or rows nobody can 
     (`offered`, `done`, `declined`, `skipped`, `own` for doing it without an offer);
   - **connect**: a product (`gmail`, `calendar`, `chat`, `connector`) and its moment (`started`, sent to Google's
     screen; `returned`, back from it with a code; `finished`, the connection saved; `failed`, with a cause code);
-  - **fact**: a number Tex reports when it changes (`about_me_areas`, `real_asks`, `checkin_on`, `web_sign_in`) or
-    the control plane does (`saved_login`, when a vault add link is spent).
+  - **fact**: a number Tex reports when it changes (`about_me_areas`, `checkin_on`, `web_sign_in`) or the control
+    plane does (`saved_login`, when a vault add link is spent; `real_asks`, below).
   A step repeating its latest outcome, or a fact its value, adds nothing. Every connect moment is kept.
 - **Who records what.** The control plane records each Google connect's moments where they happen
   (`lib/googleConnect/attempts.ts`, the callbacks in `googleConnect.ts` and `calendarConnect.ts`, the bindings and
   failures) and a saved login (`vault.ts`). Tex's Worker records the setup steps and its facts by phone
   (`POST /agent-texts/onboarding`, behind `AGENT_WORKER_SECRET`, ten a call, unlisted words dropped).
+- **Real asks are counted from Tex's turns** (`countRealAsk`, called where a turn is logged, `agentTurns.ts`): a 1:1
+  text Tex answered with at least one tool that worked is one more, up to 100. A greeting with nothing done, a group
+  text or a failed turn is not one. Habit is three (a metric threshold, tune later).
 - **The door is not an event.** It is the sign-up channel and `ref` each account already has (`signupChannels.ts`,
   `sign-ups.csv`).
 - Deleted with the account (`lib/account/personalRows.ts`).
@@ -55,5 +61,4 @@ decide for him).
 
 **What a simplification would cost.** Storing the rung instead of deriving it would let it drift from the facts and
 make day 1 and day 7 unreadable after the fact. Letting Tex send free text, or a step name not on the list, would put
-a person's words in a sheet. A per-person Lab view before Billy's call is staff access to user data he has not
-reviewed. Tests: `apps/convex/__tests__/texOnboardingMetrics.test.ts`, `apps/mcp/test/dataSyncUsage.test.mjs`.
+a person's words in a sheet. A per-person Lab view is staff access to user data, which Billy's call keeps to counts. Tests: `apps/convex/__tests__/texOnboardingMetrics.test.ts`, `apps/mcp/test/dataSyncUsage.test.mjs`.

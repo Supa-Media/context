@@ -20,6 +20,7 @@ import { TEXTS_CLIENT_ID } from "./textLinks";
 import { writingCostMicroUsd } from "./lib/jev/meter";
 import { insertTurn } from "./lib/agentTurnMark";
 import { TEX_STATE_FILES } from "@context/shared/src/texContract/texStateFiles.cjs";
+import { countRealAsk } from "./texOnboarding";
 
 /** How long a turn's row is kept. Long enough to compare weeks, no longer. */
 export const AGENT_TURN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -149,10 +150,11 @@ export const recordAgentTurn = internalMutation({
         ? { list: shown.list, each: shown.each.map((tool) => ({ name: tool.name, chars: count(tool.chars, 1_000_000), print: tool.print })) }
         : undefined;
 
+    const client = session.clientId === TEXTS_CLIENT_ID ? ("texts" as const) : ("app" as const);
     await insertTurn(ctx, {
       workspaceId: session.workspaceId,
       grantId: session.grantId,
-      client: session.clientId === TEXTS_CLIENT_ID ? "texts" : "app",
+      client,
       provider: args.provider,
       model: args.model,
       outcome: args.outcome,
@@ -169,6 +171,8 @@ export const recordAgentTurn = internalMutation({
       trace,
       ...(tools === undefined ? {} : { tools }),
     });
+    // Tex onboarding metrics: a 1:1 text Tex did something for is one more real ask (`texOnboarding.ts`).
+    await countRealAsk(ctx, { workspaceId: session.workspaceId, client, kind: args.kind, outcome: args.outcome, trace });
     return true;
   },
 });
