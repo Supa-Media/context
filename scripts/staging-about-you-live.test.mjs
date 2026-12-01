@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCENARIOS, scenariosFor, setupVerdict, stepsFor } from "./staging-about-you-live.mjs";
+import { SCENARIOS, linkKindsOf, scenariosFor, setupVerdict, stepsFor } from "./staging-about-you-live.mjs";
 
 const LINK = "https://staging.example/signin/abcdefABCDEF0123";
 const ready = { name: "about_you", outcome: "offered", at: 1 };
@@ -83,4 +83,8 @@ test("links in Tex's own words that are not the sign-in link are counted", () =>
   const ready = { name: "about_you", outcome: "offered", at: 1 };
   assert.equal(setupVerdict({ texts: ["Connect here: https://app.example/connect/gmail", LINK], steps: [ready] }).otherLinks, 1);
   assert.equal(setupVerdict({ texts: ["No links here.", LINK], steps: [ready] }).otherLinks, 0);
+});
+
+test("link kinds name the page by its path's shape, never the host", () => {
+  assert.deepEqual(linkKindsOf(["Open https://app.example/connect/gmail then", "See https://accounts.google.com/x", LINK, "https://app.example/privacy", "https://app.example/a"]), ["connect", "google", "other", "privacy", "signin"]);
 });
