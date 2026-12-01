@@ -148,10 +148,33 @@ describe("team bases described for a privacy call", () => {
       expect.arrayContaining([
         { at: "(the Tex folder)", depth: 0, kind: "folder", ...people, coversInstructions: true, coversLedger: true },
         { at: "instructions.md", depth: 1, kind: "file", ...people, coversInstructions: true, coversLedger: false },
-        { at: "routines/…", depth: 2, kind: "file", ...people, coversInstructions: false, coversLedger: false },
+        { at: "other", depth: 2, kind: "file", ...people, coversInstructions: false, coversLedger: false },
       ]),
     );
     expect(JSON.stringify(dry.teamDetail)).not.toContain("call-mom");
     expect((await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: false })).teamDetail).toEqual([]);
+  });
+
+  test("a team base on a person's own file or folder is labelled 'other', and its name never appears in the answer", async () => {
+    const t = setupTest();
+    const owner = await createUser(t, "owner@example.com");
+    const member = await createUser(t, "member@example.com");
+    const ws = await createWorkspace(t, owner, "texedit-names", { kind: "personal" });
+    await addMember(t, ws, member, "member", owner);
+    await seedTreeRows(t, ws, ["tex/", "tex/call-mom.md", "tex/my-trip/", "tex/my-trip/notes.md"]);
+    await t.run(async (ctx) => {
+      for (const path of ["tex/call-mom.md", "tex/my-trip/notes.md"]) {
+        const row = await nodeAt(ctx.db, ws, path);
+        await ctx.db.patch(row!._id, { access: { base: "team" } });
+      }
+    });
+    const dry = await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true });
+    expect(dry).toMatchObject({ teamBases: 2, teamOther: 2 });
+    expect(dry.teamDetail).toEqual([
+      expect.objectContaining({ at: "other", depth: 1, kind: "file" }),
+      expect.objectContaining({ at: "other", depth: 2, kind: "file" }),
+    ]);
+    const answer = JSON.stringify(dry);
+    for (const name of ["call-mom", "my-trip", "notes"]) expect(answer).not.toContain(name);
   });
 });
