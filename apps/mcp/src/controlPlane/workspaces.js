@@ -44,6 +44,15 @@ export function createWorkspaceMethods({ post, required }) {
       return objectOrNull(required(parsed, "invite"), "invite");
     },
 
+    /**
+     * The person's own pending invitations (`{ok: true, list}`), or their answer to one (`{slug, answer}` gives
+     * `{ok: true, answered, workspace}`); `{ok: false, message}` or null. From their personal workspace only.
+     */
+    async workspaceInvitations(accessToken, expectedWorkspaceId, request) {
+      const parsed = await post("/gateway/workspaces/invitations", { accessToken, expectedWorkspaceId, ...request });
+      return objectOrNull(required(parsed, "invitations"), "invitations");
+    },
+
     /** `{ok: true, url}`, `{ok: false, message}` or null. */
     async connectGoogle(accessToken, expectedWorkspaceId, kind) {
       const parsed = await post("/gateway/workspaces/connect-google", { accessToken, expectedWorkspaceId, kind });

@@ -34,6 +34,8 @@ export { gatewayAccessMirrorHandler } from "./accessMirror";
 export { gatewayRowsMirrorHandler } from "./rowsMirror";
 import { isLayoutName, layoutStructure } from "../workspaces/layouts";
 import { clearanceOf } from "../clearance";
+import { readsAsChat } from "../nodes/chatFolders";
+import { audienceOfNames } from "../pinnedReaders";
 import { toConvexError } from "../filesFns/operationErrors";
 import { giveJob, jobFolderPath } from "../../builtInFolders";
 
@@ -314,4 +316,43 @@ export async function gatewayWorkspacesConnectGoogleHandler(
   // (Dev2, 2026-10-20); Calendar keeps Connected apps.
   const path = kind === "gmail" ? ADD_GMAIL_ROUTE : integrationsSettingsPath(entry.slug);
   return json({ google: { ok: true, url: `${origin}${path}` } });
+}
+
+/**
+ * `/gateway/workspaces/invitations` — the person's own pending invitations
+ * (t116: an agent offers "you've been invited to @acme, want to join?"), and,
+ * with `slug` and `answer` (`join` | `decline`), their answer to one.
+ *
+ * Only through the person's own personal workspace, as its owner: an invitation
+ * is theirs to answer, never a shared workspace's or a group chat's. The list
+ * names workspaces by handle, name and role only, never the inviter or anybody
+ * in them. A slug they hold no invitation to is `{ ok: false }` in one set of
+ * words whether or not it exists.
+ */
+export async function gatewayWorkspacesInvitationsHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const slug = body.slug === undefined ? null : stringField(body, "slug");
+  const answer = body.answer === undefined ? null : body.answer === "join" || body.answer === "decline" ? body.answer : undefined;
+  if (answer === undefined || (slug === null) !== (answer === null) || (slug !== null && slug.length > MAX_NAME_FIELD)) {
+    return json({ invitations: null });
+  }
+  const cleared = await clear(ctx, body);
+  if (cleared === null) return json({ invitations: null });
+  const { entry } = cleared;
+  if (entry.kind !== "personal" || entry.role !== "owner" || readsAsChat(entry.grantedNames) || audienceOfNames(entry.grantedNames) === "guest") {
+    return json({ invitations: { ok: false, message: "Invitations are answered from the person's own workspace, by them." } });
+  }
+  if (slug === null) {
+    const list = await ctx.runQuery(internal.functions.gatewayWorkspaces.myInvitations, { actorUserId: cleared.actorUserId });
+    return json({ invitations: { ok: true, list } });
+  }
+  const answered = await ctx.runMutation(internal.functions.gatewayWorkspaces.answerInvitation, {
+    actorUserId: cleared.actorUserId,
+    actorClientId: cleared.clientId,
+    slug,
+    join: answer === "join",
+  });
+  if (answered === null) {
+    return json({ invitations: { ok: false, message: "There is no invitation waiting for this person to that workspace." } });
+  }
+  return json({ invitations: { ok: true, answered: answer, workspace: answered } });
 }

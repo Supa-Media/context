@@ -53,6 +53,12 @@ export const IN_APP_MESSAGES = {
     store: "messageReads",
     askAgainAfterMs: 7 * DAY_MS,
   },
+  /**
+   * "You've been invited to …": an invitation waiting for somebody who already
+   * has a workspace (t116). Its answer is the invitation's own: joined or
+   * declined, it is no longer waiting.
+   */
+  "workspace-invitation": { kind: "onboarding", priority: 85, scope: "account", store: "own" },
   /** "Context is in early beta". */
   "beta-notice": { kind: "onboarding", priority: 80, scope: "account", store: "messageReads" },
   /**

@@ -33,6 +33,7 @@ import { actionManual, actionNames, findAction, toolsManual } from "./manual.js"
 import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./workspaces.js";
 import { orientMailSection, readMailHealth } from "../../../../packages/shared/src/texContract/mailHealth.cjs";
 import { phase } from "../mcp/phase.js";
+import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer } from "./area.js";
 import { botCheckAnswer, recordCheckIn } from "./botCheck.js";
 
@@ -170,7 +171,7 @@ async function overview(store, scope, rules, overrides) {
   // `index.md` read once for the front page and the save procedure, and only where this caller may see it.
   let indexText = null;
   const indexOnce = () => (indexText ??= canSee("index.md", scope, rules, overrides) ? readIndexText(store) : Promise.resolve(null));
-  const [survey, page, procedure, privateIndex, globalNote, others, mailboxes, areaSeats] = await Promise.all([
+  const [survey, page, procedure, privateIndex, globalNote, others, mailboxes, areaSeats, invitations] = await Promise.all([
     timed("survey", () => surveyOf(store, store, scope, rules, overrides)),
     timed("front_page", () => frontParagraphOf(store, scope, rules, overrides, indexOnce())),
     timed("save_procedure", () => readSaveProcedure(store, scope, rules, overrides, indexOnce())),
@@ -189,6 +190,8 @@ async function overview(store, scope, rules, overrides) {
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("mail_health", () => readMailHealth(store)) : Promise.resolve([]),
     // Who holds each area and how to reach it, so an agent routes a problem to the area that owns it.
     timed("area_seats", () => areaSeatsSection(store, scope, rules, overrides)),
+    // The workspaces the person was invited to (t116): theirs alone, so only on their own workspace.
+    scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("invitations", () => readInvitations(store)) : Promise.resolve([]),
   ]);
 
   const parts = [CONTEXT_INTRO];
@@ -233,6 +236,8 @@ async function overview(store, scope, rules, overrides) {
   }
   const mail = orientMailSection(mailboxes, Date.now(), { v2 });
   if (mail) parts.push(mail);
+  const invited = invitationsSection(invitations);
+  if (invited) parts.push(say(invited));
   parts.push(say(`## How to work here\n\n${HOW_TO_WORK}`));
   parts.push(markLine());
   return toolText(parts.join("\n\n---\n\n"));

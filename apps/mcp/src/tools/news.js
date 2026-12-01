@@ -43,6 +43,12 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-01",
     text:
+      'manage has a new action, join `{ workspace?, answer? }`: with no args it lists the workspaces the person was invited to, by @handle; ' +
+      'with workspace and answer join or decline it answers one, on the person\'s own yes or no. orient says when one is waiting.',
+  },
+  {
+    date: "2026-12-01",
+    text:
       "fetch of a chat's history file (history.ledger.json, a person's or a group chat's) takes args { lines: \"<a>-<b>\" }, " +
       "{ section }, { outline } and { full: true } like any long note, so the more: line a long history ends with reads on instead of " +
       "being refused.",
@@ -585,7 +591,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "de03fffa";
+export const TOOL_SHAPE = "f6ab9988";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

@@ -16,6 +16,8 @@ const FOLDERS = { clients: "4-clients", teams: "5-teams", products: "6-products"
 
 export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, workspaces, grants }) {
   const calls = [];
+  /** userId → [{ slug, name, role }]: the invitations each person can still answer (`/gateway/workspaces/invitations`). */
+  const invitations = new Map();
 
   async function clear(body) {
     const grant = await grantForAccessToken(body.accessToken);
@@ -78,6 +80,21 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
         if (cleared.entry.role !== "owner") return { invite: { ok: false, message: "Only an owner of this workspace can invite people into it." } };
         return { invite: { ok: true, invited: body.invitations.length } };
       }
+      case "/gateway/workspaces/invitations": {
+        // As `gatewayWorkspacesInvitationsHandler`: the person's own, from their personal workspace as its owner.
+        const cleared = await clear(body);
+        if (!cleared) return { invitations: null };
+        calls.push({ path, userId: cleared.grant.userId, workspaceId: cleared.entry.workspaceId, slug: body.slug, answer: body.answer });
+        if (cleared.entry.kind !== "personal" || cleared.entry.role !== "owner") {
+          return { invitations: { ok: false, message: "Invitations are answered from the person's own workspace, by them." } };
+        }
+        const mine = invitations.get(cleared.grant.userId) ?? [];
+        if (body.slug === undefined) return { invitations: { ok: true, list: mine } };
+        const found = mine.find((row) => row.slug === body.slug);
+        if (!found) return { invitations: { ok: false, message: "There is no invitation waiting for this person to that workspace." } };
+        invitations.set(cleared.grant.userId, mine.filter((row) => row !== found));
+        return { invitations: { ok: true, answered: body.answer, workspace: found } };
+      }
       case "/gateway/workspaces/connect-google": {
         const cleared = await clear(body);
         if (!cleared) return { google: null };
@@ -92,5 +109,6 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
     }
   }
 
-  return { handle, calls };
+  const invite = (userId, row) => invitations.set(userId, [...(invitations.get(userId) ?? []), row]);
+  return { handle, calls, invite };
 }
