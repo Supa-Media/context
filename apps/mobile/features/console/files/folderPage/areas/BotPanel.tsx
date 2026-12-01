@@ -71,7 +71,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const [sent, setSent] = useState<string | null>(null);
   const mail = mailOfBot(bot, conversations);
   // Its health, from its webhook's last call or its last check-in, and its routines' answers (`botHealth.tsx`).
-  const health = useBotHealth(bot.name, bot.card.reach);
+  const health = useBotHealth(bot.slug, bot.card.reach);
   const routines = routinesOfBot(bot, root, notes);
   // Its helpers: the sessions it started for deep work, each named "<helper> via <bot>" (`botHelpers.ts`).
   const helpers = helpersOf(bot, notes);

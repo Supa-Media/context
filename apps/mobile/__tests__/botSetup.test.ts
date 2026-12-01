@@ -16,9 +16,15 @@ import { createRoot } from "react-dom/client";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock("../features/design/clipboard", () => ({ writeClipboard: async () => true }));
+// The workspace's webhook rows, and every action the webhook panel calls, with its arguments.
+const mockHookRows: unknown[] = [];
+const mockActionCalls: Array<{ args: unknown }> = [];
 jest.mock("convex/react", () => ({
-  useQuery: () => [],
-  useAction: () => async () => ({ ok: true, status: 200 }),
+  useQuery: () => mockHookRows,
+  useAction: () => async (args: unknown) => {
+    mockActionCalls.push({ args });
+    return { ok: true, status: 200 };
+  },
   useMutation: () => async () => null,
 }));
 
@@ -27,12 +33,15 @@ import { BotLookupsScope, botLookups } from "../features/console/files/folderPag
 import { botsOf } from "../features/console/files/folderPage/areas/bots";
 import { backWords, setupSteps } from "../features/console/files/folderPage/areas/setupSteps";
 import type { BotHealth } from "../features/console/files/folderPage/areas/botHealth";
+import type { HookRow } from "../features/console/files/folderPage/areas/PanelBotHook";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { all, one, strip } from "./projectPage/fixtures";
 
 const unmounts: Array<() => void> = [];
 afterEach(() => {
   while (unmounts.length > 0) unmounts.pop()!();
+  mockHookRows.length = 0;
+  mockActionCalls.length = 0;
 });
 
 const NOTES: ListNote[] = [
@@ -172,5 +181,53 @@ describe("the words for each state", () => {
   test("a bot that came back says so", () => {
     expect(backWords("Architect", health("answering"))).toBe("Architect is answering.");
     expect(backWords("Muse", health("checking"))).toBe("Muse is checking in.");
+  });
+});
+
+// A bot whose name is not its mail name: its card says "Shared Helper" and signs its mail `shared-helper-2`.
+// Its webhook row, and its panel's lookups and actions, are keyed by the mail name, never by the name on the card.
+describe("a bot whose name differs from its mail name", () => {
+  const SHARED_NOTES: ListNote[] = [{ path: "bots/shared-helper/about.md", properties: { holder: "Shared Helper", kind: "agent", mail_name: "shared-helper-2", belongs_to: "@seyi", reach: "webhook" } }];
+
+  async function drawShared(rows: HookRow[]) {
+    mockHookRows.push(...rows);
+    const bot = botsOf("areas", SHARED_NOTES, "@seyi")[0]!;
+    expect(bot.name).toBe("Shared Helper");
+    expect(bot.slug).toBe("shared-helper-2");
+    const lookups = botLookups(rows, null, Date.now());
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    unmounts.push(() => {
+      act(() => root.unmount());
+      container.remove();
+    });
+    await act(async () =>
+      root.render(
+        createElement(BotLookupsScope, { lookups, children: createElement(BotSetup, { bot, health: lookups.healthOf(bot.name, bot.card.reach), canEdit: true, workspace: "@acme", workspaceId: "ws_example", cardPath: bot.card.path, chooseMany: async () => null }) }),
+      ),
+    );
+  }
+
+  const HOOK: HookRow = { bot: "shared-helper-2", host: "hooks.example.test", headerEnds: null, setByName: "@seyi", lastCallAt: null, lastCallOk: null, lastCallStatus: null, canReplace: true };
+
+  test("finds its webhook row by its mail name, not its card's name", async () => {
+    await drawShared([HOOK]);
+    expect(strip(one("area-panel-hook-saved").textContent)).toBe("Webhook at hooks.example.test");
+  });
+
+  test("its webhook actions are sent under its mail name", async () => {
+    await drawShared([HOOK]);
+    await act(async () => one("area-panel-hook-test").click());
+    expect(mockActionCalls).toHaveLength(1);
+    expect(mockActionCalls[0]!.args).toEqual({ workspaceId: "ws_example", bot: "shared-helper-2" });
+    // What people read is the bot's name, never its mail name.
+    expect(strip(one("area-panel-hook-last").textContent)).toBe("Shared Helper answered (200).");
+  });
+
+  test("another owner's bot that shares the name is not this bot's webhook", async () => {
+    // Its mail name is what its name says once joined (`shared-helper`), so a lookup by name would read its row.
+    await drawShared([{ ...HOOK, bot: "shared-helper", host: "other.example.test" }]);
+    expect(all("area-panel-hook-saved")).toHaveLength(0);
   });
 });
