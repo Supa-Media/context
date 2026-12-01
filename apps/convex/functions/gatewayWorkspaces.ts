@@ -26,6 +26,7 @@ import { applyStructureHandler } from "./lib/workspaces/structure";
 import { inviteMemberHandler } from "./lib/invitations/invite";
 import { joinByInvitation } from "./lib/invitations/join";
 import { myPendingInvitations } from "./lib/invitations/mine";
+import { getMembership } from "./lib/workspaceAuth";
 import { invalidateInvitationSignInCode } from "./invitationEmail";
 
 const invitation = v.object({
@@ -164,14 +165,21 @@ const invitationSummary = v.object({ slug: v.string(), name: v.string(), role: v
 /**
  * The workspaces `actorUserId` has been invited to and can still answer, by
  * handle, name and role. No inviter, no token and no other member: the agent
- * says "you've been invited to @acme", never who else is there.
+ * says "you've been invited to @acme", never who else is there. A workspace
+ * they are in already is left out (an invitation to it can still wait, to an
+ * address of theirs it was sent to as well): there is nothing to offer.
  */
 export const myInvitations = internalQuery({
   args: { actorUserId: v.id("users") },
   returns: v.array(invitationSummary),
   handler: async (ctx, args) => {
-    const mine = await myPendingInvitations(ctx, args.actorUserId, Date.now());
-    return mine.map(({ invitation, workspace }) => ({ slug: workspace.slug, name: workspace.displayName, role: invitation.role }));
+    const out: Array<{ slug: string; name: string; role: string }> = [];
+    for (const { invitation, workspace } of await myPendingInvitations(ctx, args.actorUserId, Date.now())) {
+      if ((await getMembership(ctx, workspace._id, args.actorUserId)) !== null) continue;
+      if (out.some((row) => row.slug === workspace.slug)) continue;
+      out.push({ slug: workspace.slug, name: workspace.displayName, role: invitation.role });
+    }
+    return out;
   },
 });
 

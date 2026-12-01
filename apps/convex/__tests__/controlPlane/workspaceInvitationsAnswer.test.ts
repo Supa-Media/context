@@ -20,11 +20,12 @@
  *   the route skipping its personal-owner check                       1
  *   `answerInvitation` ignoring `join` (always joins)                 1
  *   the list carrying `invitedBy`                                     1
+ *   the list keeping a workspace they are in already                  1
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../../_generated/dataModel";
-import { gatewayPost } from "../fixtures.helpers";
+import { addMember, gatewayPost } from "../fixtures.helpers";
 import { fixture } from "../files/fixtures.helpers";
 import { bodyOf, registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 
@@ -116,6 +117,14 @@ describe("/gateway/workspaces/invitations", () => {
     expect(await standing(w, workspaceId)).toEqual({ stranger: "member", pending: 0, joined: [[w.stranger, CLIENT]] });
     const after = await post(w, { accessToken: INVITEE, expectedWorkspaceId: w.inviteeHome });
     expect(after).toEqual({ invitations: { ok: true, list: [] } });
+  });
+
+  test("a workspace they are in already is not offered, even with an invitation still waiting", async () => {
+    const w = await world();
+    const workspaceId = await invitedTo(w, "acme-in");
+    await addMember(w.t, workspaceId, w.stranger, "member", w.owner);
+    const body = await post(w, { accessToken: INVITEE, expectedWorkspaceId: w.inviteeHome });
+    expect(body).toEqual({ invitations: { ok: true, list: [] } });
   });
 
   test("decline spends it, joins nothing and writes no audit row", async () => {
