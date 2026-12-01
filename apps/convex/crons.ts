@@ -357,6 +357,13 @@ crons.interval(
  * credential nobody is using should not wait a day to stop existing.
  */
 crons.interval(
+  "retry managed buckets that never landed",
+  { minutes: 10 },
+  internal.functions.backupPending.retryPendingBackups,
+  {},
+);
+
+crons.interval(
   "sweep abandoned bucket provisioning",
   { hours: 1 },
   internal.functions.cloudflare.purgeExpiredProvisioning,

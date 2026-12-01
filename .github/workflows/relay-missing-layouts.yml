@@ -24,6 +24,10 @@ on:
         description: "Count only, queue nothing."
         type: boolean
         default: true
+      backups:
+        description: "Count workspaces whose managed bucket never landed, by reason (counts only), instead of queuing."
+        type: boolean
+        default: false
       timings:
         description: "Report how long recent new personal workspaces took to set up (times and action names only), instead of queuing."
         type: boolean
@@ -64,10 +68,15 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           EXPLAIN: ${{ inputs.explain }}
           TIMINGS: ${{ inputs.timings }}
+          BACKUPS: ${{ inputs.backups }}
           TARGET: ${{ inputs.environment }}
         run: |
           if ! [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "since must be YYYY-MM-DD"; exit 1; fi
           ms=$(date -u -d "$SINCE" +%s)000
+          if [ "$BACKUPS" = "true" ]; then
+            npx convex run functions/backupPending:pendingBackups '{}' 2>/dev/null | jq -c '.'
+            exit 0
+          fi
           if [ "$TIMINGS" = "true" ]; then
             npx convex run functions/layoutHeal:setupTimings "{\"since\": $ms}" 2>/dev/null | jq -c '.[]'
             exit 0
