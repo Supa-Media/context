@@ -72,6 +72,7 @@
     "vault_view_link",
     "create_workspace",
     "invite_member",
+    "join_workspace",
     "apply_layout",
     "connect_google",
     "connect_app",
@@ -303,6 +304,12 @@
       "capability": "manage.invite",
       "tools": [
         "invite_member"
+      ]
+    },
+    {
+      "capability": "manage.join",
+      "tools": [
+        "join_workspace"
       ]
     },
     {

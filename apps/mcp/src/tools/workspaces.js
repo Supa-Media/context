@@ -223,3 +223,44 @@ function guidePicture(link) {
     return "";
   }
 }
+
+/**
+ * `join_workspace` (`manage` action `join`; t116, Billy, 2026-12-01): the workspaces the person has been invited
+ * to, and their answer to one, so an agent offers the team's workspace instead of the person making a second one.
+ * The control plane answers only the person's own invitations, from their personal workspace, and names each by
+ * handle, name and role: never the inviter or anybody in it.
+ */
+export async function toolJoinWorkspace(store, args) {
+  const calls = store?.workspaceSetup;
+  if (!calls?.invitations) return toolError(UNAVAILABLE);
+  const slug = typeof args.workspace === "string" ? args.workspace.trim().replace(/^@/, "").toLowerCase() : "";
+  const answer = args.answer;
+  if (answer !== undefined && answer !== "join" && answer !== "decline") return toolError("answer is join or decline.");
+  if (!slug && answer !== undefined) return toolError("workspace is required with answer: the @handle they were invited to.");
+  if (slug && answer === undefined) return toolError("answer is required with workspace: join or decline, as the person said.");
+
+  const reply = await calls.invitations(slug ? { slug, answer } : {});
+  if (reply === null || reply.ok !== true) return refused(reply);
+  if (!slug) return toolText(invitationsText(Array.isArray(reply.list) ? reply.list : []));
+  const workspace = reply.workspace ?? { slug, name: slug };
+  return toolText(
+    answer === "join"
+      ? `joined @${workspace.slug} ("${workspace.name}") as ${roleWords(workspace.role)}. It is in their workspaces now: pass context: "@${workspace.slug}" to work there.`
+      : `declined the invitation to @${workspace.slug}. It is gone; nobody in it is told who said no.`
+  );
+}
+
+function roleWords(role) {
+  return role === "member" ? "a member (reads)" : role === "editor" ? "an editor (writes notes)" : `an ${role}`;
+}
+
+/** The list, in the words an agent offers it in. Shared with `orient` (`orient/invitations.js`). */
+export function invitationsText(list) {
+  if (list.length === 0) return "No invitations are waiting for the person.";
+  const lines = list.map((row) => `- @${row.slug} ("${row.name}"), as ${roleWords(row.role)}`);
+  return (
+    `The person has been invited to ${list.length === 1 ? "a workspace" : `${list.length} workspaces`}:\n${lines.join("\n")}\n` +
+    'Offer each: "You\'ve been invited to @handle. Want to join it?" On their yes, manage { action: "join", args: { workspace, answer: "join" } }; ' +
+    "on their no, answer decline. Never say who invited them or who is in it."
+  );
+}

@@ -137,6 +137,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       layout: (request) => controlPlane.layoutWorkspace(session.accessToken, session.workspaceId, request),
       connectGoogle: (kind) => controlPlane.connectGoogle(session.accessToken, session.workspaceId, kind),
       invite: (invitations) => controlPlane.inviteToWorkspace(session.accessToken, session.workspaceId, invitations),
+      // The person's own invitations, and their answer to one (`tools/workspaces.js` `toolJoinWorkspace`).
+      invitations: (request) => controlPlane.workspaceInvitations(session.accessToken, session.workspaceId, request),
     },
     enumerable: false,
     writable: false,

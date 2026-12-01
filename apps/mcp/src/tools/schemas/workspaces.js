@@ -2,7 +2,8 @@
  * Setting a workspace up: `create_workspace`, `apply_layout`, `connect_google`
  * (decided by Dev2, 2026-10-17: what is UI-only about Context itself is doable
  * through the MCP), and `invite_member` (the owner, 2026-10-20: Tex invites the
- * people a shared workspace is for). Reached as `manage` actions (`../v2/actions.js`); listed
+ * people a shared workspace is for), and `join_workspace` (t116, 2026-12-01: an agent offers the person
+ * the workspace they were invited to, so they join their team's instead of making a second). Reached as `manage` actions (`../v2/actions.js`); listed
  * here for their schemas, which is what those actions are checked against.
  */
 
@@ -96,6 +97,24 @@ export function workspaceToolDefinitions() {
         additionalProperties: false,
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
+    {
+      name: "join_workspace",
+      title: "Join a workspace you were invited to",
+      description:
+        "The workspaces the person has been invited to and can still answer, by @handle, name and role, and their " +
+        "answer to one. With no workspace, lists them. With workspace and answer join, makes them a member; with " +
+        "answer decline, says no, and the invitation is gone. Answer only with the person's own yes or no: " +
+        "offer it as \"You've been invited to @handle. Want to join it?\", never naming who invited them or who is in it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          workspace: { type: "string", description: "The @handle of the workspace they were invited to." },
+          answer: { type: "string", enum: ["join", "decline"], description: "Their answer, with workspace." },
+        },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     {
       name: "connect_google",

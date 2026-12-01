@@ -35,6 +35,8 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   "search_texts",
   "list_texts",
   "read_texts",
+  // The person's own invitations, answered only from their personal workspace by its owner (`tools/workspaces.js`).
+  "join_workspace",
   // A picture of an app page shows what the person sees, private notes included (`renderPage.js`).
   "render_page",
   "list_plugins",

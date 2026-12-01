@@ -26,7 +26,7 @@ import { toolCalendarEvent } from "./calendarWrite.js";
 import { toolGoogleChat } from "./googleChat.js";
 import { toolReadGoogleChat } from "./googleChatRead.js";
 import { toolForwardRule } from "./forwardRule.js";
-import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMember } from "./workspaces.js";
+import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMember, toolJoinWorkspace } from "./workspaces.js";
 import { toolDreamNow } from "./dreamNow.js";
 import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
@@ -371,6 +371,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolAppChange(store, args);
     case "invite_member":
       return toolInviteMember(store, args);
+    case "join_workspace":
+      return toolJoinWorkspace(store, args);
     case "dream_now":
       return toolDreamNow(store, scope);
     case "run_model":

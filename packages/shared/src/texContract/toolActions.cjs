@@ -158,6 +158,11 @@ const ACTIONS = {
       summary: "Invite people into a shared workspace the person owns; they are emailed once the person says yes.",
       take: plain,
     },
+    join: {
+      tool: "join_workspace",
+      summary: "List the workspaces the person was invited to, or join or decline one (workspace, answer) on their own yes or no.",
+      take: plain,
+    },
     layout: { tool: "apply_layout", summary: "Lay down a workspace's starting folders, or add one built-in folder.", take: plain },
     folder_job: {
       tool: "apply_layout",
