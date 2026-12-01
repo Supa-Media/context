@@ -1,9 +1,32 @@
 export const GOOGLE_CALLBACK_PATH = "/connect/google";
 
-export const GOOGLE_REDIRECT_ORIGINS: readonly string[] = Object.freeze([
-  "https://context.lc",
-  "http://localhost:4601",
-]);
+/**
+ * The web origins that finish Google connect: production, local development, and the origin this
+ * build was made for (`EXPO_PUBLIC_SITE_ORIGIN`, e.g. staging's), so a deployment answers on its own
+ * address without a host written here. Convex still checks the redirect against its own APP_ORIGIN,
+ * and Google against the callback registered on that deployment's OAuth client.
+ */
+export function googleRedirectOrigins(configured: string | undefined = process.env.EXPO_PUBLIC_SITE_ORIGIN): readonly string[] {
+  const origins = ["https://context.lc", "http://localhost:4601"];
+  const own = httpsOrigin(configured);
+  if (own !== null && !origins.includes(own)) origins.push(own);
+  return Object.freeze(origins);
+}
+
+/** `value` when it is exactly an https origin (no path, query or credentials), otherwise null. */
+function httpsOrigin(value: string | undefined): string | null {
+  if (typeof value !== "string" || value.length === 0) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.origin !== value) return null;
+  return parsed.origin;
+}
+
+export const GOOGLE_REDIRECT_ORIGINS: readonly string[] = googleRedirectOrigins();
 
 /**
  * A pull request preview's web app (`context-router-pr<N>.<account>.workers.dev`). Its Google is the
@@ -20,9 +43,12 @@ export function browserOrigin(): string | null {
   return typeof origin === "string" && origin.length > 0 ? origin : null;
 }
 
-export function googleRedirectUri(origin: string | null | undefined): string | null {
+export function googleRedirectUri(
+  origin: string | null | undefined,
+  allowed: readonly string[] = GOOGLE_REDIRECT_ORIGINS,
+): string | null {
   if (typeof origin !== "string") return null;
-  if (!GOOGLE_REDIRECT_ORIGINS.includes(origin) && !PREVIEW_ROUTER.test(origin)) return null;
+  if (!allowed.includes(origin) && !PREVIEW_ROUTER.test(origin)) return null;
   return `${origin}${GOOGLE_CALLBACK_PATH}`;
 }
 
@@ -185,7 +211,7 @@ export function describeGoogleStartFailure(error: unknown): Extract<GoogleStartS
       return {
         kind: "failed",
         headline: "This address cannot finish Google connect",
-        message: "Open this from context.lc or the local development URL and try again.",
+        message: "Open Context at its own web address and try again.",
       };
     case "NOT_PERSONAL_OWNER":
     case "NOT_OWNER":
