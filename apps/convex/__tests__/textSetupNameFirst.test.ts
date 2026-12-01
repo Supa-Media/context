@@ -115,7 +115,7 @@ describe("over iMessage", () => {
     expect(await step(t, { word: "hi", name: "hi" })).toEqual({ status: "ask_name" });
     expect(await step(t, { name: "Ada Lovelace" })).toEqual({ status: "suggest", name: "Ada Lovelace", suggested: "ada" });
     expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
-    expect(await step(t, { word: "yes", yes: true })).toMatchObject({ status: "set_up", handle: "ada" });
+    expect(await step(t, { word: "yes", yes: true })).toMatchObject({ status: "set_up", handle: "ada", name: "Ada Lovelace" });
     const { user, workspace, rows } = await made(t);
     expect(user?.name).toBe("Ada Lovelace");
     expect(workspace).toMatchObject({ slug: "ada", displayName: "Ada Lovelace" });
