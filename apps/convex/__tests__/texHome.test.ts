@@ -27,6 +27,7 @@ const TEX_NUMBER = "+15555550164";
  *   `attachProvenEmail` folding with `mayFold: false`                    1
  *   `hasTextedTex` ignoring `textSetups`                                 1
  *   `connectedGmailsOf` counting a disconnected connection               2
+ *   `gmailFor` reporting an abandoned sign-in as still open              1
  */
 
 const PHONE = "+15555550100";
@@ -187,9 +188,64 @@ describe("POST /agent-texts/gmail", () => {
     expect((await ask(t, PHONE)).body).toEqual({ status: "waiting" });
 
     await seedGoogleConnection(t, { workspaceId, boundBy: userId, address: "fixture.user1@gmail.com", googleAccountId: "g2" });
-    expect((await ask(t, PHONE)).body).toEqual({ status: "connected", address: "fixture.user1@gmail.com", main: false });
+    expect((await ask(t, PHONE)).body).toMatchObject({ status: "connected", address: "fixture.user1@gmail.com", main: false });
     await adopt(t, userId, "fixture.user1@gmail.com");
-    expect((await ask(t, PHONE)).body).toEqual({ status: "connected", address: "fixture.user1@gmail.com", main: true });
+    expect((await ask(t, PHONE)).body).toMatchObject({ status: "connected", address: "fixture.user1@gmail.com", main: true });
+  });
+
+  test("carries every Gmail and the page's Add another and I'm done taps, as signals for Tex", async () => {
+    const t = setupTest();
+    const { userId, workspaceId } = await phoneAccount(t);
+    await t.run((ctx) => ctx.db.insert("phoneLinks", { userId, phone: PHONE, linkedAt: 1 }));
+    await seedGoogleConnection(t, { workspaceId, boundBy: userId, address: "ada@example.test" });
+    const first = (await ask(t, PHONE)).body;
+    expect(first).toMatchObject({ addresses: ["ada@example.test"], addingAt: null, doneAt: null });
+    expect(first.lastConnectAt).toBeTypeOf("number");
+
+    await asUser(t, userId).mutation(api.functions.texHome.gmailStep, { step: "adding" });
+    const adding = (await ask(t, PHONE)).body;
+    expect(adding.addingAt).toBeTypeOf("number");
+    expect(adding.connecting).toBe(true);
+    expect(adding.doneAt).toBeNull();
+
+    await seedGoogleConnection(t, { workspaceId, boundBy: userId, address: "ada.work@example.test", googleAccountId: "g2" });
+    await asUser(t, userId).mutation(api.functions.texHome.gmailStep, { step: "done" });
+    const done = (await ask(t, PHONE)).body;
+    expect(done.addresses).toEqual(["ada@example.test", "ada.work@example.test"]);
+    expect(done.doneAt).toBeTypeOf("number");
+    expect(done.addingAt).toBe(adding.addingAt);
+    // The second Gmail landed after the press, so no sign-in is open any more.
+    expect(done.connecting).toBe(false);
+  });
+
+  test("a sign-in pressed and never finished stops counting as open once its attempt could not finish", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const t = setupTest();
+      const { userId, workspaceId } = await phoneAccount(t);
+      await t.run((ctx) => ctx.db.insert("phoneLinks", { userId, phone: PHONE, linkedAt: 1 }));
+      await seedGoogleConnection(t, { workspaceId, boundBy: userId, address: "ada@example.test" });
+      vi.advanceTimersByTime(1_000);
+      await asUser(t, userId).mutation(api.functions.texHome.gmailStep, { step: "adding" });
+      expect((await ask(t, PHONE)).body.connecting).toBe(true);
+      vi.advanceTimersByTime(11 * 60_000);
+      expect((await ask(t, PHONE)).body.connecting).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a tap stamps only the signed-in person's own phone, and a signed-out tap writes nothing", async () => {
+    const t = setupTest();
+    const ada = await phoneAccount(t);
+    const bob = await phoneAccount(t, "+15555550101", "bob");
+    await t.run((ctx) => ctx.db.insert("phoneLinks", { userId: ada.userId, phone: PHONE, linkedAt: 1 }));
+    await t.run((ctx) => ctx.db.insert("phoneLinks", { userId: bob.userId, phone: "+15555550101", linkedAt: 1 }));
+    await asUser(t, ada.userId).mutation(api.functions.texHome.gmailStep, { step: "done" });
+    await t.mutation(api.functions.texHome.gmailStep, { step: "done" });
+    const links = await t.run((ctx) => ctx.db.query("phoneLinks").collect());
+    expect(links.find((link) => link.userId === ada.userId)?.gmailDoneAt).toBeTypeOf("number");
+    expect(links.find((link) => link.userId === bob.userId)?.gmailDoneAt).toBeUndefined();
   });
 
   test("a phone nobody links is gone, and the route sits behind the Worker's secret", async () => {

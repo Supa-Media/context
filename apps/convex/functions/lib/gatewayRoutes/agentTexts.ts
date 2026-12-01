@@ -226,7 +226,8 @@ export async function agentTextsReadyHandler(
 
 /**
  * `POST /agent-texts/gmail` — `{ phone }` → `{ status: "waiting" | "gone" }`
- * or `{ status: "connected", address, main }`: whether the Gmail Tex asked
+ * or `{ status: "connected", address, main, addresses, lastConnectAt, addingAt, doneAt }`
+ * (the last four: signals for staying quiet until they're done): whether the Gmail Tex asked
  * for in the "notes are ready" text has connected, so the Worker can say so
  * itself (Dev2, 2026-10-20). The address is the person's own, texted only to
  * their own phone.
