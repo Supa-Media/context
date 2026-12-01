@@ -85,6 +85,15 @@ export const listGoogleConnectionsReturns = v.array(
     }),
     errorCode: v.optional(v.string()),
     lastError: v.optional(v.string()),
+    /** The last reconnect left these out, so nothing changed (`lib/googleConnect/narrowing.ts`). */
+    narrowed: v.optional(
+      v.object({
+        at: v.number(),
+        missing: v.array(
+          v.object({ product: v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat")), reads: v.boolean() }),
+        ),
+      }),
+    ),
     gmail: v.optional(
       v.object({
         backfillDays: v.number(),
@@ -211,6 +220,7 @@ export async function listGoogleConnectionsHandler(
       lastSyncCompletedAt: lastSyncCompletedAt === 0 ? undefined : lastSyncCompletedAt,
       errorCode: row.errorCode,
       lastError: row.lastError,
+      narrowed: row.narrowedConnect,
       gmail: gmail
         ? {
             backfillDays: gmail.backfillDays,

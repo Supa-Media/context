@@ -248,6 +248,7 @@ export function googleConnectionsFrom(
           lastSyncCompletedAt: connection.lastSyncCompletedAt,
           errorCode: connection.errorCode,
           lastError: connection.lastError,
+          narrowed: connection.narrowed,
           gmail: connection.gmail,
           calendar: connection.calendar,
           chat: connection.chat,

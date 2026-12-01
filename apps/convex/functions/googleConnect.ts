@@ -499,6 +499,14 @@ export const exchangeAndBind = internalAction({
       return null;
     }
 
+    const kept: boolean = await ctx.runMutation(internal.functions.googleNarrowing.keepRowIfNarrower, {
+      workspaceId: args.workspaceId,
+      googleAccountId: tokens.googleAccountId,
+      scopes: tokens.scopes,
+      agent: false,
+    });
+    if (kept) return null;
+
     await adoptVerifiedAddress(ctx, args.boundBy, tokens);
     const taken: string[] = await ctx.runQuery(internal.functions.googleConnect.listMailboxSlugs, {
       workspaceId: args.workspaceId,
@@ -559,6 +567,15 @@ export const exchangeAndBindGoogle = internalAction({
       });
       return null;
     }
+
+    // A reconnect that came back with less than the account has today binds nothing (`googleNarrowing.ts`).
+    const kept: boolean = await ctx.runMutation(internal.functions.googleNarrowing.keepRowIfNarrower, {
+      workspaceId: args.workspaceId,
+      googleAccountId: tokens.googleAccountId,
+      scopes: tokens.scopes,
+      agent: agent !== null,
+    });
+    if (kept) return null;
 
     const encryptedRefreshToken = await encryptSecret(tokens.refreshToken, keyset, context);
     const encryptedAccessToken = await encryptSecret(tokens.accessToken, keyset, context);
