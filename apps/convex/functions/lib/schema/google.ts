@@ -348,6 +348,24 @@ export const googleTables = {
     lastError: v.optional(v.string()),
     errorCode: v.optional(v.string()),
     /**
+     * The last reconnect came back from Google with less than this row already
+     * had, so nothing was bound and the row kept its grant
+     * (`lib/googleConnect/narrowing.ts`): which products Google left out, and
+     * whether only acting in them was lost. Cleared by the next connect that
+     * binds.
+     */
+    narrowedConnect: v.optional(
+      v.object({
+        at: v.number(),
+        missing: v.array(
+          v.object({
+            product: v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat")),
+            reads: v.boolean(),
+          }),
+        ),
+      }),
+    ),
+    /**
      * HOW OFTEN THIS ACCOUNT IS POLLED, AND WHEN IT IS NEXT DUE.
      *
      * The fields below are the whole scheduling state of the forward sync

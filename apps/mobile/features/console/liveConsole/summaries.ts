@@ -195,6 +195,8 @@ export interface GoogleConnectionSummary {
   lastSyncCompletedAt?: number;
   errorCode?: string;
   lastError?: string;
+  /** The last reconnect left these out, so nothing changed. */
+  narrowed?: { at: number; missing: Array<{ product: "gmail" | "calendar" | "chat"; reads: boolean }> };
   gmail?: {
     backfillDays: number;
     folders: Array<"inbox" | "sent">;

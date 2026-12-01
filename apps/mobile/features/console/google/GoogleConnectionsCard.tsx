@@ -22,6 +22,7 @@ import {
 } from "./googleStatus";
 import { aiMissingSentence, useGoogleAiAccess, type GoogleAiRow } from "./useGoogleAiAccess";
 import { useGoogleStart } from "./useGoogleStart";
+import { narrowedSentence, reconnectWarning, type NarrowedProduct } from "./reconnectWords";
 
 export { accountStatus } from "./googleStatus";
 
@@ -73,6 +74,8 @@ export interface GoogleConnection {
   lastSyncCompletedAt?: number;
   errorCode?: string;
   lastError?: string;
+  /** The last reconnect came back with less than the account had, so nothing changed. */
+  narrowed?: { at: number; missing: NarrowedProduct[] };
   gmail?: {
     backfillDays: number;
     folders: Array<"inbox" | "sent">;
@@ -279,6 +282,7 @@ function GoogleAccountRow({
   const triggerRef = useRef<View>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [warning, setWarning] = useState(false);
   const status = accountStatus(connection);
   const services = enabledServices(connection);
   const words = listWords(services.map((service) => SERVICE_TITLES[service]));
@@ -291,10 +295,14 @@ function GoogleAccountRow({
   // A broken grant is fixed by reconnecting first; AI access is the next step.
   const offerAi = aiAsk?.ask === "needed" && canReconnect && !offerReconnect;
 
-  const sentence = offerAi ? `${withStop(status.text)} ${aiMissingSentence(aiAsk?.missing ?? [])}` : status.text;
+  const said = offerAi ? `${withStop(status.text)} ${aiMissingSentence(aiAsk?.missing ?? [])}` : status.text;
+  const narrowed = off ? "" : narrowedSentence(connection.narrowed?.missing ?? []);
+  const sentence = narrowed === "" ? said : `${withStop(said)} ${narrowed}`;
   const tint = broken ? styles.critText : null;
 
-  const reconnect = () => google?.start(EVERYTHING, connection.email);
+  const goToGoogle = () => google?.start(EVERYTHING, connection.email);
+  // A live account is told first which boxes keep what it has; a disconnected one has nothing to keep.
+  const reconnect = () => (off || services.length === 0 ? goToGoogle() : setWarning(true));
   const allowAi = () => google?.allowAi(connection.connectionId);
   const items: MenuItem<RowAction>[] = [
     ...(canReconnect
@@ -410,6 +418,37 @@ function GoogleAccountRow({
           onSelect={choose}
           onDismiss={() => setMenu(null)}
         />
+      ) : null}
+      {warning ? (
+        <View style={styles.confirm}>
+          <Text variant="rowSub" role="status">
+            {reconnectWarning(services)}
+          </Text>
+          <View style={styles.confirmActions}>
+            <Text
+              variant="rowTitle"
+              role="button"
+              onPress={() => {
+                setWarning(false);
+                void goToGoogle();
+              }}
+              style={styles.reconnect}
+              accessibilityLabel={`Continue to Google to reconnect ${connection.email}`}
+              testID={`continue-google-${connection.connectionId}`}
+            >
+              Continue to Google
+            </Text>
+            <Text
+              variant="rowTitle"
+              role="button"
+              onPress={() => setWarning(false)}
+              style={styles.keep}
+              testID={`cancel-reconnect-${connection.connectionId}`}
+            >
+              Cancel
+            </Text>
+          </View>
+        </View>
       ) : null}
       {confirming && actions !== undefined ? (
         <View style={styles.confirm}>

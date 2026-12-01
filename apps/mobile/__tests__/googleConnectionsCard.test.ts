@@ -292,6 +292,7 @@ describe("reconnect is on the broken row", () => {
       actions,
     }));
     await screen.click("reconnect-google-google_2");
+    await screen.click("continue-google-google_2");
     await act(async () => {});
     expect(mockStartCalls[0]).toMatchObject({
       workspaceId: "ws_1",
@@ -308,8 +309,34 @@ describe("reconnect is on the broken row", () => {
     );
     await screen.click("google-account-google_1");
     await screen.click("menu-reconnect-google_1");
+    await screen.click("continue-google-google_1");
     await act(async () => {});
     expect(mockStartCalls[0]).toMatchObject({ loginHint: "person@example.invalid" });
+    screen.unmount();
+  });
+
+  test("a live account is told which boxes to tick before it leaves for Google (Billy, 2026-12-01)", async () => {
+    mockStartCalls.length = 0;
+    const screen = render(createElement(GoogleConnectionsCard, { connections: [connection()], actions }));
+    await screen.click("google-account-google_1");
+    await screen.click("menu-reconnect-google_1");
+    await act(async () => {});
+    expect(mockStartCalls).toHaveLength(0);
+    expect(screen.text()).toContain(
+      "On Google's page, tick every box so Email, Calendar and Chat keep working. If you leave one out, Context keeps what it has and changes nothing.",
+    );
+    await screen.click("cancel-reconnect-google_1");
+    expect(screen.text()).not.toContain("tick every box");
+    expect(mockStartCalls).toHaveLength(0);
+    screen.unmount();
+  });
+
+  test("a reconnect Google answered with less says what it left out, and that nothing changed", () => {
+    const screen = render(createElement(GoogleConnectionsCard, {
+      connections: [connection({ narrowed: { at: 1, missing: [{ product: "calendar", reads: false }, { product: "gmail", reads: true }] } })],
+      actions,
+    }));
+    expect(screen.text()).toContain("Connected. Your last reconnect left out reading Calendar and changes in Email, so nothing changed.");
     screen.unmount();
   });
 
