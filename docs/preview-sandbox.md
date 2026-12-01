@@ -168,3 +168,5 @@ these cases:
 Its test runs cleanup against a fake account holding one leftover of each owned kind. It requires the leftover to be
 gone afterwards, and it requires the gone-check to name the leftover when the teardown step is skipped. A new owned
 kind therefore lands with its teardown, or CI stays red.
+
+A preview for trying a Tex branch before it merges: open a draft pull request here and run `pnpm preview <number>` from the Tex repository on that branch.
