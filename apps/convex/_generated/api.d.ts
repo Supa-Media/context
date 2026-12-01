@@ -10,6 +10,7 @@
 
 import type * as functions_builtInFolders from "../functions/builtInFolders.js";
 import type * as functions_stagingPersonas from "../functions/stagingPersonas.js";
+import type * as functions_stagingStorage from "../functions/stagingStorage.js";
 import type * as functions_seed from "../functions/seed.js";
 import type * as auth from "../auth.js";
 import type * as crons from "../crons.js";
@@ -310,6 +311,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   "functions/builtInFolders": typeof functions_builtInFolders;
   "functions/stagingPersonas": typeof functions_stagingPersonas;
+  "functions/stagingStorage": typeof functions_stagingStorage;
   "functions/seed": typeof functions_seed;
   auth: typeof auth;
   crons: typeof crons;
