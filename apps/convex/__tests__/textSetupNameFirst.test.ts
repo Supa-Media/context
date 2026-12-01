@@ -122,6 +122,32 @@ describe("over iMessage", () => {
     expect(rows).toEqual([]);
   });
 
+  test("the username is made from their name only, never the words around it", async () => {
+    // Staging, Sayo, 2026-12-01: "call me Sayo" was kept whole and Tex offered @call-sayo.
+    nameFirstOn();
+    const t = setupTest();
+    await admit(t);
+    await step(t);
+    expect(await step(t, { name: "call me Sayo" })).toEqual({ status: "suggest", name: "Sayo", suggested: "sayo" });
+    const other = setupTest();
+    await admit(other);
+    const holder = await createUser(other, "holder@example.invalid");
+    await createWorkspace(other, holder, "sayo", { kind: "personal" });
+    await step(other);
+    expect(await step(other, { name: "hey Tex, I'm Sayo Olujide" })).toEqual({ status: "suggest", name: "Sayo Olujide", suggested: "sayo-olujide" });
+  });
+
+  test("filler around a name is dropped, and a name is never emptied", () => {
+    expect(cleanName("call me Sayo")).toBe("Sayo");
+    expect(cleanName("Hi! I’m Ada Lovelace")).toBe("Ada Lovelace");
+    expect(cleanName("my name is Grace Hopper lol")).toBe("Grace Hopper");
+    expect(cleanName("it's Kofi here")).toBe("Kofi");
+    expect(cleanName("you can call me Mo")).toBe("Mo");
+    expect(cleanName("Ada Lovelace")).toBe("Ada Lovelace");
+    expect(cleanName("Callum Reid")).toBe("Callum Reid");
+    expect(cleanName("Tex")).toBe("Tex");
+  });
+
   test("their own word instead of the suggestion", async () => {
     nameFirstOn();
     const t = setupTest();
