@@ -9,6 +9,7 @@ import { useColors } from "../../features/design/theme";
 import { RecordingBar } from "../../features/meetings/components/RecordingBar";
 import { StrandedBar } from "../../features/meetings/components/StrandedBar";
 import { FeedbackHost } from "../../features/feedback/FeedbackHost";
+import { useSignupChannel } from "../../features/auth/useSignupChannel";
 import { MessagesBackupCard } from "../../features/messagesBackup/MessagesBackupCard";
 import { PhoneCheckScreen } from "../../features/auth/PhoneCheckScreen";
 import { EmailGate } from "../../features/auth/gmailFirst/EmailGate";
@@ -198,6 +199,10 @@ export default function AppLayout() {
     must wait for a session is the *subscription*, not the hook.
   */
   useMeetingsSetup({ enabled: authed });
+  // A new account's first touch (its sign-up channel and `ref`), sent before
+  // the phone check and setup gates below: the server only takes it within an
+  // hour of the account being made, and a person can sit at those gates longer.
+  useSignupChannel({ enabled: authed });
   // Today's meetings from the person's own calendars, for Join and take notes.
   useScheduledMeetingsSource({ enabled: authed });
   useMeetingJoinPreferencesSource({ enabled: authed });
