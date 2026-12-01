@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCENARIOS, connectPathsOf, linkKindsOf, scenariosFor, setupVerdict, stepsFor } from "./staging-about-you-live.mjs";
+import { SCENARIOS, connectPathsOf, linkKindsOf, scenariosFor, setupVerdict, stepsFor, threadShape } from "./staging-about-you-live.mjs";
 
 const LINK = "https://staging.example/signin/abcdefABCDEF0123";
 const ready = { name: "about_you", outcome: "offered", at: 1 };
@@ -100,4 +100,28 @@ test("the gmail scenario needs the mark, exactly one sign-in link from code and 
 
 test("connect paths drop the host and hide anything that could be a code", () => {
   assert.deepEqual(connectPathsOf(["Tap https://app.example/connect/gmail?ws=abc.", `Or ${LINK}`, "https://app.example/settings/connected/q8Zk2LmN0pQrStUv"]), ["/connect/gmail?…", "/settings/connected/:id"]);
+});
+
+test("a picture code sent is not a link in Tex's own words", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  const offered = { name: "gmail", outcome: "offered", at: 2 };
+  for (const picture of ["[picture https://app.example/og/google-connect.png]", "[picture: https://app.example/og/google-connect.png]"]) {
+    const verdict = setupVerdict({ texts: ["Sending the Gmail link now.", LINK, picture], steps: [ready, offered], expectGmail: true });
+    assert.deepEqual(verdict.problems, []);
+    assert.equal(verdict.otherLinks, 0);
+  }
+  assert.match(setupVerdict({ texts: ["See [picture https://app.example/x.png] and more", LINK], steps: [ready, offered], expectGmail: true }).problems.join(), /own texts carried a link/);
+});
+
+test("the thread's shape says who sent what, in order, and never a word, host or code", () => {
+  const shape = threadShape([
+    { dir: "out", text: "I run a bakery." },
+    { dir: "in", text: "Nice. Want to connect your Gmail?" },
+    { dir: "in", text: LINK },
+    { dir: "in", text: "[picture https://app.example/og/google-connect.png]" },
+    { dir: "out", text: "Yes" },
+    { dir: "in", text: "Tap https://app.example/add-gmail" },
+  ]);
+  assert.equal(shape, "you tex code:signin code:picture you tex+connect");
+  assert.doesNotMatch(shape, /example|bakery|abcdef/);
 });

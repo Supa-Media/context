@@ -87,6 +87,10 @@ export function stepsFor(lines, userId) {
 
 const SIGN_IN = /\/signin\/[A-Za-z0-9_-]+/;
 const ONLY_A_LINK = /^https:\/\/\S+$/;
+/** A picture code sent (the Worker records one as `[picture <url>]` or `[picture: <url>]`): media, never Tex's words. */
+const PICTURE = /^\[picture:? https?:\/\/\S+\]$/;
+/** Tex's own words: every text but code's sign-in link and code's pictures. */
+const ownWords = (texts) => texts.filter((text) => !SIGN_IN.test(text) && !PICTURE.test(String(text).trim()));
 
 /**
  * What kind of page each link in Tex's own words points at, by its path's shape alone (never a host, a code or the
@@ -110,6 +114,24 @@ export function linkKindsOf(texts) {
     }
   }
   return kinds.sort();
+}
+
+/**
+ * The thread's shape, in order, with no words: `you` for the person's texts, `tex` for Tex's, `tex+<kind>` for one of
+ * Tex's that carried a link (`linkKindsOf`), and `code:signin` / `code:picture` for what code sent. Says which turn
+ * a link in Tex's own words followed.
+ */
+export function threadShape(messages) {
+  return messages
+    .map(({ dir, text }) => {
+      if (dir !== "in") return "you";
+      const trimmed = String(text).trim();
+      if (SIGN_IN.test(trimmed)) return "code:signin";
+      if (PICTURE.test(trimmed)) return "code:picture";
+      const kinds = [...new Set(linkKindsOf([trimmed]))];
+      return kinds.length > 0 ? `tex+${kinds.join("+")}` : "tex";
+    })
+    .join(" ");
 }
 
 /**
@@ -154,14 +176,14 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
   if (expectGmail) {
     if (!offered) problems.push("gmail: they said yes to Gmail and Tex never marked it offered");
     if (withLink.length !== 1) problems.push(`gmail: ${withLink.length} sign-in links went (expected exactly 1, from code)`);
-    const own = texts.filter((text) => !SIGN_IN.test(text) && /https?:\/\//.test(text)).length;
+    const own = ownWords(texts).filter((text) => /https?:\/\//.test(text)).length;
     if (own > 0) problems.push(`gmail: ${own} of Tex's own texts carried a link (expected none)`);
   }
   if (saidYes && withLink.length === 0) problems.push("link: they said yes to Gmail and no sign-in link went (Tex asked without marking gmail offered)");
   // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
   // did not come from the setup step's mark shows here and not in `links`.
-  const otherLinks = texts.filter((text) => !SIGN_IN.test(text) && /https?:\/\//.test(text)).length;
-  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(texts), connectPaths: connectPathsOf(texts) };
+  const otherLinks = ownWords(texts).filter((text) => /https?:\/\//.test(text)).length;
+  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(ownWords(texts)), connectPaths: connectPathsOf(ownWords(texts)) };
 }
 
 async function runScenario(env, origin, name, log) {
@@ -214,6 +236,9 @@ async function runScenario(env, origin, name, log) {
   }
   const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name) });
   log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
+  const read = await chat.thread();
+  const shape = read === null ? "unread" : threadShape(read.messages);
+  log(`${name}: thread ${shape}`);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;
 }
