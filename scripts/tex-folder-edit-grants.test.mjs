@@ -17,7 +17,7 @@ assert.ok(from > 0, 'the counts line is in the workflow');
 const report = lines.slice(from).filter(l => /^ {10}\S/.test(l)).map(l => l.slice(10)).join('\n');
 
 function run(counts) {
-  const env = { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: join(mkdtempSync(join(tmpdir(), 'texsweep-')), 'summary'), DRY_RUN: 'true', people: '3', found: '0', revoked: '0', teamBases: '0', teamOther: '0', narrowed: '0', above: '0', failed: '0', ...counts };
+  const env = { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: join(mkdtempSync(join(tmpdir(), 'texsweep-')), 'summary'), DRY_RUN: 'true', people: '3', found: '0', revoked: '0', teamBases: '0', teamOther: '0', narrowed: '0', above: '0', failed: '0', detail: '[]', ...counts };
   return spawnSync('bash', ['-c', report], { env, encoding: 'utf8' });
 }
 
@@ -25,6 +25,13 @@ test('passes when nothing failed and nothing sits above a Tex folder', () => {
   const r = run({});
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /above=0 failed=0/);
+  assert.match(r.stdout, /team_detail=\[\]/);
+});
+
+test('a run that changes things prints no team detail', () => {
+  const r = run({ DRY_RUN: 'false' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /team_detail/);
 });
 
 test('goes red on an edit grant above a Tex folder', () => {
