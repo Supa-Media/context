@@ -76,13 +76,48 @@ export const MAX_CODE_TRIES = 5;
 /** Handles tried for one suggestion, each one an index read. */
 const MAX_SUGGESTION_CHECKS = 10;
 
-/** A name as kept: letters and marks, spaces, apostrophes, hyphens and full stops, one short line. */
+/**
+ * Words around a name that are not the name: a greeting, "call me", "I'm", "my name is", "here". Staging, Sayo,
+ * 2026-12-01: "call me Sayo" was kept whole and Tex offered @call-sayo. Only whole words at the start or the end
+ * go, and a name left with no word keeps what it had.
+ */
+const LEADING_FILLER = [
+  "hi", "hii", "hey", "heyy", "hello", "hiya", "heya", "howdy", "hola", "yo", "sup", "tex", "there", "ok", "okay",
+  "you can call me", "u can call me", "you can just call me", "just call me", "call me", "people call me", "i go by",
+  "my name is", "my name's", "my names", "the name's", "the names", "name's", "names", "name is",
+  "i'm", "im", "i am", "it's", "its", "it is", "this is",
+];
+const TRAILING_FILLER = ["here", "lol", "haha", "thanks", "thx", "please", "pls", "tex"];
+
+function withoutFiller(name: string): string {
+  let words = name.split(" ");
+  const lower = () => words.map((word) => word.toLowerCase().replace(/’/g, "'").replace(/[.]+$/, ""));
+  for (let cut = true; cut;) {
+    cut = false;
+    for (const phrase of LEADING_FILLER) {
+      const parts = phrase.split(" ");
+      if (words.length > parts.length && parts.every((part, at) => lower()[at] === part)) {
+        words = words.slice(parts.length);
+        cut = true;
+      }
+    }
+    for (const word of TRAILING_FILLER) {
+      if (words.length > 1 && lower()[words.length - 1] === word) {
+        words = words.slice(0, -1);
+        cut = true;
+      }
+    }
+  }
+  return words.join(" ");
+}
+
+/** A name as kept: letters and marks, spaces, apostrophes, hyphens and full stops, one short line, no filler. */
 export function cleanName(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined;
-  const name = raw
+  const name = withoutFiller(raw
     .replace(/[^\p{L}\p{M}\s'’.-]/gu, " ")
     .replace(/\s+/g, " ")
-    .trim()
+    .trim())
     .slice(0, MAX_NAME)
     .trim();
   return /\p{L}/u.test(name) ? name : undefined;
