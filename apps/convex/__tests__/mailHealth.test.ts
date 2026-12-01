@@ -349,3 +349,48 @@ describe("a check-in tells them once a day", () => {
     expect(await raise(t, beat.accessToken, ada.workspaceId, named)).toBe(0);
   });
 });
+
+describe("what works on the account behind a mailbox", () => {
+  const ALL = ["gmail", "calendar", "chat"] as Array<"gmail" | "calendar" | "chat">;
+  const NO_CALENDAR = [
+    "openid",
+    "https://www.googleapis.com/auth/userinfo.email",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/chat.messages.readonly",
+    "https://www.googleapis.com/auth/chat.spaces.readonly",
+    "https://www.googleapis.com/auth/chat.messages.create",
+  ];
+
+  test("a grant Google cut short of Calendar: Email and Chat work, Calendar was left out", async () => {
+    const t = setupTest();
+    const { userId, workspaceId } = await person(t);
+    await mailbox(t, workspaceId, userId, "ada@example.invalid", () => ({
+      products: ALL,
+      scopes: NO_CALENDAR,
+      health: "reconnect_required",
+      errorCode: "SCOPES_INCOMPLETE",
+    }));
+    const [one] = (await readHealth(t, await grant(t, workspaceId, userId), workspaceId)) as Array<Mailbox & { products: unknown }>;
+    expect(one!.state).toBe("needs_reconnect");
+    expect(one!.products).toEqual({ works: ["gmail", "chat"], leftOut: ["calendar"], needsAiAccess: [], lastReconnectLeftOut: [] });
+  });
+
+  test("a reconnect that left a box out says so, and the grant kept still works", async () => {
+    const t = setupTest();
+    const { userId, workspaceId } = await person(t);
+    await mailbox(t, workspaceId, userId, "ada@example.invalid", () => ({
+      narrowedConnect: { at: Date.now(), missing: [{ product: "gmail", reads: true }] },
+    }));
+    const [one] = (await readHealth(t, await grant(t, workspaceId, userId), workspaceId)) as Array<Mailbox & { products: unknown }>;
+    expect(one!.products).toEqual({ works: ["gmail"], leftOut: [], needsAiAccess: [], lastReconnectLeftOut: [{ product: "gmail", reads: true }] });
+  });
+
+  test("a grant Google stopped reads nothing", async () => {
+    const t = setupTest();
+    const { userId, workspaceId } = await person(t);
+    await mailbox(t, workspaceId, userId, "ada@example.invalid", () => ({ health: "reconnect_required", errorCode: "GOOGLE_REVOKED" }));
+    const [one] = (await readHealth(t, await grant(t, workspaceId, userId), workspaceId)) as Array<Mailbox & { products: unknown }>;
+    expect(one!.products).toEqual({ works: [], leftOut: [], needsAiAccess: [], lastReconnectLeftOut: [] });
+  });
+});

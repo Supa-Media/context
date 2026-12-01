@@ -24,6 +24,7 @@ import { checkInStateOf } from "../texCheckIn";
 import { TELLABLE, mailboxState, toldRecently, type MailboxState } from "./model";
 import { canSendEmail } from "../googleOAuth";
 import { aiScopesOf } from "../googleConnect/aiScopes";
+import { mailboxProducts, type MailboxProducts } from "./products";
 
 /**
  * What an agent is told about one mailbox. `tell`: a check-in should say it
@@ -38,6 +39,8 @@ export type MailboxHealth = {
   readOnly: boolean;
   /** Its accepted "Send mail as" addresses besides its own (`lib/gmailSendAs.ts`); empty for a read-only one. */
   sendsAs: string[];
+  /** What works on the account behind it, product by product (`./products.ts`). */
+  products: MailboxProducts;
 };
 
 /** More than anyone connects; the read stays bounded. */
@@ -70,7 +73,7 @@ async function mailboxesOf(ctx: QueryCtx, cleared: Cleared, now: number) {
     if (health === null) continue;
     const readOnly = !canSendEmail(aiScopesOf(row));
     const tell = TELLABLE.has(health.state) && !toldRecently(notices, row._id, health.state, now);
-    found.push({ connectionId: row._id, address: row.address, ...health, tell, readOnly, sendsAs: readOnly ? [] : (row.gmailSendAs?.aliases ?? []).map((alias) => alias.address) });
+    found.push({ connectionId: row._id, address: row.address, ...health, tell, readOnly, sendsAs: readOnly ? [] : (row.gmailSendAs?.aliases ?? []).map((alias) => alias.address), products: mailboxProducts(row) });
   }
   return found.sort((a, b) => a.address.localeCompare(b.address));
 }
