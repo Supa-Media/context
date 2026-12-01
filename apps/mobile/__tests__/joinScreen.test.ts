@@ -125,7 +125,7 @@ describe("a working invite", () => {
     }
   });
 
-  test("Join the waitlist instead goes to /login", async () => {
+  test("Sign in with another email goes to /login", async () => {
     mockPreview = { works: true, inviterHandle: "maya" };
     mockStatus = "joined";
     mockRouter.replace.mockClear();
@@ -145,7 +145,7 @@ describe("an invite that no longer works", () => {
     mockStatus = "joined";
     const view = mount();
     expect(view.text()).toContain("This invite no longer works");
-    expect(view.text()).toContain("Ask whoever invited you for a new one, or join the waitlist below.");
+    expect(view.text()).toContain("Ask whoever invited you for a new one, or sign in below.");
     await view.type("login-email", "jon@studio.test");
     await view.press("login-submit");
     expect(view.text()).toContain("You're on the list");

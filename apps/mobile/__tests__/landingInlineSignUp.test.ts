@@ -7,7 +7,7 @@ import { describe, expect, jest, test } from "@jest/globals";
  * Page a's sign-up (Dev, 2026-10-18: "the button to click enter isn't clear";
  * Dev2, 2026-10-28: email leads here, texting is tex.lc's). Driven end to end
  * against a stubbed backend: the email field is open from the start with a
- * button that says "Join the waitlist", a new address lands on the list in
+ * button that says "Get started", a new address lands on the list in
  * place, an address that is in gets the code in the same place, somebody who
  * signs in by phone can switch to the texted code, and each problem says so
  * there.
@@ -107,20 +107,20 @@ function mount() {
 }
 
 describe("the inline sign-up on page a", () => {
-  test("is open from the start: Join the waitlist, an email field, and a button saying so, without grabbing the keyboard", async () => {
+  test("is open from the start: Sign in or sign up, an email field, and a button saying so, without grabbing the keyboard", async () => {
     const view = mount();
     const input = view.q<HTMLInputElement>("#tp-email")!;
     expect(input).not.toBeNull();
     expect(input.type).toBe("email");
     expect(input.autocomplete).toBe("email");
     expect(document.activeElement).not.toBe(input);
-    expect(view.q("label[for=tp-email]")!.textContent).toBe("Join the waitlist");
+    expect(view.q("label[for=tp-email]")!.textContent).toBe("Sign in or sign up");
     expect(view.q("#tp-phone")).toBeNull();
     expect(view.q(".tp-cc")).toBeNull();
-    const join = view.button("Join the waitlist")!;
+    const join = view.button("Get started")!;
     expect(join.type).toBe("submit");
-    expect(join.textContent).toBe("Join the waitlist");
-    expect(view.text()).toContain("Invite only for now");
+    expect(join.textContent).toBe("Get started");
+    expect(view.text()).not.toMatch(/invite only|waitlist/i);
     expect(view.text()).not.toContain("Tex");
     view.unmount();
   });

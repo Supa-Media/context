@@ -20,7 +20,7 @@ test("the studio plays the scene on a stage, only when told", async ({ page }) =
   const content = stage(page);
   await expect(content).toContainText("Free is free, you cheapo.", { timeout: 20_000 });
   await expect(content).not.toContainText("Preview of an unpublished draft");
-  await expect(page.frameLocator('[data-testid="studio-stage"] iframe').getByText("Join the waitlist")).toHaveCount(0);
+  await expect(page.frameLocator('[data-testid="studio-stage"] iframe').getByText("Get started")).toHaveCount(0);
 
   // Nothing plays before Play: the stage waits for the studio.
   await page.waitForTimeout(3_000);

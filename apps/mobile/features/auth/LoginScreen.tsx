@@ -120,9 +120,6 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
             </>
           ) : (
             <>
-              <Text variant="eyebrow" style={styles.eyebrow}>
-                Invite only for now
-              </Text>
               <Text role="heading" aria-level={1} style={styles.pitch}>
                 Notes for your team and your AI tools
               </Text>
@@ -232,7 +229,7 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
                 onPress={() => router.replace(LOGIN_ROUTE)}
                 testID="join-waitlist-instead"
               >
-                Join the waitlist instead
+                Sign in with another email
               </Text>
             </View>
           ) : null}
@@ -317,7 +314,7 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
                   ? JOIN_HELPER
                   : sharedNote
                     ? SHARED_NOTE_FOOT
-                    : "Context is invite only for now. Already in? We'll email you a code. Not yet? We'll add you to the waitlist."}
+                    : "We'll email you a code to sign in or create your account."}
             </Text>
           ) : null}
 
@@ -372,7 +369,6 @@ const makeStyles = (colors: Colors) =>
     previewCol: { flex: 1, minHeight: 560 },
     form: { maxWidth: 360 },
     mark: { alignSelf: "flex-start", marginBottom: 32 },
-    eyebrow: { marginBottom: space.x2, color: colors.muted },
     markSuffix: { color: colors.accent },
     pitch: {
       fontFamily: fonts.display,

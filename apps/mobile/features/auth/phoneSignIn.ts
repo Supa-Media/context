@@ -10,7 +10,7 @@ export type StartStatus = "sent" | "joined" | "already" | "invalid_phone" | "too
 export const PHONE_SIGN_IN_HEADING = "Sign in or join";
 export const JOINED_HEADING = "You're on the list.";
 export const ALREADY_HEADING = "You're already on the list.";
-export const WAITLIST_WHY = "Context is invite only for now. When you're let in, this number is how you sign in.";
+export const WAITLIST_WHY = "When you're let in, this number is how you sign in.";
 export const CODE_FAILED = "That code didn't work. Check the text, or send a new code.";
 
 export function startError(status: StartStatus): string | null {
