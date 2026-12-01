@@ -146,7 +146,11 @@ keeps its notes there and knows what its modes ask of it.
   already has a webhook in that workspace hear "mail arrived" for a path in
   its area's mail, within 120 calls an hour per bot. It reads nothing back.
 - **A call says where, never what.** It is a POST signed with
-  `x-context-signature: v1=<HMAC-SHA256(key, "<timestamp>.<body>")>`, and its body
+  `x-context-signature: v1=<HMAC-SHA256(key, "<timestamp>.<body>")>` beside
+  `x-context-timestamp`. The same signature also rides as bare hex in
+  `X-Webhook-Signature-V2` beside `X-Webhook-Timestamp` (Dev, 2026-12-01), the
+  header family some receivers read instead, so they accept the call with no shim;
+  `apps/convex/__tests__/botHooks.test.ts` checks both. Its body
   is the workspace, the bot, the area, the note's path and who wrote it. The bot reads
   the message and answers through its own Context connection, at its own
   clearance, so the control plane never carries a note's body.

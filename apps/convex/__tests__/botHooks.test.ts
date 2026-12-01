@@ -93,7 +93,7 @@ describe("a bot's webhook", () => {
       const error = await captureError(() => asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address, signingKey: KEY }));
       expect(error, address).not.toBeNull();
     }
-    for (const headerLine of ["Host: evil.example.com", "x-context-signature: v1=00", "not a header"]) {
+    for (const headerLine of ["Host: evil.example.com", "x-context-signature: v1=00", "X-Webhook-Signature-V2: 00", "x-webhook-timestamp: 1", "not a header"]) {
       const error = await captureError(() => asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, headerLine, signingKey: KEY }));
       expect(error, headerLine).not.toBeNull();
     }
@@ -117,6 +117,9 @@ describe("a bot's webhook", () => {
     expect(call.headers.get("authorization")).toBe("Bearer grok-abc-1234");
     const at = call.headers.get("x-context-timestamp")!;
     expect(call.headers.get("x-context-signature")).toBe(`v1=${await signHook(KEY, at, call.body)}`);
+    // Dev, 2026-12-01: the same signature also rides as X-Webhook-Timestamp and bare-hex X-Webhook-Signature-V2.
+    expect(call.headers.get("x-webhook-timestamp")).toBe(at);
+    expect(call.headers.get("x-webhook-signature-v2")).toBe(await signHook(KEY, at, call.body));
     const body = JSON.parse(call.body);
     expect(Object.keys(body).sort()).toEqual(["answer_in", "area", "at", "bot", "from", "instructions", "note", "type", "workspace"]);
     expect(body).toMatchObject({ type: "mail", workspace: "@supa-bots", bot: "finance", from: "@kim", area: "areas/finance", note: "areas/finance/mail/kim.md" });

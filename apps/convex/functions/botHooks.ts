@@ -472,11 +472,15 @@ export const callBotHook = internalAction({
       const body = JSON.stringify(hookPayload(args.payload as HookPayload));
       for (let attempt = 0; attempt < 2; attempt++) {
         const at = String(Math.floor(Date.now() / 1000));
+        const signature = await signHook(key, at, body);
         const headers: Record<string, string> = {
           "content-type": "application/json",
           "user-agent": "Context-Bots/1.0 (+https://context.lc)",
           "x-context-timestamp": at,
-          "x-context-signature": `v1=${await signHook(key, at, body)}`,
+          "x-context-signature": `v1=${signature}`,
+          // The same signature in the X-Webhook-Signature-V2 family (bare hex), which receivers such as Hermes read instead.
+          "x-webhook-timestamp": at,
+          "x-webhook-signature-v2": signature,
         };
         if (header !== null) headers[header.name] = header.value;
         status = await post(url.href, { method: "POST", headers, body });
