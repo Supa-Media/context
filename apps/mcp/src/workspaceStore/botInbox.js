@@ -191,16 +191,21 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
     checks() {
       return all(sql.exec("SELECT bot, at FROM ws_bot_checks ORDER BY bot")).map((row) => ({ bot: row.bot, at: Number(row.at) }));
     },
-    /** How many items wait for each bot in notes `sees` lets this reader read, and how many of them ask: `[{bot, count, asks}]`. */
+    /**
+     * How many items wait for each bot in notes `sees` lets this reader read (unreplied), how many of them ask, and how
+     * many its bot has not read since their newest line: `[{bot, count, asks, unread}]`. Read state is the bot's own,
+     * never a person's, and counted only where the reader may read the note (reviewed by Sayo and Billy before it
+     * showed, Grok Bot's condition, 2026-12-01).
+     */
     counts(sees = () => true) {
       const counted = new Map();
       for (const row of all(sql.exec("SELECT * FROM ws_bot_inbox ORDER BY bot"))) {
         const path = pathOf(row);
         if (path === null || !sees(path)) continue;
-        const was = counted.get(row.bot) ?? { count: 0, asks: 0 };
-        counted.set(row.bot, { count: was.count + 1, asks: was.asks + (Number(row.ask ?? 0) === 1 ? 1 : 0) });
+        const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0 };
+        counted.set(row.bot, { count: was.count + 1, asks: was.asks + (Number(row.ask ?? 0) === 1 ? 1 : 0), unread: was.unread + (unread(row) ? 1 : 0) });
       }
-      return [...counted].map(([bot, { count, asks }]) => ({ bot, count, asks }));
+      return [...counted].map(([bot, each]) => ({ bot, count: each.count, asks: each.asks, unread: each.unread }));
     },
     /** The event log, for the scorecard's reads (`botEvents.js`). */
     events,

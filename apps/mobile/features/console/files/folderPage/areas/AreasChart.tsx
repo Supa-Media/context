@@ -26,6 +26,7 @@
  * so it takes every lookup and action as a prop.
  */
 
+import { MailCounts, useBotMail } from "./botHealth";
 import { useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Path, Svg } from "react-native-svg";
@@ -326,6 +327,12 @@ export function insideWords(count: number): string {
   return `${count} ${count === 1 ? "sub-area" : "sub-areas"}`;
 }
 
+/** The seat's bot's mail waiting, "2 unread · 5 unreplied": its owner when a bot, else its delegate bot; nothing for none. */
+function SeatMail({ seat }: { seat: Seat }) {
+  const bot = seat.owner !== null && !seat.owner.startsWith("@") ? seat.owner : seat.delegate !== null && !seat.delegate.startsWith("@") ? seat.delegate : null;
+  return <MailCounts mail={useBotMail(bot)} testID={`area-box-mail-${seat.folder}`} />;
+}
+
 /** An area's box: name and holder, its metric, and a foot. Unowned, a dashed box offering Assign owner. */
 function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ctx: Ctx; fold?: { open: boolean; toggle: () => void } }) {
   const styles = useThemedStyles(makeStyles);
@@ -361,6 +368,7 @@ function AreaBox({ node, level, ctx, fold }: { node: AreaNode; level: number; ct
           <Text variant="treeMeta" numberOfLines={1} style={styles.ownerText}>
             {ownerLine(seat, ctx)}
           </Text>
+          <SeatMail seat={seat} />
         </View>
         {headline === null ? (
           <Text variant="treeMeta" style={styles.small}>

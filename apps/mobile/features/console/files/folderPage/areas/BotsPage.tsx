@@ -27,7 +27,7 @@ import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, HealthWord, botLookups, useBotHealth } from "./botHealth";
+import { BotLookupsScope, HealthWord, MailCounts, botLookups, mailWords, useBotHealth, useBotMail } from "./botHealth";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
@@ -208,11 +208,13 @@ export function capWords(bot: Bot): string {
 function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; face: Face; selected: boolean; compact: boolean; helpers: string | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const health = useBotHealth(bot.slug, bot.card.reach);
+  const mail = useBotMail(bot.slug);
+  const mailLine = mailWords(mail);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${botLabel(bot.card.bot || "grok")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}`}
+      accessibilityLabel={`${bot.name}, ${botLabel(bot.card.bot || "grok")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
@@ -238,6 +240,8 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
           there is room (a phone leaves them to the bot's Works in tab). */}
       <View style={styles.side}>
         {health === undefined ? null : <HealthWord health={health} testID={`areas-bot-health-${bot.name}`} />}
+        {/* Its mail waiting, read or not (projects/legible-messaging-state): a silent bot reads apart from a busy one. */}
+        <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
         {compact ? null : (
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
             {capWords(bot)}

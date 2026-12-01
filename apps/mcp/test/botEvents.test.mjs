@@ -248,12 +248,15 @@ test("through the object: a bound bot's read marks its mail read, and a close le
     await w.create("areas/ops/mail/ada.md", "0199a000-0000-7000-8000-0000000000b1", "team");
     const events = () => w.store.areaRoutines.inbox.events.of("grok-bot").map((each) => each.event);
     assert.deepEqual(events(), ["asked"]);
+    const inbox = async (who) => (await w.call("ws.bots.state", who)).inbox;
+    assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 0, unread: 1 }]);
     // A read whose client only calls itself Grok Bot marks nothing.
     await w.call("ws.mail.read", { ...TEAM, path: "areas/ops/mail/ada.md", reader: "ai:u1:c1", by: "ai", clientName: "Grok Bot" });
     assert.deepEqual(events(), ["asked"]);
     // The bound bot's read does.
     await w.call("ws.mail.read", { ...TEAM, path: "areas/ops/mail/ada.md", reader: "ai:u1:c1", by: "ai", clientName: "Grok Bot", bot: "grok-bot" });
     assert.deepEqual(events(), ["asked", "read"]);
+    assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 0, unread: 0 }], "read, still unreplied");
     const closed = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path: "areas/ops/mail/ada.md", where: "https://github.example.test/pr/1" });
     assert.deepEqual(closed, { served: true, closed: 1 });
     assert.deepEqual(events(), ["asked", "read", "closed"]);
@@ -278,6 +281,8 @@ test("through the object: a reader who can't see the note closes nothing, and le
     assert.deepEqual(refused, { served: true, closed: 0 });
     assert.deepEqual(refused, missing, "a hidden note answers as a missing one");
     assert.equal((await w.call("ws.bots.check", { ...OWNER, bot: "Grok Bot" })).items.length, 1);
+    // A reader who can't see the note sees no count for it, unread or not.
+    assert.deepEqual((await w.call("ws.bots.state", TEAM)).inbox, []);
   } finally {
     globalThis.fetch = realFetch;
   }
