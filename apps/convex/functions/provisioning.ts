@@ -46,6 +46,8 @@ import {
   scaffoldContext,
 } from "./lib/scaffold";
 import { scaffoldStep } from "./lib/scaffold/step";
+import { PARA_FOLDERS } from "./lib/scaffold";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import { servedNoteCount } from "./lib/nodes/servedCount";
 import { readStorageLayoutState } from "../../mcp/src/storageLayout.js";
 import {
@@ -646,3 +648,51 @@ function convexErrorMessage(error: unknown, fallback: string): string {
 function truncate(text: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
 }
+
+/** The most bindings one `relayMissingLayouts` run looks at, newest first. */
+const RELAY_LAYOUT_SCAN = 1000;
+
+/**
+ * Lay out the five folders again for new personal workspaces whose first check refused them.
+ *
+ * Until 2026-12-01 a new account's first check saw Context's own first notes, called the bucket somebody's context
+ * (`existing-context`) and laid out nothing. This asks it again for each personal workspace bound since `since`,
+ * meant to start with the standard folders, refused that way and still without them. The scaffold's guards decide:
+ * any note of the person's refuses it again. Run by hand (`relay-missing-layouts.yml`); counts only.
+ */
+export const relayMissingLayouts = internalMutation({
+  args: { since: v.number(), dryRun: v.optional(v.boolean()) },
+  returns: v.object({ looked: v.number(), queued: v.number() }),
+  handler: async (ctx, { since, dryRun }): Promise<{ looked: number; queued: number }> => {
+    const bindings = await ctx.db.query("storageBindings").order("desc").take(RELAY_LAYOUT_SCAN);
+    let looked = 0;
+    let queued = 0;
+    for (const binding of bindings) {
+      if (binding.createdAt < since) continue;
+      looked += 1;
+      if (binding.status !== "connected" || binding.scaffoldReason !== "existing-context") continue;
+      const workspace = await ctx.db.get(binding.workspaceId);
+      if (workspace === null || workspace.kind !== "personal" || workspace.structureTemplate !== "para") continue;
+      let hasFolder = false;
+      for (const folder of PARA_FOLDERS) {
+        const row = await ctx.db
+          .query("nodes")
+          .withIndex("by_workspace_path", (q) => q.eq("workspaceId", binding.workspaceId).eq("path", folder))
+          .first();
+        if (row !== null && row.goneAt === undefined) {
+          hasFolder = true;
+          break;
+        }
+      }
+      if (hasFolder) continue;
+      queued += 1;
+      if (dryRun === true) continue;
+      await ctx.db.patch(binding._id, { scaffoldQueuedAt: Date.now() });
+      await ctx.scheduler.runAfter(queued * 2_000, internal.functions.provisioning.verifyStorageBinding, {
+        workspaceId: binding.workspaceId,
+        structure: { template: "para", folders: [], kind: "personal" },
+      });
+    }
+    return { looked, queued };
+  },
+});
