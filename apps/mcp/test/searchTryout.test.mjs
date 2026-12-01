@@ -21,7 +21,7 @@ const STRANGER = "tok_nobody_example_0000000000";
 const SIGNED = "eyJhbGciOiJSUzI1NiJ9.eyJ3b3JrZmxvdyI6Im1haW4ifQ.c2ln";
 const ME = { userId: "u_alice", workspaceId: "ws_alice" };
 
-/** Fake control plane answers: who is asked, and the caller's 1:1 session. */
+/** Fake control plane answers: who is a developer, and the caller's own session. The retired lab-sandbox route is gone. */
 function routeWorld() {
   const asked = [];
   const env = { SEARCH_BENCH: {}, CONTROL_PLANE_URL: "https://control.example.invalid", GATEWAY_SECRET: "gw-secret-example-not-real-000000" };
@@ -32,11 +32,14 @@ function routeWorld() {
     const answer = (value) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
     // Who is a developer: the control plane's `/gateway/tex/lab-developer` (the test chats' `who` left with them).
     if (String(url).endsWith("/gateway/tex/lab-developer")) return answer(body.accessToken === ALICE ? { status: "ok" } : { status: "refused" });
-    if (!String(url).endsWith("/gateway/tex/lab-sandbox")) return answer({});
-    if (body.accessToken !== ALICE) return answer({ status: "refused" });
-    if (body.action === "who") return answer({ status: "ok", userId: ME.userId, chats: [] });
-    if (body.action === "session") return answer({ status: "ok", session: { grantId: "g1", clientId: "context_texts", actorUserId: ME.userId, scopes: ["context:read"], defaultWorkspaceId: ME.workspaceId, workspaces: [] }, people: [] });
-    return answer({ status: "bad_request" });
+    // The caller's own grant's session, as at the MCP door (the test chats' `session { chat: "me" }` left with them).
+    if (String(url).endsWith("/gateway/session")) {
+      asked.push("session");
+      if (body.accessToken !== ALICE) return answer({ session: null });
+      return answer({ session: { grantId: "g1", clientId: "context_texts", actorUserId: ME.userId, scopes: ["context:read"], defaultWorkspaceId: ME.workspaceId, workspaces: [] } });
+    }
+    if (String(url).endsWith("/gateway/tex/lab-sandbox")) return new Response("gone", { status: 404 });
+    return answer({});
   };
   const verify = async (token) => (token === SIGNED ? { claims: {} } : { refused: "not GitHub's" });
   const call = async (token, body) => {
@@ -104,7 +107,7 @@ test("a draft with no search steps is not refused: it searches as main does", as
   try {
     const got = await w.call(ALICE, { query: "renewal", graph: { nodes: [{ id: "fd", label: "Front door", on: true, model: "code" }], edges: [] } });
     assert.notEqual(got.status, 400, "a draft with no search steps is not a bad draft");
-    assert.ok(w.asked.includes("session"), "it goes on to search the caller's own 1:1");
+    assert.ok(w.asked.includes("session"), "it goes on to open the caller's own session");
     // This fake's session names no workspace, which the gateway refuses as it would at the MCP door.
     assert.equal(got.status, 401);
   } finally {

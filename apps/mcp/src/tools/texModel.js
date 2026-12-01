@@ -94,7 +94,7 @@ const ALL_CLIENTS = new Set(Object.values(PURPOSES).flatMap((purpose) => purpose
 /**
  * `tex_dev`'s `note_run` (`http/noteRunLabDoor.js`): a Tex developer trying a draft's `noteRun` node from an AI client.
  * Any client's grant reaches it, only while the control plane answers, on that very grant, that its person is a Tex
- * developer (`labSandbox` "who", asked on every call, never kept). Then it is counted once on that person's daily cap
+ * developer (`texLabDeveloper`, asked on every call, never kept). Then it is counted once on that person's daily cap
  * and each round is metered, failing closed, as a mail run is (Finance: a Lab round is never uncounted); the
  * control plane believes its `labRun` flag only for a Tex developer's grant (`builtinModel.ts` `chargedWorkspace`).
  */
@@ -224,10 +224,10 @@ async function roundGate(session, { purpose, controlPlane, background, flags }) 
  */
 async function labAction(a, session, { env, controlPlane, ask, send, now }) {
   if (typeof session?.accessToken !== "string" || session.accessToken === "" || typeof session.workspaceId !== "string") return toolError("No grant to run on. Pass the Lab's own grant, then try again.");
-  if (typeof controlPlane.labSandbox !== "function") return toolError("No control plane here. Call it over the TexMcp binding instead.");
-  const who = await Promise.resolve(controlPlane.labSandbox(session.accessToken, "who")).catch(() => null);
-  if (who === null || who === undefined) return toolError("The control plane did not answer. Try again in a minute.");
-  if (who.status !== "ok" || typeof who.userId !== "string" || who.userId === "") return toolError("Only Tex developers run Lab rounds. Ask for Lab access, then try again.");
+  if (typeof controlPlane?.texLabDeveloper !== "function") return toolError("No control plane here. Call it over the TexMcp binding instead.");
+  // `/gateway/tex/lab-developer`: the Lab test chats' `who`, asked here before, left with them (2026-11-30). A failure is no.
+  const developer = await Promise.resolve(controlPlane.texLabDeveloper(session.accessToken)).catch(() => false);
+  if (developer !== true) return toolError("Only Tex developers run Lab rounds. Ask for Lab access, then try again.");
   const flags = { labRun: true };
   if (a.op === "start") return countedStart(session, controlPlane, flags);
   const meterAs = meterFor(session, { purpose: LAB_PURPOSE, controlPlane, decision: 0, background: false, flags });
