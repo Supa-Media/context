@@ -448,6 +448,7 @@ test/texModel.test.mjs
 test/texModelTryIt.test.mjs
 test/texReviewDoor.test.mjs
 test/texConnectors.test.mjs
+test/onboardingState.test.mjs
 test/texConnectorsBrowserGroup.test.mjs
 test/texStatePlumbing.test.mjs
 test/texChatHome.test.mjs
