@@ -330,6 +330,25 @@ function selfTest() {
     ["fixture: email outside the reserved domains", join2("ada", "@example.test"), false],
     ["fixture: phone number outside the 555 exchange", join2("+1415", "7918000"), true],
     ["fixture: phone number outside the 555 exchange", join2("+1202", "5550143"), false],
+    // Formatted NANP numbers are real numbers in every punctuated form, and each is flagged. Built from pieces: this
+    // file must not hold a whole one.
+    ["fixture: phone number outside the 555 exchange", join2("(212) ", "487-3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("212-", "487-3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("212.", "487.3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("+1 212 ", "487 3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("+1 (212) ", "487-3391"), true],
+    // The 555 fakes in the same forms pass, as the compact 555 fakes do.
+    ["fixture: phone number outside the 555 exchange", "(212) 555-0142", false],
+    ["fixture: phone number outside the 555 exchange", "212-555-0199", false],
+    ["fixture: phone number outside the 555 exchange", "+1 555 010 0123", false],
+    // Dates, versions, IP addresses, long digit runs, SSN-shaped and 32-hex values are not phone numbers.
+    ["fixture: phone number outside the 555 exchange", "2026-11-30", false],
+    ["fixture: phone number outside the 555 exchange", "v1.212.4873", false],
+    ["fixture: phone number outside the 555 exchange", "10.0.0.1", false],
+    ["fixture: phone number outside the 555 exchange", "id 2124873391552", false],
+    ["fixture: phone number outside the 555 exchange", "id 4212-487-339155", false],
+    ["fixture: phone number outside the 555 exchange", "123-45-6789", false],
+    ["fixture: phone number outside the 555 exchange", "9f8e7d6c5b4a39281706f5e4d3c2b1a0", false],
   ];
   const failed = cases.filter(([rule, text, fires]) => scanText(text).some((finding) => finding.rule === rule) !== fires);
   for (const [rule, , fires] of failed) console.error(`self-test: "${rule}" ${fires ? "did not fire" : "fired on a fake"}`);
