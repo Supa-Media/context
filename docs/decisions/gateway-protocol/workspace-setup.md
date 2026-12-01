@@ -186,6 +186,24 @@ of fifteen still allows a tenth".
 - **Dropping `NEVER_WIDENS`** puts every layout of a new workspace behind an
   approval on a gateway with the gate on, for a call that shows nobody anything.
 
+## Answering an invitation (t116, 2026-12-01)
+
+Asked by Billy for Tex onboarding: a person whose team is already on Context
+should join that workspace, not make a second one. `manage join` lists the
+person's own pending invitations and joins or declines one on their yes or no,
+through `/gateway/workspaces/invitations` and the app's own
+`joinByInvitation`. Only from their personal workspace as its owner, never a
+shared workspace's grant or a group chat's. `orient` names a waiting one. The
+list and every offer name the workspace by handle, name and role, never the
+inviter or anybody in it, so an offer never says that a specific person uses
+Context. In the app, somebody who already has a workspace is shown the same
+offer (`features/invite/InvitationNotice.tsx`), which opens the invitation's
+own page.
+
+Not built yet, and the next slice: a request to join a workspace opened to the
+person's verified work-email domain, which the owner approves. Until then a
+domain-opened workspace is joined only from a link to it, as before.
+
 ## Tests
 
 - `apps/convex/__tests__/controlPlane/workspaceSetup.test.ts`: a grant without
@@ -196,6 +214,10 @@ of fifteen still allows a tenth".
   in its header.
 - `apps/convex/__tests__/controlPlane/workspaceInvite.test.ts` and
   `apps/mcp/test/workspaceInvite.test.mjs`: invites, above.
+- `apps/convex/__tests__/controlPlane/workspaceInvitationsAnswer.test.ts`,
+  `apps/mcp/test/workspaceJoin.test.mjs` and
+  `apps/mobile/__tests__/invitationOffer.test.ts`: answering an invitation,
+  above, and that no offer names a person.
 - `apps/mcp/test/workspaceSetup.test.mjs`: the actions translate, reach the
   addressed workspace, and a read-only connection never reaches the control
   plane; a layout or a connect is never held, and a real create is held for
