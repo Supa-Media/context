@@ -84,28 +84,42 @@ export function spanWords(ms: number | null): string {
   return `${Math.round(hours / 24)}d`;
 }
 
-/** The window's label: "24h", "7d", "30d". */
-export const windowLabel = (days: number) => (days === 1 ? "24h" : `${days}d`);
+/** The panel's three periods (Dev, 2026-12-01: "give it a day week month button, and start on day"). */
+export type ScorecardPeriod = "day" | "week" | "month";
+export const SCORECARD_PERIODS: readonly { id: ScorecardPeriod; label: string; days: number }[] = [
+  { id: "day", label: "Day", days: 1 },
+  { id: "week", label: "Week", days: 7 },
+  { id: "month", label: "Month", days: 30 },
+];
+const PERIOD_WORDS: Record<ScorecardPeriod, string> = { day: "today", week: "this week", month: "this month" };
+const daysOf = (period: ScorecardPeriod) => SCORECARD_PERIODS.find((each) => each.id === period)?.days ?? 1;
 
-/** What is open now: "3 open · oldest 2h", or "No requests open". */
-export function openWords(card: BotScorecard, now: number): string {
-  if (card.open === 0 || card.oldestAt === null) return "No requests open";
-  return `${card.open} open · oldest ${spanWords(Math.max(0, now - card.oldestAt))}`;
+/** The card's window for `period`, or undefined where the gateway sent none for it. */
+export const windowOf = (card: BotScorecard, period: ScorecardPeriod) => card.windows.find((each) => each.days === daysOf(period));
+
+/**
+ * The panel's lead (Dev picked option D, 2026-12-01): one number, its typical (median) time to answer, and one line
+ * under it, "4 of 4 answered today · 3 waiting". Never a combined score.
+ */
+export function headline(card: BotScorecard, period: ScorecardPeriod): { typical: string; line: string } {
+  const w = windowOf(card, period);
+  const waiting = card.open > 0 ? ` · ${card.open} waiting` : "";
+  if (w === undefined || w.requests === 0) return { typical: "–", line: `No asks ${PERIOD_WORDS[period]}${waiting}` };
+  return { typical: spanWords(w.medianMs), line: `${w.answered} of ${w.requests} answered ${PERIOD_WORDS[period]}${waiting}` };
 }
 
-/** The rows the panel's table shows, label then one cell per window. */
-export function scorecardRows(card: BotScorecard): { label: string; cells: string[] }[] {
-  const w = card.windows;
+/** The numbers behind "Show all numbers", for `period`: label then value. */
+export function detailRows(card: BotScorecard, period: ScorecardPeriod, now: number): { label: string; value: string }[] {
+  const w = windowOf(card, period);
+  if (w === undefined) return [];
   const per = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
   return [
-    { label: "Requests a day", cells: w.map((each) => per(each.requestsPerDay)) },
-    { label: "Answers a day", cells: w.map((each) => per(each.answersPerDay)) },
-    { label: "Answered", cells: w.map((each) => (each.requests === 0 ? "–" : `${each.answered} of ${each.requests}`)) },
-    { label: "Closed, no reply", cells: w.map((each) => String(each.closed)) },
-    { label: "Median time", cells: w.map((each) => spanWords(each.medianMs)) },
-    { label: "Average time", cells: w.map((each) => spanWords(each.averageMs)) },
-    { label: "p90 time", cells: w.map((each) => spanWords(each.p90Ms)) },
-    { label: "Not scored", cells: w.map((each) => `${each.notes + each.routines}`) },
+    { label: "Asks a day", value: per(w.requestsPerDay) },
+    { label: "Average reply", value: spanWords(w.averageMs) },
+    { label: "Slowest 1 in 10", value: spanWords(w.p90Ms) },
+    { label: "Closed without reply", value: String(w.closed) },
+    { label: "Oldest waiting", value: card.open === 0 || card.oldestAt === null ? "–" : spanWords(Math.max(0, now - card.oldestAt)) },
+    { label: "Notes and routines (not scored)", value: String(w.notes + w.routines) },
   ];
 }
 
@@ -145,10 +159,14 @@ export function readFeedback(raw: unknown): BotFeedback[] | undefined {
   return out;
 }
 
-/** "3 kudos · 1 critique", or "None in 30 days". */
-export function feedbackWords(items: readonly BotFeedback[]): string {
+/** What other bots gave in `period`, newest first. */
+export function feedbackIn(items: readonly BotFeedback[], period: ScorecardPeriod, now: number): BotFeedback[] {
+  const from = now - daysOf(period) * 24 * 60 * 60 * 1000;
+  return items.filter((each) => each.at >= from).sort((a, b) => b.at - a.at);
+}
+
+/** Two separate counts, never a score: `{kudos, critiques}`. */
+export function feedbackCounts(items: readonly BotFeedback[]): { kudos: number; critiques: number } {
   const kudos = items.filter((each) => each.kind === "kudos").length;
-  const critiques = items.length - kudos;
-  if (items.length === 0) return "None in 30 days";
-  return [kudos > 0 ? `${kudos} kudos` : null, critiques > 0 ? `${critiques} ${critiques === 1 ? "critique" : "critiques"}` : null].filter(Boolean).join(" · ");
+  return { kudos, critiques: items.length - kudos };
 }
