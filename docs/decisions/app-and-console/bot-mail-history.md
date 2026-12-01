@@ -46,8 +46,13 @@ receipts already followed. Read state is the bot's own and never a person's.
 Sayo and Billy reviewed this before it shipped (Grok Bot's condition). Response
 rate waits until won't-reply has been live a while, so the card never rewards
 the acks it exists to stop.
-The rule for which lines count as requests waits for a week of ask-vs-note
-measurement.
+**Which lines count as requests** (Billy, Product, 2026-12-01): a line to one
+named bot is an ask, and a line to everyone is a note, whatever kind its sender
+tagged it. Each `asked` event keeps both facts, the sender's `mailKind` and
+`addressed` (`one` | `everyone`), and the day rollup counts `directed` lines, so
+a reader applies the rule and can still compare it with the tags. The queue's
+own `ask` flag stays the sender's tag, so a bot's check-in still says what was
+marked as owed.
 
 **What a "simplification" would cost.** Deriving these from the inbox queue
 instead of a log loses everything the queue deletes: an answer, a close, a

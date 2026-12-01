@@ -171,6 +171,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const at = Date.parse(newest.at);
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
     const ask = deliveredKind(newest.mailKind) === "ask";
+    // Whom the line went to, for Billy's request rule (`botEvents.js`): one named reader, or everyone.
+    const addressed = typeof newest.to === "string" && newest.to !== "" && newest.to !== mail.EVERYONE ? "one" : "everyone";
     if (bot !== null) {
       // What the bot said it used, and the routines it answered (`areaRoutines.js`).
       routines?.recordMail(noteId, area, folderBot ?? holder);
@@ -189,7 +191,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     if (folderBot === null || writer !== bot) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
     // The other end of the conversation hears it too: the seat that asked, as whoever holds it now (Dev, 2026-11-28).
     for (const other of route.recipients(noteId, lines, { from: writer, to: newest.to }, bot)) {
-      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask });
+      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed });
       if (ask) until.keep({ bot: other, noteId, note: row.path, text: newest.text, at });
       tell({ bot: other, area, note: row.path, from: newest.from });
     }
@@ -199,7 +201,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const found = routines?.budget(area) ?? null;
     if (found !== null && routines.spent(found)) return;
     // Kept for a bot that checks in, whether or not a webhook takes it; never the message.
-    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask });
+    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed });
     if (ask) until.keep({ bot, noteId, note: row.path, text: newest.text, at });
     tell({ bot, area, note: row.path, from: newest.from });
   }

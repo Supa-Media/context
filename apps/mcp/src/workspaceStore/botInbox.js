@@ -74,7 +74,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
 
   return {
     /** One item for `bot`: the note's row is kept once, with its newest time and sender. */
-    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false }) {
+    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null }) {
       if (typeof bot !== "string" || bot === "" || typeof note !== "string" || note === "" || !BOT_INBOX_KINDS.includes(kind)) return;
       const name = mailJoinName(bot);
       const when = Number.isFinite(at) ? Math.min(at, now()) : now();
@@ -90,7 +90,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
         when,
         ask === true ? 1 : 0,
       );
-      events.record({ bot: name, event: "asked", noteKey: keyOf(noteId, note), note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", from, at: when });
+      events.record({ bot: name, event: "asked", noteKey: keyOf(noteId, note), note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
       prune(name, now());
     },
     /** `bot` wrote in this note at `at`: what was waiting there from before then is answered. */
