@@ -21,7 +21,7 @@ export const GITHUB_DATASETS = ["pull-requests", "deploys", "workflow-runs"] as 
 export const GITHUB_COLUMNS: Readonly<Record<(typeof GITHUB_DATASETS)[number], readonly string[]>> = {
   "pull-requests": ["repo", "number", "title", "author", "opened", "merged", "deployed", "lines_added", "lines_removed", "merge_commit", "follow_up", "branch"],
   deploys: ["repo", "sha", "environment", "started", "finished", "status"],
-  "workflow-runs": ["repo", "workflow", "branch", "started", "finished", "conclusion", "sha"],
+  "workflow-runs": ["repo", "workflow", "branch", "started", "finished", "conclusion", "sha", "attempt", "deploy"],
 };
 
 /**

@@ -10,8 +10,12 @@
  * - `deploys.csv`: one row per production deployment (an environment named production or prod), with its commit,
  *   when it started and finished, and how it ended. Kept 90 days.
  * - `workflow-runs.csv`: one row per finished Actions run, with its commit, on the repository's default branch, and every run of its
- *   production deploy workflow (`DEPLOY_WORKFLOWS`) on any branch, since a deploy runs on a `prod-deploy/<sha>` branch
- *   of its own. Kept 30 days: a busy repository runs thousands a week.
+ *   production deploy workflows on any branch, since a deploy may run on a `prod-deploy/<sha>` branch of its own. Which
+ *   workflows deploy to production is read from each repository's own workflow list by name (`githubDeploys.js`), so it
+ *   works for any repository; their rows say `deploy` "yes", with the run's `attempt`, and each earlier attempt of a
+ *   re-run deploy is a row of its own keyed `<run id>/<attempt>`, so a failed attempt counts even when the re-run passed.
+ *   `count(github/workflow-runs.started where deploy = yes and conclusion = failure)` is the failed production deploys
+ *   of every repository read. Kept 30 days: a busy repository runs thousands a week.
  *
  * `deployed` is when the first production release that ships the pull request's merge finished successfully, so
  * "open to live" is `deployed - opened`. A release is a successful run of the production deploy workflow, or a
@@ -37,6 +41,7 @@
 import { cellText } from "../../sheets/csv.js";
 import { appJson } from "./appFetch.js";
 import { GITHUB_API, REACH_AGAIN, githubAppOf, githubHeaders, installationRepos, installationToken, withinReach } from "./githubApp.js";
+import { deployWorkflows, earlierAttempts } from "./githubDeploys.js";
 
 const NAME = "GitHub";
 const DAY_MS = 86_400_000;
@@ -48,9 +53,7 @@ export const MAX_REPOS = 10;
 export const MERGE_BACKFILL_PER_RUN = 50;
 const MAX_PAGES = 10;
 const PRODUCTION = ["production", "Production", "prod", "Prod"];
-/** Production deploy workflow files whose runs are read on every branch, since a deploy runs on a branch of its own. */
-export const DEPLOY_WORKFLOWS = Object.freeze(["deploy-production.yml"]);
-/** Those workflows by the name a run row keeps, so a successful run counts as a release. */
+/** The release workflow by the name a run row keeps, so its successful run fills a pull request's `deployed`. */
 const DEPLOY_WORKFLOW_NAMES = new Set(["Deploy to Production"]);
 /** The branch a deploy runs on names its commit, so a run kept before `sha` was read still says what it shipped. */
 const DEPLOY_BRANCH = "prod-deploy/";
@@ -80,8 +83,8 @@ export const GITHUB_SETS = Object.freeze([
     key: "id",
     date: "started",
     keepDays: 30,
-    columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha")]),
-    added: Object.freeze(["sha"]),
+    columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha"), number("attempt"), text("deploy")]),
+    added: Object.freeze(["sha", "attempt", "deploy"]),
   }),
 ]);
 
@@ -154,7 +157,8 @@ export function deployRow(repo, node) {
   };
 }
 
-export function workflowRunRow(repo, run) {
+/** `deploy` says the run's workflow releases to production (`githubDeploys.js`). */
+export function workflowRunRow(repo, run, deploy = false) {
   if (!run || !Number.isInteger(run.id)) return null;
   const started = iso(run.run_started_at ?? run.created_at);
   if (started === "") return null;
@@ -167,6 +171,8 @@ export function workflowRunRow(repo, run) {
     finished: iso(run.updated_at),
     conclusion: clip(run.conclusion, 30),
     sha: clip(run.head_sha, 40),
+    attempt: Number.isInteger(run.run_attempt) ? String(run.run_attempt) : "",
+    deploy: deploy ? "yes" : "",
   };
 }
 
@@ -313,9 +319,9 @@ async function deployments({ fetcher, token, repo, sinceMs }) {
 /**
  * Finished runs created from `fromMs` (up to `beforeMs`, when given): on `branch` of all the repository's workflows,
  * or, when `workflow` is set, that workflow's runs on any branch. A repository without that workflow answers 404,
- * which is no rows, not a failure.
+ * which is no rows, not a failure. A run of `workflow`, or of a workflow in `deployIds`, is a production deploy.
  */
-async function workflowRuns({ fetcher, token, repo, branch = null, workflow = null, fromMs, beforeMs = null }) {
+async function workflowRuns({ fetcher, token, repo, branch = null, workflow = null, deployIds = new Set(), fromMs, beforeMs = null }) {
   const rows = [];
   const created = beforeMs === null ? `>=${new Date(fromMs).toISOString()}` : `${new Date(fromMs).toISOString()}..${new Date(beforeMs).toISOString()}`;
   const path = workflow === null ? "actions/runs" : `actions/workflows/${encodeURIComponent(workflow)}/runs`;
@@ -325,7 +331,7 @@ async function workflowRuns({ fetcher, token, repo, branch = null, workflow = nu
     if (!got.ok) return workflow !== null && got.status === 404 ? { ok: true, rows: [], more: false } : got;
     const runs = Array.isArray(got.body?.workflow_runs) ? got.body.workflow_runs : [];
     for (const run of runs) {
-      const row = workflowRunRow(repo, run);
+      const row = workflowRunRow(repo, run, workflow !== null || deployIds.has(run.workflow_id));
       if (row !== null) rows.push(row);
     }
     if (runs.length < 100) return { ok: true, rows, more: false };
@@ -494,15 +500,31 @@ export async function readGithub({ kept, spans = {}, sheets = {}, now, fetcher, 
     // runs nor is cut to the last day by a busy default branch.
     const runFloor = now - GITHUB_SETS[2].keepDays * DAY_MS;
     const keptRuns = (sheets["workflow-runs"] ?? []).filter((row) => cellOf(row.repo) === repo);
-    const defaultRuns = await catchUpRuns({ read: (window) => workflowRuns({ fetcher, token: minted.token, repo, branch, ...window }), span: runSpan(keptRuns, (row) => cellOf(row.branch) === branch), runFloor });
+    const found = await deployWorkflows({ fetcher, token: minted.token, repo, said: NAME });
+    if (!found.ok) return failedOf(found);
+    const deployIds = new Set(found.workflows.map((workflow) => workflow.id));
+    const runsBefore = out["workflow-runs"].rows.length;
+    const defaultRuns = await catchUpRuns({ read: (window) => workflowRuns({ fetcher, token: minted.token, repo, branch, deployIds, ...window }), span: runSpan(keptRuns, (row) => cellOf(row.branch) === branch), runFloor });
     if (!defaultRuns.ok) return failedOf(defaultRuns);
     add("workflow-runs", defaultRuns);
-    // A manual deploy on the default branch is found by both reads; `mergeSynced` keys the sheet by run id, so it is
-    // stored once.
-    for (const workflow of DEPLOY_WORKFLOWS) {
-      const deployRuns = await catchUpRuns({ read: (window) => workflowRuns({ fetcher, token: minted.token, repo, workflow, ...window }), span: runSpan(keptRuns, (row) => cellOf(row.branch) !== branch), runFloor });
+    // A deploy on the default branch is found by both reads; `mergeSynced` keys the sheet by run id, so it is stored once.
+    for (const workflow of found.workflows) {
+      const deployRuns = await catchUpRuns({ read: (window) => workflowRuns({ fetcher, token: minted.token, repo, workflow: String(workflow.id), deployIds, ...window }), span: runSpan(keptRuns, (row) => cellOf(row.branch) !== branch), runFloor });
       if (!deployRuns.ok) return failedOf(deployRuns);
       add("workflow-runs", deployRuns);
+    }
+    // Each earlier attempt of a re-run deploy is read once, and kept as a row of its own.
+    const readRuns = out["workflow-runs"].rows.slice(runsBefore);
+    const have = new Set([...keptRuns.map((row) => cellOf(row.id)), ...readRuns.map((row) => row.id)]);
+    const attempts = await earlierAttempts({ fetcher, token: minted.token, repo, rows: readRuns, have, rowOf: (run) => workflowRunRow(repo, run, true), said: NAME });
+    if (!attempts.ok) return failedOf(attempts);
+    add("workflow-runs", { rows: attempts.rows, more: false });
+    // Kept runs of a deploy workflow read before `deploy` was are marked once, so a count over the sheet sees them.
+    const deployNames = new Set(found.workflows.map((workflow) => workflow.name));
+    const readIds = new Set(readRuns.map((row) => row.id));
+    for (const row of keptRuns) {
+      if (cellOf(row.deploy) !== "" || !deployNames.has(cellOf(row.workflow)) || readIds.has(cellOf(row.id))) continue;
+      out["workflow-runs"].rows.push({ ...runOfSheet(row), deploy: "yes" });
     }
   }
   // A pull request read now, or kept from before, gets `deployed` from any release read now or kept.

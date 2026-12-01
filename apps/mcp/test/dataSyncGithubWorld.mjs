@@ -55,6 +55,9 @@ const DEFAULT_CLOSED = () => Array.from({ length: 29 }, (_, i) => 30 - i).map((n
 /** GitHub as it answers, recording each call's host, path and the authorization it carried. */
 export const DEPLOY_RUN = { id: 7001, name: "Deploy to Production", head_branch: `prod-deploy/${"c".repeat(40)}`, run_started_at: "2026-11-25T08:30:00Z", updated_at: "2026-11-25T08:50:00Z", conclusion: "failure" };
 export const CI_RUN = { id: 5001, name: "CI", head_branch: "main", run_started_at: "2026-11-25T08:00:00Z", updated_at: "2026-11-25T08:09:00Z", conclusion: "success" };
+/** Each repository's workflows as GitHub lists them: a production deploy workflow and CI. */
+export const DEPLOY_WORKFLOW = { id: 11, name: "Deploy to Production", path: ".github/workflows/deploy-production.yml", state: "active" };
+const DEFAULT_WORKFLOWS = (repo) => (repo === "supa/app" ? [DEPLOY_WORKFLOW, { id: 12, name: "CI", path: ".github/workflows/ci.yml", state: "active" }] : [{ ...DEPLOY_WORKFLOW, id: 21 }]);
 /** The deploy workflow's runs per repo: the one deploy on a prod-deploy branch for supa/app, and a 404 for supa/context. */
 const DEFAULT_DEPLOY_RUNS = (repo) => (repo === "supa/app" ? [DEPLOY_RUN] : new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }));
 
@@ -62,7 +65,7 @@ const DEFAULT_DEPLOY_RUNS = (repo) => (repo === "supa/app" ? [DEPLOY_RUN] : new 
  * GitHub as it answers. `repos` is what the installation holds; `reach` is what the owner's own token can read in it
  * (`/user/installations/<id>/repositories`), which defaults to all of them.
  */
-export function github(w, { installations = [Number(INSTALLATION)], mintStatus = 200, repos = ["supa/app", "supa/context"], reach = repos, trade = null, deployRuns = DEFAULT_DEPLOY_RUNS, search = () => [], closed = DEFAULT_CLOSED, mainRuns = (repo) => (repo === "supa/app" ? [CI_RUN] : []) } = {}) {
+export function github(w, { installations = [Number(INSTALLATION)], mintStatus = 200, repos = ["supa/app", "supa/context"], reach = repos, trade = null, deployRuns = DEFAULT_DEPLOY_RUNS, search = () => [], closed = DEFAULT_CLOSED, mainRuns = (repo) => (repo === "supa/app" ? [CI_RUN] : []), workflows = DEFAULT_WORKFLOWS, attempts = () => null } = {}) {
   const seen = [];
   const auth = (init) => String(new Headers(init?.headers ?? {}).get("authorization") ?? "");
   w.net.answers.set("github.com", (url, init) => {
@@ -126,9 +129,20 @@ export function github(w, { installations = [Number(INSTALLATION)], mintStatus =
       if (searchParams.get("state") !== "closed" || searchParams.get("sort") !== "created" || searchParams.get("direction") !== "desc") return new Response("{}", { status: 422 });
       return Response.json(closed(listing[1]).slice((page - 1) * size, page * size));
     }
+    const listingWorkflows = /^\/repos\/(.+)\/actions\/workflows$/.exec(pathname);
+    if (listingWorkflows) {
+      const answer = workflows(listingWorkflows[1]);
+      return answer instanceof Response ? answer : Response.json({ total_count: answer.length, workflows: answer });
+    }
+    const attempting = /^\/repos\/(.+)\/actions\/runs\/(\d+)\/attempts\/(\d+)$/.exec(pathname);
+    if (attempting) {
+      const answer = attempts(attempting[1], Number(attempting[2]), Number(attempting[3]));
+      if (answer instanceof Response) return answer;
+      return answer === null ? new Response("{}", { status: 404 }) : Response.json(answer);
+    }
     const deploying = /^\/repos\/(.+)\/actions\/workflows\/([^/]+)\/runs$/.exec(pathname);
     if (deploying) {
-      const answer = deployRuns(deploying[1]);
+      const answer = deployRuns(deploying[1], deploying[2]);
       return answer instanceof Response ? answer : Response.json({ workflow_runs: answer });
     }
     if (/\/actions\/runs$/.test(pathname)) return Response.json({ workflow_runs: mainRuns(pathname.replace(/^\/repos\/|\/actions\/runs$/g, "")) });
