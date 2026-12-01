@@ -223,6 +223,7 @@ export function normalisePath(pathname: string): string {
  */
 export function previewFor(pathname: string): PreviewMeta {
   if (CONNECT_SLACK_LINK.test(normalisePath(pathname))) return CONNECT_SLACK_PREVIEW;
+  if (TEX_SIGN_IN_LINK.test(normalisePath(pathname))) return TEX_SIGN_IN_PREVIEW;
   return PREVIEW_ROUTES.get(normalisePath(pathname)) ?? GENERIC_PREVIEW;
 }
 
@@ -245,6 +246,22 @@ const CONNECT_SLACK_PREVIEW: PreviewMeta = Object.freeze({
   canonical: `${ORIGIN}/`,
   imageAlt: "The Slack logo and Tex.",
   imageUrl: `${ORIGIN}${CONNECT_SLACK_CARD_PATH}`,
+  robots: "noindex, nofollow",
+});
+
+/**
+ * The link Tex texts when someone's notes are ready, which signs them in and opens Connect Gmail
+ * (`/signin/<token>`, `functions/lib/gatewayRoutes/agentTexts.ts`). Mid-setup it unfurled as Context's home card,
+ * so it looked like another product (Sayo, through Billy, 2026-12-01). It shows Tex's own card, frozen like the
+ * Slack one: the token is never read, so nothing about whose link it is reaches the card.
+ */
+const TEX_SIGN_IN_LINK = /^\/signin\/[A-Za-z0-9_-]{16,128}$/;
+const TEX_SIGN_IN_PREVIEW: PreviewMeta = Object.freeze({
+  title: "Connect your Gmail to Tex",
+  description: "Tap to sign in and connect your Gmail. Tex is who you text; Context is where your notes live.",
+  canonical: `${ORIGIN}/`,
+  imageAlt: "Tex.",
+  imageUrl: "https://tex.lc/og/tex-card.png",
   robots: "noindex, nofollow",
 });
 
