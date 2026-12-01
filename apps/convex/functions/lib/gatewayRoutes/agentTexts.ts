@@ -17,6 +17,8 @@ import { TEXTS_GRANT_TTL_MS, TEXTS_LINK_ROUTE } from "../../textLinks";
 import type { SetupAnswer } from "../../textSetup";
 import { SIGN_IN_LINK_ROUTE } from "../../textSignIn";
 import { hashOneTimeCode } from "../oneTimeCodes";
+import { newCode } from "../../phoneCodes";
+import type { Said } from "../textSetup/nameFirst";
 
 /**
  * `POST /agent-texts/link` — `{ phone, code }` → `{ status: "linked", handle }`
@@ -129,6 +131,13 @@ export async function agentTextsInviteHandler(
  * workspace's console link. A creation that loses a race for the handle reads
  * as `taken`; any other failure is `not_eligible`, so the Worker falls back to
  * the sign-in link rather than saying the setup worked.
+ *
+ * Name first (`lib/textSetup/nameFirst.ts`): `flow: "name"`, `sms: true` for
+ * a green text, and `said`, what the Worker cut out of the text, each part
+ * held to its shape here: `word` (one word), `name` (a short name),
+ * `introduced`, `yes`, and `code` (six digits, hashed here and never passed
+ * on). Over SMS a fresh code is minted for every step; it is kept, as a keyed
+ * hash, only when a picked handle waits on it, and only then texted back.
  */
 export async function agentTextsSetupHandler(
   ctx: ActionCtx,
@@ -138,11 +147,22 @@ export async function agentTextsSetupHandler(
   if (phone === null) return badRequest();
   const raw = body.candidate;
   if (raw !== undefined && (typeof raw !== "string" || raw.length === 0 || raw.length > 64)) return badRequest();
+  const flow = body.flow;
+  if (flow !== undefined && flow !== "name") return badRequest();
+  const sms = body.sms;
+  if (sms !== undefined && typeof sms !== "boolean") return badRequest();
+  const said = await saidOf(phone, body.said);
+  if (said === null) return badRequest();
+  const code = flow === "name" && sms === true ? newCode() : undefined;
   let answer: SetupAnswer;
   try {
     answer = await ctx.runMutation(internal.functions.textSetup.answerSetupText, {
       phone,
       ...(raw === undefined ? {} : { candidate: raw }),
+      ...(flow === undefined ? {} : { flow }),
+      ...(said === undefined ? {} : { said }),
+      ...(sms === true ? { sms } : {}),
+      ...(code === undefined ? {} : { newCodeHash: await hashOneTimeCode("text-setup", `${phone}:${code}`) }),
     });
   } catch (error) {
     const code = (error as { data?: { code?: unknown } }).data?.code;
@@ -150,9 +170,34 @@ export async function agentTextsSetupHandler(
     console.log(JSON.stringify({ event: "text_setup_failed", code: typeof code === "string" ? code : "unexpected" }));
     return json({ status: "not_eligible" });
   }
+  // The code goes back only to be texted to the number itself, and only when a pick waits on it.
+  if (answer.status === "confirm" && code !== undefined) return json({ ...answer, code });
   if (answer.status !== "set_up") return json(answer);
   const origin = appOrigin();
   return json(origin === null ? answer : { ...answer, url: `${origin}/console/${answer.handle}` });
+}
+
+const SAID_KEYS = new Set(["word", "name", "introduced", "yes", "code"]);
+
+/** `said` held to its shape, the code hashed; `undefined` when absent, `null` when malformed. */
+async function saidOf(phone: string, raw: unknown): Promise<Said | undefined | null> {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const said = raw as Record<string, unknown>;
+  if (Object.keys(said).some((key) => !SAID_KEYS.has(key))) return null;
+  const { word, name, introduced, yes, code } = said;
+  if (word !== undefined && (typeof word !== "string" || word.length === 0 || word.length > 64 || /\s/.test(word))) return null;
+  if (name !== undefined && (typeof name !== "string" || name.length === 0 || name.length > 80)) return null;
+  if (introduced !== undefined && typeof introduced !== "boolean") return null;
+  if (yes !== undefined && typeof yes !== "boolean") return null;
+  if (code !== undefined && (typeof code !== "string" || !/^[0-9]{6}$/.test(code))) return null;
+  return {
+    ...(word === undefined ? {} : { word }),
+    ...(name === undefined ? {} : { name }),
+    ...(introduced === true ? { introduced } : {}),
+    ...(yes === true ? { yes } : {}),
+    ...(code === undefined ? {} : { codeHash: await hashOneTimeCode("text-setup", `${phone}:${code}`) }),
+  };
 }
 
 /**

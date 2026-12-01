@@ -92,6 +92,9 @@ const SET_ELSEWHERE: Record<string, string> = {
   OPEN_SIGNUP:
     "a self-host's switch back to open sign-up, set by hand; our deployments are invite-only " +
     "and a deploy must never be able to open them",
+  TEX_NAME_FIRST_SETUP:
+    "set by hand once Sayo signs off the name-first texts (`lib/textSetup/nameFirst.ts`); absent, " +
+    "only staging and previews run name first, so a deploy must not switch production's sign-up copy",
   PHONE_CHECK_EXEMPT_EMAILS:
     "test inboxes set by hand on a deployment whose sign-in tests use them; absent exempts " +
     "nobody, which is the safe default",
