@@ -380,7 +380,7 @@ const stepOf = (tokens) => Math.max(0, Math.ceil((tokens - HAIKU_INPUT_BUDGET) /
  * reach the step does the frame's newest tool result go, and then a clip, and
  * only on the frame.
  */
-function fitHaikuBody(body, { turnFrom } = {}) {
+function fitHaikuBody(body, { turnFrom, capPrefix: withCap = false } = {}) {
   const before = estimateBodyTokens(body);
   if (before <= HAIKU_INPUT_BUDGET) return { body, before, after: before, shed: 0 };
   const next = JSON.parse(JSON.stringify(body));
@@ -423,12 +423,13 @@ function fitHaikuBody(body, { turnFrom } = {}) {
     if (drop > 0 && clipMessageTail(fm[straddler], drop)) shed += 1;
   }
   // (d) The system prompt and tools yield to the reserved history, when they alone can bring the call to the step.
-  // Over `PREFIX_CAP` they are cut once, to the cap, from their ends, and not clipped again in this call: a clip sized
+  // With `capPrefix` (Tex's calls, opted in from Tex's own repository; Grok Bot, 2026-11-30: the contract change does
+  // nothing until Tex takes it, and Context's own client stays as it was), over `PREFIX_CAP` they are cut once, to the cap, from their ends, and not clipped again in this call: a clip sized
   // to the step changed their bytes at every step a turn crossed, and each such round wrote the whole prompt to the
   // cache again (2026-11-27). Under the cap they are not the overflow, and yield by what the step needs, as before.
   const once = new Set();
   const need = estimateBodyTokens(frame) - low;
-  if (need > 0 && bulkTokens(frame) > PREFIX_CAP) shed += capPrefix(frame, once);
+  if (withCap && need > 0 && bulkTokens(frame) > PREFIX_CAP) shed += capPrefix(frame, once);
   else if (need > 0 && bulkTokens(frame) - need >= BULK_FLOOR) shed += clipBulk(frame, need);
   // (e) Then everything as before: the reserved history, oldest first.
   shed += cut(frame, low, { newest: false, clip: false, keepFrom });
@@ -449,7 +450,7 @@ function fitHaikuBody(body, { turnFrom } = {}) {
       const result = over() ? largestResult(frame.messages) : null;
       if (result && (!clip || result.length >= clip.text.length)) {
         frame.messages[result.message].content[result.block] = stubResult(frame.messages[result.message].content[result.block]);
-      } else if (clip?.key != null && once.size === 0 && bulkTokens(frame) > PREFIX_CAP) {
+      } else if (withCap && clip?.key != null && once.size === 0 && bulkTokens(frame) > PREFIX_CAP) {
         shed += capPrefix(frame, once);
         continue;
       } else if (!clip || !clipLargest(frame, start, once)) break;

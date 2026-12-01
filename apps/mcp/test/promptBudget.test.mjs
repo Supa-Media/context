@@ -174,7 +174,7 @@ test("a turn whose tool rounds cross step after step clips its system prompt and
   const steps = new Set();
   for (let round = 1; round <= 8; round += 1) {
     const sent = { model: "claude-haiku-5-5", system: [{ type: "text", text: stable }, { type: "text", text: context }], tools: [{ name: "fetch", description, input_schema: { type: "object" } }], messages: JSON.parse(JSON.stringify(messages)) };
-    const fit = fitHaikuBody(sent, { turnFrom: history.length });
+    const fit = fitHaikuBody(sent, { turnFrom: history.length, capPrefix: true });
     assert.ok(fit.after <= HAIKU_INPUT_BUDGET, `round ${round}: still ${fit.after}`);
     assert.equal(fit.body.messages[history.length].content[1].text, ask, `round ${round}: the person's words are sent`);
     assert.ok(estimateBodyTokens({ system: fit.body.system, tools: fit.body.tools, messages: [] }) <= PREFIX_CAP, `round ${round}: the prefix is under its cap`);
@@ -192,4 +192,20 @@ test("a turn whose tool rounds cross step after step clips its system prompt and
   }
   assert.ok(steps.size >= 3, `the fixture crosses steps: ${[...steps]}`);
   for (const [part, seen] of Object.entries(versions)) assert.ok(seen.size <= 1, `${part}: ${seen.size} different clips across one turn, each a full cache rewrite`);
+});
+
+test("without capPrefix the trim is as before, so Context's own client is unchanged until it opts in", () => {
+  const persona = "You are Tex. Rules: never guess anyone's pronouns.\n";
+  const stable = persona + `${"s".repeat(99)}\n`.repeat(2_157);
+  const sent = {
+    model: "claude-haiku-5-5",
+    system: [{ type: "text", text: stable }, { type: "text", text: "c".repeat(30_313) }],
+    tools: [{ name: "fetch", description: "d".repeat(96_614), input_schema: { type: "object" } }],
+    messages: [{ role: "user", content: [{ type: "text", text: "p".repeat(37_890) }, { type: "text", text: "hi" }] }],
+  };
+  const plain = fitHaikuBody(JSON.parse(JSON.stringify(sent)));
+  const capped = fitHaikuBody(JSON.parse(JSON.stringify(sent)), { capPrefix: true });
+  assert.ok(plain.after <= HAIKU_INPUT_BUDGET);
+  assert.ok(!plain.body.system[0].text.startsWith(persona), "the default keeps each text's end, as on main");
+  assert.ok(capped.body.system[0].text.startsWith(persona), "opted in, the cap keeps the setup's start");
 });
