@@ -147,6 +147,23 @@ function isGoogleSearch(host: string): boolean {
   return /^(www\.)?google(\.[a-z]{2,3}){1,2}$/.test(host);
 }
 
+/**
+ * The token a `ref` parameter carries, as an account's row keeps it beside its
+ * channel (Billy, 2026-12-01: "keep the cleaned ref token as its own column"):
+ * lower-case letters, digits, `.`, `_` and `-`, at most 64, starting with a
+ * letter or digit. Anything else, a URL or a value with spaces or other query
+ * keys in it, is no token at all rather than a trimmed guess, so a link can
+ * never carry an address or a path into a row. `x-contextdotlc` stays
+ * `x-contextdotlc`.
+ */
+export const REF_TOKEN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+export function refTokenOf(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const token = raw.trim().toLowerCase();
+  return REF_TOKEN.test(token) ? token : undefined;
+}
+
 /** What the server knows about an account on its own, whatever the browser said. */
 export type SignupFacts = {
   /** Made through an invitation or a referral the address held, or a guest pass from a Tex chat. */

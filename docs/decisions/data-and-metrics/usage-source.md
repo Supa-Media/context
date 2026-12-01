@@ -27,7 +27,10 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   wrote, called, `active` = texted or wrote, `returning` = active that day
   and on another day in the 7 before, so a day with only an AI client's call
   is neither and Returning users never passes 100%; 90 days), `sign-ups.csv` (one row per person: day,
-  channel, `day1_active` = active that day or the next; 400 days),
+  channel, `day1_active` = active that day or the next, and `ref`, the
+  first touch's `ref` parameter cleaned to a short token such as
+  `x-contextdotlc` (never a URL or another query key; empty for an account
+  made before it shipped, nothing backfilled; Billy, 2026-12-01); 400 days),
   `tex-replies.csv` (one row per answered text with the seconds to its first
   bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
   (one row per sampled MCP tool call: tool, ms, ok, the client's product name

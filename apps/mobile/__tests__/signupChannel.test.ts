@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { firstTouchFromLocation, firstTouchOf, landingSegmentOf, referrerOriginOf, SIGNUP_CHANNELS, signupChannelOf } from "@context/shared";
+import { firstTouchFromLocation, firstTouchOf, landingSegmentOf, referrerOriginOf, refTokenOf, SIGNUP_CHANNELS, signupChannelOf } from "@context/shared";
 
 /**
  * The one sign-up channel classifier (`packages/shared/src/signupChannel.ts`) and the first touch it reads. The
@@ -127,5 +127,21 @@ describe("the first touch", () => {
     expect(firstTouchOf("nope")).toBeUndefined();
     expect(referrerOriginOf("https://www.google.com/search?q=x")).toBe("https://www.google.com");
     expect(referrerOriginOf("ftp://x.example/")).toBeUndefined();
+  });
+});
+
+describe("the ref token", () => {
+  test("context.lc?ref=x-contextdotlc with no referrer keeps x-contextdotlc, and the channel stays its bucket", () => {
+    const touch = firstTouchFromLocation("https://context.lc/?ref=x-contextdotlc", "");
+    expect(refTokenOf(touch.ref)).toBe("x-contextdotlc");
+    expect(signupChannelOf(touch)).toBe("other");
+  });
+
+  test("only a short token: never a URL, another query key, spaces, or something too long", () => {
+    expect(refTokenOf(" X-ContextDotLC ")).toBe("x-contextdotlc");
+    expect(refTokenOf("pablo_ig.2")).toBe("pablo_ig.2");
+    for (const bad of ["https://evil.example/?q=1", "x&utm_source=y", "two words", "-lead", "a".repeat(65), "", undefined, 7]) {
+      expect(refTokenOf(bad)).toBeUndefined();
+    }
   });
 });

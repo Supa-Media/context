@@ -9,7 +9,8 @@ import { SIGNUP_CHANNELS } from "@context/shared";
  * within the hour after from the first touch its browser sent
  * (`signupChannels.ts`). One row per account, rewritten only once, from
  * `direct` to the person's own answer when no referrer was seen. Only the
- * channel: the touch it was read from is not kept here. An account made before
+ * channel and the `ref` token: the rest of the touch it was read from is not
+ * kept here. An account made before
  * this shipped has none, and its row in `@supa` `data/usage/sign-ups.csv`
  * stays `unknown`. Deleted with the account.
  */
@@ -24,6 +25,14 @@ export const signupChannelTables = {
      * seen. Answered once.
      */
     heard: v.optional(v.boolean()),
+    /**
+     * The `ref` parameter of the first touch, cleaned to a short token by
+     * `refTokenOf` (`@context/shared`; Billy, 2026-12-01), when one was seen:
+     * `x-contextdotlc`. Never a URL or another query key. Kept beside the
+     * channel, which still names the coarse bucket. Absent for an account
+     * made before this shipped; nothing is backfilled.
+     */
+    ref: v.optional(v.string()),
   })
     .index("by_user", ["userId"])
     .index("by_at", ["at"]),

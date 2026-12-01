@@ -10,13 +10,19 @@
  * - else within `FROM_APP_WINDOW_MS` of it, from the first touch the signed-in
  *   page sends (`fromApp`).
  *
+ * Beside the channel, the first touch's `ref` token (`refTokenOf`), from the
+ * same touch the channel was read from: the waitlist row's, so a person who
+ * joined from a tagged link and later set up by texting Tex keeps it, else the
+ * page's. A row written before the page's touch arrived (an invitation known
+ * at creation) is given the token once, inside the same window.
+ *
  * Nothing is written for an account older than that window, so the accounts
  * made before this shipped stay `unknown`: no channel is invented or
  * backfilled. The classifier is `signupChannelOf` in `@context/shared`.
  */
 
 import { v } from "convex/values";
-import { normalizeEmail, signupChannelOf, type FirstTouch, type SignupFacts } from "@context/shared";
+import { normalizeEmail, refTokenOf, signupChannelOf, type FirstTouch, type SignupFacts } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -74,17 +80,24 @@ export async function recordSignupChannel(
     .query("signupChannels")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .first();
-  if (held !== null) return;
+  if (held !== null && held.ref !== undefined) return;
   const user = await ctx.db.get(userId);
   if (user === null) return;
+  const first = (await waitlistTouch(ctx, user)) ?? touch;
+  const ref = refTokenOf(first?.ref);
+  if (held !== null) {
+    // The channel is written once; only a token it was written without is added, once.
+    if (ref !== undefined) await ctx.db.patch(held._id, { ref });
+    return;
+  }
   const now = Date.now();
   const facts: SignupFacts = {
     invited: invited === true || (await wasInvited(ctx, user, now)),
     ...(via === undefined ? {} : { via }),
   };
-  const channel = signupChannelOf((await waitlistTouch(ctx, user)) ?? touch, facts);
+  const channel = signupChannelOf(first, facts);
   if (channel === null) return;
-  await ctx.db.insert("signupChannels", { userId, channel, at: now });
+  await ctx.db.insert("signupChannels", { userId, channel, at: now, ...(ref === undefined ? {} : { ref }) });
 }
 
 /**

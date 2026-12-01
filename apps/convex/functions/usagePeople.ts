@@ -100,8 +100,8 @@ export interface UsageExport {
   activity: { day: string; person: string; wrote: boolean; called: boolean }[];
   /** A person's own texts: a turn in their personal workspace (`kind` one), its owner's account. */
   texts: { at: number; userId: string; outcome: "answered" | "exhausted" | "failed" }[];
-  /** A new account, with its sign-up channel when one was recorded (`signupChannels.ts`), else none. */
-  signups: { at: number; userId: string; channel?: SignupChannel }[];
+  /** A new account, with its sign-up channel and `ref` token when they were recorded (`signupChannels.ts`), else none. */
+  signups: { at: number; userId: string; channel?: SignupChannel; ref?: string }[];
   /**
    * Reports people sent about a bug: the app's bug button, Tex by text or in a group chat, or another AI's
    * `report_problem`. Never one about content, never one still sending. Its reference (the event id the person was
@@ -158,10 +158,15 @@ export const exportRows = internalQuery({
       .withIndex("by_at", (q) => q.gte("at", since))
       .take(MAX_EXPORT_ROWS + 1);
     if (channelRows.length > MAX_EXPORT_ROWS) cut = true;
-    const channels = new Map(channelRows.slice(0, MAX_EXPORT_ROWS).map((row) => [row.userId as string, row.channel]));
+    const channels = new Map(channelRows.slice(0, MAX_EXPORT_ROWS).map((row) => [row.userId as string, row]));
     const signups = made.slice(0, MAX_EXPORT_ROWS).map((user) => {
-      const channel = channels.get(user._id as string);
-      return { at: Math.round(user._creationTime), userId: user._id as string, ...(channel === undefined ? {} : { channel }) };
+      const row = channels.get(user._id as string);
+      return {
+        at: Math.round(user._creationTime),
+        userId: user._id as string,
+        ...(row === undefined ? {} : { channel: row.channel }),
+        ...(row?.ref === undefined ? {} : { ref: row.ref }),
+      };
     });
 
     const receipts = await ctx.db

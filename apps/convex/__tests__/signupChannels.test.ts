@@ -15,6 +15,8 @@ import { asUser, createUser, setupTest } from "./fixtures.helpers";
  * 2. `recordSignupChannel` without the held check: "a channel is written once" fails.
  * 3. `exportRows` dropping the channel: "the export carries each new account's channel" fails.
  * 4. `heard` without the direct check: "a channel a referrer named is never replaced" fails.
+ * 5. `recordSignupChannel` returning on any held row: "a channel written at creation is given the page's token once" fails.
+ * 6. `exportRows` dropping the ref: "context.lc?ref=x-contextdotlc with no referrer ..." fails.
  */
 
 afterEach(() => {
@@ -101,6 +103,48 @@ describe("a sign-up's channel", () => {
     expect(byUser.get(withOne)?.channel).toBe("direct");
     expect(byUser.get(without)).toBeDefined();
     expect(byUser.get(without)?.channel).toBeUndefined();
+  });
+});
+
+describe("a sign-up's ref token", () => {
+  test("context.lc?ref=x-contextdotlc with no referrer: the web sign-up keeps the token beside its channel, and the export carries it", async () => {
+    const t = setupTest();
+    const since = Date.now() - 1000;
+    const userId = await createUser(t, "tagged@example.invalid");
+    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, { touch: { ref: "x-contextdotlc", path: "/" } });
+    expect((await channelsOf(t, userId)).map((r) => [r.channel, r.ref])).toEqual([["other", "x-contextdotlc"]]);
+    const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since });
+    const row = exported.signups.find((r) => r.userId === userId);
+    expect([row?.channel, row?.ref]).toEqual(["other", "x-contextdotlc"]);
+  });
+
+  test("a waitlist first touch is reused when the person later sets up by texting Tex", async () => {
+    const t = setupTest();
+    await t.run((ctx) => ctx.db.insert("waitlist", { phone: "+15555550188", status: "admitted", joinedAt: Date.now(), source: "homepage", touch: { ref: "x-contextdotlc", path: "/" } }));
+    const texter = await t.run((ctx) => ctx.db.insert("users", { phone: "+15555550188", phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await t.mutation(internal.functions.signupChannels.atCreation, { userId: texter, via: "tex" });
+    expect((await channelsOf(t, texter)).map((r) => r.ref)).toEqual(["x-contextdotlc"]);
+  });
+
+  test("a channel written at creation is given the page's token once, and the channel is not changed", async () => {
+    const t = setupTest();
+    const inviter = await createUser(t, "inv2@example.invalid");
+    await t.run((ctx) => ctx.db.insert("referralInvites", { inviterUserId: inviter, email: "late@example.invalid", token: "u".repeat(32), status: "pending", createdAt: Date.now(), expiresAt: Date.now() + 86_400_000 }));
+    const friend = await createUser(t, "late@example.invalid");
+    await t.mutation(internal.functions.signupChannels.atCreation, { userId: friend });
+    const me = asUser(t, friend);
+    await me.mutation(api.functions.signupChannels.fromApp, { touch: { ref: "x-contextdotlc" } });
+    await me.mutation(api.functions.signupChannels.fromApp, { touch: { ref: "other-tag" } });
+    expect((await channelsOf(t, friend)).map((r) => [r.channel, r.ref])).toEqual([["invite", "x-contextdotlc"]]);
+  });
+
+  test("a value that is not a short token is not kept", async () => {
+    const t = setupTest();
+    const userId = await createUser(t, "url@example.invalid");
+    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, { touch: { ref: "https://evil.example/?q=secret" } });
+    const rows = await channelsOf(t, userId);
+    expect(rows.map((r) => r.channel)).toEqual(["other"]);
+    expect(rows[0].ref).toBeUndefined();
   });
 });
 
