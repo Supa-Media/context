@@ -57,6 +57,10 @@ A preview is the quick way to iterate on a code change: open the pull request as
    Do not press **Resend code**, and do not go back and press **Continue** on
    the address again: each mints a new code that replaces the mailed one, and a
    preview sends no mail of its own. If you did, run the workflow again.
+   Linking a phone, or another big change, asks "Check it's you" with a
+   different code: press **Send** in that box first, then run **Preview
+   sign-in code** with that persona and `step: email-code`, and type the mailed
+   code. Pressing Send again replaces it.
 3. Text Tex in the app's Tex chat. Nothing reaches a real phone.
 4. Look at it signed in without a person: run **Actions → Preview screenshots**
    with the pull request number, a persona, and the shots (paths, each with
