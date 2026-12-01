@@ -20,6 +20,7 @@ export const grantTexJob = internalMutation({
     userId: v.id("users"),
     job,
     token: v.object({ hashedAccessToken: v.string(), hashedRefreshToken: v.string() }),
+    kind: v.optional(v.literal("attention")),
   },
   returns: v.union(
     v.null(),
@@ -29,7 +30,7 @@ export const grantTexJob = internalMutation({
 });
 
 export const endTexJob = internalMutation({
-  args: { userId: v.id("users"), job },
+  args: { userId: v.id("users"), job, texted: v.optional(v.boolean()) },
   returns: v.union(v.literal("ended"), v.literal("unknown")),
   handler: endTexJobHandler,
 });

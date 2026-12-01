@@ -119,45 +119,39 @@ describe("when a look for mail runs", () => {
   });
 });
 
+/** The mail signals queued for Tex's check-in schedule (`lib/texCheckIn.ts`), by person. */
+async function mailSignals(t: ReturnType<typeof setupTest>): Promise<string[]> {
+  const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  return jobs
+    .filter((job) => job.name.includes("texCheckIns"))
+    .map((job) => (job.args[0] as { signal: { signal: string; userId: string } }).signal)
+    .filter((signal) => signal.signal === "mail")
+    .map((signal) => signal.userId);
+}
+
 describe("a Gmail pass", () => {
-  test("a Gmail pass that wrote mail brings the next look forward", async () => {
+  test("a Gmail pass that wrote mail tells Tex, whose check-in schedule may bring the next look forward", async () => {
     const t = setupTest();
     const { userId, connectionId } = await withMail(t);
-    await setNextBeat(t, userId, Date.now() + 24 * HOUR);
-    const before = Date.now();
     await gmailPass(t, connectionId);
-    const after = Date.now();
-    const next = (await row(t, userId))!.nextBeatAt!;
-    expect(next).toBeGreaterThanOrEqual(mailLookAt(before, ZONE, undefined));
-    expect(next).toBeLessThanOrEqual(mailLookAt(after, ZONE, undefined));
+    expect(await mailSignals(t)).toEqual([userId]);
   });
 
-  test("a pass that read no mail, or only set its cursor, leaves the look where it was", async () => {
+  test("a pass that read no mail, or only set its cursor, tells Tex nothing", async () => {
     const t = setupTest();
-    const { userId, connectionId } = await withMail(t);
-    const later = Date.now() + 24 * HOUR;
-    await setNextBeat(t, userId, later);
+    const { connectionId } = await withMail(t);
     await gmailPass(t, connectionId, { daysTouched: 0 });
     await gmailPass(t, connectionId, { baseline: true });
-    expect((await row(t, userId))!.nextBeatAt).toBe(later);
+    expect(await mailSignals(t)).toEqual([]);
   });
 
-  test("never pushes a look later than it already was", async () => {
-    const t = setupTest();
-    const { userId, connectionId } = await withMail(t);
-    const soon = Date.now() + 30_000;
-    await setNextBeat(t, userId, soon);
-    await gmailPass(t, connectionId);
-    expect((await row(t, userId))!.nextBeatAt).toBe(soon);
-  });
-
-  test("a workspace without check-ins is left alone", async () => {
+  test("someone who does not text Tex is left alone", async () => {
     const t = setupTest();
     const userId = await createUser(t, "bo@example.invalid");
     const workspaceId = await createWorkspace(t, userId, "bo", { kind: "personal" });
     const connectionId = await seedGoogleConnection(t, { workspaceId, boundBy: userId });
     await gmailPass(t, connectionId);
-    expect(await row(t, userId)).toBeNull();
+    expect(await mailSignals(t)).toEqual([]);
   });
 });
 

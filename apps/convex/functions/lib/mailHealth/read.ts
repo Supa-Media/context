@@ -7,19 +7,20 @@
  * holds no mailbox, a member or editor is never told the owner's addresses,
  * and every refusal is the same `null`, so nothing is learned from which.
  *
- * The "already told" markers live on the person's check-in row
- * (`texHeartbeats`), never in their bucket: a check-in that raised a
+ * The "already told" markers live on the person's check-in state row
+ * (`texCheckInState`), never in their bucket: a running check-in that raised a
  * mailbox's state marks it there (`raiseMailNoticesHandler`), and it counts as
- * told only once the check-in's text reached them
- * (`recordHeartbeatResultHandler`).
+ * told only once Tex ends the look's grant saying it texted them
+ * (`endTexJobHandler`).
  */
 
-import type { Doc, Id } from "../../../_generated/dataModel";
+import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { SCOPE_PRIVATE } from "../consentScopes";
 import { resolveGrantByAccessTokenHandler } from "../controlPlane/session";
 import { personalWorkspaceOf } from "../../textLinks";
 import { HEARTBEAT_CLIENT_ID, HEARTBEAT_LEASE_MS } from "../heartbeats/model";
+import { checkInStateOf } from "../texCheckIn";
 import { TELLABLE, mailboxState, toldRecently, type MailboxState } from "./model";
 import { canSendEmail } from "../googleOAuth";
 import { aiScopesOf } from "../googleConnect/aiScopes";
@@ -56,20 +57,13 @@ export async function clearOwner(ctx: QueryCtx, hashedAccessToken: string, expec
   return { workspaceId: covered.workspaceId, userId, clientId: session.clientId };
 }
 
-async function heartbeatRow(ctx: QueryCtx, userId: Id<"users">): Promise<Doc<"texHeartbeats"> | null> {
-  return await ctx.db
-    .query("texHeartbeats")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .first();
-}
-
 /** Each live mailbox of the workspace with its state, and whether it is owed a telling. */
 async function mailboxesOf(ctx: QueryCtx, cleared: Cleared, now: number) {
   const rows = await ctx.db
     .query("googleConnections")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", cleared.workspaceId))
     .take(MAX_CONNECTIONS);
-  const notices = (await heartbeatRow(ctx, cleared.userId))?.mailNotices;
+  const notices = (await checkInStateOf(ctx, cleared.userId))?.mailNotices;
   const found: Array<MailboxHealth & { connectionId: Id<"googleConnections"> }> = [];
   for (const row of rows) {
     const health = mailboxState(row, now);
@@ -103,9 +97,10 @@ export async function raiseMailNoticesHandler(
 ): Promise<number> {
   const cleared = await clearOwner(ctx, args.hashedAccessToken, args.expectedWorkspaceId);
   if (cleared === null || cleared.clientId !== HEARTBEAT_CLIENT_ID) return 0;
-  const row = await heartbeatRow(ctx, cleared.userId);
+  const row = await checkInStateOf(ctx, cleared.userId);
   const now = Date.now();
-  const running = row !== null && row.runKind === undefined && row.claimedAt !== undefined && row.claimedAt + HEARTBEAT_LEASE_MS > now;
+  // A look's grant was made within its lease (`grantTexJobHandler`); a delivery of pings raises nothing.
+  const running = row !== null && row.lookGrantedAt !== undefined && row.lookGrantedAt + HEARTBEAT_LEASE_MS > now;
   if (!running) return 0;
   const named = (mailbox: MailboxHealth) =>
     args.mailboxes.some((given) => given.address === mailbox.address && given.state === mailbox.state);

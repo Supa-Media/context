@@ -136,9 +136,11 @@ describe("answering a report", () => {
     const w = await world(t);
     expect((await queue(t, w.staffToken)).answer).toEqual({ status: "queued" });
     expect((await receipt(t))?.answeredAt).toBeUndefined();
-    // Their check-in is made due for attention.
-    const beat = await t.run((ctx) => ctx.db.query("texHeartbeats").withIndex("by_user", (q) => q.eq("userId", w.ada)).first());
-    expect(typeof beat?.attentionDueAt).toBe("number");
+    // Tex is told to make their check-in due for attention, as an agent's "asked" ping.
+    const queued = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(queued.filter((job) => job.name.includes("texCheckIns")).map((job) => job.args[0])).toEqual([
+      { signal: { signal: "attention", userId: w.ada, urgency: "asked", timeZone: expect.any(String) }, attempt: 1 },
+    ]);
 
     const { answers } = await collect(t, w.adaCheckIn, w.adaSpace);
     expect(answers).toEqual([{ reference: REF, message: "Fixed: your note now saves whole. Thanks for telling us." }]);

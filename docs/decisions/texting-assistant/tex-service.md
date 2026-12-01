@@ -36,6 +36,14 @@ The door enforces Context's rules, whatever Tex asks:
 
 **What a simplification would cost:** a Tex that reads the bucket or holds a long-lived token becomes a second gateway with none of its tests. A Tex that imports gateway modules skips the checks MCP applies. Tests: `apps/mcp/test/texMcpDoor.test.mjs` (another person's token, no token, a token in the URL and the door's paths asked of the public Worker are each refused); the `forbidden` list in `architecture.config.json` fails CI when Context names Tex's code.
 
+## Tex's own jobs (2026-11-30, 2026-12-01)
+
+Tex keeps when its own jobs are due (the dream, housekeeping, and the check-in with its attention pings), in its own schedule, because the job code is Tex's and this repository is public. Context keeps who may be acted for and the grant: Tex asks `/agent-texts/jobs/grant` when a job is due and `/agent-texts/jobs/end` after it, behind the texting Worker's secret, and Context audits each run. The end of a check-in says whether it texted, so the mailbox states it raised count as told (`texCheckInState`, `lib/texJobGrant.ts`).
+
+Context tells Tex what only Context sees, over `POST /jobs/signal` on Tex's Worker, behind the same secret at `TEX_AGENT_ORIGIN` (`lib/texCheckIn.ts`). New mail in a personal workspace may bring the next look forward. An attention ping is counted and audited here (who may ask, five a day and three emergencies), and Tex answers when it goes. Only an id, a zone and a code cross.
+
+**What a simplification would cost:** keeping the schedule here keeps Tex's code in a public repository; letting Tex count attention asks would move a limit no agent may change out of Context. Tests: `apps/convex/__tests__/texJobGrants.test.ts`, `attention.test.ts`, `mailHealth.test.ts`, `texCheckIn.test.ts`.
+
 ## The contract
 
 The shapes Tex and Context share live in `packages/shared/src/texContract`, published as `@supa-media/tex-contract`. Context's gateway imports the workspace source. Tex's repository pins a version.

@@ -248,6 +248,7 @@ import type * as functions_textSignIn from "../functions/textSignIn.js";
 import type * as functions_tokenTransport from "../functions/tokenTransport.js";
 import type * as functions_transcriptionConsent from "../functions/transcriptionConsent.js";
 import type * as functions_texHome from "../functions/texHome.js";
+import type * as functions_texCheckIns from "../functions/texCheckIns.js";
 import type * as functions_texJobGrants from "../functions/texJobGrants.js";
 import type * as functions_texDashboard from "../functions/texDashboard.js";
 import type * as functions_routines from "../functions/routines.js";
@@ -551,6 +552,7 @@ declare const fullApi: ApiFromModules<{
   "functions/textSignIn": typeof functions_textSignIn;
   "functions/transcriptionConsent": typeof functions_transcriptionConsent;
   "functions/texHome": typeof functions_texHome;
+  "functions/texCheckIns": typeof functions_texCheckIns;
   "functions/texJobGrants": typeof functions_texJobGrants;
   "functions/texDashboard": typeof functions_texDashboard;
   "functions/routines": typeof functions_routines;

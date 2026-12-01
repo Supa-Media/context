@@ -72,6 +72,7 @@ import { noteMailTables } from "./functions/lib/schema/noteMail";
 import { routineTables } from "./functions/lib/schema/routines";
 import { dreamTables } from "./functions/lib/schema/dreams";
 import { heartbeatTables } from "./functions/lib/schema/heartbeats";
+import { texCheckInTables } from "./functions/lib/schema/texCheckIns";
 import { housekeepingTables } from "./functions/lib/schema/housekeeping";
 import { nodeTables } from "./functions/lib/schema/nodes";
 import { nodeAccessTables } from "./functions/lib/schema/nodeAccess";
@@ -190,6 +191,7 @@ const schema = defineSchema({
   ...routineTables,
   ...dreamTables,
   ...heartbeatTables,
+  ...texCheckInTables,
   ...housekeepingTables,
   ...nodeTables,
   ...nodeAccessTables,

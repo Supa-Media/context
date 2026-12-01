@@ -3,7 +3,7 @@
  *
  * Copying stopped for everyone on 2026-10-21 (`docs/decisions/communications/
  * live-not-copied.md`), and with it the one thing that started a check-in when
- * mail arrived: `lookSoonForMail` is called only when a Gmail pass writes a day
+ * mail arrived: `tellTexOfMail` is called only when a Gmail pass writes a day
  * (`googleSync.recordGoogleForwardSyncPass`). On 2026-11-07 an airline email
  * that needed action sat until the next fixed check-in slot while another
  * assistant texted about it at once. The owner, 2026-11-08: "bring back that
