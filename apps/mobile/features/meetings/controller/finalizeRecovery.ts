@@ -309,6 +309,48 @@ export class FinalizeRecoveryMixin {
     await this.sync();
   }
 
+  /* ------------------------------ healing notes ----------------------------- */
+
+  /**
+   * Check every finished meeting this device still holds against its note,
+   * once, and add whatever the note lacks.
+   *
+   * The device keeps the whole transcript after the note is written, so a
+   * note that came out short — another tab filed it early, a build with a bug
+   * wrote part of it — is repaired the next time the app opens, rather than
+   * only by somebody noticing. One at a time, after everything else
+   * `configure` does, and never in the way of it: a failure is logged and the
+   * record is asked about again on the next open. A resumed part is left
+   * alone, because its words sit in the note behind a seam and a clock offset
+   * this check does not read.
+   */
+  async healFinishedNotes(this: MeetingsControllerShape): Promise<void> {
+    const config = this.config;
+    const heal = config?.gateway.heal;
+    if (config === null || heal === undefined) return;
+    const due = this.snapshot.records.filter(
+      (record) =>
+        record.session.state === "complete" &&
+        record.session.notePath !== null &&
+        record.continues === undefined &&
+        record.noteChecked !== true,
+    );
+    for (const record of due) {
+      if (this.config !== config || this.offlineNow) return;
+      try {
+        await heal.call(config.gateway, record.destination, record.session);
+      } catch (error) {
+        console.warn(
+          `meeting_note_check_failed meeting=${record.session.id} reason=${error instanceof Error ? error.message : "unknown"}`,
+        );
+        continue;
+      }
+      if (this.config !== config) return;
+      const current = this.find(record.session.id);
+      if (current !== undefined) this.put({ ...current, noteChecked: true }, { immediate: true });
+    }
+  }
+
   /* --------------------------------- sync --------------------------------- */
 
   /**
@@ -406,6 +448,8 @@ export class FinalizeRecoveryMixin {
             // about the request this drain just made, not about the session.
             ...(drained.folderRejected === true ? { folderRejected: true as const } : {}),
             ...(drained.handedOver === true ? { handedOver: true as const } : {}),
+            // Where the meeting was saved while recording, and when.
+            ...(drained.checkpoint !== undefined ? { checkpoint: drained.checkpoint } : {}),
           },
           { immediate: true },
         );

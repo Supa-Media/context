@@ -87,6 +87,44 @@ export function runMissingPartChecks(check) {
   const full = renderMeetingNote({ ...whole(), state: "complete", notePath: "inbox/meetings/x.md" }, { now: NOW });
   check("a note with the whole meeting is missing nothing", missingMeetingPart(full, whole()) === null);
 
+  const seamless = continueMeetingNote(note, part, { now: NOW, seam: false, status: "complete" });
+  check("more of the same recording goes in without a seam", !seamless.includes("_Resumed "));
+  check("and the status can be moved on with it", parseMeetingNote(seamless).frontmatter.status === "complete");
+  check("a seamless completion is missing nothing after", missingMeetingPart(seamless, whole()) === null);
+
+  /*
+    A note saved while the meeting was still recording already holds every
+    word when the meeting ends. It still lacks its final status and what was
+    typed, and nothing is added to its transcript for them.
+  */
+  const saved = renderMeetingNote({ ...whole(), state: "recording", notes: "" }, { now: NOW });
+  check("a saved note with every word is missing nothing without a status", missingMeetingPart(saved, whole()) === null);
+  const closing = missingMeetingPart(saved, { ...whole(), notes: "ask about Monday" }, { status: "complete" });
+  check("with a status it lacks the status and the typing", closing !== null && closing.session.transcript.length === 0);
+  const closed = continueMeetingNote(saved, closing, { now: NOW, seam: false, status: "complete" });
+  check("the transcript is left as it was", parseMeetingNote(closed).transcript === parseMeetingNote(saved).transcript);
+  check("the status moves on", parseMeetingNote(closed).frontmatter.status === "complete");
+  check("the typing goes in", (parseMeetingNote(closed).notes ?? "").includes("ask about Monday"));
+  check(
+    "and then nothing is missing",
+    missingMeetingPart(closed, { ...whole(), notes: "ask about Monday" }, { status: "complete" }) === null,
+  );
+
+  /*
+    The recovered note of 2026-11-30 ends in two lines at one clock, and one
+    segment's words differ from the line only in case. Neither is missing.
+  */
+  const twoAtOnce = `${note.trimEnd()}\n\n**[39:00] Speaker** — Cool\n\n**[39:00] Speaker** — Okay, cool\n`;
+  const ending = {
+    ...whole(),
+    transcript: [
+      ...whole().transcript.slice(0, 2),
+      segment({ id: "x", startMs: 39 * 60_000, endMs: 39 * 60_000 + 500, text: "cool" }),
+      segment({ id: "y", startMs: 39 * 60_000 + 400, endMs: 39 * 60_000 + 900, text: "Okay, cool" }),
+    ],
+  };
+  check("lines that share the last clock are all read, case aside", missingMeetingPart(twoAtOnce, ending) === null);
+
   check(
     "another meeting's note is never spliced into",
     missingMeetingPart(note, { ...whole(), id: OTHER_ID }) === null,

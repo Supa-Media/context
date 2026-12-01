@@ -1,4 +1,5 @@
 import type { MeetingDestination } from "./destination";
+import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
 import { ERRORS, ROUTES } from "./protocol";
 import type {
@@ -181,7 +182,24 @@ export interface MeetingsGateway {
     to: MeetingAddress,
     session: MeetingSession,
     continues?: MeetingContinuation | null,
+    /** Where the note was saved while recording: finalize completes it there. */
+    checkpoint?: MeetingCheckpoint | null,
   ): Promise<IngestAck>;
+  /**
+   * Save a meeting that is still recording into its note, and answer where.
+   * Absent on a writer that cannot read a note back to add to it. A failure
+   * here costs a checkpoint, never the recording: the drain catches it.
+   */
+  checkpoint?(
+    to: MeetingAddress,
+    session: MeetingSession,
+    previous: MeetingCheckpoint | null,
+  ): Promise<MeetingCheckpoint | null>;
+  /**
+   * Check a finished meeting against its note once, adding whatever the note
+   * lacks. Absent on a writer that cannot read a note back.
+   */
+  heal?(to: MeetingAddress, session: MeetingSession): Promise<void>;
   /**
    * Whether this writer can add a resumed part to a note that already exists.
    *

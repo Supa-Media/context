@@ -1,0 +1,183 @@
+import { describe, expect, test } from "@jest/globals";
+import { ConvexError } from "convex/values";
+import { fakeSegment } from "../../features/meetings/capture/fake";
+import { createConvexGateway } from "../../features/meetings/convexGateway";
+import { parseMeetingNote, renderMeetingNote } from "@context/meetings/note";
+import { harness, memoryStore, settle, type FakeGateway } from "./fixtures";
+
+/**
+ * A MEETING IS SAVED AS IT RECORDS, AND A SHORT NOTE IS REPAIRED ON OPENING.
+ *
+ * On 2026-11-30 thirty-seven minutes of a meeting lived only in one browser
+ * tab's storage, and came back only because somebody copied them out by hand.
+ * Two guards make that a minute at most: the note is written while the
+ * meeting records and added to about once a minute, and a finished meeting
+ * this device holds is checked against its note the next time the app opens.
+ *
+ * ## Sabotage record
+ *
+ *   `saveAsYouGo` returning before the gateway call              2 of 5 fail
+ *   finalize not passed `record.checkpoint`                      1 of 5 fail
+ *   `healFinishedNotes` not called from `configure`              1 of 5 fail
+ *   `apply` not carrying `checkpoint` onto the next record       2 of 5 fail
+ */
+
+/** A bucket of notes by path, with an etag that moves on every write. */
+function bucket() {
+  const notes = new Map<string, { text: string; version: number }>();
+  let writes = 0;
+  const refuse = (code: string) => new ConvexError({ code, message: "server prose" });
+  return {
+    notes,
+    writes: () => writes,
+    readNote: async ({ path }: { workspaceId: string; path: string }) => {
+      const note = notes.get(path);
+      if (note === undefined) throw refuse("FILE_NOT_FOUND");
+      return { path, text: note.text, etag: `v${note.version}` };
+    },
+    writeNote: async ({ path, text, expectedEtag }: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => {
+      const note = notes.get(path);
+      if (note !== undefined && expectedEtag !== `v${note.version}`) throw refuse("CONFLICT");
+      writes += 1;
+      notes.set(path, { text, version: (note?.version ?? 0) + 1 });
+      return { path };
+    },
+  };
+}
+
+function writerOver(store: ReturnType<typeof bucket>): FakeGateway {
+  return createConvexGateway({
+    writeNote: store.writeNote,
+    readNote: store.readNote,
+    resolveWorkspaceId: () => "ws-1",
+    now: () => "2026-09-05T19:00:00.000Z",
+  }) as unknown as FakeGateway;
+}
+
+function onlyNote(store: ReturnType<typeof bucket>) {
+  expect(store.notes.size).toBe(1);
+  const [path, note] = [...store.notes.entries()][0]!;
+  return { path, ...parseMeetingNote(note.text), text: note.text };
+}
+
+describe("a meeting saved as it records", () => {
+  test("the note exists after the first words, and grows with the meeting", async () => {
+    const notes = bucket();
+    const tab = await harness({ gateway: writerOver(notes) });
+    await tab.controller.start({ title: "Untitled meeting" });
+    tab.recorder.emit(fakeSegment("seg-1", 0, "what are some things we want to test"));
+    await settle();
+    await tab.controller.sync();
+
+    const first = onlyNote(notes);
+    expect(first.transcript).toContain("what are some things we want to test");
+    expect(first.frontmatter.status).toBe("recording");
+
+    // Within the minute: nothing more is written.
+    tab.recorder.emit(fakeSegment("seg-2", 20_000, "we need to run a pass"));
+    tab.clock.advance(20_000);
+    await settle();
+    const before = notes.writes();
+    await tab.controller.sync();
+    expect(notes.writes()).toBe(before);
+
+    // A minute on: the words so far are added.
+    tab.recorder.emit(fakeSegment("seg-3", 70_000, "ship it on Monday"));
+    tab.clock.advance(50_000);
+    await settle();
+    await tab.controller.sync();
+    const grown = onlyNote(notes);
+    expect(grown.transcript).toContain("we need to run a pass");
+    expect(grown.transcript).toContain("ship it on Monday");
+    expect(grown.path).toBe(first.path);
+  });
+
+  test("ending it completes the same note, with no seam, and adds what was typed", async () => {
+    const notes = bucket();
+    const tab = await harness({ gateway: writerOver(notes) });
+    const id = await tab.controller.start({ title: "Untitled meeting" });
+    tab.recorder.emit(fakeSegment("seg-1", 0, "what are some things we want to test"));
+    await settle();
+    await tab.controller.sync();
+
+    tab.controller.setNotes(id, "ask about Monday");
+    tab.recorder.emit(fakeSegment("seg-2", 30_000, "ship it on Monday"));
+    tab.clock.advance(40_000);
+    await settle();
+    await tab.controller.end();
+    await tab.controller.sync();
+    await settle();
+
+    const note = onlyNote(notes);
+    expect(note.frontmatter.status).toBe("complete");
+    expect(note.transcript).toContain("what are some things we want to test");
+    expect(note.transcript).toContain("ship it on Monday");
+    expect(note.text).not.toContain("_Resumed ");
+    expect(note.notes ?? "").toContain("ask about Monday");
+    const record = tab.controller.getSnapshot().records.find((r) => r.session.id === id)!;
+    expect(record.session.notePath).toBe(note.path);
+  });
+
+  test("a meeting renamed after its first save keeps its note, under the new heading", async () => {
+    const notes = bucket();
+    const tab = await harness({ gateway: writerOver(notes) });
+    const id = await tab.controller.start({ title: "Untitled meeting" });
+    tab.recorder.emit(fakeSegment("seg-1", 0, "what are some things we want to test"));
+    await settle();
+    await tab.controller.sync();
+    const firstPath = onlyNote(notes).path;
+
+    tab.controller.setTitle(id, "Test planning");
+    tab.clock.advance(10_000);
+    await tab.controller.end();
+    await tab.controller.sync();
+    await settle();
+
+    const note = onlyNote(notes);
+    expect(note.path).toBe(firstPath);
+    expect(note.text).toContain("\n# Test planning\n");
+  });
+});
+
+describe("a finished meeting checked against its note on opening", () => {
+  async function filedThenCut() {
+    const store = memoryStore();
+    const notes = bucket();
+    const tab = await harness({ store, gateway: writerOver(notes) });
+    const id = await tab.controller.start({ title: "Untitled meeting" });
+    tab.recorder.emit(fakeSegment("seg-1", 0, "what are some things we want to test"));
+    tab.recorder.emit(fakeSegment("seg-2", 30 * 60_000, "ship it on Monday"));
+    tab.clock.advance(31 * 60_000);
+    await settle();
+    await tab.controller.end();
+    await tab.controller.sync();
+    await settle();
+
+    // The note is cut back to its first words, the way another tab filed it.
+    const [path] = [...notes.notes.keys()];
+    const session = tab.controller.getSnapshot().records.find((r) => r.session.id === id)!.session;
+    const short = renderMeetingNote({ ...session, transcript: session.transcript.slice(0, 1) }, { now: "x" });
+    notes.notes.set(path!, { text: short, version: 7 });
+    return { store, notes, path: path!, at: tab.clock.now() };
+  }
+
+  test("the words the note lacks are added once", async () => {
+    const { store, notes, path, at } = await filedThenCut();
+    await harness({ store, gateway: writerOver(notes), startAt: at });
+    await settle();
+    await settle();
+    expect(parseMeetingNote(notes.notes.get(path)!.text).transcript).toContain("ship it on Monday");
+  });
+
+  test("and it is asked only once per meeting", async () => {
+    const { store, notes, at } = await filedThenCut();
+    await harness({ store, gateway: writerOver(notes), startAt: at });
+    await settle();
+    await settle();
+    const after = notes.writes();
+    await harness({ store, gateway: writerOver(notes), startAt: at });
+    await settle();
+    await settle();
+    expect(notes.writes()).toBe(after);
+  });
+});

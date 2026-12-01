@@ -770,7 +770,7 @@ function setFrontmatter(lines, frontmatterEnd, key, value) {
  *
  * @param {string} markdown  The note as it is in the bucket now.
  * @param {MeetingPart} part
- * @param {{now?: string, maxGapMs?: number}} [options]
+ * @param {{now?: string, maxGapMs?: number, seam?: boolean, status?: string}} [options]  `seam: false` adds more of the same recording, without a seam; `status` sets that frontmatter value.
  * @returns {string}
  */
 export function continueMeetingNote(markdown, part, options = {}) {
@@ -785,25 +785,23 @@ export function continueMeetingNote(markdown, part, options = {}) {
   if (frontmatterEnd > 0) {
     setFrontmatter(out, frontmatterEnd, "updated", options.now ?? new Date().toISOString());
     if (session.endedAt) setFrontmatter(out, frontmatterEnd, "ended", session.endedAt);
+    if (typeof options.status === "string") setFrontmatter(out, frontmatterEnd, "status", options.status);
     setFrontmatter(out, frontmatterEnd, "duration", formatDuration(offsetMs + (session.recordedMs ?? 0)));
   }
 
-  /*
-    The transcript first, because it goes at the very end and so moves no
-    index the notes insertion below still needs.
-  */
+  // The transcript first: it goes at the very end, so it moves no index the notes insertion below needs.
   const { body, machine } = transcriptBody(session, offsetMs, options.maxGapMs);
   const alreadyCaveated = out.includes(TRANSCRIPT_CAVEAT);
-  const added = [
-    resumeSeam(part),
-    "",
+  const quiet = options.seam === false; // more of the same recording, so no seam, and nothing when no words
+  const added = quiet && body.length === 0 ? [] : [
+    ...(quiet ? [] : [resumeSeam(part), ""]),
     ...(machine && !alreadyCaveated ? [TRANSCRIPT_CAVEAT, ""] : []),
     ...(body.length ? body : [TRANSCRIPT_PLACEHOLDER]),
   ];
   while (out.length > 0 && out[out.length - 1] === "") out.pop();
   const appendAt = out.length;
-  if (transcript === -1) out.push("", TRANSCRIPT_HEADING);
-  out.push("", ...added, "");
+  if (transcript === -1 && added.length > 0) out.push("", TRANSCRIPT_HEADING);
+  out.push(...(added.length > 0 ? ["", ...added] : []), "");
 
   const typed = typeof session.notes === "string" ? session.notes.replace(/\s+$/, "") : "";
   if (typed.trim() !== "") {

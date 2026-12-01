@@ -59,6 +59,13 @@ export class LifecycleMixin {
    * was missing. See `retainedRecorder`.
    */
   async configure(this: MeetingsControllerShape, input: ConfigureInput): Promise<void> {
+    // A meeting keeps its workspace while it records: a switch dropped its projections, and the running
+    // recorder's words with them, so it waits for `end()` (docs/decisions/meetings.md, 2026-12-01).
+    if (this.config !== null && this.config.workspaceId !== input.workspaceId && this.snapshot.live !== null) {
+      this.deferredConfigure = input;
+      return;
+    }
+    this.deferredConfigure = null;
     if (this.config?.workspaceId === input.workspaceId) {
       this.config = { ...input, recorder: this.retainedRecorder(input.recorder) };
       const canContinue = input.gateway.canContinue === true;
@@ -135,6 +142,7 @@ export class LifecycleMixin {
       records `loadMeetings` just restored.
     */
     this.recoverStaleFinalizes();
+    void this.healFinishedNotes();
 
     /*
       Audio a previous run kept and never sent — a meeting recorded
@@ -171,6 +179,7 @@ export class LifecycleMixin {
   /** Forget the configuration, for a sign-out or a context switch. */
   reset(this: MeetingsControllerShape): void {
     const activityMeetingId = this.snapshot.live?.session.id ?? null;
+    this.deferredConfigure = null;
     this.detachRecorder();
     this.audioOff?.();
     this.audioOff = null;
@@ -524,6 +533,11 @@ export class LifecycleMixin {
     */
     void this.drainAudio();
     await this.sync();
+    const deferred = this.deferredConfigure;
+    if (deferred !== null && this.snapshot.live === null) {
+      this.deferredConfigure = null;
+      await this.configure(deferred);
+    }
   }
 
   /** `end()`'s body, split out so one `finally` covers all of it. */
