@@ -225,3 +225,31 @@ export const removeKeyed = internalMutation({
     return (await nodeAt(ctx.db, workspaceId, path))?.goneAt !== undefined;
   },
 });
+
+/** The most rows `productNoteKeys` reads: a new account has a handful, and a full answer is never needed to say no. */
+const PRODUCT_NOTE_ROWS = 200;
+
+/**
+ * The keys of the notes Context writes into a workspace on its own, before anybody files anything: the root
+ * `activity.md` log and Tex's notes under `tex/`. The starting layout does not count these as somebody's context
+ * (`lib/scaffold/detect.ts` `hasExistingContext`), so a new account's folders are laid out although Tex and the
+ * activity log got there first. Only keys a live row holds; capped, and a cap reached adds nothing more, which only
+ * ever makes the bucket look fuller. INTERNAL.
+ */
+export const productNoteKeys = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.array(v.string()),
+  handler: async (ctx, { workspaceId }) => {
+    const activity = await ctx.db
+      .query("nodes")
+      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "activity.md"))
+      .take(2);
+    const tex = await ctx.db
+      .query("nodes")
+      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gte("path", "tex/").lt("path", "tex0"))
+      .take(PRODUCT_NOTE_ROWS);
+    return [...activity, ...tex]
+      .filter((row) => row.goneAt === undefined && typeof row.storageKey === "string")
+      .map((row) => row.storageKey as string);
+  },
+});

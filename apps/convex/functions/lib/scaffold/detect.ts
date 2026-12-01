@@ -51,7 +51,24 @@ export const DETECT_PAGE_SIZE = 1000;
  * only content is `privacy.md` is still a context whose access rules must not
  * be reset.
  */
-export async function hasExistingContext(store: ScaffoldStore): Promise<boolean> {
+export async function hasExistingContext(
+  store: ScaffoldStore,
+  options: {
+    /**
+     * Note keys Context itself wrote in this workspace before anybody filed a
+     * note: the `activity.md` log and Tex's `tex/` notes (`productNoteKeys`).
+     *
+     * Every workspace is keyed, so a note of any kind lists at the root as the
+     * one prefix `notes/`. A new account's bucket gets `activity.md` and Tex's
+     * first notes within seconds, through the temporary key, while the first
+     * check is still waiting out the new key; without these the layout saw
+     * `notes/`, called the bucket somebody's context, and laid out nothing
+     * (2026-12-01: every new sign-up had no folders). Absent, any note
+     * occupies, as before.
+     */
+    ownKeys?: ReadonlySet<string>;
+  } = {},
+): Promise<boolean> {
   for (const key of [PRIVACY_KEY, INDEX_KEY]) {
     if ((await store.get(key)) !== null) return true;
   }
@@ -68,7 +85,11 @@ export async function hasExistingContext(store: ScaffoldStore): Promise<boolean>
       if (!isPlumbingKey(object.key)) return true;
     }
     for (const prefix of listing.delimitedPrefixes ?? []) {
-      if (!isPlumbingKey(prefix)) return true;
+      if (isPlumbingKey(prefix)) continue;
+      if (prefix === NOTE_ID_PREFIX && options.ownKeys !== undefined) {
+        if (await onlyOwnNoteKeys(store, options.ownKeys)) continue;
+      }
+      return true;
     }
     if (!listing.truncated) return false;
     // A walk that did not finish knows nothing, and `false` here is the
@@ -84,6 +105,29 @@ export async function hasExistingContext(store: ScaffoldStore): Promise<boolean>
   }
   // The page cap, reached. Same reasoning: unfinished means occupied.
   return true;
+}
+
+/**
+ * Whether every note key under `notes/` is one of `ownKeys`. Unfinished means
+ * no, as everywhere here: `true` is the answer that lets a layout be written.
+ */
+async function onlyOwnNoteKeys(store: ScaffoldStore, ownKeys: ReadonlySet<string>): Promise<boolean> {
+  let cursor: string | undefined = undefined;
+  for (let page = 0; page < DETECT_PAGE_CAP; page += 1) {
+    const listing: Awaited<ReturnType<ScaffoldStore["list"]>> = await store.list({
+      prefix: NOTE_ID_PREFIX,
+      cursor,
+      limit: DETECT_PAGE_SIZE,
+    });
+    for (const object of listing.objects ?? []) {
+      if (isPlumbingKey(object.key)) continue;
+      if (!ownKeys.has(object.key)) return false;
+    }
+    if (!listing.truncated) return true;
+    if (!listing.cursor) return false;
+    cursor = listing.cursor;
+  }
+  return false;
 }
 
 /**

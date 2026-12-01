@@ -80,7 +80,16 @@ export async function scaffoldStep(
     };
   }
 
+  // Notes Context wrote itself (the activity log, Tex's first notes) do not make a new bucket somebody's context.
+  let ownKeys: ReadonlySet<string> | undefined;
+  try {
+    ownKeys = new Set(await ctx.runQuery(internal.functions.noteIdsKeyed.productNoteKeys, { workspaceId: options.workspaceId }));
+  } catch {
+    // Without them every note counts, which only ever refuses a layout.
+    ownKeys = undefined;
+  }
   const result = await scaffoldContext(store, {
+    ...(ownKeys === undefined ? {} : { ownKeys }),
     structureTemplate: options.structure.template,
     customFolders: options.structure.folders,
     kind: options.structure.kind ?? "personal",

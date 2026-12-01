@@ -1,5 +1,5 @@
 /**
- * Invite friends: up to three addresses skip the waitlist.
+ * Invite friends: up to three addresses, each sent an invite.
  *
  * Opened from the account menu and from "You're set up." (the referrals
  * artboard, approved 2026-09-29). One field, a row of dots for what is left,
@@ -99,7 +99,7 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
               </View>
             ) : null}
           </View>
-          <Text variant="hint">They skip the waitlist. Each invite works for one email, for 14 days.</Text>
+          <Text variant="hint">Each invite works for one email, for 14 days.</Text>
 
           {mine === undefined ? (
             <View style={styles.skeleton} />

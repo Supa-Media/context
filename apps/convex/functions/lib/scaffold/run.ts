@@ -146,6 +146,8 @@ export async function scaffoldContext(
      * disclosing. The control plane always passes it; see `StructureChoice`.
      */
     kind?: ContextKind;
+    /** Notes Context wrote itself, which do not make the bucket somebody's context. See `hasExistingContext`. */
+    ownKeys?: ReadonlySet<string>;
   },
 ): Promise<ScaffoldResult> {
   const files = scaffoldFiles(
@@ -157,7 +159,7 @@ export async function scaffoldContext(
   const occupied =
     options.resume === true
       ? await hasForeignContent(store, files)
-      : await hasExistingContext(store);
+      : await hasExistingContext(store, options.ownKeys === undefined ? {} : { ownKeys: options.ownKeys });
   if (occupied) {
     return {
       scaffolded: false,
