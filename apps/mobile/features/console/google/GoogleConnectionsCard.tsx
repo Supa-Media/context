@@ -20,7 +20,7 @@ import {
   serviceTone,
   type GoogleService,
 } from "./googleStatus";
-import { useGoogleAiAccess, type GoogleAiAsk } from "./useGoogleAiAccess";
+import { aiMissingSentence, useGoogleAiAccess, type GoogleAiRow } from "./useGoogleAiAccess";
 import { useGoogleStart } from "./useGoogleStart";
 
 export { accountStatus } from "./googleStatus";
@@ -207,7 +207,7 @@ function GoogleCardBody({
   actions?: GoogleActions;
   loading: boolean;
   google?: StartGoogle;
-  aiAsks?: ReadonlyMap<string, GoogleAiAsk>;
+  aiAsks?: ReadonlyMap<string, GoogleAiRow>;
 }) {
   const styles = useThemedStyles(makeStyles);
   const empty = connections.length === 0;
@@ -271,7 +271,7 @@ function GoogleAccountRow({
    * offered in the menu while that is optional, and on the row once AI
    * cannot read the account without it.
    */
-  aiAsk?: GoogleAiAsk;
+  aiAsk?: GoogleAiRow;
   first: boolean;
 }) {
   const colors = useColors();
@@ -289,9 +289,9 @@ function GoogleAccountRow({
   // Reconnect is offered on the row only when signing in again is what fixes it.
   const offerReconnect = (off || needsReconnect(connection) || readOnlyOf(connection).length > 0) && canReconnect;
   // A broken grant is fixed by reconnecting first; AI access is the next step.
-  const offerAi = aiAsk === "needed" && canReconnect && !offerReconnect;
+  const offerAi = aiAsk?.ask === "needed" && canReconnect && !offerReconnect;
 
-  const sentence = offerAi ? `${status.text} Your AI can't read it until you allow it.` : status.text;
+  const sentence = offerAi ? `${withStop(status.text)} ${aiMissingSentence(aiAsk?.missing ?? [])}` : status.text;
   const tint = broken ? styles.critText : null;
 
   const reconnect = () => google?.start(EVERYTHING, connection.email);
@@ -563,3 +563,8 @@ const makeStyles = (colors: Colors) =>
     failure: { marginTop: 8 },
     note: { marginTop: 8, paddingHorizontal: 4 },
   });
+
+/** "Connected" ends a sentence when another follows it on the row. */
+function withStop(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
