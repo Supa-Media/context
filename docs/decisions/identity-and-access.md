@@ -189,3 +189,7 @@ tests prove these boundaries.
 ### A username changes twice, and the old one stays yours
 
 See [A username changes twice, and the old one stays yours](./identity-and-access/username-changes.md).
+
+### Dev sign-in on previews and staging: Cloudflare Access, then a persona code
+
+See [Dev sign-in on previews and staging](./identity-and-access/dev-sign-in.md).

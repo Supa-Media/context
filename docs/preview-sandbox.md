@@ -46,7 +46,10 @@ A preview is the quick way to iterate on a code change: open the pull request as
    group in the Lab with `code: "#<this pull request>"`. To pick up a new tex
    commit, push the tex branch and run `pnpm preview <this pull request>` in
    tex: about a minute, Tex's Worker only, no Preview build here.
-2. Sign in to the web app, in this order: on the preview's `/login`, type the
+2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
+   Cloudflare Access with your supa.media account, and pick a persona
+   (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same
+   page). Without Access set up yet, or as a fallback, sign in in this order: on the preview's `/login`, type the
    persona's address (`alpha@supa.media` to `epsilon@supa.media`), press
    **Continue**, and stay on the code box. Only then run **Actions → Preview
    sign-in code** with the pull request number and that persona; the code is

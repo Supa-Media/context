@@ -155,6 +155,11 @@ jobs:
       # The CUJ account's address (`functions/lib/testAccount.ts`), a GitHub
       # variable: never written in this public repository.
       TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+      # Self-serve dev sign-in behind Cloudflare Access (`functions/lib/devSignIn.ts`):
+      # the Access team domain and application audience tag(s). Staging and
+      # previews only; production is never given them. Absent: no dev sign-in.
+      DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
+      DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
