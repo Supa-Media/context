@@ -27,7 +27,7 @@ import { firstMailNote, type Thread } from "./areaMail";
 import { botMailNote, mailOfBot, routinesOfBot, type Bot, type Conversation } from "./bots";
 import { BotSetup } from "./BotSetup";
 import { HealthWord, MailCounts, useBotHealth, useBotFeedback, useBotMail, useBotScorecard } from "./botHealth";
-import { BotFeedbackView, BotScorecardView } from "./BotScorecardView";
+import { BotScorecardView } from "./BotScorecardView";
 import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName";
@@ -171,8 +171,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       )}
 
       {/* How much it is asked and how it answers, under its health (projects/bot-scorecard, Seyi, 2026-12-01). */}
-      <BotScorecardView card={scorecard} now={Date.now()} />
-      <BotFeedbackView items={feedback} open={open} />
+      <BotScorecardView card={scorecard} feedback={feedback} now={Date.now()} open={open} />
 
       {/* What it has working for it now, under how it is doing; absent for a bot that has never had a helper. */}
       <BotHelpers helpers={helpers} botFace={faceOf(bot.name)} now={Date.now()} open={open} />

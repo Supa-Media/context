@@ -79,6 +79,12 @@ close in its note after it arrived; one the queue dropped unanswered is neither 
 only where the reader may read its note, as the counts do.
 
 Cost of simplifying it away: a single score hides the fast bot that is drowning and the reliable one nobody asks.
+
+**The panel shows one number, not the table** (Dev, 2026-12-01: "this is unreadable ... only show 1-3 numbers", then
+picked option D: "give it a day week month button, and start on day"). The bot panel leads with the typical (median)
+time to answer, one line under it ("4 of 4 answered today · 3 waiting"), a Day / Week / Month switch that starts on
+Day, and the other numbers behind "Show all numbers". Kudos and critiques follow the same switch as two separate
+counts. Every number is still counted and sent; only the panel's first screen is chosen.
 Tests: `apps/mcp/test/botScorecard.test.mjs`, `apps/mobile/__tests__/botScorecard.test.ts`.
 
 ## Peer kudos and critiques are kept out of every note (2026-12-01)

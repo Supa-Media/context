@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { feedbackWords, openWords, readFeedback, readScorecards, scorecardRows, spanWords } from "../features/console/files/folderPage/areas/botScorecard";
+import { detailRows, feedbackCounts, feedbackIn, headline, readFeedback, readScorecards, spanWords } from "../features/console/files/folderPage/areas/botScorecard";
 import { readRoutineState } from "../features/console/files/folderPage/areas/areaRoutines";
 import { botLookups } from "../features/console/files/folderPage/areas/botHealth";
 
@@ -50,18 +50,20 @@ describe("the words", () => {
     expect(spanWords(3 * 24 * 60 * MIN)).toBe("3d");
   });
 
-  test("what is open now, and the oldest's age", () => {
-    expect(openWords(CARD, NOW)).toBe("1 open · oldest 2h");
-    expect(openWords({ ...CARD, open: 0, oldestAt: null }, NOW)).toBe("No requests open");
+  test("the lead is one number and one line, for the period picked (option D, Dev 2026-12-01)", () => {
+    expect(headline(CARD, "day")).toEqual({ typical: "10m", line: "2 of 3 answered today · 1 waiting" });
+    expect(headline(CARD, "week").line).toBe("2 of 3 answered this week · 1 waiting");
+    // No 30-day window sent: nothing is made up.
+    expect(headline(CARD, "month")).toEqual({ typical: "–", line: "No asks this month · 1 waiting" });
+    expect(headline({ ...CARD, open: 0, windows: [{ ...WINDOW, requests: 0 }] }, "day")).toEqual({ typical: "–", line: "No asks today" });
   });
 
-  test("one row per number, one cell per window, and no combined score", () => {
-    const rows = scorecardRows(CARD);
-    expect(rows.map((row) => row.label)).toEqual(["Requests a day", "Answers a day", "Answered", "Closed, no reply", "Median time", "Average time", "p90 time", "Not scored"]);
-    expect(rows[0].cells).toEqual(["3", "0.4"]);
-    expect(rows[2].cells).toEqual(["2 of 3", "2 of 3"]);
-    expect(rows[4].cells).toEqual(["10m", "10m"]);
-    expect(rows[7].cells).toEqual(["5", "5"]);
+  test("the details behind the tap, and no combined score anywhere", () => {
+    const rows = detailRows(CARD, "day", NOW);
+    expect(rows.map((row) => row.label)).toEqual(["Asks a day", "Average reply", "Slowest 1 in 10", "Closed without reply", "Oldest waiting", "Notes and routines (not scored)"]);
+    expect(rows.map((row) => row.value)).toEqual(["3", "20m", "30m", "0", "2h", "5"]);
+    expect(detailRows(CARD, "week", NOW)[0].value).toBe("0.4");
+    expect(detailRows(CARD, "month", NOW)).toEqual([]);
     expect(rows.some((row) => /score$|rating|overall/i.test(row.label))).toBe(false);
   });
 });
@@ -84,9 +86,12 @@ describe("kudos and critiques, for the people who run the workspace", () => {
     expect(botLookups([], reader, NOW).feedbackOf?.("Grok Bot")).toBeUndefined();
   });
 
-  test("counted by kind, never added into a score", () => {
-    expect(feedbackWords([])).toBe("None in 30 days");
-    const critique = { ...GIVEN, kind: "critique" as const, giver: "lee" };
-    expect(feedbackWords([{ ...GIVEN, kind: "kudos" as const }, critique, { ...critique, giver: "kim" }])).toBe("1 kudos · 2 critiques");
+  test("counted by kind for the period picked, never added into a score", () => {
+    const critique = { ...GIVEN, kind: "critique" as const, giver: "lee", at: NOW - 3 * 24 * 60 * MIN };
+    const old = { ...GIVEN, giver: "kim", at: NOW - 20 * 24 * 60 * MIN };
+    const items = readFeedback([{ ...GIVEN, at: NOW - MIN }, critique, old]) ?? [];
+    expect(feedbackCounts(feedbackIn(items, "day", NOW))).toEqual({ kudos: 1, critiques: 0 });
+    expect(feedbackCounts(feedbackIn(items, "week", NOW))).toEqual({ kudos: 1, critiques: 1 });
+    expect(feedbackIn(items, "month", NOW).map((each) => each.giver)).toEqual(["speed", "lee", "kim"]);
   });
 });
