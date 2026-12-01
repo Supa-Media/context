@@ -235,8 +235,12 @@ person. The voice scenario sends the words a voice note's transcript would
 carry, since the simulator takes text only. It fails when the notes-ready
 turn sends Gmail first instead of starting the about-you, when a sign-in link
 is in Tex's own words, or when the Gmail link does not go exactly once, by
-code, after Tex marks Gmail offered. Which steps Tex marked
-(`texOnboardingEvents`) is reported, never failed. Same secret, same log rule.
+code, after Tex marks Gmail offered. When Tex brings Gmail up in his own
+words and no link has gone (any scenario but skip), the person says yes once,
+and the run fails if the link still does not follow: asking about Gmail is the
+offer, and the mark is what sends it. Which steps Tex marked
+(`texOnboardingEvents`) is otherwise reported, never failed. Same secret, same
+log rule.
 
 ## Tex's browser, live
 
