@@ -1,0 +1,51 @@
+# Start a staging account's storage, by its handle (`apps/convex/functions/stagingStorage.ts`).
+#
+# Staging Tex on the real line answers a switched person from their staging account; one with no storage there is
+# refused by every gateway call, and Tex says only "Something went wrong on my side". Manual only, staging only. Run
+# it with `dry_run` first: that reports and changes nothing. The answer is booleans and fixed states, never an id, an
+# address or a bucket name: this repository is public, and so is this log.
+name: Staging start storage
+
+on:
+  workflow_dispatch:
+    inputs:
+      handle:
+        description: "The staging account's handle (its personal workspace's name)."
+        type: string
+        required: true
+      dry_run:
+        description: "Report only; start nothing."
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Start storage
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          HANDLE: ${{ inputs.handle }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=$(jq -cn --arg handle "$HANDLE" --argjson dry "$DRY_RUN" '{handle: $handle, dryRun: $dry}')
+          answer=$(npx convex run functions/stagingStorage:startStagingStorage "$args" 2>/dev/null)
+          echo "$answer" | jq -c .
+          if [ "$(echo "$answer" | jq -r .staging)" != "true" ]; then echo "refused: not staging"; exit 1; fi
