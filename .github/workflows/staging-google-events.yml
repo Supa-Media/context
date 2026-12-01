@@ -1,0 +1,49 @@
+# Staging's Google connect events, for tracing a connect or reconnect that failed (2026-12-01: a staging reconnect
+# ended on "Google did not connect" and nothing could say which check refused it). Reads staging Convex's recent
+# logs and prints only the `google.*` connect events, each as its time, event and reason words
+# (`scripts/google-connect-events.mjs`): no id, address, scope or token, because this log is public.
+#
+# Manual only, staging only.
+name: Staging Google connect events
+
+on:
+  workflow_dispatch:
+    inputs:
+      history:
+        description: "How many recent log entries to read"
+        type: choice
+        options: ["500", "2000", "5000"]
+        default: "2000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-google-events
+  cancel-in-progress: false
+
+jobs:
+  events:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Print the Google connect events
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          HISTORY: ${{ inputs.history }}
+        run: |
+          set -uo pipefail
+          # `convex logs` streams after the history; the timeout ends it.
+          timeout 60 npx convex logs --history "$HISTORY" 2>/dev/null | node scripts/google-connect-events.mjs

@@ -205,6 +205,8 @@ jobs:
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs
+          # The staging Google events job prints to its public log only event and reason words.
+          node --test scripts/google-connect-events.test.mjs
           # The reach-based test selection precheck runs before a push (scripts/precheck-tests.mjs), proved on a
           # throwaway repository: a break in a reached file fails, and an unrelated change runs nothing.
           node --test scripts/precheck-tests.test.mjs
