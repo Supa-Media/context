@@ -156,6 +156,20 @@ export const acts: Record<string, Act> = {
     render();
   }),
 
+  /** One chat between production and staging: Tex's answer, its refusal in its own words, or "told" when the chat heard. */
+  line: writes(async (el, d) => {
+    const to = el.dataset.to === "staging" ? "staging" : "production";
+    const phone = el.dataset.phone;
+    const groupKey = el.dataset.key;
+    const move = phone ? { to, phone } : groupKey ? { to, groupKey } : null;
+    if (move === null) return;
+    const r = await d.m.lineSwitch(move as Parameters<typeof d.m.lineSwitch>[0]);
+    if (!r.ok) toast(r.error);
+    else if (r.was === r.to) toast(`Already on ${r.to}`);
+    else toast(`Moved to ${r.to}${r.told ? ", and the chat was told" : ""}`);
+    render();
+  }),
+
   gocost: (el) => go("costs", [], el.dataset.id ?? null),
 
   theirturns: (el) => go("turns", [], null, { q: el.dataset.id ?? "" }),

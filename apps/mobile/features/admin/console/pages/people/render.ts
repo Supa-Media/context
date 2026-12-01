@@ -326,6 +326,32 @@ function camePill(people: ConsolePeople, p: Person): string {
   return p.from === "friend" && p.invitedBy ? pill(invitedBy(people, p.invitedBy), "team") : esc(CAME_LABEL[p.from]);
 }
 
+const LINE_NOTE = "Switching tells the chat in one line. A chat moves only when everyone in it is staff or an opted-in tester, and only production's Tex has the line.";
+
+/** One chat's row: where it is now, and the button that moves it. */
+function lineRow(label: string, onStaging: boolean, target: string): string {
+  const to = onStaging ? "production" : "staging";
+  return `<div class="row"><span style="flex:1;overflow-wrap:anywhere">${esc(label)}</span>${pill(onStaging ? "staging" : "production", onStaging ? "warn" : "")}<button class="ghost" data-act="line" ${target} data-to="${to}">${onStaging ? "Back to production" : "Move to staging"}</button></div>`;
+}
+
+/** "Tex: production or staging": the person's 1:1 with Tex and their group chats, each with its switch. */
+export function lineBlock(d: PeopleData, p: Person): string {
+  const head = `<div class="h">Tex: production or staging</div>`;
+  const line = d.line;
+  if (line === undefined) return `<div class="ppb">${head}<div class="sub">Asking Tex…</div></div>`;
+  if (!line.ok) return `<div class="ppb">${head}<div class="sub">${esc(line.error)}</div></div>`;
+  const dm = new Set(line.routes.filter((r) => r.kind === "dm" && r.to === "staging").map((r) => r.phone));
+  const groups = new Set(line.routes.filter((r) => r.kind === "group" && r.to === "staging").map((r) => r.groupKey));
+  const one = p.phone === null ? `<div class="sub">No phone, so no 1:1 with Tex.</div>` : lineRow("Their 1:1 with Tex", dm.has(p.phone), `data-phone="${esc(p.phone)}"`);
+  const theirs =
+    d.groups === undefined
+      ? `<div class="sub">Loading their group chats…</div>`
+      : d.groups.groups.length === 0
+        ? `<div class="sub">No group chats with Tex.</div>`
+        : d.groups.groups.map((g) => lineRow(g.name ?? "A group chat with no name", groups.has(g.groupKey), `data-key="${esc(g.groupKey)}"`)).join("");
+  return `<div class="ppb">${head}${one}${theirs}<div class="sub" style="font-size:12px">${esc(LINE_NOTE)}</div></div>`;
+}
+
 function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): string {
   const name = displayName(p);
   const editing = S.confirm === "phone";
@@ -341,7 +367,7 @@ function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): strin
      : `<span class="mono">${esc(p.phone ?? "none")}</span>`
  }
  <div class="row"><span style="flex:1">Can text Tex</span>${texSwitch(p, tv, "needs a phone")}</div></div>
- ${activityBlock(p)}${mailOpen}<div class="ppb"><div class="h">Workspaces</div>${p.workspaces.map((w) => `<div class="row"><span style="flex:1">@${esc(w.slug)}</span>${pill(w.kind, w.kind === "personal" ? "ok" : "")}${pill(ROLE_LABEL[w.role])}</div>`).join("")}</div>
+ ${lineBlock(d, p)}${activityBlock(p)}${mailOpen}<div class="ppb"><div class="h">Workspaces</div>${p.workspaces.map((w) => `<div class="row"><span style="flex:1">@${esc(w.slug)}</span>${pill(w.kind, w.kind === "personal" ? "ok" : "")}${pill(ROLE_LABEL[w.role])}</div>`).join("")}</div>
  <div class="ppb"><div class="h">Today against today's limits</div>${limitsHtml(d.acct)}</div>
  ${codesHtml(p, d.codes)}
  <div class="kv"><span class="k">Last seen</span><span class="v">${p.usageKnown === false ? "—" : p.lastSeenAt === null ? "never" : esc(ago(p.lastSeenAt, now))}</span><span class="k">AI cost</span><span class="v"><button class="link" data-act="gocost" data-id="${esc(p.userId)}">${p.usageKnown === false ? "Open AI costs" : `${money(p.aiUsd)} in 30 days`}</button></span><span class="k">Their turns</span><span class="v"><button class="link" data-act="theirturns" data-id="${esc(p.handle ?? name)}">See in Turns</button></span><span class="k">Came from</span><span class="v">${camePill(d.people!, p)}</span></div>

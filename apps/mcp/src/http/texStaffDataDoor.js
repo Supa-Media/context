@@ -18,9 +18,10 @@
  */
 
 import { FEEDBACK_SHARING_PATH, STAFF_DATA_PATH, bearerOf, sharingRequest, staffDataRequest } from "../../../../packages/shared/src/texContract/staffData.cjs";
+import { LINE_ROUTES_PATH, lineRouteRequest } from "../../../../packages/shared/src/texContract/lineRoutes.cjs";
 import { json } from "./responses.js";
 
-export { FEEDBACK_SHARING_PATH, STAFF_DATA_PATH };
+export { FEEDBACK_SHARING_PATH, LINE_ROUTES_PATH, STAFF_DATA_PATH };
 
 /** The console's client (`CONSOLE_CLIENT_ID` in `apps/convex/functions/agentGrant.ts`). */
 const CONSOLE_CLIENT_ID = "context_console";
@@ -83,4 +84,21 @@ export async function handleFeedbackSharing(request, env, session, deps = {}) {
   const tex = deps.texting !== undefined ? deps.texting : texWorkerFor(env, "feedbackSharing");
   if (tex === null) return unavailable();
   return ask(tex, "feedbackSharing", { ...call, userId: session.actorUserId }, "tex_feedback_sharing");
+}
+
+/**
+ * `POST /tex/line-routes`: staff switching one Tex chat between production and staging from the console's People page
+ * (`packages/shared/src/texContract/lineRoutes.cjs`). The same door as staff data: the sign-in bearer handed on
+ * untouched, the call read strictly (`lineRouteRequest`), and Tex's Worker decides who is staff and records them.
+ * `deps.texting` replaces the Worker in tests.
+ */
+export async function handleTexLineRoutes(request, env, deps = {}) {
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  const token = bearerOf(request.headers.get("authorization"));
+  if (token === null) return refused();
+  const call = lineRouteRequest(await bodyOf(request));
+  if (call === null) return json({ error: "invalid_request" }, 400);
+  const tex = deps.texting !== undefined ? deps.texting : texWorkerFor(env, "lineRoutes");
+  if (tex === null) return unavailable();
+  return ask(tex, "lineRoutes", { ...call, token }, "tex_line_routes");
 }
