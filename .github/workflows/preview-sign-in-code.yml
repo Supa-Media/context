@@ -1,6 +1,7 @@
 name: Preview sign-in code
 
-# Mails a sign-in code for one of a preview's fictional personas to the team
+# Mails a sign-in code (or, with step email-code, the "Check it's you" code)
+# for one of a preview's fictional personas to the team
 # inbox, so a person can sign in to that pull request's preview web app and use
 # it: notes, search, and Tex's in-app chat (a preview has no texting line).
 # The code is issued on the preview through the convex CLI and mailed from this
@@ -19,6 +20,11 @@ on:
         type: choice
         options: [alpha, beta, gamma, delta, epsilon]
         default: alpha
+      step:
+        description: "sign-in: a sign-in code. email-code: the \"Check it's you\" code (linking a phone and other guarded changes); press Send in the app first."
+        type: choice
+        options: [sign-in, email-code]
+        default: sign-in
 
 permissions:
   contents: read
@@ -66,4 +72,5 @@ jobs:
           AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM || secrets.AUTH_EMAIL_FROM }}
           PR: ${{ inputs.pr }}
           PERSONA: ${{ inputs.persona }}
+          STEP: ${{ inputs.step }}
         run: node packages/sandbox/src/sign-in-code.mjs
