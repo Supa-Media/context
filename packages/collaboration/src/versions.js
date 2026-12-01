@@ -87,7 +87,7 @@ function addedDeletes(next, previous) {
  * moved (with where they were) and the deletions it made, never the whole state vector or delete set, which grow with
  * every edit. An earlier revision is the current state with the revisions after it wound back.
  */
-export function basesWith(state, revision, doc, previousSnapshot) {
+export function basesWith(state, revision, doc, previousSnapshot, now = Date.now()) {
   const text = doc.getText("note").toString();
   const previousBytes = base64ToBytes(previousSnapshot);
   const before = rangesOf(Y.decodeUpdate(previousBytes).ds);
@@ -104,6 +104,8 @@ export function basesWith(state, revision, doc, previousSnapshot) {
     added: addedDeletes(rangesOf(Y.createDeleteSetFromStructStore(doc.store)), before),
     length: text.length,
     hash: textHash(text),
+    // When it was saved, so a note's versions can be listed by time (`history.js`).
+    at: now,
   };
   const kept = (Array.isArray(state.bases) ? state.bases : []).filter((entry) => isObject(entry) && entry.revision !== revision);
   return [...kept, marker].slice(-BASE_MARKERS);

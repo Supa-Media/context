@@ -332,6 +332,10 @@ export function noteWriteToolDefinitions() {
               "Only to really replace most of a note: a whole save that would keep fewer than half of its lines (a note of 8 or more lines with words), " +
               "or cut a note of 16,000 characters or more by half, is refused without it.",
           },
+          restore: {
+            type: "string",
+            description: "Put one of the note's earlier versions back, as a new save: its etag, from read_note versions: true. Pass only path with it; the note's comments and mail stay as they are now.",
+          },
           visibility: {
             type: "string",
             enum: ["private", "team"],

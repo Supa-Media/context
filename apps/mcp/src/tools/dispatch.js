@@ -43,6 +43,7 @@ import { takePartialEtags } from "./partialEtag.js";
 import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
 import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
+import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { toolExistenceMasked } from "./registry.js";
 import { toolSetEncryption } from "./encryption/setEncryption.js";
@@ -193,6 +194,9 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolListNotes(store, scope, rules, overrides, args.prefix);
     case "read_note":
       if (args.mail !== undefined) return toolReadMail(store, scope, rules, overrides, args);
+      // The note's recent versions, or one of them (`notes/versions.js`).
+      if (args.versions === true) return toolListNoteVersions(store, scope, rules, overrides, args);
+      if (args.version !== undefined) return toolReadNoteVersion(store, scope, rules, overrides, args);
       if (wantsPart(args)) return toolReadNotePart(store, scope, rules, overrides, args);
       // A model's fetch of a long note is its outline and first part unless it asks for full (`readCapped.js`).
       // An area's routine comes with its run brief after the note, never cut by the cap (`orient/routineBrief.js`), worked
@@ -247,10 +251,12 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.rows !== undefined) return toolWriteSheetRows(store, scope, rules, overrides, args, options.noteWrite);
       if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
       if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args);
+      // One of the note's recent versions put back, as a new save (`notes/versions.js`).
+      if (args.restore !== undefined) return toolRestoreNoteVersion(store, scope, rules, overrides, args, options.noteWrite);
       // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).
       args = withoutBlankPart(args);
       if (writesPart(args)) return toolWriteNotePart(store, scope, rules, overrides, args, options.noteWrite);
-      // From a tool call, so a save that would cut a long note by more than half is checked (`partialEtag.js`).
+      // From a tool call, so a save that would remove most of a note is checked (`partialEtag.js`).
       return toolWriteNote(store, scope, rules, overrides, args, { ...options.noteWrite, guardShrink: true });
     case "remember":
       return toolRemember(store, scope, rules, overrides, args);

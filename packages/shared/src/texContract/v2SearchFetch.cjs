@@ -294,7 +294,7 @@ function translateFetch(call, app = {}) {
     if (named !== null && a.section === undefined && a.lines === undefined && a.outline === undefined && a.mail === undefined) {
       return target(label, a, { name: "read_note", action: "note", fixed: { path: note, section: named }, copy: [], others: NOTE_READS });
     }
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: ["mail", "outline", "section", "lines", "full"], others: NOTE_READS });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: ["mail", "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
   }
 
   // A sheet (a `.csv` with typed columns): its rows as a table, filtered and sorted by its args (`readSheet.js`).

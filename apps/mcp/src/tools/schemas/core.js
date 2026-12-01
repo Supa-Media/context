@@ -162,7 +162,8 @@ export function coreToolDefinitions() {
         "with your mailbox, just what is new for you; mail: \"all\" for all of it. " +
         "For a long note, read only part of it: outline: true for its headings with line ranges and sizes, " +
         "section: \"Heading\" (or \"Parent > Heading\", or a heading's line) for one heading and everything under it, " +
-        "lines: \"120-180\" for a range. A part's etag ends in ;part: save that part back with write_note's section or edits, never as the whole note.",
+        "lines: \"120-180\" for a range. A part's etag ends in ;part: save that part back with write_note's section or edits, never as the whole note. " +
+        "versions: true lists its recent versions; version: \"<etag>\" reads one.",
       inputSchema: {
         type: "object",
         properties: {
@@ -201,6 +202,15 @@ export function coreToolDefinitions() {
           job: {
             type: "string",
             description: "Only for tex/history.ledger.json: just the entries a background job wrote (its id, from a job entry).",
+          },
+          versions: {
+            type: "boolean",
+            enum: [true],
+            description: "Optional. true: the note's recent versions, newest first, each with its etag, when it was saved and how many lines it had.",
+          },
+          version: {
+            type: "string",
+            description: "Optional. One earlier version's etag, from versions: true: that version's text.",
           },
         },
         required: ["path"],

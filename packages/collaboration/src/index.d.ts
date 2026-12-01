@@ -145,6 +145,20 @@ export function purgeHistory(
   store: ContextStore,
   path: string,
 ): Promise<{ purged: false } | { purged: true; documentId: string; removed: number }>;
+export interface NoteVersion {
+  revision: string;
+  /** The version's etag (`c2.<document>.<revision>`). */
+  etag: string;
+  text: string;
+  /** When it was saved (ms), or `null` when its marker predates that. */
+  at: number | null;
+  current: boolean;
+}
+/** A note's recent versions as text, newest first, or `null` when nothing has edited it through the engine. Reads only. */
+export function noteVersions(
+  store: ContextStore,
+  path: string,
+): Promise<{ documentId: string; versions: NoteVersion[] } | null>;
 /** The note id a document was made for, or `null` when nothing records it. */
 export function noteOfDocument(store: ContextStore, documentId: string): Promise<string | null>;
 /** File one page of the bucket's path heads by note id (the backfill). */
