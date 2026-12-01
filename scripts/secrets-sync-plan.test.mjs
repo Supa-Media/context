@@ -84,7 +84,7 @@ test("only 1Password's not-found wording counts as absent", () => {
   assert.ok(!isNotFound("[ERROR] rate limit exceeded"));
 });
 
-function fakeIo({ vault = {}, github = [], failing = new Set() } = {}) {
+function fakeIo({ vault = {}, github = [], live = {}, failing = new Set() } = {}) {
   const calls = { set: [], delete: [], logs: [], reads: [] };
   return {
     calls,
@@ -97,6 +97,7 @@ function fakeIo({ vault = {}, github = [], failing = new Set() } = {}) {
         return vault[name];
       },
       listVariables: async () => github,
+      getVariable: async (env, name) => (name in live ? live[name] : null),
       setVariable: async (env, name, value) => calls.set.push([env, name, value]),
       deleteVariable: async (env, name) => calls.delete.push([env, name]),
       log: (line) => calls.logs.push(line),
@@ -163,4 +164,41 @@ test("dry run writes and deletes nothing", async () => {
   assert.equal(result.plan.length, 2);
   assert.deepEqual(calls.set, []);
   assert.deepEqual(calls.delete, []);
+});
+
+/*
+ * 2026-12-01: a staging sync copied the vault's stale "false" over a working MAIL_CONNECT_ENABLED and
+ * CALENDAR_CONNECT_ENABLED, and staging's Gmail and Calendar connects stopped. Turning a live switch off now
+ * takes the run's override. Sabotage: `isSwitchOff` always false fails the first two tests here.
+ */
+const flagCfg = { secrets: {}, variables: { required: ["APP_ORIGIN"], optional: ["MAIL_CONNECT_ENABLED"] } };
+
+test("a sync that would turn a live *_CONNECT_ENABLED switch off writes nothing, dry run or not", async () => {
+  for (const dryRun of [false, true]) {
+    const { io, calls } = fakeIo({ vault: { APP_ORIGIN: "o", MAIL_CONNECT_ENABLED: "false" }, github: ["APP_ORIGIN", "MAIL_CONNECT_ENABLED"], live: { APP_ORIGIN: "o", MAIL_CONNECT_ENABLED: "true" } });
+    const result = await syncVariables({ cfg: flagCfg, env: "staging", vault: "Context", dryRun, io });
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.flagsOff, ["MAIL_CONNECT_ENABLED"]);
+    assert.deepEqual(calls.set, []);
+    assert.match(calls.logs.join("\n"), /Would turn off MAIL_CONNECT_ENABLED/);
+  }
+});
+
+test("pruning a live switch is turning it off too", async () => {
+  const { io, calls } = fakeIo({ vault: { APP_ORIGIN: "o" }, github: ["MAIL_CONNECT_ENABLED"], live: { MAIL_CONNECT_ENABLED: "true" } });
+  const result = await syncVariables({ cfg: flagCfg, env: "staging", vault: "Context", prune: true, io });
+  assert.equal(result.ok, false);
+  assert.deepEqual(calls.delete, []);
+});
+
+test("the override writes it; a switch already off, or turned on, needs none; changes are named, values never", async () => {
+  const off = fakeIo({ vault: { APP_ORIGIN: "o", MAIL_CONNECT_ENABLED: "false" }, github: ["MAIL_CONNECT_ENABLED"], live: { MAIL_CONNECT_ENABLED: "true" } });
+  assert.equal((await syncVariables({ cfg: flagCfg, env: "staging", vault: "Context", allowFlagOff: true, io: off.io })).ok, true);
+  assert.deepEqual(off.calls.set.at(-1), ["staging", "MAIL_CONNECT_ENABLED", "false"]);
+  const on = fakeIo({ vault: { APP_ORIGIN: "o", MAIL_CONNECT_ENABLED: "true" }, github: ["APP_ORIGIN", "MAIL_CONNECT_ENABLED"], live: { APP_ORIGIN: "o", MAIL_CONNECT_ENABLED: "false" } });
+  assert.equal((await syncVariables({ cfg: flagCfg, env: "staging", vault: "Context", io: on.io })).ok, true);
+  assert.ok(on.calls.logs.includes("  SET     APP_ORIGIN (same)"));
+  assert.ok(on.calls.logs.includes("  SET     MAIL_CONNECT_ENABLED (changes)"));
+  const stays = fakeIo({ vault: { APP_ORIGIN: "o", MAIL_CONNECT_ENABLED: "false" }, github: ["MAIL_CONNECT_ENABLED"], live: { MAIL_CONNECT_ENABLED: "false" } });
+  assert.equal((await syncVariables({ cfg: flagCfg, env: "staging", vault: "Context", io: stays.io })).ok, true);
 });
