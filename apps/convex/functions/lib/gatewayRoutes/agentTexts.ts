@@ -18,7 +18,7 @@ import type { SetupAnswer } from "../../textSetup";
 import { SIGN_IN_LINK_ROUTE } from "../../textSignIn";
 import { hashOneTimeCode } from "../oneTimeCodes";
 import { newCode } from "../../phoneCodes";
-import type { Said } from "../textSetup/nameFirst";
+import { nameFirstSetupOn, type Said } from "../textSetup/nameFirst";
 
 /**
  * `POST /agent-texts/link` — `{ phone, code }` → `{ status: "linked", handle }`
@@ -206,6 +206,13 @@ async function saidOf(phone: string, raw: unknown): Promise<Said | undefined | n
  * and opens Google's connect card (`functions/textSignIn.ts`); else
  * `{ status: "waiting" }`, or `{ status: "gone" }` to stop asking. The token is
  * in the URL once and only its hash is stored.
+ *
+ * `steps: ["about_you"]`: the Worker can ask the short about-you before Gmail
+ * (Tex onboarding A2 step 4; Tex's `worker/setupSteps.ts`). Where the
+ * name-first setup runs (`nameFirstSetupOn`: staging and previews until the
+ * first-session texts are signed off), a ready answer adds `next: "about_you"`,
+ * and the Worker sends the link later, when Tex offers Gmail. Elsewhere the
+ * answer is as before.
  */
 export async function agentTextsReadyHandler(
   ctx: ActionCtx,
@@ -221,7 +228,8 @@ export async function agentTextsReadyHandler(
     { phone, tokenHash: await hashToken(token) },
   );
   if (answer.status !== "ready") return json(answer);
-  return json({ status: "ready", url: `${origin}${SIGN_IN_LINK_ROUTE}/${token}` });
+  const aboutYouFirst = Array.isArray(body.steps) && body.steps.includes("about_you") && nameFirstSetupOn();
+  return json({ status: "ready", url: `${origin}${SIGN_IN_LINK_ROUTE}/${token}`, ...(aboutYouFirst ? { next: "about_you" } : {}) });
 }
 
 /**

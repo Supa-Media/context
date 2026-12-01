@@ -36,6 +36,7 @@ import { SIGN_IN_CODE_TTL_MS, SIGN_IN_LINK_TTL_MS } from "../functions/textSignI
  *   `consumeCode` not checking the phone                                  1
  *   `consumeCode` keeping the row after a sign-in                         1
  *   `consumeCode` ignoring `codeExpiresAt`                                1
+ *   the ready route ignoring `nameFirstSetupOn` for `next`                1
  */
 
 const PHONE = "+15555550100";
@@ -133,6 +134,21 @@ describe("issuing the link", () => {
       for (const row of await ctx.db.query("textSetups").collect()) await ctx.db.delete(row._id);
     });
     expect((await agentPost(t, { phone: PHONE })).body).toEqual({ status: "waiting" });
+  });
+
+  test("says the about-you comes first only where name-first setup runs, and only to a Worker that asks", async () => {
+    const t = setupTest();
+    await ready(t, await texter(t));
+    vi.stubEnv("TEX_NAME_FIRST_SETUP", "on");
+    expect((await agentPost(t, { phone: PHONE, steps: ["about_you"] })).body.next).toBe("about_you");
+    // A Worker that doesn't ask, or asks for something else, is answered as before.
+    expect((await agentPost(t, { phone: PHONE })).body.next).toBeUndefined();
+    expect((await agentPost(t, { phone: PHONE, steps: ["workspaces"] })).body.next).toBeUndefined();
+    // Production until the first-session texts are signed off: Gmail first, as before, with its link.
+    vi.stubEnv("TEX_NAME_FIRST_SETUP", "off");
+    const off = (await agentPost(t, { phone: PHONE, steps: ["about_you"] })).body;
+    expect(off.next).toBeUndefined();
+    expect(tokenOf(off.url)).not.toBeNull();
   });
 
   test("a phone nobody links is told to stop asking, and gets no link", async () => {
