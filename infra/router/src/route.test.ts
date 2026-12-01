@@ -231,6 +231,18 @@ describe("route: crawlers get a preview, people get the app", () => {
     expect(previewFor("/")).not.toBe(GENERIC_PREVIEW);
   });
 
+  it("the link Tex texts to sign in and connect Gmail unfurls as Tex's card, the same for every token", () => {
+    // Sayo, through Billy, 2026-12-01: mid-setup it unfurled as Context's home card and looked like another product.
+    const one = at(`https://context.lc/signin/${"a".repeat(43)}`, SLACKBOT_UA);
+    expect(one.kind).toBe("preview");
+    const meta = (one as { meta: { title: string; imageUrl?: string | null } }).meta;
+    expect(meta.title).toMatch(/Tex/);
+    expect(meta.imageUrl).toBe("https://tex.lc/og/tex-card.png");
+    expect(at(`https://context.lc/signin/${"b".repeat(43)}`, SLACKBOT_UA)).toEqual(one);
+    expect(previewFor("/signin")).toBe(GENERIC_PREVIEW);
+    expect(previewFor("/signin/short")).toBe(GENERIC_PREVIEW);
+  });
+
   it("the query string never reaches a preview decision", () => {
     // previewFor is given the pathname only, so two links that differ solely
     // in their query are the same card.
