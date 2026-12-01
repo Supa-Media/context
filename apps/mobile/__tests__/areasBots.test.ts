@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { botMailNote, botsOf, conversationsOf, mailOfBot, routinesOfBot, withHooks } from "../features/console/files/folderPage/areas/bots";
-import { capWords } from "../features/console/files/folderPage/areas/BotsPage";
+import { capWords, threadPathsFor } from "../features/console/files/folderPage/areas/BotsPage";
 import type { ListNote } from "../features/console/files/listBlock/model";
 
 const note = (path: string, properties: Record<string, string | readonly string[]> = {}): ListNote => ({ path, properties, updatedAt: 1_000 });
@@ -80,6 +80,15 @@ describe("bots", () => {
     expect(routinesOfBot(grok, "areas", NOTES)).toEqual([
       { path: "areas/operations/scorecard/routines/weekly/score-every-area.md", name: "Score every area", how: "weekly", area: "Scorecard" },
     ]);
+  });
+
+  // The page read every bot's mail in full as it opened (up to 60 notes) though only an open bot's panel draws it
+  // (Dev, 2026-12-01: the bots page loads "super slow"). SABOTAGE: return every conversation's path → this fails.
+  test("the page reads no mail until a bot is open, then only that bot's", () => {
+    const talks = conversationsOf("areas", NOTES, bots, "@seyi");
+    expect(threadPathsFor(undefined, talks)).toEqual([]);
+    for (const bot of bots) expect(threadPathsFor(bot, talks).sort()).toEqual(mailOfBot(bot, talks).map((each) => each.path).sort());
+    expect(bots.some((bot) => threadPathsFor(bot, talks).length < talks.length)).toBe(true);
   });
 
   test("a conversation says who is on each side, whether both are bots, and whether it is the reader's", () => {

@@ -15,7 +15,7 @@ import { contextSheets, countedFolders, foldersToRead } from "./contextSource";
 import { metricsIn, usesByMetric, type MetricNote, type Use } from "./metrics";
 import { metricsFolderOf, sourceBySlug, sourcesIn, type DataSource } from "./sources";
 import { sheetsSettled, useFolderReads, useSheets } from "./useData";
-import { workOut, type RowsOf, type Sheet, type Worked } from "./workOut";
+import { inputsOf, workOut, type RowsOf, type Sheet, type Worked } from "./workOut";
 
 export interface Listings {
   listingOf: (path: string) => FolderListing | undefined;
@@ -63,7 +63,45 @@ export function rowsReader(sources: readonly DataSource[], sheets: ReadonlyMap<s
   };
 }
 
-export function useDataWorkspace(dataFolder: string, source: FolderListSource | undefined, listings: Listings, now: number): DataWorkspace {
+/**
+ * The metrics `only` names (by `metricKey`), or every metric when `only` is null: a page that draws a few readings
+ * works out only those.
+ */
+export function chosenMetrics(metrics: readonly MetricNote[], only: ReadonlySet<string> | null, keyOf: (name: string) => string): readonly MetricNote[] {
+  return only === null ? metrics : metrics.filter((metric) => only.has(keyOf(metric.name)));
+}
+
+/** The dataset paths `metrics` read, the Context source's counted ones aside, and whether any reads one of those. */
+export function sheetsRead(metrics: readonly MetricNote[], sources: readonly DataSource[]): { paths: Set<string>; counted: boolean } {
+  const bySlug = sourceBySlug(sources);
+  const paths = new Set<string>();
+  let counted = false;
+  for (const metric of metrics) {
+    if (!metric.parsed.ok) continue;
+    for (const input of inputsOf(metric.parsed.ast)) {
+      const dataset = bySlug(input.source)?.datasets.find((each) => each.name.toLowerCase() === input.dataset.toLowerCase());
+      if (dataset === undefined) continue;
+      if (dataset.computed) counted = true;
+      else paths.add(dataset.path);
+    }
+  }
+  return { paths, counted };
+}
+
+/**
+ * `only`: the metrics the page draws, by `metricKey`, or null (the default) for every one. The Areas and Bots pages
+ * name only the metrics their areas track, so they read only the sheets those formulas name: every sheet in the data
+ * folder was read for them before, about 7 MB in Supa's workspace on 2026-12-01 (the GitHub workflow-runs sheet alone
+ * 2.3 MB), on every reload (Dev, 2026-12-01: "some pages load super slow, like the mail page, the area page, and the
+ * bots page").
+ */
+export function useDataWorkspace(
+  dataFolder: string,
+  source: FolderListSource | undefined,
+  listings: Listings,
+  now: number,
+  only: { names: ReadonlySet<string>; keyOf: (name: string) => string } | null = null,
+): DataWorkspace {
   const { listingOf, loadListing } = listings;
   /*
     Each listing is asked for once. `loadListing` is new whenever any listing
@@ -123,24 +161,37 @@ export function useDataWorkspace(dataFolder: string, source: FolderListSource | 
   const order = useMemo(() => (listingOf(metricsFolder)?.entries ?? []).map((e) => e.path), [listingOf, metricsFolder]);
   const metrics = useMemo(() => metricsIn(metricsFolder, notes, order), [metricsFolder, notes, order]);
   const uses = useMemo(() => usesByMetric(areas, areaNotes ?? NO_NOTES), [areas, areaNotes]);
+  const onlyNames = only?.names ?? null;
+  const onlyKey = only?.keyOf;
+  const onlyWords = onlyNames === null ? null : [...onlyNames].sort().join("\n");
+  // The metrics worked out here, and the sheets they read: every one, unless the page named a few.
+  const chosen = useMemo(
+    () => (onlyNames === null || onlyKey === undefined ? metrics : chosenMetrics(metrics, onlyNames, onlyKey)),
+    // `onlyWords` stands for `onlyNames`, which may be a new set with the same names on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [metrics, onlyWords, onlyKey],
+  );
+  const reads = useMemo(() => (onlyWords === null ? null : sheetsRead(chosen, sources)), [onlyWords, chosen, sources]);
 
   // The Context source counts the folders its about.md names, from the reader's own notes of them.
   const context = sources.find((each) => each.kind === "context") ?? null;
   const counted = useMemo(() => countedFolders(context), [context]);
-  const countRead = useFolderReads(source, useMemo(() => foldersToRead(counted), [counted]));
+  const countsWanted = reads === null || reads.counted;
+  const countRead = useFolderReads(source, useMemo(() => (countsWanted ? foldersToRead(counted) : []), [counted, countsWanted]));
 
   const wanted = useMemo(() => {
     const out = new Map<string, number>();
     for (const each of sources) {
       for (const dataset of each.datasets) {
         if (dataset.computed) continue;
+        if (reads !== null && !reads.paths.has(dataset.path)) continue;
         const entries = listingOf(folderOf(dataset.path))?.entries ?? [];
         out.set(dataset.path, entries.find((entry) => entry.path === dataset.path)?.updatedAt ?? 0);
       }
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sources, listingKey, linkedKey]);
+  }, [sources, listingKey, linkedKey, reads]);
   const read = useSheets(source?.readBody, wanted);
   const minute = Math.floor(now / 60_000);
   const sheets = useMemo(() => {
@@ -155,9 +206,9 @@ export function useDataWorkspace(dataFolder: string, source: FolderListSource | 
   const rowsOf = useMemo(() => rowsReader(sources, sheets), [sources, sheets]);
   const worked = useMemo(() => {
     const out = new Map<string, Worked>();
-    for (const metric of metrics) out.set(metric.path, workOut(metric, rowsOf, minute * 60_000));
+    for (const metric of chosen) out.set(metric.path, workOut(metric, rowsOf, minute * 60_000));
     return out;
-  }, [metrics, rowsOf, minute]);
+  }, [chosen, rowsOf, minute]);
 
   const settled =
     dataNotes !== null &&

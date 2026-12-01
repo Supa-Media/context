@@ -29,6 +29,7 @@ import { mailboxNames, mailboxQuery, suggestedMailboxes } from "./mailQuery";
 import type { MailNoteRow } from "./model";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { FaceRow } from "./FaceRow";
+import { MAIL_ROWS, firstRows, nearEnd } from "./listWindow";
 import { areaFacets, botFacets, combinedConversation, facetOf, inFacet } from "./facets";
 
 /** The combined history's place in the selection: never a note's path. */
@@ -107,6 +108,14 @@ export function MailPage({
   const showCombined = combined !== null && (selected === COMBINED || (selected === null && !compact));
   const owed = useMemo(() => waitingCount(conversations), [conversations]);
   const shown = groups.flatMap((group) => group.conversations);
+  // The list draws its newest rows first and more as it is scrolled (`listWindow.ts`); a new view or pick starts again.
+  const [rows, setRows] = useState(MAIL_ROWS);
+  useEffect(() => setRows(MAIL_ROWS), [view, facet]);
+  const drawn = useMemo(() => firstRows(groups, rows), [groups, rows]);
+  const more = drawn.hidden > 0 ? () => setRows((count) => count + MAIL_ROWS) : null;
+  const onListScroll = (event: { nativeEvent: Parameters<typeof nearEnd>[0] }) => {
+    if (more !== null && nearEnd(event.nativeEvent)) more();
+  };
   // A wide page reads the newest at once; a phone waits for a tap.
   const open = showCombined
     ? undefined
@@ -224,7 +233,7 @@ export function MailPage({
           </View>
         </Pressable>
       ) : null}
-      {groups.map((group) => (
+      {drawn.groups.map((group) => (
         <View key={group.key} style={styles.group}>
           {group.title !== "" ? (
             <Text variant="treeMeta" style={styles.groupTitle}>
@@ -236,6 +245,13 @@ export function MailPage({
           ))}
         </View>
       ))}
+      {more !== null ? (
+        <Pressable onPress={more} accessibilityRole="button" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, hovered && styles.rowOn]} testID="mail-more">
+          <Text variant="treeMeta" style={styles.muted}>
+            {`Show ${Math.min(MAIL_ROWS, drawn.hidden)} more of ${drawn.hidden}`}
+          </Text>
+        </Pressable>
+      ) : null}
       {state.status === "ready" && !state.complete ? (
         <Text variant="treeMeta" style={styles.muted}>
           Still gathering: more mail shows when you look again.
@@ -328,7 +344,9 @@ export function MailPage({
         <View style={styles.viewsPhone}>{views}</View>
         {search}
         {faceRow}
-        <ScrollView>{list}</ScrollView>
+        <ScrollView onScroll={onListScroll} scrollEventThrottle={200}>
+          {list}
+        </ScrollView>
       </View>
     );
   }
@@ -346,7 +364,9 @@ export function MailPage({
         </View>
         {search}
         {faceRow}
-        <ScrollView style={styles.listScroll}>{list}</ScrollView>
+        <ScrollView style={styles.listScroll} onScroll={onListScroll} scrollEventThrottle={200}>
+          {list}
+        </ScrollView>
       </View>
       <View style={styles.reading}>
         {thread ?? (
