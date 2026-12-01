@@ -30,14 +30,39 @@ export function readsOnlyOverTexMcp(session) {
 }
 
 /**
- * The refusal for a tool call `session` may not make over the binding, or null. `legacy` keeps the pre-v2 names, as
- * the call itself does (`callToolForSession`).
+ * Whether a call's `_meta` says it is a Lab test chat's turn (`docs/decisions/texting-assistant/lab-sandbox.md`): since
+ * test chats moved into Tex's Worker (2026-11-30), their turns reach Context over this door on the developer's own
+ * grant, and Tex's Worker answers their writes in the test chat itself. The mark only narrows: any grant may send it,
+ * and all it does is refuse that call's writes here, so a test turn whose own gate missed a write still changes nothing.
  */
-export function texMcpWriteRefusal(params, store, session, { legacy = false } = {}) {
-  if (!readsOnlyOverTexMcp(session)) return null;
+export function testChatTurn(meta) {
+  return meta !== null && typeof meta === "object" && meta.testChat === true;
+}
+
+/** Tex's actions a test chat's turn may still make: none of them writes anything of the person's. */
+const TEST_CHAT_ACTIONS = Object.freeze(new Set(["tex_web"]));
+
+/**
+ * The refusal for one of Tex's actions on a test chat's turn (`_meta.testChat`), or null. Tex's actions keep the
+ * person's own records (ledger, asks, setup, desk, notes), so a test turn may only make the ones that write none.
+ */
+export function texMcpTestChatActionRefusal(params, meta) {
+  if (!testChatTurn(meta) || TEST_CHAT_ACTIONS.has(params?.name)) return null;
+  return toolError("Not run: a Lab test chat's turn keeps Tex's own records in the test chat, not through Context's door.");
+}
+
+/**
+ * The refusal for a tool call `session` may not make over the binding, or null. `legacy` keeps the pre-v2 names, as
+ * the call itself does (`callToolForSession`). `meta` is the call's (or its batch's) `_meta`: a test chat's turn only
+ * reads, on any grant.
+ */
+export function texMcpWriteRefusal(params, store, session, { legacy = false, meta = null } = {}) {
+  const testChat = testChatTurn(meta);
+  if (!readsOnlyOverTexMcp(session) && !testChat) return null;
   const { error, params: call } = legacy ? { params } : translateV2Params(params, store);
   // A six call that does not translate names its own tool: `write` and `manage` are writes, `fetch` and `search` reads.
   const name = error ? params?.name : call?.name;
   if (typeof name === "string" && !toolIsWriting(name)) return null;
+  if (testChat) return toolError("Not run: a Lab test chat's turn only reads through Context's door, and its writes are kept in the test chat.");
   return toolError("The Context app's own connection only reads through Tex's door, so this call is refused. Use a read, or make the change in the app.");
 }
