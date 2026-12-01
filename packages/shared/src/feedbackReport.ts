@@ -45,6 +45,7 @@ export const ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   "connections",
   "console",
   "data",
+  "dev-sign-in",
   "e2e-fixture",
   "github",
   "google",

@@ -287,6 +287,7 @@ export const APP_SEGMENTS: ReadonlySet<string> = new Set([
   "connect",
   "console",
   "data",
+  "dev-sign-in",
   "download",
   "e2e-fixture",
   "invite",

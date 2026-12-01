@@ -53,6 +53,17 @@ export const DELIBERATELY_UNREACHABLE: readonly RouteReachability[] = [
     marker: "Only the `Editor in WebKit` CI job",
   },
   {
+    route: "/dev-sign-in",
+    file: "app/(auth)/dev-sign-in.tsx",
+    reachable: false,
+    reason:
+      "Persona sign-in for supa.media developers on previews and staging, behind " +
+      "Cloudflare Access. It is reached by typing the address on those hosts; " +
+      "production refuses it, so no control anywhere leads here " +
+      "(`docs/decisions/identity-and-access/dev-sign-in.md`).",
+    marker: "reached by typing the address on a preview or staging",
+  },
+  {
     route: "/not-me",
     file: "app/not-me.tsx",
     reachable: false,

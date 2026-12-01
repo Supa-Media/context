@@ -152,6 +152,7 @@ jest.mock("@convex-dev/auth/react", () => ({
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { LoginScreen } = require("../features/auth/LoginScreen") as typeof import("../features/auth/LoginScreen");
+const { DevSignInScreen } = require("../features/auth/DevSignInScreen") as typeof import("../features/auth/DevSignInScreen");
 const { ConsentScreen } = require("../features/consent/ConsentScreen") as typeof import("../features/consent/ConsentScreen");
 const { AdminChrome } = require("../features/admin/AdminPane") as typeof import("../features/admin/AdminPane");
 const { WelcomeChrome } = require("../features/onboarding/WelcomeScreen") as typeof import("../features/onboarding/WelcomeScreen");
@@ -223,6 +224,7 @@ const ROUTES: Record<string, Coverage> = {
   ...Object.fromEntries(["privacy.tsx", "support.tsx", "terms.tsx", "download.tsx", "not-me.tsx", "stop-new-email.tsx"].map((file) => [file, { kind: "screen" as const, mount: () => createElement(requireRoute(file)) }])),
   "authorize.tsx": { kind: "screen", mount: () => createElement(ConsentScreen) },
   "(auth)/login.tsx": { kind: "screen", mount: () => createElement(LoginScreen) },
+  "(auth)/dev-sign-in.tsx": { kind: "screen", mount: () => createElement(DevSignInScreen) },
   /*
     `/join/<token>` is `/login` with the invite on top (`JoinScreen`). Mounted
     as the loaded invite, because this suite's `useQuery` never answers and the
