@@ -1,4 +1,5 @@
 import { safeNotePath } from "../console/nav";
+import { parseCheckpoint, type MeetingCheckpoint } from "./checkpoint";
 import { parseDestination, type MeetingDestination } from "./destination";
 import { ERRORS, isMeetingId } from "./protocol";
 import type { MeetingSession, TranscriptSegment } from "./protocol";
@@ -168,6 +169,10 @@ export interface MeetingRecord {
    * Absent for an ordinary meeting. See `MeetingContinuation`.
    */
   continues?: MeetingContinuation;
+  /** Where the note was saved while recording, and when. See `MeetingCheckpoint`. */
+  checkpoint?: MeetingCheckpoint;
+  /** This finished meeting was checked against its note once, on opening the app. */
+  noteChecked?: true;
   /** ISO timestamp the currently-open recording interval started at. */
   runningSince: string | null;
   /** When anything about this record last changed, for ordering a restore. */
@@ -571,6 +576,7 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
   if (!isSession(record.session)) return null;
   const acked = isAck(record.acked) ? record.acked : emptyAck();
   const continues = parseContinuation(record.continues);
+  const checkpoint = parseCheckpoint(record.checkpoint);
   return {
     version: MEETING_RECORD_VERSION,
     workspaceId,
@@ -603,6 +609,8 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
       loses nothing.
     */
     ...(continues === null ? {} : { continues }),
+    ...(checkpoint === null ? {} : { checkpoint }),
+    ...(record.noteChecked === true ? { noteChecked: true as const } : {}),
     acked,
     runningSince: typeof record.runningSince === "string" ? record.runningSince : null,
     updatedAt: typeof record.updatedAt === "number" ? record.updatedAt : 0,

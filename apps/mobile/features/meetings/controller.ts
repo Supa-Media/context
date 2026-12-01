@@ -109,6 +109,8 @@ export class MeetingsController {
   projections = new Map<string, MeetingProjection>();
   config: ConfigureInput | null = null;
   epoch = 0;
+  /** A context switch asked for while a meeting records; applied once it ends. */
+  deferredConfigure: ConfigureInput | null = null;
   persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
   syncTimer: ReturnType<typeof setTimeout> | null = null;
   /**

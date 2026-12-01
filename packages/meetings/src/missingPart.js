@@ -35,7 +35,7 @@ const CLOCK = /^\*\*\[(?:(\d+):)?(\d{2}):(\d{2})\]/;
 
 /** @param {unknown} text */
 function words(text) {
-  return String(text ?? "").replace(/\s+/g, " ").trim();
+  return String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 /**
@@ -61,11 +61,17 @@ function lastClockMs(transcript) {
  * `null` too when the note is not this meeting's, so a caller can never splice
  * one meeting into another's file.
  *
+ * With `status`, the note also lacks something when it says another status
+ * or misses typed notes, even with every word in it: a note saved while the
+ * meeting was still recording is completed at its end by a part with no
+ * transcript, which moves its status and adds what was typed.
+ *
  * @param {string} markdown  The note as it is in the bucket now.
  * @param {import("./protocol.js").MeetingSession} session  The whole meeting, as this device holds it.
+ * @param {{status?: string}} [options]
  * @returns {import("./note.js").MeetingPart | null}
  */
-export function missingMeetingPart(markdown, session) {
+export function missingMeetingPart(markdown, session, options = {}) {
   if (!session || !Array.isArray(session.transcript)) return null;
   const parsed = parseMeetingNote(String(markdown ?? ""));
   if (parsed.frontmatter["meeting-id"] !== session.id) return null;
@@ -73,17 +79,20 @@ export function missingMeetingPart(markdown, session) {
   const transcript = parsed.transcript ?? "";
   const since = lastClockMs(transcript);
   /*
-    The words of the note's last turn: the one line a segment from its clock
-    on can be part of. Not the whole transcript, where a short "yeah" from
-    minute one would pass for the "yeah" at minute two.
+    The words of the note's last turns: every line from the first one that
+    carries the last clock. Not the whole transcript, where a short "yeah"
+    from minute one would pass for the "yeah" at minute two.
   */
   const lines = transcript.split("\n");
-  let lastTurn = -1;
-  lines.forEach((line, index) => {
-    if (CLOCK.test(line)) lastTurn = index;
+  const from = Math.floor(since / 1000) * 1000;
+  const firstLast = lines.findIndex((line) => {
+    const clock = CLOCK.exec(line);
+    if (!clock) return false;
+    const ms = ((Number(clock[1] ?? 0) * 60 + Number(clock[2])) * 60 + Number(clock[3])) * 1000;
+    return ms >= from;
   });
   const said = words(
-    (lastTurn === -1 ? [] : lines.slice(lastTurn))
+    (firstLast === -1 ? [] : lines.slice(firstLast))
       .filter((line) => !line.startsWith(RESUMED_PREFIX))
       .join(" "),
   );
@@ -92,19 +101,13 @@ export function missingMeetingPart(markdown, session) {
     .filter((segment) => segment && words(segment.text) !== "")
     .sort((a, b) => a.startMs - b.startMs);
   /*
-    Floored to the second the clock prints: a segment that starts in the same
-    second as the note's last line may be in that line, so it is judged by its
-    words like everything after it.
+    `from` is floored to the second the clock prints: a segment that starts in
+    the same second as the note's last line may be in that line, so it is
+    judged by its words like everything after it.
   */
-  const from = Math.floor(since / 1000) * 1000;
   const first = ordered.findIndex(
     (segment) => segment.startMs >= from && !said.includes(words(segment.text)),
   );
-  if (first === -1) return null;
-
-  const tail = ordered.slice(first);
-  const tailStart = tail[0].startMs;
-  const started = Date.parse(session.startedAt);
   const typed = typeof session.notes === "string" ? session.notes.trim() : "";
   const noteTyped = (parsed.notes ?? "").trim();
   const newTyped =
@@ -113,6 +116,15 @@ export function missingMeetingPart(markdown, session) {
       : typed.startsWith(noteTyped)
         ? typed.slice(noteTyped.length).trim()
         : typed;
+  if (first === -1) {
+    const status = options.status;
+    const restated = typeof status === "string" && parsed.frontmatter.status !== status;
+    if (!restated && newTyped === "") return null;
+  }
+
+  const tail = first === -1 ? [] : ordered.slice(first);
+  const tailStart = first === -1 ? (ordered.at(-1)?.endMs ?? 0) : tail[0].startMs;
+  const started = Date.parse(session.startedAt);
 
   return {
     session: {

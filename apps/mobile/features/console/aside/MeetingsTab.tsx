@@ -195,10 +195,14 @@ function LiveMeeting({ record }: { record: MeetingRecord }) {
       the notes in full ink and the transcript quieter.
     - Every test id and controller call the panel had is still here.
   */
+  // Once the meeting is saved as it records, its note is where it is: discarding
+  // the recording afterwards leaves that note for the person to keep or delete.
   const where =
     record.continues !== undefined
       ? record.continues.path
-      : record.destination === null
+      : record.checkpoint !== undefined
+        ? record.checkpoint.path
+        : record.destination === null
         ? "Inbox when you stop"
         : describeDestination(record.destination);
   const timeline = liveTimeline(record.session.notes, record.session.transcript, TRANSCRIPT_LINES);

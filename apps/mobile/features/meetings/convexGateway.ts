@@ -1,13 +1,13 @@
 import { MEETINGS_FOLDER, meetingNotePath } from "@context/meetings/paths";
-import { missingMeetingPart } from "@context/meetings/missingPart";
-import type { MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress, type MeetingsGateway } from "./gateway";
-import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
+import { renderMeetingNote } from "./note";
+import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
 import { ERRORS, foreignSegmentSessions } from "./protocol";
 import type { IngestAck, MeetingSession, MeetingSessionSummary } from "./protocol";
 import { hasNothingCaptured } from "./session";
+import { createNoteSplicer } from "./noteSplice";
 import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
 
 /**
@@ -223,109 +223,13 @@ function localAck(session: Pick<MeetingSession, "id" | "state" | "transcript">):
 export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGateway {
   const now = options.now ?? (() => new Date().toISOString());
 
-  /**
-   * Add a resumed part to the note it continues, and answer with where it went.
-   *
-   * `null` means there is no note to add it to — it was deleted, or what is at
-   * that path now is not this meeting (a different note, an encrypted one) —
-   * and the caller files the part as a note of its own. That is the one
-   * outcome worse than a spliced note that is still acceptable, because the
-   * part is somebody's meeting and a missing destination is not a reason to
-   * lose it.
-   *
-   * ## Read, splice, write back conditionally
-   *
-   * The note has been the customer's since it landed, so it is read *now*
-   * rather than re-rendered from what this device remembers, and written back
-   * with the version that was read: the collaboration engine merges from that
-   * exact base, and anybody who typed into the note in between turns the write
-   * into a `CONFLICT` rather than an overwrite. A conflict is read again and
-   * spliced again — the splice is a pure function of the current text and the
-   * part — a few times, and then handed back to the queue as transient.
-   *
-   * ## The retry that already landed
-   *
-   * The create-only rule the first write relies on does not help here: this is
-   * an overwrite by design. So idempotency is the seam — a part whose seam is
-   * already in the note is a part whose write landed and whose answer was lost,
-   * and it is answered with the path and not added twice.
-   */
-  async function continueInto(
-    workspaceId: string,
-    continues: MeetingContinuation,
-    session: MeetingSession,
-  ): Promise<string | null> {
-    const part = {
-      session,
-      offsetMs: continues.offsetMs,
-      previousEndedAt: continues.previousEndedAt,
-    };
-    return spliceInto(workspaceId, continues.path, (text) =>
-      meetingNoteFacts(text)?.meetingId === continues.meetingId ? part : null,
-    );
-  }
-
-  /**
-   * Finalize met this meeting's own note at its path: add whatever the note
-   * does not have yet.
-   *
-   * Usually nothing (a retry whose first answer was lost), and then nothing is
-   * written. But the note can hold less than this device does: another tab
-   * filed the meeting early while this one went on recording it
-   * (`recordingLease.ts`), and before this the rest of that recording was
-   * answered with the shorter note and written nowhere.
-   */
-  async function completeInto(workspaceId: string, path: string, session: MeetingSession): Promise<void> {
-    if (options.readNote === undefined) return;
-    await spliceInto(workspaceId, path, (text) => {
-      const part = missingMeetingPart(text, session);
-      if (part !== null) {
-        console.warn(`meeting_note_completed meeting=${session.id} segments=${part.session.transcript.length}`);
-      }
-      return part;
-    });
-  }
-
-  /**
-   * Read the note, splice in the part `partFor` names, write it back over the
-   * version read; a `CONFLICT` reads again. `null` when there is no note to
-   * splice into or `partFor` says this note is not one to splice.
-   */
-  async function spliceInto(
-    workspaceId: string,
-    path: string,
-    partFor: (text: string) => MeetingPart | null,
-  ): Promise<string | null> {
-    const readNote = options.readNote!;
-    for (let attempt = 0; attempt < CONTINUE_ATTEMPTS; attempt += 1) {
-      let current: Awaited<ReturnType<typeof readNote>>;
-      try {
-        current = await readNote({ workspaceId, path });
-      } catch (error) {
-        if (toFileError(error).code === "FILE_NOT_FOUND") return null;
-        throw asGatewayError(error);
-      }
-      if (current.encrypted === true || current.readOnly === true) return null;
-      const part = partFor(current.text);
-      if (part === null) return null;
-      if (continuesMeetingNote(current.text, part)) return current.path;
-
-      const text = continueMeetingNote(current.text, part, { now: now() });
-      try {
-        const landed = await options.writeNote({
-          workspaceId,
-          path: current.path,
-          text,
-          expectedEtag: current.etag,
-        });
-        return landed.path;
-      } catch (error) {
-        if (toFileError(error).code === "CONFLICT") continue;
-        throw asGatewayError(error);
-      }
-    }
-    throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
-  }
+  const { continueInto, completeInto, checkpointNote } = createNoteSplicer({
+    readNote: options.readNote,
+    writeNote: options.writeNote,
+    resolveWorkspaceId: options.resolveWorkspaceId,
+    now,
+    pathFor: notePathFor,
+  });
 
   return {
     canContinue: options.readNote !== undefined,
@@ -351,10 +255,28 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
       notePath: null,
     }),
 
+    checkpoint: options.readNote === undefined ? undefined : checkpointNote,
+
+    /*
+      A finished meeting this device holds, checked once against its note:
+      whatever the note lacks is added. Tonight's lost meeting would have
+      repaired itself the next time the app was opened.
+    */
+    heal:
+      options.readNote === undefined
+        ? undefined
+        : async (to: MeetingAddress, session: MeetingSession) => {
+            if (session.notePath === null) return;
+            const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
+            if (workspaceId === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noWorkspaceYet);
+            await completeInto(workspaceId, session.notePath, session, { status: "complete" });
+          },
+
     async finalize(
       to: MeetingAddress,
       session: MeetingSession,
       continues?: MeetingContinuation | null,
+      checkpoint?: MeetingCheckpoint | null,
     ): Promise<IngestAck> {
       /*
         THE ONE GUARD THIS DOOR CAN STILL HAVE, ON THE ONE FACT THAT SURVIVES
@@ -460,7 +382,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
       let path: string;
       let text: string;
       try {
-        path = notePathFor(session, to);
+        path = checkpoint?.path ?? notePathFor(session, to);
         /*
           Rendered from the meeting as it will be once this write lands, not as
           it is mid-request. `renderMeetingNote` writes `status:
@@ -504,7 +426,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             But the note may hold fewer minutes than this device does, so
             what it lacks is spliced in first (`completeInto`).
           */
-          await completeInto(workspaceId, path, session);
+          await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
           return finalAck(session, path);
         }
         throw asGatewayError(error);
@@ -612,13 +534,6 @@ function notePathFor(session: MeetingSession, to: MeetingAddress): string {
   }
 }
 
-/**
- * How many times a resumed part is read, spliced and written back before the
- * queue takes it. Each round is one person typing into the note in the second
- * between a read and a write; three in a row is a note being edited right now,
- * and the next drain is soon enough.
- */
-const CONTINUE_ATTEMPTS = 3;
 
 // What a refused write may say, and how a refusal is classified (`writeRefusals.ts`).
 export { MEETING_WRITE_SENTENCES } from "./writeRefusals";
