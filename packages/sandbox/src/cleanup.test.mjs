@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  RATE_LIMIT_ATTEMPTS,
+  cloudflareApi,
   deletePreview,
   deployingPullRequests,
   isPreviewResource,
   openPullRequestNumbers,
   orphanNames,
+  rateLimitWait,
   resourcePullRequest,
   storageAccounts,
   sweep,
@@ -338,4 +341,31 @@ test("deployingPullRequests treats a pull request GitHub no longer has (404) as 
   for (const status of [401, 403, 410, 422, 429, 500, 502]) {
     await assert.rejects(deployingPullRequests("t", "owner/repo", ["3963", "7"], { fetchImpl: respond(status) }), new RegExp(`#3963 \\(HTTP ${status}\\)`));
   }
+});
+
+test("the Cloudflare client waits and tries again on a 429, honours Retry-After, and gives up after the last try", async () => {
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); };
+  const reply = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+  let calls = 0;
+  const flaky = async () => (++calls <= 2 ? reply(429, {}, calls === 2 ? { "Retry-After": "3" } : {}) : reply(200, { success: true, result: { ok: 1 } }));
+  assert.deepEqual(await cloudflareApi("t", { fetchImpl: flaky, wait }).request("DELETE", "/accounts/a/r2/buckets/b/objects/k"), { ok: 1 });
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [1000, 3000], "1 s, then the 3 s Cloudflare asked for");
+
+  waits.length = 0;
+  let tries = 0;
+  const alwaysLimited = async () => { tries += 1; return reply(429, {}); };
+  await assert.rejects(cloudflareApi("t", { fetchImpl: alwaysLimited, wait }).request("GET", "/accounts/a/r2/buckets/b/objects"), /failed: HTTP 429/);
+  assert.equal(tries, RATE_LIMIT_ATTEMPTS);
+  assert.deepEqual(waits, [1000, 2000, 4000, 8000, 16000]);
+
+  // Any other failure is not tried again.
+  for (const status of [400, 403, 500, 503]) {
+    let n = 0;
+    const failing = async () => { n += 1; return reply(status, {}); };
+    await assert.rejects(cloudflareApi("t", { fetchImpl: failing, wait }).request("DELETE", "/x"), new RegExp(`HTTP ${status}`));
+    assert.equal(n, 1, `HTTP ${status} is tried once`);
+  }
+  assert.equal(rateLimitWait(reply(429, {}, { "Retry-After": "600" }), 1), 60_000, "a wait is never over a minute");
 });
