@@ -2,8 +2,8 @@
  * The search try-out, `op: "try"` on `/tex-lab/bench` (`route.js`; Dev2, 2026-11-21: a Lab draft's search config next
  * to main's, run by the Lab's Search page and by `tex_dev`). One query runs twice, as the person: once on main's search
  * config and once on a draft's, each through `findNotes` with `record: false`, so a try-out is never a real search and
- * writes no counted row. The person's own store and session only: the caller's 1:1 with Tex, opened the way a real
- * run opens it, never another person's.
+ * writes no counted row. The person's own store and session only: the caller's own grant, opened the way the MCP
+ * door opens it, never another person's.
  *
  * Search is Context's, so its try-out is too: the Lab (in Supa-Media/tex) sends the draft's graph, or its search
  * config, and this answers. Nothing here is Tex's code.
@@ -19,7 +19,7 @@ import { attachPinnedDoors } from "../http/pinnedDoors.js";
 import { decorateRequestStore } from "../http/requestStore.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
-import { sessionFromPayload, storeForSession } from "../session.js";
+import { resolveSession, storeForSession } from "../session.js";
 import { json } from "../http/responses.js";
 import { SessionRefusal } from "../sessionPayload.js";
 
@@ -127,7 +127,7 @@ export function draftOfInput(input) {
 }
 
 /**
- * Opens the caller's own 1:1 with Tex as a store and session, as a real run opens it, then answers the try-out.
+ * Opens the caller's own grant as a store and session, as the MCP door opens it, then answers the try-out.
  * `token` is the caller's own grant, already admitted as a Tex developer's; `refused` answers a refusal.
  */
 export async function searchForPerson({ env, controlPlane, token, origin, refused }, input) {
@@ -136,11 +136,11 @@ export async function searchForPerson({ env, controlPlane, token, origin, refuse
   const draft = draftOfInput(input);
   if (draft.error) return refused(400, draft.error);
 
-  const answer = await controlPlane.labSandbox(token, "session", { chat: "me" });
-  if (answer?.status !== "ok") return refused(404, answer?.error ?? "You have no 1:1 with Tex to search in.");
+  // The caller's own grant's session, as at the MCP door: the test chats' `session { chat: "me" }` left with them
+  // (2026-11-30), so the try-out searches what this grant reaches, never more.
   let session;
   try {
-    session = sessionFromPayload(answer.session, null, token);
+    session = await resolveSession(token, null, controlPlane);
   } catch (error) {
     // A session the control plane answered in a shape the gateway refuses is a refusal, as at the MCP door.
     if (error instanceof SessionRefusal) return refused(error.status, error.description);

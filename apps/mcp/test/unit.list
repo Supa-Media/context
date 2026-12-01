@@ -446,6 +446,7 @@ test/texState.test.mjs
 test/chatLedgerShared.test.mjs
 test/texModel.test.mjs
 test/texModelTryIt.test.mjs
+test/texModelLab.test.mjs
 test/texReviewDoor.test.mjs
 test/texConnectors.test.mjs
 test/onboardingState.test.mjs
