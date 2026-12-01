@@ -38,7 +38,7 @@ export interface MeetingsControllerShape {
   activityToken: () => string;
 
   configure(input: ConfigureInput): Promise<void>;
-  recoverInterruptedRecordings(now?: number): void;
+  recoverInterruptedRecordings(now?: number, recordingElsewhere?: ReadonlySet<string>): void;
   recoverStaleFinalizes(now?: number): void;
   retainedRecorder(incoming: MeetingRecorder): MeetingRecorder;
   reset(): void;

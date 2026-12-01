@@ -20,6 +20,7 @@ import { newMeetingId } from "../ids";
 import { NOT_DURABLE_REASON, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
 import { mayResume } from "../resume";
+import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "../recordingLease";
 import { PROTOCOL_VERSION, type Attendee } from "../protocol";
 import { can, hasNothingCaptured, isLive, seedProjection, transcriptionFor } from "../session";
 import { type ConfigureInput, type StartInput, type ContinueInput, DRAIN_DEADLINE_MS, DEFAULT_EMPTY_REASON, UNCONFIGURED } from "./types";
@@ -114,7 +115,14 @@ export class LifecycleMixin {
       rather than merely likely — so it is reconciled before anything else
       reads `live` off this snapshot and draws a timer for it.
     */
-    this.recoverInterruptedRecordings();
+    /*
+      Asked first, because in a browser "nothing else is recording it" is not
+      certain: another tab of this same browser shares this storage and may
+      be recording the meeting this controller just read back. See
+      `recordingLease.ts`.
+    */
+    const elsewhere = await recordingElsewhere();
+    this.recoverInterruptedRecordings(undefined, elsewhere);
     // A previous process cannot own a recorder after launch; clear any stale
     // system surface left visible by an unclean termination.
     this.activity.reconcile(null);
@@ -240,6 +248,8 @@ export class LifecycleMixin {
       attempts: 0,
     };
     this.put(record, { immediate: true });
+    // Held until End, so another tab of this browser does not end it for us.
+    holdRecordingLease(id);
 
     this.apply(id, { type: "start", at });
     this.set({
@@ -548,6 +558,7 @@ export class LifecycleMixin {
     if (live === null) return;
     const endedAt = this.nowIso();
     this.apply(live.session.id, { type: "end", at: endedAt });
+    releaseRecordingLease(live.session.id);
 
     /*
       Audio still on the phone is something captured. A meeting recorded
