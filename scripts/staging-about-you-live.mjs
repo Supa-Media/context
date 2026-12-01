@@ -82,6 +82,30 @@ const SIGN_IN = /\/signin\/[A-Za-z0-9_-]+/;
 const ONLY_A_LINK = /^https:\/\/\S+$/;
 
 /**
+ * What kind of page each link in Tex's own words points at, by its path's shape alone (never a host, a code or the
+ * link): `connect` (a connect page), `google` (a Google address), `privacy`, `signin` (only ever its own text) or
+ * `other`. Tells a run that handed out a connect page in Tex's words from one that never did.
+ */
+export function linkKindsOf(texts) {
+  const kinds = [];
+  for (const text of texts) {
+    for (const raw of String(text).match(/https?:\/\/\S+/g) ?? []) {
+      let url;
+      try {
+        url = new URL(raw);
+      } catch {
+        kinds.push("other");
+        continue;
+      }
+      const host = url.hostname.toLowerCase();
+      const path = url.pathname.toLowerCase();
+      kinds.push(path.startsWith("/signin/") ? "signin" : host === "google.com" || host.endsWith(".google.com") ? "google" : /connect|gmail|google/.test(path) ? "connect" : /privacy/.test(path) ? "privacy" : "other");
+    }
+  }
+  return kinds.sort();
+}
+
+/**
  * The verdict on one scenario: `{ problems, marks, links }`. `texts`: Tex's texts in the thread (strings). `steps`:
  * `stepsFor`. Problems are what code got wrong; marks are what Tex chose, reported only.
  */
@@ -102,7 +126,7 @@ export function setupVerdict({ texts, steps, saidYes = false }) {
   // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
   // did not come from the setup step's mark shows here and not in `links`.
   const otherLinks = texts.filter((text) => !SIGN_IN.test(text) && /https?:\/\//.test(text)).length;
-  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks };
+  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(texts) };
 }
 
 async function runScenario(env, origin, name, log) {
@@ -154,7 +178,7 @@ async function runScenario(env, origin, name, log) {
     saidYes = true;
   }
   const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes });
-  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks}; said yes to Gmail: ${saidYes ? "yes" : "no"}`);
+  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;
 }
