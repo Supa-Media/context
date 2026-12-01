@@ -12,7 +12,7 @@ import { createUser, createWorkspace, gatewayPost, responseFingerprint, seedGoog
  * ## Sabotage record
  *
  * Run as temporary local edits and reverted (2026-12-01):
- *   `stateForOwner` without `clearOwner` (the token's own user, any workspace) → "another person's token" fails.
+ *   `clearOwner` without its `personalWorkspaceOf` check → "another person's token, a shared workspace, …" fails.
  */
 
 vi.setConfig({ testTimeout: 20_000 });
