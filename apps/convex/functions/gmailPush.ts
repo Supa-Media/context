@@ -15,7 +15,7 @@ import { internalAction, internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { listPushMailboxes, pushMailboxFor } from "./lib/gmailPush/mailboxes";
 import { stalledMailboxes } from "./lib/gmailPush/stalled";
-import { lookSoonForMail } from "./lib/heartbeats/mail";
+import { tellTexOfMail } from "./lib/texCheckIn";
 import { wakeMailRoutines } from "./lib/routines/wake";
 import { markPushPending } from "./lib/googlePush/pending";
 import { TOPIC_SHAPE } from "./lib/googlePush/config";
@@ -92,7 +92,7 @@ async function landedStatus(
   if (mailbox === null) return { status: "not_flagged", woken: 0 };
   const now = Date.now();
   await markPushPending(ctx, mailbox.connection, "gmail", now);
-  const status = await lookSoonForMail(ctx, { workspaceId: mailbox.workspaceId, now });
+  const status = await tellTexOfMail(ctx, { workspaceId: mailbox.workspaceId });
   const woken = await wakeMailRoutines(ctx, mailbox.connection, now);
   return { status, woken };
 }

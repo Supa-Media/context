@@ -103,7 +103,7 @@ import { remainingRepairDays } from "./lib/googleSync/repairDays";
 import { passDaysValidator, passNoteOf } from "./lib/googleSync/passNote";
 import * as forwardSyncJob from "./lib/googleSync/forwardSyncJob";
 import { pushedFirst } from "./lib/googleSync/drain";
-import { lookSoonForMail } from "./lib/heartbeats/mail";
+import { tellTexOfMail } from "./lib/texCheckIn";
 
 /** Connections one sweep may start, bounded like every other sweep here. */
 const SWEEP_BATCH = 50;
@@ -647,9 +647,9 @@ export const recordGoogleForwardSyncPass = internalMutation({
         : {}),
       updatedAt: now,
     });
-    // Mail that landed brings the owner's next check-in forward (`lib/heartbeats/mail.ts`).
+    // Mail that landed may bring the owner's next check-in forward: Tex decides (`lib/texCheckIn.ts`).
     if (product === "gmail" && args.baseline !== true && args.recentImport === undefined && (args.daysTouched ?? 0) > 0) {
-      await lookSoonForMail(ctx, { workspaceId: connection.workspaceId, now });
+      await tellTexOfMail(ctx, { workspaceId: connection.workspaceId });
     }
 
     /*

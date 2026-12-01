@@ -19,8 +19,8 @@ import {
  * WHETHER A PERSON'S MAILBOXES ARE WORKING, AND WHO IS TOLD.
  *
  * Through the real `/gateway/mail-health` and `/gateway/mail-health/raised`
- * routes, and the real `/agent-texts/heartbeats/due` and `/result` that carry
- * a check-in. Only the owner of a personal workspace reads its mailboxes; a
+ * routes, and the real `/agent-texts/jobs/grant` and `/end` that start and
+ * end a check-in on Tex's own schedule. Only the owner of a personal workspace reads its mailboxes; a
  * check-in tells them about one mailbox's state at most once a day, and only
  * once its text reached them.
  */
@@ -28,6 +28,9 @@ import {
  * ## Sabotage record
  *
  * Run as temporary local edits and reverted (2026-10-20).
+ *
+ *   (2026-12-01) `settleMailNotices` telling what was raised whether or not it texted
+ *     → "a check-in that stayed quiet has told them nothing" fails
  *
  *   `mailboxState` reading `health: "error"` as `needs_reconnect`
  *     → "a mailbox whose last copying pass failed is ok, and nobody is told" fails
@@ -140,24 +143,17 @@ async function raise(t: T, accessToken: string, workspaceId: string, mailboxes: 
   return ((await response.json()) as { raised: number }).raised;
 }
 
+/** A look starting: Tex asks Context for the check-in's own grant (`/agent-texts/jobs/grant`). */
 async function checkIn(t: T, userId: Id<"users">) {
-  // A text arms the row; the clock reaching a slot makes it due.
-  await agentPost(t, "/agent-texts/session", { phone: PHONE });
-  const beat = await t.run((ctx) =>
-    ctx.db
-      .query("texHeartbeats")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .first(),
-  );
-  await t.run((ctx) => ctx.db.patch(beat!._id, { nextBeatAt: Date.now() - 1000, lastOutcome: undefined }));
-  const { body } = await agentPost(t, "/agent-texts/heartbeats/due", {});
-  const beats = body.heartbeats as Array<{ runId: string; accessToken: string; attention: boolean }>;
-  expect(beats).toHaveLength(1);
-  return beats[0]!;
+  const { status, body } = await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "heartbeat" });
+  expect(status).toBe(200);
+  const grant = body.grant as { accessToken: string };
+  return { userId, accessToken: grant.accessToken };
 }
 
-async function result(t: T, runId: string, outcome: string) {
-  return await agentPost(t, "/agent-texts/heartbeats/result", { runId, outcome });
+/** The look ended: Tex ends its grant, saying whether it texted them. */
+async function result(t: T, beat: { userId: Id<"users"> }, outcome: string) {
+  return await agentPost(t, "/agent-texts/jobs/end", { userId: beat.userId, job: "heartbeat", ...(outcome === "texted" ? { texted: true } : {}) });
 }
 
 describe("a mailbox's state", () => {
@@ -299,7 +295,7 @@ describe("a check-in tells them once a day", () => {
     expect(await raise(t, beat.accessToken, ada.workspaceId, [{ address: "ada@example.invalid", state: "needs_reconnect" }])).toBe(1);
     // Raised is not told: still owed while the text has not gone.
     expect((await readHealth(t, ada.owner, ada.workspaceId))![0]!.tell).toBe(true);
-    await result(t, beat.runId, "texted");
+    await result(t, beat, "texted");
     const after = await readHealth(t, ada.owner, ada.workspaceId);
     expect(after![0]).toMatchObject({ state: "needs_reconnect", tell: false });
   });
@@ -309,9 +305,9 @@ describe("a check-in tells them once a day", () => {
     const ada = await broken(t);
     const beat = await checkIn(t, ada.userId);
     await raise(t, beat.accessToken, ada.workspaceId, [{ address: "ada@example.invalid", state: "needs_reconnect" }]);
-    await result(t, beat.runId, "quiet");
+    await result(t, beat, "quiet");
     expect((await readHealth(t, ada.owner, ada.workspaceId))![0]!.tell).toBe(true);
-    const row = await t.run((ctx) => ctx.db.query("texHeartbeats").first());
+    const row = await t.run((ctx) => ctx.db.query("texCheckInState").first());
     expect(row!.mailRaising).toBeUndefined();
   });
 
@@ -321,7 +317,7 @@ describe("a check-in tells them once a day", () => {
     const ada = await broken(t);
     const beat = await checkIn(t, ada.userId);
     await raise(t, beat.accessToken, ada.workspaceId, [{ address: "ada@example.invalid", state: "needs_reconnect" }]);
-    await result(t, beat.runId, "texted");
+    await result(t, beat, "texted");
     expect((await readHealth(t, ada.owner, ada.workspaceId))![0]!.tell).toBe(false);
     // Reconnected: ok, and nothing to tell.
     await t.run((ctx) => ctx.db.patch(ada.id, { health: "active" }));
@@ -348,7 +344,7 @@ describe("a check-in tells them once a day", () => {
     const beat = await checkIn(t, ada.userId);
     expect(await raise(t, ada.owner, ada.workspaceId, named)).toBe(0);
     expect(await raise(t, beat.accessToken, ada.workspaceId, named)).toBe(1);
-    await result(t, beat.runId, "texted");
+    await result(t, beat, "texted");
     // The run is over: its grant raises nothing more.
     expect(await raise(t, beat.accessToken, ada.workspaceId, named)).toBe(0);
   });

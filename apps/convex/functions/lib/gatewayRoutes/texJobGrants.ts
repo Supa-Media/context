@@ -3,9 +3,11 @@
  * (`functions/texJobGrants.ts`). Tex keeps the schedule and asks here only
  * when a job is due:
  *
- *  - `POST /agent-texts/jobs/grant` `{ userId, job }` →
+ *  - `POST /agent-texts/jobs/grant` `{ userId, job, kind? }` →
  *    `{ grant: { accessToken, workspaceId, timeZone, phones } | null }`.
- *  - `POST /agent-texts/jobs/end` `{ userId, job }` → `{ status }`.
+ *    `kind: "attention"`: a check-in grant that delivers pings, not a look.
+ *  - `POST /agent-texts/jobs/end` `{ userId, job, texted? }` → `{ status }`.
+ *    `texted`: a check-in reached them (mailbox notices count as told).
  *  - `POST /agent-texts/jobs/linked` `{ cursor }` → `{ people: [{ userId, timeZone }], cursor }`.
  *  - `POST /agent-texts/jobs/person` `{ phone }` → `{ person: { userId, timeZone } | null }`.
  *
@@ -38,6 +40,7 @@ export async function agentJobGrantHandler(ctx: ActionCtx, body: Record<string, 
   const granted = await ctx.runMutation(internal.functions.texJobGrants.grantTexJob, {
     userId,
     job: body.job,
+    ...(body.kind === "attention" && body.job === "heartbeat" ? { kind: "attention" as const } : {}),
     token: {
       hashedAccessToken: await hashToken(accessToken),
       hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
@@ -53,7 +56,11 @@ export async function agentJobEndHandler(ctx: ActionCtx, body: Record<string, un
   if (raw === null || !isTexJob(body.job)) return badRequest();
   const userId = await normalizedUser(ctx, raw);
   if (userId === null) return json({ status: "unknown" });
-  const status = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, { userId, job: body.job });
+  const status = await ctx.runMutation(internal.functions.texJobGrants.endTexJob, {
+    userId,
+    job: body.job,
+    ...(body.texted === true ? { texted: true } : {}),
+  });
   return json({ status });
 }
 

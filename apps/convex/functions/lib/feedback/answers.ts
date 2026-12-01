@@ -34,8 +34,8 @@ import { phoneSignInPaused } from "../emailProof";
 import { accountTimeZone } from "../routines/access";
 import { effectiveTimeZone } from "../routines/model";
 import { personalWorkspaceOf } from "../../textLinks";
-import { HEARTBEAT_CLIENT_ID, armHeartbeat } from "../heartbeats/model";
-import { pingDueAt } from "../attention/model";
+import { HEARTBEAT_CLIENT_ID } from "../heartbeats/model";
+import { signalTex } from "../texCheckIn";
 
 /** The longest reply: one text, read in one go. Checked again where the check-in appends it. */
 export const MAX_ANSWER_CHARS = 600;
@@ -99,20 +99,10 @@ export async function queueReportAnswerHandler(
   const now = args.now ?? Date.now();
   await ctx.db.patch(receipt._id, { answerText: text, answerQueuedAt: now });
 
-  // Their check-in delivers it with any other ping, as an agent's ask would be: due now, or after their night.
+  // Their check-in delivers it with any other ping, as an agent's ask would be: due now, or after their night (Tex's own
+  // check-in schedule decides, told by `signalTex`).
   const timeZone = effectiveTimeZone(undefined, await accountTimeZone(ctx, reporter));
-  const byUser = () =>
-    ctx.db
-      .query("texHeartbeats")
-      .withIndex("by_user", (q) => q.eq("userId", reporter))
-      .first();
-  if ((await byUser()) === null) await armHeartbeat(ctx, { userId: reporter, workspaceId, timeZone, now });
-  const row = await byUser();
-  if (row !== null) {
-    const dueAt = pingDueAt("asked", now, timeZone, row.attentionTextedAt);
-    const waiting = typeof row.attentionDueAt === "number" ? row.attentionDueAt : null;
-    await ctx.db.patch(row._id, { attentionDueAt: waiting === null ? dueAt : Math.min(waiting, dueAt), attentionTries: 0, updatedAt: now });
-  }
+  await signalTex(ctx, { signal: "attention", userId: reporter, urgency: "asked", timeZone });
   await recordAudit(ctx, {
     workspaceId,
     actorUserId: staff,

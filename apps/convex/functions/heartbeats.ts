@@ -48,8 +48,8 @@ export const armLinkedHeartbeats = internalMutation({
 });
 
 /**
- * An agent asks for the person's attention (`lib/attention/ask.ts`): counted,
- * spaced and made due on the person's check-in row, which delivers it.
+ * An agent asks for the person's attention (`lib/attention/ask.ts`): counted
+ * and audited here; the route tells Tex, whose check-in schedule delivers it.
  */
 export const requestAttention = internalMutation({
   args: {
@@ -60,7 +60,7 @@ export const requestAttention = internalMutation({
   },
   returns: v.union(
     v.null(),
-    v.object({ status: v.union(v.literal("soon"), v.literal("later")), dueAt: v.number(), timeZone: v.string() }),
+    v.object({ status: v.literal("accepted"), userId: v.id("users"), timeZone: v.string() }),
     v.object({ status: v.union(v.literal("limit"), v.literal("held")), timeZone: v.string() }),
     v.object({ status: v.literal("not_texting") }),
   ),
