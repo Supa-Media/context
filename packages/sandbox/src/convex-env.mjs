@@ -43,7 +43,7 @@ export const EMULATED_GOOGLE = {
 };
 
 /** Names this script sets itself, so a staging value for them is never copied. */
-const OWN_NAMES = ['APP_ENV', 'APP_ORIGIN', 'SITE_URL', 'STORAGE_MOVER_ORIGIN', 'PREVIEW_NAME', 'MANAGED_R2_ACCOUNT_ID', ...Object.keys(EMULATED_GOOGLE), 'EMULATORS_ORIGIN'];
+const OWN_NAMES = ['APP_ENV', 'APP_ORIGIN', 'SITE_URL', 'STORAGE_MOVER_ORIGIN', 'TEX_AGENT_ORIGIN', 'PREVIEW_NAME', 'MANAGED_R2_ACCOUNT_ID', ...Object.keys(EMULATED_GOOGLE), 'EMULATORS_ORIGIN'];
 /**
  * A preview's staff gains the fictional alpha persona (staging's list is kept: the pinned `context-lc` a preview made
  * before stays vouched for by whoever made it, `lib/personaSeed.ts`). Alpha already owns that pinned workspace there,
@@ -140,6 +140,9 @@ export function previewEnvValues(env) {
     SITE_URL: app,
     STORAGE_MOVER_ORIGIN: `https://context-mcp-${name}.${workers}`,
     EMULATORS_ORIGIN: `https://context-emulators-${name}.${workers}`,
+    // The preview's own Tex Worker: a code for a simulator number lands in that number's simulator thread
+    // (`functions/lib/texLineCodes.ts`), so phone sign-in works on a preview with no SMS key.
+    TEX_AGENT_ORIGIN: `https://context-agent-${name}.${workers}`,
     ...EMULATED_GOOGLE,
     ADMIN_EMAILS: [...new Set([...String(set.ADMIN_EMAILS ?? '').split(/[\s,]+/).filter(Boolean), PREVIEW_STAFF])].join(','),
   });

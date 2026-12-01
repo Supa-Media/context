@@ -21,10 +21,11 @@ import { SIGN_IN_CODE_TTL_MS, SIGN_IN_LINK_TTL_MS } from "../functions/textSignI
  *
  *  - none is issued until the workspace's storage answers and its folders are
  *    laid out, and none for a phone nobody links;
- *  - opening it signs in the account holding the phone it was texted to, and
- *    nobody else, through the real `phone-verify` sign-in;
- *  - it opens once, within a day, and the code an opening mints is good once,
- *    for five minutes, for that phone only;
+ *  - opening it signs nobody in: it texts a six-digit code to the phone it
+ *    was texted to (from Tex's line here), and only that code, typed back,
+ *    signs in that phone's account through the real `phone-verify` sign-in
+ *    (Q14, Sayo and Billy, 2026-11-30; Billy's conditions, 2026-12-01);
+ *  - it opens once, within a day, and the code is good once, for that phone only;
  *  - the route sits behind the texting Worker's secret.
  *
  * ## Sabotage record (temporary local edits, reverted; failures measured)
@@ -33,13 +34,12 @@ import { SIGN_IN_CODE_TTL_MS, SIGN_IN_LINK_TTL_MS } from "../functions/textSignI
  *   `readyLink` ignoring the layout row                                   1
  *   `openByHash` not refusing a link opened before                        1
  *   `openByHash` ignoring `expiresAt`                                     1
- *   `consumeCode` not checking the phone                                  1
- *   `consumeCode` keeping the row after a sign-in                         1
- *   `consumeCode` ignoring `codeExpiresAt`                                1
+ *   `open` minting and returning a ten-digit code again (auto-login)      5
  *   the ready route ignoring `nameFirstSetupOn` for `next`                1
  */
 
 const PHONE = "+15555550100";
+// The six-digit code's own limits (ten minutes, five wrong tries) are held by phoneCodes.test.ts.
 const OTHER_PHONE = "+15555550142";
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
 
@@ -159,6 +159,21 @@ describe("issuing the link", () => {
 });
 
 describe("opening the link", () => {
+  const TEX = "https://tex-agent.test";
+  let texted: { phone: string; code: string; auth: string | null }[];
+
+  beforeEach(() => {
+    texted = [];
+    vi.stubEnv("TEX_AGENT_ORIGIN", TEX);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.origin !== TEX || url.pathname !== "/sign-in-code") throw new Error(`network access attempted: ${url}`);
+      const body = JSON.parse(String(init?.body)) as { phone: string; code: string };
+      texted.push({ ...body, auth: new Headers(init?.headers).get("authorization") });
+      return Response.json({ status: "sent" });
+    });
+  });
+
   async function issued(t: TestConvex) {
     const who = await texter(t);
     await ready(t, who);
@@ -166,72 +181,79 @@ describe("opening the link", () => {
     return { ...who, token };
   }
 
-  test("signs in the account holding the phone it was texted to, and goes to the Google card", async () => {
+  test("texts a code from Tex's line to the phone it was texted to, and that code signs its account in", async () => {
     const t = setupTest();
     const { userId, token } = await issued(t);
     const opened = await t.action(api.functions.textSignIn.open, { token });
-    expect(opened).toMatchObject({ status: "open", phone: PHONE, next: "/console/@ada?settings=integrations" });
-    if (opened.status !== "open") throw new Error("not opened");
-    expect(opened.code).toMatch(/^\d{10}$/);
-    expect((await signIn(t, PHONE, opened.code)).tokens).toBeTruthy();
+    expect(opened).toEqual({ status: "open", phone: PHONE, next: "/console/@ada?settings=integrations", sent: "sent" });
+    expect(texted).toHaveLength(1);
+    expect(texted[0]).toMatchObject({ phone: PHONE, auth: `Bearer ${AGENT_SECRET}` });
+    expect(texted[0]!.code).toMatch(/^\d{6}$/);
+    expect((await signIn(t, PHONE, texted[0]!.code)).tokens).toBeTruthy();
     expect(await sessionUsers(t)).toEqual([userId]);
   });
 
-  test("opens once: a second opening is spent, and its code signs in once", async () => {
+  test("a forwarded link signs nobody in: opening it hands back nothing that signs in", async () => {
     const t = setupTest();
     const { token } = await issued(t);
     const opened = await t.action(api.functions.textSignIn.open, { token });
-    if (opened.status !== "open") throw new Error("not opened");
+    // Whoever opened it holds the phone and where it goes, and no code: the code went to the phone.
+    expect(Object.keys(opened).sort()).toEqual(["next", "phone", "sent", "status"]);
+    expect(await sessionUsers(t)).toEqual([]);
+    // Nothing minted on opening: no ten-digit code is kept for the link.
+    const rows = await t.run((ctx) => ctx.db.query("textSignInLinks").collect());
+    expect(rows.every((row) => row.codeHash === undefined)).toBe(true);
+    const guess = texted[0]!.code === "000000" ? "000001" : "000000";
+    expect((await signIn(t, PHONE, guess)).tokens).toBeNull();
+    expect((await signIn(t, PHONE, "0000000000")).tokens).toBeNull();
+    expect(await sessionUsers(t)).toEqual([]);
+  });
+
+  test("opens once: a second opening is spent and texts nothing, and the code signs in once", async () => {
+    const t = setupTest();
+    const { token } = await issued(t);
+    await t.action(api.functions.textSignIn.open, { token });
     expect(await t.action(api.functions.textSignIn.open, { token })).toEqual({
       status: "spent",
       next: "/console/@ada?settings=integrations",
     });
-    expect((await signIn(t, PHONE, opened.code)).tokens).toBeTruthy();
-    expect((await signIn(t, PHONE, opened.code)).tokens).toBeNull();
+    expect(texted).toHaveLength(1);
+    expect((await signIn(t, PHONE, texted[0]!.code)).tokens).toBeTruthy();
+    expect((await signIn(t, PHONE, texted[0]!.code)).tokens).toBeNull();
   });
 
   test("the code signs in no other phone", async () => {
     const t = setupTest();
     const { token } = await issued(t);
     await texter(t, OTHER_PHONE, "bea");
-    const opened = await t.action(api.functions.textSignIn.open, { token });
-    if (opened.status !== "open") throw new Error("not opened");
-    expect((await signIn(t, OTHER_PHONE, opened.code)).tokens).toBeNull();
+    await t.action(api.functions.textSignIn.open, { token });
+    expect((await signIn(t, OTHER_PHONE, texted[0]!.code)).tokens).toBeNull();
     expect(await sessionUsers(t)).toEqual([]);
   });
 
-  test("a link a day old is spent", async () => {
+  test("a link a day old is spent, and texts nothing", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const t = setupTest();
     const { token } = await issued(t);
     vi.setSystemTime(Date.now() + SIGN_IN_LINK_TTL_MS + 1);
     expect((await t.action(api.functions.textSignIn.open, { token })).status).toBe("spent");
-  });
-
-  test("a code five minutes old signs in nobody", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const t = setupTest();
-    const { token } = await issued(t);
-    const opened = await t.action(api.functions.textSignIn.open, { token });
-    if (opened.status !== "open") throw new Error("not opened");
-    vi.setSystemTime(Date.now() + SIGN_IN_CODE_TTL_MS + 1);
-    expect((await signIn(t, PHONE, opened.code)).tokens).toBeNull();
+    expect(texted).toEqual([]);
   });
 
   test("a token never issued, or of the wrong shape, is spent with nowhere to go", async () => {
     const t = setupTest();
     expect(await t.action(api.functions.textSignIn.open, { token: "a".repeat(64) })).toEqual({ status: "spent" });
     expect(await t.action(api.functions.textSignIn.open, { token: "not-a-token" })).toEqual({ status: "spent" });
+    expect(texted).toEqual([]);
   });
 
-  test("a wrong code is refused and leaves the link's code standing", async () => {
+  test("with no way to text a code, the link is opened and says so, and still signs nobody in", async () => {
+    vi.stubEnv("TEX_AGENT_ORIGIN", "");
     const t = setupTest();
     const { token } = await issued(t);
     const opened = await t.action(api.functions.textSignIn.open, { token });
-    if (opened.status !== "open") throw new Error("not opened");
-    const wrong = opened.code === "0000000000" ? "0000000001" : "0000000000";
-    expect((await signIn(t, PHONE, wrong)).tokens).toBeNull();
-    expect((await signIn(t, PHONE, opened.code)).tokens).toBeTruthy();
+    expect(opened).toMatchObject({ status: "open", sent: "unavailable" });
+    expect(await sessionUsers(t)).toEqual([]);
   });
 
   test("expired rows are swept", async () => {
