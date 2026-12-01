@@ -29,6 +29,7 @@ export async function joinByInvitation(
   userId: Id<"users">,
   now: number,
   details: Record<string, string> = {},
+  { actorClientId }: { actorClientId?: string } = {},
 ): Promise<{ workspace: Doc<"workspaces">; role: string } | null> {
   const workspace = await ctx.db.get(invitation.workspaceId);
   if (workspace === null) return null;
@@ -66,6 +67,8 @@ export async function joinByInvitation(
   await recordAudit(ctx, {
     workspaceId: workspace._id,
     actorUserId: userId,
+    // The agent that answered for them, when one did (`gatewayWorkspaces.answerInvitation`).
+    ...(actorClientId === undefined ? {} : { actorClientId }),
     action: "member.joined",
     details: { role: invitation.role, invitedBy: invitation.invitedBy, ...details },
   });
