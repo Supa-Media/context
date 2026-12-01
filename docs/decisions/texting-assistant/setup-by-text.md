@@ -21,6 +21,14 @@ one the first text introduced ("I'm Ada"), skips the question. Built in `apps/co
   and where `TEX_NAME_FIRST_SETUP=on`. A Worker must also ask for it (`flow: "name"`), so an older Worker keeps the
   handle-first exchange, where an SMS's word is still never taken.
 
+## After the name, the about-you comes before Gmail (2026-12-01)
+
+Tex onboarding A2 step 4 (same approval). Where this flow runs, `POST /agent-texts/ready` answers a Worker that asks
+with `steps: ["about_you"]` with `next: "about_you"` beside the link: Tex asks the short about-you from facts first and
+sends the Gmail link later, when he offers Gmail (Tex's `worker/setupSteps.ts`). The link is still minted per call,
+kept only as a hash, and signs in only the phone it was texted to. Elsewhere, and for a Worker that doesn't ask, the
+answer is unchanged. `apps/convex/__tests__/textSignIn.test.ts` fails if `next` is said where the flow is off.
+
 ## What reversing it costs
 
 Taking an SMS's handle without the code lets anyone who fakes a number create an account and a workspace on it under
