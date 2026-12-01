@@ -332,14 +332,31 @@ export const provisionManagedStorage = internalAction({
         }),
       ]);
 
-      const minted = await createBucketScopedToken({
-        apiToken,
-        accountId,
-        bucket,
-        jurisdiction: "default",
-        permissionGroupId,
-        name: scopedTokenName(bucket),
-      });
+      /*
+        The bucket's own key and, on a first bucket, the temporary credential it
+        is served on meanwhile, asked for together: the temporary one hangs off
+        our own token, not off the key being minted (t114, 2026-12-01).
+      */
+      const [minted, temporary] = await Promise.all([
+        createBucketScopedToken({
+          apiToken,
+          accountId,
+          bucket,
+          jurisdiction: "default",
+          permissionGroupId,
+          name: scopedTokenName(bucket),
+        }),
+        // Served at once on a temporary credential while the key just minted
+        // settles; `null` keeps the old wait (`managedProvisioningFns/temporaryKey.ts`).
+        standing.bindingId === null
+          ? issueTemporaryCredential({
+              apiToken,
+              accountId,
+              bucket,
+              workspaceId: args.workspaceId,
+            })
+          : Promise.resolve(null),
+      ]);
 
       /*
         The minted value is itself a Cloudflare API token and is never stored:
@@ -358,14 +375,6 @@ export const provisionManagedStorage = internalAction({
       );
 
       if (standing.bindingId === null) {
-        // Served at once on a temporary credential while the key just minted
-        // settles; `null` keeps the old wait (`managedProvisioningFns/temporaryKey.ts`).
-        const temporary = await issueTemporaryCredential({
-          apiToken,
-          accountId,
-          bucket,
-          workspaceId: args.workspaceId,
-        });
         await ctx.runMutation(
           internal.functions.managedProvisioning.completeManagedProvisioning,
           {
