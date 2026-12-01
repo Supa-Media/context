@@ -200,6 +200,7 @@ jobs:
           node --test scripts/secrets-sync-plan.test.mjs
           node --test scripts/staging-config.test.mjs
           node --test scripts/staging-browser-use-e2e.test.mjs
+          node --test scripts/staging-text-signup-live.test.mjs
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs
