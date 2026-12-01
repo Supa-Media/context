@@ -30,6 +30,7 @@ import { labReaches, sharedChats } from "./lib/texLabShared";
 import { getMembership } from "./lib/workspaceAuth";
 import { pageForUser } from "./texPage";
 import { toolStatsReport } from "./lib/adminFns/texToolStats";
+import { personalWorkspaceOf } from "./textLinks";
 
 type Caller = { userId: Id<"users">; clientId: string };
 
@@ -154,5 +155,30 @@ export const mine = query({
     const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
     if (userId === null) return { status: "refused" as const };
     return { status: "ok" as const, userId, handle: await handleForUser(ctx, userId), developer: await editsPinnedAsStaff(ctx, userId) };
+  },
+});
+
+/**
+ * A developer's own 1:1 with Tex, for a Lab test chat run in Tex's Worker (2026-12-01, plan `tex-test-chats`): the
+ * number they text from and their personal workspace, which Tex's Worker hands to the gateway's `/texts/session` as a
+ * real text's chat does, so the test turn runs on their own texting grant. Only the caller's own: nothing in the body
+ * names whose. `not_found` when they have no linked number or no personal workspace; `refused` for anyone not a
+ * developer. The newest link wins when they have several.
+ */
+export const ownChat = internalQuery({
+  args: { hashedAccessToken: v.string() },
+  returns: v.union(
+    v.object({ status: v.literal("ok"), phone: v.string(), personalWorkspaceId: v.string() }),
+    v.object({ status: v.literal("not_found") }),
+    v.object({ status: v.literal("refused") }),
+  ),
+  handler: async (ctx, { hashedAccessToken }) => {
+    const userId = await developer(ctx, hashedAccessToken);
+    if (userId === null) return { status: "refused" as const };
+    const links = await ctx.db.query("phoneLinks").withIndex("by_user", (q) => q.eq("userId", userId)).take(20);
+    const link = links.sort((a, b) => b.linkedAt - a.linkedAt)[0];
+    const workspaceId = await personalWorkspaceOf(ctx, userId);
+    if (link === undefined || workspaceId === null) return { status: "not_found" as const };
+    return { status: "ok" as const, phone: link.phone, personalWorkspaceId: workspaceId };
   },
 });
