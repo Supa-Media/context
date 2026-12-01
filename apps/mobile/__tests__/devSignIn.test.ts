@@ -1,3 +1,4 @@
+import { describe, expect, it } from "@jest/globals";
 import { FAILED, NOT_ALLOWED, NOT_HERE, requestDevCode } from "../features/auth/devSignIn";
 
 const answer = (status: number, body: string) => (async () => new Response(body, { status })) as unknown as typeof fetch;

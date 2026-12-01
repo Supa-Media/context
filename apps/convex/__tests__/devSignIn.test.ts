@@ -169,6 +169,10 @@ describe("on a preview with Access set", () => {
     expect((await ask(setupTest(), "beta", await token(team))).status).toBe(200);
   });
 
+  test("a persona is only read once the token passes", async () => {
+    expect((await ask(setupTest(), "dev", null)).status).toBe(403);
+  });
+
   test("a persona that is not one of staging's fictional ones is refused", async () => {
     const t = setupTest();
     for (const persona of ["dev", "alpha@supa.media", "../alpha", "", 7, null]) {

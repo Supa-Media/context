@@ -84,12 +84,23 @@ export const SOURCE_KEY_ROUTE_FACTORIES: Record<string, string> = {
   sheetSourceRoute: "sourceKeyHash",
 };
 
+/**
+ * Dev sign-in's door (`lib/devSignInRoute.ts`): a Cloudflare Access token,
+ * RS256-signed by the team's keys, for this application and a supa.media
+ * address, on a preview or staging only. What it owes is proved in
+ * `__tests__/devSignIn.test.ts`.
+ */
+export const ACCESS_ROUTE_FACTORIES: Record<string, string> = {
+  devSignInRoute: "verifyAccessToken",
+};
+
 /** Every factory a route in `http.ts` may be built by, of any kind. */
 const ALL_ROUTE_FACTORIES: Record<string, string> = {
   ...ROUTE_FACTORIES,
   ...SIGNED_ROUTE_FACTORIES,
   ...PUSH_ROUTE_FACTORIES,
   ...SOURCE_KEY_ROUTE_FACTORIES,
+  ...ACCESS_ROUTE_FACTORIES,
 };
 
 /**

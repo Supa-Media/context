@@ -11,6 +11,7 @@
  */
 
 import { internal } from "../../_generated/api";
+import { httpAction } from "../../_generated/server";
 import type { ActionCtx } from "../../_generated/server";
 import { json, readJsonBody } from "./gatewayAuth";
 import { devSignInConfig, personaEmail, verifyAccessToken } from "./devSignIn";
@@ -18,24 +19,33 @@ import { devSignInConfig, personaEmail, verifyAccessToken } from "./devSignIn";
 export const DEV_SIGN_IN_PATH = "/dev-sign-in/code";
 export const ACCESS_TOKEN_HEADER = "Cf-Access-Jwt-Assertion";
 
-export async function devSignInCodeHandler(ctx: ActionCtx, request: Request): Promise<Response> {
-  const config = devSignInConfig();
-  if ("refused" in config) {
-    console.log(JSON.stringify({ event: "devSignIn.refused", reason: "deployment" }));
-    return json({ error: "not_found" }, 404);
-  }
+/**
+ * The door: 404 unless this is a preview or staging with both Access values
+ * set, 403 unless the request carries a valid Access token for a supa.media
+ * developer. Only then does `handler` run.
+ */
+export function devSignInRoute(handler: (ctx: ActionCtx, request: Request, emailDomain: string) => Promise<Response>) {
+  return httpAction(async (ctx, request) => {
+    const config = devSignInConfig();
+    if ("refused" in config) {
+      console.log(JSON.stringify({ event: "devSignIn.refused", reason: "deployment" }));
+      return json({ error: "not_found" }, 404);
+    }
+    const verified = await verifyAccessToken(request.headers.get(ACCESS_TOKEN_HEADER), config);
+    if ("refused" in verified) {
+      console.log(JSON.stringify({ event: "devSignIn.refused", reason: verified.refused }));
+      return json({ error: "access_denied" }, 403);
+    }
+    return await handler(ctx, request, verified.emailDomain);
+  });
+}
+
+export async function devSignInCodeHandler(ctx: ActionCtx, request: Request, emailDomain: string): Promise<Response> {
   const body = await readJsonBody(request, 1_000);
   const email = personaEmail(body?.persona);
   if (email === null) return json({ error: "unknown_persona" }, 400);
   const persona = email.split("@")[0]!;
-
-  const verified = await verifyAccessToken(request.headers.get(ACCESS_TOKEN_HEADER), config);
-  if ("refused" in verified) {
-    console.log(JSON.stringify({ event: "devSignIn.refused", persona, reason: verified.refused }));
-    return json({ error: "access_denied" }, 403);
-  }
-
   const issued = await ctx.runMutation(internal.functions.signInCodes.issue, { email });
-  console.log(JSON.stringify({ event: "devSignIn.issued", persona, emailDomain: verified.emailDomain }));
+  console.log(JSON.stringify({ event: "devSignIn.issued", persona, emailDomain }));
   return json({ email: issued.email, code: issued.code, expiresAt: issued.expiresAt });
 }
