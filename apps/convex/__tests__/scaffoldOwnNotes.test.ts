@@ -89,4 +89,16 @@ describe("a new account's first layout", () => {
     expect(again.written).toEqual([]);
     expect(fresh.raw).toEqual(laidOut);
   });
+
+  test("passes over Tex's note copies under tex/ by their exact keys, and nothing else there", async () => {
+    const texKey = "tex/person:w1/notes/n-1.md";
+    const ownKeys = new Set([ACTIVITY, texKey, "activity.md"]);
+    const store = keyedStore([ACTIVITY, texKey, "activity.md"]);
+    expect(await hasExistingContext(store, { ownKeys })).toBe(false);
+
+    const mixed = keyedStore([ACTIVITY, texKey, "tex/person:w1/notes/n-2.md"]);
+    expect(await hasExistingContext(mixed, { ownKeys })).toBe(true);
+    const foreignTop = keyedStore([ACTIVITY, "tex.md"]);
+    expect(await hasExistingContext(foreignTop, { ownKeys })).toBe(true);
+  });
 });

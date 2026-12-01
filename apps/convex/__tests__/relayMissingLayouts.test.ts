@@ -58,7 +58,7 @@ describe("the notes Context writes itself", () => {
     await seedRow(t, workspaceId, "texts.md", "notes/c.md");
     await seedRow(t, workspaceId, "inbox/mine.md", "notes/d.md");
     const keys = await t.query(internal.functions.noteIdsKeyed.productNoteKeys, { workspaceId });
-    expect(keys.sort()).toEqual(["notes/a.md", "notes/b.md"]);
+    expect(keys.sort()).toEqual(["activity.md", "notes/a.md", "notes/b.md"]);
   });
 });
 
