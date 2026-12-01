@@ -2,6 +2,10 @@
 
 _Moved out of `CLAUDE.md` verbatim. See `docs/decisions/README.md` for the index._
 
+### No per-account address is advertised
+
+Moved to [No per-account address is advertised](./identity-and-access/ingestion.md#no-per-account-address-is-advertised-dev-2026-12-01).
+
 ### Ingestion is on the apex, which makes the reserved-name list a security control
 
 Moved to [Ingestion is on the apex, which makes the reserved-name list a security control](./identity-and-access/ingestion.md#ingestion-is-on-the-apex-which-makes-the-reserved-name-list-a-security-control).

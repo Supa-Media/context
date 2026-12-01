@@ -2,9 +2,7 @@ import { useCallback, useMemo } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { useFileBrowser } from "../files/useFileBrowser";
-import { ingestionAvailabilityFor } from "../ingestion/settings";
 import { visibilityTierForRole } from "../visibility";
-import { useIngestionSettings } from "../ingestion/useIngestionSettings";
 import { useMembers } from "../members/useMembers";
 import { useActivity } from "../activity/useActivity";
 import { useAgentActivity } from "../agents/useAgentActivity";
@@ -49,15 +47,6 @@ export function useContextSurfaces({
   isOwner: boolean;
   storage: ConsoleStorage | null | undefined;
 }) {
-  // Same owner-only rule as the storage binding, and one rule beyond it: only a
-  // personal context has a capture address at all, so a shared one is handed a
-  // state that says so rather than a form for an inbox it does not have.
-  const ingestion = useIngestionSettings({
-    workspaceId: membershipContextId,
-    availability: ingestionAvailabilityFor(selected?.kind),
-    canEdit: isOwner,
-  });
-
   const members = useMembers({
     workspaceId: membershipContextId,
     role: selected?.role,
@@ -241,18 +230,11 @@ export function useContextSurfaces({
   // The viewer, not the viewed. The avatar and the account block used to take
   // the *selected* context's slug, so clicking into a shared context renamed
   // the signed-in person after it — top, bottom, everywhere. `identity.ts` is
-  // where the rules live; the inputs here are the only Convex-shaped parts:
-  // the real issued address is used only when the selected context *is* the
-  // viewer's own personal one (that is the only case the owner-only ingestion
-  // subscription answers for, and the guard keeps a second owned personal
-  // context from lending its address to the first), and the email comes off
-  // the selected context's member list, where the control plane already marks
-  // the caller's own row.
-  const own = ownPersonalContext(contexts);
+  // where the rules live; the input here is the only Convex-shaped part: the
+  // email comes off the selected context's member list, where the control
+  // plane already marks the caller's own row.
   const viewer = viewerIdentity({
     contexts,
-    ownAddress:
-      own !== null && selected?.id === own.id ? ingestion.settings?.address : undefined,
     email: members.members.find((member) => member.isMe)?.email,
   });
 
@@ -285,7 +267,6 @@ export function useContextSurfaces({
   });
 
   return {
-    ingestion,
     members,
     activity,
     agents,

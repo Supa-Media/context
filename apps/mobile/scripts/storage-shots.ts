@@ -220,7 +220,7 @@ const nothing = async () => {};
 function consoleData(storage: Partial<import("../features/console/types").ConsoleStorage>) {
   return {
     demo: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     contexts: [
       {
         id: "w1",
@@ -255,8 +255,6 @@ function consoleData(storage: Partial<import("../features/console/types").Consol
       disconnect: async () => ({ disconnected: true }),
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files: { listings: {} },
     members: { members: [], invitations: [], loading: false, failure: null, canInvite: false },
     shares: { shares: [], loading: false, failure: null },

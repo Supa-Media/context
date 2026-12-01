@@ -93,8 +93,8 @@ export function DeleteAccountCard({
           permanently erased, so download a copy first. What else goes is everything
           Context knows: your workspaces, storage connections, memberships and sign-in.
           Any workspace you are the only owner of is deleted with it, so people you
-          invited lose access. Your name is released, including your capture address,
-          which somebody else can then claim.
+          invited lose access. Your name is released, and somebody else can then
+          claim it.
         </Text>
       ) : null}
       {erasing && (explained || arming.stage === "armed") ? (

@@ -131,7 +131,7 @@ export function SettingsPane({
       {section !== undefined ? null : (
       <PaneHead
         title={`${atName(current?.slug ?? "this context")} settings`}
-        description="Storage and ingestion rules. They belong here, not to your account — every other workspace can point somewhere else entirely."
+        description="Storage and sharing rules. They belong here, not to your account — every other workspace can point somewhere else entirely."
         trailing={
           <View style={styles.headActions}>
             {/*

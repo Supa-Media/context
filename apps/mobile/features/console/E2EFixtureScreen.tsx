@@ -301,7 +301,6 @@ export function E2EFixtureScreen({
               <View style={styles.accountSpacer} />
               <AccountBlock
                 name={data.viewer.name}
-                detail={data.viewer.detail}
                 initial={data.viewer.initial}
                 compact
                 touch

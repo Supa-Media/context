@@ -9,7 +9,7 @@ import {
 import { useWriteNote } from "./files/useWriteNote";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { MCP_ENDPOINT, placeholderIngestionAddress } from "./placeholderData";
+import { MCP_ENDPOINT } from "./placeholderData";
 import { describeQueryFailure } from "./failure";
 import { prefetchWorkspacePhotos } from "./useWorkspaceIcons";
 import { capabilitiesForRole } from "./capabilities";
@@ -359,7 +359,6 @@ export function useLiveConsoleData(): ConsoleData {
   });
 
   const {
-    ingestion,
     members,
     activity,
     agents,
@@ -437,9 +436,6 @@ export function useLiveConsoleData(): ConsoleData {
               }),
           },
     endpoint: MCP_ENDPOINT,
-    ingestionAddress:
-      ingestion.settings?.address ?? placeholderIngestionAddress(selected?.slug ?? "you"),
-    ingestion,
     files,
     members,
     shares,

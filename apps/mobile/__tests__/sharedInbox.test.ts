@@ -181,7 +181,7 @@ function ctx(slug: string, over: Partial<ConsoleContext> = {}): ConsoleContext {
 }
 const consoleData = {
   loading: false,
-  viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+  viewer: { name: "@ada", initial: "A" },
   contexts: [ctx("seyi", { kind: "personal", role: "owner" })],
   selectedContextId: "id-seyi",
 } as unknown as ConsoleData;

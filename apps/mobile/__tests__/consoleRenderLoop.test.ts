@@ -6,8 +6,6 @@ import { describe, expect, test } from "@jest/globals";
 import { act, createElement, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider } from "convex/react";
-import type { Id } from "@context/convex/_generated/dataModel";
-import { useIngestionSettings } from "../features/console/ingestion/useIngestionSettings";
 import { useReverify } from "../features/console/storage/useReverify";
 
 // React only treats `act` as authoritative when this is set, and warns loudly on
@@ -121,28 +119,6 @@ function mount(useHook: () => unknown): { renders: number; error: Error | null }
 }
 
 describe("the console mounts without looping", () => {
-  test("ingestion settings, for a context", () => {
-    const { renders, error } = mount(() =>
-      useIngestionSettings({
-        workspaceId: "ws_1" as Id<"workspaces">,
-        availability: "available",
-        canEdit: true,
-      }),
-    );
-    expect(error).toBeNull();
-    expect(renders).toBeLessThan(RUNAWAY);
-  });
-
-  test("ingestion settings, for a brand-new account with no contexts", () => {
-    // The empty spec has to be stable too, or the very first page a new user
-    // sees is the blank one.
-    const { renders, error } = mount(() =>
-      useIngestionSettings({ workspaceId: null, availability: "no-address", canEdit: false }),
-    );
-    expect(error).toBeNull();
-    expect(renders).toBeLessThan(RUNAWAY);
-  });
-
   test("re-verify, when the caller rebuilds `run` on every render", () => {
     // Exactly what `useLiveConsoleData` does: `storageActions` is an object
     // literal, so `run` is a new function every time. That must not be enough

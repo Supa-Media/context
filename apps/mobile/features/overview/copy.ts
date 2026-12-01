@@ -58,7 +58,7 @@ export const CONTEXT_OVERVIEW_FACTS: readonly OverviewFact[] = [
   {
     title: "Shared workspaces",
     status: "coming soon",
-    body: "One bucket, several members, one set of privacy rules. Mail is not part of it — a capture address belongs to one person's own workspace, and a shared one has none.",
+    body: "One bucket, several members, one set of privacy rules.",
   },
 ];
 

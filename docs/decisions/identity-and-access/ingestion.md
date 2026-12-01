@@ -1,5 +1,26 @@
 # Identity and access — ingestion
 
+### No per-account address is advertised (Dev, 2026-12-01)
+
+A person's `<username>@context.lc` capture address is no longer shown or
+offered anywhere: not on the Mail and calendar page (the "Forward mail to"
+card and its sender list are gone), not under the name in the account menu or
+Profile, not as an "Email" way in on the settings home, and not on the handle
+screen at sign-up. Nothing was ever receiving at it ("Not receiving yet"), and
+the owner asked for per-account addresses to stop being a feature ("no more
+emails for each account", "or at least no need to advertise it").
+
+What stays: the reserved-name list below, because a name is still a mail
+local-part on the apex and the shared namespace has not changed; a group
+chat's `group-<words>@` address; bot and Tex mail; and the control plane's
+ingestion tables and the email Worker, which still serve group mail and are
+left for a later clean-up rather than torn out with the UI.
+
+A simplification that puts the address back on a screen needs a new decision.
+`settingsHomeModel.test.ts`, `sourcesPanel.test.ts`, `accountCard.test.ts`,
+`viewerIdentity.test.ts` and `onboardingScreens.test.ts` each assert that no
+`@context.lc` address is drawn.
+
 ### Ingestion is on the apex, which makes the reserved-name list a security control
 
 Capture addresses are `<username>@context.lc`. A user who claimed `support`

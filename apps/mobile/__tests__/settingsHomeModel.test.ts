@@ -63,6 +63,13 @@ describe("every setting is on the page", () => {
     expect(ids).not.toContain("tex-line");
   });
 
+  test("no per-account email address is offered as a way in (Dev, 2026-12-01)", () => {
+    const home = settingsHome({ data, sections: SETTINGS_SECTIONS, texLine: "+15555550177", canSignOut: true });
+    const rows = home.flatMap((section) => section.rows);
+    expect(rows.map((row) => row.id)).not.toContain("capture-address");
+    expect(JSON.stringify(rows)).not.toContain("@context.lc");
+  });
+
   test("leaving is on the page: the workspace's download is its own row", () => {
     const home = settingsHome({ data, sections: SETTINGS_SECTIONS, canSignOut: true });
     const workspace = home.find((section) => section.id === "workspace");

@@ -46,7 +46,7 @@ function ctx(slug: string, over: Partial<ConsoleContext> = {}): ConsoleContext {
 function data(contexts: ConsoleContext[], selectedSlug: string | null): ConsoleData {
   return {
     loading: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     contexts,
     selectedContextId: contexts.find((c) => c.slug === selectedSlug)?.id ?? null,
   } as unknown as ConsoleData;
@@ -111,8 +111,8 @@ describe("the account button", () => {
     ui.press("account-switcher");
     const card = ui.find("account-card")!;
     const text = card.textContent ?? "";
-    expect(text.indexOf("fixture-person-1@context.lc")).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf("fixture-person-1@context.lc")).toBeLessThan(text.indexOf("@supa"));
+    // No per-account email address under the name (Dev, 2026-12-01).
+    expect(text).not.toContain("@context.lc");
     expect(text.indexOf("@supa")).toBeLessThan(text.indexOf("Settings"));
     expect(text.indexOf("Settings")).toBeLessThan(text.indexOf("Sign out"));
 

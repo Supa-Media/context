@@ -36,7 +36,7 @@ type ConsoleData = import("../features/console/types").ConsoleData;
 
 const DATA = {
   loading: false,
-  viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+  viewer: { name: "@ada", initial: "A" },
   contexts: [{ id: "w1", slug: "seyi", displayName: "seyi", role: "owner", kind: "personal", status: "ok" }],
   selectedContextId: "w1",
 } as unknown as ConsoleData;

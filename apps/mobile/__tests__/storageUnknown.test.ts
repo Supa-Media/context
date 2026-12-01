@@ -150,8 +150,6 @@ function dataWith(
     clients: [],
     storage,
     endpoint: "https://mcp.example",
-    ingestionAddress: "seyi@example",
-    ingestion: { settings: undefined },
     files,
     // Required on `ConsoleData`, and read by the context root page's foot for
     // how much of this context is indexed. `null` is "not answered yet", so no

@@ -542,7 +542,6 @@ export function SwitcherMenu({
           <AccountSheet
             {...phoneSheetParts(sections)}
             title={data.viewer.name}
-            detail={data.viewer.detail}
             onSelect={select}
             onDismiss={() => setSheetOpen(false)}
           />
@@ -596,7 +595,6 @@ export function SwitcherMenu({
         <AccountCard
           anchor={anchor}
           name={data.viewer.name}
-          detail={data.viewer.detail}
           initial={data.viewer.initial}
           sections={sections}
           onSelect={select}
