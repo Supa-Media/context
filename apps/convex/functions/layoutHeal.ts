@@ -104,6 +104,7 @@ export const explainMissing = internalQuery({
       activity: v.number(),
       other: v.number(),
       otherTop: v.array(v.string()),
+      witness: v.union(v.string(), v.null()),
     }),
   ),
   handler: async (ctx, { since }) => {
@@ -134,8 +135,23 @@ export const explainMissing = internalQuery({
         activity: live.filter((row) => row.path === "activity.md").length,
         other: others.length,
         otherTop: [...new Set(others.map((row) => top(row.path)))].slice(0, 20),
+        witness: binding.scaffoldWitness ?? null,
       });
     }
     return out;
+  },
+});
+
+/** What made the last layout attempt refuse (`lib/scaffold/step.ts`). Key names only. INTERNAL. */
+export const recordWitness = internalMutation({
+  args: { workspaceId: v.id("workspaces"), witness: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { workspaceId, witness }) => {
+    const binding = await ctx.db
+      .query("storageBindings")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .unique();
+    if (binding !== null) await ctx.db.patch(binding._id, { scaffoldWitness: witness });
+    return null;
   },
 });
