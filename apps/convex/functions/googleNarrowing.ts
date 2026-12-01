@@ -6,7 +6,7 @@
  */
 
 import { v } from "convex/values";
-import { internalMutation } from "../_generated/server";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import { narrowedBy, rowIsWorthKeeping } from "./lib/googleConnect/narrowing";
 
 /**
