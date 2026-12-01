@@ -193,3 +193,24 @@ describe("the Lab ledger door's reach, asked by the gateway", () => {
     expect((await gatewayPost(t, "/gateway/tex/lab-reach", { accessToken: ACCESS_A, owner: { person: aliceWs } }, { secret: null })).status).toBe(401);
   });
 });
+
+/*
+ * The search bench door asks whether a grant is a Tex developer's (`/gateway/tex/lab-developer`): it asked the Lab
+ * test chats' `who`, which left with them (2026-11-30), and refused every developer. Sabotage: answer `ok` for any
+ * caller and "a member who is not staff..." fails; drop the route and every case fails.
+ */
+describe("the search bench asks whether its caller is a Tex developer", () => {
+  const developer = async (t: T, accessToken: unknown, secret: string | null | undefined = undefined) =>
+    await gatewayPost(t, "/gateway/tex/lab-developer", accessToken === undefined ? {} : { accessToken }, secret === undefined ? {} : { secret });
+
+  test("a staff editor of the pinned context is one", async () => {
+    const { t } = await world();
+    expect(await (await developer(t, ACCESS_A)).json()).toEqual({ status: "ok" });
+  });
+
+  test("a member who is not staff, a dead token and a body without one are the same refusal, and the route needs the gateway's secret", async () => {
+    const { t } = await world();
+    for (const token of [ACCESS_B, "cat_not_a_real_token_0000000000", undefined, 7]) expect(await (await developer(t, token)).json()).toEqual({ status: "refused" });
+    expect((await developer(t, ACCESS_A, null)).status).toBe(401);
+  });
+});

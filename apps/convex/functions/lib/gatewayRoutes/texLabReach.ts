@@ -43,3 +43,21 @@ export async function gatewayTexLabReachHandler(ctx: ActionCtx, body: Record<str
     return json(REFUSED);
   }
 }
+
+/**
+ * `POST /gateway/tex/lab-developer` `{ accessToken }` → `{ status: "ok" | "refused" }`: whether this token is a Tex
+ * developer's, for the gateway's search bench door (`apps/mcp/src/searchBench/route.js`). It asked the Lab test chats'
+ * `who` (`/gateway/tex/lab-sandbox`), which left with the test chats (2026-11-30), so every developer was refused
+ * there. The same answer as `/agent-texts/lab-who`'s `developer` (`labWho.who`); a dead token, a caller who is not a
+ * developer and a body without a token are the same refusal, and nothing is logged.
+ */
+export async function gatewayTexLabDeveloperHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const accessToken = stringField(body, "accessToken");
+  if (accessToken === null) return json(REFUSED);
+  try {
+    const who = await ctx.runQuery(internal.functions.labWho.who, { hashedAccessToken: await hashToken(accessToken) });
+    return json(who.status === "ok" && who.developer ? { status: "ok" } : REFUSED);
+  } catch {
+    return json(REFUSED);
+  }
+}
