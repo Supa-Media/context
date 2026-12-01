@@ -178,3 +178,23 @@ describe("team bases described for a privacy call", () => {
     for (const name of ["call-mom", "my-trip", "notes"]) expect(answer).not.toContain(name);
   });
 });
+
+describe("team bases set private with the object told first", () => {
+  test("the marked narrowing sets every Tex-folder team base private and leaves other team bases alone", async () => {
+    const t = setupTest();
+    const owner = await createUser(t, "owner@example.com");
+    const ws = await createWorkspace(t, owner, "texedit-narrow", { kind: "personal" });
+    await seedTreeRows(t, ws, ["tex/", "tex/transcripts/", "tex/transcripts/one.md", "projects/", "projects/plan.md"]);
+    await t.run(async (ctx) => {
+      for (const path of ["tex/transcripts/one.md", "tex", "projects/plan.md"]) {
+        const row = await nodeAt(ctx.db, ws, path);
+        await ctx.db.patch(row!._id, { access: { base: "team" } });
+      }
+    });
+    expect(await t.action(internal.functions.texFolderTeamNarrow.narrow, {})).toMatchObject({ workspaces: 1, narrowed: 2, failed: 0, done: true });
+    expect(await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true })).toMatchObject({ teamBases: 0 });
+    expect(await t.run(async (ctx) => (await nodeAt(ctx.db, ws, "projects/plan.md"))?.access?.base)).toBe("team");
+    // A second run finds nothing to do.
+    expect(await t.action(internal.functions.texFolderTeamNarrow.narrow, {})).toMatchObject({ workspaces: 0, narrowed: 0 });
+  });
+});

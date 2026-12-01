@@ -15,7 +15,7 @@
 import { v } from "convex/values";
 import { insideTexFolder, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
 import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { texFolderPath } from "./lib/noteIds/texHome";
 import { granteeInputOf, setAccessRow, type GranteeInput } from "./lib/nodes/setAccess";
@@ -23,10 +23,10 @@ import { granteeInputOf, setAccessRow, type GranteeInput } from "./lib/nodes/set
 /** Workspaces read per page. */
 const PAGE = 50;
 /** Named in the audit as the client that acted for the owner. */
-const GUARD_CLIENT = "context_tex_folder_guard";
+export const GUARD_CLIENT = "context_tex_folder_guard";
 
 /** The live rows with a team base at and beneath the Tex folder. */
-async function teamRowsInside(ctx: MutationCtx, workspace: Doc<"workspaces">, texFolder: string): Promise<Doc<"nodes">[]> {
+export async function teamRowsInside(ctx: QueryCtx, workspace: Doc<"workspaces">, texFolder: string): Promise<Doc<"nodes">[]> {
   const rows = await ctx.db
     .query("nodes")
     .withIndex("by_workspace_access", (q) => q.eq("workspaceId", workspace._id).eq("access.base", "team"))
