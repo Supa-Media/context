@@ -52,7 +52,7 @@ function Lead({ card, period, now, details, onToggle }: { card: BotScorecard; pe
   return (
     <>
       <View style={styles.lead} accessibilityLabel={`Typical reply ${lead.typical}. ${lead.line}`}>
-        <Text style={styles.big} testID="bot-panel-typical">{lead.typical}</Text>
+        <Text variant="statValue" style={styles.big} testID="bot-panel-typical">{lead.typical}</Text>
         <Text variant="treeMeta" style={styles.text2}>typical reply</Text>
       </View>
       <Text variant="treeMeta" style={card.open > 0 ? styles.warn : styles.text2} testID="bot-panel-answered">{lead.line}</Text>
@@ -112,7 +112,7 @@ function makeStyles(colors: Colors) {
     segment: { minHeight: 32, paddingHorizontal: space.x3, justifyContent: "center", borderRadius: radii.card },
     segmentOn: { backgroundColor: colors.line },
     lead: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
-    big: { fontSize: 36, lineHeight: 40, fontWeight: "600", color: colors.text },
+    big: { color: colors.text },
     more: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
     counts: { flexDirection: "row", gap: space.x3 },
     item: { gap: 1, paddingTop: space.x2 },
