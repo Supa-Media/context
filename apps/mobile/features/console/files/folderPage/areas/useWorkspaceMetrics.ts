@@ -14,18 +14,39 @@ import type { FolderListSource } from "../../listBlock/model";
 import { dataFolderNow } from "../../jobIcons/jobFoldersNow";
 import { useDataWorkspace, type DataWorkspace, type Listings } from "../../data/useDataWorkspace";
 import type { WorkspaceMetrics } from "./areaMetric";
+import { metricKey, type AreaNode } from "./seat";
+
+/** Every metric an area in `tree` tracks, by `metricKey`: what the Areas and Bots pages draw. */
+export function trackedMetrics(tree: AreaNode): Set<string> {
+  const out = new Set<string>();
+  const walk = (node: AreaNode) => {
+    for (const metric of node.seat.metrics) {
+      const key = metricKey(metric.name);
+      if (key !== "") out.add(key);
+    }
+    for (const child of node.areas) walk(child);
+  };
+  walk(tree);
+  return out;
+}
 
 const NO_LISTINGS: Listings = { listingOf: () => undefined, loadListing: () => {} };
 
+/**
+ * `only`: the metric names the page draws (`metricKey`), or null for every metric. Each metric worked out reads its
+ * sheets whole, so the page names only what it shows and widens to every metric when a picker or builder needs them.
+ */
 export function useWorkspaceMetrics(
   source: FolderListSource | undefined,
   listings: Listings | undefined,
+  only: ReadonlySet<string> | null = null,
 ): { metrics: WorkspaceMetrics; ws: DataWorkspace } {
   const dataFolder = dataFolderNow();
   // One time per page opening: a reading's "1h ago" is said against it, as the Data page's are.
   const [now] = useState(() => Date.now());
   const usable = listings !== undefined && dataFolder !== "";
-  const ws = useDataWorkspace(dataFolder, usable ? source : undefined, usable ? listings : NO_LISTINGS, now);
+  const narrowed = useMemo(() => (only === null ? null : { names: only, keyOf: metricKey }), [only]);
+  const ws = useDataWorkspace(dataFolder, usable ? source : undefined, usable ? listings : NO_LISTINGS, now, narrowed);
   const metrics = useMemo<WorkspaceMetrics>(
     () => ({
       metrics: ws.metrics,
