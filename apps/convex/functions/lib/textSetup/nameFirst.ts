@@ -88,6 +88,8 @@ const LEADING_FILLER = [
   "i'm", "im", "i am", "it's", "its", "it is", "this is",
 ];
 const TRAILING_FILLER = ["here", "lol", "haha", "thanks", "thx", "please", "pls", "tex"];
+/** What is left when a text was only filler ("hi again", "hey there", "lol"): no name in it, so Tex asks again. */
+const NOT_A_NAME = new Set([...[...LEADING_FILLER, ...TRAILING_FILLER].filter((word) => !word.includes(" ") && word !== "tex"), "again", "back", "stop", "start", "yes", "no", "yeah", "nope", "sure"]);
 
 function withoutFiller(name: string): string {
   let words = name.split(" ");
@@ -120,7 +122,8 @@ export function cleanName(raw: string | undefined): string | undefined {
     .trim())
     .slice(0, MAX_NAME)
     .trim();
-  return /\p{L}/u.test(name) ? name : undefined;
+  const onlyFiller = name.split(" ").every((word) => NOT_A_NAME.has(word.toLowerCase().replace(/’/g, "'").replace(/[.]+$/, "")));
+  return /\p{L}/u.test(name) && !onlyFiller ? name : undefined;
 }
 
 /**

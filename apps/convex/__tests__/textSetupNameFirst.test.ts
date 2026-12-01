@@ -145,7 +145,19 @@ describe("over iMessage", () => {
     expect(cleanName("you can call me Mo")).toBe("Mo");
     expect(cleanName("Ada Lovelace")).toBe("Ada Lovelace");
     expect(cleanName("Callum Reid")).toBe("Callum Reid");
+    // A text that is only filler holds no name, so Tex asks again (simulator, 2026-12-01: "hi again" offered @again).
+    expect(cleanName("hi again")).toBeUndefined();
+    expect(cleanName("hey there")).toBeUndefined();
     expect(cleanName("Tex")).toBe("Tex");
+  });
+
+  test("a text with no name in it is asked again, never offered as a username", async () => {
+    nameFirstOn();
+    const t = setupTest();
+    await admit(t);
+    await step(t);
+    expect(await step(t, { name: "hi again" })).toEqual({ status: "rejected", reason: "not_a_name" });
+    expect(await step(t, { name: "Ada" })).toMatchObject({ status: "suggest", name: "Ada", suggested: "ada" });
   });
 
   test("their own word instead of the suggestion", async () => {
