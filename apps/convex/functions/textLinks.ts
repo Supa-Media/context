@@ -613,7 +613,7 @@ async function ensureTextsClient(ctx: MutationCtx): Promise<void> {
 
 /** Account deletion: links, pending codes, a setup still owed and Tex's dream, check-in and housekeeping schedules go with the person. */
 export async function deleteTextLinksOf(ctx: MutationCtx, userId: Id<"users">): Promise<void> {
-  for (const table of ["phoneLinks", "phoneLinkCodes", "textSetups", "textingStops", "texDreams", "texHeartbeats", "texCheckInState", "texHousekeeping", "texMailRuns"] as const) {
+  for (const table of ["phoneLinks", "phoneLinkCodes", "textSetups", "textingStops", "texCheckInState", "texMailRuns"] as const) {
     const rows = await ctx.db
       .query(table)
       .withIndex("by_user", (q) => q.eq("userId", userId))

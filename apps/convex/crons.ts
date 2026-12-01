@@ -112,14 +112,6 @@ crons.interval("read Gmail send-as addresses", { hours: 1 }, internal.functions.
 crons.interval("arm group chats' first looks", { hours: 24 }, internal.functions.heartbeats.armChatLooks, {});
 
 /**
- * Empty the tables Tex's jobs kept before they moved onto Tex's own schedule
- * (`texDreams`, `texHeartbeats`, `texHousekeeping`): deletions only, a batch
- * an hour, so their definitions can then be removed (a schema push that drops
- * a table still holding rows is refused).
- */
-crons.interval("empty Tex's retired job tables", { hours: 1 }, internal.functions.texCheckIns.emptyRetiredJobTables, {});
-
-/**
  * Empty the trash: erase for good what has been in a keyed workspace's trash
  * for 30 days (decided by the owner, 2026-10-17; `functions/trash.ts`).
  *
