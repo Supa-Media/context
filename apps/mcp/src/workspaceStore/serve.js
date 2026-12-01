@@ -289,7 +289,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
-      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true }) });
+      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true }) });
     }
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
     if (op === "ws.bots.check") {
@@ -313,6 +313,16 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const where = typeof fields.where === "string" ? fields.where : null;
       const reason = typeof fields.reason === "string" ? fields.reason : null;
       return Response.json({ served: true, ...store.areaRoutines.inbox.close(bot, { noteId, note: row.path }, { where, reason }) });
+    }
+    // A bot's kudos or critique for another bot (`botFeedback.js`): its evidence a note this reader may read, its giver
+    // the bot the gateway found this connection bound as (`tools/notes/mailFeedback.js`), its recipient a bot card here.
+    if (op === "ws.bots.feedback") {
+      if (store.areaRoutines?.feedback === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      const path = typeof fields.path === "string" ? fields.path : "";
+      const row = path === "" ? null : liveRowByPath(store.sql, path);
+      if (row === null || row.kind !== "file" || !judge.sees(row)) return Response.json({ served: true, given: false, why: "invalid" });
+      return Response.json({ served: true, ...store.areaRoutines.giveFeedback({ giver: fields.giver, to: fields.to, kind: fields.kind, reason: fields.reason, evidence: row.path, link: fields.link ?? null }) });
     }
     // One routine sent now (`areaRoutines.js` `runNow`), only one this reader may read: an unseen path is "no routine".
     if (op === "ws.bots.run_now") {

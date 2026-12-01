@@ -27,7 +27,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
-import type { BotScorecard } from "./botScorecard";
+import type { BotFeedback, BotScorecard } from "./botScorecard";
 import { cardSlug } from "./seat";
 import type { HookRow } from "./PanelBotHook";
 
@@ -124,6 +124,8 @@ export interface BotLookups {
   readonly mailOf?: (bot: string) => BotMail | undefined;
   /** Its scorecard; undefined while asking, where the gateway doesn't count it, or for a bot with no mail logged. */
   readonly scorecardOf?: (bot: string) => BotScorecard | undefined;
+  /** The kudos and critiques it was given; undefined for a reader the gateway sends none to. */
+  readonly feedbackOf?: (bot: string) => readonly BotFeedback[] | undefined;
   /** Its health; `reach` is its card's, where the caller has the card. */
   readonly healthOf: (bot: string, reach?: string | null) => BotHealth | undefined;
 }
@@ -149,6 +151,7 @@ export function botLookups(rows: readonly HookRow[] | undefined, state: RoutineS
       const found = inbox.find((each) => key(each.bot) === key(bot));
       return found === undefined ? { unreplied: 0, unread: 0 } : { unreplied: found.count, unread: found.unread };
     },
+    feedbackOf: (bot) => (state === null || state === "loading" || state.feedback === undefined ? undefined : state.feedback.filter((each) => key(each.recipient) === key(bot))),
     scorecardOf: (bot) => (state === null || state === "loading" ? undefined : state.scorecards?.find((each) => key(each.bot) === key(bot))),
     healthOf: (bot, reach) =>
       botHealth(hookRowOf(bot), runs.filter((run) => run.bot !== null && key(run.bot) === key(bot)), now, {
@@ -176,6 +179,11 @@ export const unreachable = (health: BotHealth | undefined) => health?.state === 
 export const useBotScorecard = (bot: string | null): BotScorecard | undefined => {
   const { scorecardOf } = useContext(BotLookupsContext);
   return bot === null || scorecardOf === undefined ? undefined : scorecardOf(bot);
+};
+
+export const useBotFeedback = (bot: string | null): readonly BotFeedback[] | undefined => {
+  const { feedbackOf } = useContext(BotLookupsContext);
+  return bot === null || feedbackOf === undefined ? undefined : feedbackOf(bot);
 };
 
 export const useBotMail = (bot: string | null): BotMail | undefined => {
