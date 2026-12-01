@@ -59,3 +59,24 @@ instead of a log loses everything the queue deletes: an answer, a close, a
 prune. Letting any reader close or mark a bot's mail would let one bot make
 another look busy or idle. Tests: `apps/mcp/test/botEvents.test.mjs`,
 `apps/mcp/test/mailReads.test.mjs`.
+
+## Each bot's scorecard is counted from this log (2026-12-01)
+
+Seyi's spec (`projects/bot-scorecard`, greenlit by Billy for Product): how helpful, responsive, reliable and
+overloaded each bot is, in the selected bot's panel, with no combined score and no model in the loop.
+
+`workspaceStore/botScorecard.js` reads the last 31 days of this log and the live queue, and the bot page's state
+(`ws.bots.state` with `scorecards: true`, asked only by the app's `/files/area-routines`) gives each bot:
+
+- requests and answers a day, and what became of each request (answered, closed without a reply, still waiting),
+- average, median and p90 time from a request to its answer (closes take no time: they are not answers),
+- how many requests are open now and how old the oldest is,
+- notes to everyone and routines, counted beside the requests and never scored,
+
+at 24 hours, 7 days and 30 days, and the last 30 New York days as bars. A request is a line to one named bot (Billy's
+rule above), or, for lines logged before `addressed` was kept, one tagged ask. It is resolved by the first answer or
+close in its note after it arrived; one the queue dropped unanswered is neither answered nor open. Each event counts
+only where the reader may read its note, as the counts do.
+
+Cost of simplifying it away: a single score hides the fast bot that is drowning and the reliable one nobody asks.
+Tests: `apps/mcp/test/botScorecard.test.mjs`, `apps/mobile/__tests__/botScorecard.test.ts`.

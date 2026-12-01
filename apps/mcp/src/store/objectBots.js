@@ -14,10 +14,10 @@ export function objectFirstBots(options) {
   if (reader === null || typeof reader.client?.botsState !== "function") return null;
   const { client, judged, log, workspaceId } = reader;
   return {
-    async state() {
+    async state({ scorecards = false } = {}) {
       try {
-        const answer = await client.botsState({ ...judged });
-        return answer?.served === true ? { week: answer.week, routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [] } : null;
+        const answer = await client.botsState({ ...judged, ...(scorecards === true ? { scorecards: true } : {}) });
+        return answer?.served === true ? { week: answer.week, routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [], ...(Array.isArray(answer.scorecards) ? { scorecards: answer.scorecards } : {}) } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

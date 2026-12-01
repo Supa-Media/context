@@ -23,6 +23,7 @@
  * What it keeps: paths, times, outcomes and percentages. Never a routine's words or a message.
  */
 
+import { botScorecards } from "./botScorecard.js";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { botOfArea, areaOfMailNote } from "./botMail.js";
@@ -378,7 +379,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
      * What a reader is shown: each routine and each bot's week, judged path by path with `sees`. Paths, times,
      * outcomes and percentages only.
      */
-    state(sees = () => true, at = now()) {
+    state(sees = () => true, at = now(), { scorecards = false } = {}) {
       const week = weekOf(at, DEFAULT_ROUTINE_ZONE);
       const routines = all(sql.exec("SELECT path, area, next_at, last_at, last_outcome, last_bot, answered_at, delivered_status, problem FROM ws_area_routines ORDER BY path"))
         .filter((row) => sees(row.path))
@@ -400,7 +401,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
         .filter((row) => sees(`${row.area}/about.md`))
         .map((row) => ({ bot: row.bot, area: row.area, used: Number(row.used) }));
       // When each bot last checked in, and how many items wait for it here (`botInbox.js`).
-      return { week, routines, usage, checks: inbox.checks(), inbox: inbox.counts(sees) };
+      // Each bot's scorecard (`botScorecard.js`), only for the app's bot page, which asks for it.
+      return { week, routines, usage, checks: inbox.checks(), inbox: inbox.counts(sees), ...(scorecards ? { scorecards: botScorecards(sql, { sees, at }) } : {}) };
     },
   };
 }

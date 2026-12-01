@@ -414,6 +414,7 @@ test/botsRoot.test.mjs
 test/areaRoutinesRoute.test.mjs
 test/botInbox.test.mjs
 test/botEvents.test.mjs
+test/botScorecard.test.mjs
 test/blankFields.test.mjs
 test/landing.test.mjs
 test/cellComments.test.mjs

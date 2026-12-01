@@ -310,6 +310,13 @@ test("through the object: a reader who can't see the note closes nothing, and le
     assert.equal((await w.call("ws.bots.check", { ...OWNER, bot: "Grok Bot" })).items.length, 1);
     // A reader who can't see the note sees no count for it, unread or not.
     assert.deepEqual((await w.call("ws.bots.state", TEAM)).inbox, []);
+    // Nor any scorecard for it; the card comes only when the app's bot page asks for it.
+    assert.equal((await w.call("ws.bots.state", OWNER)).scorecards, undefined);
+    assert.deepEqual((await w.call("ws.bots.state", { ...TEAM, scorecards: true })).scorecards, []);
+    const [card] = (await w.call("ws.bots.state", { ...OWNER, scorecards: true })).scorecards;
+    assert.equal(card.bot, "grok-bot");
+    assert.deepEqual({ requests: card.windows[0].requests, notes: card.windows[0].notes }, { requests: 0, notes: 1 });
+    assert.doesNotMatch(JSON.stringify(card), /launch code|4471|areas\/secret/);
   } finally {
     globalThis.fetch = realFetch;
   }

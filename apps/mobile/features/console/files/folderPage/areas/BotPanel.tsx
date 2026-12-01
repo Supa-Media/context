@@ -26,7 +26,8 @@ import { OwnerFace, type Face } from "../Glyphs";
 import { firstMailNote, type Thread } from "./areaMail";
 import { botMailNote, mailOfBot, routinesOfBot, type Bot, type Conversation } from "./bots";
 import { BotSetup } from "./BotSetup";
-import { HealthWord, MailCounts, useBotHealth, useBotMail } from "./botHealth";
+import { HealthWord, MailCounts, useBotHealth, useBotMail, useBotScorecard } from "./botHealth";
+import { BotScorecardView } from "./BotScorecardView";
 import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
 import { helperOfBot, helperParts, helperWords } from "../../../faces/helperName";
@@ -73,6 +74,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   // Its health, from its webhook's last call or its last check-in, and its routines' answers (`botHealth.tsx`).
   const health = useBotHealth(bot.slug, bot.card.reach);
   const waiting = useBotMail(bot.slug);
+  const scorecard = useBotScorecard(bot.slug);
   const routines = routinesOfBot(bot, root, notes);
   // Its helpers: the sessions it started for deep work, each named "<helper> via <bot>" (`botHelpers.ts`).
   const helpers = helpersOf(bot, notes);
@@ -166,6 +168,9 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
           <MailCounts mail={waiting} testID="bot-panel-mail" />
         </View>
       )}
+
+      {/* How much it is asked and how it answers, under its health (projects/bot-scorecard, Seyi, 2026-12-01). */}
+      <BotScorecardView card={scorecard} now={Date.now()} />
 
       {/* What it has working for it now, under how it is doing; absent for a bot that has never had a helper. */}
       <BotHelpers helpers={helpers} botFace={faceOf(bot.name)} now={Date.now()} open={open} />
