@@ -482,3 +482,4 @@ test/promptBudget.test.mjs
 test/groupHistorySeal.test.mjs
 test/texDoorChatHome.test.mjs
 test/texLineRoutesDoor.test.mjs
+test/writeSafety.test.mjs

@@ -15,13 +15,18 @@
  * The mark alone can be dodged (no etag at all, or one from an earlier whole
  * read of the same version), so `write.js` also refuses a tool's whole-note
  * save that would cut a long note by more than half (`SHRINK_GUARD_CHARS`),
- * unless it says `replace: "whole"`.
+ * or keep fewer than half of the lines with words in a note of at least
+ * `SHRINK_GUARD_LINES` of them (2026-11-30: a 64-line note was cut to 13 lines,
+ * far under the character bar), unless it says `replace: "whole"`.
  */
 
 export const PARTIAL_ETAG_SUFFIX = ";part";
 
 /** A whole-note save over a stored note at least this long may not cut it by more than half without replace: "whole". */
 export const SHRINK_GUARD_CHARS = 16_000;
+
+/** A whole-note save over a stored note with at least this many lines with words may not keep fewer than half of them without replace: "whole". */
+export const SHRINK_GUARD_LINES = 8;
 
 const ETAG_FIELDS = ["expected_etag", "expected_source_etag", "expected_privacy_etag"];
 const ITEM_LISTS = ["moves", "notes"];
@@ -57,9 +62,13 @@ function hashOf(etag) {
   return PARTIAL.exec(etag.trim())?.[1] ?? null;
 }
 
-/** A write that names a part to change, so a part's etag is the right one for it. */
-function writesPart(args) {
-  return args.section !== undefined || args.edits !== undefined;
+/**
+ * A write that names a part to change, so a part's etag is the right one for it: a section, edits, or content added
+ * to the note with `insert: "append"` or `"prepend"`. `write_note` saves these through `notes/writePart.js`, never as
+ * the whole note; before 2026-11-30 an insert with no section fell through to a whole save and replaced the note.
+ */
+export function writesPart(args) {
+  return args?.section !== undefined || args?.edits !== undefined || args?.insert === "append" || args?.insert === "prepend";
 }
 
 function wholeSaveRefusal(path) {
@@ -110,17 +119,32 @@ export function takePartialEtags(name, args) {
   return { args: marked ? own : args, refusal: null };
 }
 
+/** How many lines of `text` have something on them. */
+function wordLines(text) {
+  let count = 0;
+  for (const line of text.split("\n")) if (line.trim() !== "") count++;
+  return count;
+}
+
+const FIXES =
+  'Nothing was changed. To add to the note, pass insert: "append" (or "prepend"), with section to add under one heading. ' +
+  "To change part of it, save that part with section (the heading you read) or edits ([{ old, new }]). " +
+  'If you really mean to replace the whole note, call it again with replace: "whole".';
+
 /**
- * The refusal for a tool's whole-note save that would cut a long stored note by
- * more than half, or null. `stored` is the note's plain text as stored.
+ * The refusal for a tool's whole-note save that would remove most of a stored
+ * note, or null: one that would cut a long note (`SHRINK_GUARD_CHARS`) by more
+ * than half, or keep fewer than half of the lines with words in a note of at
+ * least `SHRINK_GUARD_LINES`. `stored` is the note's plain text as stored.
  */
 export function shrinkRefusal(path, stored, content, args) {
   if (typeof stored !== "string" || typeof content !== "string") return null;
   if (args?.replace === "whole") return null;
+  const had = wordLines(stored);
+  const kept = wordLines(content);
+  if (had >= SHRINK_GUARD_LINES && kept * 2 < had) {
+    return `refused: this save would replace all of ${path} and would remove ${had - kept} of ${had} lines. ${FIXES}`;
+  }
   if (stored.length < SHRINK_GUARD_CHARS || content.length * 2 >= stored.length) return null;
-  return (
-    `refused: this save would replace all of ${path} (${stored.length} characters) with ${content.length} characters, ` +
-    "losing more than half of it. Nothing was changed. If you read only part of the note, save that part with section " +
-    "(the heading you read) or edits ([{ old, new }]). If you really mean to replace the whole note, call it again with replace: \"whole\"."
-  );
+  return `refused: this save would replace all of ${path} (${stored.length} characters) with ${content.length} characters, losing more than half of it. ${FIXES}`;
 }

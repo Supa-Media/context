@@ -202,7 +202,12 @@ test("a save with no etag that would cut a long note by half is refused, unless 
   const store = await storeWith({ "projects/log.md": long });
   const refused = await callTool("write_note", { path: "projects/log.md", content: "# Log\n\n- only this\n" }, store, "team");
   assert.equal(refused.isError, true);
-  assert.match(text(refused), /losing more than half of it/);
+  // Most of its lines go, so the line rule names them (`SHRINK_GUARD_LINES`, 2026-11-30).
+  assert.match(text(refused), /would remove 999 of 1001 lines/);
+  // A long note in few lines is still held by its characters.
+  const wide = await storeWith({ "projects/wide.md": `# Wide\n\n${"word ".repeat(4000)}\n` });
+  const cut = await callTool("write_note", { path: "projects/wide.md", content: "# Wide\n\nword\n" }, wide, "team");
+  assert.match(text(cut), /losing more than half of it/);
   const read = await callTool("read_note", { path: "projects/log.md" }, store, "team");
   const replaced = await callTool("write_note", { path: "projects/log.md", content: "# Log\n\n- only this\n", expected_etag: etagOf(read), replace: "whole" }, store, "team");
   assert.notEqual(replaced.isError, true, text(replaced));

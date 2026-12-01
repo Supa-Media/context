@@ -307,7 +307,13 @@ export function noteWriteToolDefinitions() {
               "Optional. Change one part, not the whole note: the heading (\"Decisions\", \"Plan > Risks\", or its line). With content, replaces that " +
               "heading and everything under it (pass the etag its section read gave); with insert, adds content at its end or start; with edits, looks only there.",
           },
-          insert: { type: "string", enum: ["replace", "append", "prepend"], description: "Optional, with section: append or prepend content instead of replacing the section." },
+          insert: {
+            type: "string",
+            enum: ["replace", "append", "prepend"],
+            description:
+              "Optional. append or prepend adds content instead of replacing: with section, at that section's end or start; without, at the end of the " +
+              "note's body (before its comments and mail) or its start (after front matter and a # Title). Needs no etag. replace without section saves the whole note.",
+          },
           edits: {
             type: "array",
             maxItems: 20,
@@ -322,7 +328,9 @@ export function noteWriteToolDefinitions() {
           replace: {
             type: "string",
             enum: ["whole"],
-            description: "Only to really replace all of a long note (16,000 characters or more) with less than half as much: a save that would cut it that far is refused without it.",
+            description:
+              "Only to really replace most of a note: a whole save that would keep fewer than half of its lines (a note of 8 or more lines with words), " +
+              "or cut a note of 16,000 characters or more by half, is refused without it.",
           },
           visibility: {
             type: "string",
