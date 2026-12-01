@@ -111,6 +111,7 @@ import type * as functions_moveCatchUpRows from "../functions/moveCatchUpRows.js
 import type * as functions_managedEncryption from "../functions/managedEncryption.js";
 import type * as functions_managedErasure from "../functions/managedErasure.js";
 import type * as functions_managedProvisioning from "../functions/managedProvisioning.js";
+import type * as functions_backupPending from "../functions/backupPending.js";
 import type * as functions_layoutHeal from "../functions/layoutHeal.js";
 import type * as functions_meaningAdmin from "../functions/meaningAdmin.js";
 import type * as functions_meaningProvision from "../functions/meaningProvision.js";
@@ -367,6 +368,7 @@ declare const fullApi: ApiFromModules<{
   "functions/managedEncryption": typeof functions_managedEncryption;
   "functions/managedErasure": typeof functions_managedErasure;
   "functions/managedProvisioning": typeof functions_managedProvisioning;
+  "functions/backupPending": typeof functions_backupPending;
   "functions/layoutHeal": typeof functions_layoutHeal;
   "functions/meaningAdmin": typeof functions_meaningAdmin;
   "functions/meaningProvision": typeof functions_meaningProvision;
