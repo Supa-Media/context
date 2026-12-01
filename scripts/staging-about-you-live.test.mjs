@@ -78,3 +78,9 @@ test("a yes to Gmail that brings no link fails, and one that brings it passes", 
   assert.deepEqual(linked.problems, []);
   assert.deepEqual(setupVerdict({ texts: asked, steps: [ready] }).problems, [], "without a yes, Tex's choice is reported, never failed");
 });
+
+test("links in Tex's own words that are not the sign-in link are counted", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  assert.equal(setupVerdict({ texts: ["Connect here: https://app.example/connect/gmail", LINK], steps: [ready] }).otherLinks, 1);
+  assert.equal(setupVerdict({ texts: ["No links here.", LINK], steps: [ready] }).otherLinks, 0);
+});

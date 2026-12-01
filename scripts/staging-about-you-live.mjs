@@ -99,7 +99,10 @@ export function setupVerdict({ texts, steps, saidYes = false }) {
   // in words but never marked (no link follows) from one that had not moved on yet.
   const gmailInWords = texts.some((text) => !SIGN_IN.test(text) && /\bgmail\b/i.test(text));
   if (saidYes && withLink.length === 0) problems.push("link: they said yes to Gmail and no sign-in link went (Tex asked without marking gmail offered)");
-  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords };
+  // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
+  // did not come from the setup step's mark shows here and not in `links`.
+  const otherLinks = texts.filter((text) => !SIGN_IN.test(text) && /https?:\/\//.test(text)).length;
+  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks };
 }
 
 async function runScenario(env, origin, name, log) {
@@ -151,7 +154,7 @@ async function runScenario(env, origin, name, log) {
     saidYes = true;
   }
   const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes });
-  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; said yes to Gmail: ${saidYes ? "yes" : "no"}`);
+  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks}; said yes to Gmail: ${saidYes ? "yes" : "no"}`);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;
 }
