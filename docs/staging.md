@@ -229,7 +229,7 @@ The staging environment's `CONVEX_DEPLOY_KEY` is its only secret.
 
 **Actions → About-you setup live (staging)** runs
 `scripts/staging-about-you-live.mjs` from `main` only. Each scenario (typed,
-voice, skip, decline; all by default) sets a fresh fictional number up the
+voice, skip, decline, gmail; all by default) sets a fresh fictional number up the
 same way, waits for the notes-ready text, then answers as that kind of new
 person. The voice scenario sends the words a voice note's transcript would
 carry, since the simulator takes text only. It fails when the notes-ready
@@ -238,7 +238,9 @@ is in Tex's own words, or when the Gmail link does not go exactly once, by
 code, after Tex marks Gmail offered. When Tex brings Gmail up in his own
 words and no link has gone (any scenario but skip), the person says yes once,
 and the run fails if the link still does not follow: asking about Gmail is the
-offer, and the mark is what sends it. Which steps Tex marked
+offer, and the mark is what sends it. The gmail scenario always says yes to
+Gmail after the about-you, and passes only with the mark made, exactly one
+sign-in link from code and no link in Tex's own words. Which steps Tex marked
 (`texOnboardingEvents`) is otherwise reported, never failed. Same secret, same
 log rule.
 

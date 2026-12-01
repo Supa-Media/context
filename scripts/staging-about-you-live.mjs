@@ -12,7 +12,10 @@
  *   - voice:   the same as a voice note reaches Tex, its transcribed words (the simulator carries text only, so this
  *              is the words, not the audio path);
  *   - skip:    asks to skip the setup questions;
- *   - decline: answers, then says no to something Tex might keep.
+ *   - decline: answers, then says no to something Tex might keep;
+ *   - gmail:   types the about-you, then says yes to connecting Gmail whatever Tex said, so the run always reaches
+ *              the Gmail yes. It must end with the mark made, exactly one sign-in link from code and no link in Tex's
+ *              own words (Billy, 2026-12-01: the proof the typed Gmail blocker is closed).
  *
  * What it holds Tex's code to, read from staging's `texOnboardingEvents` and the simulator's thread:
  *
@@ -48,7 +51,11 @@ export const SCENARIOS = Object.freeze({
     "I run a small bakery and sell to a few cafes. This week I need help with invoices.",
     "One thing: I don't sell to cafes anymore, so please don't keep that.",
   ],
+  gmail: ["I run a small bakery, and this week I want help chasing two unpaid invoices.", "Yes, let's connect my Gmail."],
 });
+
+/** The scenarios that must end with Gmail connected by code's one link (`setupVerdict` `expectGmail`). */
+export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail"]));
 
 /** What a person texts when Tex asked about Gmail in words and no link came. Fiction, nobody's words. */
 export const GMAIL_YES = "Yes, let's connect my Gmail.";
@@ -109,7 +116,7 @@ export function linkKindsOf(texts) {
  * The verdict on one scenario: `{ problems, marks, links }`. `texts`: Tex's texts in the thread (strings). `steps`:
  * `stepsFor`. Problems are what code got wrong; marks are what Tex chose, reported only.
  */
-export function setupVerdict({ texts, steps, saidYes = false }) {
+export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false }) {
   const problems = [];
   if (!steps.some((s) => s.name === "about_you" && s.outcome === "offered")) {
     problems.push("ready: the notes-ready turn did not start the about-you (is TEX_NAME_FIRST_SETUP on and the change deployed?)");
@@ -122,6 +129,12 @@ export function setupVerdict({ texts, steps, saidYes = false }) {
   // Whether Tex's own words brought Gmail up, as a yes or no: with no `gmail offered` mark, it tells a turn that asked
   // in words but never marked (no link follows) from one that had not moved on yet.
   const gmailInWords = texts.some((text) => !SIGN_IN.test(text) && /\bgmail\b/i.test(text));
+  if (expectGmail) {
+    if (!offered) problems.push("gmail: they said yes to Gmail and Tex never marked it offered");
+    if (withLink.length !== 1) problems.push(`gmail: ${withLink.length} sign-in links went (expected exactly 1, from code)`);
+    const own = texts.filter((text) => !SIGN_IN.test(text) && /https?:\/\//.test(text)).length;
+    if (own > 0) problems.push(`gmail: ${own} of Tex's own texts carried a link (expected none)`);
+  }
   if (saidYes && withLink.length === 0) problems.push("link: they said yes to Gmail and no sign-in link went (Tex asked without marking gmail offered)");
   // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
   // did not come from the setup step's mark shows here and not in `links`.
@@ -168,7 +181,7 @@ async function runScenario(env, origin, name, log) {
   // Tex asked about Gmail in his words and no link came: they say yes once, and the link must follow.
   let saidYes = false;
   const before = setupVerdict({ texts: await texRead(), steps: steps() });
-  if (before.gmailInWords && before.links === 0 && name !== "skip") {
+  if (before.gmailInWords && before.links === 0 && name !== "skip" && !EXPECTS_GMAIL.has(name)) {
     start = Date.now();
     await chat.send(`${name} gmail yes`, GMAIL_YES);
     await chat.answered(`${name} gmail yes`, GMAIL_YES);
@@ -177,7 +190,7 @@ async function runScenario(env, origin, name, log) {
     await idle();
     saidYes = true;
   }
-  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes });
+  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name) });
   log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;

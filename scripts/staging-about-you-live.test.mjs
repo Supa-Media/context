@@ -56,8 +56,8 @@ test("a link in Tex's own words fails, and so does a link nobody offered or a se
   assert.match(setupVerdict({ texts: [LINK, LINK], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }] }).problems.join(), /2 sign-in links/);
 });
 
-test("scenarios are the four kinds, all by default, and an unknown one is refused", () => {
-  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline"]);
+test("scenarios are the five kinds, all by default, and an unknown one is refused", () => {
+  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline", "gmail"]);
   assert.deepEqual(scenariosFor("all"), Object.keys(SCENARIOS));
   assert.deepEqual(scenariosFor("skip"), ["skip"]);
   assert.throws(() => scenariosFor("everything"), /scenario/);
@@ -87,4 +87,13 @@ test("links in Tex's own words that are not the sign-in link are counted", () =>
 
 test("link kinds name the page by its path's shape, never the host", () => {
   assert.deepEqual(linkKindsOf(["Open https://app.example/connect/gmail then", "See https://accounts.google.com/x", LINK, "https://app.example/privacy", "https://app.example/a"]), ["connect", "google", "other", "privacy", "signin"]);
+});
+
+test("the gmail scenario needs the mark, exactly one sign-in link from code and no link in Tex's own words", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  const offered = { name: "gmail", outcome: "offered", at: 2 };
+  assert.deepEqual(setupVerdict({ texts: ["Got it. Sending the Gmail link now.", LINK], steps: [ready, offered], expectGmail: true }).problems, []);
+  assert.match(setupVerdict({ texts: ["Connect here https://app.example/connect/gmail"], steps: [ready], expectGmail: true }).problems.join(), /never marked.*0 sign-in links.*own texts carried a link/);
+  assert.match(setupVerdict({ texts: ["Also https://app.example/connect/gmail", LINK], steps: [ready, offered], expectGmail: true }).problems.join(), /own texts carried a link/);
+  assert.ok(Object.hasOwn(SCENARIOS, "gmail"));
 });
