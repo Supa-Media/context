@@ -155,3 +155,59 @@ export const recordWitness = internalMutation({
     return null;
   },
 });
+
+/**
+ * How long setting up a new personal workspace takes (Billy t114, 2026-12-01: "setup should take a couple of
+ * seconds"). For each personal workspace made since `since`, newest first: every audit action in its first 30
+ * minutes and when its first starting folder's row appeared, as milliseconds after the workspace was made, plus how
+ * long its owner's account existed before it. Action names and times only. INTERNAL; run from
+ * `relay-missing-layouts.yml` with `timings`.
+ */
+export const setupTimings = internalQuery({
+  args: { since: v.number(), limit: v.optional(v.number()) },
+  returns: v.array(
+    v.object({
+      accountToClaimMs: v.union(v.number(), v.null()),
+      steps: v.array(v.object({ action: v.string(), ms: v.number() })),
+      foldersMs: v.union(v.number(), v.null()),
+      boundMs: v.union(v.number(), v.null()),
+    }),
+  ),
+  handler: async (ctx, { since, limit }) => {
+    const workspaces = await ctx.db
+      .query("workspaces")
+      .order("desc")
+      .filter((q) => q.and(q.gte(q.field("_creationTime"), since), q.eq(q.field("kind"), "personal")))
+      .take(Math.min(limit ?? 25, 50));
+    const out = [];
+    for (const workspace of workspaces) {
+      const born = workspace._creationTime;
+      const events = await ctx.db
+        .query("auditEvents")
+        .withIndex("by_workspace_at", (q) =>
+          q.eq("workspaceId", workspace._id).gte("at", born - 60_000).lte("at", born + 30 * 60_000),
+        )
+        .take(60);
+      const inbox = await ctx.db
+        .query("nodes")
+        .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspace._id).eq("path", "inbox"))
+        .first();
+      const binding = await ctx.db
+        .query("storageBindings")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
+        .first();
+      const owner = await ctx.db
+        .query("workspaceMembers")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
+        .first();
+      const user = owner === null ? null : await ctx.db.get(owner.userId);
+      out.push({
+        accountToClaimMs: user === null ? null : born - user._creationTime,
+        steps: events.map((event) => ({ action: event.action, ms: event.at - born })),
+        foldersMs: inbox === null ? null : inbox._creationTime - born,
+        boundMs: binding === null ? null : binding.createdAt - born,
+      });
+    }
+    return out;
+  },
+});
