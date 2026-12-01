@@ -17,6 +17,9 @@
  * (2026-11-30) The Lab ledger door's reach (`/gateway/tex/lab-reach`, `labReaches`):
  *   `labReaches` answering true for any person     1 failed ("reaches ... and nothing else")
  *   `reaches` skipping the developer check          1 failed ("a caller who is not a developer ...")
+ *
+ * (2026-12-01) A test chat's own 1:1 (`/agent-texts/lab-own-chat`, `ownChat`):
+ *   `ownChat` taking any live caller                1 failed ("a caller who is not a developer is refused ...")
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -54,7 +57,7 @@ async function world() {
 describe("the Lab asks who its caller is", () => {
   test("only the agent Worker's secret opens them", async () => {
     const { t } = await world();
-    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats"]) {
+    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats", "/agent-texts/lab-own-chat"]) {
       expect((await post(t, path, { accessToken: ACCESS_A }, "not-the-secret")).status).toBe(401);
     }
   });
@@ -98,6 +101,34 @@ describe("the Lab asks who its caller is", () => {
     for (const said of ["x", [{ userId: "Bad Id", sharedAt: 1 }], [{ userId: "abc", sharedAt: "1" }], Array(501).fill({ userId: "abc", sharedAt: 1 })]) {
       expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, said })).body).toEqual({ status: "bad_request" });
     }
+  });
+});
+
+describe("a Lab test chat finds its developer's own 1:1", () => {
+  const PHONE_OLD = "+15555550101";
+  const PHONE_NEW = "+15555550102";
+
+  test("a developer gets their newest linked number and their personal workspace, and nobody else's", async () => {
+    const { t, alice, bob, aliceWs } = await world();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: PHONE_OLD, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: PHONE_NEW, linkedAt: 2 });
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550103", linkedAt: 3 });
+    });
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_A })).body).toEqual({ status: "ok", phone: PHONE_NEW, personalWorkspaceId: aliceWs });
+  });
+
+  test("a caller who is not a developer is refused, even with a linked number, and a body naming someone else is not read", async () => {
+    const { t, bob, alice } = await world();
+    await t.run(async (ctx) => void (await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550103", linkedAt: 3 })));
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_B })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_B, userId: alice })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-own-chat", {})).body).toEqual({ status: "bad_request" });
+  });
+
+  test("a developer with no linked number is told so", async () => {
+    const { t } = await world();
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_A })).body).toEqual({ status: "not_found" });
   });
 });
 
