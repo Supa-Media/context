@@ -12,12 +12,18 @@ export function createMailHealthRoutes(clearedOwner) {
   /** workspaceId → `[{ address, state, lastSyncedAt, tell }]` */
   const mailboxes = new Map();
   const raised = [];
+  /** workspaceId → `{ rung, has }`, a person's own onboarding state (`/gateway/tex-onboarding-state`). */
+  const onboarding = new Map();
 
   async function handle(path, body) {
     if (path === "/gateway/mail-health") {
       const cleared = await clearedOwner(body);
       if (!cleared) return { mailboxes: null };
       return { mailboxes: mailboxes.get(cleared.workspaceId) ?? [] };
+    }
+    if (path === "/gateway/tex-onboarding-state") {
+      const cleared = await clearedOwner(body);
+      return { state: cleared ? (onboarding.get(cleared.workspaceId) ?? null) : null };
     }
     if (path === "/gateway/mail-health/raised") {
       const cleared = await clearedOwner(body);
@@ -29,5 +35,5 @@ export function createMailHealthRoutes(clearedOwner) {
     return undefined;
   }
 
-  return { handle, mailboxes, raised };
+  return { handle, mailboxes, raised, onboarding };
 }

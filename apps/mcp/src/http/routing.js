@@ -289,6 +289,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     value: {
       read: () => controlPlane.readMailHealth(session.accessToken, session.workspaceId),
       raise: (mailboxes) => controlPlane.raiseMailNotices(session.accessToken, session.workspaceId, mailboxes),
+      // Their own onboarding state (life rung and catalog marks), the same owner rule, for their Tex's Nudge.
+      onboarding: () => controlPlane.readOnboardingState(session.accessToken, session.workspaceId),
     },
     enumerable: false,
     writable: false,

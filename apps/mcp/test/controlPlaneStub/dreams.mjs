@@ -24,7 +24,7 @@ export function createDreamRoutes(clearedOwner) {
 
   async function handle(path, body) {
     if (path === "/gateway/attention/ask") return await attention.handle(path, body);
-    if (path.startsWith("/gateway/mail-health")) return await mailHealth.handle(path, body);
+    if (path.startsWith("/gateway/mail-health") || path === "/gateway/tex-onboarding-state") return await mailHealth.handle(path, body);
     if (path === "/gateway/time-zone") {
       zoneAsks.push({ workspaceId: body.expectedWorkspaceId });
       return { timeZone: state.timeZone };

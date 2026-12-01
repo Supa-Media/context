@@ -49,7 +49,7 @@ function readsStore() {
       calendar: { days: said("calendar.days"), change: said("calendar.change") },
       googleChat: { recent: said("googleChat.recent"), send: said("googleChat.send"), conversation: said("googleChat.conversation") },
       connectors: { call: said("connectors.call"), request: said("connectors.request"), apps: said("connectors.apps") },
-      mailHealth: { read: said("mailHealth.read"), raise: said("mailHealth.raise") },
+      mailHealth: { read: said("mailHealth.read"), raise: said("mailHealth.raise"), onboarding: said("mailHealth.onboarding") },
       browserProfiles: { get: said("browserProfiles.get"), forget: said("browserProfiles.forget") },
     },
   };
@@ -65,6 +65,7 @@ const ALLOWED = [
   [{ read: "calendar_day", date: "2026-10-22" }, ["calendar.days", { date: "2026-10-22", days: 1 }]],
   [{ read: "google_chat_recent", since: 1761156000000 }, ["googleChat.recent", { since: 1761156000000 }]],
   [{ read: "mail_health" }, ["mailHealth.read"]],
+  [{ read: "onboarding_state" }, ["mailHealth.onboarding"]],
   // browser_profile and browser_profile_forget answer the grant's own browser's tags only: texConnectorsBrowserGroup.test.mjs.
   [
     { read: "mail_health_raise", mailboxes: [{ address: "dev@example.com", state: "needs_reconnect" }, { address: "work@example.com", state: "stale" }] },
@@ -108,6 +109,7 @@ test("a read outside the allow-list, or with arguments its call site never passe
     { read: "google_chat_recent", since: "yesterday" },
     { read: "google_chat_recent", since: 1, space: "spaces/AAA" },
     { read: "mail_health", address: "other@example.com" },
+    { read: "onboarding_state", workspace: "ws_2" },
     { read: "browser_profile", owner: "A".repeat(64), chat: null },
     { read: "browser_profile", owner: "a".repeat(63), chat: null },
     { read: "browser_profile", owner: "a".repeat(64) },

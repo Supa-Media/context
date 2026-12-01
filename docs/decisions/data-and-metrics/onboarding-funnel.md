@@ -58,6 +58,13 @@ decide for him).
   cause, value; 400 days) and `rungs.csv` (one row per person who signed up: sign-up day, rung now, day 1, day 7, and
   1 or 0 per catalog entry). Owners only and keyed by the person MAC, as every sheet there, so metric notes in
   `data/metrics/` can count them with `count(distinct …)`. Both are optional sheets: Sync now makes them.
+- **The person's own Tex** (`POST /gateway/tex-onboarding-state`, through `tex_connectors` `onboarding_state`;
+  2026-12-01, capability ladder design B2a: "Tex is given each person's state each turn, as information"): their own
+  life rung now and their catalog marks, as codes and booleans, for the Nudge's `<state>`. Only the owner of their
+  personal workspace, off the token's own grant, the mail-health rule (`clearOwner`); null for anyone else. It is the
+  person's own state shown to their own assistant, never a person shown to staff, so it is not the per-person view
+  Billy's call holds back. Tests: `apps/convex/__tests__/texOnboardingState.test.ts`,
+  `apps/mcp/test/onboardingState.test.mjs`, `apps/mcp/test/texConnectors.test.mjs`.
 
 **What a simplification would cost.** Storing the rung instead of deriving it would let it drift from the facts and
 make day 1 and day 7 unreadable after the fact. Letting Tex send free text, or a step name not on the list, would put
