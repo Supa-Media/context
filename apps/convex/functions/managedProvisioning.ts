@@ -301,32 +301,36 @@ export const provisionManagedStorage = internalAction({
     const bucket = managedBucketName(args.workspaceId);
 
     try {
-      const permissionGroupId = await resolvePermissionGroupId({
-        apiToken,
-        accountId,
-        name: R2_BUCKET_WRITE_PERMISSION_GROUP,
-      });
-
-      try {
-        await createR2Bucket({
+      /*
+        The permission group and the bucket do not depend on each other, so
+        they are asked for together: one after another they were a second of
+        every new workspace's setup (t114, 2026-12-01).
+      */
+      const [permissionGroupId] = await Promise.all([
+        resolvePermissionGroupId({
+          apiToken,
+          accountId,
+          name: R2_BUCKET_WRITE_PERMISSION_GROUP,
+        }),
+        createR2Bucket({
           apiToken,
           accountId,
           bucket,
           jurisdiction: "default",
-        });
-      } catch (error) {
-        /*
-          A taken name in our own account is this workspace's own bucket — see
-          the header. Adopting is what makes a retry safe, and safe retry is
-          what the screen after a failure promises in so many words.
-        */
-        if (
-          !(error instanceof CloudflareApiError) ||
-          error.errorCode !== "BUCKET_NAME_TAKEN"
-        ) {
-          throw error;
-        }
-      }
+        }).catch((error: unknown) => {
+          /*
+            A taken name in our own account is this workspace's own bucket — see
+            the header. Adopting is what makes a retry safe, and safe retry is
+            what the screen after a failure promises in so many words.
+          */
+          if (
+            !(error instanceof CloudflareApiError) ||
+            error.errorCode !== "BUCKET_NAME_TAKEN"
+          ) {
+            throw error;
+          }
+        }),
+      ]);
 
       const minted = await createBucketScopedToken({
         apiToken,

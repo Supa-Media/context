@@ -46,6 +46,7 @@ import {
   scaffoldContext,
 } from "./lib/scaffold";
 import { scaffoldStep } from "./lib/scaffold/step";
+import { checkNewBucket, isNewManagedBucket } from "./lib/newBucketCheck";
 import { servedNoteCount } from "./lib/nodes/servedCount";
 import { readStorageLayoutState } from "../../mcp/src/storageLayout.js";
 import {
@@ -395,7 +396,11 @@ export const verifyStorageBinding = internalAction({
 
     let probe: ProbeResult;
     try {
-      probe = (await probeStore(store)) as unknown as ProbeResult;
+      // A bucket we made a moment ago gets the short check (`lib/newBucketCheck.ts`); every other bucket the full probe.
+      probe =
+        args.structure !== undefined && isNewManagedBucket(credential)
+          ? await checkNewBucket(store as unknown as Parameters<typeof checkNewBucket>[0])
+          : ((await probeStore(store)) as unknown as ProbeResult);
     } catch (error) {
       // `probeStore` is documented never to throw; if it ever does, that is
       // still the customer's problem to see rather than ours to swallow.

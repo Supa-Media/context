@@ -64,6 +64,9 @@ export function scaffoldFiles(
  */
 export const ESSENTIAL_KEYS: readonly string[] = [];
 
+/** How many starting files are checked and written at once. Kept small for a bring-your-own bucket's sake. */
+const SCAFFOLD_CONCURRENCY = 6;
+
 export type ScaffoldReason =
   /** Every file landed. `written` says which. */
   | "created"
@@ -175,39 +178,56 @@ export async function scaffoldContext(
     };
   }
 
+  /*
+    Each file is checked and written on its own, so they go out together, a few at a time, rather than one after
+    another: one at a time cost three round trips per file and was most of a new workspace's setup time (t114,
+    2026-12-01). Results are gathered back in file order, so `written`, `skipped` and the first error read the same as
+    before. Nothing is essential today; were something to be, a refusal of it still stops every file not yet started.
+  */
   const essential = new Set(ESSENTIAL_KEYS);
+  const outcomes: ({ kind: "written" | "skipped" } | { kind: "failed"; error: string } | null)[] = files.map(() => null);
+  let stopped = false;
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (!stopped && next < files.length) {
+      const index = next++;
+      const file = files[index]!;
+      try {
+        // The second guard. The detector above looked at the shape of the
+        // bucket; this looks at the exact key about to be written.
+        if ((await store.get(file.key)) !== null) {
+          outcomes[index] = { kind: "skipped" };
+          continue;
+        }
+        // A folder whose note landed before the rename already has its note, under
+        // the old name. Writing `about.md` beside it would give the folder two.
+        // Counted as skipped, not missing: the folder is scaffolded.
+        const legacy = legacyFolderNoteKey(file.key);
+        if (legacy !== null && (await store.get(legacy)) !== null) {
+          outcomes[index] = { kind: "skipped" };
+          continue;
+        }
+        const put = await store.put(file.key, file.body);
+        outcomes[index] = { kind: put === null ? "skipped" : "written" };
+      } catch (caught) {
+        outcomes[index] = { kind: "failed", error: scaffoldErrorMessage(caught) };
+        if (essential.has(file.key)) stopped = true;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SCAFFOLD_CONCURRENCY, files.length) }, worker));
+
   const written: string[] = [];
   const skipped: string[] = [];
   let error: string | undefined;
-  for (const file of files) {
-    try {
-      // The second guard. The detector above looked at the shape of the
-      // bucket; this looks at the exact key about to be written.
-      if ((await store.get(file.key)) !== null) {
-        skipped.push(file.key);
-        continue;
-      }
-      // A folder whose note landed before the rename already has its note, under
-      // the old name. Writing `about.md` beside it would give the folder two.
-      // Counted as skipped, not missing: the folder is scaffolded.
-      const legacy = legacyFolderNoteKey(file.key);
-      if (legacy !== null && (await store.get(legacy)) !== null) {
-        skipped.push(file.key);
-        continue;
-      }
-      const put = await store.put(file.key, file.body);
-      if (put === null) {
-        skipped.push(file.key);
-        continue;
-      }
-      written.push(file.key);
-    } catch (caught) {
-      // First failure wins the message: it is the one that describes what went
-      // wrong with the bucket, and the five that follow it are echoes.
-      error ??= scaffoldErrorMessage(caught);
-      if (essential.has(file.key)) break;
-    }
-  }
+  files.forEach((file, index) => {
+    const outcome = outcomes[index];
+    if (outcome?.kind === "written") written.push(file.key);
+    else if (outcome?.kind === "skipped") skipped.push(file.key);
+    // First failure in file order wins the message: it is the one that describes what went wrong with the bucket,
+    // and the ones that follow it are echoes.
+    else if (outcome?.kind === "failed") error ??= outcome.error;
+  });
 
   const landed = new Set([...written, ...skipped]);
   const missing = files
