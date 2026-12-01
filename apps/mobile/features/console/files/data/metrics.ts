@@ -47,6 +47,11 @@ export interface MetricNote {
   readonly format: string;
   /** `on:`, the date column that places rows in a period (`merged`), or "" for each sheet's first date column. */
   readonly on: string;
+  /**
+   * `empty:`, the words a period with no rows at all reads as ("no reports"), or "" for none: a count of nothing
+   * that happened is said as such rather than as missing data (Muse, 2026-12-01).
+   */
+  readonly empty: string;
   readonly parsed: ParsedFormula;
 }
 
@@ -70,6 +75,7 @@ export function metricOf(note: ListNote): MetricNote {
     every: textOf(note.properties.every) || DEFAULT_EVERY,
     format: textOf(note.properties.format),
     on: textOf(note.properties.on),
+    empty: textOf(note.properties.empty).slice(0, 40),
     parsed: parse(formula),
   };
 }

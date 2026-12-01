@@ -150,14 +150,18 @@ export const USAGE_SHEETS = Object.freeze({
     key: "reference",
     date: "filed",
     keepDays: 400,
-    // The team's own column: a new row says open, and a run never writes over what they set.
-    hand: ["status"],
+    // The team's own columns: a new row says open and has no answer yet, and a run never writes over what they set.
+    // `answered` (when the person first heard back) was added after the sheet was made (Muse, 2026-12-01: User
+    // Feedback's 2-day replies reads `answered - filed`); an older sheet gains it empty.
+    hand: ["status", "answered"],
+    added: ["answered"],
     columns: [
       { name: "reference", type: "text" },
       { name: "filed", type: "date" },
       { name: "person", type: "text" },
       { name: "channel", type: "text" },
       { name: "status", type: "text" },
+      { name: "answered", type: "date" },
     ],
   },
 });
@@ -315,7 +319,7 @@ export async function usageRows(exported, { key, held, now }) {
     if (!Number.isFinite(bug?.at) || typeof bug.reference !== "string" || !REFERENCE.test(bug.reference) || !BUG_CHANNELS.has(bug.channel)) continue;
     const person = await mac(bug.userId);
     if (person === null) continue;
-    bugs.push({ reference: bug.reference, filed: instant(bug.at), person, channel: bug.channel, status: "open" });
+    bugs.push({ reference: bug.reference, filed: instant(bug.at), person, channel: bug.channel, status: "open", answered: "" });
   }
 
   // Connector calls: one row per call, by its surface, tool, action and time. The cause is one of the fixed codes

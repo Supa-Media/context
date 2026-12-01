@@ -137,10 +137,10 @@ test("an owner of the named workspace arms it, and its seven sheets fill, by per
   assert.deepEqual(app.columns.map((column) => column.name), ["id", "at", "platform", "kind", "ms", "session"]);
   assert.deepEqual(app.rows.map((row) => [row.kind, row.platform, row.ms]), [["start", "ios", "1834"], ["session", "ios", ""]]);
   const bugs = await w.usage.sheet("bugs");
-  assert.deepEqual(bugs.columns.map((column) => column.name), ["reference", "filed", "person", "channel", "status"]);
+  assert.deepEqual(bugs.columns.map((column) => column.name), ["reference", "filed", "person", "channel", "status", "answered"]);
   assert.deepEqual(bugs.rows.map((row) => ({ ...row })), [
-    { reference: "a".repeat(32), filed: new Date(NOW - 90_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "tex", status: "open" },
-    { reference: "b".repeat(32), filed: new Date(NOW - 80_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "app", status: "open" },
+    { reference: "a".repeat(32), filed: new Date(NOW - 90_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "tex", status: "open", answered: "" },
+    { reference: "b".repeat(32), filed: new Date(NOW - 80_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "app", status: "open", answered: "" },
   ]);
   assert.equal(w.bugReads[0], NOW - 30 * DAY);
 
@@ -159,16 +159,28 @@ test("an owner of the named workspace arms it, and its seven sheets fill, by per
   assert.equal(w.bugReads.at(-1), NOW + 3_600_000 - 2 * DAY);
 });
 
-test("a bug's status is the team's: a run adds it as open and never writes over it", { skip }, async () => {
+test("a bug's status and answer are the team's: a run adds it as open and unanswered and never writes over them", { skip }, async () => {
   const w = await usageWorld();
   await arm(w, w.alice, "data/usage/about.md");
   const key = `files/${w.usage.ids.bugs}.csv`;
   const text = await (await w.alice.bucket.get(key)).text();
-  await w.alice.bucket.put(key, text.replace(`${"a".repeat(32)},`, `${"a".repeat(32)},`).replace(/open(\r?\n|$)/, "fixed in #1$1"));
+  await w.alice.bucket.put(key, text.replace(/open,(\r?\n|$)/, "fixed in #1,2026-11-25T12:00:00Z$1"));
   w.clock.now = NOW + 3_600_000;
   await dataObject(w, "pAlice").instance.alarm();
   const bugs = await w.usage.sheet("bugs");
-  assert.deepEqual(bugs.rows.map((row) => [row.reference.slice(0, 1), row.status]), [["a", "fixed in #1"], ["b", "open"]]);
+  assert.deepEqual(bugs.rows.map((row) => [row.reference.slice(0, 1), row.status, row.answered]), [["a", "fixed in #1", "2026-11-25T12:00:00Z"], ["b", "open", ""]]);
+});
+
+test("a bug-reports sheet made before the answered column gains it, empty, and keeps the team's status", { skip }, async () => {
+  const w = await usageWorld();
+  const filed = new Date(NOW - 90_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  await w.alice.bucket.put(`files/${w.usage.ids.bugs}.csv`, ["reference,filed:date,person,channel,status", `${"a".repeat(32)},${filed},aaaaaaaaaaaaaaaa,tex,triaged`, ""].join("\n"));
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  const bugs = await w.usage.sheet("bugs");
+  assert.deepEqual(bugs.columns.map((column) => column.name), ["reference", "filed", "person", "channel", "status", "answered"]);
+  const a = bugs.rows.find((row) => row.reference === "a".repeat(32));
+  assert.deepEqual([a.status, a.answered], ["triaged", ""]);
 });
 
 test("a bug row is a reference, a time, a person id and a channel: nothing else gets in", async () => {
