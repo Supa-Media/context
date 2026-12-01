@@ -224,7 +224,7 @@ describe("tracing who put a team base back", () => {
 });
 
 describe("a team base whose stored path its parents no longer spell", () => {
-  test("is traced as moved, and the marked narrowing sets the row itself private", async () => {
+  test("is judged at its live path, and the marked narrowing sets the row itself private", async () => {
     // Paths built from parents, as a workspace whose readers build them (`pathsBuilt`).
     const before = process.env.CONTEXT_TREE_PATHS;
     process.env.CONTEXT_TREE_PATHS = "built";
@@ -241,10 +241,34 @@ describe("a team base whose stored path its parents no longer spell", () => {
       });
       const dry = await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true });
       expect(dry.teamBases).toBe(1);
-      expect(dry.teamDetail[0].trace?.placed).toBe("moved");
       expect(await t.action(internal.functions.texFolderTeamNarrow.narrow, {})).toMatchObject({ narrowed: 1, failed: 0 });
       expect(await t.run(async (ctx) => (await ctx.db.get(id))?.access?.base)).not.toBe("team");
       expect(await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true })).toMatchObject({ teamBases: 0 });
+    } finally {
+      if (before === undefined) delete process.env.CONTEXT_TREE_PATHS;
+      else process.env.CONTEXT_TREE_PATHS = before;
+    }
+  });
+});
+
+describe("a team row whose stale stored path says the Tex folder but which lives elsewhere", () => {
+  test("is not a Tex-folder team base, and nothing narrows it", async () => {
+    const before = process.env.CONTEXT_TREE_PATHS;
+    process.env.CONTEXT_TREE_PATHS = "built";
+    try {
+      const t = setupTest();
+      const owner = await createUser(t, "owner@example.com");
+      const ws = await createWorkspace(t, owner, "texedit-moved", { kind: "personal" });
+      await seedTreeRows(t, ws, ["tex/", "tex/transcripts/", "projects/", "projects/kept.md"]);
+      const id = await t.run(async (ctx) => {
+        const row = await nodeAt(ctx.db, ws, "projects/kept.md");
+        // As production held: the stored path still names the Tex folder, the parents put the row in projects/.
+        await ctx.db.patch(row!._id, { access: { base: "team" }, path: "tex/transcripts/kept.md" });
+        return row!._id;
+      });
+      expect(await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true })).toMatchObject({ teamBases: 0, teamOther: 0 });
+      expect(await t.action(internal.functions.texFolderTeamNarrow.narrow, {})).toMatchObject({ workspaces: 0, narrowed: 0 });
+      expect(await t.run(async (ctx) => (await ctx.db.get(id))?.access?.base)).toBe("team");
     } finally {
       if (before === undefined) delete process.env.CONTEXT_TREE_PATHS;
       else process.env.CONTEXT_TREE_PATHS = before;
