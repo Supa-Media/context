@@ -1,0 +1,48 @@
+/**
+ * The staging text sign-up check's own helpers (`staging-text-signup-live.mjs`).
+ *
+ * Sabotage record (temporary local edits, reverted):
+ * 1. `freshPhone` dropping the 555-01 exchange: "a fresh number is always a fictional 555-01XX one" fails.
+ * 2. `linkFor` matching any row: "a link is found by its own number only" fails.
+ * 3. A `log` line carrying `link.userId`: "nothing printed names an account" fails.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { channelFor, freshPhone, linkFor, persona } from "./staging-text-signup-live.mjs";
+
+test("a fresh number is always a fictional 555-01XX one", () => {
+  for (const [area, line] of [[200, 0], [999, 99], [415, 7]]) {
+    const picks = [area, line];
+    const phone = freshPhone(() => picks.shift());
+    assert.match(phone, /^\+1[2-9]\d{2}55501\d{2}$/);
+  }
+  for (let i = 0; i < 200; i++) assert.match(freshPhone(), /^\+1[2-9]\d{2}55501\d{2}$/);
+});
+
+test("a run's name and handle are plain lowercase words", () => {
+  const who = persona();
+  assert.match(who.name, /^Sam [A-Z][a-z]{5}$/);
+  assert.match(who.handle, /^signup[a-z]{6}$/);
+});
+
+test("a link is found by its own number only, and a channel by its own account", () => {
+  const lines = [
+    "Fetching rows...",
+    JSON.stringify({ phone: "+12125550101", userId: "u1", via: "text" }),
+    JSON.stringify({ phone: "+12125550102", userId: "u2" }),
+    "not json {",
+  ].join("\n");
+  assert.equal(linkFor(lines, "+12125550102")?.userId, "u2");
+  assert.equal(linkFor(lines, "+12125550199"), null);
+  const channels = [JSON.stringify({ userId: "u1", channel: "direct" }), JSON.stringify({ userId: "u2", channel: "tex", ref: "x" })].join("\n");
+  assert.deepEqual(channelFor(channels, "u2"), { userId: "u2", channel: "tex", ref: "x" });
+  assert.equal(channelFor(channels, "u3"), null);
+});
+
+test("nothing printed names an account, a key or Tex's words", () => {
+  const source = readFileSync(new URL("./staging-text-signup-live.mjs", import.meta.url), "utf8");
+  const logged = source.match(/log\(`[^`]*`\)|log\("[^"]*"\)/g) ?? [];
+  assert.ok(logged.length >= 5);
+  for (const line of logged) assert.doesNotMatch(line, /userId|DEPLOY_KEY|replies|thread|\$\{phone\}|\$\{who/);
+});

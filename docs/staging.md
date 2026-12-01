@@ -212,6 +212,21 @@ capture note and revokes the grant it made, so repeated runs leave the persona
 as the seed left it. It needs no secret, only the staging environment's
 `STAGING_CONVEX_DEPLOYMENT` variable.
 
+## A new number texting Tex, live
+
+**Actions → Text sign-up live (staging)** runs
+`scripts/staging-text-signup-live.mjs` from `main` only. A fresh fictional
+number (+1, a random area code, 555-01XX) texts Tex through
+`https://staging.context.lc/texts-simulator`, introduces itself by name and
+takes the handle Tex suggests (or texts one of its own), the fixed name-first
+setup a real never-seen number gets. It passes when the number's new account
+has a `signupChannels` row with channel `tex` and the usage export that
+`sign-ups.csv` is written from carries the same sign-up. Staging names no usage
+workspace, so there is no sheet here: the export is the check. The account
+stays on staging under its fictional number. The log holds step names,
+timings, the channel and the ref, never an account id, a key or Tex's words.
+The staging environment's `CONVEX_DEPLOY_KEY` is its only secret.
+
 ## Tex's browser, live
 
 **Actions → Browser Use Worker e2e (staging)** runs
