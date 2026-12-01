@@ -41,7 +41,7 @@ const makeStyles = (colors: Colors) =>
     cap: {
       paddingTop: 10,
       paddingBottom: space.x1,
-      fontSize: 12,
+      fontSize: t.meta,
       color: colors.muted,
       textTransform: "uppercase",
       letterSpacing: 0.5,
@@ -52,7 +52,7 @@ const makeStyles = (colors: Colors) =>
     address: { flex: 1, fontSize: t.body, color: colors.text },
     tag: {
       fontFamily: fonts.body,
-      fontSize: 12,
+      fontSize: t.meta,
       color: colors.accentText,
       backgroundColor: colors.accentDim,
       paddingHorizontal: 8,
