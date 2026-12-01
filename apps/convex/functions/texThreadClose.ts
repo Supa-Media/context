@@ -21,7 +21,7 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { consoleTexBuckets } from "./lib/texStore";
 
