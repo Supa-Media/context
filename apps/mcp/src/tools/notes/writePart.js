@@ -1,6 +1,7 @@
 /**
  * `write_note` for part of a note: one section replaced, added to at its end
- * or start, or find-and-replace edits (decided by the owner, 2026-11-23;
+ * or start, the note's body added to at its end or start (`insert` with no
+ * section, `writeBody.js`), or find-and-replace edits (decided by the owner, 2026-11-23;
  * `docs/decisions/gateway-protocol/section-reads.md`).
  *
  * The agent sends a part; the gateway builds the whole new text from the note
@@ -25,7 +26,10 @@ import { toolError } from "../results.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { findSection, noteStructure } from "../../notes/sections.js";
-import { textHash } from "../partialEtag.js";
+import { textHash, writesPart } from "../partialEtag.js";
+import { insertIntoBody } from "./writeBody.js";
+
+export { writesPart };
 
 /** At most this many edits in one call. */
 export const MAX_EDITS = 20;
@@ -50,15 +54,16 @@ export function withoutBlankPart(args) {
   return out;
 }
 
-export function writesPart(args) {
-  return args?.section !== undefined || args?.edits !== undefined;
-}
-
 export async function toolWriteNotePart(store, scope, rules, overrides, args, options = {}) {
   const shape = checkShape(args);
   if (shape) return toolError(shape);
   // The note as a whole read gives it to this caller: the same privacy check, the live text while somebody types.
   const read = await toolReadNote(store, scope, rules, overrides, args.path);
+  if (read.isError && addsToBody(args) && /^not found$/.test(read.content?.[0]?.text ?? "")) {
+    // Nothing to add to: the content is the new note, saved as any tool's whole save is (and guarded as one).
+    const { insert: _insert, ...rest } = args;
+    return toolWriteNote(store, scope, rules, overrides, rest, { ...options, guardShrink: true });
+  }
   if (read.isError) return read;
   const opened = read.opened;
   if (!opened || typeof opened.text !== "string") return toolError("this note cannot be changed in parts: write it whole.");
@@ -66,7 +71,7 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   if (/^kind: drawing$/m.test(read.content?.[0]?.text ?? "")) return toolError("a drawing has no sections: open it in the app to change it, then try again.");
   const current = /^etag: (\S+)$/m.exec(read.content?.[0]?.text ?? "")?.[1];
   const before = opened.text;
-  const built = args.edits !== undefined ? applyEdits(before, args) : replaceSection(before, args, current);
+  const built = args.edits !== undefined ? applyEdits(before, args) : addsToBody(args) ? insertIntoBody(before, args) : replaceSection(before, args, current);
   if (built.error) return toolError(built.error);
   if (built.text === before) return toolError("nothing would change: the note already says that. Nothing was written; read it again before you change it.");
   const commentsBefore = (before.match(COMMENT_ANCHOR) ?? []).length;
@@ -80,6 +85,11 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
     return toolError("conflict: the note changed while this was being saved. Nothing was written; call it again.");
   }
   return written;
+}
+
+/** `insert: "append"` or `"prepend"` with no section and no edits: added to the note's body (`writeBody.js`). */
+function addsToBody(args) {
+  return args.section === undefined && args.edits === undefined && (args.insert === "append" || args.insert === "prepend");
 }
 
 function checkShape(args) {
@@ -96,7 +106,7 @@ function checkShape(args) {
     if (args.content !== undefined) return "edits carry their own text: leave content out.";
     return null;
   }
-  if (typeof args.content !== "string") return "content is the section's new text: pass it with section.";
+  if (typeof args.content !== "string") return args.section === undefined ? "content is the text to add: pass it with insert." : "content is the section's new text: pass it with section.";
   if (args.insert !== undefined && !INSERTS.has(args.insert)) return 'insert is "replace" (the default), "append" or "prepend".';
   return null;
 }

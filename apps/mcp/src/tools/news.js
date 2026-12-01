@@ -43,6 +43,13 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-11-30",
     text:
+      'write with args { insert: "append" } (or "prepend") and no section adds content to the end of the note (before its comments and mail) or ' +
+      "its start (after front matter and its # Title); it no longer saves the content as the whole note. A save that would keep fewer than half " +
+      'of a note\'s lines (8 or more lines) is refused with how many it would remove, unless it passes replace: "whole".',
+  },
+  {
+    date: "2026-11-30",
+    text:
       "calendar_event (send calendar) takes duration_minutes in place of end or new_end, and needs neither: a create with no end runs 60 minutes " +
       "(a whole day is that day), and a move or edit with only new_start keeps the event's length. send_email with no from goes from their " +
       "sign-in Gmail when several can send; in_reply_to and forward take a message id alone with from; a context naming their own workspace is fine.",
