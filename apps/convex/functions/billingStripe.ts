@@ -208,6 +208,11 @@ export const createCheckoutSession = internalAction({
  */
 /** How many times a cancellation is tried again after one that might pass. */
 const CANCEL_ATTEMPTS = 8;
+const CANCEL_FIRST_RETRY_MS = 60 * 1000;
+const CANCEL_MAX_RETRY_MS = 6 * 60 * 60 * 1000;
+const NO_RESPONSE = 0;
+const TOO_MANY_REQUESTS = 429;
+const FIRST_SERVER_ERROR = 500;
 
 export const cancelSubscription = internalAction({
   args: { subscriptionId: v.string(), attempt: v.optional(v.number()) },
@@ -224,7 +229,7 @@ export const cancelSubscription = internalAction({
     } catch (error) {
       // Never the subscription id: it is not a secret, and a log line that
       // names one customer's subscription is still a log line about a customer.
-      const status = error instanceof StripeApiError ? error.status : 0;
+      const status = error instanceof StripeApiError ? error.status : NO_RESPONSE;
       console.error("billing.cancel_failed", { status });
       /*
         A scheduled action runs at most once, so a refusal that might pass
@@ -233,9 +238,9 @@ export const cancelSubscription = internalAction({
         a 404 is a subscription that is already gone.
       */
       const attempt = args.attempt ?? 0;
-      const mightPass = status === 0 || status === 429 || status >= 500;
+      const mightPass = status === NO_RESPONSE || status === TOO_MANY_REQUESTS || status >= FIRST_SERVER_ERROR;
       if (mightPass && attempt < CANCEL_ATTEMPTS) {
-        const delayMs = Math.min(60_000 * 2 ** attempt, 6 * 60 * 60_000);
+        const delayMs = Math.min(CANCEL_FIRST_RETRY_MS * 2 ** attempt, CANCEL_MAX_RETRY_MS);
         await ctx.scheduler.runAfter(delayMs, internal.functions.billingStripe.cancelSubscription, {
           subscriptionId: args.subscriptionId,
           attempt: attempt + 1,
