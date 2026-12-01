@@ -22,12 +22,17 @@ export const PHONE_VERIFY_PROVIDER = "phone-verify";
  * put on the waitlist and `waitlist` says so. Without Twilio on this
  * deployment, `onUnavailable` hands over to the email field.
  */
-export function usePhoneSignIn(options: { onSignedIn: () => void; onUnavailable: () => void }) {
+export function usePhoneSignIn(options: {
+  onSignedIn: () => void;
+  onUnavailable: () => void;
+  /** A phone a code was already texted to: the form opens on the code (a link Tex texted, `features/signInLink`). */
+  sentTo?: string;
+}) {
   const { signIn } = useAuthActions();
   const start = useAction(api.functions.phoneSignIn.start);
 
   const [phone, setPhone] = useState("");
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(options.sentTo ?? null);
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const engaged = useRef(false);

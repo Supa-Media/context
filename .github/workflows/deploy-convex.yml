@@ -77,6 +77,23 @@ jobs:
       # interpolated into the script text, which is where a `${{ secrets.* }}`
       # in a `run:` block would put them — and leave in an HTTPS request body.
       # The step prints the NAME of each variable it set and never its value.
+      # Where Tex's Worker answers, for sign-in codes texted from Tex's line (`functions/lib/texLineCodes.ts`):
+      # its workers.dev host, read from Cloudflare because the subdomain names the account, so it is masked and never
+      # written in this repository. A Cloudflare answer without one leaves TEX_AGENT_ORIGIN unset, and codes go by SMS.
+      - name: Find Tex's Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TEX_WORKER_NAME: context-agent
+        run: |
+          set -uo pipefail
+          sub="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{process.stdout.write(JSON.parse(s).result?.subdomain??"")}catch{}})')" || sub=""
+          if [ -z "$sub" ]; then echo "No workers.dev subdomain: sign-in codes stay on SMS."; exit 0; fi
+          echo "::add-mask::$sub"
+          echo "TEX_AGENT_ORIGIN=https://$TEX_WORKER_NAME.$sub.workers.dev" >> "$GITHUB_ENV"
       - name: Sync the control plane's secrets
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
@@ -292,7 +309,7 @@ jobs:
             STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS_ID \
             RESEND_API_KEY TWILIO_ACCOUNT_SID TWILIO_API_KEY_SID \
             TWILIO_API_KEY_SECRET \
-            TWILIO_VERIFY_SERVICE_SID TWILIO_MESSAGING_SERVICE_SID PHONE_CHECK APP_ORIGIN EMAIL_WORKER_SECRET AGENT_WORKER_SECRET LINQ_API_KEY TEX_LINE_NUMBERS TEX_NUMBER \
+            TWILIO_VERIFY_SERVICE_SID TWILIO_MESSAGING_SERVICE_SID PHONE_CHECK APP_ORIGIN EMAIL_WORKER_SECRET AGENT_WORKER_SECRET LINQ_API_KEY TEX_LINE_NUMBERS TEX_NUMBER TEX_AGENT_ORIGIN \
             GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET SLACK_CLIENT_ID SLACK_CLIENT_SECRET \
             GOOGLE_AGENT_OAUTH_CLIENT_ID GOOGLE_AGENT_OAUTH_CLIENT_SECRET GOOGLE_AGENT_CLIENT_ACTIVE \
             STAFF_SECOND_FACTOR GOOGLE_CALENDAR_SCOPE GOOGLE_CUTOVER_CANARY_WORKSPACES \

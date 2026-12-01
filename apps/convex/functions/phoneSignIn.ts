@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { action } from "../_generated/server";
+import { action, type ActionCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
@@ -55,7 +55,7 @@ const LOOKUPS_PER_HOUR = 1000;
 const CHECK_PER_PHONE = 10;
 const WINDOW_MS = 60 * 60 * 1000;
 
-const startStatus = v.union(
+export const startStatus = v.union(
   v.literal("sent"),
   v.literal("joined"),
   v.literal("already"),
@@ -65,7 +65,7 @@ const startStatus = v.union(
   v.literal("failed"),
   v.literal("paused"),
 );
-type StartStatus = typeof startStatus.type;
+export type StartStatus = typeof startStatus.type;
 
 /** The account `phone` (E.164) signs in to, or `null`. */
 export async function phoneHolder(ctx: QueryCtx, phone: string): Promise<Id<"users"> | null> {
@@ -243,8 +243,31 @@ export const start = action({
       throw error;
     }
     if (reserved.status !== "ok") return { ...reserved, status: reserved.status, phone };
-    const sent = await textCode(ctx, phone);
-    if (sent.ok) return { status: "sent", phone };
-    return { status: sent.reason === "invalid_phone" ? "invalid_phone" : sent.reason, phone };
+    return { status: await textReservedCode(ctx, phone), phone };
   },
 });
+
+/** Text the code a reserved send paid for: from Tex's line for a phone that texts Tex, else by SMS (`phoneCodes.ts`). */
+async function textReservedCode(ctx: ActionCtx, phone: string): Promise<"sent" | "invalid_phone" | "too_many" | "failed"> {
+  const sent = await textCode(ctx, phone);
+  return sent.ok ? "sent" : sent.reason;
+}
+
+/**
+ * Text a sign-in code to a phone an account already holds, under the same limits as the sign-in page's own send:
+ * the opening of a link Tex texted (`textSignIn.ts`), which no longer signs in by itself (Q14, decided by Sayo and
+ * Billy, 2026-11-30: "no auto-login from a chat link; the link opens sign-in, and Tex sends a code to the same
+ * number"). The person types the code back; the link alone never signs anyone in.
+ */
+export async function textCodeToHolder(ctx: ActionCtx, phone: string): Promise<StartStatus> {
+  if (phone === APP_REVIEW_PHONE || !canTextCodes()) return "unavailable";
+  let reserved: Reserved;
+  try {
+    reserved = await ctx.runMutation(internal.functions.phoneSignIn.reserveSend, { phone });
+  } catch (error) {
+    if (error instanceof ConvexError && (error.data as { code?: string }).code === "RATE_LIMITED") return "too_many";
+    throw error;
+  }
+  if (reserved.status !== "ok") return reserved.status === "paused" || reserved.status === "too_many" ? reserved.status : "failed";
+  return await textReservedCode(ctx, phone);
+}

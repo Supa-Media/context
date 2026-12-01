@@ -162,6 +162,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify staging configuration
         run: node --test scripts/staging-config.test.mjs
+      # Where Tex's Worker answers, for sign-in codes texted from Tex's line (`functions/lib/texLineCodes.ts`):
+      # its workers.dev host, read from Cloudflare because the subdomain names the account, so it is masked and never
+      # written in this repository. A Cloudflare answer without one leaves TEX_AGENT_ORIGIN unset, and codes go by SMS.
+      - name: Find Tex's Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TEX_WORKER_NAME: context-agent-staging
+        run: |
+          set -uo pipefail
+          sub="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{process.stdout.write(JSON.parse(s).result?.subdomain??"")}catch{}})')" || sub=""
+          if [ -z "$sub" ]; then echo "No workers.dev subdomain: sign-in codes stay on SMS."; exit 0; fi
+          echo "::add-mask::$sub"
+          echo "TEX_AGENT_ORIGIN=https://$TEX_WORKER_NAME.$sub.workers.dev" >> "$GITHUB_ENV"
       - name: Sync staging backend variables
         run: node scripts/staging-env.mjs --sync
       - name: Deploy staging Convex

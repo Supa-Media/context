@@ -7,6 +7,7 @@ import { internal } from "../_generated/api";
 import { contextVerifyKeys } from "./lib/phoneCheck";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { smsKeysWithSender, storedMessagingServiceSid } from "./lib/adminFns/signInTexts";
+import { texCodesReady, textCodeFromTex } from "./lib/texLineCodes";
 
 /**
  * Sign-in codes in Context's own words (Dev2, 2026-10-09).
@@ -55,9 +56,9 @@ export function codeText(code: string): string {
   return `${code} is your Context code. It expires in 10 minutes.`;
 }
 
-/** Whether a code can be texted at all, by either route. */
+/** Whether a code can be texted at all, by any route: Context's SMS sender, Verify, or Tex's line (`lib/texLineCodes.ts`). */
 export function canTextCodes(): boolean {
-  return twilioSmsKeys() !== null || contextVerifyKeys() !== null;
+  return twilioSmsKeys() !== null || contextVerifyKeys() !== null || texCodesReady();
 }
 
 /** The deployment's sender, else the one staff set in the console, else none. */
@@ -68,8 +69,24 @@ export async function smsKeys(ctx: ActionCtx) {
   return stored === null ? null : smsKeysWithSender(stored);
 }
 
-/** Text a sign-in code to `phone` (E.164): Context's own words when it has a sender. */
+/**
+ * Text a sign-in code to `phone` (E.164). A phone that texts Tex gets it in that thread, from Tex's line, when Tex's
+ * Worker says it went (`lib/texLineCodes.ts`); otherwise Context's own words when it has a sender, else Verify.
+ */
 export async function textCode(ctx: ActionCtx, phone: string): Promise<TwilioSendResult> {
+  if (texCodesReady() && (await ctx.runQuery(internal.functions.phoneCodes.textsTex, { phone }))) {
+    const code = newCode();
+    await ctx.runMutation(internal.functions.phoneCodes.issue, {
+      phone,
+      codeHash: await hashCode(phone, code),
+      expiresAt: Date.now() + CODE_LIFETIME_MS,
+    });
+    const outcome = await textCodeFromTex(phone, code);
+    console.log(JSON.stringify({ event: "sign_in_code_tex", outcome }));
+    if (outcome === "sent") return { ok: true };
+    // Not sent from Tex's line: this code is withdrawn, so a code Verify sends instead is the one that checks.
+    await ctx.runMutation(internal.functions.phoneCodes.withdraw, { phone });
+  }
   const sms = await smsKeys(ctx);
   if (sms === null) {
     const verify = contextVerifyKeys();
@@ -100,6 +117,32 @@ export const storedSender = internalQuery({
   args: {},
   returns: v.union(v.string(), v.null()),
   handler: async (ctx) => await storedMessagingServiceSid(ctx),
+});
+
+/** Whether `phone` is linked for texting Tex: the people Tex's line can text a code to. */
+export const textsTex = internalQuery({
+  args: { phone: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { phone }) =>
+    (await ctx.db
+      .query("phoneLinks")
+      .withIndex("by_phone", (q) => q.eq("phone", phone))
+      .first()) !== null,
+});
+
+/** Drop the code kept for `phone`: Tex's line did not send it. */
+export const withdraw = internalMutation({
+  args: { phone: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { phone }) => {
+    for (const row of await ctx.db
+      .query("phoneCodes")
+      .withIndex("by_phone", (q) => q.eq("phone", phone))
+      .take(10)) {
+      await ctx.db.delete(row._id);
+    }
+    return null;
+  },
 });
 
 /** Keep `codeHash` as the one code for `phone`, replacing any earlier one. */

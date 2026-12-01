@@ -54,6 +54,11 @@ test('preview values set the preview identity and no staging identity', () => {
   assert.equal(set.STORAGE_MOVER_ORIGIN, 'https://context-mcp-pr42.fixture-sub.workers.dev');
 });
 
+test('sign-in codes on a preview go to its own Tex Worker, never staging\'s', () => {
+  const { set } = previewEnvValues({ ...env, TEX_AGENT_ORIGIN: 'https://context-agent-staging.fixture-sub.workers.dev' });
+  assert.equal(set.TEX_AGENT_ORIGIN, 'https://context-agent-pr42.fixture-sub.workers.dev');
+});
+
 test('Google on a preview is its emulators, with a fake client, never staging\'s real one', () => {
   const { set } = previewEnvValues(env);
   assert.equal(set.EMULATORS_ORIGIN, 'https://context-emulators-pr42.fixture-sub.workers.dev');
