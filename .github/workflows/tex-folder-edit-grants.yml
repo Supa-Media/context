@@ -63,6 +63,7 @@ jobs:
           teamOther=0
           narrowed=0
           above=0
+          detail='[]'
           for page in $(seq 1 2000); do
             args=$(jq -cn --argjson dry "$DRY_RUN" --argjson narrow "$NARROW" '{dryRun: $dry, narrowTeam: $narrow}')
             if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
@@ -75,6 +76,7 @@ jobs:
             teamOther=$((teamOther + $(echo "$answer" | jq -r '.teamOther')))
             narrowed=$((narrowed + $(echo "$answer" | jq -r '.narrowed')))
             above=$((above + $(echo "$answer" | jq -r '.above')))
+            detail=$(jq -cn --argjson a "$detail" --argjson b "$(echo "$answer" | jq -c '.teamDetail')" '$a + $b')
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then break; fi
             cursor=$(echo "$answer" | jq -r '.cursor')
           done
@@ -82,6 +84,8 @@ jobs:
           echo "$line"
           echo "### Tex folder edit grants" >> "$GITHUB_STEP_SUMMARY"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          # A dry run's team bases, with no names: where each sits under the Tex folder, and who can write or read it.
+          if [ "$DRY_RUN" = "true" ]; then echo "team_detail=$detail"; echo "team_detail=$detail" >> "$GITHUB_STEP_SUMMARY"; fi
           if [ "$failed" != "0" ]; then echo "::error::$failed could not be taken away"; exit 1; fi
           # Nothing is built for an edit grant on a folder above the Tex folder (Architect, 2026-11-30): production held none,
           # so one appearing turns this run red rather than passing unseen (`scripts/tex-folder-edit-grants.test.mjs`).

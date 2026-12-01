@@ -14,7 +14,7 @@ import type { MutationCtx } from "../_generated/server";
 import { setAccessRow } from "../functions/lib/nodes/setAccess";
 import { nodeAt } from "../functions/lib/nodes/paths";
 import { api } from "../_generated/api";
-import { asUser, createUser, createWorkspace, seedTreeRows, setupTest, type TestConvex } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, seedTreeRows, setupTest, type TestConvex } from "./fixtures.helpers";
 import { DAILY, DAILY_TEXT, routineFixture, signal } from "./routines.helpers";
 
 async function listOn(t: TestConvex, workspaceId: Id<"workspaces">, owner: Id<"users">, path: string, userId: Id<"users">, role: "view" | "edit") {
@@ -122,5 +122,36 @@ describe("an edit grant above the Tex folder", () => {
       await ctx.db.insert("nodeAccess", { workspaceId: ws, nodeId: areas!._id, granteeKind: "user", granteeUserId: other, role: "edit", source: "owner", at: 1 });
     });
     expect(await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: false })).toMatchObject({ found: 0, above: 1, revoked: 0 });
+  });
+});
+
+describe("team bases described for a privacy call", () => {
+  test("a dry run says where each sits and who can write or read it, never the rest of its path; a real run says nothing", async () => {
+    const t = setupTest();
+    const owner = await createUser(t, "owner@example.com");
+    const editor = await createUser(t, "editor@example.com");
+    const member = await createUser(t, "member@example.com");
+    const ws = await createWorkspace(t, owner, "texedit-detail", { kind: "personal" });
+    await addMember(t, ws, editor, "editor", owner);
+    await addMember(t, ws, member, "member", owner);
+    await seedTreeRows(t, ws, ["tex/", "tex/instructions.md", "tex/routines/", "tex/routines/call-mom.md"]);
+    await t.run(async (ctx) => {
+      for (const path of ["tex", "tex/instructions.md", "tex/routines/call-mom.md"]) {
+        const row = await nodeAt(ctx.db, ws, path);
+        await ctx.db.patch(row!._id, { access: { base: "team" } });
+      }
+    });
+    const dry = await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true });
+    expect(dry).toMatchObject({ teamBases: 3, teamOther: 2 });
+    const people = { writers: 1, readers: 1 };
+    expect(dry.teamDetail).toEqual(
+      expect.arrayContaining([
+        { at: "(the Tex folder)", depth: 0, kind: "folder", ...people, coversInstructions: true, coversLedger: true },
+        { at: "instructions.md", depth: 1, kind: "file", ...people, coversInstructions: true, coversLedger: false },
+        { at: "routines/…", depth: 2, kind: "file", ...people, coversInstructions: false, coversLedger: false },
+      ]),
+    );
+    expect(JSON.stringify(dry.teamDetail)).not.toContain("call-mom");
+    expect((await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: false })).teamDetail).toEqual([]);
   });
 });
