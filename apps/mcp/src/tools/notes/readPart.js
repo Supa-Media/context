@@ -81,6 +81,10 @@ export async function toolReadNotePart(store, scope, rules, overrides, args) {
 export function cuttable(whole) {
   const opened = whole.opened;
   const full = whole.content?.[0]?.text ?? "";
+  // A person's own chat with Tex is read from its ledger a page of entries at a time (`historyRead.js`), never cut by line.
+  if (/^kind: tex-history\b/m.test(headerOf(full))) {
+    return { error: "your chat with Tex pages by entries, not lines: read it without outline, section or lines, and pass before: <the view.before it names> for older entries." };
+  }
   if (!opened || typeof opened.text !== "string" || /^kind: drawing$/m.test(headerOf(full))) {
     return { error: "this note is a drawing, which has no sections: read it without outline, section or lines." };
   }

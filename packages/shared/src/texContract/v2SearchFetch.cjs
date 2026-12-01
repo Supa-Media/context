@@ -260,9 +260,12 @@ function translateFetch(call, app = {}) {
     return target(label, a, { name: "read_email", action: "email", fixed: { id }, copy: ["attachment", "start", "summary"], others: ATTACHMENT_ONLY });
   }
 
-  // A chat's history file reads as the note it is, with that note's access.
+  // A chat's history file reads as the note it is, with that note's access. A long one (a group chat's view runs to
+  // tens of thousands of lines) comes back as its first part with a `more: lines: "<a>-<b>"` line (`readCapped.js`),
+  // so it takes the line reads every long note takes, or that line led nowhere: Grok Bot read the first ~660 lines of
+  // a group chat's history and every `lines` past them was refused (2026-12-01).
   if (HISTORY_FILE_ID.test(id)) {
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["before", "job"] });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["before", "job", "lines", "section", "outline", "full"] });
   }
 
   // A message anchor from search (`<note>.md#<anchor>`) reads that one message; `<note>.md#Plan#Risks` reads one

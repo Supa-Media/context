@@ -312,6 +312,18 @@ describe("translateFetch: a chat's history file", () => {
     });
   });
 
+  it("takes the line reads a long note takes, so its more: line leads somewhere (Grok Bot, 2026-12-01)", () => {
+    const GROUP = "tex/groups/kite-willow-rocket/history.ledger.json";
+    assert.deepEqual(translateFetch({ id: GROUP, args: { lines: "663-24294" } }, CLAUDE), {
+      name: "read_note",
+      arguments: { path: GROUP, lines: "663-24294" },
+      action: "note",
+    });
+    assert.deepEqual(translateFetch({ id: `@context-lc/${GROUP}`, args: { full: true } }, CLAUDE).arguments, { path: `@context-lc/${GROUP}`, full: true });
+    assert.deepEqual(translateFetch({ id: GROUP, args: { outline: true } }, CLAUDE).arguments, { path: GROUP, outline: true });
+    assert.match(translateFetch({ id: GROUP, args: { mail: true } }, CLAUDE).error, /takes args: before, job, lines, section, outline, full\./);
+  });
+
   it("reads it for ChatGPT with no args too, rather than refusing a non-.md id", () => {
     assert.equal(translateFetch({ id: "tex/history.ledger.json" }, GPT).name, "read_note");
   });
@@ -450,6 +462,17 @@ const PLAN = "1-projects/plan.md";
 const SECRET = "2-areas/secret.md";
 const PLAN_TEXT = "# Plan\n\nShip the search and fetch translation.\n";
 const HISTORY = "tex/history.ledger.json";
+const GROUP_HISTORY = "tex/groups/kite-willow-rocket/history.ledger.json";
+/** A group chat's history view as long as the one Grok Bot read: thousands of entries, far past one fetch's first part. */
+const GROUP_HISTORY_TEXT = `${JSON.stringify(
+  {
+    manifest: { schema: "tex-ledger", version: 1, chat: "group", count: 5000 },
+    view: { shown: 5000, older: false },
+    entries: Array.from({ length: 5000 }, (_, seq) => ({ v: 1, id: `e${seq}`, kind: "step", name: "timing", ms: seq % 97, seq })),
+  },
+  null,
+  2,
+)}\n`;
 
 function createBucket() {
   const objects = new Map();
@@ -565,6 +588,7 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
     bucket.seed("index.md", "# Context\n");
     bucket.seed(PLAN, PLAN_TEXT);
     bucket.seed(SECRET, "# Secret\n\nPrivate to the owner.\n");
+    bucket.seed(GROUP_HISTORY, GROUP_HISTORY_TEXT);
     bucket.seed(HISTORY, '{"manifest":{"chat":"texts"},"view":{"shown":1,"older":false},"entries":[{"id":"a1","kind":"text","text":"hi"}]}\n');
   });
 
@@ -587,6 +611,33 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
     assert.equal(hidden.isError, true);
     assert.equal(hidden.text, absent.text);
     assert.doesNotMatch(hidden.text, /entries/);
+  });
+
+  it("fetch pages through a long group chat history by the lines its more: line names, to the last one", async () => {
+    const first = await call(env, OWNER_TOKEN, "fetch", { id: GROUP_HISTORY });
+    assert.equal(first.isError, false);
+    const more = /^more: lines: "(\d+)-(\d+)"/m.exec(first.text);
+    assert.ok(more, first.text.slice(0, 400));
+    assert.doesNotMatch(first.text, /"seq": 4999/);
+    // Every line read on is answered, page after page, until the newest entry, which closes the file.
+    let next = `${more[1]}-${more[2]}`;
+    let last = "";
+    for (let pages = 0; next !== null && pages < 50; pages += 1) {
+      const page = await call(env, OWNER_TOKEN, "fetch", { id: GROUP_HISTORY, args: { lines: next } });
+      assert.equal(page.isError, false, page.text.slice(0, 400));
+      assert.doesNotMatch(page.text, /takes args/);
+      last = page.text;
+      const on = /^more: lines: "(\d+-\d+)"/m.exec(page.text);
+      next = on ? on[1] : null;
+    }
+    assert.equal(next, null);
+    assert.match(last, /"seq": 4999/);
+  });
+
+  it("fetch of the person's own history with lines says it pages by entries, not that it is a drawing", async () => {
+    const out = await call(env, OWNER_TOKEN, "fetch", { id: HISTORY, args: { lines: "1-10" } });
+    assert.doesNotMatch(out.text, /drawing/);
+    if (out.isError) assert.match(out.text, /pages by entries/);
   });
 
   it("fetch of a folder with a trailing slash lists its notes", async () => {
