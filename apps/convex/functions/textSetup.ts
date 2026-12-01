@@ -102,6 +102,8 @@ export const setupAnswerValidator = v.union(
     status: v.literal("set_up"),
     handle: v.string(),
     storage: v.union(v.literal("on_the_way"), v.literal("none")),
+    /** The account's name, when it has one, for the setup-done text (Sayo, through Billy, 2026-12-01). */
+    name: v.optional(v.string()),
   }),
 );
 export type SetupAnswer = typeof setupAnswerValidator.type;
@@ -300,7 +302,8 @@ async function setUp(
   if (who.kind === "held") await scheduleSignInAlert(ctx, userId, phone);
 
   const storage = await startTextedStorage(ctx, userId, workspaceId);
-  return { status: "set_up", handle: slug, storage: storage ? "on_the_way" : "none" };
+  const named = user?.name?.trim().slice(0, 60);
+  return { status: "set_up", handle: slug, storage: storage ? "on_the_way" : "none", ...(named ? { name: named } : {}) };
 }
 
 /** Hourly: questions nobody answered, and layouts whose bucket never came. */
