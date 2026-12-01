@@ -21,6 +21,7 @@ import { withSyncLine } from "../../data/sync/aboutStatus.js";
 import { phaseTook } from "../../mcp/phase.js";
 import { toolError, toolText } from "../results.js";
 import { ownHistoryRead, toolReadOwnHistory } from "./historyRead.js";
+import { groupHistoryPage } from "./groupHistoryRead.js";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 
@@ -153,6 +154,9 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   // Both questions, asked once, in one place.
   if (!seen || !present) return toolError("not found");
   if (!obj) return toolError("not found");
+  // A group chat's history file paged back with `before` or `job`, only now that its row has passed (`groupHistoryRead.js`).
+  const page = await groupHistoryPage(view, path, effectiveVisibility(path, rules, overrides), history);
+  if (page !== null) return page;
   const stored = await obj.text();
   // Decrypted here, at request time, and nowhere else. The caller is handed the
   // plaintext plus a line saying the note is encrypted, so an agent can tell
