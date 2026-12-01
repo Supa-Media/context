@@ -1,0 +1,57 @@
+# A never-seen number is set up by text on staging, then goes through the setup
+# steps after the name: the short about-you first, then Gmail (Tex onboarding
+# A2; Billy, 2026-12-01: new-number checks run on a synthetic fake number).
+#
+# Runs scripts/staging-about-you-live.mjs: each scenario (typed, voice, skip,
+# decline) takes a fresh fictional 555-01XX number through
+# https://staging.context.lc/texts-simulator. It fails when the notes-ready
+# turn sends Gmail first, when a sign-in link is in Tex's own words, or when the
+# Gmail link does not go exactly once, by code, after Tex offers it. Which steps
+# Tex marked is reported, never failed. It logs scenario names, step codes,
+# counts and timings only.
+#
+# Manual, from main only, staging only.
+name: About-you setup live (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Which new person: all, typed, voice, skip or decline."
+        required: false
+        default: "all"
+        type: choice
+        options: [all, typed, voice, skip, decline]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: about-you-staging
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: New numbers go through the about-you and Gmail
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 60
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+      SCENARIO: ${{ inputs.scenario }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Take new numbers through the setup steps
+        # The deploy key is on this step alone: it keys the simulator claim and
+        # reads staging's tables. Never printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: node scripts/staging-about-you-live.mjs

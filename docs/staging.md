@@ -227,6 +227,17 @@ stays on staging under its fictional number. The log holds step names,
 timings, the channel and the ref, never an account id, a key or Tex's words.
 The staging environment's `CONVEX_DEPLOY_KEY` is its only secret.
 
+**Actions → About-you setup live (staging)** runs
+`scripts/staging-about-you-live.mjs` from `main` only. Each scenario (typed,
+voice, skip, decline; all by default) sets a fresh fictional number up the
+same way, waits for the notes-ready text, then answers as that kind of new
+person. The voice scenario sends the words a voice note's transcript would
+carry, since the simulator takes text only. It fails when the notes-ready
+turn sends Gmail first instead of starting the about-you, when a sign-in link
+is in Tex's own words, or when the Gmail link does not go exactly once, by
+code, after Tex marks Gmail offered. Which steps Tex marked
+(`texOnboardingEvents`) is reported, never failed. Same secret, same log rule.
+
 ## Tex's browser, live
 
 **Actions → Browser Use Worker e2e (staging)** runs
