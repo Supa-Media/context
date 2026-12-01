@@ -1,0 +1,64 @@
+/**
+ * The staging setup-steps check's own helpers (`staging-about-you-live.mjs`).
+ *
+ * Sabotage record (temporary local edits, reverted):
+ * 1. `setupVerdict` not checking the ready step: "a notes-ready turn that sent Gmail first fails" fails.
+ * 2. `setupVerdict` allowing a link in Tex's words: "a link in Tex's own words fails" fails.
+ * 3. `stepsFor` keeping other accounts' rows: "steps are this account's, oldest first" fails.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { SCENARIOS, scenariosFor, setupVerdict, stepsFor } from "./staging-about-you-live.mjs";
+
+const LINK = "https://staging.example/signin/abcdefABCDEF0123";
+const ready = { name: "about_you", outcome: "offered", at: 1 };
+
+test("steps are this account's, oldest first", () => {
+  const lines = [
+    "Fetching rows...",
+    JSON.stringify({ userId: "u1", kind: "step", name: "gmail", outcome: "offered", at: 3 }),
+    JSON.stringify({ userId: "u2", kind: "step", name: "about_you", outcome: "done", at: 2 }),
+    JSON.stringify({ userId: "u1", kind: "connect", name: "gmail", outcome: "started", at: 4 }),
+    JSON.stringify({ userId: "u1", kind: "step", name: "about_you", outcome: "offered", at: 1 }),
+    "not json {",
+  ].join("\n");
+  assert.deepEqual(stepsFor(lines, "u1"), [{ name: "about_you", outcome: "offered", at: 1 }, { name: "gmail", outcome: "offered", at: 3 }]);
+});
+
+test("Gmail offered with one link sent by code passes, and Tex's marks are reported", () => {
+  const verdict = setupVerdict({ texts: ["What do you do?", "Thanks! Connect your Gmail next.", LINK], steps: [ready, { name: "about_you", outcome: "done", at: 2 }, { name: "gmail", outcome: "offered", at: 3 }] });
+  assert.deepEqual(verdict.problems, []);
+  assert.deepEqual(verdict.marks, ["about_you:offered", "about_you:done", "gmail:offered"]);
+  assert.equal(verdict.links, 1);
+});
+
+test("a skip with no Gmail offer and no link passes", () => {
+  assert.deepEqual(setupVerdict({ texts: ["Sure, ask me anything."], steps: [ready, { name: "about_you", outcome: "skipped", at: 2 }] }).problems, []);
+});
+
+test("a notes-ready turn that sent Gmail first fails", () => {
+  const { problems } = setupVerdict({ texts: ["Your notes are set up!", LINK], steps: [{ name: "gmail", outcome: "offered", at: 1 }] });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^ready:/);
+});
+
+test("a link in Tex's own words fails, and so does a link nobody offered or a second one", () => {
+  assert.match(setupVerdict({ texts: [`Connect here: ${LINK}`], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }] }).problems.join(), /own words/);
+  assert.match(setupVerdict({ texts: [LINK], steps: [ready] }).problems.join(), /not offered/);
+  assert.match(setupVerdict({ texts: [LINK, LINK], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }] }).problems.join(), /2 sign-in links/);
+});
+
+test("scenarios are the four kinds, all by default, and an unknown one is refused", () => {
+  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline"]);
+  assert.deepEqual(scenariosFor("all"), Object.keys(SCENARIOS));
+  assert.deepEqual(scenariosFor("skip"), ["skip"]);
+  assert.throws(() => scenariosFor("everything"), /scenario/);
+});
+
+test("nothing printed names an account, a key, a link or anybody's words", () => {
+  const source = readFileSync(new URL("./staging-about-you-live.mjs", import.meta.url), "utf8");
+  const logged = source.match(/log\(`[^`]*`\)|log\("[^"]*"\)/g) ?? [];
+  assert.ok(logged.length >= 5);
+  for (const line of logged) assert.doesNotMatch(line, /userId|DEPLOY_KEY|\$\{words|\$\{text|\$\{phone|\$\{link\b|messages/);
+});

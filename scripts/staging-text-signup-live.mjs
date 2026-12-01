@@ -86,10 +86,10 @@ function parseLines(text) {
   return rows;
 }
 
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** `convex` against the deployment the deploy key names; its output, never echoed. */
-function convex(args, env) {
+export function convex(args, env) {
   try {
     return execFileSync("pnpm", ["--filter", "@context/convex", "exec", "convex", ...args], {
       env,
@@ -102,13 +102,13 @@ function convex(args, env) {
   }
 }
 
-export async function run(env = process.env, { log = console.log } = {}) {
-  const { origin } = stagingGuard(env);
-  const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
-  const who = persona();
+/**
+ * One simulated 1:1 on staging, for this check and the setup-steps check (`staging-about-you-live.mjs`): send a text,
+ * read the thread, wait for Tex's answer, read a staging table, and wait for the number's account.
+ */
+export function simulatorChat(env, origin, phone) {
   const headers = { "content-type": "application/json", "x-simulator-key": simulatorKeyFor({ deployKey: env.CONVEX_DEPLOY_KEY, phone }) };
   const table = (name) => convex(["data", name, "--limit", "200", "--order", "desc", "--format", "jsonLines"], env);
-
   const send = async (step, text) => {
     const response = await fetch(simulatorSendUrl(origin), { method: "POST", headers, body: JSON.stringify({ phone, text }) }).catch(() => {
       throw new StepError(`${step}: the simulator did not answer.`);
@@ -116,14 +116,15 @@ export async function run(env = process.env, { log = console.log } = {}) {
     const failure = sendFailure(response.status);
     if (failure !== null) throw new StepError(`${step}: ${failure}.`);
   };
+  const thread = async () => {
+    const response = await fetch(simulatorThreadUrl(origin, phone), { headers }).catch(() => null);
+    return response !== null && response.status === 200 ? parseThread(await response.json()) : null;
+  };
   const answered = async (step, sentText) => {
     const start = Date.now();
     while (Date.now() - start < REPLY_TIMEOUT_MS) {
-      const response = await fetch(simulatorThreadUrl(origin, phone), { headers }).catch(() => null);
-      if (response !== null && response.status === 200) {
-        const thread = parseThread(await response.json());
-        if (!thread.typing && repliesAfter(thread.messages, sentText).length > 0) return;
-      }
+      const read = await thread();
+      if (read !== null && !read.typing && repliesAfter(read.messages, sentText).length > 0) return;
       await pause(POLL_MS);
     }
     throw new StepError(`${step}: Tex did not answer within ${REPLY_TIMEOUT_MS / 1000} seconds.`);
@@ -137,29 +138,43 @@ export async function run(env = process.env, { log = console.log } = {}) {
     }
     return null;
   };
+  return { send, thread, answered, table, setUp };
+}
+
+/** The fixed name-first exchange: introduce, take the suggested handle, else give one. The account's link row. */
+export async function setUpByText(chat, who, log) {
+  const start = Date.now();
+  const hello = `Hi Tex, I'm ${who.name}`;
+  await chat.send("hello", hello);
+  await chat.answered("hello", hello);
+  log(`hello: Tex answered in ${elapsedMs(start)} ms`);
+  const asked = Date.now();
+  await chat.send("yes", "yes");
+  let link = await chat.setUp(SET_UP_TIMEOUT_MS);
+  if (link === null) {
+    await chat.send("handle", who.handle);
+    link = await chat.setUp(SET_UP_TIMEOUT_MS);
+  }
+  if (link === null) throw new StepError("set up: no account was linked to the number.");
+  log(`set up: account made and linked by text in ${elapsedMs(asked)} ms (via ${link.via ?? "unknown"})`);
+  return link;
+}
+
+export async function run(env = process.env, { log = console.log } = {}) {
+  const { origin } = stagingGuard(env);
+  const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
+  const who = persona();
+  const chat = simulatorChat(env, origin, phone);
 
   // 1. A number nobody holds.
-  if (linkFor(table("phoneLinks"), phone) !== null) throw new StepError("number: already linked on staging; run again for a fresh one.");
+  if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError("number: already linked on staging; run again for a fresh one.");
   log(`number: a fresh fictional 555-01XX number`);
 
   // 2. The fixed exchange: introduce, take the suggested handle, else give one.
-  let start = Date.now();
-  const hello = `Hi Tex, I'm ${who.name}`;
-  await send("hello", hello);
-  await answered("hello", hello);
-  log(`hello: Tex answered in ${elapsedMs(start)} ms`);
-  start = Date.now();
-  await send("yes", "yes");
-  let link = await setUp(SET_UP_TIMEOUT_MS);
-  if (link === null) {
-    await send("handle", who.handle);
-    link = await setUp(SET_UP_TIMEOUT_MS);
-  }
-  if (link === null) throw new StepError("set up: no account was linked to the number.");
-  log(`set up: account made and linked by text in ${elapsedMs(start)} ms (via ${link.via ?? "unknown"})`);
+  const link = await setUpByText(chat, who, log);
 
   // 3. The sign-up's channel, in the table and in the export sign-ups.csv is written from.
-  const row = channelFor(table("signupChannels"), link.userId);
+  const row = channelFor(chat.table("signupChannels"), link.userId);
   if (row === null) throw new StepError("channel: no signupChannels row for the new account.");
   log(`channel: ${row.channel}; ref: ${row.ref ?? "none"}`);
   if (row.channel !== "tex") throw new StepError(`channel: expected tex, got ${row.channel}.`);
