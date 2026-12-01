@@ -424,13 +424,19 @@ export const consumeGoogleAttemptAndExchange = internalMutation({
       .query("googleConnectAttempts")
       .withIndex("by_hashed_state", (q) => q.eq("hashedState", args.hashedState))
       .unique();
-    if (attempt === null) return null;
+    // Each refusal says why in the deployment's log (a reason word only, never the state or a secret): the
+    // app shows one sentence for all of them, and a reconnect that failed on staging (2026-12-01) left no trace.
+    const refused = (reason: string) => {
+      console.log(JSON.stringify({ event: "google.connect_refused", reason, workspaceId: attempt?.workspaceId ?? null }));
+      return null;
+    };
+    if (attempt === null) return refused("no_attempt");
 
-    if ((attempt.flow as GoogleConnectFlow | undefined) !== "google") return null;
+    if ((attempt.flow as GoogleConnectFlow | undefined) !== "google") return refused("other_flow");
     requireGoogleProductsEnabled(attempt.products as GoogleProduct[]);
     await ctx.db.delete(attempt._id);
-    if (attempt.expiresAt < Date.now()) return null;
-    if (attempt.hashedCompletion !== args.hashedCompletion) return null;
+    if (attempt.expiresAt < Date.now()) return refused("expired");
+    if (attempt.hashedCompletion !== args.hashedCompletion) return refused("completion_mismatch");
     for (const product of attempt.products) await recordOnboarding(ctx, attempt.startedBy, { kind: "connect", name: product, outcome: "returned" });
 
     await ctx.scheduler.runAfter(0, internal.functions.googleConnect.exchangeAndBindGoogle, {

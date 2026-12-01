@@ -439,6 +439,31 @@ describe("the attack, run against every flow there is", () => {
       expect(shape(spent)).toBe(shape(neverIssued));
     });
 
+    /**
+     * The caller hears one answer; the deployment's log says which check refused, as a reason word only
+     * (a staging reconnect failed on 2026-12-01 and left no trace). Sabotage: dropping the `refused` call
+     * for the secret check fails this.
+     */
+    test(`${flow.name}: the log names why a completion was refused, never the state or a secret`, async () => {
+      if (flow.name !== "google") return;
+      flow.enable();
+      const { t, owner, workspaceId } = await ownerScenario();
+      const { authorizeUrl, completionSecret } = await flow.start(t, owner, workspaceId);
+      const state = new URL(authorizeUrl).searchParams.get("state") as string;
+      const logged: string[] = [];
+      const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => void logged.push(String(line)));
+      try {
+        await captureError(() => flow.complete(t, { state, code: "c", completionSecret: "not-the-one-kept" }));
+        await captureError(() => flow.complete(t, { state, code: "c", completionSecret }));
+      } finally {
+        spy.mockRestore();
+      }
+      const reasons = logged.filter((line) => line.includes("google.connect_refused")).map((line) => JSON.parse(line).reason);
+      expect(reasons).toEqual(["completion_mismatch", "no_attempt"]);
+      expect(logged.join("\n")).not.toContain(state);
+      expect(logged.join("\n")).not.toContain(completionSecret);
+    });
+
     /** A wrong secret spends the attempt, so it is never something to retry against. */
     test(`${flow.name}: a refused completion spends the attempt`, async () => {
       flow.enable();
