@@ -3,6 +3,7 @@ import {
   describeGoogleStartFailure,
   forgetGoogleCompletionSecret,
   GOOGLE_CALLBACK_PATH,
+  googleRedirectOrigins,
   googleRedirectUri,
   isGoogleAuthorizeUrl,
   parseGoogleCallback,
@@ -22,6 +23,23 @@ describe("Google connect helpers", () => {
     );
     expect(googleRedirectUri("https://attacker.invalid")).toBeNull();
     expect(googleRedirectUri(null)).toBeNull();
+  });
+
+  test("a build's own origin (staging's) finishes connect, and nothing looser does", () => {
+    const staging = googleRedirectOrigins("https://staging.fake-host.test");
+    expect(googleRedirectUri("https://staging.fake-host.test", staging)).toBe(
+      `https://staging.fake-host.test${GOOGLE_CALLBACK_PATH}`,
+    );
+    expect(googleRedirectUri("https://context.lc", staging)).toBe(`https://context.lc${GOOGLE_CALLBACK_PATH}`);
+    expect(googleRedirectUri("https://staging.fake-host.test.evil.example", staging)).toBeNull();
+    // Without the build's origin, staging is not an answer.
+    expect(googleRedirectUri("https://staging.fake-host.test", googleRedirectOrigins(undefined))).toBeNull();
+    // Only an exact https origin is taken from the build.
+    expect(googleRedirectOrigins("http://staging.fake-host.test")).toEqual(["https://context.lc", "http://localhost:4601"]);
+    expect(googleRedirectOrigins("https://staging.fake-host.test/path")).toEqual(["https://context.lc", "http://localhost:4601"]);
+    expect(googleRedirectOrigins("https://user@staging.fake-host.test")).toEqual(["https://context.lc", "http://localhost:4601"]);
+    expect(googleRedirectOrigins("not a url")).toEqual(["https://context.lc", "http://localhost:4601"]);
+    expect(googleRedirectOrigins("https://context.lc")).toEqual(["https://context.lc", "http://localhost:4601"]);
   });
 
   test("only a Google consent URL is followed", () => {

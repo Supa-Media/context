@@ -91,8 +91,11 @@ billing sessions or connector sync state as a shortcut to a working login.
 Encrypted storage credentials are bound to workspace IDs and encryption keys;
 a copied row cannot be decrypted with staging's independent key.
 
-Google requires its staging callback URL to be registered with the provider
-before enabling its connect UI. Google mail/calendar connection
+Google requires its staging callback URL
+(`https://staging.context.lc/connect/google`) to be registered on staging's
+Google OAuth client. The web app offers Connect Google on the origin its build
+names in `EXPO_PUBLIC_SITE_ORIGIN`, and Convex accepts only a redirect on its
+own `APP_ORIGIN`, so neither names staging's host in code. Google mail/calendar connection
 flags can remain disabled while registration is pending. Email ingestion uses
 `staging.context.lc` and requires its own MX records and Email Routing rule to
 `context-email-staging`; deploying the Worker does not change production MX.
