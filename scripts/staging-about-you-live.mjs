@@ -113,6 +113,28 @@ export function linkKindsOf(texts) {
 }
 
 /**
+ * The path of each connect link in Tex's own words, its host dropped and any segment that could carry a code or an id
+ * (digits, or longer than 16 characters) shown as `:id`, so a run says which page he handed out and never a secret.
+ */
+export function connectPathsOf(texts) {
+  const paths = [];
+  for (const text of texts) {
+    if (SIGN_IN.test(text)) continue;
+    for (const raw of String(text).match(/https?:\/\/\S+/g) ?? []) {
+      let url;
+      try {
+        url = new URL(raw.replace(/[).,!?]+$/, ""));
+      } catch {
+        continue;
+      }
+      if (!/connect|gmail|google/i.test(url.pathname)) continue;
+      paths.push(url.pathname.split("/").map((part) => (/\d/.test(part) || part.length > 16 ? ":id" : part)).join("/") + (url.search ? "?…" : ""));
+    }
+  }
+  return paths;
+}
+
+/**
  * The verdict on one scenario: `{ problems, marks, links }`. `texts`: Tex's texts in the thread (strings). `steps`:
  * `stepsFor`. Problems are what code got wrong; marks are what Tex chose, reported only.
  */
@@ -139,7 +161,7 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
   // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
   // did not come from the setup step's mark shows here and not in `links`.
   const otherLinks = texts.filter((text) => !SIGN_IN.test(text) && /https?:\/\//.test(text)).length;
-  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(texts) };
+  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(texts), connectPaths: connectPathsOf(texts) };
 }
 
 async function runScenario(env, origin, name, log) {
@@ -191,7 +213,7 @@ async function runScenario(env, origin, name, log) {
     saidYes = true;
   }
   const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name) });
-  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
+  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;
 }

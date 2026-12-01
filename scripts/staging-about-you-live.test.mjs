@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCENARIOS, linkKindsOf, scenariosFor, setupVerdict, stepsFor } from "./staging-about-you-live.mjs";
+import { SCENARIOS, connectPathsOf, linkKindsOf, scenariosFor, setupVerdict, stepsFor } from "./staging-about-you-live.mjs";
 
 const LINK = "https://staging.example/signin/abcdefABCDEF0123";
 const ready = { name: "about_you", outcome: "offered", at: 1 };
@@ -96,4 +96,8 @@ test("the gmail scenario needs the mark, exactly one sign-in link from code and 
   assert.match(setupVerdict({ texts: ["Connect here https://app.example/connect/gmail"], steps: [ready], expectGmail: true }).problems.join(), /never marked.*0 sign-in links.*own texts carried a link/);
   assert.match(setupVerdict({ texts: ["Also https://app.example/connect/gmail", LINK], steps: [ready, offered], expectGmail: true }).problems.join(), /own texts carried a link/);
   assert.ok(Object.hasOwn(SCENARIOS, "gmail"));
+});
+
+test("connect paths drop the host and hide anything that could be a code", () => {
+  assert.deepEqual(connectPathsOf(["Tap https://app.example/connect/gmail?ws=abc.", `Or ${LINK}`, "https://app.example/settings/connected/q8Zk2LmN0pQrStUv"]), ["/connect/gmail?…", "/settings/connected/:id"]);
 });
