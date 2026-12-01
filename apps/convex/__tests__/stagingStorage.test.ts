@@ -138,3 +138,52 @@ describe("reset", () => {
     expect(await t.run((ctx) => ctx.db.query("storageBindings").collect())).toHaveLength(1);
   });
 });
+
+describe("readiness opens the binding, not the row", () => {
+  const check = (t: TestConvex, handle: string) => t.action(internal.functions.stagingStorage.checkStagingStorage, { handle });
+
+  test("refuses off staging", async () => {
+    const t = deployment();
+    const owner = await createUser(t, "someone@example.invalid");
+    await createWorkspace(t, owner, "someone");
+    expect(await check(t, "someone")).toEqual({ staging: false, found: false, opens: false });
+  });
+
+  test("an account with no storage does not open", async () => {
+    onStaging();
+    const t = deployment();
+    const owner = await createUser(t, "someone@example.invalid");
+    await createWorkspace(t, owner, "someone");
+    expect(await check(t, "someone")).toEqual({ staging: true, found: true, opens: false });
+    expect(await check(t, "nobody-here")).toEqual({ staging: true, found: false, opens: false });
+  });
+
+  test("a row the gateway would not be handed reads as not opening, where the row alone said storage", async () => {
+    onStaging();
+    const t = deployment();
+    const owner = await createUser(t, "someone@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "someone");
+    await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "fake-bucket", status: "error" });
+    expect(await run(t, "someone", true)).toMatchObject({ hasStorage: true, status: "error" });
+    expect(await check(t, "someone")).toEqual({ staging: true, found: true, opens: false });
+  });
+
+  test("a connected row opens", async () => {
+    onStaging();
+    const t = deployment();
+    const owner = await createUser(t, "someone@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "someone");
+    await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "fake-bucket", status: "connected" });
+    expect(await check(t, "someone")).toEqual({ staging: true, found: true, opens: true });
+  });
+
+  test("the report names the row's status", async () => {
+    onStaging();
+    const t = deployment();
+    const owner = await createUser(t, "someone@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "someone");
+    await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "fake-bucket" });
+    const report = await run(t, "someone", true);
+    expect(typeof report.status).toBe("string");
+  });
+});
