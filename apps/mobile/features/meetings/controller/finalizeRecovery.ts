@@ -90,13 +90,23 @@ export class FinalizeRecoveryMixin {
    * branch keeps the *live* recorder, see `retainedRecorder`, and never reaches
    * this method).
    */
-  recoverInterruptedRecordings(this: MeetingsControllerShape, now?: number): void {
+  recoverInterruptedRecordings(
+    this: MeetingsControllerShape,
+    now?: number,
+    recordingElsewhere: ReadonlySet<string> = new Set(),
+  ): void {
     const config = this.config;
     if (config === null) return;
     const at = now ?? config.now?.() ?? Date.now();
 
     for (const record of this.snapshot.records) {
       if (!isLive(record.session.state)) continue;
+      /*
+        Not interrupted: another tab of this browser holds its recording lease
+        and is recording it now. Ending it here filed its first minutes as the
+        whole meeting while that tab kept recording (`recordingLease.ts`).
+      */
+      if (recordingElsewhere.has(record.session.id)) continue;
       const at_ = new Date(at).toISOString();
 
       /*

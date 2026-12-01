@@ -1,0 +1,128 @@
+import { describe, expect, test } from "@jest/globals";
+import { ConvexError } from "convex/values";
+import { createConvexGateway } from "../features/meetings/convexGateway";
+import { PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/protocol";
+import { seedSession } from "../features/meetings/session";
+import { parseMeetingNote, renderMeetingNote } from "@context/meetings/note";
+
+/**
+ * A FINALIZE THAT MEETS ITS OWN NOTE, AND THE NOTE IS SHORTER.
+ *
+ * The phone's writer is create-only, so a second finalize of one meeting is
+ * refused with `CONFLICT` at the meeting's own path, and that used to be the
+ * whole answer: "it is this meeting's note, from a write whose answer was
+ * lost". On 2026-11-30 it was this meeting's note filed by another tab after
+ * two minutes, and the recording tab's thirty-seven more were written nowhere.
+ * Now the writer reads the note and splices in what it lacks.
+ *
+ * ## Sabotage record
+ *
+ *   `completeInto` not called on `CONFLICT`                       2 of 4 fail
+ *   written without `expectedEtag`                               2 of 4 fail
+ */
+
+const STARTED = "2026-12-01T01:13:48.000Z";
+const ID = "mtg_14twka755dv2t3vy0wpy";
+
+function segment(id: string, startMs: number, text: string) {
+  return { id: `${ID}:${id}`, startMs, endMs: startMs + 4000, text, speaker: null, confidence: null, channel: "mic" as const };
+}
+
+function whole(): MeetingSession {
+  return {
+    ...seedSession({
+      id: ID,
+      version: PROTOCOL_VERSION,
+      title: "Untitled meeting",
+      startedAt: STARTED,
+      source: { kind: "unknown" },
+      device: { platform: "web", name: "a browser" },
+      transcription: "cloud",
+    }),
+    state: "finalizing",
+    endedAt: "2026-12-01T01:52:48.000Z",
+    recordedMs: 39 * 60_000,
+    transcript: [
+      segment("a", 0, "what are some things we want to test"),
+      segment("b", 86_000, "we need to run a pass"),
+      segment("c", 20 * 60_000, "ship it on Monday"),
+    ],
+  } as MeetingSession;
+}
+
+/** A bucket of notes by path, with an etag that moves on every write. */
+function bucket() {
+  const notes = new Map<string, { text: string; version: number }>();
+  const writes: Array<{ path: string; expectedEtag?: string }> = [];
+  const refuse = (code: string) => new ConvexError({ code, message: "server prose" });
+  return {
+    notes,
+    writes,
+    readNote: async ({ path }: { workspaceId: string; path: string }) => {
+      const note = notes.get(path);
+      if (note === undefined) throw refuse("FILE_NOT_FOUND");
+      return { path, text: note.text, etag: `v${note.version}` };
+    },
+    writeNote: async ({ path, text, expectedEtag }: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => {
+      writes.push({ path, expectedEtag });
+      const note = notes.get(path);
+      if (note !== undefined && expectedEtag !== `v${note.version}`) throw refuse("CONFLICT");
+      notes.set(path, { text, version: (note?.version ?? 0) + 1 });
+      return { path };
+    },
+  };
+}
+
+function writer(store = bucket()) {
+  const gateway = createConvexGateway({
+    writeNote: store.writeNote,
+    readNote: store.readNote,
+    resolveWorkspaceId: () => "ws-1",
+    now: () => "2026-12-01T01:54:00.000Z",
+  });
+  return { gateway, store };
+}
+
+describe("a finalize that meets its own shorter note", () => {
+  test("the words the note lacks are added to it", async () => {
+    const { gateway, store } = writer();
+    // Another tab filed the first two minutes.
+    const early = { ...whole(), transcript: whole().transcript.slice(0, 2), endedAt: "2026-12-01T01:15:42.000Z", recordedMs: 114_000 };
+    const first = await gateway.finalize(null, early);
+    const path = first.notePath!;
+
+    const ack = await gateway.finalize(null, whole());
+    expect(ack.notePath).toBe(path);
+    const parsed = parseMeetingNote(store.notes.get(path)!.text);
+    expect(parsed.transcript).toContain("ship it on Monday");
+    expect(parsed.transcript).toContain("we need to run a pass");
+    expect(parsed.frontmatter.duration).toBe("39m");
+  });
+
+  test("it is written over the version that was read", async () => {
+    const { gateway, store } = writer();
+    const early = { ...whole(), transcript: whole().transcript.slice(0, 1) };
+    await gateway.finalize(null, early);
+    await gateway.finalize(null, whole());
+    expect(store.writes.at(-1)!.expectedEtag).toBe("v1");
+  });
+
+  test("a retry of the same meeting writes nothing more", async () => {
+    const { gateway, store } = writer();
+    await gateway.finalize(null, whole());
+    const before = store.writes.length;
+    await gateway.finalize(null, whole());
+    // One create attempt refused, and no splice.
+    expect(store.writes.length).toBe(before + 1);
+  });
+
+  test("another meeting's note at that path is left alone", async () => {
+    const { gateway, store } = writer();
+    const first = await gateway.finalize(null, whole());
+    const path = first.notePath!;
+    const stranger = renderMeetingNote({ ...whole(), id: "mtg_00000000000000000000", state: "complete", notePath: path, transcript: [] }, { now: "x" });
+    store.notes.set(path, { text: stranger, version: 9 });
+    await gateway.finalize(null, whole());
+    expect(store.notes.get(path)!.text).toBe(stranger);
+  });
+});
