@@ -9,10 +9,15 @@
  * (`orient { for, check: true }`). The bot's own line in that note clears it; a routine is also cleared where it is
  * marked answered. Rows older than two weeks go, and a bot keeps at most `MAX_PER_BOT`.
  *
+ * Each add, read, answer and close is also appended to the bots' event log (`botEvents.js`), which keeps the history
+ * this queue drops. `read_at` is the bot's own first read of an item's note since its newest line arrived: an item
+ * with none, or an older one, is unread.
+ *
  * What it keeps: note ids, paths, areas, who wrote and when. Never a message's words.
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { botEvents } from "./botEvents.js";
 
 const { mailJoinName } = areaBots;
 
@@ -32,13 +37,17 @@ export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine"]);
 function addAskColumn(sql) {
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_inbox')")).map((column) => column.name);
   if (!columns.includes("ask")) sql.exec("ALTER TABLE ws_bot_inbox ADD COLUMN ask INTEGER NOT NULL DEFAULT 0");
+  if (!columns.includes("read_at")) sql.exec("ALTER TABLE ws_bot_inbox ADD COLUMN read_at INTEGER");
 }
+
+/** Whether an item is unread: its bot has not read its note since its newest line. */
+const unread = (row) => row.read_at === null || row.read_at === undefined || Number(row.read_at) < Number(row.at);
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? noteId : `path:${note}`);
 
 /**
- * `{add, clear, closeAsk, clearRoutines, check, checks, counts}` over the object's SQL. `rows.byNoteId` gives a note's path now,
+ * `{add, clear, closeAsk, close, read, clearRoutines, check, seen, lastCheck, checks, counts, events}` over the object's SQL. `rows.byNoteId` gives a note's path now,
  * so an item follows its note through a move, and one whose note is gone is dropped.
  *
  * @param {any} sql
@@ -47,6 +56,10 @@ const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? n
 export function botInbox(sql, { rows = null, now = Date.now } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   addAskColumn(sql);
+  const events = botEvents(sql, { now });
+
+  /** The items `bot` has waiting in one note at or before `at`, before they are cleared: what the log records. */
+  const waitingIn = (bot, key, at = Infinity) => all(sql.exec("SELECT * FROM ws_bot_inbox WHERE bot = ? AND note_key = ?", bot, key)).filter((row) => Number(row.at) <= at);
 
   function prune(bot, at) {
     sql.exec("DELETE FROM ws_bot_inbox WHERE at < ?", at - BOT_INBOX_KEPT_MS);
@@ -77,28 +90,64 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
         when,
         ask === true ? 1 : 0,
       );
+      events.record({ bot: name, event: "asked", noteKey: keyOf(noteId, note), note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", from, at: when });
       prune(name, now());
     },
     /** `bot` wrote in this note at `at`: what was waiting there from before then is answered. */
     clear(bot, { noteId = null, note = "" }, at) {
       if (!Number.isFinite(at)) return;
-      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ? AND at <= ?", mailJoinName(bot), keyOf(noteId, note), at);
+      const name = mailJoinName(bot);
+      const key = keyOf(noteId, note);
+      const answered = waitingIn(name, key, at);
+      if (answered.length === 0) return;
+      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ? AND at <= ?", name, key, at);
+      for (const row of answered) events.record({ bot: name, event: "answered", noteKey: key, note: row.note, mailKind: row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note", at });
     },
     /**
      * The ask `bot` was sent here at `at` is closed by finished work (`askUntil.js`): the item goes, or, when newer lines
      * wait there too, stays as plain mail.
      */
-    closeAsk(bot, { noteId = null, note = "" }, at) {
+    closeAsk(bot, { noteId = null, note = "" }, at, { where = null } = {}) {
       if (!Number.isFinite(at)) return;
       const name = mailJoinName(bot);
       const key = keyOf(noteId, note);
+      const closed = waitingIn(name, key);
       sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ? AND at <= ?", name, key, at);
       sql.exec("UPDATE ws_bot_inbox SET ask = 0 WHERE bot = ? AND note_key = ?", name, key);
+      if (closed.some((row) => Number(row.ask ?? 0) === 1)) events.record({ bot: name, event: "closed", noteKey: key, note: closed[0].note, mailKind: "ask", by: "work", where, at: now() });
+    },
+    /**
+     * `bot` closed what waits for it in this note without answering there (won't reply): it leaves the queue, and the
+     * log keeps who closed it, when, and where the answer went if it names one. `{closed: n}`, 0 when nothing waited.
+     */
+    close(bot, { noteId = null, note = "" }, { where = null, reason = null } = {}) {
+      const name = mailJoinName(bot);
+      if (name === "") return { closed: 0 };
+      const key = keyOf(noteId, note);
+      const waiting = waitingIn(name, key);
+      if (waiting.length === 0) return { closed: 0 };
+      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ?", name, key);
+      for (const row of waiting) events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note", by: "bot", where, reason, at: now() });
+      return { closed: waiting.length };
+    },
+    /** `bot`'s own connection read this note at `at`: what waited for it there is read. Logged once per arrival. */
+    read(bot, { noteId = null, note = "" }, at = now()) {
+      const name = mailJoinName(bot);
+      if (name === "" || !Number.isFinite(at)) return;
+      const key = keyOf(noteId, note);
+      const fresh = waitingIn(name, key, at).filter(unread);
+      if (fresh.length === 0) return;
+      sql.exec("UPDATE ws_bot_inbox SET read_at = ? WHERE bot = ? AND note_key = ? AND at <= ?", at, name, key, at);
+      for (const row of fresh) events.record({ bot: name, event: "read", noteKey: key, note: row.note, mailKind: row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note", at });
     },
     /** `bot` answered its routines in `area` at `at` (its own mail note there, `areaRoutines.js` `recordMail`). */
     clearRoutines(bot, area, at) {
       if (!Number.isFinite(at)) return;
-      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND area = ? AND kind = 'routine' AND at <= ?", mailJoinName(bot), area, at);
+      const name = mailJoinName(bot);
+      const answered = all(sql.exec("SELECT * FROM ws_bot_inbox WHERE bot = ? AND area = ? AND kind = 'routine'", name, area)).filter((row) => Number(row.at) <= at);
+      if (answered.length === 0) return;
+      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND area = ? AND kind = 'routine' AND at <= ?", name, area, at);
+      for (const row of answered) events.record({ bot: name, event: "answered", noteKey: row.note_key, note: row.note, mailKind: "routine", at });
     },
     /**
      * `bot` checked in: its time is kept, and it is handed what waits for it in notes `sees` lets this reader read,
@@ -153,5 +202,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       }
       return [...counted].map(([bot, { count, asks }]) => ({ bot, count, asks }));
     },
+    /** The event log, for the scorecard's reads (`botEvents.js`). */
+    events,
   };
 }

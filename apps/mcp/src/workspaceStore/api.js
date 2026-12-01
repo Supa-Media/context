@@ -210,6 +210,8 @@ export function workspaceClient(env, workspaceId) {
     botsState: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     botsCheck: async ({ bot, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.check", { bot, scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // A bot's won't-reply close of what waits for it in one note, at that same clearance.
+    botsClose: async ({ bot, path, where = null, reason = null, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.close", { bot, path, ...(where ? { where } : {}), ...(reason ? { reason } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // One routine sent to its bot now, at that same clearance.
     botsRunNow: async ({ path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.run_now", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.

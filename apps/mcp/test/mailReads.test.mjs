@@ -125,6 +125,7 @@ test("an AI read of a note with mail is that client's receipt, for the person wh
   assert.equal(kept.length, 1);
   assert.deepEqual({ path: kept[0].path, by: kept[0].by, reader: kept[0].reader, name: kept[0].name, clientName: kept[0].clientName }, { path: "bots/grok/mail/seyi.md", by: "ai", reader: "ai:u1:c1", name: "@seyi", clientName: "Claude Code" });
   assert.equal(kept[0].scope, "team", "judged as a read is");
+  assert.equal(kept[0].bot, undefined, "an unbound client marks no bot's mail read");
 });
 
 test("a bound bot's login reads as the bot, not as the app it connects through", async () => {
@@ -135,6 +136,8 @@ test("a bound bot's login reads as the bot, not as the app it connects through",
   countAiMailRead("read_note", { path: "bots/grok/mail/seyi.md" }, store, answer("# Mail\n\n```mail\n- 2026-11-26T00:00:00.000Z @seyi to everyone: yo\n```\n"));
   await Promise.all(deferred);
   assert.equal(kept[0].clientName, "Grok Bot");
+  // Only a bound login names the bot whose waiting mail it marks read (`workspaceStore/botInbox.js` `read`).
+  assert.equal(kept[0].bot, "grok-bot");
 });
 
 test("an AI read of a note without mail keeps nothing, nor a failed read", async () => {

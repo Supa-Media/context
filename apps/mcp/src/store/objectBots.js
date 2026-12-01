@@ -36,6 +36,17 @@ export function objectFirstBots(options) {
         return null;
       }
     },
+    /** A won't-reply close: `{closed}` items left the bot's queue, or null where unserved. */
+    async close(bot, path, { where = null, reason = null } = {}) {
+      if (typeof client.botsClose !== "function") return null;
+      try {
+        const answer = await client.botsClose({ ...judged, bot, path, where, reason });
+        return answer?.served === true ? { closed: Number(answer.closed) || 0 } : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     /** One routine sent now: its outcome, null for no routine this reader sees, or undefined where unserved. */
     async runNow(path) {
       if (typeof client.botsRunNow !== "function") return undefined;

@@ -38,6 +38,7 @@ import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import { mailRoute } from "./mailRoute.js";
 import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
+import { deliveredKind } from "../mail/kinds.js";
 
 const { parseMail } = mail;
 const { mailJoinName } = areaBots;
@@ -168,7 +169,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const bot = holder === null ? null : (folderBot ?? bots.mailOf(holder));
     const writer = newest.from.toLowerCase();
     const at = Date.parse(newest.at);
-    const ask = newest.mailKind === "ask";
+    // An interrupt is an ask that must be read now (`mail/kinds.js`).
+    const ask = deliveredKind(newest.mailKind) === "ask";
     if (bot !== null) {
       // What the bot said it used, and the routines it answered (`areaRoutines.js`).
       routines?.recordMail(noteId, area, folderBot ?? holder);

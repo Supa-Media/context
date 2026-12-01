@@ -1,0 +1,103 @@
+/**
+ * What happened to each bot's mail, kept as history (`projects/legible-messaging-state`, approved by Seyi 2026-12-01:
+ * "a lot of times seats are silent because they arent getting mail properly ... being able to see in the chart and the
+ * bot page how many unread or unreplied things, and then maybe giving agents the ability to mark things as wont
+ * reply").
+ *
+ * The bot inbox (`botInbox.js`) is a live queue: a row goes when it is answered, and old rows are pruned. So a silent
+ * bot that never got its mail, one that read it and said nothing, and one that answered elsewhere all leave the same
+ * nothing behind. This log keeps one row per event, appended where the inbox adds and clears an item:
+ *
+ *   - `asked`: a mail line or a routine reached the bot's inbox (`mailKind` `note` | `ask` | `routine`).
+ *   - `read`: the bot's own connection read a note holding mail waiting for it, the first read after it arrived.
+ *   - `answered`: the bot wrote in that note (or answered the routine), which cleared the item.
+ *   - `closed`: the item left the queue with no answer there: the bot closed it as won't-reply, naming where the
+ *     answer went if anywhere (`by: "bot"`), or the work an ask linked was saved finished (`by: "work"`, `askUntil.js`).
+ *
+ * Every event also adds one to that bot's day in `ws_bot_days`, so a week or a month is read without scanning events.
+ * Rows are never changed; events older than `BOT_EVENTS_KEPT_MS` go, and the daily rollups stay.
+ *
+ * What it keeps: bot names, note ids and paths, senders, times and the kind of line. Never a message's words; a
+ * close's `where` is a note path or a link the bot names, and its `reason` a short phrase it chose.
+ */
+
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS ws_bot_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, event TEXT NOT NULL, note_key TEXT NOT NULL, note TEXT NOT NULL, mail_kind TEXT, sender TEXT, by TEXT, where_to TEXT, reason TEXT, at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS ws_bot_events_bot_at ON ws_bot_events (bot, at)",
+  "CREATE TABLE IF NOT EXISTS ws_bot_days (bot TEXT NOT NULL, day TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, closed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, day))",
+];
+
+export const BOT_EVENTS = Object.freeze(["asked", "read", "answered", "closed"]);
+export const MAIL_KINDS = Object.freeze(["note", "ask", "routine"]);
+/** Who closed an item: the bot itself (won't reply), or finished work an ask linked. */
+export const CLOSED_BY = Object.freeze(["bot", "work"]);
+/** Raw events older than this go; the daily counts stay. A year and a month, so a year's trend has its events. */
+export const BOT_EVENTS_KEPT_MS = 400 * 24 * 60 * 60 * 1000;
+/** The most events one read hands back. */
+export const MAX_EVENTS = 500;
+export const MAX_WHERE = 512;
+export const MAX_REASON = 120;
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
+const text = (value, max) => (typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, max) : null);
+const COLUMN = { asked: "asked", read: "read", answered: "answered", closed: "closed" };
+
+/**
+ * `{record, of, days}` over the object's SQL. `bot` is a mail name (`mailJoinName`); the inbox passes it already
+ * normalised.
+ *
+ * @param {any} sql
+ * @param {{now?: () => number}} deps
+ */
+export function botEvents(sql, { now = Date.now } = {}) {
+  for (const statement of SCHEMA) sql.exec(statement);
+  let pruned = 0;
+
+  return {
+    /** One event. Returns false for one it refuses to keep, so a malformed one never fails the save it rides on. */
+    record({ bot, event, noteKey, note, mailKind = null, from = null, by = null, where = null, reason = null, at = now() }) {
+      if (typeof bot !== "string" || bot === "" || !BOT_EVENTS.includes(event)) return false;
+      if (typeof noteKey !== "string" || noteKey === "" || typeof note !== "string" || note === "") return false;
+      if (mailKind !== null && !MAIL_KINDS.includes(mailKind)) return false;
+      if (by !== null && !CLOSED_BY.includes(by)) return false;
+      const when = Number.isFinite(at) ? Math.min(at, now()) : now();
+      sql.exec(
+        "INSERT INTO ws_bot_events (bot, event, note_key, note, mail_kind, sender, by, where_to, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        bot, event, noteKey, note, mailKind, text(from, 80), by, text(where, MAX_WHERE), text(reason, MAX_REASON), when,
+      );
+      const column = COLUMN[event];
+      const asks = event === "asked" && mailKind === "ask" ? 1 : 0;
+      sql.exec(
+        `INSERT INTO ws_bot_days (bot, day, ${column}, asks) VALUES (?, ?, 1, ?) ON CONFLICT (bot, day) DO UPDATE SET ${column} = ${column} + 1, asks = asks + excluded.asks`,
+        bot, dayOf(when), asks,
+      );
+      // Old events go now and then, never on every write.
+      if ((pruned += 1) % 100 === 1) sql.exec("DELETE FROM ws_bot_events WHERE at < ?", now() - BOT_EVENTS_KEPT_MS);
+      return true;
+    },
+
+    /** One bot's events since `since` (ms), oldest first: `[{event, note, mailKind, from, by, where, reason, at}]`. */
+    of(bot, { since = 0, sees = () => true, limit = MAX_EVENTS } = {}) {
+      const rows = all(sql.exec("SELECT * FROM ws_bot_events WHERE bot = ? AND at >= ? ORDER BY seq LIMIT ?", bot, since, Math.min(limit, MAX_EVENTS)));
+      return rows.filter((row) => sees(row.note)).map((row) => ({
+        event: row.event,
+        note: row.note,
+        mailKind: row.mail_kind ?? null,
+        from: row.sender ?? null,
+        by: row.by ?? null,
+        where: row.where_to ?? null,
+        reason: row.reason ?? null,
+        at: Number(row.at),
+      }));
+    },
+
+    /** Daily counts from `sinceDay` (`YYYY-MM-DD`) on, for one bot or every bot: `[{bot, day, asked, asks, read, answered, closed}]`. */
+    days({ bot = null, sinceDay = "0000-00-00" } = {}) {
+      const rows = bot === null
+        ? all(sql.exec("SELECT * FROM ws_bot_days WHERE day >= ? ORDER BY bot, day", sinceDay))
+        : all(sql.exec("SELECT * FROM ws_bot_days WHERE bot = ? AND day >= ? ORDER BY day", bot, sinceDay));
+      return rows.map((row) => ({ bot: row.bot, day: row.day, asked: Number(row.asked), asks: Number(row.asks), read: Number(row.read), answered: Number(row.answered), closed: Number(row.closed) }));
+    },
+  };
+}

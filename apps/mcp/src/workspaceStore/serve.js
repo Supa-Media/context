@@ -7,6 +7,7 @@
  */
 
 import { serveMachineCall } from "./serveMachines.js";
+import { liveRowByPath } from "./rowsByPath.js";
 import { canSee, PrivacyOverrides } from "../privacy/engine.js";
 import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
@@ -298,6 +299,20 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = judgeFor(rows, fields, store.members ?? null);
       const previousAt = store.areaRoutines.inbox.lastCheck(bot);
       return Response.json({ served: true, previousAt, items: store.areaRoutines.inbox.check(bot, (path) => judge.sees({ path })) });
+    }
+    // A bot closes what waits for it in one note without answering there (`botInbox.js` `close`): only a note this
+    // reader may read, and only for the bot the gateway found this connection bound as (`tools/notes/mail.js`).
+    if (op === "ws.bots.close") {
+      if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      const bot = typeof fields.bot === "string" ? fields.bot.trim().slice(0, 80) : "";
+      const path = typeof fields.path === "string" ? fields.path : "";
+      const row = path === "" ? null : liveRowByPath(store.sql, path);
+      if (bot === "" || row === null || row.kind !== "file" || !judge.sees(row)) return Response.json({ served: true, closed: 0 });
+      const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(row.storageKey ?? "")?.[1] ?? null;
+      const where = typeof fields.where === "string" ? fields.where : null;
+      const reason = typeof fields.reason === "string" ? fields.reason : null;
+      return Response.json({ served: true, ...store.areaRoutines.inbox.close(bot, { noteId, note: row.path }, { where, reason }) });
     }
     // One routine sent now (`areaRoutines.js` `runNow`), only one this reader may read: an unseen path is "no routine".
     if (op === "ws.bots.run_now") {

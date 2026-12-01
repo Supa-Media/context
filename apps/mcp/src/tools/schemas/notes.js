@@ -206,7 +206,7 @@ export function noteWriteToolDefinitions() {
             type: "object",
             description:
               "Mail on this note instead of rewriting it; pass this without content. " +
-              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to? } sends a message, signed with your mailbox's name when you pass mailbox.",
+              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to? } sends a message, signed with your mailbox's name when you pass mailbox; { close: true, where? } closes what waits for your bot here without replying.",
             properties: {
               join: { type: "string", description: "join: a short name for your role here, letters, digits and dashes, e.g. lead, builder, reviewer." },
               device: {
@@ -238,6 +238,13 @@ export function noteWriteToolDefinitions() {
                 description:
                   "alone, without join or text: true makes this note's mail read-only, a memo only its area's owner and delegate post in (everyone else still reads it); false opens it again. Only that owner or delegate may change it.",
               },
+              close: {
+                type: "boolean",
+                description:
+                  "alone, or with where and reason: true closes what waits for your bot in this note without replying (won't reply). It leaves your queue, wakes nobody and writes nothing to the note; who closed it and when are kept. Only a connection bound as a bot closes its own mail.",
+              },
+              where: { type: "string", description: "close: where the answer went instead, a note path or a link, so the close is not read as silence." },
+              reason: { type: "string", description: "close: a short phrase, e.g. \"no reply needed\" or \"answered in the thread\"." },
               used: {
                 type: "number",
                 description:

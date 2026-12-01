@@ -31,6 +31,7 @@
  * in the note as any other agent would.
  */
 
+import { deliveredKind } from "./kinds.js";
 import { callTexStore, ownerName, texStoreStub, texTimers } from "../texStore/wire.js";
 import { workspaceStub } from "../workspaceStore/api.js";
 
@@ -106,7 +107,7 @@ async function toMachine(env, workspaceId, box, line) {
   const mail = {
     messageId: messageIdOf(line, box.mailboxId),
     // An interrupt is Tex's to its own job; to a machine it is an ask that needs reading now.
-    kind: line.mailKind === "ask" || line.mailKind === "interrupt" ? "ask" : "note",
+    kind: deliveredKind(line.mailKind),
     from: String(line.from).slice(0, 100),
     to: String(line.to).slice(0, 40),
     text: String(line.text).slice(0, 4000),

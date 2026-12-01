@@ -1,0 +1,284 @@
+// The bots' mail history (`src/workspaceStore/botEvents.js`, written by `botInbox.js`) and the won't-reply close
+// (`src/tools/notes/mailClose.js`, `ws.bots.close`), from projects/legible-messaging-state (Seyi, 2026-12-01: "a lot of
+// times seats are silent because they arent getting mail properly ... giving agents the ability to mark things as wont
+// reply"). And the one kind mapping (`src/mail/kinds.js`). Fake values only.
+//
+// Sabotage: drop `events.record` from `botInbox.js` `add` → "every line that reaches a bot is logged" fails; drop the
+// `judge.sees(row)` check from `ws.bots.close` in `serve.js` → "a reader who can't see the note closes nothing" fails;
+// drop `bot` from `mail/reads.js` → mailReads.test.mjs "a bound bot's login reads as the bot" fails; make `deliveredKind`
+// return the kind unchanged → the kind tests fail.
+import test from "node:test";
+import assert from "node:assert/strict";
+import mail from "../../../packages/shared/src/mail.cjs";
+import { areaRoutinesWatch } from "../src/workspaceStore/areaRoutines.js";
+import { botMailWatch } from "../src/workspaceStore/botMail.js";
+import { botEvents, BOT_EVENTS_KEPT_MS } from "../src/workspaceStore/botEvents.js";
+import { deliveredKind } from "../src/mail/kinds.js";
+import { mailFrom } from "../src/machines/jobRoutes.js";
+import { toolCloseMail } from "../src/tools/notes/mailClose.js";
+import { WorkspaceStore } from "../src/workspaceStore.js";
+import { durableSqlite } from "./durableSqlite.mjs";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  DatabaseSync = null;
+}
+const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
+
+const AREA = "areas/operations/Scorecard";
+const KIM = `${AREA}/mail/kim.md`;
+const TASK = "projects/launch/task.md";
+const SECRET_WORDS = "The launch code is 4471";
+
+function withMail(text, entry) {
+  const { changes, error } = mail.appendMail(text, entry);
+  assert.equal(error, undefined);
+  let out = text;
+  for (const change of changes) out = out.slice(0, change.from) + change.insert + out.slice(change.to);
+  return out;
+}
+
+/** Scorecard held by Grok Bot, with no webhook. */
+function world() {
+  let clock = Date.parse("2026-11-25T12:00:00.000Z");
+  const notes = new Map();
+  const props = new Map([[`${AREA}/about.md`, { owner: "Grok Bot" }]]);
+  const rows = {
+    filesUnder: (prefix) => [...notes].filter(([, note]) => note.path.startsWith(prefix)).map(([noteId, note]) => ({ path: note.path, noteId })),
+    byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null),
+  };
+  const objects = {
+    get: (key) => {
+      const id = /^notes\/(.+)\.md$/.exec(key)?.[1];
+      return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null;
+    },
+  };
+  const facts = {
+    props: ({ paths }) => ({ served: true, props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }),
+  };
+  const { sql } = durableSqlite();
+  const routines = areaRoutinesWatch(sql, { rows, objects, facts, findAreasRoot: () => "areas", tell: () => ({ ok: false, status: 0 }), defer: (work) => work(), now: () => clock });
+  const mailWatch = botMailWatch(sql, { rows, objects, facts, routines, tell: () => {}, defer: () => {}, now: () => clock });
+  const save = (id, path, text) => {
+    notes.set(id, { path, text });
+    routines.noted(`notes/${id}.md`, { changed: true });
+    mailWatch.noted(`notes/${id}.md`, { changed: true });
+    mailWatch.drain();
+  };
+  const events = () => routines.inbox.events.of("grok-bot").map(({ event, mailKind, by, where }) => ({ event, mailKind, ...(by ? { by } : {}), ...(where ? { where } : {}) }));
+  return { routines, save, notes, props, events, at: (iso) => (clock = Date.parse(iso)) };
+}
+
+test("every line that reaches a bot is logged as asked, with its kind, and counted on its day", { skip }, () => {
+  const w = world();
+  w.save("k1", KIM, withMail("", { from: "@kim", text: SECRET_WORDS, at: "2026-11-25T12:00:00.000Z" }));
+  w.at("2026-11-25T12:01:00.000Z");
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", text: "Can you score it?", mailKind: "ask", at: "2026-11-25T12:01:00.000Z" }));
+  assert.deepEqual(w.events(), [
+    { event: "asked", mailKind: "note" },
+    { event: "asked", mailKind: "ask" },
+  ]);
+  assert.deepEqual(w.routines.inbox.events.days({ bot: "grok-bot" }), [{ bot: "grok-bot", day: "2026-11-25", asked: 2, asks: 1, read: 0, answered: 0, closed: 0 }]);
+  // Never a message's words, in any event.
+  assert.doesNotMatch(JSON.stringify(w.routines.inbox.events.of("grok-bot")), /launch code|4471|score it/);
+});
+
+test("an interrupt that reaches a bot is an ask in its queue and its log", { skip }, () => {
+  const w = world();
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "everyone", text: "Stop and read this.", mailKind: "interrupt", at: "2026-11-25T12:00:00.000Z" }));
+  assert.equal(w.routines.inbox.check("Grok Bot")[0].ask, true);
+  assert.deepEqual(w.events(), [{ event: "asked", mailKind: "ask" }]);
+});
+
+test("the bot's read is logged once per arrival, and its answer is logged as answered", { skip }, () => {
+  const w = world();
+  w.save("k1", KIM, withMail("", { from: "@kim", text: "Hi", at: "2026-11-25T12:00:00.000Z" }));
+  w.at("2026-11-25T12:02:00.000Z");
+  w.routines.inbox.read("Grok Bot", { noteId: "k1", note: KIM });
+  w.routines.inbox.read("Grok Bot", { noteId: "k1", note: KIM });
+  // Someone else's read of the note is not the bot's.
+  w.routines.inbox.read("muse", { noteId: "k1", note: KIM });
+  w.at("2026-11-25T12:03:00.000Z");
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", text: "Still there?", at: "2026-11-25T12:03:00.000Z" }));
+  w.at("2026-11-25T12:04:00.000Z");
+  w.routines.inbox.read("Grok Bot", { noteId: "k1", note: KIM });
+  w.at("2026-11-25T12:05:00.000Z");
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Yes.", used: 1, at: "2026-11-25T12:05:00.000Z" }));
+  assert.deepEqual(w.events(), [
+    { event: "asked", mailKind: "note" },
+    { event: "read", mailKind: "note" },
+    { event: "asked", mailKind: "note" },
+    { event: "read", mailKind: "note" },
+    { event: "answered", mailKind: "note" },
+  ]);
+  assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
+  // An answer with nothing waiting logs nothing.
+  w.at("2026-11-25T12:06:00.000Z");
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "And done.", used: 1, at: "2026-11-25T12:06:00.000Z" }));
+  assert.equal(w.events().length, 5);
+});
+
+test("a won't-reply close empties the bot's queue, logs who and where, and closes nothing twice", { skip }, () => {
+  const w = world();
+  w.save("k1", KIM, withMail("", { from: "@kim", text: "Thanks!", at: "2026-11-25T12:00:00.000Z" }));
+  assert.deepEqual(w.routines.inbox.close("Grok Bot", { noteId: "k1", note: KIM }, { where: "projects/x/plan.md", reason: "no reply needed" }), { closed: 1 });
+  assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
+  assert.deepEqual(w.routines.inbox.close("Grok Bot", { noteId: "k1", note: KIM }), { closed: 0 });
+  const closed = w.routines.inbox.events.of("grok-bot").filter((each) => each.event === "closed");
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0].by, "bot");
+  assert.equal(closed[0].where, "projects/x/plan.md");
+  assert.equal(closed[0].reason, "no reply needed");
+  // Another bot closes none of Grok Bot's items.
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", text: "One more.", at: "2026-11-25T12:01:00.000Z" }));
+  assert.deepEqual(w.routines.inbox.close("muse", { noteId: "k1", note: KIM }), { closed: 0 });
+  assert.equal(w.routines.inbox.check("Grok Bot").length, 1);
+});
+
+test("an ask closed by the finished work it linked is logged as closed by work, naming that note", { skip }, () => {
+  const w = world();
+  w.save("t1", TASK, "---\nstatus: doing\n---\nShip it.\n");
+  w.save("k1", KIM, withMail("", { from: "@kim", text: `Please finish [[${TASK.replace(/\.md$/, "")}]]`, mailKind: "ask", at: "2026-11-25T12:00:00.000Z" }));
+  assert.equal(w.routines.inbox.check("Grok Bot").length, 1);
+  w.props.set(TASK, { status: "done" });
+  w.at("2026-11-25T13:00:00.000Z");
+  w.save("t1", TASK, "---\nstatus: done\n---\nShipped.\n");
+  assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
+  assert.deepEqual(w.events().pop(), { event: "closed", mailKind: "ask", by: "work", where: TASK });
+});
+
+test("the log refuses a malformed event and keeps the day's counts when old events go", { skip }, () => {
+  const { sql } = durableSqlite();
+  let clock = Date.parse("2025-01-01T00:00:00.000Z");
+  const log = botEvents(sql, { now: () => clock });
+  assert.equal(log.record({ bot: "grok-bot", event: "shouted", noteKey: "k", note: "a.md" }), false);
+  assert.equal(log.record({ bot: "grok-bot", event: "closed", noteKey: "k", note: "a.md", by: "someone" }), false);
+  assert.equal(log.record({ bot: "grok-bot", event: "asked", noteKey: "k", note: "a.md", mailKind: "note" }), true);
+  clock += BOT_EVENTS_KEPT_MS + 1;
+  // The 101st write after the first prunes; the first prunes too.
+  for (let i = 0; i < 101; i++) log.record({ bot: "grok-bot", event: "asked", noteKey: "k", note: "a.md", mailKind: "note" });
+  assert.equal(log.of("grok-bot").length, 101);
+  assert.equal(log.days({ bot: "grok-bot", sinceDay: "2025-01-01" })[0].asked, 1);
+});
+
+test("an interrupt is an ask wherever it is handed on (mail/kinds.js)", () => {
+  assert.equal(deliveredKind("interrupt"), "ask");
+  assert.equal(deliveredKind("ask"), "ask");
+  assert.equal(deliveredKind("note"), "note");
+  assert.equal(deliveredKind(undefined), "note");
+  assert.deepEqual(mailFrom({ from: "tex", kind: "interrupt" }), { from: "tex", kind: "ask" });
+  assert.deepEqual(mailFrom({ from: "tex", kind: "ask" }), { from: "tex", kind: "ask" });
+  assert.deepEqual(mailFrom({ from: "tex" }), { from: "tex", kind: "note" });
+  assert.equal(mailFrom({ from: "tex", kind: "shout" }), null);
+});
+
+test("closing mail needs a connection bound as a bot", { skip }, async () => {
+  const store = { actor: { userId: "u1", clientId: "c1", clientName: "Grok Bot" } };
+  const refused = await toolCloseMail(store, null, null, null, { path: KIM, mail: { close: true } });
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /bound as no bot/);
+  const mixed = await toolCloseMail(store, null, null, null, { path: KIM, mail: { close: true, text: "ok" } });
+  assert.match(mixed.content[0].text, /drop text/);
+  const helper = await toolCloseMail({ actor: { helper: { name: "x" } } }, null, null, null, { path: KIM, mail: { close: true } });
+  assert.match(helper.content[0].text, /helper/);
+});
+
+// ---- through the real object ----
+
+const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@ada\"\n---\n";
+const OWNED = "---\nowner: Grok Bot\n---\n";
+const OBJECT_RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "areas/secret", visibility: "private" }], notes: [] };
+
+async function objectWorld() {
+  const { sql, transact } = durableSqlite();
+  const waits = [];
+  const state = {
+    id: { toString: () => "object-bot-events" },
+    storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
+    waitUntil: (promise) => waits.push(promise),
+    getWebSockets: () => [],
+    acceptWebSocket() {},
+    setWebSocketAutoResponse() {},
+  };
+  const object = new WorkspaceStore(state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" });
+  const store = object.ready();
+  store.rows.pinWorkspace("ws_fake");
+  store.rows.put(["areas", "areas/bots", "areas/bots/grok-bot", "areas/ops", "areas/ops/mail", "areas/secret", "areas/secret/mail"].map((path, index) => ({ id: `folder-${index}`, path, kind: "folder", at: 1 })));
+  let n = 0;
+  for (const [path, body] of [
+    ["areas/bots/grok-bot/about.md", CARD],
+    ["areas/ops/about.md", OWNED],
+    ["areas/secret/about.md", OWNED],
+  ]) {
+    n += 1;
+    const noteId = `0199a000-0000-7000-8000-0000000000${String(n).padStart(2, "0")}`;
+    const written = await store.objects.put(`notes/${noteId}.md`, body);
+    store.rows.put([{ id: `row-${n}`, noteId, path, kind: "file", storageKey: `notes/${noteId}.md`, etag: written.etag, at: 2 }]);
+  }
+  store.rows.putRules(OBJECT_RULES, "member");
+  store.rows.setHome("object");
+  store.rows.markBackfilled(1);
+  const call = async (op, body) =>
+    await (await object.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify(body) }))).json();
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.allSettled(waits.splice(0));
+    }
+  };
+  const create = async (path, id, tier) => {
+    const { changes } = mail.appendMail("", { from: "@ada", text: SECRET_WORDS, at: new Date().toISOString() });
+    const body = changes.reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to), "");
+    await call("ws.create", { workspaceId: "ws_fake", path, noteId: id, key: `notes/${id}.md`, text: body, tier, at: 5 });
+    await settle();
+  };
+  return { store, call, create };
+}
+
+const TEAM = { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member" };
+const OWNER = { workspaceId: "ws_fake", scope: "private", groups: [], audience: "member" };
+
+test("through the object: a bound bot's read marks its mail read, and a close leaves its queue", { skip }, async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, status: 0 }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const w = await objectWorld();
+    await w.create("areas/ops/mail/ada.md", "0199a000-0000-7000-8000-0000000000b1", "team");
+    const events = () => w.store.areaRoutines.inbox.events.of("grok-bot").map((each) => each.event);
+    assert.deepEqual(events(), ["asked"]);
+    // A read whose client only calls itself Grok Bot marks nothing.
+    await w.call("ws.mail.read", { ...TEAM, path: "areas/ops/mail/ada.md", reader: "ai:u1:c1", by: "ai", clientName: "Grok Bot" });
+    assert.deepEqual(events(), ["asked"]);
+    // The bound bot's read does.
+    await w.call("ws.mail.read", { ...TEAM, path: "areas/ops/mail/ada.md", reader: "ai:u1:c1", by: "ai", clientName: "Grok Bot", bot: "grok-bot" });
+    assert.deepEqual(events(), ["asked", "read"]);
+    const closed = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path: "areas/ops/mail/ada.md", where: "https://github.example.test/pr/1" });
+    assert.deepEqual(closed, { served: true, closed: 1 });
+    assert.deepEqual(events(), ["asked", "read", "closed"]);
+    const check = await w.call("ws.bots.check", { ...TEAM, bot: "Grok Bot" });
+    assert.deepEqual(check.items, []);
+    assert.doesNotMatch(JSON.stringify(w.store.areaRoutines.inbox.events.of("grok-bot")), /launch code|4471/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("through the object: a reader who can't see the note closes nothing, and learns nothing", { skip }, async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, status: 0 }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const w = await objectWorld();
+    await w.create("areas/secret/mail/ada.md", "0199a000-0000-7000-8000-0000000000c1", "private");
+    const waiting = await w.call("ws.bots.check", { ...OWNER, bot: "Grok Bot" });
+    assert.equal(waiting.items.length, 1, JSON.stringify(waiting));
+    const refused = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path: "areas/secret/mail/ada.md" });
+    const missing = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path: "areas/secret/mail/nobody.md" });
+    assert.deepEqual(refused, { served: true, closed: 0 });
+    assert.deepEqual(refused, missing, "a hidden note answers as a missing one");
+    assert.equal((await w.call("ws.bots.check", { ...OWNER, bot: "Grok Bot" })).items.length, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
