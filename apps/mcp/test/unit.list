@@ -485,3 +485,4 @@ test/texDoorChatHome.test.mjs
 test/texLineRoutesDoor.test.mjs
 test/writeSafety.test.mjs
 test/noteVersions.test.mjs
+test/answerReport.test.mjs
