@@ -26,7 +26,8 @@ import { newLedger, recordRead } from "../src/privacy/egress.js";
 
 const KEY = "b".repeat(64);
 const PATH = "tex/groups/orbit-lamp-river/history.ledger.json";
-const ROW_KEY = `tex/chat:${KEY}/notes/n-history.md`;
+// The history file is no Markdown note: its row's key names a file in the chat's object (`store/noteIdKeys.js` `idKeyFor`).
+const ROW_KEY = `tex/chat:${KEY}/files/n-history.json`;
 /** What the chat's object answers for the row today: its bounded newest view, whatever it holds. */
 const VIEW_TEXT = `${JSON.stringify({ manifest: { chat: KEY, count: 1500 }, view: { shown: 1000, older: true }, entries: [{ seq: 501, text: "message 501" }] }, null, 2)}\n`;
 
@@ -132,11 +133,13 @@ test("a caller who may not read the row gets the same not found as for a missing
   assert.deepEqual(reads, []);
 });
 
-test("a row kept anywhere but a group chat's object, or another file in the home, reads as the file it is", async () => {
-  for (const rowKey of [`tex/person:${"c".repeat(32)}/notes/n-history.md`, "notes/n-history.md"]) {
+test("a page asked of a row kept anywhere but a group chat's object says paging is not available, never the plain view", async () => {
+  // Until 2026-12-01 this answered the plain newest view in silence, which looked like a page (CAP-31 follow-up).
+  for (const rowKey of [`tex/person:${"c".repeat(32)}/files/n-history.json`, "files/n-history.json"]) {
     const { store, reads } = groupStore(many(5), { rowKey });
     const answer = await toolReadNote(store, "team", RULES, new Map(), PATH, { before: 4 });
-    assert.ok(answer.content[0].text.endsWith(VIEW_TEXT));
+    assert.equal(answer.isError, true);
+    assert.match(answer.content[0].text, /paging is not available for this chat/);
     assert.deepEqual(reads, []);
   }
 });
