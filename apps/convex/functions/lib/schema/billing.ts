@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { stripeEventFields } from "../billing/parked";
 
 /**
  * Usage counters, what a context pays for, and checkout sessions.
@@ -385,4 +386,16 @@ export const billingTables = {
   })
     .index("by_user", ["userId"])
     .index("by_seq", ["seq"]),
+  /**
+   * Stripe subscription events that arrived before the checkout naming their
+   * subscription, kept until a checkout adopts it or a week passes
+   * (`lib/billing/parked.ts`). Stripe's own ids and statuses, no credential.
+   */
+  stripeParkedEvents: defineTable({
+    subscriptionId: v.string(),
+    event: v.object(stripeEventFields),
+    parkedAt: v.number(),
+  })
+    .index("by_subscription", ["subscriptionId"])
+    .index("by_parkedAt", ["parkedAt"]),
 };

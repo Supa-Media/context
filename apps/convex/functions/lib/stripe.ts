@@ -456,6 +456,7 @@ export async function stripePost(
   apiKey: string,
   path: string,
   params: Record<string, string | number | boolean>,
+  idempotencyKey?: string,
 ): Promise<Record<string, unknown>> {
   const response = await fetch(`${STRIPE_API_BASE}${path}`, {
     method: "POST",
@@ -463,6 +464,7 @@ export async function stripePost(
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/x-www-form-urlencoded",
       "Stripe-Version": STRIPE_API_VERSION,
+      ...(idempotencyKey === undefined ? {} : { "Idempotency-Key": idempotencyKey }),
     },
     body: formEncode(params),
   });

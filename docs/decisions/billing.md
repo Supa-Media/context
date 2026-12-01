@@ -311,6 +311,30 @@ appended to while the second matches and replaced when it moves, which is also
 what bounds it: its size is the number of events Stripe emits for one
 subscription inside one second.
 
+**First deliveries are not ordered either** (state-machine audit, 2026-12-01).
+Four rules close what the set alone left open; each has a test in
+`__tests__/billing/ordering.test.ts` that fails without it.
+
+- **A cancelled subscription stays cancelled.** Stripe never reactivates one,
+  so once the plan has recorded `canceled` for its subscription, any later
+  non-delete event about that subscription is ignored. Without this, `deleted`
+  arriving before its same-second `updated (active)` turned Premium back on.
+- **An event that arrives before its checkout is parked, not dropped.** The
+  plan learns its subscription id from the checkout, and a 200 tells Stripe
+  never to resend, so an early `deleted` used to be lost and the late checkout
+  turned the plan on for good. It is kept in `stripeParkedEvents` and replayed
+  through the same rules when a checkout adopts that subscription; anything
+  never adopted is swept after a week. It still answers 200.
+- **One subscription per context.** A checkout naming a different subscription
+  from a live one the plan holds (a lapsed card paid again, two owners'
+  checkouts) adopts the new one and cancels the old, instead of leaving it
+  charging with nothing here naming it. Ordering is per subscription, so the
+  old one's newest event does not make the new checkout "older".
+- **A cancellation Stripe could not take is tried again.** A scheduled action
+  runs at most once, so `cancelSubscription` reschedules itself with a growing
+  wait on 429, 5xx or no answer, eight times at most; any other 4xx is final.
+  The checkout POST carries an `Idempotency-Key` naming our attempt row.
+
 **A status word this build has never heard of is `unknown`, and `unknown`
 serves nothing.** Never `active`, which would be an entitlement bought by a
 vocabulary change.

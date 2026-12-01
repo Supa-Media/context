@@ -325,6 +325,13 @@ crons.interval(
  * so there is no backlog worth chasing more often.
  */
 crons.interval(
+  "sweep parked Stripe events",
+  { hours: 24 },
+  internal.functions.billing.sweepParkedStripeEvents,
+  {},
+);
+
+crons.interval(
   "sweep expired invitations",
   { hours: 24 },
   internal.functions.invitations.purgeExpiredInvitations,

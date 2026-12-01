@@ -160,7 +160,7 @@ export const createCheckoutSession = internalAction({
     }
 
     try {
-      const created = await stripePost(key, "/checkout/sessions", params);
+      const created = await stripePost(key, "/checkout/sessions", params, `checkout-${args.sessionId}`);
       const url = typeof created.url === "string" ? created.url : null;
       if (url === null) return await fail(ctx, args.sessionId, "NO_URL");
       await ctx.runMutation(internal.functions.billing.recordSessionResult, {
@@ -206,8 +206,11 @@ export const createCheckoutSession = internalAction({
  * leaving, and issuing them a final invoice on the way out would be a bill for
  * the act of deleting their own context.
  */
+/** How many times a cancellation is tried again after one that might pass. */
+const CANCEL_ATTEMPTS = 8;
+
 export const cancelSubscription = internalAction({
-  args: { subscriptionId: v.string() },
+  args: { subscriptionId: v.string(), attempt: v.optional(v.number()) },
   handler: async (ctx, args): Promise<{ status: string }> => {
     const key = await apiKey(ctx);
     if (key === null) {
@@ -221,9 +224,24 @@ export const cancelSubscription = internalAction({
     } catch (error) {
       // Never the subscription id: it is not a secret, and a log line that
       // names one customer's subscription is still a log line about a customer.
-      console.error("billing.cancel_failed", {
-        status: error instanceof StripeApiError ? error.status : 0,
-      });
+      const status = error instanceof StripeApiError ? error.status : 0;
+      console.error("billing.cancel_failed", { status });
+      /*
+        A scheduled action runs at most once, so a refusal that might pass
+        (rate limited, Stripe down, no network) is tried again from here, with
+        a growing wait. Any other 4xx is Stripe's answer and will not change:
+        a 404 is a subscription that is already gone.
+      */
+      const attempt = args.attempt ?? 0;
+      const mightPass = status === 0 || status === 429 || status >= 500;
+      if (mightPass && attempt < CANCEL_ATTEMPTS) {
+        await ctx.scheduler.runAfter(
+          Math.min(60_000 * 2 ** attempt, 6 * 60 * 60_000),
+          internal.functions.billingStripe.cancelSubscription,
+          { subscriptionId: args.subscriptionId, attempt: attempt + 1 },
+        );
+        return { status: "retrying" };
+      }
       return { status: "failed" };
     }
   },

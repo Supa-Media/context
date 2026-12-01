@@ -45,7 +45,7 @@
 
 import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
-import { internalQuery, query } from "../_generated/server";
+import { internalQuery, query, type MutationCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { requireWorkspaceRole } from "./lib/workspaceAuth";
@@ -61,6 +61,7 @@ import {
 } from "./lib/premium";
 import { previewStorageIsFree, stagingStorageIsFree } from "./lib/managedStorage";
 import { isHandledEventType, type StripeEventFacts } from "./lib/stripe";
+import { park, stripeEventFields, sweepParked, takeParked, type StripeEvent } from "./lib/billing/parked";
 import { isProductionTestAccount } from "./lib/testAccount";
 import {
   bindingIsManaged,
@@ -497,166 +498,200 @@ export const recordSessionResult = internalMutation({
  * granularity and two real events routinely share one.
  */
 export const applyStripeEvent = internalMutation({
-  args: {
-    id: v.string(),
-    type: v.string(),
-    createdSeconds: v.number(),
-    customerId: v.optional(v.string()),
-    subscriptionId: v.optional(v.string()),
-    checkoutRef: v.optional(v.string()),
-    rawStatus: v.optional(v.string()),
-    sessionStatus: v.optional(v.string()),
-    paymentStatus: v.optional(v.string()),
-    currentPeriodEndSeconds: v.optional(v.number()),
-    cancelAtPeriodEnd: v.optional(v.boolean()),
-  },
+  args: stripeEventFields,
   returns: v.object({ applied: v.boolean(), reason: v.string() }),
-  handler: async (ctx, args) => {
-    if (!isHandledEventType(args.type)) {
-      return { applied: false, reason: "unhandled_type" };
-    }
-
-    const resolved = await resolvePlan(ctx, args);
-    if (resolved === null) return { applied: false, reason: "no_context" };
-    const { plan, session } = resolved;
-
-    /*
-      Two halves of one guard, and the first one used to be a single id.
-
-      `lastEventAt` drops anything created before the newest event applied.
-      `lastEventIds` drops a redelivery of anything applied *at* that second —
-      which is where Stripe stamps `updated` and `deleted` together, and where
-      one remembered id plus a strict `<` let a retried `updated` re-activate a
-      plan somebody had cancelled. See the schema for the full sequence.
-    */
-    if (args.createdSeconds < (plan.lastEventAt ?? Number.NEGATIVE_INFINITY)) {
-      return { applied: false, reason: "out_of_order" };
-    }
-    const atSameSecond = plan.lastEventAt === args.createdSeconds;
-    if (atSameSecond && (plan.lastEventIds ?? []).includes(args.id)) {
-      return { applied: false, reason: "already_applied" };
-    }
-
-    /*
-      A checkout session and a subscription have different vocabularies about
-      different objects — `complete`/`open`/`expired` against
-      `active`/`past_due`/`canceled` — and reading one as the other maps a paid
-      checkout to a status this build has never heard of. Written the wrong way
-      round first; `billing.test.ts` caught it.
-
-      So a session is judged on its own words: it turns the plan on only where
-      Stripe says it completed **and** was paid for. `no_payment_required` is a
-      100%-discount coupon or a trial and is as paid as it is going to get.
-      Anything else is left alone, and the subscription events that follow say
-      what actually happened.
-    */
-    let status: PlanStatus;
-    if (args.type === "customer.subscription.deleted") {
-      status = "canceled";
-    } else if (args.rawStatus !== undefined) {
-      status = planStatusFromStripe(args.rawStatus);
-    } else if (
-      args.sessionStatus === "complete" &&
-      (args.paymentStatus === "paid" ||
-        args.paymentStatus === "no_payment_required")
-    ) {
-      status = "active";
-    } else {
-      return { applied: false, reason: "not_paid" };
-    }
-    // A founding plan is Premium whatever Stripe says: a founder who once
-    // subscribed, and cancels, keeps it (`lib/billing/founding.ts`). What
-    // Stripe said is kept beside it, so the console knows the portal is done.
-    const stripeStatus = status;
-    status = foundingStatus(plan, status);
-
-    /*
-      NOBODY EVER PAYS FOR NOTHING.
-
-      `setEntitlements` refuses an empty selection while a checkout is in
-      flight, which closes the ordinary path. This is the belt to that: two
-      tabs, or a mutation landing between the press and the webhook, can still
-      leave the plan empty at the moment it activates — $5 a month entitling
-      nothing.
-
-      What somebody paid for is what they chose **at checkout**, so the attempt
-      row's snapshot is restored, and only when the live selection is empty. A
-      person who unticked one of two between pressing Upgrade and paying meant
-      that, and keeps it; a person who ended up with neither cannot have meant
-      it, because the mutation would have refused them.
-    */
-    const emptyAtActivation =
-      planIsPaying(status) && !hasAnyEntitlement(selectionOf(plan));
-    const restored =
-      emptyAtActivation && session?.selectedAtCheckout !== undefined
-        ? session.selectedAtCheckout
-        : null;
-    if (restored !== null) {
-      console.error("billing.selection_restored_from_checkout");
-    }
-
-    await ctx.db.patch(plan._id, {
-      status,
-      stripeStatus,
-      managedStorage: restored?.managedStorage ?? plan.managedStorage,
-      fastSearch: restored?.fastSearch ?? plan.fastSearch,
-      stripeCustomerId: args.customerId ?? plan.stripeCustomerId,
-      stripeSubscriptionId: args.subscriptionId ?? plan.stripeSubscriptionId,
-      currentPeriodEnd: args.currentPeriodEndSeconds ?? plan.currentPeriodEnd,
-      cancelAtPeriodEnd: args.cancelAtPeriodEnd ?? plan.cancelAtPeriodEnd,
-      // Appended while the second matches, replaced when it moves. That reset
-      // is what bounds the set: it never holds more than the events Stripe
-      // emits for one subscription inside one second.
-      lastEventIds: atSameSecond
-        ? [...(plan.lastEventIds ?? []), args.id]
-        : [args.id],
-      lastEventAt: args.createdSeconds,
-      updatedAt: Date.now(),
-    });
-
-    await recordAudit(ctx, {
-      workspaceId: plan.workspaceId,
-      // No actor: Stripe is not a person and not a member. The event type is
-      // the record of what happened, and the owner's own act is already
-      // audited by `setEntitlements` and `startCheckout`.
-      action: "billing.plan_updated",
-      details: { status, eventType: args.type },
-    });
-
-    /*
-      THE PAYMENT IS WHAT STARTS THE BUCKET.
-
-      Scheduled from inside the same transaction that turned the plan active,
-      so there is no window where somebody has paid for managed storage and
-      nothing has been asked to create it. Scheduling rather than calling: this
-      runs in a mutation, and the action it starts opens the operator
-      credential.
-
-      Every precondition is re-read by the action itself — entitlement, an
-      existing binding, the configuration — because a redelivered event can
-      schedule this twice and a cancellation can land in between. Running it
-      twice is safe by construction: the second run adopts the bucket the first
-      one made.
-    */
-    const wantsManaged = restored?.managedStorage ?? plan.managedStorage;
-    if (planIsPaying(status) && wantsManaged) {
-      const bound = await ctx.db
-        .query("storageBindings")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", plan.workspaceId))
-        .unique();
-      if (!bindingIsManaged(bound, plan.workspaceId)) {
-        await ctx.db.patch(plan._id, { managedProvisioning: "running" });
-        await ctx.scheduler.runAfter(
-          0,
-          internal.functions.managedProvisioning.provisionManagedStorage,
-          { workspaceId: plan.workspaceId },
-        );
-      }
-    }
-
-    return { applied: true, reason: status };
-  },
+  handler: async (ctx, args) => await applyEvent(ctx, args),
 });
+
+/** Sweep parked events no checkout adopted (`lib/billing/parked.ts`). */
+export const sweepParkedStripeEvents = internalMutation({
+  args: {},
+  returns: v.object({ deleted: v.number(), moreRemaining: v.boolean() }),
+  handler: async (ctx) => await sweepParked(ctx),
+});
+
+async function applyEvent(ctx: MutationCtx, args: StripeEvent): Promise<{ applied: boolean; reason: string }> {
+  if (!isHandledEventType(args.type)) {
+    return { applied: false, reason: "unhandled_type" };
+  }
+
+  const resolved = await resolvePlan(ctx, args);
+  if (resolved === null) {
+    // Before its checkout, not unknown: kept and replayed when one adopts it.
+    if (args.subscriptionId !== undefined && args.checkoutRef === undefined) {
+      await park(ctx, args.subscriptionId, args);
+      return { applied: false, reason: "parked" };
+    }
+    return { applied: false, reason: "no_context" };
+  }
+  const { plan, session } = resolved;
+  // A checkout naming a new subscription adopts it; ordering is per subscription. One per
+  // context: the one it replaces is cancelled below, not left charging unnamed (billing.md).
+  const adopting =
+    args.type === "checkout.session.completed" &&
+    args.subscriptionId !== undefined &&
+    args.subscriptionId !== plan.stripeSubscriptionId;
+  const replaced =
+    adopting && plan.stripeSubscriptionId !== undefined && plan.stripeStatus !== "canceled"
+      ? plan.stripeSubscriptionId
+      : null;
+
+  /*
+    Two halves of one guard, and the first one used to be a single id.
+
+    `lastEventAt` drops anything created before the newest event applied.
+    `lastEventIds` drops a redelivery of anything applied *at* that second —
+    which is where Stripe stamps `updated` and `deleted` together, and where
+    one remembered id plus a strict `<` let a retried `updated` re-activate a
+    plan somebody had cancelled. See the schema for the full sequence.
+  */
+  // Stripe never reactivates a canceled subscription, so once it has said so
+  // nothing later about the same one can turn the plan back on, whatever
+  // order the deliveries came in.
+  if (
+    plan.stripeStatus === "canceled" &&
+    args.subscriptionId !== undefined &&
+    args.subscriptionId === plan.stripeSubscriptionId &&
+    args.type !== "customer.subscription.deleted"
+  ) {
+    return { applied: false, reason: "subscription_ended" };
+  }
+  if (!adopting && args.createdSeconds < (plan.lastEventAt ?? Number.NEGATIVE_INFINITY)) {
+    return { applied: false, reason: "out_of_order" };
+  }
+  const atSameSecond = plan.lastEventAt === args.createdSeconds;
+  if (atSameSecond && (plan.lastEventIds ?? []).includes(args.id)) {
+    return { applied: false, reason: "already_applied" };
+  }
+
+  /*
+    A checkout session and a subscription have different vocabularies about
+    different objects — `complete`/`open`/`expired` against
+    `active`/`past_due`/`canceled` — and reading one as the other maps a paid
+    checkout to a status this build has never heard of. Written the wrong way
+    round first; `billing.test.ts` caught it.
+
+    So a session is judged on its own words: it turns the plan on only where
+    Stripe says it completed **and** was paid for. `no_payment_required` is a
+    100%-discount coupon or a trial and is as paid as it is going to get.
+    Anything else is left alone, and the subscription events that follow say
+    what actually happened.
+  */
+  let status: PlanStatus;
+  if (args.type === "customer.subscription.deleted") {
+    status = "canceled";
+  } else if (args.rawStatus !== undefined) {
+    status = planStatusFromStripe(args.rawStatus);
+  } else if (
+    args.sessionStatus === "complete" &&
+    (args.paymentStatus === "paid" ||
+      args.paymentStatus === "no_payment_required")
+  ) {
+    status = "active";
+  } else {
+    return { applied: false, reason: "not_paid" };
+  }
+  // A founding plan is Premium whatever Stripe says: a founder who once
+  // subscribed, and cancels, keeps it (`lib/billing/founding.ts`). What
+  // Stripe said is kept beside it, so the console knows the portal is done.
+  const stripeStatus = status;
+  status = foundingStatus(plan, status);
+
+  /*
+    NOBODY EVER PAYS FOR NOTHING.
+
+    `setEntitlements` refuses an empty selection while a checkout is in
+    flight, which closes the ordinary path. This is the belt to that: two
+    tabs, or a mutation landing between the press and the webhook, can still
+    leave the plan empty at the moment it activates — $5 a month entitling
+    nothing.
+
+    What somebody paid for is what they chose **at checkout**, so the attempt
+    row's snapshot is restored, and only when the live selection is empty. A
+    person who unticked one of two between pressing Upgrade and paying meant
+    that, and keeps it; a person who ended up with neither cannot have meant
+    it, because the mutation would have refused them.
+  */
+  const emptyAtActivation =
+    planIsPaying(status) && !hasAnyEntitlement(selectionOf(plan));
+  const restored =
+    emptyAtActivation && session?.selectedAtCheckout !== undefined
+      ? session.selectedAtCheckout
+      : null;
+  if (restored !== null) {
+    console.error("billing.selection_restored_from_checkout");
+  }
+
+  await ctx.db.patch(plan._id, {
+    status,
+    stripeStatus,
+    managedStorage: restored?.managedStorage ?? plan.managedStorage,
+    fastSearch: restored?.fastSearch ?? plan.fastSearch,
+    stripeCustomerId: args.customerId ?? plan.stripeCustomerId,
+    stripeSubscriptionId: args.subscriptionId ?? plan.stripeSubscriptionId,
+    currentPeriodEnd: args.currentPeriodEndSeconds ?? plan.currentPeriodEnd,
+    cancelAtPeriodEnd: args.cancelAtPeriodEnd ?? plan.cancelAtPeriodEnd,
+    // Appended while the second matches, replaced when it moves. That reset
+    // is what bounds the set: it never holds more than the events Stripe
+    // emits for one subscription inside one second.
+    lastEventIds: atSameSecond
+      ? [...(plan.lastEventIds ?? []), args.id]
+      : [args.id],
+    lastEventAt: args.createdSeconds,
+    updatedAt: Date.now(),
+  });
+
+  await recordAudit(ctx, {
+    workspaceId: plan.workspaceId,
+    // No actor: Stripe is not a person and not a member. The event type is
+    // the record of what happened, and the owner's own act is already
+    // audited by `setEntitlements` and `startCheckout`.
+    action: "billing.plan_updated",
+    details: { status, eventType: args.type },
+  });
+
+  /*
+    THE PAYMENT IS WHAT STARTS THE BUCKET.
+
+    Scheduled from inside the same transaction that turned the plan active,
+    so there is no window where somebody has paid for managed storage and
+    nothing has been asked to create it. Scheduling rather than calling: this
+    runs in a mutation, and the action it starts opens the operator
+    credential.
+
+    Every precondition is re-read by the action itself — entitlement, an
+    existing binding, the configuration — because a redelivered event can
+    schedule this twice and a cancellation can land in between. Running it
+    twice is safe by construction: the second run adopts the bucket the first
+    one made.
+  */
+  const wantsManaged = restored?.managedStorage ?? plan.managedStorage;
+  if (planIsPaying(status) && wantsManaged) {
+    const bound = await ctx.db
+      .query("storageBindings")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", plan.workspaceId))
+      .unique();
+    if (!bindingIsManaged(bound, plan.workspaceId)) {
+      await ctx.db.patch(plan._id, { managedProvisioning: "running" });
+      await ctx.scheduler.runAfter(
+        0,
+        internal.functions.managedProvisioning.provisionManagedStorage,
+        { workspaceId: plan.workspaceId },
+      );
+    }
+  }
+
+  if (replaced !== null) {
+    await ctx.scheduler.runAfter(0, internal.functions.billingStripe.cancelSubscription, {
+      subscriptionId: replaced,
+    });
+  }
+  if (adopting && args.subscriptionId !== undefined) {
+    for (const early of await takeParked(ctx, args.subscriptionId)) await applyEvent(ctx, early);
+  }
+
+  return { applied: true, reason: status };
+}
 
 /** The shape `http.ts` hands to `applyStripeEvent`. Declared once, here. */
 export type StripeEventArgs = StripeEventFacts;
