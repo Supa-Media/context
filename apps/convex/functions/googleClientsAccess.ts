@@ -9,13 +9,16 @@ import { v } from "convex/values";
 import { internalAction, internalQuery, query } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { agentGrantCovers } from "./lib/googleConnect/aiScopes";
+import { agentGrantCovers, canReadProduct } from "./lib/googleConnect/aiScopes";
 import { CHAT_SEND_SCOPES } from "./lib/googleOAuth";
 import { agentClientActive, agentClientConfigured, cutoverCanary, googleEnvForRow } from "./lib/googleConnect/clients";
 import { requirePersonalOwnerHandler } from "./lib/googleConnect/attempts";
 import { getAuthUserId } from "./lib/signedIn";
 
 const aiAccess = v.union(v.literal("not_needed"), v.literal("available"), v.literal("needed"), v.literal("granted"));
+const product = v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat"));
+/** A product the agent grant does not cover, and whether AI can still read it (a Calendar consent without its write scope). */
+const missingProduct = v.object({ product, reads: v.boolean() });
 
 /**
  * One row per live connection in the person's own workspace. `not_needed`
@@ -30,7 +33,7 @@ const aiAccess = v.union(v.literal("not_needed"), v.literal("available"), v.lite
  */
 export const myGoogleAiAccess = query({
   args: { workspaceId: v.id("workspaces") },
-  returns: v.array(v.object({ connectionId: v.id("googleConnections"), address: v.string(), aiAccess })),
+  returns: v.array(v.object({ connectionId: v.id("googleConnections"), address: v.string(), aiAccess, missing: v.array(missingProduct) })),
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) return [];
@@ -45,6 +48,11 @@ export const myGoogleAiAccess = query({
       .map((row) => ({
         connectionId: row._id,
         address: row.address,
+        // What the agent grant leaves out, product by product, so the row can say what AI cannot do
+        // rather than that it reads nothing: a partial consent still reads what it covers.
+        missing: row.products
+          .filter((one) => !agentGrantCovers([one], row.agentGrant?.scopes ?? []))
+          .map((one) => ({ product: one, reads: canReadProduct(one, row.agentGrant?.scopes ?? []) })),
         aiAccess:
           row.agentGrant !== undefined && agentGrantCovers(row.products, row.agentGrant.scopes)
             ? ("granted" as const)

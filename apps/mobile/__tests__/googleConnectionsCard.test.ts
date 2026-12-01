@@ -57,7 +57,7 @@ const SYNCING: GoogleSyncSchedule = {
 
 const mockStartCalls: unknown[] = [];
 const mockNavigations: string[] = [];
-let mockAiAccess: Array<{ connectionId: string; address: string; aiAccess: string }> = [];
+let mockAiAccess: Array<{ connectionId: string; address: string; aiAccess: string; missing?: Array<{ product: string; reads: boolean }> }> = [];
 
 jest.mock("convex/react", () => ({
   useAction: () => (args: unknown) => {
@@ -350,11 +350,19 @@ describe("allowing AI access", () => {
     mockAiAccess = [{ connectionId: "google_1", address: "person@example.invalid", aiAccess: "needed" }];
     mockStartCalls.length = 0;
     const screen = render(createElement(GoogleConnectionsCard, { connections: [connection()], actions }));
-    expect(screen.text()).toContain("Your AI can't read it until you allow it.");
+    expect(screen.text()).toContain("Connected. Your AI can't read it until you allow it.");
     await screen.click("allow-ai-google-google_1");
     expect(mockStartCalls).toEqual([
       { workspaceId: "ws_1", connectionId: "google_1", redirectUri: "https://context.lc/connect/google" },
     ]);
+    screen.unmount();
+  });
+
+  test("a partial AI consent names only what it leaves out, since AI reads the rest (Dev, 2026-12-01)", () => {
+    mockAiAccess = [{ connectionId: "google_1", address: "person@example.invalid", aiAccess: "needed", missing: [{ product: "chat", reads: false }, { product: "calendar", reads: true }] }];
+    const screen = render(createElement(GoogleConnectionsCard, { connections: [connection()], actions }));
+    expect(screen.text()).toContain("Connected. Your AI can't read Chat or make changes in Calendar until you allow it.");
+    expect(screen.text()).not.toContain("can't read it");
     screen.unmount();
   });
 
