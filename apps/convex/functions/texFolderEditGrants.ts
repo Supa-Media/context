@@ -18,7 +18,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { texFolderPath } from "./lib/noteIds/texHome";
-import { located } from "./lib/nodes/paths";
+import { located, nodePaths } from "./lib/nodes/paths";
 import { granteeInputOf, setAccessRow, type GranteeInput } from "./lib/nodes/setAccess";
 
 /** Workspaces read per page. */
@@ -32,7 +32,16 @@ export async function teamRowsInside(ctx: QueryCtx, workspace: Doc<"workspaces">
     .query("nodes")
     .withIndex("by_workspace_access", (q) => q.eq("workspaceId", workspace._id).eq("access.base", "team"))
     .collect();
-  return rows.filter((row) => row.goneAt === undefined && insideTexFolder(row.path, texFolder));
+  // Judged at each row's live path: a row's stored path can be one its parents no longer spell, and production held
+  // three team rows whose stored path said the Tex folder while the row now lives elsewhere (2026-12-01).
+  const paths = await nodePaths(ctx.db, workspace._id);
+  const inside: Doc<"nodes">[] = [];
+  for (const row of rows) {
+    if (row.goneAt !== undefined) continue;
+    const live = await located(ctx.db, row, paths);
+    if (live !== null && insideTexFolder(live.path, texFolder)) inside.push(live);
+  }
+  return inside;
 }
 
 /**
