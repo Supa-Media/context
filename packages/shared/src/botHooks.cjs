@@ -9,6 +9,8 @@
  *
  *   x-context-timestamp: <unix seconds>
  *   x-context-signature: v1=<hex HMAC-SHA256(key, "<timestamp>.<body>")>
+ *   x-webhook-timestamp: <the same unix seconds>
+ *   x-webhook-signature-v2: <the same hex HMAC, with no v1= prefix>
  *
  * The body says mail arrived and where, never what it says:
  *   {"type":"mail","workspace":"@supa","bot":"finance","from":"@seyi",
@@ -49,7 +51,8 @@ function signingKeyShaped(key) {
 /** Headers a person may not set: the ones the call itself owns, and the ones a proxy would act on. */
 const RESERVED_HEADERS = new Set([
   "host", "content-length", "content-type", "transfer-encoding", "connection", "user-agent", "cookie",
-  "x-context-timestamp", "x-context-signature", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded",
+  "x-context-timestamp", "x-context-signature", "x-webhook-timestamp", "x-webhook-signature-v2",
+  "x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded",
 ]);
 
 /** `Name: value` as `{name, value}`, or null when it is not a header a person may add. */
