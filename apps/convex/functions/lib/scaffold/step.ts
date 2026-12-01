@@ -57,10 +57,14 @@ export async function scaffoldStep(
   let store: ScaffoldStore;
   let sealing: Awaited<ReturnType<typeof managedEncryptionOption>> = null;
   try {
-    sealing = await managedEncryptionOption(ctx, options.workspaceId);
+    // Independent lookups, asked together: one after another they sat on every new workspace's setup (t114).
     // The layout is written through the id switch, as every other console write is (`lib/noteIds/consoleLayer.ts`).
-    const idLayout = await consoleIdLayoutHooks(ctx, options.workspaceId);
-    const routing = await consoleWorkspaceRouting(ctx, options.workspaceId, { caller: "step" });
+    const [sealed, idLayout, routing] = await Promise.all([
+      managedEncryptionOption(ctx, options.workspaceId),
+      consoleIdLayoutHooks(ctx, options.workspaceId),
+      consoleWorkspaceRouting(ctx, options.workspaceId, { caller: "step" }),
+    ]);
+    sealing = sealed;
     store = storeForBinding(routing.credential(options.credential), undefined, {
       probeCapabilities: true,
       managedEncryption: sealing,
