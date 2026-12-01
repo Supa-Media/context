@@ -80,9 +80,36 @@ test("every line that reaches a bot is logged as asked, with its kind, and count
     { event: "asked", mailKind: "note" },
     { event: "asked", mailKind: "ask" },
   ]);
-  assert.deepEqual(w.routines.inbox.events.days({ bot: "grok-bot" }), [{ bot: "grok-bot", day: "2026-11-25", asked: 2, asks: 1, read: 0, answered: 0, closed: 0 }]);
+  assert.deepEqual(w.routines.inbox.events.days({ bot: "grok-bot" }), [{ bot: "grok-bot", day: "2026-11-25", asked: 2, asks: 1, directed: 0, read: 0, answered: 0, closed: 0 }]);
   // Never a message's words, in any event.
   assert.doesNotMatch(JSON.stringify(w.routines.inbox.events.of("grok-bot")), /launch code|4471|score it/);
+});
+
+test("each asked line keeps whom it went to, so a line to one named bot counts as an ask (Billy, 2026-12-01)", { skip }, () => {
+  const w = world();
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "everyone", text: "FYI", at: "2026-11-25T12:00:00.000Z" }));
+  w.at("2026-11-25T12:01:00.000Z");
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { kind: "joined", from: "grok-bot", at: "2026-11-25T12:00:30.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "Can you score it?", at: "2026-11-25T12:01:00.000Z" }));
+  const asked = w.routines.inbox.events.of("grok-bot").filter((each) => each.event === "asked");
+  assert.deepEqual(asked.map(({ mailKind, addressed }) => ({ mailKind, addressed })), [
+    { mailKind: "note", addressed: "everyone" },
+    { mailKind: "note", addressed: "one" },
+  ]);
+  assert.equal(w.routines.inbox.events.days({ bot: "grok-bot" })[0].directed, 1);
+});
+
+test("a log made before addressed was kept gains the columns and keeps its rows", { skip }, () => {
+  const { sql } = durableSqlite();
+  sql.exec("CREATE TABLE ws_bot_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, event TEXT NOT NULL, note_key TEXT NOT NULL, note TEXT NOT NULL, mail_kind TEXT, sender TEXT, by TEXT, where_to TEXT, reason TEXT, at INTEGER NOT NULL)");
+  sql.exec("CREATE TABLE ws_bot_days (bot TEXT NOT NULL, day TEXT NOT NULL, asked INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, closed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, day))");
+  sql.exec("INSERT INTO ws_bot_events (bot, event, note_key, note, mail_kind, at) VALUES ('grok-bot', 'asked', 'k', 'a.md', 'note', 1)");
+  sql.exec("INSERT INTO ws_bot_days (bot, day, asked) VALUES ('grok-bot', '1970-01-01', 1)");
+  const log = botEvents(sql, { now: () => 1000 });
+  assert.equal(log.of("grok-bot")[0].addressed, null);
+  log.record({ bot: "grok-bot", event: "asked", noteKey: "k", note: "a.md", mailKind: "note", addressed: "one", at: 2 });
+  assert.deepEqual(log.days({ bot: "grok-bot" })[0], { bot: "grok-bot", day: "1970-01-01", asked: 2, asks: 0, directed: 1, read: 0, answered: 0, closed: 0 });
+  assert.equal(log.record({ bot: "grok-bot", event: "asked", noteKey: "k", note: "a.md", addressed: "some" }), false);
 });
 
 test("an interrupt that reaches a bot is an ask in its queue and its log", { skip }, () => {
