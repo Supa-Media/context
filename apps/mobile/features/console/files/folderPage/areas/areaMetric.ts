@@ -125,7 +125,8 @@ export function workspaceReading(metric: MetricNote, ws: WorkspaceMetrics, targe
     return { ...base, status: "loading", value: "…", series: [], state: "unknown", limit: null };
   }
   if (status === "hidden") return { ...base, status: "hidden", value: HIDDEN, series: [], state: "unknown", limit: null };
-  if (status !== "ok") return { ...base, status: "none", value: "", series: [], state: "unknown", limit: null };
+  // A period with no rows says the note's `empty:` words when it has them ("no reports"), else nothing.
+  if (status !== "ok") return { ...base, status: "none", value: status === "no_data" ? metric.empty : "", series: [], state: "unknown", limit: null };
   return { ...base, status: "ok", value: worked.shown, series: trendOf(worked), points: pointsOf(worked, metric.format), start: startOf(worked), state: stateOf(worked, target), limit: targetOnScale(worked, target) };
 }
 

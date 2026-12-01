@@ -81,7 +81,11 @@ sheet overnight, either through tex or in the app".*
 - **One row per report, in `bug-reports.csv`** beside the other sheets,
   so it inherits every check above: the named workspace only, armed by an
   owner, owners only by both renderings, re-checked every run. Columns:
-  `reference`, `filed`, `person`, `channel`, `status`.
+  `reference`, `filed`, `person`, `channel`, `status`, `answered`. `status`
+  and `answered` (when the person first heard back) are the team's: a run
+  adds a row open and unanswered and never writes over either. `answered`
+  was added 2026-12-01 for User Feedback's 2-day replies, which reads
+  `answered - filed` per row; an older sheet gains it empty.
 - **Which reports.** Every report sent through the one intake
   (`lib/feedback/deliver.ts`): the app's bug button (`app`), a text to Tex
   (`tex`), Tex in a group chat (`tex-group`) and another AI's

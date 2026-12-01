@@ -67,11 +67,14 @@ async function sheetAt(store, scope, rules, overrides, path) {
   }
 }
 
-/** A value as said: "$412.00", "hidden" (a sheet this connection can't read), "no data" or "can't be worked out". */
-function said(result, format) {
+/**
+ * A value as said: "$412.00", "hidden" (a sheet this connection can't read), "no data" (or the note's `empty:` words,
+ * "no reports", for a period with no rows) or "can't be worked out".
+ */
+function said(result, format, empty = "") {
   if (result.status === "ok" && typeof result.value === "number") return formatValue(result.value, format || undefined);
   if (result.status === "error" && String(result.note ?? "").startsWith("can't read ")) return "hidden";
-  if (result.status === "no_data") return "no data";
+  if (result.status === "no_data") return empty || "no data";
   return `can't be worked out${result.note ? ` (${result.note})` : ""}`;
 }
 
@@ -89,6 +92,8 @@ export async function metricReading(store, scope, rules, overrides, entries, dat
   const format = word(note.properties.format);
   // `on:` names the date column that places rows in a period, as the app reads it; none is each sheet's first.
   const on = word(note.properties.on);
+  // `empty:` is what a period with no rows reads as, a count of nothing rather than missing data.
+  const empty = word(note.properties.empty).slice(0, 40);
   const parsed = parseFormula(formula);
   if (!parsed.ok) return { ...metric, path: note.path, every, now: `can't be worked out (${parsed.error?.message ?? "the formula can't be read"})`, recent: [] };
 
@@ -120,8 +125,8 @@ export async function metricReading(store, scope, rules, overrides, entries, dat
   const latest = evaluate(parsed.ast, ctx);
   const recent = series(parsed.ast, ctx, PERIODS_SHOWN)
     .slice(0, -1)
-    .map((period) => `${period.from.slice(0, 10)}: ${said(period, format)}`);
-  return { ...metric, path: note.path, every, reading: plainReading(parsed.ast, every), now: said(latest, format), recent };
+    .map((period) => `${period.from.slice(0, 10)}: ${said(period, format, empty)}`);
+  return { ...metric, path: note.path, every, reading: plainReading(parsed.ast, every), now: said(latest, format, empty), recent };
 }
 
 /** The lines a brief or `orient { area }` says for one reading. */

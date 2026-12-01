@@ -70,7 +70,7 @@ export function headlineOf(seat: Seat, reading: Reading | AreaReading | undefine
     return {
       label: metric.name,
       target,
-      value: reading.status === "none" ? null : reading.value.replace(/ days?$/, " d"),
+      value: reading.status === "none" ? (reading.value === "" ? null : reading.value) : reading.value.replace(/ days?$/, " d"),
       date: reading.date,
       state: judged === null ? "unknown" : stateFrom(verdict, reading.state),
       trend: reading.status === "ok" ? trendGeometry(reading.series, reading.limit) : null,

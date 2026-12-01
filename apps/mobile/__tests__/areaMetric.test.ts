@@ -163,6 +163,24 @@ describe("an area's metric is a workspace metric by name", () => {
     expect(JSON.stringify(line)).not.toContain("ai-spend");
   });
 
+  test("a period with no rows reads as the note's empty: words, and as no value without them", () => {
+    // Muse, 2026-12-01: User Feedback's 2-day replies with no reports this week reads "no reports", not missing data.
+    const quiet = note("data/metrics/two-day.md", { metric: "2-day replies", formula: "count(stripe/revenue.usd where plan = Team) / count(stripe/revenue.usd)", every: "day", empty: "no reports" });
+    const plain = note("data/metrics/two-day-plain.md", { metric: "2-day plain", formula: "count(stripe/revenue.usd where plan = Team) / count(stripe/revenue.usd)", every: "day" });
+    const ws = workspace([], [], [...DATA_NOTES, quiet, plain]);
+    const old = sheetOfText("date:date,plan,usd:number\n2026-10-12,Team,61\n");
+    const worked = new Map(ws.worked);
+    for (const metric of ws.metrics) if (metric.path === quiet.path || metric.path === plain.path) worked.set(metric.path, workOut(metric, () => old, NOW));
+    const quietWs = { ...ws, worked };
+    const said = areaReading({ name: "2-day replies", target: "over 80%" }, quietWs, undefined)!;
+    expect([said.status, said.value]).toEqual(["none", "no reports"]);
+    const line = headlineOf(seatOf("areas/feedback", "areas", [note("areas/feedback/about.md", { metrics: ["2-day replies · target over 80%"] })]), said)!;
+    expect(line.value).toBe("no reports");
+    const bare = areaReading({ name: "2-day plain", target: null }, quietWs, undefined)!;
+    expect([bare.status, bare.value]).toEqual(["none", ""]);
+    expect(headlineOf(seatOf("areas/feedback", "areas", [note("areas/feedback/about.md", { metrics: ["2-day plain"] })]), bare)!.value).toBeNull();
+  });
+
   test("a reader who cannot read the metric note gets the area's metrics.csv, or nothing", () => {
     const ws = workspace([], [], DATA_NOTES.filter((each) => !each.path.endsWith("revenue-per-ai-dollar.md")));
     expect(areaReading({ name: "Revenue per AI dollar", target: "over $5" }, ws, undefined)).toBeUndefined();
