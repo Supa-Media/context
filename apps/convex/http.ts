@@ -71,6 +71,7 @@ import { httpAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { hashToken } from "./functions/lib/crypto";
 import { logIngest } from "./functions/lib/ingestLog";
+import { DEV_SIGN_IN_PATH, devSignInCodeHandler } from "./functions/lib/devSignInRoute";
 import {
   badRequest,
   json,
@@ -721,6 +722,9 @@ http.route({ path: "/google/push/calendar", method: "POST", handler: googleCalen
 /** Rows a sheet source key adds to its one sheet, from anything that can POST. `lib/sheetSourceRoute.ts`. */
 export const sheetRows = sheetSourceRoute(sheetRowsHandler);
 http.route({ path: "/api/sheets/rows", method: "POST", handler: sheetRows });
+/** A persona code for a supa.media developer behind Cloudflare Access; previews and staging only, 404 elsewhere. */
+export const devSignInCode = httpAction(devSignInCodeHandler);
+http.route({ path: DEV_SIGN_IN_PATH, method: "POST", handler: devSignInCode });
 
 export const gatewayUsage = gatewayRoute(signals.gatewayUsageHandler);
 /** The hourly Context usage run's read (`functions/usagePeople.ts`). */
