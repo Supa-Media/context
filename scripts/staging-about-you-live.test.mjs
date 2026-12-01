@@ -4,7 +4,8 @@
  * Sabotage record (temporary local edits, reverted):
  * 1. `setupVerdict` not checking the ready step: "a notes-ready turn that sent Gmail first fails" fails.
  * 2. `setupVerdict` allowing a link in Tex's words: "a link in Tex's own words fails" fails.
- * 3. `stepsFor` keeping other accounts' rows: "steps are this account's, oldest first" fails.
+ * 3. `setupVerdict` ignoring `saidYes`: "a yes to Gmail that brings no link fails, and one that brings it passes" fails.
+ * 4. `stepsFor` keeping other accounts' rows: "steps are this account's, oldest first" fails.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -67,4 +68,13 @@ test("nothing printed names an account, a key, a link or anybody's words", () =>
   const logged = source.match(/log\(`[^`]*`\)|log\("[^"]*"\)/g) ?? [];
   assert.ok(logged.length >= 5);
   for (const line of logged) assert.doesNotMatch(line, /userId|DEPLOY_KEY|\$\{words|\$\{text|\$\{phone|\$\{link\b|messages/);
+});
+
+test("a yes to Gmail that brings no link fails, and one that brings it passes", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  const asked = ["What do you do?", "Got it. Want to connect your Gmail?", "Great."];
+  assert.match(setupVerdict({ texts: asked, steps: [ready], saidYes: true }).problems.join(), /said yes to Gmail/);
+  const linked = setupVerdict({ texts: [...asked, LINK], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }], saidYes: true });
+  assert.deepEqual(linked.problems, []);
+  assert.deepEqual(setupVerdict({ texts: asked, steps: [ready] }).problems, [], "without a yes, Tex's choice is reported, never failed");
 });
