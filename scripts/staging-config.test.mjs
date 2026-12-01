@@ -135,3 +135,12 @@ test('Google push settings sync in both deployments', () => {
     assert.ok(productionSync.includes(name));
   }
 });
+
+test('staging connects Google through the agent client, and never switches AI onto it', () => {
+  const workflow = read('.github/workflows/deploy-staging.yml');
+  for (const name of ['GOOGLE_AGENT_OAUTH_CLIENT_ID', 'GOOGLE_AGENT_OAUTH_CLIENT_SECRET']) {
+    assert.ok(backendKeys.includes(name));
+    assert.ok(reads(workflow, name), name);
+  }
+  assert.ok(!backendKeys.includes('GOOGLE_AGENT_CLIENT_ACTIVE'));
+});

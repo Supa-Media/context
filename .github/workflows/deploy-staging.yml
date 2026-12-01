@@ -117,6 +117,11 @@ jobs:
       AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM || secrets.AUTH_EMAIL_FROM }}
       GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
       GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      # The agent client, so a connect asks for Gmail on staging as it does in
+      # production (Seyi via Grok Bot, 2026-12-01). Its switch,
+      # GOOGLE_AGENT_CLIENT_ACTIVE, stays production's alone.
+      GOOGLE_AGENT_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_AGENT_OAUTH_CLIENT_ID || secrets.GOOGLE_AGENT_OAUTH_CLIENT_ID }}
+      GOOGLE_AGENT_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_AGENT_OAUTH_CLIENT_SECRET }}
       # The Slack connector's app (`docs/decisions/connectors.md`). Absent: off.
       SLACK_CLIENT_ID: ${{ vars.SLACK_CLIENT_ID || secrets.SLACK_CLIENT_ID }}
       SLACK_CLIENT_SECRET: ${{ secrets.SLACK_CLIENT_SECRET }}
