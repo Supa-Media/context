@@ -55,7 +55,14 @@ export function isDisconnected(connection: GoogleConnection): boolean {
  */
 export function accountStatus(connection: GoogleConnection): { tone: "ok" | "warn" | "crit" | "off"; text: string } {
   if (isDisconnected(connection)) return { tone: "off", text: "Disconnected. Context and your AI no longer read this account." };
-  if (needsReconnect(connection)) return { tone: "crit", text: "Google wants you to sign in again." };
+  if (needsReconnect(connection)) {
+    // A grant Google cut short names what it left out (Billy, 2026-12-01); a refused one asks to sign in again.
+    const leftOut = SERVICES.filter((service) => (connection.leftOut ?? []).includes(service));
+    if (leftOut.length > 0) {
+      return { tone: "crit", text: `Google left out ${listWords(leftOut.map((service) => SERVICE_TITLES[service]))}. Reconnect and tick every box.` };
+    }
+    return { tone: "crit", text: "Google wants you to sign in again." };
+  }
   const readOnly = readOnlyOf(connection);
   if (readOnly.length > 0) {
     return { tone: "warn", text: `${listWords(readOnly.map((service) => SERVICE_TITLES[service]))} read only. Reconnect and tick Select all.` };

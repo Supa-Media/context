@@ -331,6 +331,16 @@ describe("reconnect is on the broken row", () => {
     screen.unmount();
   });
 
+  test("a grant Google cut short names what it left out, not just sign in again (Billy, 2026-12-01)", () => {
+    const screen = render(createElement(GoogleConnectionsCard, {
+      connections: [connection({ syncStatus: "reconnect_required", errorCode: "SCOPES_INCOMPLETE", leftOut: ["calendar"] })],
+      actions,
+    }));
+    expect(screen.text()).toContain("Google left out Calendar. Reconnect and tick every box.");
+    expect(screen.text()).not.toContain("sign in again");
+    screen.unmount();
+  });
+
   test("a reconnect Google answered with less says what it left out, and that nothing changed", () => {
     const screen = render(createElement(GoogleConnectionsCard, {
       connections: [connection({ narrowed: { at: 1, missing: [{ product: "calendar", reads: false }, { product: "gmail", reads: true }] } })],
