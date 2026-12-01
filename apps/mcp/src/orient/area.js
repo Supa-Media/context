@@ -24,6 +24,7 @@ import { relativeAge } from "./render.js";
 import { isVisibleTextFile } from "./survey.js";
 import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
+import { botMailRulesText } from "./botMailRules.js";
 
 const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
 
@@ -239,7 +240,7 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea) {
       (mail.length
         ? mail.map(({ key, uploaded }) => `- ${key}${uploaded ? ` — last change ${relativeAge(uploaded, now)}` : ""}`).join("\n")
         : "No mail yet.") +
-      `\nOne note per sender in ${mailPrefix}. Read one with fetch { id: "<note>", args: { mail: true } }; answer in the same note with write { action: "mail", path: "<note>", args: { text } }.`,
+      `\nOne note per sender in ${mailPrefix}. Read one with fetch { id: "<note>", args: { mail: true } }; answer in the same note with write { action: "mail", path: "<note>", args: { text } }.\n${botMailRulesText()}`,
   );
   parts.push(...(await areaWorkSections(store, entries, area, areasRoot, props.get(`${area}/about.md`)?.properties, await botsState(store))));
   parts.push(

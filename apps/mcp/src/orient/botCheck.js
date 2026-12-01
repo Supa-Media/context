@@ -16,6 +16,7 @@
 import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { toolError, toolText } from "../tools/results.js";
 import { boundBotsOf } from "../mail/boundBot.js";
+import { CHECK_ANSWER_LINE } from "./botMailRules.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
@@ -36,7 +37,7 @@ function itemLine(item) {
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
   const area = typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : "";
-  return `- ${item.ask === true ? "ask (an answer is owed)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}`;
+  return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}`;
 }
 
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf) {
@@ -69,7 +70,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       `${items.length} new for ${bot}:`,
       ...items.map(itemLine),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,
-      "Answer in the note each line names, as a line of mail there: that is what tells the sender and clears it here.",
+      CHECK_ANSWER_LINE,
     ].join("\n"),
   );
 }

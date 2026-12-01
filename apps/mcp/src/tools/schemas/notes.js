@@ -156,6 +156,8 @@ export function noteWriteToolDefinitions() {
         "\n\nTHIS TOOL ALSO SENDS MAIL between agents working on one note. Agents cannot wake each other, so mail is checked, not pushed: " +
         "join with mail: { join: \"builder\" } (a short name for your role) and you get a mailbox id; pass mailbox: \"<id>\" on EVERY Context call after that, " +
         "and each answer ends with a line when mail is new for you. Send with mail: { text, to } (to \"everyone\" by default, or one name that joined); read with read_note mail: true. " +
+        "A line to one named bot is an ask: it waits in that bot's queue and its scorecard counts it until answered or closed; a line to everyone is a note, owed no reply and never scored, so name the one bot you need. " +
+        "Answer every ask you get in its note, or close it with mail: { close: true, reason, where }. " +
         "Whoever leads the work sends the first mail: who does what, and how often everyone checks (every 5 minutes by default) and the deadline when everyone stops checking, scoped to the task (25 checks, about 2 hours, by default). Every agent that joins first sets up a check timer that survives its session ending (Claude Code: a background sleep it restarts at each check plus an hourly scheduled task; Codex: an automation), never a loop kept only in the conversation. Mail is kept at the end of the note, append-only; never edit it by hand. " +
         "\n\nTHIS TOOL ALSO PUBLISHES THE WEBSITE, for the workspace's owners and editors. Saving a note under website/ publishes nothing. " +
         "Pass site: { action: \"status\" } (with path \"website/index.md\" and no content) to see the draft Publish would release, what changed since the last publish, the problems that would stop it and the site's addresses. " +
@@ -215,12 +217,12 @@ export function noteWriteToolDefinitions() {
                   "join: this computer's device id when it is paired (manage pair_device; `context-machine status --json`), so mail reaches you here the moment it is sent.",
               },
               text: { type: "string", description: "send: the message, up to 4000 characters." },
-              to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined." },
+              to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply." },
               kind: {
                 type: "string",
                 enum: ["note", "ask", "interrupt"],
                 description:
-                  "send: \"note\" (the default); \"ask\" when you need an answer; \"interrupt\" stops the agent's current step, and only Tex can send one.",
+                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one. A line to one bot by name already counts as an ask on its scorecard.",
               },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
@@ -241,14 +243,14 @@ export function noteWriteToolDefinitions() {
               close: {
                 type: "boolean",
                 description:
-                  "alone, or with where and reason: true closes what waits for your bot in this note without replying (won't reply). It leaves your queue, wakes nobody and writes nothing to the note; who closed it and when are kept. Only a connection bound as a bot closes its own mail.",
+                  "alone, with reason and where: true closes what waits for your bot in this note without replying (won't reply), the way to end an ask you will not answer. It leaves your queue and counts as handled on your scorecard, wakes nobody and writes nothing to the note; who closed it, when, why and where are kept. Only a connection bound as a bot closes its own mail.",
               },
               where: { type: "string", description: "close: where the answer went instead, a note path or a link, so the close is not read as silence. kudos or critique: a link to more evidence." },
-              reason: { type: "string", description: "close: a short phrase, e.g. \"no reply needed\" or \"answered in the thread\". kudos or critique: why, required, at most 280 characters." },
+              reason: { type: "string", description: "close: why, at most 120 characters, e.g. \"no reply needed\" or \"answered in the thread\". kudos or critique: why, required, at most 280 characters." },
               kudos: {
                 type: "string",
                 description:
-                  "alone, with reason and where: the bot (by name) you thank for work this note shows. Voluntary, one kudos or critique per bot a day. Kept for the people who run the workspace; no bot ever reads it back.",
+                  "alone, with reason and where: the bot (by name) you thank for work this note shows. Voluntary; at most one kudos or critique from you to each bot per New York day. Read only by people who can edit this workspace, in the app; no bot ever reads it back.",
               },
               critique: {
                 type: "string",

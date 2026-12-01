@@ -88,7 +88,8 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
         area,
         from,
         when,
-        ask === true ? 1 : 0,
+        // Owed an answer: tagged an ask, or sent to this bot by name, which its scorecard counts (`botScorecard.js`).
+        ask === true || addressed === "one" ? 1 : 0,
       );
       events.record({ bot: name, event: "asked", noteKey: keyOf(noteId, note), note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
       prune(name, now());
