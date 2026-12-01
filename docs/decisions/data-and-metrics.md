@@ -37,7 +37,7 @@ with Download as folders, and every agent reads it with `fetch`
   column `source/dataset.column`, and `count(distinct …)`, which counts each
   filled value once (people active, not their rows; added 2026-11-25 for the
   Context usage source), and `latest`, the value from the newest row in the
-  window by the row's time column (`on`, else the first date column; a tie
+  window by the row's time column (`on`, a metric note's `on:` front matter, read the same by the app and by orient since 2026-12-01 so a pull request metric can count by `merged`; else the first date column; a tie
   goes to the later row), so a reading that drops shows the day it drops
   (added 2026-11-29 for Agent parity, approved by Billy for product; `where`
   narrows it like the others, and no row is no data), with per-row `+ − × ÷` inside

@@ -87,6 +87,8 @@ export async function metricReading(store, scope, rules, overrides, entries, dat
   const formula = word(note.properties.formula);
   const every = word(note.properties.every) || "week";
   const format = word(note.properties.format);
+  // `on:` names the date column that places rows in a period, as the app reads it; none is each sheet's first.
+  const on = word(note.properties.on);
   const parsed = parseFormula(formula);
   if (!parsed.ok) return { ...metric, path: note.path, every, now: `can't be worked out (${parsed.error?.message ?? "the formula can't be read"})`, recent: [] };
 
@@ -114,7 +116,7 @@ export async function metricReading(store, scope, rules, overrides, entries, dat
     sheets.set(key, await sheetAt(store, scope, rules, overrides, linked ? linked.path : `${dataFolder}/${source}/${dataset}.csv`));
   }
   const kept = await sheetAt(store, scope, rules, overrides, `${withoutTextExtension(note.path)}.csv`);
-  const ctx = { rowsOf: (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null, every, now: at, ...(kept ? { kept } : {}) };
+  const ctx = { rowsOf: (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null, every, now: at, ...(on ? { on } : {}), ...(kept ? { kept } : {}) };
   const latest = evaluate(parsed.ast, ctx);
   const recent = series(parsed.ast, ctx, PERIODS_SHOWN)
     .slice(0, -1)

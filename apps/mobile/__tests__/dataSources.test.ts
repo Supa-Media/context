@@ -16,7 +16,7 @@ import { parseFormula } from "../../mcp/src/data/formula/index.js";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
 import { cardColumns, dataPageKind, sourceAt, sourcesIn, sourceKindOf } from "../features/console/files/data/sources";
-import { isMetricNotePath, metricsIn, usedByWords, usesByMetric } from "../features/console/files/data/metrics";
+import { isMetricNotePath, metricOf, metricsIn, usedByWords, usesByMetric } from "../features/console/files/data/metrics";
 import { formulaParts, HIDDEN, shortColumn, inputsOf, stateOf, targetOnScale, trendOf, workOut, type RowsOf, type Sheet } from "../features/console/files/data/workOut";
 import { contextSheets, countedFolders } from "../features/console/files/data/contextSource";
 import { ago, lastRowAt, lastRowWords, periodLabel, rowsWords, settingsOf, sourceStatus } from "../features/console/files/data/words";
@@ -166,6 +166,22 @@ describe("working a metric out on read", () => {
     expect(worked.shown).toBe("—");
     expect(worked.latest.status).toBe("error");
     expect(worked.latest.note).toMatch(/\)/);
+  });
+
+  test("a note's on: places rows by that date column, not the sheet's first", () => {
+    // Metric health, 2026-12-01: a follow-up fix rate counts pull requests by when they merged, not when they opened.
+    const pulls = parseSheet("opened:date,merged:date,follow_up\n2026-11-10T00:00:00Z,2026-11-24T00:00:00Z,none\n2026-11-24T00:00:00Z,,none\n") as unknown as Sheet;
+    const rowsOf: RowsOf = () => pulls;
+    const byOpened = metricOf(note("data/metrics/merged.md", { formula: "count(github/pull-requests.follow_up)", every: "7 days" }));
+    const byMerged = metricOf(note("data/metrics/merged.md", { formula: "count(github/pull-requests.follow_up)", every: "7 days", on: "merged" }));
+    expect(byOpened.on).toBe("");
+    expect(byMerged.on).toBe("merged");
+    expect(workOut(byOpened, rowsOf, NOW).latest).toEqual({ value: 1, status: "ok" });
+    expect(workOut(byMerged, rowsOf, NOW).latest).toEqual({ value: 1, status: "ok" });
+    // The row opened this week but not merged counts by opened only; the one merged this week, by merged only.
+    const merged = parseSheet("opened:date,merged:date,follow_up\n2026-11-10T00:00:00Z,2026-11-24T00:00:00Z,none\n2026-11-10T00:00:00Z,2026-11-23T00:00:00Z,none\n") as unknown as Sheet;
+    expect(workOut(byOpened, () => merged, NOW).latest).toEqual({ value: 0, status: "ok" });
+    expect(workOut(byMerged, () => merged, NOW).latest).toEqual({ value: 2, status: "ok" });
   });
 
   test("no rows in the period is no data, not zero", () => {
