@@ -61,7 +61,7 @@ import {
 } from "./lib/premium";
 import { previewStorageIsFree, stagingStorageIsFree } from "./lib/managedStorage";
 import { isHandledEventType, type StripeEventFacts } from "./lib/stripe";
-import { park, stripeEventFields, sweepParked, takeParked, type StripeEvent } from "./lib/billing/parked";
+import { park, stripeEventFields, takeParked, type StripeEvent } from "./lib/billing/parked";
 import { isProductionTestAccount } from "./lib/testAccount";
 import {
   bindingIsManaged,
@@ -503,12 +503,6 @@ export const applyStripeEvent = internalMutation({
   handler: async (ctx, args) => await applyEvent(ctx, args),
 });
 
-/** Sweep parked events no checkout adopted (`lib/billing/parked.ts`). */
-export const sweepParkedStripeEvents = internalMutation({
-  args: {},
-  returns: v.object({ deleted: v.number(), moreRemaining: v.boolean() }),
-  handler: async (ctx) => await sweepParked(ctx),
-});
 
 async function applyEvent(ctx: MutationCtx, args: StripeEvent): Promise<{ applied: boolean; reason: string }> {
   if (!isHandledEventType(args.type)) {
@@ -526,11 +520,18 @@ async function applyEvent(ctx: MutationCtx, args: StripeEvent): Promise<{ applie
   }
   const { plan, session } = resolved;
   // A checkout naming a new subscription adopts it; ordering is per subscription. One per
-  // context: the one it replaces is cancelled below, not left charging unnamed (billing.md).
-  const adopting =
+  // context, the newest checkout winning: the other is cancelled, not left charging (billing.md).
+  const adoptingId =
     args.type === "checkout.session.completed" &&
     args.subscriptionId !== undefined &&
-    args.subscriptionId !== plan.stripeSubscriptionId;
+    args.subscriptionId !== plan.stripeSubscriptionId
+      ? args.subscriptionId
+      : null;
+  const adopting = adoptingId !== null;
+  if (adopting && args.createdSeconds < (plan.subscriptionAdoptedAt ?? Number.NEGATIVE_INFINITY)) {
+    await ctx.scheduler.runAfter(0, internal.functions.billingStripe.cancelSubscription, { subscriptionId: adoptingId });
+    return { applied: false, reason: "superseded_checkout" };
+  }
   const replaced =
     adopting && plan.stripeSubscriptionId !== undefined && plan.stripeStatus !== "canceled"
       ? plan.stripeSubscriptionId
@@ -629,6 +630,7 @@ async function applyEvent(ctx: MutationCtx, args: StripeEvent): Promise<{ applie
     fastSearch: restored?.fastSearch ?? plan.fastSearch,
     stripeCustomerId: args.customerId ?? plan.stripeCustomerId,
     stripeSubscriptionId: args.subscriptionId ?? plan.stripeSubscriptionId,
+    ...(adopting ? { subscriptionAdoptedAt: args.createdSeconds } : {}),
     currentPeriodEnd: args.currentPeriodEndSeconds ?? plan.currentPeriodEnd,
     cancelAtPeriodEnd: args.cancelAtPeriodEnd ?? plan.cancelAtPeriodEnd,
     // Appended while the second matches, replaced when it moves. That reset
@@ -686,8 +688,8 @@ async function applyEvent(ctx: MutationCtx, args: StripeEvent): Promise<{ applie
       subscriptionId: replaced,
     });
   }
-  if (adopting && args.subscriptionId !== undefined) {
-    for (const early of await takeParked(ctx, args.subscriptionId)) await applyEvent(ctx, early);
+  if (adopting) {
+    for (const early of await takeParked(ctx, adoptingId)) await applyEvent(ctx, early);
   }
 
   return { applied: true, reason: status };

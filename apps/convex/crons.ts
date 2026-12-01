@@ -327,7 +327,7 @@ crons.interval(
 crons.interval(
   "sweep parked Stripe events",
   { hours: 24 },
-  internal.functions.billing.sweepParkedStripeEvents,
+  internal.functions.billingParked.sweepParkedStripeEvents,
   {},
 );
 

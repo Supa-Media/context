@@ -166,6 +166,13 @@ export const billingTables = {
     stripeCustomerId: v.optional(v.string()),
     stripeSubscriptionId: v.optional(v.string()),
     /**
+     * Stripe's `created`, in seconds, of the checkout that adopted
+     * `stripeSubscriptionId`. A checkout older than this, however late it is
+     * delivered, never replaces it (`applyStripeEvent`). Absent on rows
+     * adopted before it existed.
+     */
+    subscriptionAdoptedAt: v.optional(v.number()),
+    /**
      * What Stripe last said about the subscription, before a founding plan's
      * floor (`foundingStatus`) lifts `status` to active. The two differ only on
      * a founding plan whose subscription ended, and that difference is what

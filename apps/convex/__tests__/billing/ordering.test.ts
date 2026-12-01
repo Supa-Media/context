@@ -119,6 +119,24 @@ test("the new subscription is adopted even when the old one's last event is newe
   }
 });
 
+test("an older checkout delivered late never replaces, or cancels, the newer subscription", async () => {
+  // Two owners' checkouts, or a retry of the first one days later: the newest checkout wins,
+  // and the older one's subscription is the one cancelled.
+  const t = setupTest();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", SIGNING_SECRET);
+  try {
+    const { owner, workspaceId, sessionId } = await paying(t, "late-old-checkout");
+    await postWebhook(t, { ...checkoutCompleted(sessionId, { subscription: "sub_NEW" }), id: "evt_checkout_new", created: 1_780_000_200 });
+    await postWebhook(t, { ...checkoutCompleted(sessionId, { subscription: "sub_OLD" }), id: "evt_checkout_old", created: 1_780_000_100 });
+    const plan = await t.run(async (ctx) => await ctx.db.query("workspacePlans").first());
+    expect(plan?.stripeSubscriptionId).toBe("sub_NEW");
+    expect(await statusOf(t, owner, workspaceId)).toBe("active");
+    expect((await scheduledCancels(t)).map((c) => c.subscriptionId)).toEqual(["sub_OLD"]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 describe("calls to Stripe", () => {
   test("a cancellation Stripe could not take right now is tried again", async () => {
     const t = setupTest();
