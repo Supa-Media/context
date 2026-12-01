@@ -347,7 +347,7 @@ test("connectorOf maps each connector's call names to its canonical send:<action
   assert.equal(connectorOf("tools/call:send_email"), "send:email");
   assert.equal(connectorOf("tools/call:calendar_event"), "send:calendar");
   assert.equal(connectorOf("tools/call:send:google_chat"), "send:google_chat");
-  for (const call of ["tools/call:send:notify", "tools/call:notify_me", "tools/call:vault_list", "tools/call:orient", "tools/call:fetch", "tools/call:write:save", "tools/call:search", "initialize", "tools/call:send", "tools/call:send:email:extra", "tools/call:"]) {
+  for (const call of ["tools/call:send:notify", "tools/call:notify_me", "tools/call:send:answer_report", "tools/call:answer_report", "tools/call:vault_list", "tools/call:orient", "tools/call:fetch", "tools/call:write:save", "tools/call:search", "initialize", "tools/call:send", "tools/call:send:email:extra", "tools/call:"]) {
     assert.equal(connectorOf(call), null, call);
   }
   assert.equal(connectorOf(undefined), null);

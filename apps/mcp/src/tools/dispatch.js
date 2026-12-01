@@ -18,6 +18,7 @@ import {
 } from "./forms/tools.js";
 import { toolCreateLink, toolListLinks, toolRevokeLink } from "./links.js";
 import { toolReportProblem } from "./reportProblem.js";
+import { toolAnswerReport } from "./answerReport.js";
 import { toolSaveEmailDraft, toolSendEmail } from "./email.js";
 import { toolReadEmail, toolSearchEmail } from "./emailRead.js";
 import { toolListTexts, toolReadTexts, toolSearchTexts } from "./texts.js";
@@ -330,6 +331,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolVaultViewLink(store, args);
     case "report_problem":
       return toolReportProblem(store, args);
+    case "answer_report":
+      return toolAnswerReport(store, args);
     case "send_email":
       return toolSendEmail(store, args);
     case "save_email_draft":

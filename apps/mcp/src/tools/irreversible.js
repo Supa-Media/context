@@ -15,11 +15,13 @@ import { oneLine } from "../privacy/egress.js";
 import { describeInvitations, invitationsOf } from "./workspaces.js";
 import { slackHeldSummary } from "./connectors.js";
 import { appHeldSummary } from "./apps.js";
+import { answerArgsOf, closesWithoutText } from "./answerReport.js";
 
 const HANDLE_IS_PERMANENT = "a @handle, once claimed, is never given back";
 const EMAIL_IS_SENT = "an invitation is emailed and cannot be unsent";
 const SLACK_IS_READ = "people in Slack read a message the moment it lands";
 const APP_CHANGES = "a change in another app happens there, where Context cannot undo it";
+const TEXT_IS_SENT = "a text cannot be unsent";
 
 function slugOf(args) {
   return typeof args.slug === "string" ? args.slug.trim().replace(/^@/, "").toLowerCase() : "";
@@ -33,7 +35,8 @@ function invitedClause(people) {
 }
 
 /**
- * `{ audience, permanent, summary, because }` for a call that waits, or null.
+ * `{ audience, permanent, summary, because, detail? }` for a call that waits, or null; `detail` is what the person
+ * reads in full before a yes when the summary cannot hold it (an answer's reply, word for word).
  * `into` is the addressed workspace's @name, for an invite into one that exists;
  * `slack` is where a Slack post goes, by name (`slackPlace`).
  */
@@ -71,6 +74,19 @@ export function irreversibleOf(name, args, { into = null, slack = null } = {}) {
     const summary = slackHeldSummary(a, slack);
     if (summary === null) return null;
     return { audience: "outside", permanent: true, summary, because: SLACK_IS_READ };
+  }
+  if (name === "answer_report") {
+    // The hold names the report, never a number: the person is the report's own account.
+    const given = answerArgsOf(a);
+    // A close without a text tells nobody outside, so it waits for no one.
+    if (given === null || closesWithoutText(a)) return null;
+    return {
+      audience: "outside",
+      permanent: true,
+      summary: oneLine(`text the person who filed report ${given.reference} the reply below, by Tex on their own line`),
+      detail: given.message,
+      because: TEXT_IS_SENT,
+    };
   }
   if (name === "app_change") {
     // Every change through a connected app waits: Context can't know what a tool does.

@@ -40,7 +40,10 @@ export const TEX_CONTROL_TOOL = "tex_control";
 const TURN_CLIENTS = new Set([TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID]);
 /** What a routine's run calls on its control plane in-process (`prepareBookkeeping.js`, `prepareTheAnswer.js`), and nothing else. */
 const ROUTINE_OPS = new Set(["recordAgentTurn", "recordToolFailures", "recordPageCover"]);
-const CHECK_IN_OPS = new Set(["texterIdentity", "recordToolFailures"]);
+// And a check-in collects the team's replies to the person's own bug reports, then says which it appended
+// (`lib/feedback/answers.ts`): the control plane answers those two to a check-in's grant alone.
+const CHECK_IN_OPS = new Set(["texterIdentity", "recordToolFailures", "reportAnswers", "reportAnswered"]);
+const REPORT_REFERENCE = /^[0-9a-f]{32}$/;
 /** The ops a run on its own short grant reaches, by its client: a routine's and a check-in's. */
 const OWN_RUN_OPS = new Map([
   [ROUTINES_CLIENT_ID, ROUTINE_OPS],
@@ -159,6 +162,15 @@ const OPS = Object.freeze({
       const request = isObject(a.request) && VAULT_OPS.has(a.request.op) && !Object.keys(a.request).some((key) => RESERVED.has(key)) ? payloadOf(a.request) : null;
       return request === null ? argError("Pass request, a vault op.") : cp.vaultText(s.accessToken, where, request);
     },
+  },
+  reportAnswers: { keys: [], write: false, run: (cp, s) => cp.reportAnswers(s.accessToken, s.workspaceId) },
+  reportAnswered: {
+    keys: ["references"],
+    write: true,
+    run: (cp, s, a) =>
+      Array.isArray(a.references) && a.references.length > 0 && a.references.length <= 20 && a.references.every((r) => typeof r === "string" && REPORT_REFERENCE.test(r))
+        ? cp.reportAnswered(s.accessToken, s.workspaceId, a.references)
+        : argError("Pass references: up to 20 report references."),
   },
   texReviewTier: { keys: [], write: false, run: (cp, s) => cp.texReviewTier(s.accessToken) },
   fileTexReview: { keys: ["review"], write: true, run: (cp, s, a) => (payloadOf(a.review) === null ? argError("Pass review.") : cp.fileTexReview(s.accessToken, payloadOf(a.review))) },

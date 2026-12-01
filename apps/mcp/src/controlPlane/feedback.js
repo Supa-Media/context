@@ -5,6 +5,8 @@
 /** How long filing a review may take; it runs after the answer has gone, so nobody waits on it. */
 export const TEX_REVIEW_FILE_TIMEOUT_MS = 25_000;
 
+const ANSWER_STATUSES = new Set(["queued", "closed", "not_found", "already_answered", "not_texting", "invalid"]);
+
 export function createFeedbackMethods({ post }) {
   return {
     /**
@@ -19,6 +21,36 @@ export function createFeedbackMethods({ post }) {
      * `texts` — the person's recent texts with Tex — goes only after their
      * YES to the report (`tools/reportGate.js`).
      */
+    /**
+     * Staff queue the team's reply to one report (`lib/feedback/answers.ts`): `{ status }` with a known code, or
+     * null for a caller who is not staff. The reporter is the report's own account; nothing here names them.
+     */
+    async answerReport(accessToken, reference, message) {
+      const parsed = await post("/gateway/feedback", { mode: "answer", accessToken, reference, message });
+      const status = parsed?.answer?.status;
+      return typeof status === "string" && ANSWER_STATUSES.has(status) ? { status } : null;
+    },
+
+    /** Staff close one report without a text (`answer_report` with text false): `{ status }`, or null. */
+    async closeReport(accessToken, reference) {
+      const parsed = await post("/gateway/feedback", { mode: "close", accessToken, reference });
+      const status = parsed?.answer?.status;
+      return typeof status === "string" && ANSWER_STATUSES.has(status) ? { status } : null;
+    },
+
+    /** The check-in's own person's waiting replies, `[{ reference, message }]`, or null for any other caller. */
+    async reportAnswers(accessToken, workspaceId) {
+      const parsed = await post("/gateway/feedback", { mode: "answers", accessToken, expectedWorkspaceId: workspaceId });
+      if (!Array.isArray(parsed?.answers)) return null;
+      return parsed.answers.filter((a) => typeof a?.reference === "string" && typeof a?.message === "string").map((a) => ({ reference: a.reference, message: a.message }));
+    },
+
+    /** The check-in appended these replies: how many reports were stamped answered, or null. */
+    async reportAnswered(accessToken, workspaceId, references) {
+      const parsed = await post("/gateway/feedback", { mode: "answered", accessToken, expectedWorkspaceId: workspaceId, references });
+      return typeof parsed?.stamped === "number" ? parsed.stamped : null;
+    },
+
     async reportProblem(accessToken, message, texts = undefined) {
       const parsed = await post("/gateway/feedback", { accessToken, message, ...(typeof texts === "string" ? { texts } : {}) });
       if (parsed?.report && typeof parsed.report.eventId === "string") return { eventId: parsed.report.eventId };

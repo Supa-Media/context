@@ -92,6 +92,22 @@ sheet overnight, either through tex or in the app".*
   carries it, and a run copies it into `answered` only while that cell is
   empty (`fillColumns`), so a date the team typed always stays. A report
   answered inside the window is exported again though filed before it.
+- **Answering a report** (Billy, 2026-12-01, the privacy call; Architect,
+  2026-12-01, option B for delivery). Staff answer one report by reference
+  with `send` action `answer_report` (staff only, held for a person's yes to
+  the exact reply, shown as the report's reference, never a number). The
+  control plane keeps the reply on the report's receipt (`answerText`, one
+  line, at most 600 characters) only until the reporter's own check-in
+  collects it (`tex_control` ops `reportAnswers` and `reportAnswered`, the
+  check-in's grant alone) and appends it to their `tex/attention/` log as a
+  waiting ping keyed by the reference, which the usual delivery texts as data.
+  The acknowledgement drops the reply and stamps `answeredAt` once; a reply
+  not collected in fourteen days is dropped unsent and the report stays
+  unanswered. One answer per report. The reply is never logged, audited or
+  mailed: audit rows carry the reference only
+  (`apps/convex/functions/lib/feedback/answers.ts`). A report from staff or an
+  internal one is closed with `text: false` (Billy, 2026-12-01): it is stamped
+  answered at once, nobody is texted, and so nothing waits for a yes.
 - **Which reports.** Every report sent through the one intake
   (`lib/feedback/deliver.ts`): the app's bug button (`app`), a text to Tex
   (`tex`), Tex in a group chat (`tex-group`) and another AI's

@@ -133,7 +133,8 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
   const slack = name === "slack_api" ? await slackPlace(targetStore ?? store, args) : null;
   const held = irreversibleOf(name, args, { into: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : null, slack });
   if (held === null) return null;
-  const { because, ...claim } = held;
+  // `detail` is what the person reads in full before a yes, when the summary cannot hold it (an answer's reply).
+  const { because, detail, ...claim } = held;
   const userId = session.actorUserId;
   // Their 👍 on Tex's own preview of exactly this message (`likedPreview.js`).
   if (name === "slack_api" && likedPreviewAllows(session, args, slack)) {
@@ -168,6 +169,7 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
       tier: session.scope,
       scopes: session.scopes,
       widening: claim,
+      ...(typeof detail === "string" ? { detail } : {}),
       workspaceId: target.workspaceId,
       texting,
       armed: false, // armed by `textedAsk` once the ask goes out whole
