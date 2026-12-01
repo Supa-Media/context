@@ -116,7 +116,9 @@ test("the full list stays compact", () => {
   // asked for by Billy and Grok Bot after a tool save wiped a note): the list stood at 18,005 with 79.
   // Raised to 18,400 on 2026-12-01 for `answer_report` (send answer_report: staff answer a bug report, asked for by
   // Billy): one more tool's line.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 18_400);
+  // Raised to 18,700 on 2026-12-01 for `join_workspace` (manage join: answer an invitation, t116, asked for by Billy):
+  // the list stood at 18,443 with one more tool.
+  assert.ok(liveToolListSection(toolDefinitions()).length < 18_700);
 });
 
 /* -------------------------------------------------------------------------- */
