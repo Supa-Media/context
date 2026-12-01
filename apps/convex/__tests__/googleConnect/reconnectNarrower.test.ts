@@ -160,6 +160,20 @@ describe("a reconnect that comes back with less changes nothing", () => {
   });
 });
 
+describe("a grant Google cut short says what it left out", () => {
+  test("a first connect without Calendar lists Calendar, and a working row lists nothing", async () => {
+    const { t, owner, workspaceId } = await personalScenario();
+    googleAnswers([...IDENTITY_SCOPES, ...GMAIL, ...CHAT], "first-refresh-token");
+    await reconnect(t, workspaceId, owner);
+    const [row] = await asUser(t, owner).query(api.functions.googleConnect.listGoogleConnections, { workspaceId });
+    expect(row?.syncStatus).toBe("reconnect_required");
+    expect(row?.leftOut).toEqual(["calendar"]);
+    const healthy = await connectedRow(LEGACY);
+    const [listed] = await asUser(healthy.t, healthy.owner).query(api.functions.googleConnect.listGoogleConnections, { workspaceId: healthy.workspaceId });
+    expect(listed?.leftOut).toBeUndefined();
+  });
+});
+
 describe("what counts as less", () => {
   const row = (scopes: string[], agentScopes?: string[]) => ({
     products: ["gmail", "calendar", "chat"] as const,

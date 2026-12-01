@@ -76,6 +76,8 @@ export interface GoogleConnection {
   lastError?: string;
   /** The last reconnect came back with less than the account had, so nothing changed. */
   narrowed?: { at: number; missing: NarrowedProduct[] };
+  /** What a grant Google cut short leaves out, when that is why it needs a reconnect. */
+  leftOut?: GoogleService[];
   gmail?: {
     backfillDays: number;
     folders: Array<"inbox" | "sent">;

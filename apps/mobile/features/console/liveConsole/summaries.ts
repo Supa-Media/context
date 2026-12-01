@@ -197,6 +197,7 @@ export interface GoogleConnectionSummary {
   lastError?: string;
   /** The last reconnect left these out, so nothing changed. */
   narrowed?: { at: number; missing: Array<{ product: "gmail" | "calendar" | "chat"; reads: boolean }> };
+  leftOut?: Array<"gmail" | "calendar" | "chat">;
   gmail?: {
     backfillDays: number;
     folders: Array<"inbox" | "sent">;

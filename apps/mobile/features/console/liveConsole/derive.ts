@@ -249,6 +249,7 @@ export function googleConnectionsFrom(
           errorCode: connection.errorCode,
           lastError: connection.lastError,
           narrowed: connection.narrowed,
+          leftOut: connection.leftOut,
           gmail: connection.gmail,
           calendar: connection.calendar,
           chat: connection.chat,
