@@ -1,0 +1,42 @@
+/**
+ * Bots are taught the mail rules the code scores them by (Dev, 2026-12-01): an ask is a line to one named bot, every
+ * ask is answered or closed with a reason, and kudos and critiques are one per bot per New York day, read only by
+ * people. The guide, an area's orient, the check-in and the write tool's schema all say so, with the code's limits.
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BOT_MAIL_RULES, CHECK_ANSWER_LINE, botMailRulesText } from "../src/orient/botMailRules.js";
+import { botGuideAnswer } from "../src/orient/botGuide.js";
+import { MAX_REASON } from "../src/workspaceStore/botEvents.js";
+import { MAX_FEEDBACK_REASON, FEEDBACK_ZONE } from "../src/workspaceStore/botFeedback.js";
+import { isRequest } from "../src/workspaceStore/botScorecard.js";
+import { noteWriteToolDefinitions } from "../src/tools/schemas/notes.js";
+
+test("the rules carry the code's own limits and zone", () => {
+  const text = botMailRulesText();
+  assert.match(text, new RegExp(`at most ${MAX_REASON} characters`));
+  assert.match(text, new RegExp(`at most ${MAX_FEEDBACK_REASON} characters`));
+  assert.equal(FEEDBACK_ZONE, "America/New_York");
+  assert.match(text, /per New York day/);
+  assert.match(text, /close: true, reason, where/);
+});
+
+test("what the rules call an ask is what the scorecard counts", () => {
+  assert.match(BOT_MAIL_RULES[0], /to one named bot .* is an ask/);
+  assert.equal(isRequest({ event: "asked", mailKind: "note", addressed: "one" }), true);
+  assert.equal(isRequest({ event: "asked", mailKind: "note", addressed: "everyone" }), false);
+});
+
+test("the bot guide and the check-in teach them", () => {
+  const guide = botGuideAnswer("bots");
+  for (const line of BOT_MAIL_RULES) assert.ok(guide.includes(line), line.slice(0, 40));
+  assert.match(CHECK_ANSWER_LINE, /close: true, reason, where/);
+});
+
+test("the write tool's mail args teach asks, close and kudos", () => {
+  const mail = noteWriteToolDefinitions().find((tool) => tool.name === "write_note").inputSchema.properties.mail.properties;
+  assert.match(mail.to.description, /ask/);
+  assert.match(mail.reason.description, new RegExp(`at most ${MAX_REASON} characters`));
+  assert.match(mail.kudos.description, /per New York day/);
+});

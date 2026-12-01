@@ -15,6 +15,7 @@ import { objectFirstBots } from "../src/store/objectBots.js";
 import { toolOrient } from "../src/orient/tool.js";
 import { callTool } from "../src/tools/dispatch.js";
 import { botCheckAnswer, FULL_AFTER_MS, recordCheckIn } from "../src/orient/botCheck.js";
+import { CHECK_ANSWER_LINE } from "../src/orient/botMailRules.js";
 import { parsePrivacyManifest, PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../src/privacy/engine.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -181,6 +182,15 @@ test("items older than two weeks go, a bot keeps at most fifty, and check-ins at
   assert.equal(w.routines.inbox.checks().length, 200);
 });
 
+test("mail to one bot by name waits as an ask, as its scorecard counts it; mail to everyone waits as plain mail", { skip }, () => {
+  const w = world();
+  const at = Date.parse("2026-11-25T11:00:00.000Z");
+  w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/one.md`, kind: "mail", area: AREA, from: "@kim", at, addressed: "one" });
+  w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/all.md`, kind: "mail", area: AREA, from: "@kim", at: at + 1, addressed: "everyone" });
+  const asks = Object.fromEntries(w.routines.inbox.check("Grok Bot").map((item) => [item.note, item.ask]));
+  assert.deepEqual(asks, { [`${AREA}/mail/one.md`]: true, [`${AREA}/mail/all.md`]: false });
+});
+
 // ---- orient { for, check: true } ----
 
 const { rules: RULES } = parsePrivacyManifest(
@@ -232,7 +242,7 @@ test("a check with something new lists who and where and how to read it, never t
       `- mail from @kim, 2026-11-25T14:01:00Z in ${AREA}: ${KIM}`,
       `- routine score-every-area in ${AREA}: ${ROUTINE}`,
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: orient { for: "Grok Bot" }.`,
-      "Answer in the note each line names, as a line of mail there: that is what tells the sender and clears it here.",
+      CHECK_ANSWER_LINE,
     ].join("\n"),
   );
   assert.doesNotMatch(out, /launch code|4471/);

@@ -184,9 +184,9 @@ test("a check-in says which waiting lines are asks, and where to answer", { skip
   const store = { objectBots: { check: async (bot) => ({ previousAt: Date.now(), items: w.routines.inbox.check(bot) }) } };
   const answer = await botCheckAnswer(store, "Grok Bot", null, Date.now(), async () => [{ bot: "Grok Bot", name: "grok-bot" }]);
   const text = answer.content[0].text;
-  assert.match(text, /- ask \(an answer is owed\) from muse/);
+  assert.match(text, /- ask \(answer or close it\) from muse/);
   assert.match(text, new RegExp(OPS_MAIL));
-  assert.match(text, /Answer in the note each line names/);
+  assert.match(text, /Answer each ask in the note it names/);
   assert.doesNotMatch(text, /four to Seyi/, "never the message's words");
 });
 
