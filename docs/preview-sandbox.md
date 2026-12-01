@@ -49,11 +49,14 @@ A preview is the quick way to iterate on a code change: open the pull request as
 2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
    Cloudflare Access with your supa.media account, and pick a persona
    (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same
-   page). Without Access set up yet, or as a fallback, run **Actions → Preview sign-in code** with the pull
-   request number and a persona (`alpha` to `epsilon`). The code is mailed to the
-   team inbox. On the preview's `/login`, type `alpha@supa.media`, then the code.
-   Do not press "send me a code" first: it replaces the code, and a preview
-   sends no mail.
+   page). Without Access set up yet, or as a fallback, sign in in this order: on the preview's `/login`, type the
+   persona's address (`alpha@supa.media` to `epsilon@supa.media`), press
+   **Continue**, and stay on the code box. Only then run **Actions → Preview
+   sign-in code** with the pull request number and that persona; the code is
+   mailed to the team inbox. Type it into the code box and press **Continue →**.
+   Do not press **Resend code**, and do not go back and press **Continue** on
+   the address again: each mints a new code that replaces the mailed one, and a
+   preview sends no mail of its own. If you did, run the workflow again.
 3. Text Tex in the app's Tex chat. Nothing reaches a real phone.
 4. Look at it signed in without a person: run **Actions → Preview screenshots**
    with the pull request number, a persona, and the shots (paths, each with

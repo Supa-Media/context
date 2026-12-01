@@ -31,6 +31,15 @@ test("the mail links the preview's login page when the host is known", () => {
   assert.match(mail.subject, /beta@supa\.media/);
 });
 
+test("the mail gives the order that keeps the mailed code alive: Continue first, then the workflow, no resend", () => {
+  const text = codeMail({ pr: "7", persona: "beta", code: "654321", expiresAt: 0 }).text;
+  const order = ["press Continue", "stay on the code box", "Run the workflow", "type this code"].map((step) => text.indexOf(step));
+  assert.ok(order.every((i) => i >= 0), text);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(text, /Do not press Resend code/);
+  assert.doesNotMatch(text, /send me a code/);
+});
+
 test("the personas here are the seed's", async () => {
   const { PERSONAS } = await import("./sign-in-code.mjs");
   const seed = await import("./seed.mjs").catch(() => null);
