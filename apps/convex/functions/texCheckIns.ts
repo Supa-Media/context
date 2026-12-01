@@ -1,12 +1,11 @@
 /**
  * Context's side of Tex's check-in (`lib/texCheckIn.ts`): sending Tex its
- * signals, and emptying the tables Tex's jobs kept here before.
+ * signals. Registrations only.
  */
 
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
 import { MAX_SIGNAL_TRIES, SIGNAL_RETRY_MS, postTexSignal } from "./lib/texCheckIn";
 
 const urgency = v.union(v.literal("emergency"), v.literal("asked"), v.literal("fyi"));
@@ -33,26 +32,3 @@ export const sendSignal = internalAction({
   },
 });
 
-/** Rows each retired table loses per run. */
-const RETIRED_BATCH = 500;
-const RETIRED_TABLES = ["texDreams", "texHeartbeats", "texHousekeeping"] as const;
-
-/**
- * Hourly (`crons.ts`): empty `texDreams`, `texHeartbeats` and `texHousekeeping`,
- * which nothing reads since Tex keeps its own job schedule. Answers how many
- * rows went; once it answers 0 everywhere, the definitions can be removed.
- */
-export const emptyRetiredJobTables = internalMutation({
-  args: {},
-  returns: v.number(),
-  handler: async (ctx) => {
-    let removed = 0;
-    for (const table of RETIRED_TABLES) {
-      for (const row of await ctx.db.query(table).take(RETIRED_BATCH)) {
-        await ctx.db.delete(row._id);
-        removed += 1;
-      }
-    }
-    return removed;
-  },
-});

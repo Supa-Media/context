@@ -47,7 +47,7 @@ describe("/agent-texts/app-session", () => {
     expect(texts.map((grant) => grant.workspaceId)).toEqual([home]);
   });
 
-  test("marks the audit row and starts no check-ins", async () => {
+  test("marks the audit row as the app's", async () => {
     const t = setupTest();
     const ada = await createUser(t, "ada@example.invalid");
     await createWorkspace(t, ada, "ada-home", { kind: "personal" });
@@ -56,8 +56,6 @@ describe("/agent-texts/app-session", () => {
     const opened = audits.filter((row) => row.action === "texts.session.opened");
     expect(opened.length).toBe(1);
     expect((opened[0]!.details as Record<string, unknown>).via).toBe("app");
-    const beats = await t.run((ctx) => ctx.db.query("texHeartbeats").collect());
-    expect(beats).toEqual([]);
   });
 
   test("refuses without the worker secret", async () => {
