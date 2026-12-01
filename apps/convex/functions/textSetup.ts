@@ -19,6 +19,7 @@ import { isPhoneNumber, TEXTS_CLIENT_ID } from "./textLinks";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { clearTextingStopped } from "./lib/numberList";
 import { cleanName, nameFirstSetupOn, nameFirstStep, offer, type Said } from "./lib/textSetup/nameFirst";
+import { recordOnboarding } from "./texOnboarding";
 
 /**
  * Setting somebody up by text (Dev2, 2026-10-17: onboarding happens by text,
@@ -257,6 +258,9 @@ async function setUp(
   // A workspace that invited this number from a Tex group chat is joined now: texting from it proved it.
   await acceptPhoneInvitations(ctx, userId, phone);
   await ctx.db.delete(askedId);
+  // Tex onboarding metrics (`texOnboarding.ts`): the handle step, and the name step when the name was texted.
+  await recordOnboarding(ctx, userId, { kind: "step", name: "handle", outcome: "done" }, now);
+  if (name !== undefined) await recordOnboarding(ctx, userId, { kind: "step", name: "name", outcome: "done" }, now);
 
   // Every creation on the trail under the person who texted, through Tex.
   const actor = { workspaceId, actorUserId: userId, actorClientId: TEXTS_CLIENT_ID };

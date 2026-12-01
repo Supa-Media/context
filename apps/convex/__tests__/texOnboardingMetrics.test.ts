@@ -168,6 +168,18 @@ describe("Tex records a texter's steps and facts by phone", () => {
   });
 });
 
+describe("setting up by text records the handle step", () => {
+  test("a phone set up by text has its handle step done, and its rung reads the handle", async () => {
+    const t = setupTest();
+    await t.run((ctx) => ctx.db.insert("waitlist", { phone: ADA, status: "admitted", joinedAt: 1, source: "login" }));
+    await post(t, "/agent-texts/setup", { phone: ADA });
+    expect((await post(t, "/agent-texts/setup", { phone: ADA, candidate: "Ada" })).body?.status).toBe("set_up");
+    const rows = await t.run((ctx) => ctx.db.query("texOnboardingEvents").collect());
+    expect(rows.map((row) => [row.kind, row.name, row.outcome])).toEqual([["step", "handle", "done"]]);
+    expect((await t.run((ctx) => factsOf(ctx, rows[0].userId)))?.handle).not.toBeNull();
+  });
+});
+
 describe("the control plane records a Google connect's moments itself", () => {
   test("sent to Google is started; a failed exchange is failed with its cause; a saved Gmail is finished", async () => {
     const t = setupTest();
