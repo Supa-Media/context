@@ -44,7 +44,10 @@ with Download as folders, and every agent reads it with `fetch`
   (`deployed - opened`), an optional `where col = value` joined by `and` (or a
   per-row comparison with a number, `where deployed - opened < 1440`, in the
   expression's units; added 2026-11-26 so Open to live leaves out forgotten
-  pull requests over a day), and
+  pull requests over a day; a quoted value ending in `*` matches by prefix,
+  `where branch = "claude/project-thread-*"`, added 2026-12-01 so a metric
+  can count one bot's or one team's pull requests by branch, asked by Poke
+  for Metric health; a bare word cannot hold a `*`), and
   `+ − × ÷` between aggregates. In `+` and `−`, a side whose period has no
   rows adds nothing when the other side has rows (bills this month with no AI
   spend yet is the bills); both empty is no data, `×` and `÷` keep no data,
