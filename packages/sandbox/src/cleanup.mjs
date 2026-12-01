@@ -316,15 +316,18 @@ export async function sweep(env, { log = console.log, runWrangler = wrangler, op
  * Which of the closed pull requests `numbers` still has a preview deploy running.
  * Each one's branch is read from GitHub, then that branch's preview-build and deploy-preview runs:
  * a run that is not completed means the number is deploying. Runs are read once
- * per branch. Fails closed: a failed or malformed reply throws, and the caller
- * must then delete nothing.
+ * per branch. A pull request GitHub answers 404 for is gone, so not deploying.
+ * Otherwise fails closed: any other failed or malformed reply throws, and the
+ * caller must then delete nothing.
  */
 export async function deployingPullRequests(token, repo, numbers, { fetchImpl = fetch } = {}) {
   const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
   const runsByBranch = new Map();
   const deploying = new Set();
   for (const n of numbers.map(String)) {
-    const pr = await githubJson(fetchImpl, `https://api.github.com/repos/${repo}/pulls/${n}`, headers, `pull request #${n}`);
+    // A pull request GitHub no longer has (deleted, or the number was never one) has no run to wait for.
+    const pr = await githubJson(fetchImpl, `https://api.github.com/repos/${repo}/pulls/${n}`, headers, `pull request #${n}`, { missingOk: true });
+    if (pr === MISSING) continue;
     const ref = pr?.head?.ref;
     if (typeof ref !== "string" || ref === "") throw new Error(`Could not read the branch of pull request #${n}.`);
     if (!runsByBranch.has(ref)) {
@@ -341,9 +344,15 @@ export async function deployingPullRequests(token, repo, numbers, { fetchImpl = 
   return deploying;
 }
 
-/** One GitHub GET, parsed. Any status other than ok throws, naming what was asked for. */
-async function githubJson(fetchImpl, url, headers, what) {
+const MISSING = Symbol("missing");
+
+/**
+ * One GitHub GET, parsed. Any status other than ok throws, naming what was asked for;
+ * with `missingOk`, a 404 alone returns MISSING instead.
+ */
+async function githubJson(fetchImpl, url, headers, what, { missingOk = false } = {}) {
   const response = await fetchImpl(url, { headers });
+  if (missingOk && response.status === 404) return MISSING;
   if (!response.ok) throw new Error(`Could not read ${what} (HTTP ${response.status}).`);
   return response.json();
 }
