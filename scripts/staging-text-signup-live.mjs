@@ -11,8 +11,8 @@
  *    simulator takes only those (`SIMULATED_PHONE`), and with eight hundred
  *    area codes a run almost never meets a number an earlier run set up; one
  *    that is already linked is refused before anything is texted.
- * 2. Texts Tex through https://staging.context.lc/texts-simulator, introducing
- *    itself by name, then takes the handle Tex suggests ("yes"), or, if that
+ * 2. Texts Tex through https://staging.context.lc/texts-simulator, says hello,
+ *    gives its name when asked, then takes the handle Tex suggests ("yes"), or, if that
  *    did not set it up, texts a one-word handle of its own. This is the fixed
  *    name-first exchange (`functions/textSetup.ts`), the same one a real new
  *    number gets; nothing is made any other way.
@@ -148,6 +148,12 @@ export async function setUpByText(chat, who, log) {
   await chat.send("hello", hello);
   await chat.answered("hello", hello);
   log(`hello: Tex answered in ${elapsedMs(start)} ms`);
+  // Name first (tex#264): a greeting is not a name, so Tex asks for one, and a short name of its own gets a suggested
+  // username back.
+  const named = Date.now();
+  await chat.send("name", who.name);
+  await chat.answered("name", who.name);
+  log(`name: Tex answered in ${elapsedMs(named)} ms`);
   const asked = Date.now();
   await chat.send("yes", "yes");
   let link = await chat.setUp(SET_UP_TIMEOUT_MS);
