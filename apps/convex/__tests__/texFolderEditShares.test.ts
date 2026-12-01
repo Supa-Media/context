@@ -146,11 +146,13 @@ describe("team bases described for a privacy call", () => {
     const people = { writers: 1, readers: 1 };
     expect(dry.teamDetail).toEqual(
       expect.arrayContaining([
-        { at: "(the Tex folder)", depth: 0, kind: "folder", ...people, coversInstructions: true, coversLedger: true },
-        { at: "instructions.md", depth: 1, kind: "file", ...people, coversInstructions: true, coversLedger: false },
-        { at: "other", depth: 2, kind: "file", ...people, coversInstructions: false, coversLedger: false },
+        expect.objectContaining({ at: "(the Tex folder)", depth: 0, kind: "folder", ...people, coversInstructions: true, coversLedger: true }),
+        expect.objectContaining({ at: "instructions.md", depth: 1, kind: "file", ...people, coversInstructions: true, coversLedger: false }),
+        expect.objectContaining({ at: "other", depth: 2, kind: "file", ...people, coversInstructions: false, coversLedger: false }),
       ]),
     );
+    // Each carries a trace: the notes home, the object's last write, and the last audit events on its path, no path.
+    for (const detail of dry.teamDetail) expect(detail.trace).toMatchObject({ home: "bucket", objectAtAgoSec: null, recent: expect.any(Array) });
     expect(JSON.stringify(dry.teamDetail)).not.toContain("call-mom");
     expect((await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: false })).teamDetail).toEqual([]);
   });
@@ -196,5 +198,27 @@ describe("team bases set private with the object told first", () => {
     expect(await t.run(async (ctx) => (await nodeAt(ctx.db, ws, "projects/plan.md"))?.access?.base)).toBe("team");
     // A second run finds nothing to do.
     expect(await t.action(internal.functions.texFolderTeamNarrow.narrow, {})).toMatchObject({ workspaces: 0, narrowed: 0 });
+  });
+});
+
+describe("tracing who put a team base back", () => {
+  test("names the last access writes on the path by action, client and age, never the path", async () => {
+    const t = setupTest();
+    const owner = await createUser(t, "owner@example.com");
+    const ws = await createWorkspace(t, owner, "texedit-trace", { kind: "personal" });
+    await seedTreeRows(t, ws, ["tex/", "tex/transcripts/", "tex/transcripts/day.md"]);
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      const row = await nodeAt(ctx.db, ws, "tex/transcripts/day.md");
+      await ctx.db.patch(row!._id, { access: { base: "team" }, objectAt: now - 30_000 });
+      await ctx.db.insert("auditEvents", { workspaceId: ws, actorClientId: "some_writer", action: "access.set", paths: ["tex/transcripts/day.md"], at: now - 60_000 });
+      await ctx.db.insert("auditEvents", { workspaceId: ws, actorClientId: "other_writer", action: "note.write", paths: ["projects/plan.md"], at: now - 10_000 });
+    });
+    const dry = await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true });
+    const [detail] = dry.teamDetail;
+    expect(detail.trace?.home).toBe("bucket");
+    expect(detail.trace?.objectAtAgoSec).toBeGreaterThanOrEqual(29);
+    expect(detail.trace?.recent).toEqual([{ action: "access.set", clientId: "some_writer", agoSec: expect.any(Number) }]);
+    expect(JSON.stringify(dry.teamDetail)).not.toContain("day.md");
   });
 });
