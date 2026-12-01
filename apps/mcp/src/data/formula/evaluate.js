@@ -248,8 +248,15 @@ function compares(value, op, limit) {
   return op === "<" ? value < limit : op === "<=" ? value <= limit : op === ">" ? value > limit : value >= limit;
 }
 
+/**
+ * Whether a cell holds the condition's value: the same text (any case), or the same number. A quoted value ending in
+ * `*` matches every cell that starts with the rest (`branch = "claude/*"`), so a row can be picked by a prefix; a bare
+ * word can never hold a `*`, which reads as a sign.
+ */
 function sameValue(text, want) {
-  if (text.toLowerCase() === want.trim().toLowerCase()) return true;
+  const wanted = want.trim().toLowerCase();
+  if (wanted.length > 1 && wanted.endsWith("*")) return text.trim().toLowerCase().startsWith(wanted.slice(0, -1));
+  if (text.toLowerCase() === wanted) return true;
   const a = typedValue("number", text);
   const b = typedValue("number", want);
   return typeof a === "number" && typeof b === "number" && a === b;

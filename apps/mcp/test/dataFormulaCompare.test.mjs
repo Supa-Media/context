@@ -5,6 +5,7 @@
  *
  * Sabotage record (temporary local edits, reverted; the named case failed each time):
  * 1. `compares` answering true for every row: "a where can compare a per-row expression ..." fails.
+ * 2. `sameValue` reading a trailing `*` as itself: "a quoted value ending in * picks rows by prefix ..." fails.
  */
 
 import assert from "node:assert/strict";
@@ -77,4 +78,25 @@ test("a where can compare a per-row expression with a number: open to live witho
   bad("sum(a/b.c where d + e = 3)", /expected =, ≠, <, ≤, > or ≥/i);
   bad("sum(a/b.c where x/y.d < 3)", /One aggregate reads one dataset/);
   assert.deepEqual(value("sum(github/pull-requests.lines added where opened < 3)", "week"), { value: null, status: "error", note: "opened is a date: subtract another date from it to get minutes" });
+});
+
+test("a quoted value ending in * picks rows by prefix, any case; a lone * and a bare word stay themselves", () => {
+  // Poke, Metric health, 2026-12-01: the follow-up fix rate of one bot's pull requests, by branch prefix.
+  const branches = parseSheet([
+    "merged:date,branch,follow_up",
+    "2026-11-24T10:00Z,claude/project-thread-a1,none",
+    "2026-11-24T11:00Z,Claude/Project-Thread-b2,incomplete",
+    "2026-11-24T12:00Z,feature/claude/project-thread-c3,none",
+    "2026-11-24T13:00Z,*,none",
+    "",
+  ].join("\n"));
+  const rowsOf = (source, dataset) => (`${source}/${dataset}` === "github/pull-requests" ? branches : null);
+  const read = (text) => evaluate(ok(text), ctx("7 days", { rowsOf }));
+  const text = 'count(github/pull-requests.merged where branch = "claude/project-thread-*")';
+  assert.deepEqual(read(text), { value: 2, status: "ok" });
+  roundTrips(text);
+  assert.deepEqual(read('count(github/pull-requests.merged where branch != "claude/project-thread-*")'), { value: 2, status: "ok" });
+  assert.deepEqual(read('count(github/pull-requests.merged where branch = "claude/project-thread-*" and follow_up != none)'), { value: 1, status: "ok" });
+  assert.deepEqual(read('count(github/pull-requests.merged where branch = "*")'), { value: 1, status: "ok" }, "a lone * is the text *");
+  bad("count(github/pull-requests.merged where branch = claude*)", /./);
 });
