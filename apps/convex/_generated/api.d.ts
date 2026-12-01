@@ -228,6 +228,7 @@ import type * as functions_telemetry from "../functions/telemetry.js";
 import type * as functions_appearance from "../functions/appearance.js";
 import type * as functions_mapLook from "../functions/mapLook.js";
 import type * as functions_texStyle from "../functions/texStyle.js";
+import type * as functions_texThreadClose from "../functions/texThreadClose.js";
 import type * as functions_texCommands from "../functions/texCommands.js";
 import type * as functions_texSettingsMigration from "../functions/texSettingsMigration.js";
 import type * as functions_spelling from "../functions/spelling.js";
@@ -533,6 +534,7 @@ declare const fullApi: ApiFromModules<{
   "functions/appearance": typeof functions_appearance;
   "functions/mapLook": typeof functions_mapLook;
   "functions/texStyle": typeof functions_texStyle;
+  "functions/texThreadClose": typeof functions_texThreadClose;
   "functions/texCommands": typeof functions_texCommands;
   "functions/texSettingsMigration": typeof functions_texSettingsMigration;
   "functions/spelling": typeof functions_spelling;

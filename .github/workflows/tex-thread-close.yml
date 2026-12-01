@@ -1,0 +1,78 @@
+# Staff closing one conversation thread of a Tex group chat that Tex kept open by mistake (Billy and Seyi, 2026-12-01;
+# apps/convex/functions/texThreadClose.ts). Manual only. It appends one finished entry, with its owner and reason, to
+# the chat's threads ledger through the gateway's door; reads the ledger first and leaves a finished thread alone; is
+# idempotent; and audits who ran it and whose yes it was. This repository is public and so is this job's log: inputs
+# reach the run only through env, and the log prints the outcome alone.
+name: Tex thread close
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment."
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      chat:
+        description: "The group chat: its home's three words (tex/groups/<words>) or its key."
+        type: string
+        required: true
+      thread:
+        description: "The thread's id, like t112."
+        type: string
+        required: true
+      owner:
+        description: "Who took it over (an @name), or dropped."
+        type: string
+        required: true
+      reason:
+        description: "One line, kept as the thread's description."
+        type: string
+        required: true
+      approved_by:
+        description: "Whose yes this is, where and when (\"Billy, in mail, 2026-12-01 17:47Z\")."
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tex-thread-close-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Close the thread
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          CHAT: ${{ inputs.chat }}
+          THREAD: ${{ inputs.thread }}
+          OWNER: ${{ inputs.owner }}
+          REASON: ${{ inputs.reason }}
+          APPROVED_BY: ${{ inputs.approved_by }}
+          RAN_BY: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          args=$(jq -cn --arg chat "$CHAT" --arg thread "$THREAD" --arg owner "$OWNER" --arg reason "$REASON" --arg ranBy "$RAN_BY" --arg approvedBy "$APPROVED_BY" '{chat: $chat, thread: $thread, owner: $owner, reason: $reason, ranBy: $ranBy, approvedBy: $approvedBy}')
+          answer=$(npx convex run functions/texThreadClose:close "$args" 2>/dev/null)
+          outcome=$(echo "$answer" | jq -r '.outcome')
+          echo "Outcome: $outcome" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$outcome" in closed|already_finished|already_closed) ;; *) exit 1 ;; esac
