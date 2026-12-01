@@ -30,6 +30,8 @@ function routeWorld() {
     const body = JSON.parse(init.body);
     asked.push(body.action);
     const answer = (value) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
+    // Who is a developer: the control plane's `/gateway/tex/lab-developer` (the test chats' `who` left with them).
+    if (String(url).endsWith("/gateway/tex/lab-developer")) return answer(body.accessToken === ALICE ? { status: "ok" } : { status: "refused" });
     if (!String(url).endsWith("/gateway/tex/lab-sandbox")) return answer({});
     if (body.accessToken !== ALICE) return answer({ status: "refused" });
     if (body.action === "who") return answer({ status: "ok", userId: ME.userId, chats: [] });

@@ -65,9 +65,10 @@ async function isDeveloper(env, token) {
   const key = await sha256Hex(token);
   const known = developers.get(key);
   if (known && Date.now() - known.at < 60_000) return known.yes;
-  const who = await createControlPlane(env).labSandbox(token, "who").catch(() => null);
-  const yes = who !== null && who.status !== "refused" && typeof who.userId === "string";
-  if (who !== null) {
+  // Asked of `/gateway/tex/lab-developer`: the Lab test chats' `who`, asked here before, left with them (2026-11-30).
+  const yes = await createControlPlane(env).texLabDeveloper(token).catch(() => false);
+  // Only a yes is kept: a no may be a control plane that did not answer, asked again on the next call.
+  if (yes) {
     if (developers.size > 1_000) developers.clear();
     developers.set(key, { at: Date.now(), yes });
   }

@@ -26,6 +26,15 @@ export function createTexDevMethods({ post }) {
      * `{ chat }`), for the read-only Lab ledger door (`tools/texLabLedger.js`). Only `{ status: "ok" }` is a yes; a
      * refusal or a failure is no. `said`: the yeses Tex's Worker keeps, passed on for the control plane to count.
      */
+    /** Whether `accessToken` is a Tex developer's (`/gateway/tex/lab-developer`), for the search bench door. A failure is no. */
+    async texLabDeveloper(accessToken) {
+      try {
+        return (await post("/gateway/tex/lab-developer", { accessToken }))?.status === "ok";
+      } catch {
+        return false;
+      }
+    },
+
     async texLabReach(accessToken, owner, said) {
       try {
         const parsed = await post("/gateway/tex/lab-reach", { accessToken, owner, ...(Array.isArray(said) ? { said } : {}) });
