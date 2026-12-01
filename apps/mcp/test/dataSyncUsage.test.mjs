@@ -24,7 +24,7 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { REF_TOKEN, SIGNUP_CHANNELS, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
 import { forgetSentMarks, markPersonActive } from "../src/usage/mark.js";
@@ -55,6 +55,18 @@ const EXPORT = {
     { at: NOW - 90_000, userId: "uBea", channel: "tex", reference: "a".repeat(32) },
     { at: NOW - 80_000, userId: "uBea", channel: "app", reference: "b".repeat(32) },
   ],
+  onboarding: {
+    events: [
+      { at: NOW - 70_000, userId: "uBea", kind: "step", name: "about_you", outcome: "done" },
+      { at: NOW - 65_000, userId: "uBea", kind: "connect", name: "gmail", outcome: "failed", cause: "google_exchange_failed" },
+      { at: NOW - 64_000, userId: "uBea", kind: "fact", name: "real_asks", value: 2 },
+      // Not one of the codes: never written.
+      { at: NOW - 63_000, userId: "uBea", kind: "step", name: "Tell me about you", outcome: "done" },
+      { at: NOW - 62_000, userId: "uBea", kind: "note", name: "about_you", outcome: "done" },
+    ],
+    rungs: [{ userId: "uBea", joined: NOW - 2 * 3_600_000, now: "b", day1: null, day7: null, has: ["email", "nonsense"] }],
+    cut: false,
+  },
   vitals: [
     { at: NOW - 70_000, platform: "ios", kind: "start", ms: 1834, session: "0123456789abcdef" },
     { at: NOW - 69_000, platform: "ios", kind: "session", ms: null, session: "0123456789abcdef" },
@@ -64,7 +76,7 @@ const EXPORT = {
 };
 
 /**
- * Alice's workspace with a usage source, its seven sheets owners only, and a sync object that reads `exported`.
+ * Alice's workspace with a usage source, its nine sheets owners only, and a sync object that reads `exported`.
  * `without` names sheets not made (the connector sheet is optional: a deployment that armed before it shipped).
  */
 async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXPORT, without = [] } = {}) {
@@ -83,8 +95,8 @@ async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXP
     openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
   });
   const who = w.alice;
-  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27) };
-  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv" };
+  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27), onboarding: noteId(28), rungs: noteId(29) };
+  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv", onboarding: "onboarding.csv", rungs: "rungs.csv" };
   const made = Object.entries(files).filter(([name]) => !without.includes(name));
   who.object.store.rows.put([
     { id: "d-usage", path: "data/usage", kind: "folder", at: 1 },
@@ -107,7 +119,7 @@ test("the deployment names its usage workspace by slug, with or without @", () =
   for (const bad of [undefined, "", "a b", "@", "x/y", 7]) assert.equal(usageWorkspaceOf({ USAGE_WORKSPACE: bad }), null);
 });
 
-test("an owner of the named workspace arms it, and its seven sheets fill, by person id only", { skip }, async () => {
+test("an owner of the named workspace arms it, and its nine sheets fill, by person id only", { skip }, async () => {
   const w = await usageWorld();
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
@@ -143,6 +155,17 @@ test("an owner of the named workspace arms it, and its seven sheets fill, by per
     { reference: "b".repeat(32), filed: new Date(NOW - 80_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "app", status: "open", answered: "" },
   ]);
   assert.equal(w.bugReads[0], NOW - 30 * DAY);
+  // Tex onboarding: one row per event by its codes, and one rung row per person; anything not a code is not written.
+  const onboarding = await w.usage.sheet("onboarding");
+  assert.deepEqual(onboarding.columns.map((column) => column.name), ["id", "at", "person", "kind", "name", "outcome", "cause", "value"]);
+  assert.deepEqual(
+    onboarding.rows.map((row) => [row.person, row.kind, row.name, row.outcome, row.cause, row.value]),
+    [[bea, "step", "about_you", "done", "", ""], [bea, "connect", "gmail", "failed", "google_exchange_failed", ""], [bea, "fact", "real_asks", "", "", "2"]],
+  );
+  const rungs = await w.usage.sheet("rungs");
+  assert.deepEqual(rungs.rows.map((row) => ({ ...row })), [
+    { person: bea, day: "2026-11-25", rung: "b", day1: "", day7: "", habit: "0", calendar: "0", email: "1", checkins: "0", connectors: "0", logins: "0", knows_context: "0" },
+  ]);
 
   // No account id reaches a sheet.
   for (const name of Object.keys(USAGE_SHEETS)) {
@@ -256,7 +279,7 @@ test("a connector-calls sheet anyone but owners can open stops the source before
   assert.equal(listed.reads.length, 0);
 });
 
-test("a missing connector-calls sheet is skipped and said so; the other six still fill", { skip }, async () => {
+test("a missing connector-calls sheet is skipped and said so; the other eight still fill", { skip }, async () => {
   const w = await usageWorld({ without: ["connectors"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
@@ -516,4 +539,20 @@ test("a sign-ups sheet made before the ref column gains it: the tagged account's
   const byPerson = new Map(signups.rows.map((row) => [row.person, row]));
   assert.deepEqual([byPerson.get(bea).channel, byPerson.get(bea).ref], ["other", "x-contextdotlc"]);
   assert.equal(byPerson.get("cccccccccccccccc").ref, "");
+});
+
+test("the onboarding sheets' capability columns are the control plane's catalog", () => {
+  const source = readFileSync(new URL("../../convex/functions/lib/texOnboarding.ts", import.meta.url), "utf8");
+  const listed = source.match(/export const CAPABILITIES = \[([^\]]*)\]/)?.[1] ?? "";
+  assert.deepEqual([...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]), [...ONBOARDING_CAPABILITIES]);
+  assert.deepEqual(USAGE_SHEETS.rungs.columns.slice(5).map((column) => column.name), [...ONBOARDING_CAPABILITIES]);
+});
+
+test("missing onboarding sheets are skipped and said so; the others still fill", { skip }, async () => {
+  const w = await usageWorld({ without: ["onboarding", "rungs"] });
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  assert.match(armed.body.last.said, /onboarding\.csv is missing, so onboarding events weren't written\./);
+  assert.match(armed.body.last.said, /rungs\.csv is missing, so rungs weren't written\./);
+  assert.equal((await w.usage.sheet("calls")).rows.length, 1);
 });

@@ -21,6 +21,7 @@ import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { SignupChannel } from "@context/shared";
 import { dayKey } from "./lib/usage";
+import { exportOnboarding, type OnboardingExport } from "./texOnboarding";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -108,9 +109,17 @@ export interface UsageExport {
    * told, and a Tex bug note's `reference:`), its channel, when and whose account: never a word of it.
    */
   bugs: { at: number; userId: string; channel: "app" | "tex" | "tex-group" | "agent"; reference: string }[];
+  /**
+   * Tex onboarding (`functions/texOnboarding.ts`): its events since `since`, and each recent sign-up's life rung now and
+   * at each checkpoint, by account id for the gateway to MAC. Codes only.
+   */
+  onboarding: OnboardingExport;
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
+
+/** Rungs are worked out for people who signed up within this many days (the sheet keeps them as long). */
+export const RUNG_EXPORT_DAYS = 400;
 
 /** Everything since `since` (ms), each list oldest first. */
 export const exportRows = internalQuery({
@@ -181,6 +190,9 @@ export const exportRows = internalQuery({
       bugs.push({ at: receipt.createdAt, userId: receipt.userId as string, channel: receipt.channel, reference: receipt.eventId });
     }
 
-    return { activity, texts, signups, bugs, cut };
+    const onboarding = await exportOnboarding(ctx, since, now - RUNG_EXPORT_DAYS * DAY_MS, MAX_EXPORT_ROWS, now);
+    if (onboarding.cut) cut = true;
+
+    return { activity, texts, signups, bugs, onboarding, cut };
   },
 });

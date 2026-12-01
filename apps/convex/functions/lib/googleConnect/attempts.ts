@@ -11,6 +11,7 @@ import type { ObjectType } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { ATTEMPT_TTL_MS } from "./config";
 import { mayHoldGoogleConnection } from "../reviewerAccount";
+import { recordOnboarding } from "../../texOnboarding";
 
 export const requirePersonalOwnerArgs = { workspaceId: v.id("workspaces"), userId: v.id("users") };
 
@@ -94,5 +95,7 @@ export async function parkAttemptHandler(
     expiresAt: now + ATTEMPT_TTL_MS,
     createdAt: now,
   });
+  // Tex onboarding metrics: they were sent to Google's screen (`functions/texOnboarding.ts`).
+  for (const product of args.products) await recordOnboarding(ctx, args.startedBy, { kind: "connect", name: product, outcome: "started" }, now);
   return null;
 }

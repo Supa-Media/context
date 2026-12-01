@@ -35,6 +35,7 @@ import type * as functions_texLedgerExport from "../functions/texLedgerExport.js
 import type * as functions_mcpToolFailures from "../functions/mcpToolFailures.js";
 import type * as functions_googleMailProbe from "../functions/googleMailProbe.js";
 import type * as functions_labWho from "../functions/labWho.js";
+import type * as functions_texOnboarding from "../functions/texOnboarding.js";
 import type * as functions_accessObjects from "../functions/accessObjects.js";
 import type * as functions_accessObjectsExpected from "../functions/accessObjectsExpected.js";
 import type * as functions_accessObjectsRows from "../functions/accessObjectsRows.js";
@@ -337,6 +338,7 @@ declare const fullApi: ApiFromModules<{
   "functions/mcpToolFailures": typeof functions_mcpToolFailures;
   "functions/googleMailProbe": typeof functions_googleMailProbe;
   "functions/labWho": typeof functions_labWho;
+  "functions/texOnboarding": typeof functions_texOnboarding;
   "functions/accessObjects": typeof functions_accessObjects;
   "functions/accessObjectsExpected": typeof functions_accessObjectsExpected;
   "functions/accessObjectsRows": typeof functions_accessObjectsRows;

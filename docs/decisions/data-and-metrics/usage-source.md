@@ -178,3 +178,8 @@ timing points brings back the sampling that weighted one call as six and
 dropped others. Tests: `apps/mcp/test/dataSyncUsage.test.mjs`,
 `apps/mcp/test/mcpEntryPoint.test.mjs`, `apps/mcp/test/texMcpDoor.test.mjs`,
 `apps/convex/__tests__/usagePeople.test.ts`.
+
+## Tex onboarding in the same source
+
+*2026-12-01, approved by Sayo through Billy.* `onboarding.csv` and `rungs.csv` sit beside the other sheets and
+inherit every check above; what they hold and why is [onboarding-funnel](./onboarding-funnel.md).

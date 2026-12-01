@@ -1,0 +1,59 @@
+# Tex onboarding metrics: events, life rungs and the Lab's counts
+
+*Approved to build by Sayo through Billy, 2026-11-30 10:52 PM ET, with the listed defaults ("Yes, start building
+onboarding with those defaults"). The design is `@supa` `projects/tex-onboarding/brain-dump-2026-11-30-sayo-seyi.md`
+(A6, B2a, B3, Success metrics); the sub-project is `projects/tex-onboarding/metrics.md`. Billy's privacy call on a
+per-person view is still open, so everything here is counts, or rows nobody can tell the person of.*
+
+## What is recorded
+
+- **One row per event, codes only** (`texOnboardingEvents`, `apps/convex/functions/texOnboarding.ts`; the words in
+  `lib/texOnboarding.ts`):
+  - **step**: a setup step (`name`, `handle`, `about_you`, `gmail`, `curated_list`, `checkin`) and its outcome
+    (`offered`, `done`, `declined`, `skipped`, `own` for doing it without an offer);
+  - **connect**: a product (`gmail`, `calendar`, `chat`, `connector`) and its moment (`started`, sent to Google's
+    screen; `returned`, back from it with a code; `finished`, the connection saved; `failed`, with a cause code);
+  - **fact**: a number Tex reports when it changes (`about_me_areas`, `real_asks`, `checkin_on`, `web_sign_in`) or
+    the control plane does (`saved_login`, when a vault add link is spent).
+  A step repeating its latest outcome, or a fact its value, adds nothing. Every connect moment is kept.
+- **Who records what.** The control plane records each Google connect's moments where they happen
+  (`lib/googleConnect/attempts.ts`, the callbacks in `googleConnect.ts` and `calendarConnect.ts`, the bindings and
+  failures) and a saved login (`vault.ts`). Tex's Worker records the setup steps and its facts by phone
+  (`POST /agent-texts/onboarding`, behind `AGENT_WORKER_SECRET`, ten a call, unlisted words dropped).
+- **The door is not an event.** It is the sign-up channel and `ref` each account already has (`signupChannels.ts`,
+  `sign-ups.csv`).
+- Deleted with the account (`lib/account/personalRows.ts`).
+
+## The life rung is derived, never a gate
+
+`lifeRung(facts, t)` (B2a) reads facts with their times, so the same facts give the same rung now and at each
+checkpoint (a day and a week after sign-up; metric checkpoints, tune later). A person is on the highest rung whose
+facts hold, in any order:
+
+- **(d) Active:** a routine in `tex/routines/` (or the check-in) is on, and a calendar, another connector or a saved
+  login.
+- **(c) Known:** About me has two or more areas (a metric threshold, tune later).
+- **(b) Set up:** a handle, Gmail connected or its step settled, and the about-you step settled. An offer alone
+  does not settle a step.
+- **(a) Knows nothing:** an account.
+
+The capability catalog's "has it" marks come from the same facts (Habit is three real asks, a metric threshold).
+Facts the control plane already keeps are read, not copied: the handle (the personal workspace), Google
+connections, other connectors and routines. Nothing here tells Tex what to do (Sayo's principle: inform Tex, don't
+decide for him).
+
+## Where it is read
+
+- **The Lab's onboarding map, counts first** (`POST /agent-texts/lab-onboarding`, a developer only): people per
+  door, per step outcome and per life rung (now, day 1, day 7), connect moments per product and failures per cause,
+  catalog marks and second Gmails, over the people who signed up in the last N days (at most 90, and at most 300
+  people, said as `cut`). Never a person.
+- **The usage source** (`usage-source.md`): `onboarding.csv` (one row per event: person MAC, kind, name, outcome,
+  cause, value; 400 days) and `rungs.csv` (one row per person who signed up: sign-up day, rung now, day 1, day 7, and
+  1 or 0 per catalog entry). Owners only and keyed by the person MAC, as every sheet there, so metric notes in
+  `data/metrics/` can count them with `count(distinct …)`. Both are optional sheets: Sync now makes them.
+
+**What a simplification would cost.** Storing the rung instead of deriving it would let it drift from the facts and
+make day 1 and day 7 unreadable after the fact. Letting Tex send free text, or a step name not on the list, would put
+a person's words in a sheet. A per-person Lab view before Billy's call is staff access to user data he has not
+reviewed. Tests: `apps/convex/__tests__/texOnboardingMetrics.test.ts`, `apps/mcp/test/dataSyncUsage.test.mjs`.

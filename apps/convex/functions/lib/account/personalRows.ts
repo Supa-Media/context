@@ -78,6 +78,15 @@ export async function deletePersonalRows(
     .collect();
   for (const row of signupChannels) await ctx.db.delete(row._id);
 
+  // Their Tex onboarding events (`functions/texOnboarding.ts`): codes and times about them, nothing more.
+  for (const kind of ["step", "connect", "fact"] as const) {
+    const events = await ctx.db
+      .query("texOnboardingEvents")
+      .withIndex("by_user_kind_name", (q) => q.eq("userId", userId).eq("kind", kind))
+      .collect();
+    for (const row of events) await ctx.db.delete(row._id);
+  }
+
   // When they last opened @shared: a time about them, nothing more.
   const sharedInboxReads = await ctx.db
     .query("sharedInboxReads")

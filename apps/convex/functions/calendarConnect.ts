@@ -59,6 +59,8 @@ import { ConvexError } from "convex/values";
 import { action, internalAction, internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
+import { recordOnboarding, recordOnboardingForWorkspace } from "./texOnboarding";
+import { causeOf } from "./lib/texOnboarding";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "./lib/crypto";
 import { encryptSecret, decryptSecret, requireKeyset } from "./lib/crypto";
@@ -187,6 +189,8 @@ export const parkCalendarAttempt = internalMutation({
       expiresAt: now + ATTEMPT_TTL_MS,
       createdAt: now,
     });
+    // Tex onboarding metrics: sent to Google's screen (`functions/texOnboarding.ts`).
+    for (const product of args.products) await recordOnboarding(ctx, args.startedBy, { kind: "connect", name: product, outcome: "started" }, now);
     return null;
   },
 });
@@ -349,6 +353,7 @@ export const consumeCalendarAttemptAndExchange = internalMutation({
     // unknown state, and deliberately not a distinguishable one: the
     // callback tells a caller nothing about which flow parked what.
     if (!attempt.products.includes("calendar")) return null;
+    await recordOnboarding(ctx, attempt.startedBy, { kind: "connect", name: "calendar", outcome: "returned" });
 
     await ctx.scheduler.runAfter(0, internal.functions.calendarConnect.exchangeAndBindCalendar, {
       workspaceId: attempt.workspaceId,
@@ -421,6 +426,7 @@ export const recordCalendarConnectFailure = internalMutation({
     console.log(
       JSON.stringify({ event: "calendar.connect_failed", workspaceId: args.workspaceId, errorCode: args.errorCode }),
     );
+    await recordOnboardingForWorkspace(ctx, args.workspaceId, { kind: "connect", name: "calendar", outcome: "failed", cause: causeOf(args.errorCode) });
     return null;
   },
 });
@@ -575,6 +581,8 @@ export const applyCalendarConnectionBinding = internalMutation({
       action: existing === null ? "calendar.connected" : "calendar.reconnected",
       details: { address: args.address },
     });
+    // Tex onboarding metrics (`functions/texOnboarding.ts`).
+    await recordOnboarding(ctx, args.boundBy, { kind: "connect", name: "calendar", outcome: "finished" }, now);
     return connectionId;
   },
 });

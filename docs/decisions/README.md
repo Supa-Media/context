@@ -813,6 +813,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - CI sends its own numbers (2026-11-25)
 - A source's sheet can live anywhere (2026-11-25)
 - [The Context usage source: owners-only sheets of one named workspace, with its app vitals, bug reports and connector call outcomes](./data-and-metrics/usage-source.md) (2026-11-25, connector calls 2026-11-29)
+- [Tex onboarding metrics: events, life rungs and the Lab's counts](./data-and-metrics/onboarding-funnel.md) (2026-12-01)
 - [Every source says when it last synced, how many rows, and why it stopped](./data-and-metrics/sync-status.md) (2026-11-28)
 - [Shopify: one-click approval, or the store's own app](./data-and-metrics/shopify.md) (2026-11-29)
 - [Shopify: the store's own app, traded for a token each run](./data-and-metrics/shopify.md) (2026-11-29)
