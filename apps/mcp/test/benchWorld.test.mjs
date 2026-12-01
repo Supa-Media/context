@@ -32,7 +32,7 @@ import { AUDIENCE, verifyWorldToken } from "../src/benchWorld/oidc.js";
 import { worldControlPlane, WORLD_CONTROL_PLANE } from "../src/benchWorld/controlPlane.js";
 import { fakeAi, namespace } from "./benchObjects.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
-import { benchToken, setUpPerson, setUpWorkspace } from "../src/searchBench/setup.js";
+import { benchCall, benchToken, setUpPerson, setUpWorkspace } from "../src/searchBench/setup.js";
 import { noteIdOf } from "../src/searchBench/world.js";
 import { benchEnvOf } from "../src/searchBench/env.js";
 import { personRows } from "../src/workspaceStore/personRows.js";
@@ -311,6 +311,33 @@ test("a note Tex writes in its own store (a reminder under tex/routines/) is in 
   assert.deepEqual(added.map((note) => note.path), ["tex/routines/once/harbour.md"], JSON.stringify(body));
   assert.equal(added[0].text, text);
   assert.deepEqual(body.changes.sam.added, [], "another person's Tex notes are theirs alone");
+});
+
+test("a personal world's Tex notes (tex/about.md) live in the person's Tex tables, so Tex's desk keeps their keys", async () => {
+  const d = await deployment();
+  const p = plan();
+  p.workspaces[0].notes["tex/about.md"] = "# About Maya\n\nPrefers tide tables to forecasts.\n";
+  p.workspaces[1].notes["tex/about.md"] = "# About Sam\n";
+  const created = (await d.door(p)).body;
+  const token = tokenOf(created, "maya");
+  const read = await mcp(d, { token, path: `${WORLD_GATEWAY_PATH}/tex-mcp/call`, name: "read_note", args: { path: "tex/about.md" } });
+  assert.equal(read.isError, false, read.text);
+  assert.match(read.text, /tide tables/);
+  const bench = benchEnvOf(d.env);
+  const mayaId = `${worldPrefix(WORLD)}maya`;
+  const texNotes = (await benchCall(bench, mayaId, "/bench/tex-notes", {})).notes ?? [];
+  assert.equal(texNotes.length, 1, JSON.stringify(texNotes));
+  const plain = (await benchCall(bench, mayaId, "/bench/notes", {})).notes ?? [];
+  assert.ok(plain.every((note) => !note.text.includes("tide tables")), "a Tex note is not among the workspace's own notes");
+  // What Tex's desk does after a turn: it keeps the key only of a note in the person's own Tex tables.
+  const learned = await mcp(d, { token, path: `${WORLD_GATEWAY_PATH}/tex-mcp/action`, name: "tex_desk", args: { op: "learn", paths: { about: "tex/about.md" }, old: {} } });
+  assert.equal(learned.isError, false, learned.text);
+  const desk = JSON.parse(learned.text);
+  assert.equal(desk.learned, true, learned.text);
+  assert.equal(desk.changed, true, "the desk kept about.md's key");
+  // changes reads it back from the Tex tables, under its own path.
+  const { body } = await d.door({ op: "changes", world: WORLD, since: { maya: {}, sam: {} } });
+  assert.ok(body.changes.maya.added.some((note) => note.path === "tex/about.md" && /tide tables/.test(note.text)), JSON.stringify(body.changes.maya));
 });
 
 test("the world's mail answers come from the world only: a real id, or another world's, gets nothing", async () => {

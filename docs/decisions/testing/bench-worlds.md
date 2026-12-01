@@ -81,7 +81,10 @@ to mint them: only the bench objects' class lets a person object hold one (`pers
 Each world personal workspace has a `tex` folder, as every real one does, so a note Tex keeps beneath it (a reminder
 under `tex/routines/once/`) is placed in the person's Tex tables by the object itself, and `changes` reads those
 notes beside the workspace's own: a row whose storage key is `tex/person:<workspaceId>/notes/<id>.md` is answered
-from the Tex tables (`/bench/tex-notes`).
+from the Tex tables (`/bench/tex-notes`). A plan's own notes beneath a personal workspace's `tex/` (`tex/about.md`,
+`tex/voice.md`) are seeded there too, as a real person's live: Tex's desk keeps only the keys of notes in the person's
+own Tex tables (`tools/texDesk.js` `learn`), so seeded as plain notes they read by path but a turn starts with no desk
+and goes looking for them.
 
 ## Not there yet
 
