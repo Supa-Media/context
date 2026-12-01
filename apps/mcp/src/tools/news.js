@@ -44,7 +44,8 @@ export const TOOL_NEWS = Object.freeze([
     date: "2026-12-01",
     text:
       "answer_report (send answer_report), Context staff only: answer one bug report by reference with a message; after a person's yes " +
-      "Tex texts the reply to whoever filed it at their next check-in, and the report is marked answered. One answer per report.",
+      "Tex texts the reply to whoever filed it at their next check-in, and the report is marked answered. One answer per report. " +
+      "With text: false it closes a staff or internal report without texting anyone.",
     newTool: true,
   },
   {
@@ -577,7 +578,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "8d37942d";
+export const TOOL_SHAPE = "de03fffa";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

@@ -9,6 +9,8 @@
  *    fails.
  * 2. `answer_report` dropped from `STAFF_ONLY_TOOLS`: "only staff are offered it" fails.
  * 3. `reportAnswered`'s reference check removed: "a check-in acknowledges only report references" fails.
+ * 4. `irreversibleOf` holding answer_report only when `text` is true: "it always waits for a yes, showing the reply
+ *    word for word" fails.
  */
 
 import assert from "node:assert/strict";
@@ -62,6 +64,22 @@ test("the tool passes the checked reply on and says what became of it", async ()
   const bad = await toolAnswerReport(store, { reference: REF, message: "" });
   assert.equal(bad.isError, true);
   assert.equal(asked.length, 1, "a bad reply never reaches the control plane");
+});
+
+test("a close without a text marks the report answered, texts nobody, and waits for no yes", async () => {
+  assert.equal(irreversibleOf("answer_report", { reference: REF, text: false }), null);
+  // Anything but an explicit false is a text, and is held.
+  assert.notEqual(irreversibleOf("answer_report", { reference: REF, message: "Fixed.", text: true }), null);
+  assert.equal(answerArgsOf({ reference: REF, text: "false" }), null);
+  const asked = [];
+  const store = { answerReport: async (reference, message, options) => (asked.push({ reference, message, options }), { status: "closed" }) };
+  const closed = await toolAnswerReport(store, { reference: REF, text: false });
+  assert.notEqual(closed.isError, true);
+  assert.match(textOf(closed), /nobody was texted/);
+  assert.deepEqual(asked, [{ reference: REF, message: "", options: { text: false } }]);
+  // A texted answer the control plane calls closed is not taken as queued, nor the reverse.
+  const odd = await toolAnswerReport({ answerReport: async () => ({ status: "closed" }) }, { reference: REF, message: "hi" });
+  assert.equal(odd.isError, true);
 });
 
 function checkIn() {

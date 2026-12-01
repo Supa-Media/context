@@ -56,6 +56,11 @@ export function filedAsBugNote(clientId: string): boolean {
  */
 async function answerModeHandler(ctx: ActionCtx, mode: string, accessToken: string, body: Record<string, unknown>): Promise<Response> {
   const hashedAccessToken = await hashToken(accessToken);
+  if (mode === "close") {
+    const reference = stringField(body, "reference");
+    if (reference === null) return json({ answer: { status: "invalid" } });
+    return json({ answer: await ctx.runMutation(internal.functions.feedback.closeReport, { hashedAccessToken, reference }) });
+  }
   if (mode === "answer") {
     const reference = stringField(body, "reference");
     const message = typeof body.message === "string" ? body.message : null;
@@ -71,13 +76,13 @@ async function answerModeHandler(ctx: ActionCtx, mode: string, accessToken: stri
   return json({ stamped: await ctx.runMutation(internal.functions.feedback.ackReportAnswers, { hashedAccessToken, expectedWorkspaceId, references }) });
 }
 
-const ANSWER_MODES = new Set(["answer", "answers", "answered"]);
+const ANSWER_MODES = new Set(["answer", "close", "answers", "answered"]);
 
 export async function gatewayFeedbackHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const accessToken = stringField(body, "accessToken");
   const mode = typeof body.mode === "string" ? body.mode : null;
   if (mode !== null && ANSWER_MODES.has(mode)) {
-    if (accessToken === null) return json(mode === "answer" ? { answer: null } : mode === "answers" ? { answers: null } : { stamped: null });
+    if (accessToken === null) return json(mode === "answer" || mode === "close" ? { answer: null } : mode === "answers" ? { answers: null } : { stamped: null });
     return await answerModeHandler(ctx, mode, accessToken, body);
   }
   if (accessToken === null) return json({ report: null });

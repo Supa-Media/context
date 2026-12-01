@@ -105,7 +105,9 @@ sheet overnight, either through tex or in the app".*
   not collected in fourteen days is dropped unsent and the report stays
   unanswered. One answer per report. The reply is never logged, audited or
   mailed: audit rows carry the reference only
-  (`apps/convex/functions/lib/feedback/answers.ts`).
+  (`apps/convex/functions/lib/feedback/answers.ts`). A report from staff or an
+  internal one is closed with `text: false` (Billy, 2026-12-01): it is stamped
+  answered at once, nobody is texted, and so nothing waits for a yes.
 - **Which reports.** Every report sent through the one intake
   (`lib/feedback/deliver.ts`): the app's bug button (`app`), a text to Tex
   (`tex`), Tex in a group chat (`tex-group`) and another AI's

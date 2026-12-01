@@ -277,7 +277,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
   }
   // `answer_report`: staff reply to one report; the control plane decides who is staff and whose report it is.
   Object.defineProperty(store, "answerReport", {
-    value: (reference, message) => controlPlane.answerReport(session.accessToken, reference, message),
+    value: (reference, message, { text = true } = {}) =>
+      text ? controlPlane.answerReport(session.accessToken, reference, message) : controlPlane.closeReport(session.accessToken, reference),
     enumerable: false,
     writable: false,
     configurable: true,

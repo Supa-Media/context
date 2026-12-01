@@ -45,7 +45,7 @@ import { action, query } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { deliverFeedback, feedbackTarget } from "./lib/feedback/deliver";
 import { parseFeedbackReport } from "./lib/feedback/report";
-import { ackReportAnswersHandler, pendingReportAnswersHandler, queueReportAnswerHandler } from "./lib/feedback/answers";
+import { ackReportAnswersHandler, closeReportHandler, pendingReportAnswersHandler, queueReportAnswerHandler } from "./lib/feedback/answers";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -192,6 +192,13 @@ export const queueReportAnswer = internalMutation({
     v.object({ status: v.union(v.literal("queued"), v.literal("not_found"), v.literal("already_answered"), v.literal("not_texting"), v.literal("invalid")) }),
   ),
   handler: queueReportAnswerHandler,
+});
+
+/** Staff close one report without a text: stamped answered now. Null for a caller who is not staff. */
+export const closeReport = internalMutation({
+  args: { hashedAccessToken: v.string(), reference: v.string() },
+  returns: v.union(v.null(), v.object({ status: v.union(v.literal("closed"), v.literal("not_found"), v.literal("already_answered"), v.literal("invalid")) })),
+  handler: closeReportHandler,
 });
 
 /** The check-in's own person's waiting replies; null for any other caller. */

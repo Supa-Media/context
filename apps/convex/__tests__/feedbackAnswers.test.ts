@@ -17,6 +17,7 @@ import { createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.
  * 3. `ackReportAnswersHandler` stamping without the waiting check: "an ack for a reply that was never queued stamps
  *    nothing" fails.
  * 4. `waitingOf` ignoring the expiry: "a reply nobody collected in fourteen days is dropped unsent" fails.
+ * 5. `closeReportHandler` without its staff check: "staff close a report without a text" fails.
  */
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -102,6 +103,7 @@ async function post(t: T, body: Record<string, unknown>) {
 const queue = (t: T, accessToken: string, message = "Fixed: your note now saves whole. Thanks for telling us.", reference = REF) =>
   post(t, { mode: "answer", accessToken, reference, message });
 const collect = (t: T, accessToken: string, expectedWorkspaceId: string) => post(t, { mode: "answers", accessToken, expectedWorkspaceId });
+const close = (t: T, accessToken: string, reference = REF) => post(t, { mode: "close", accessToken, reference });
 const ack = (t: T, accessToken: string, expectedWorkspaceId: string, references: string[]) => post(t, { mode: "answered", accessToken, expectedWorkspaceId, references });
 
 async function receipt(t: T) {
@@ -199,5 +201,20 @@ describe("answering a report", () => {
       await ctx.db.patch(row!._id, { channel: "content" });
     });
     expect((await queue(t, w.staffToken)).answer).toEqual({ status: "not_found" });
+  });
+
+  test("staff close a report without a text: answered now, nothing waits, and only staff may", async () => {
+    const t = setupTest();
+    const w = await world(t);
+    expect((await close(t, w.adaAgent)).answer).toBeNull();
+    expect((await receipt(t))?.answeredAt).toBeUndefined();
+    expect((await close(t, w.staffToken)).answer).toEqual({ status: "closed" });
+    const after = await receipt(t);
+    expect(typeof after?.answeredAt).toBe("number");
+    expect(after?.answerText).toBeUndefined();
+    expect((await collect(t, w.adaCheckIn, w.adaSpace)).answers).toEqual([]);
+    expect((await close(t, w.staffToken)).answer).toEqual({ status: "already_answered" });
+    expect((await queue(t, w.staffToken)).answer).toEqual({ status: "already_answered" });
+    expect((await close(t, w.staffToken, "b".repeat(32))).answer).toEqual({ status: "not_found" });
   });
 });

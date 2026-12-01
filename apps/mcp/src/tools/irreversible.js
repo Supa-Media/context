@@ -15,7 +15,7 @@ import { oneLine } from "../privacy/egress.js";
 import { describeInvitations, invitationsOf } from "./workspaces.js";
 import { slackHeldSummary } from "./connectors.js";
 import { appHeldSummary } from "./apps.js";
-import { answerArgsOf } from "./answerReport.js";
+import { answerArgsOf, closesWithoutText } from "./answerReport.js";
 
 const HANDLE_IS_PERMANENT = "a @handle, once claimed, is never given back";
 const EMAIL_IS_SENT = "an invitation is emailed and cannot be unsent";
@@ -78,7 +78,8 @@ export function irreversibleOf(name, args, { into = null, slack = null } = {}) {
   if (name === "answer_report") {
     // The hold names the report, never a number: the person is the report's own account.
     const given = answerArgsOf(a);
-    if (given === null) return null;
+    // A close without a text tells nobody outside, so it waits for no one.
+    if (given === null || closesWithoutText(a)) return null;
     return {
       audience: "outside",
       permanent: true,

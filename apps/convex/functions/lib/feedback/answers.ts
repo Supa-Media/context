@@ -123,6 +123,34 @@ export async function queueReportAnswerHandler(
   return { status: "queued" };
 }
 
+export type CloseReport = { status: "closed" } | { status: "not_found" | "already_answered" | "invalid" };
+
+/**
+ * Staff close one report without a text: a report from staff or an internal one, which nobody outside needs told
+ * (Billy, 2026-12-01). The report is stamped answered now; nothing is queued, texted or kept but the stamp. `null` for
+ * a caller who is not staff. A report already answered, or with a reply waiting to be texted, is left as it is.
+ */
+export async function closeReportHandler(
+  ctx: MutationCtx,
+  args: { hashedAccessToken: string; reference: string; now?: number },
+): Promise<CloseReport | null> {
+  const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken: args.hashedAccessToken });
+  if (session === null || session.clientId === HEARTBEAT_CLIENT_ID) return null;
+  const staff = session.actorUserId as Id<"users">;
+  if (!(await userIsStaff(ctx, staff))) return null;
+  if (!REFERENCE.test(args.reference)) return { status: "invalid" };
+  const receipt = await receiptOf(ctx, args.reference);
+  if (receipt === null || receipt.state !== "sent") return { status: "not_found" };
+  if (receipt.answeredAt !== undefined || receipt.answerText !== undefined) return { status: "already_answered" };
+  const now = args.now ?? Date.now();
+  await ctx.db.patch(receipt._id, { answeredAt: Math.max(now, receipt.createdAt) });
+  const workspaceId = await personalWorkspaceOf(ctx, staff);
+  if (workspaceId !== null) {
+    await recordAudit(ctx, { workspaceId, actorUserId: staff, actorClientId: session.clientId, action: "feedback.closed", details: { reference: args.reference } });
+  }
+  return { status: "closed" };
+}
+
 /** The check-in's own person, or null: its own grant, owner of their own personal workspace. */
 async function checkInPerson(ctx: MutationCtx, hashedAccessToken: string, expectedWorkspaceId: string): Promise<Id<"users"> | null> {
   const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken });

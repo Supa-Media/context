@@ -5,7 +5,7 @@
 /** How long filing a review may take; it runs after the answer has gone, so nobody waits on it. */
 export const TEX_REVIEW_FILE_TIMEOUT_MS = 25_000;
 
-const ANSWER_STATUSES = new Set(["queued", "not_found", "already_answered", "not_texting", "invalid"]);
+const ANSWER_STATUSES = new Set(["queued", "closed", "not_found", "already_answered", "not_texting", "invalid"]);
 
 export function createFeedbackMethods({ post }) {
   return {
@@ -27,6 +27,13 @@ export function createFeedbackMethods({ post }) {
      */
     async answerReport(accessToken, reference, message) {
       const parsed = await post("/gateway/feedback", { mode: "answer", accessToken, reference, message });
+      const status = parsed?.answer?.status;
+      return typeof status === "string" && ANSWER_STATUSES.has(status) ? { status } : null;
+    },
+
+    /** Staff close one report without a text (`answer_report` with text false): `{ status }`, or null. */
+    async closeReport(accessToken, reference) {
+      const parsed = await post("/gateway/feedback", { mode: "close", accessToken, reference });
       const status = parsed?.answer?.status;
       return typeof status === "string" && ANSWER_STATUSES.has(status) ? { status } : null;
     },
