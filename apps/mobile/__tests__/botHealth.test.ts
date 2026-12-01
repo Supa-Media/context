@@ -7,7 +7,8 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { botHealth, botLookups, CHECK_STALE_MS } from "../features/console/files/folderPage/areas/botHealth";
+import { botHealth, botLookups, CHECK_STALE_MS, mailWords } from "../features/console/files/folderPage/areas/botHealth";
+import { readRoutineState } from "../features/console/files/folderPage/areas/areaRoutines";
 import type { HookRow } from "../features/console/files/folderPage/areas/PanelBotHook";
 
 const NOW = Date.UTC(2026, 10, 27, 17, 0);
@@ -57,5 +58,27 @@ describe("a bot that checks in", () => {
     expect(lookups.healthOf("Muse Bot", "mail")?.state).toBe("checking");
     expect(lookups.healthOf("Instinct", "mail")?.state).toBe("not checking");
     expect(botLookups(undefined, state, NOW).healthOf("Grok Bot")).toBeUndefined();
+  });
+});
+
+// projects/legible-messaging-state (Seyi, 2026-12-01): "being able to see in the chart and the bot page how many unread
+// or unreplied things". Sabotage: drop `inbox` from `readRoutineState` → the first test fails.
+describe("a bot's mail waiting", () => {
+  test("the gateway's counts are read by mail name, unread never above unreplied, unknown from an older gateway", () => {
+    const state = readRoutineState({ served: true, week: "2026-11-30", routines: [], usage: [], checks: [], inbox: [{ bot: "grok-bot", count: 5, asks: 1, unread: 2 }, { bot: "muse-bot", count: 1, asks: 0, unread: 9 }, { bot: "old-bot", count: 3, asks: 0 }] });
+    const lookups = botLookups([ROW], state, NOW);
+    expect(lookups.mailOf?.("Grok Bot")).toEqual({ unreplied: 5, unread: 2 });
+    expect(lookups.mailOf?.("Muse Bot")).toEqual({ unreplied: 1, unread: 1 });
+    expect(lookups.mailOf?.("Old Bot")).toEqual({ unreplied: 3, unread: -1 });
+    expect(lookups.mailOf?.("Instinct")).toEqual({ unreplied: 0, unread: 0 });
+    expect(botLookups([ROW], "loading", NOW).mailOf?.("Grok Bot")).toBeUndefined();
+  });
+
+  test("the words say unread first, only unreplied when all were read or reads aren't known, and nothing for none", () => {
+    expect(mailWords({ unreplied: 5, unread: 2 })).toBe("2 unread · 5 unreplied");
+    expect(mailWords({ unreplied: 5, unread: 0 })).toBe("5 unreplied");
+    expect(mailWords({ unreplied: 3, unread: -1 })).toBe("3 unreplied");
+    expect(mailWords({ unreplied: 0, unread: 0 })).toBeNull();
+    expect(mailWords(undefined)).toBeNull();
   });
 });

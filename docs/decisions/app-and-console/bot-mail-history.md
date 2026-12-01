@@ -38,10 +38,14 @@ so it can leave their queue".
   `mail/deliver.js`, a note in `machines/jobRoutes.js`, and not an ask in the
   bot queue.
 
-**Who sees it.** Nothing in this step is shown anywhere new. Unread and
-unreplied counts on the Bots page and the chart wait for Sayo and Billy to
-approve who may see read state (Grok Bot's condition), and response rate waits
-until won't-reply is live, so the card never rewards the acks it exists to stop.
+**Who sees it.** Each bot's unread and unreplied counts show on the Bots page
+(its row and its panel) and on the chart (the box of the area it holds), for
+anyone who can see that page. Each reader's count only includes mail in notes
+they may read (`botInbox.js` `counts`), the rule the inbox counts and read
+receipts already followed. Read state is the bot's own and never a person's.
+Sayo and Billy reviewed this before it shipped (Grok Bot's condition). Response
+rate waits until won't-reply has been live a while, so the card never rewards
+the acks it exists to stop.
 The rule for which lines count as requests waits for a week of ask-vs-note
 measurement.
 

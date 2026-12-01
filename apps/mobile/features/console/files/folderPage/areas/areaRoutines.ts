@@ -42,6 +42,17 @@ export interface RoutineState {
   readonly usage: readonly { bot: string; area: string; used: number }[];
   /** When each bot that checks in for its work last did (`orient { check: true }`); empty where none has. */
   readonly checks: readonly { bot: string; at: number }[];
+  /**
+   * Mail waiting for each bot in notes this reader may read: `count` unreplied, `unread` of them not read by the bot
+   * since their newest line (`apps/mcp/src/workspaceStore/botInbox.js` `counts`). Absent from an older gateway.
+   */
+  readonly inbox?: readonly BotMailCount[];
+}
+
+export interface BotMailCount {
+  readonly bot: string;
+  readonly count: number;
+  readonly unread: number;
 }
 
 /** What the panel knows of the runs: the answer, still asking, or nothing (no gateway, or it doesn't keep runs). */
@@ -119,7 +130,19 @@ export function readRoutineState(body: unknown): RoutineState | null {
     const at = num(one.at);
     if (bot !== null && at !== null) checks.push({ bot, at });
   }
-  return { week: str(fields.week) ?? "", routines, usage, checks };
+  const inbox: BotMailCount[] = [];
+  for (const raw of Array.isArray(fields.inbox) ? fields.inbox : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const one = raw as Record<string, unknown>;
+    const bot = str(one.bot);
+    const count = num(one.count);
+    if (bot === null || count === null || count < 0) continue;
+    // An older gateway sends no `unread`: then nothing is said about reads.
+    const unread = num(one.unread);
+    inbox.push({ bot, count, unread: unread === null ? -1 : Math.min(Math.max(unread, 0), count) });
+  }
+  // No `inbox` at all is a gateway that doesn't count it: nothing is said, rather than "none waiting".
+  return { week: str(fields.week) ?? "", routines, usage, checks, ...(Array.isArray(fields.inbox) ? { inbox } : {}) };
 }
 
 /** A front matter value as its line would read: a list joined with commas, a yes/no as written. */
