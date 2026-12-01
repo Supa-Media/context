@@ -31,5 +31,25 @@ export function feedbackToolDefinitions() {
       // does send text outside Context, which `openWorldHint` says.
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
+    {
+      name: "answer_report",
+      title: "Answer a bug report",
+      description:
+        "Context's staff only. Answer one bug report by its reference: Tex texts your reply to the person who filed it, on their own line, " +
+        "at their next check-in, and the report is marked answered once it is delivered. It waits for a person's yes to the exact reply first. " +
+        "One answer per report. The reply is texted exactly as written: one or two plain sentences, what was fixed or what happens next, " +
+        "no internal links, ids or other people's details.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          reference: { type: "string", description: "The report's 32-character reference (the bug-reports sheet's reference column)." },
+          message: { type: "string", description: "The reply they will read, up to 600 characters." },
+        },
+        required: ["reference", "message"],
+        additionalProperties: false,
+      },
+      // It changes no workspace; it texts a person outside the call, after a yes.
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    },
   ];
 }

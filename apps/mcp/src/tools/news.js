@@ -41,6 +41,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-01",
+    text:
+      "answer_report (send answer_report), Context staff only: answer one bug report by reference with a message; after a person's yes " +
+      "Tex texts the reply to whoever filed it at their next check-in, and the report is marked answered. One answer per report.",
+    newTool: true,
+  },
+  {
     date: "2026-11-30",
     text:
       'write with args { insert: "append" } (or "prepend") and no section adds content to the end of the note (before its comments and mail) or ' +
@@ -563,7 +570,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f53c9796";
+export const TOOL_SHAPE = "754c35fe";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

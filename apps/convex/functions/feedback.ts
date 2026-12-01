@@ -45,6 +45,7 @@ import { action, query } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { deliverFeedback, feedbackTarget } from "./lib/feedback/deliver";
 import { parseFeedbackReport } from "./lib/feedback/report";
+import { ackReportAnswersHandler, pendingReportAnswersHandler, queueReportAnswerHandler } from "./lib/feedback/answers";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -181,6 +182,30 @@ export const markFeedbackAnswered = internalMutation({
     await ctx.db.patch(row._id, { answeredAt: Math.max(when, row.createdAt) });
     return true;
   },
+});
+
+/** Staff queue the team's reply to one report (`lib/feedback/answers.ts`); null for anyone else. */
+export const queueReportAnswer = internalMutation({
+  args: { hashedAccessToken: v.string(), reference: v.string(), message: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({ status: v.union(v.literal("queued"), v.literal("not_found"), v.literal("already_answered"), v.literal("not_texting"), v.literal("invalid")) }),
+  ),
+  handler: queueReportAnswerHandler,
+});
+
+/** The check-in's own person's waiting replies; null for any other caller. */
+export const pendingReportAnswers = internalMutation({
+  args: { hashedAccessToken: v.string(), expectedWorkspaceId: v.string() },
+  returns: v.union(v.null(), v.array(v.object({ reference: v.string(), message: v.string() }))),
+  handler: pendingReportAnswersHandler,
+});
+
+/** The check-in appended these replies: drop each one's text and stamp its report answered. */
+export const ackReportAnswers = internalMutation({
+  args: { hashedAccessToken: v.string(), expectedWorkspaceId: v.string(), references: v.array(v.string()) },
+  returns: v.union(v.null(), v.number()),
+  handler: ackReportAnswersHandler,
 });
 
 /** A send that failed: gone, so it neither counts nor blocks its own retry. */

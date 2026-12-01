@@ -376,6 +376,11 @@
       ]
     },
     {
+      "capability": "send.answer_report",
+      "tools": [],
+      "exclusion": "Answering a bug report is Context staff's own, and is not part of this directory contract."
+    },
+    {
       "capability": "send.notify",
       "tools": [
         "notify_me"

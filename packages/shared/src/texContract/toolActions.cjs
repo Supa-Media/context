@@ -200,6 +200,11 @@ const ACTIONS = {
       summary: "Save one email as a draft in the person's Gmail, for them to send; nothing is sent.",
       take: plain,
     },
+    answer_report: {
+      tool: "answer_report",
+      summary: "Staff only: Tex texts your reply to whoever filed a bug report (reference, message), after a person's yes; it marks the report answered.",
+      take: plain,
+    },
     notify: {
       tool: "notify_me",
       summary: "Have Tex text the person now: they asked to be told, or it is an emergency. Their settings may hold it.",

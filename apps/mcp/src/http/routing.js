@@ -275,6 +275,13 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     const texDev = createTexDevForward({ env, session });
     Object.defineProperty(store, "texDev", { value: texDev, enumerable: false, writable: false, configurable: true });
   }
+  // `answer_report`: staff reply to one report; the control plane decides who is staff and whose report it is.
+  Object.defineProperty(store, "answerReport", {
+    value: (reference, message) => controlPlane.answerReport(session.accessToken, reference, message),
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
   // `notify_me`: a ping for this connection's person. The control plane
   // clears the owner of their personal workspace off this token and decides.
   Object.defineProperty(store, "requestAttention", {
