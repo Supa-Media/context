@@ -45,6 +45,8 @@ export interface MetricNote {
   readonly every: string;
   /** A display format (`$0.00`), or "" for the engine's plain number. */
   readonly format: string;
+  /** `on:`, the date column that places rows in a period (`merged`), or "" for each sheet's first date column. */
+  readonly on: string;
   readonly parsed: ParsedFormula;
 }
 
@@ -67,6 +69,7 @@ export function metricOf(note: ListNote): MetricNote {
     formula,
     every: textOf(note.properties.every) || DEFAULT_EVERY,
     format: textOf(note.properties.format),
+    on: textOf(note.properties.on),
     parsed: parse(formula),
   };
 }
