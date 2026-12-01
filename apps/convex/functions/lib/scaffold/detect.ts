@@ -58,13 +58,14 @@ export async function hasExistingContext(
      * Note keys Context itself wrote in this workspace before anybody filed a
      * note: the `activity.md` log and Tex's `tex/` notes (`productNoteKeys`).
      *
-     * Every workspace is keyed, so a note of any kind lists at the root as the
-     * one prefix `notes/`. A new account's bucket gets `activity.md` and Tex's
-     * first notes within seconds, through the temporary key, while the first
+     * Every workspace is keyed, so a note lists at the root as the prefix
+     * `notes/`, and a Tex note's copy as `tex/`. A new account's bucket gets
+     * `activity.md` and Tex's first notes within seconds, while the first
      * check is still waiting out the new key; without these the layout saw
-     * `notes/`, called the bucket somebody's context, and laid out nothing
-     * (2026-12-01: every new sign-up had no folders). Absent, any note
-     * occupies, as before.
+     * them, called the bucket somebody's context, and laid out nothing
+     * (2026-12-01: new sign-ups had no folders). Only exact keys count: a
+     * prefix is passed over only when every key under it is one of these.
+     * Absent, anything occupies, as before.
      */
     ownKeys?: ReadonlySet<string>;
   } = {},
@@ -81,14 +82,16 @@ export async function hasExistingContext(
       cursor,
       limit: DETECT_PAGE_SIZE,
     });
+    const own = options.ownKeys;
     for (const object of listing.objects ?? []) {
-      if (!isPlumbingKey(object.key)) return true;
+      if (isPlumbingKey(object.key) || own?.has(object.key) === true) continue;
+      return true;
     }
     for (const prefix of listing.delimitedPrefixes ?? []) {
       if (isPlumbingKey(prefix)) continue;
-      if (prefix === NOTE_ID_PREFIX && options.ownKeys !== undefined) {
-        if (await onlyOwnNoteKeys(store, options.ownKeys)) continue;
-      }
+      // A prefix is Context's own only when every key under it is one of the exact keys it holds: `notes/` for
+      // the activity log, and `tex/` for Tex's notes, whose keys are `tex/<owner>/notes/<id>.md`.
+      if (own !== undefined && (await onlyOwnKeysUnder(store, prefix, own))) continue;
       return true;
     }
     if (!listing.truncated) return false;
@@ -108,14 +111,15 @@ export async function hasExistingContext(
 }
 
 /**
- * Whether every note key under `notes/` is one of `ownKeys`. Unfinished means
- * no, as everywhere here: `true` is the answer that lets a layout be written.
+ * Whether every key under `prefix` is one of `ownKeys`, and there is at least one. Unfinished means no, as
+ * everywhere here: `true` is the answer that lets a layout be written.
  */
-async function onlyOwnNoteKeys(store: ScaffoldStore, ownKeys: ReadonlySet<string>): Promise<boolean> {
+async function onlyOwnKeysUnder(store: ScaffoldStore, prefix: string, ownKeys: ReadonlySet<string>): Promise<boolean> {
+  if (![...ownKeys].some((key) => key.startsWith(prefix))) return false;
   let cursor: string | undefined = undefined;
   for (let page = 0; page < DETECT_PAGE_CAP; page += 1) {
     const listing: Awaited<ReturnType<ScaffoldStore["list"]>> = await store.list({
-      prefix: NOTE_ID_PREFIX,
+      prefix,
       cursor,
       limit: DETECT_PAGE_SIZE,
     });

@@ -248,8 +248,11 @@ export const productNoteKeys = internalQuery({
       .query("nodes")
       .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gte("path", "tex/").lt("path", "tex0"))
       .take(PRODUCT_NOTE_ROWS);
-    return [...activity, ...tex]
-      .filter((row) => row.goneAt === undefined && typeof row.storageKey === "string")
-      .map((row) => row.storageKey as string);
+    const live = [...activity, ...tex].filter((row) => row.goneAt === undefined);
+    return [
+      ...live.filter((row) => typeof row.storageKey === "string").map((row) => row.storageKey as string),
+      // The log's own name too, for a copy of it kept under its path.
+      ...(activity.some((row) => row.goneAt === undefined) ? ["activity.md"] : []),
+    ];
   },
 });
