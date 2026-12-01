@@ -312,8 +312,10 @@ crons.interval(
  * — but they are permanent without this, and an invitation that was declined,
  * withdrawn or ignored is precisely a row nobody reads.
  *
- * Daily rather than hourly: invitations expire in a week, not in ten minutes,
- * so there is no backlog worth chasing more often.
+ * Daily rather than hourly: invitations expire in a week, not in ten minutes.
+ * A run that fills its batch queues the next one, so a backlog still drains
+ * the same day: expired rows stay `pending` until swept, and the owner's list
+ * and the pending cap read the oldest pending rows.
  */
 crons.interval(
   "sweep expired invitations",
