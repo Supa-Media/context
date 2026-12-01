@@ -17,7 +17,8 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
+import { internalQuery, type QueryCtx } from "../_generated/server";
+import { internalMutation } from "./lib/rowWatch/mutations";
 
 const MINUTE = 60_000;
 /** Reasons another attempt can fix. `NOT_ENTITLED`, `MOVE_IN_PROGRESS`, `ALREADY_BOUND`, `NOT_CONFIGURED` it cannot. */
