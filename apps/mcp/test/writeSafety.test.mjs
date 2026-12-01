@@ -122,3 +122,11 @@ test("a batch save is guarded per note, and a batch entry cannot add with insert
   assert.match(text(inserting), /takes only path, content and expected_etag/);
   assert.equal(await bodyNow(store, "projects/log.md"), `${LOG.join("\n")}\n`);
 });
+
+test("lines in machine blocks are not counted as the note's lines (a save that leaves the mail out keeps it: noteMail.test.mjs)", async () => {
+  const thread = ["```comments", ...Array.from({ length: 8 }, (_, at) => `- 2026-11-28T07:3${at}:00Z Codex: point ${at + 1}`), "```"];
+  const store = await storeWith({ "projects/plan.md": ["# Plan", "", "Ship on Friday.", "", ...thread, ""].join("\n") });
+  const written = await callTool("write_note", { path: "projects/plan.md", content: "# Plan\n\nShip on Monday.\n" }, store, "team");
+  assert.notEqual(written.isError, true, text(written));
+  assert.match(await bodyNow(store, "projects/plan.md"), /^# Plan\n\nShip on Monday\./);
+});

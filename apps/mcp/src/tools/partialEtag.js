@@ -20,6 +20,8 @@
  * far under the character bar), unless it says `replace: "whole"`.
  */
 
+import { noteStructure } from "../notes/sections.js";
+
 export const PARTIAL_ETAG_SUFFIX = ";part";
 
 /** A whole-note save over a stored note at least this long may not cut it by more than half without replace: "whole". */
@@ -119,10 +121,14 @@ export function takePartialEtags(name, args) {
   return { args: marked ? own : args, refusal: null };
 }
 
-/** How many lines of `text` have something on them. */
+/**
+ * How many lines of `text` have something on them, above its machine blocks (comments, mail): a whole save that
+ * leaves those out keeps them (`notes/write.js`), so they are never lines it would remove.
+ */
 function wordLines(text) {
+  const { lines, machineStart } = noteStructure(text);
   let count = 0;
-  for (const line of text.split("\n")) if (line.trim() !== "") count++;
+  for (const line of machineStart === null ? lines : lines.slice(0, machineStart - 1)) if (line.trim() !== "") count++;
   return count;
 }
 
@@ -135,7 +141,7 @@ const FIXES =
  * The refusal for a tool's whole-note save that would remove most of a stored
  * note, or null: one that would cut a long note (`SHRINK_GUARD_CHARS`) by more
  * than half, or keep fewer than half of the lines with words in a note of at
- * least `SHRINK_GUARD_LINES`. `stored` is the note's plain text as stored.
+ * least `SHRINK_GUARD_LINES`, its machine blocks not counted. `stored` is the note's plain text as stored.
  */
 export function shrinkRefusal(path, stored, content, args) {
   if (typeof stored !== "string" || typeof content !== "string") return null;
