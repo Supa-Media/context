@@ -472,6 +472,36 @@ describe("bounds", () => {
       token: live,
     });
   });
+
+  test("a sweep that hits its batch queues the next one, so a backlog drains", async () => {
+    // Expired rows stay `pending` until swept, and the owner's list and the cap
+    // read the oldest pending rows: a backlog the daily run never clears hides
+    // live offers (state-machine audit 4b, 2026-12-01).
+    const { t, owner, workspaceId } = await shared();
+    for (const name of ["@gone-a", "@gone-b", "@gone-c"]) {
+      await asUser(t, owner).mutation(api.functions.invitations.inviteMember, {
+        workspaceId,
+        invitee: name,
+        role: "member",
+      });
+    }
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("workspaceInvitations").collect()) {
+        await ctx.db.patch(row._id, { expiresAt: Date.now() - 2 * 60 * 60 * 1000 });
+      }
+    });
+
+    const { internal } = await import("../../_generated/api");
+    const first = await t.mutation(internal.functions.invitations.purgeExpiredInvitations, { limit: 2 });
+    expect(first).toEqual({ deleted: 2, moreRemaining: true });
+    const queued = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const sweeps = queued.filter((job) => job.name === "functions/invitations:purgeExpiredInvitations");
+    expect(sweeps.map((job) => job.args[0])).toEqual([{ limit: 2 }]);
+
+    const second = await t.mutation(internal.functions.invitations.purgeExpiredInvitations, { limit: 2 });
+    expect(second).toEqual({ deleted: 1, moreRemaining: false });
+    expect(await t.run((ctx) => ctx.db.query("workspaceInvitations").collect())).toEqual([]);
+  });
 });
 
 describe("the audit trail records who acted", () => {

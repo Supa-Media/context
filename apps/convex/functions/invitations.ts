@@ -75,6 +75,7 @@
 
 import { ConvexError, v } from "convex/values";
 import { requireAuthId } from "./lib/signedIn";
+import { internal } from "../_generated/api";
 import { query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { QueryCtx } from "../_generated/server";
@@ -447,5 +448,13 @@ export const declineInvitation = mutation({
 export const purgeExpiredInvitations = internalMutation({
   args: { limit: v.optional(v.number()) },
   returns: v.object({ deleted: v.number(), moreRemaining: v.boolean() }),
-  handler: async (ctx, args) => purgeExpiredInvitationsHandler(ctx, args),
+  handler: async (ctx, args) => {
+    const result = await purgeExpiredInvitationsHandler(ctx, args);
+    // Expired rows stay `pending` until swept, and the owner's list and the
+    // cap read the oldest pending rows, so a backlog must drain the same day.
+    if (result.moreRemaining) {
+      await ctx.scheduler.runAfter(0, internal.functions.invitations.purgeExpiredInvitations, { limit: args.limit });
+    }
+    return result;
+  },
 });
