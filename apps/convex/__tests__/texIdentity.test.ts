@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { HEARTBEAT_CLIENT_ID } from "../functions/lib/heartbeats/model";
+import { HEARTBEAT_CLIENT_ID } from "../functions/lib/texJobClients";
 import { ROUTINES_CLIENT_ID } from "../functions/lib/routines/model";
 import { TEXTS_CLIENT_ID } from "../functions/textLinks";
 import { createUser, createWorkspace, gatewayPost, seedGoogleConnection, setupTest } from "./fixtures.helpers";

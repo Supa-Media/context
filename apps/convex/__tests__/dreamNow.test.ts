@@ -2,18 +2,19 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { DREAMS_CLIENT_ID } from "../functions/lib/dreams/model";
-import { DREAM_NOW_WINDOW_MS } from "../functions/lib/dreams/now";
+import { DREAMS_CLIENT_ID } from "../functions/lib/texJobClients";
+import { DREAM_NOW_WINDOW_MS } from "../functions/lib/dreamNow";
 import { TEXTS_CLIENT_ID } from "../functions/textLinks";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 
 /**
  * A DREAM NOW, ASKED FOR BY THE PERSON'S OWN AGENT.
  *
- * Through the real `/gateway/dreams/start` route, then the real
- * `/agent-texts/dreams/due` that hands it out. Owner-only on their personal
- * workspace, the same Premium gate as the dream's turn, never two at once,
- * at most once per window, audited with the acting client.
+ * Through the real `/gateway/dreams/start` route, with Tex's Worker stood in:
+ * Tex's own job schedule makes the dream due and says when one already is
+ * (since 2026-12-01). Owner-only on their personal workspace, the same gate
+ * as the dream's turn, never two at once, at most once per window, audited
+ * with the acting client.
  */
 /*
  * ## Sabotage record
@@ -27,8 +28,10 @@ import { addMember, asUser, createUser, createWorkspace, gatewayPost, setupTest 
  *     → "someone Tex does not text with is not dreamed about" fails
  *   window check removed
  *     → "a second ask inside the window is refused with when to ask again" fails
- *   `underWay` returning false
+ *   the route ignoring Tex's `running`
  *     → "never two at once: …" fails
+ *   the route recording the ask when Tex did not answer
+ *     → "Tex not answering starts nothing and starts no window" fails
  *   `personalWorkspaceOf` check removed
  *     → "an owner's grant on a shared workspace may not ask" fails
  *   `session.clientId === DREAMS_CLIENT_ID` check removed
@@ -46,11 +49,37 @@ const MCP_CLIENT = "mcp_client_dream_now";
 const OWNER_SCOPES = ["context:read", "context:write", "context:private"];
 
 type T = ReturnType<typeof setupTest>;
-type Dream = { runId: string; accessToken: string; since: number | null };
+const TEX = "https://tex-agent.test";
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
+
+/**
+ * Tex's Worker, stood in: the dream signals it was sent, by person. Its
+ * schedule answers `running` while that person's dream is still due (until
+ * `ran` clears it), else `started`; `down` answers nothing.
+ */
+function texWorker(options: { down?: boolean } = {}) {
+  const sent: string[] = [];
+  const due = new Set<string>();
+  const real = globalThis.fetch;
+  vi.stubEnv("TEX_AGENT_ORIGIN", TEX);
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (!url.startsWith(TEX)) return real(input, init);
+    const body = JSON.parse(String(init?.body)) as { signal: string; userId: string };
+    if (body.signal !== "dream") return Response.json({});
+    sent.push(body.userId);
+    if (options.down) return new Response(null, { status: 503 });
+    if (due.has(body.userId)) return Response.json({ status: "running" });
+    due.add(body.userId);
+    return Response.json({ status: "started" });
+  });
+  return { sent, ran: (userId: string) => due.delete(userId) };
+}
 
 async function agentPost(t: T, path: string, body: unknown) {
   const response = await t.fetch(path, {
@@ -136,17 +165,25 @@ async function ask(t: T, accessToken: string, expectedWorkspaceId: string) {
   return ((await response.json()) as { dream: Record<string, unknown> | null }).dream;
 }
 
-async function due(t: T): Promise<Dream[]> {
-  return (await agentPost(t, "/agent-texts/dreams/due", {})).dreams as Dream[];
-}
-
-async function row(t: T, userId: Id<"users">) {
-  return await t.run((ctx) =>
+/** When their agent last started a dream now (`texCheckInState.dreamAskedAt`). */
+async function askedAt(t: T, userId: Id<"users">) {
+  const state = await t.run((ctx) =>
     ctx.db
-      .query("texDreams")
+      .query("texCheckInState")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .first(),
   );
+  return state?.dreamAskedAt;
+}
+
+async function setAskedAt(t: T, userId: Id<"users">, at: number) {
+  await t.run(async (ctx) => {
+    const state = await ctx.db
+      .query("texCheckInState")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .first();
+    await ctx.db.patch(state!._id, { dreamAskedAt: at });
+  });
 }
 
 async function requested(t: T, workspaceId: Id<"workspaces">) {
@@ -160,27 +197,22 @@ async function requested(t: T, workspaceId: Id<"workspaces">) {
 }
 
 describe("asking", () => {
-  test("a Premium owner's ask is armed now, audited with the acting client, and handed out as a first dream", async () => {
+  test("a Premium owner's ask tells Tex, is audited with the acting client, and starts the window", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
     expect(await ask(t, token, workspaceId)).toEqual({ status: "started" });
-
-    const armed = await row(t, userId);
-    expect(armed!.nextDreamAt!).toBeLessThanOrEqual(Date.now());
+    expect(tex.sent).toEqual([userId]);
     const audit = await requested(t, workspaceId);
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ actorUserId: userId, actorClientId: MCP_CLIENT });
-
-    const dreams = await due(t);
-    expect(dreams).toHaveLength(1);
-    expect(dreams[0]!.since).toBeNull();
-    const grants = await t.run((ctx) => ctx.db.query("oauthGrants").collect());
-    expect(grants.find((g) => g.clientId === DREAMS_CLIENT_ID)).toMatchObject({ workspaceId, userId });
+    expect(await askedAt(t, userId)).toBeLessThanOrEqual(Date.now());
   });
 
   test("Tex's own texting grant may ask: onboarding is a text", async () => {
     const t = setupTest();
+    texWorker();
     const { userId, workspaceId } = await person(t);
     const opened = await agentPost(t, "/agent-texts/session", { phone: PHONE });
     expect(await ask(t, opened.accessToken as string, workspaceId)).toEqual({ status: "started" });
@@ -189,72 +221,80 @@ describe("asking", () => {
 
   test("a founding account is Premium, so it may ask", async () => {
     const t = setupTest();
+    texWorker();
     const { userId, workspaceId } = await person(t, "fiona", { premium: false });
     await t.mutation(internal.functions.foundingPremium.catchUp, {});
     const token = await grant(t, workspaceId, userId);
     expect(await ask(t, token, workspaceId)).toEqual({ status: "started" });
+  });
+
+  test("Tex not answering starts nothing and starts no window", async () => {
+    const t = setupTest();
+    texWorker({ down: true });
+    const { userId, workspaceId } = await person(t);
+    const token = await grant(t, workspaceId, userId);
+    expect(await ask(t, token, workspaceId)).toEqual({ status: "unavailable" });
+    expect(await requested(t, workspaceId)).toHaveLength(0);
+    expect(await askedAt(t, userId)).toBeUndefined();
   });
 });
 
 describe("the gate", () => {
   test("a workspace that is not paying may dream too: Tex is free (2026-10-17)", async () => {
     const t = setupTest();
+    texWorker();
     const { userId, workspaceId } = await person(t, "ada", { premium: false });
     const token = await grant(t, workspaceId, userId);
     expect(await ask(t, token, workspaceId)).toEqual({ status: "started" });
   });
 
-  test("the built-in model switched off is unavailable", async () => {
+  test("the built-in model switched off is unavailable, and Tex is not told", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId, workspaceId } = await person(t);
     await t.run((ctx) => ctx.db.insert("jevSwitches", { feature: "assistant", off: true, updatedAt: Date.now() }));
     const token = await grant(t, workspaceId, userId);
     expect(await ask(t, token, workspaceId)).toEqual({ status: "unavailable" });
-    expect(await row(t, userId)).toBeNull();
+    expect(tex.sent).toEqual([]);
   });
 
   test("someone Tex does not text with is not dreamed about", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId, workspaceId } = await person(t, "ada", { phone: false });
     const token = await grant(t, workspaceId, userId);
     expect(await ask(t, token, workspaceId)).toEqual({ status: "not_texting" });
-    expect(await row(t, userId)).toBeNull();
+    expect(tex.sent).toEqual([]);
   });
 });
 
 describe("how often", () => {
-  test("never two at once: one due, or one handed out and not finished, is running", async () => {
+  test("never two at once: while Tex's dream is still due, an ask past the window is running", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
     await ask(t, token, workspaceId);
-    // Past the window, so only the dream under way can refuse.
-    const pastWindow = async () => {
-      const current = await row(t, userId);
-      await t.run((ctx) => ctx.db.patch(current!._id, { askedAt: Date.now() - DREAM_NOW_WINDOW_MS - 1 }));
-    };
-    await pastWindow();
-    expect(await ask(t, token, workspaceId)).toEqual({ status: "running" });
-    expect(await due(t)).toHaveLength(1);
-    await pastWindow();
+    await setAskedAt(t, userId, Date.now() - DREAM_NOW_WINDOW_MS - 1);
     expect(await ask(t, token, workspaceId)).toEqual({ status: "running" });
     expect(await requested(t, workspaceId)).toHaveLength(1);
+    tex.ran(userId);
+    expect(await ask(t, token, workspaceId)).toEqual({ status: "started" });
   });
 
   test("a second ask inside the window is refused with when to ask again, and allowed after it", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
     await ask(t, token, workspaceId);
-    const [dream] = await due(t);
-    await agentPost(t, "/agent-texts/dreams/result", { runId: dream!.runId, outcome: "dreamed" });
+    tex.ran(userId);
 
-    const askedAt = (await row(t, userId))!.askedAt!;
-    expect(await ask(t, token, workspaceId)).toEqual({ status: "recent", retryAt: askedAt + DREAM_NOW_WINDOW_MS });
-    expect((await row(t, userId))!.nextDreamAt).toBeNull();
+    const at = (await askedAt(t, userId))!;
+    expect(await ask(t, token, workspaceId)).toEqual({ status: "recent", retryAt: at + DREAM_NOW_WINDOW_MS });
+    expect(tex.sent).toHaveLength(1);
 
-    const current = await row(t, userId);
-    await t.run((ctx) => ctx.db.patch(current!._id, { askedAt: Date.now() - DREAM_NOW_WINDOW_MS - 1 }));
+    await setAskedAt(t, userId, Date.now() - DREAM_NOW_WINDOW_MS - 1);
     expect(await ask(t, token, workspaceId)).toEqual({ status: "started" });
     expect(await requested(t, workspaceId)).toHaveLength(2);
   });
@@ -263,36 +303,40 @@ describe("how often", () => {
 describe("who may ask", () => {
   test("a member of someone's personal workspace may not, and learns only null", async () => {
     const t = setupTest();
-    const { userId, workspaceId } = await person(t);
+    const tex = texWorker();
+    const { workspaceId } = await person(t);
     const guest = await createUser(t, "guest@example.invalid");
     await addMember(t, workspaceId, guest, "editor");
     const token = await grant(t, workspaceId, guest);
     expect(await ask(t, token, workspaceId)).toBeNull();
-    expect(await row(t, userId)).toBeNull();
+    expect(tex.sent).toEqual([]);
   });
 
   test("an owner's grant on a shared workspace may not ask", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId } = await person(t);
     const shared = await createWorkspace(t, userId, "ada-crew", { kind: "shared" });
     await premium(t, shared);
     const token = await grant(t, shared, userId);
     expect(await ask(t, token, shared)).toBeNull();
-    expect(await row(t, userId)).toBeNull();
+    expect(tex.sent).toEqual([]);
   });
 
   test("a read-only grant, or one without private reach, may not ask", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId, workspaceId } = await person(t);
     for (const scopes of [["context:read"], ["context:read", "context:write"]]) {
       const token = await grant(t, workspaceId, userId, MCP_CLIENT, scopes);
       expect(await ask(t, token, workspaceId)).toBeNull();
     }
-    expect(await row(t, userId)).toBeNull();
+    expect(tex.sent).toEqual([]);
   });
 
   test("a dream's own grant cannot start the next dream", async () => {
     const t = setupTest();
+    texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId, DREAMS_CLIENT_ID);
     expect(await ask(t, token, workspaceId)).toBeNull();
@@ -300,6 +344,7 @@ describe("who may ask", () => {
 
   test("an unknown token, a missing field or another workspace's id is null", async () => {
     const t = setupTest();
+    texWorker();
     const { userId, workspaceId } = await person(t);
     const other = await person(t, "bob", { phone: false });
     const token = await grant(t, workspaceId, userId);
@@ -311,10 +356,11 @@ describe("who may ask", () => {
 
   test("without the gateway's secret nothing runs", async () => {
     const t = setupTest();
+    const tex = texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
     const response = await gatewayPost(t, "/gateway/dreams/start", { accessToken: token, expectedWorkspaceId: workspaceId }, { secret: null });
     expect(response.status).toBe(401);
-    expect(await row(t, userId)).toBeNull();
+    expect(tex.sent).toEqual([]);
   });
 });

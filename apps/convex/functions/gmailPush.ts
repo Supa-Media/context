@@ -1,7 +1,7 @@
 /**
  * Gmail push, the control plane's half: which mailboxes are watched, a
  * landed push's check-in, and a watch's renewal. The reasons are
- * `lib/gmailPush/mailboxes.ts` and `lib/heartbeats/mail.ts`; the gateway
+ * `lib/gmailPush/mailboxes.ts` and `lib/texCheckIn.ts`; the gateway
  * reaches these through `lib/gatewayRoutes/gmailPush.ts`.
  *
  * The Google token is minted and used here, in the action, and never returned.

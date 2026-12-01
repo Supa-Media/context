@@ -26,7 +26,7 @@ import { phoneSignInPaused } from "../emailProof";
 import { accountTimeZone } from "../routines/access";
 import { effectiveTimeZone } from "../routines/model";
 import { personalWorkspaceOf } from "../../textLinks";
-import { HEARTBEAT_CLIENT_ID } from "../heartbeats/model";
+import { HEARTBEAT_CLIENT_ID } from "../texJobClients";
 import { checkInStateOf, patchCheckInState } from "../texCheckIn";
 import { DAILY_EMERGENCIES, DAILY_PINGS, localDay, type AttentionUrgency } from "./model";
 

@@ -17,9 +17,9 @@ import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, texJobWorkspace, 
 import { personalWorkspaceOf } from "../textLinks";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
-import { DREAMS_CLIENT_ID, DREAMS_CLIENT_NAME, DREAM_GRANT_TTL_MS } from "./dreams/model";
-import { HEARTBEAT_CLIENT_ID, HEARTBEAT_CLIENT_NAME, HEARTBEAT_GRANT_TTL_MS } from "./heartbeats/model";
-import { HOUSEKEEPING_CLIENT_ID, HOUSEKEEPING_CLIENT_NAME, HOUSEKEEPING_GRANT_TTL_MS } from "./housekeeping/model";
+import { DREAMS_CLIENT_ID, DREAMS_CLIENT_NAME, DREAM_GRANT_TTL_MS } from "./texJobClients";
+import { HEARTBEAT_CLIENT_ID, HEARTBEAT_CLIENT_NAME, HEARTBEAT_GRANT_TTL_MS } from "./texJobClients";
+import { HOUSEKEEPING_CLIENT_ID, HOUSEKEEPING_CLIENT_NAME, HOUSEKEEPING_GRANT_TTL_MS } from "./texJobClients";
 import { checkInStateOf, patchCheckInState } from "./texCheckIn";
 import { liveNotices } from "./mailHealth/model";
 

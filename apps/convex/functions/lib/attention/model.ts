@@ -10,8 +10,9 @@
  * Any of the person's own agents may ask (`send` action `notify` on the
  * gateway). Whether a ping is worth a text at all is the person's say, in
  * `tex/attention.md`, and is decided on the gateway before anything reaches
- * here. This file decides only what no agent may: how many a day, how far
- * apart, and never at night unless it is an emergency.
+ * here. This file decides only what no agent may: how many a day. When each
+ * ping goes is Tex's own schedule's (since 2026-12-01); `pingDueAt` is the
+ * same rule, kept to answer the agent when Tex does not.
  */
 
 import { wallClock } from "@context/shared/src/routines.cjs";
@@ -44,10 +45,6 @@ export const QUIET_UNTIL = { hour: 8, minute: 0 } as const;
  * that ran first would find nothing waiting and drop it.
  */
 export const ASK_SETTLE_MS = 30 * 1000;
-/** Deliveries in a row that may fail before the waiting pings are given up. */
-export const MAX_DELIVERY_TRIES = 3;
-/** How long a failed delivery waits before it is tried again. */
-export const RETRY_AFTER_MS = 10 * 60 * 1000;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -64,7 +61,8 @@ export function isQuietHour(now: number, timeZone: string): boolean {
 }
 
 /**
- * When a ping asked for at `now` may be texted: an emergency at once; an
+ * When a ping asked for at `now` may be texted (Tex's schedule decides; this
+ * is the estimate when it did not answer): an emergency at once; an
  * ordinary one at once by day, spaced `PING_SPACING_MS` after the last ping
  * that reached them, and at 8:00 their time when asked at night. "At once"
  * is `ASK_SETTLE_MS` away.

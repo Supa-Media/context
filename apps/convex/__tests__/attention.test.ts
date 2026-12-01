@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { HEARTBEAT_CLIENT_ID } from "../functions/lib/heartbeats/model";
+import { HEARTBEAT_CLIENT_ID } from "../functions/lib/texJobClients";
 import {
   ASK_SETTLE_MS,
   DAILY_EMERGENCIES,

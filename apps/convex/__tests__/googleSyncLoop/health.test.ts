@@ -54,7 +54,7 @@ describe("the Google sync health report", () => {
     expect(report).toMatchObject({ sweepBatch: { claimedRecently: 1 }, openClaims: 1 });
   });
 
-  test("a mailbox that wrote says where its owner's check-in stands", async () => {
+  test("a mailbox that wrote says whether its owner's check-in ran in the last hour", async () => {
     const s = await scenario();
     await s.t.mutation(internal.functions.googleSync.recordGoogleForwardSyncPass, {
       connectionId: s.connectionId,
@@ -65,31 +65,19 @@ describe("the Google sync health report", () => {
       bytesWritten: 100,
     });
     const report = await s.t.query(internal.functions.googleSyncHealth.report, {});
-    expect(report).toMatchObject({ gmailWroteLastHour: { "1to3": 1 }, checkInAfterMail: { noCheckIns: 1 } });
+    expect(report).toMatchObject({ gmailWroteLastHour: { "1to3": 1 }, checkInAfterMail: { notInLastHour: 1 } });
     await s.t.run(async (ctx) => {
       const userId = (await ctx.db.get(s.connectionId))!.boundBy;
-      await ctx.db.insert("texHeartbeats", { userId, workspaceId: s.workspaceId, nextBeatAt: Date.now() + 10 * MINUTE, updatedAt: Date.now() });
-    });
-    expect(await s.t.query(internal.functions.googleSyncHealth.report, {})).toMatchObject({ checkInAfterMail: { dueWithinHour: 1 } });
-  });
-
-  test("every check-in says how its last one ended, and whether one is running, as counts", async () => {
-    const s = await scenario();
-    const now = Date.now();
-    await s.t.run(async (ctx) => {
-      const userId = (await ctx.db.get(s.connectionId))!.boundBy;
-      await ctx.db.insert("texHeartbeats", {
-        userId,
+      await ctx.db.insert("auditEvents", {
         workspaceId: s.workspaceId,
-        nextBeatAt: now + 10 * MINUTE,
-        lastBeatAt: now - 20 * MINUTE,
-        lastOutcome: "failed",
-        claimedAt: now - MINUTE,
-        updatedAt: now,
+        actorUserId: userId,
+        actorClientId: "context_heartbeat",
+        action: "heartbeat.run",
+        paths: [],
+        details: {},
+        at: Date.now(),
       });
     });
-    expect(await s.t.query(internal.functions.googleSyncHealth.report, {})).toMatchObject({
-      checkIns: { "lastOutcome:failed": 1, lookedUnder1h: 1, runningNow: 1 },
-    });
+    expect(await s.t.query(internal.functions.googleSyncHealth.report, {})).toMatchObject({ checkInAfterMail: { ranLastHour: 1 } });
   });
 });

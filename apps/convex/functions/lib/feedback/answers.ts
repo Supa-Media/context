@@ -34,7 +34,7 @@ import { phoneSignInPaused } from "../emailProof";
 import { accountTimeZone } from "../routines/access";
 import { effectiveTimeZone } from "../routines/model";
 import { personalWorkspaceOf } from "../../textLinks";
-import { HEARTBEAT_CLIENT_ID } from "../heartbeats/model";
+import { HEARTBEAT_CLIENT_ID } from "../texJobClients";
 import { signalTex } from "../texCheckIn";
 
 /** The longest reply: one text, read in one go. Checked again where the check-in appends it. */

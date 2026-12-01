@@ -42,7 +42,7 @@ import {
  *     → "a grant without private scope, a dead token and a wrong workspace all get the same answer" fails
  *   `clearOwner` reading the grant's own workspace instead of the one asked about
  *     → "another tenant reads nothing of theirs" fails
- *   `recordHeartbeatResultHandler` turning raised into told on any outcome
+ *   `endTexJobHandler` turning raised into told on any outcome
  *     → "a check-in that stayed quiet has told them nothing" fails
  *   `raiseMailNoticesHandler` without the check-in client check
  *     → "only the check-in's own grant raises" fails

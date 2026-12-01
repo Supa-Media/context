@@ -236,21 +236,15 @@ describe("Tex's dream sees a founding account as Premium", () => {
     return JSON.parse(await response.text()) as Record<string, unknown>;
   }
 
-  /** Link a phone, text once, make the dream due, and ask the built-in model for it. */
+  /** Link a phone, text once, take a dream's grant as Tex's schedule would, and ask the built-in model for it. */
   async function dreamVerdict(t: TestConvex, userId: Id<"users">, slug: string) {
     await createWorkspace(t, userId, slug, { kind: "personal" });
     const { code } = await asUser(t, userId).action(api.functions.textLinks.startPhoneLink, { phone: PHONE });
     await agentPost(t, "/agent-texts/link", { phone: PHONE, code });
     await agentPost(t, "/agent-texts/session", { phone: PHONE });
-    await t.run(async (ctx) => {
-      const dream = await ctx.db
-        .query("texDreams")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .first();
-      await ctx.db.patch(dream!._id, { nextDreamAt: Date.now() - 1000 });
-    });
-    const due = (await agentPost(t, "/agent-texts/dreams/due", {})).dreams as { accessToken: string }[];
-    expect(due).toHaveLength(1);
+    const grant = (await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "dream" })).grant as { accessToken: string };
+    expect(grant).not.toBeNull();
+    const due = [grant];
     const response = await gatewayPost(t, "/gateway/builtin-model", {
       accessToken: due[0]!.accessToken,
       expectedWorkspaceId: null,

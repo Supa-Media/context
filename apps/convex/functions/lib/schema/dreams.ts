@@ -1,6 +1,12 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/*
+ * RETIRED (2026-12-01): Tex keeps this schedule itself now. Nothing reads or
+ * writes this table; `functions/texCheckIns.ts` `emptyRetiredJobTables` empties
+ * it, and the definition goes once it is empty in every deployment.
+ */
+
 /**
  * Tex's nightly dream: when each person's next one is due.
  *
@@ -26,7 +32,7 @@ export const dreamTables = {
     lastDreamedAt: v.optional(v.number()),
     /** A code from `DREAM_OUTCOMES`. Never text. */
     lastOutcome: v.optional(v.string()),
-    /** When the person's own agent last asked for a dream now (`lib/dreams/now.ts`), for its window. */
+    /** When the person's own agent last asked for a dream now (`lib/dreamNow.ts`), for its window. */
     askedAt: v.optional(v.number()),
     /** When the sweep for people with no about-me made a first look due (`lib/dreams/firstLook.ts`): once each. */
     firstLookAt: v.optional(v.number()),
