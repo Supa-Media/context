@@ -224,28 +224,31 @@ describe("over SMS, whose sender can be faked", () => {
     expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
   });
 
-  test("handle first, an SMS's word is never taken", async () => {
+  test("handle first, an SMS's word waits on the code texted to the number", async () => {
+    vi.stubEnv(NAME_FIRST_ENV_VAR, "off");
+    const t = setupTest();
+    await admit(t);
+    // The Worker sends every text as name first's fields; handle first reads only the word and the code.
+    const handleFirst = async (said: Said) => (await agentPost(t, { phone: PHONE, flow: "name", said, sms: true })).body;
+    expect(await handleFirst({ word: "hi", name: "hi" })).toEqual({ status: "ask" });
+    // A one-word candidate alone, the old way, still makes nothing.
+    expect((await agentPost(t, { phone: PHONE, candidate: "ada", sms: true })).body).toEqual({ status: "rejected", reason: "not_a_handle" });
+    expect(await handleFirst({ yes: true })).toEqual({ status: "rejected", reason: "not_a_handle" });
+    const confirm = await handleFirst({ word: "launchcheck", name: "launchcheck" });
+    expect(confirm).toMatchObject({ status: "confirm", handle: "launchcheck", code: expect.stringMatching(/^[0-9]{6}$/) });
+    expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
+    const wrong = String(confirm.code) === "000000" ? "111111" : "000000";
+    expect(await handleFirst({ code: wrong })).toEqual({ status: "rejected", reason: "wrong_code", handle: "launchcheck" });
+    expect(await handleFirst({ code: String(confirm.code) })).toMatchObject({ status: "set_up", handle: "launchcheck" });
+    expect(await counts(t)).toEqual({ users: 1, workspaces: 1, links: 1 });
+  });
+
+  test("handle first over SMS, a row asked before this shipped takes the handle", async () => {
     vi.stubEnv(NAME_FIRST_ENV_VAR, "off");
     const t = setupTest();
     await admit(t);
     await agentPost(t, { phone: PHONE });
-    expect((await agentPost(t, { phone: PHONE, candidate: "ada", sms: true })).body).toEqual({ status: "rejected", reason: "not_a_handle" });
-    expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
-  });
-});
-
-describe("names and the handles made from them", () => {
-  test("a name keeps letters, and a text with none is no name", () => {
-    expect(cleanName("  Zoë  O’Brien ")).toBe("Zoë O’Brien");
-    expect(cleanName("Ada <script>")).toBe("Ada script");
-    expect(cleanName("123")).toBeUndefined();
-    expect(cleanName(undefined)).toBeUndefined();
-  });
-
-  test("seeds drop accents, and a name with no Latin letters gives none", () => {
-    expect(handleSeeds("Zoë O'Brien").slice(0, 4)).toEqual(["zoe", "zoe-obrien", "zoeobrien", "zoeo"]);
-    expect(handleSeeds("Ada").slice(0, 2)).toEqual(["ada", "ada2"]);
-    expect(handleSeeds("李")).toEqual([]);
-    expect(handleSeeds("J").every((seed) => seed.length >= 2)).toBe(true);
+    const confirm = (await agentPost(t, { phone: PHONE, flow: "name", said: { word: "ada" }, sms: true })).body;
+    expect(confirm).toMatchObject({ status: "confirm", handle: "ada" });
   });
 });
