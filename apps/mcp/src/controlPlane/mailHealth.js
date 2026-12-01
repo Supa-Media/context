@@ -10,10 +10,29 @@ const STATES = new Set(["ok", "needs_reconnect", "store_full", "stale", "recover
 /** A read that should never hold `orient` or a check-in up for long. */
 const MAIL_HEALTH_TIMEOUT_MS = 3_000;
 
+const PRODUCTS = new Set(["gmail", "calendar", "chat"]);
+const productList = (value) => (Array.isArray(value) ? value.filter((product) => PRODUCTS.has(product)) : []);
+
+/** The products part of a mailbox, known names only, or null when the control plane sent none. */
+function productsOf(value) {
+  if (value === null || typeof value !== "object") return null;
+  const lastReconnectLeftOut = Array.isArray(value.lastReconnectLeftOut)
+    ? value.lastReconnectLeftOut.filter((one) => PRODUCTS.has(one?.product)).map((one) => ({ product: one.product, reads: one.reads === true }))
+    : [];
+  return {
+    products: {
+      works: productList(value.works),
+      leftOut: productList(value.leftOut),
+      needsAiAccess: productList(value.needsAiAccess),
+      lastReconnectLeftOut,
+    },
+  };
+}
+
 export function createMailHealthMethods({ post }) {
   return {
     /**
-     * `[{ address, state, lastSyncedAt, tell, readOnly, sendsAs }]` for the owner of this personal
+     * `[{ address, state, lastSyncedAt, tell, readOnly, sendsAs, products }]` for the owner of this personal
      * workspace, or null for anyone else. A mailbox in a state this gateway
      * does not know is left out.
      */
@@ -34,6 +53,8 @@ export function createMailHealthMethods({ post }) {
           readOnly: mailbox.readOnly === true,
           // Its "Send mail as" addresses, which send_email may name as from (`apps/convex/functions/lib/gmailSendAs.ts`).
           sendsAs: Array.isArray(mailbox.sendsAs) ? mailbox.sendsAs.filter((address) => typeof address === "string" && address.length <= 254).slice(0, 30) : [],
+          // What works on the account behind it, product by product: data for Tex, absent from an older control plane.
+          ...(productsOf(mailbox.products) ?? {}),
         }));
     },
 
