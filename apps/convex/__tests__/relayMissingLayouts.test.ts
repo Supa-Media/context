@@ -2,10 +2,10 @@
  * The keys Context wrote itself, and the repair for new accounts whose first layout was refused over them.
  *
  * `productNoteKeys` answers `activity.md` and `tex/` notes' keys and nothing else, so the layout's guard still
- * counts every note of the person's. `relayMissingLayouts` asks the first check again only for a personal workspace
- * meant to start with the standard folders, refused as `existing-context`, with none of them.
+ * counts every note of the person's. `relayMissingLayouts` (hourly) asks the first check again only for a personal
+ * workspace meant to start with the standard folders, never laid out, whose only rows are Context's own.
  *
- * Sabotage (checked): drop the folder check and the first relay case fails.
+ * Sabotage (checked): make `onlyProductRows` always true and the first healing case fails.
  */
 
 import { describe, expect, test } from "vitest";
@@ -62,28 +62,40 @@ describe("the notes Context writes itself", () => {
   });
 });
 
-describe("relaying a refused first layout", () => {
-  test("queues a new personal workspace with no folders, and only that one", async () => {
+describe("healing a workspace that never got its folders", () => {
+  test("queues one whose only rows are Context's own, and only that one", async () => {
     const t = setupTest();
     const stuck = await newAccount(t, "stuck-one");
+    await seedRow(t, stuck, "activity.md", "notes/a.md");
+    await seedRow(t, stuck, "tex");
+    await seedRow(t, stuck, "tex/about.md", "notes/b.md");
     const laidOut = await newAccount(t, "laid-out");
     await seedRow(t, laidOut, "inbox");
-    const custom = await newAccount(t, "custom-one", "custom");
+    const theirs = await newAccount(t, "has-notes");
+    await seedRow(t, theirs, "texts.md", "notes/c.md");
+    await newAccount(t, "custom-one", "custom");
 
-    const dry = await t.mutation(internal.functions.provisioning.relayMissingLayouts, { since: 0, dryRun: true });
+    const dry = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { since: 0, dryRun: true });
     expect(dry.queued).toBe(1);
     expect(await queuedFor(t)).toEqual([]);
 
-    const ran = await t.mutation(internal.functions.provisioning.relayMissingLayouts, { since: 0 });
-    expect(ran).toEqual({ looked: 3, queued: 1 });
+    const ran = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
+    expect(ran).toEqual({ looked: 4, queued: 1 });
     expect(await queuedFor(t)).toEqual([stuck]);
-    expect(await queuedFor(t)).not.toContain(custom);
+  });
+
+  test("a second run within the hour queues nothing more", async () => {
+    const t = setupTest();
+    await newAccount(t, "twice");
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {})).queued).toBe(1);
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {})).queued).toBe(0);
+    expect(await queuedFor(t)).toHaveLength(1);
   });
 
   test("leaves bindings made before `since` alone", async () => {
     const t = setupTest();
     await newAccount(t, "too-old");
-    const ran = await t.mutation(internal.functions.provisioning.relayMissingLayouts, { since: Date.now() + 60_000 });
+    const ran = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { since: Date.now() + 60_000 });
     expect(ran).toEqual({ looked: 0, queued: 0 });
   });
 });

@@ -1,7 +1,7 @@
 # Lay out the five starting folders for new accounts whose first layout was
 # refused because Context's own first notes (the activity log, Tex's notes)
-# were already there (`apps/convex/functions/provisioning.ts`
-# `relayMissingLayouts`; 2026-12-01). Manual only. The scaffold's own guards
+# were already there (`apps/convex/functions/layoutHeal.ts`
+# `relayMissingLayouts`; 2026-12-01). It also runs hourly by itself.. Manual only. The scaffold's own guards
 # still decide each workspace: one with any note of the person's is left as it
 # is. Prints counts only: this repository is public, and so is this log.
 name: Relay missing layouts
@@ -24,6 +24,10 @@ on:
         description: "Count only, queue nothing."
         type: boolean
         default: true
+      explain:
+        description: "Say what each workspace still without folders holds, instead of queuing (names on staging only)."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,7 +58,14 @@ jobs:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           SINCE: ${{ inputs.since }}
           DRY_RUN: ${{ inputs.dry_run }}
+          EXPLAIN: ${{ inputs.explain }}
+          TARGET: ${{ inputs.environment }}
         run: |
           if ! [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "since must be YYYY-MM-DD"; exit 1; fi
           ms=$(date -u -d "$SINCE" +%s)000
-          npx convex run functions/provisioning:relayMissingLayouts "{\"since\": $ms, \"dryRun\": $DRY_RUN}" 2>/dev/null
+          if [ "$EXPLAIN" = "true" ]; then
+            answer=$(npx convex run functions/layoutHeal:explainMissing "{\"since\": $ms}" 2>/dev/null)
+            if [ "$TARGET" = "staging" ]; then echo "$answer"; else echo "$answer" | jq -c 'map(del(.otherTop))'; fi
+            exit 0
+          fi
+          npx convex run functions/layoutHeal:relayMissingLayouts "{\"since\": $ms, \"dryRun\": $DRY_RUN}" 2>/dev/null

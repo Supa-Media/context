@@ -82,6 +82,8 @@ crons.interval(
 // Each person's feature flags in their person object, pushed again only where the set moved (`functions/flagObjects.ts`):
 // a failed push, a person switched since, a new account, a flag launched or removed in code.
 crons.interval("reconcile feature flags in person objects", { hours: 1 }, internal.functions.flagObjects.reconcile, {});
+/** A personal workspace that never got its five starting folders gets them (`functions/layoutHeal.ts`). */
+crons.interval("lay out starting folders that never landed", { hours: 1 }, internal.functions.layoutHeal.relayMissingLayouts, {});
 crons.interval("stamp share links with their note's id", { hours: 24 }, internal.functions.shares.stampEntryNoteIds, {});
 
 /**
