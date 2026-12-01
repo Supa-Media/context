@@ -1,7 +1,8 @@
 import { getAuthUserId } from "./lib/signedIn";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery, mutation, query, type QueryCtx } from "../_generated/server";
+import { internalQuery, query, type QueryCtx } from "../_generated/server";
+import { mutation } from "./lib/rowWatch/mutations";
 import { texNumberHere } from "./lib/adminFns/texAllowlist";
 import { ATTEMPT_TTL_MS } from "./lib/googleConnect/config";
 import { currentPhoneOf } from "./lib/emailProof";
