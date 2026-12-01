@@ -16,6 +16,8 @@
  *     → "Tex's record-keeping actions are refused on a test chat's turn" fails
  *   `testChatTurn` answering true for any `_meta`
  *     → "the same grant without the mark still writes" fails
+ *   `testChatMayAct` ignoring the op (any op of a listed action)
+ *     → "only a literal true marks a test chat, and only the listed actions pass it" fails
  */
 
 import assert from "node:assert/strict";
@@ -130,7 +132,7 @@ test("a test chat's write is refused at the door, alone or in a batch", async ()
 
 test("Tex's record-keeping actions are refused on a test chat's turn, alone or in a batch", async () => {
   for (const name of ["tex_ledger", "tex_asks", "tex_setup", "tex_notes", "tex_desk", "tex_turn", "tex_control"]) {
-    const result = await action(name, { op: "get" }, MARK);
+    const result = await action(name, { op: "get", do: "get" }, MARK);
     assert.equal(result.isError, true, name);
     assert.match(words(result), /keeps Tex's own records in the test chat/, name);
   }
@@ -148,6 +150,14 @@ test("only a literal true marks a test chat, and only the listed actions pass it
   assert.equal(testChatTurn({ testChat: true }), true);
   for (const meta of [null, undefined, {}, { testChat: "true" }, { testChat: 1 }, [true]]) assert.equal(testChatTurn(meta), false);
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_web" }, MARK), null);
+  assert.equal(texMcpTestChatActionRefusal({ name: "tex_session", arguments: {} }, MARK), null);
+  assert.equal(texMcpTestChatActionRefusal({ name: "tex_turn", arguments: { op: "open" } }, MARK), null);
+  assert.equal(texMcpTestChatActionRefusal({ name: "tex_notes", arguments: { do: "team_can_see", path: "a.md" } }, MARK), null);
+  assert.equal(texMcpTestChatActionRefusal({ name: "tex_desk", arguments: { op: "read" } }, MARK), null);
+  // The same actions' other ops write, and are refused.
+  for (const [name, args] of [["tex_turn", { op: "close" }], ["tex_turn", {}], ["tex_notes", { do: "write" }], ["tex_desk", { op: "learn" }], ["tex_desk", { op: ["read"] }]]) {
+    assert.equal(texMcpTestChatActionRefusal({ name, arguments: args }, MARK)?.isError, true, `${name} ${JSON.stringify(args)}`);
+  }
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_ledger" }, {}), null, "an unmarked action keeps its own checks");
   assert.equal(texMcpTestChatActionRefusal({ name: "tex_ledger" }, MARK)?.isError, true);
 });

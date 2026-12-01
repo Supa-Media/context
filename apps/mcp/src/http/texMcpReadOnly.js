@@ -39,15 +39,35 @@ export function testChatTurn(meta) {
   return meta !== null && typeof meta === "object" && meta.testChat === true;
 }
 
-/** Tex's actions a test chat's turn may still make: none of them writes anything of the person's. */
-const TEST_CHAT_ACTIONS = Object.freeze(new Set(["tex_web"]));
+/**
+ * Tex's actions a test chat's turn may still make, each with the ops it may ask (`null`: every op), all of them reads
+ * of the person's records or the turn's own bookkeeping: the session its token stands for (`tex_session`), the turn's
+ * name and the words its sharing judge reads (`tex_turn` `open`, kept by Context for the turn alone), a web search
+ * (`tex_web`), whether the team sees a path and the tree's jobs (`tex_notes`), and the desk read (`tex_desk` `read`).
+ * The op is read from the field each action names it by.
+ */
+const TEST_CHAT_ACTIONS = Object.freeze(
+  new Map([
+    ["tex_web", null],
+    ["tex_session", null],
+    ["tex_turn", { field: "op", ops: new Set(["open"]) }],
+    ["tex_notes", { field: "do", ops: new Set(["team_can_see", "tree_jobs"]) }],
+    ["tex_desk", { field: "op", ops: new Set(["read"]) }],
+  ]),
+);
+
+function testChatMayAct(params) {
+  if (!TEST_CHAT_ACTIONS.has(params?.name)) return false;
+  const only = TEST_CHAT_ACTIONS.get(params.name);
+  return only === null || only.ops.has(params?.arguments?.[only.field]);
+}
 
 /**
  * The refusal for one of Tex's actions on a test chat's turn (`_meta.testChat`), or null. Tex's actions keep the
- * person's own records (ledger, asks, setup, desk, notes), so a test turn may only make the ones that write none.
+ * person's own records (ledger, asks, setup, desk, notes), so a test turn may only make the reads listed above.
  */
 export function texMcpTestChatActionRefusal(params, meta) {
-  if (!testChatTurn(meta) || TEST_CHAT_ACTIONS.has(params?.name)) return null;
+  if (!testChatTurn(meta) || testChatMayAct(params)) return null;
   return toolError("Not run: a Lab test chat's turn keeps Tex's own records in the test chat, not through Context's door.");
 }
 
