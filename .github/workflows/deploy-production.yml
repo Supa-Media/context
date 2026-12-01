@@ -185,8 +185,18 @@ jobs:
           DEPLOY_SHA: ${{ github.sha }}
           SOURCE_RUN_ID: ${{ github.run_id }}
         # `--ref` is a branch. The workflow checks out deploy_sha, the commit
-        # this run exported, which is not always the tip.
-        run: gh workflow run deploy-production-ota.yml --repo "$GH_REPO" --ref main -f "source_run_id=$SOURCE_RUN_ID" -f "deploy_sha=$DEPLOY_SHA"
+        # this run exported, which is not always the tip. Up to 3 tries with
+        # backoff: a passing GitHub 5xx on the dispatch once failed a deploy
+        # that had shipped (run 46611685502). A retry after a 5xx that did
+        # start a run queues a second publish of the same bundle behind it
+        # (deploy-production-ota's concurrency group).
+        run: |
+          for try in 1 2 3; do
+            gh workflow run deploy-production-ota.yml --repo "$GH_REPO" --ref main -f "source_run_id=$SOURCE_RUN_ID" -f "deploy_sha=$DEPLOY_SHA" && exit 0
+            [ "$try" -lt 3 ] && { echo "::warning::dispatch try $try failed; retrying in $((try * 10))s"; sleep $((try * 10)); }
+          done
+          echo "::error::GitHub refused the OTA publish dispatch 3 times"
+          exit 1
 
   # Ask the published websites, as a visitor would, once this deploy is live
   # (`site-health.yml`). Started rather than waited on, like the OTA publish.
@@ -206,4 +216,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run site-health.yml --repo "$GH_REPO" --ref main
+        # Up to 3 tries with backoff, as the OTA publish: a passing GitHub 5xx
+        # here failed run 46611685502 after everything had deployed.
+        run: |
+          for try in 1 2 3; do
+            gh workflow run site-health.yml --repo "$GH_REPO" --ref main && exit 0
+            [ "$try" -lt 3 ] && { echo "::warning::dispatch try $try failed; retrying in $((try * 10))s"; sleep $((try * 10)); }
+          done
+          echo "::error::GitHub refused the site check dispatch 3 times"
+          exit 1
