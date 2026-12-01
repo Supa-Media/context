@@ -206,7 +206,7 @@ export function noteWriteToolDefinitions() {
             type: "object",
             description:
               "Mail on this note instead of rewriting it; pass this without content. " +
-              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to? } sends a message, signed with your mailbox's name when you pass mailbox; { close: true, where? } closes what waits for your bot here without replying.",
+              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to? } sends a message, signed with your mailbox's name when you pass mailbox; { close: true, where? } closes what waits for your bot here without replying; { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
             properties: {
               join: { type: "string", description: "join: a short name for your role here, letters, digits and dashes, e.g. lead, builder, reviewer." },
               device: {
@@ -243,8 +243,17 @@ export function noteWriteToolDefinitions() {
                 description:
                   "alone, or with where and reason: true closes what waits for your bot in this note without replying (won't reply). It leaves your queue, wakes nobody and writes nothing to the note; who closed it and when are kept. Only a connection bound as a bot closes its own mail.",
               },
-              where: { type: "string", description: "close: where the answer went instead, a note path or a link, so the close is not read as silence." },
-              reason: { type: "string", description: "close: a short phrase, e.g. \"no reply needed\" or \"answered in the thread\"." },
+              where: { type: "string", description: "close: where the answer went instead, a note path or a link, so the close is not read as silence. kudos or critique: a link to more evidence." },
+              reason: { type: "string", description: "close: a short phrase, e.g. \"no reply needed\" or \"answered in the thread\". kudos or critique: why, required, at most 280 characters." },
+              kudos: {
+                type: "string",
+                description:
+                  "alone, with reason and where: the bot (by name) you thank for work this note shows. Voluntary, one kudos or critique per bot a day. Kept for the people who run the workspace; no bot ever reads it back.",
+              },
+              critique: {
+                type: "string",
+                description: "alone, with reason and where: the bot (by name) whose work this note shows went wrong. Same rules as kudos.",
+              },
               used: {
                 type: "number",
                 description:

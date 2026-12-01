@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { openWords, readScorecards, scorecardRows, spanWords } from "../features/console/files/folderPage/areas/botScorecard";
+import { feedbackWords, openWords, readFeedback, readScorecards, scorecardRows, spanWords } from "../features/console/files/folderPage/areas/botScorecard";
 import { readRoutineState } from "../features/console/files/folderPage/areas/areaRoutines";
 import { botLookups } from "../features/console/files/folderPage/areas/botHealth";
 
@@ -63,5 +63,30 @@ describe("the words", () => {
     expect(rows[4].cells).toEqual(["10m", "10m"]);
     expect(rows[7].cells).toEqual(["5", "5"]);
     expect(rows.some((row) => /score$|rating|overall/i.test(row.label))).toBe(false);
+  });
+});
+
+describe("kudos and critiques, for the people who run the workspace", () => {
+  const GIVEN = { giver: "speed", recipient: "grok-bot", day: "2026-12-01", kind: "kudos", reason: "Fixed it fast", evidence: "areas/ops/mail/speed.md", link: "https://ci.example.test/1", at: 3 };
+
+  test("each field is checked; a bad kind or a link that isn't https is dropped", () => {
+    expect(readFeedback(undefined)).toBeUndefined();
+    const read = readFeedback([GIVEN, { ...GIVEN, kind: "stars" }, { ...GIVEN, giver: "lee", link: "javascript:alert(1)" }, { ...GIVEN, reason: "" }]);
+    expect(read).toHaveLength(2);
+    expect(read?.[0]).toEqual(GIVEN);
+    expect(read?.[1].link).toBeNull();
+  });
+
+  test("a bot's panel gets only what it was given, and a reader the gateway sends none to gets nothing", () => {
+    const state = readRoutineState({ served: true, week: "w", routines: [], usage: [], checks: [], feedback: [GIVEN, { ...GIVEN, recipient: "speed", giver: "grok-bot" }] });
+    expect(botLookups([], state, NOW).feedbackOf?.("Grok Bot")).toEqual([GIVEN]);
+    const reader = readRoutineState({ served: true, week: "w", routines: [], usage: [], checks: [] });
+    expect(botLookups([], reader, NOW).feedbackOf?.("Grok Bot")).toBeUndefined();
+  });
+
+  test("counted by kind, never added into a score", () => {
+    expect(feedbackWords([])).toBe("None in 30 days");
+    const critique = { ...GIVEN, kind: "critique" as const, giver: "lee" };
+    expect(feedbackWords([{ ...GIVEN, kind: "kudos" as const }, critique, { ...critique, giver: "kim" }])).toBe("1 kudos · 2 critiques");
   });
 });

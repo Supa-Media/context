@@ -14,10 +14,12 @@ export function objectFirstBots(options) {
   if (reader === null || typeof reader.client?.botsState !== "function") return null;
   const { client, judged, log, workspaceId } = reader;
   return {
-    async state({ scorecards = false } = {}) {
+    async state({ scorecards = false, feedback = false } = {}) {
       try {
-        const answer = await client.botsState({ ...judged, ...(scorecards === true ? { scorecards: true } : {}) });
-        return answer?.served === true ? { week: answer.week, routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [], ...(Array.isArray(answer.scorecards) ? { scorecards: answer.scorecards } : {}) } : null;
+        const answer = await client.botsState({ ...judged, ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) });
+        return answer?.served === true
+          ? { week: answer.week, routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [], ...(Array.isArray(answer.scorecards) ? { scorecards: answer.scorecards } : {}), ...(Array.isArray(answer.feedback) ? { feedback: answer.feedback } : {}) }
+          : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
@@ -42,6 +44,17 @@ export function objectFirstBots(options) {
       try {
         const answer = await client.botsClose({ ...judged, bot, path, where, reason });
         return answer?.served === true ? { closed: Number(answer.closed) || 0 } : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /** A bot's kudos or critique: `{given, why?}`, or null where unserved. */
+    async feedback({ giver, to, kind, reason, path, link = null }) {
+      if (typeof client.botsFeedback !== "function") return null;
+      try {
+        const answer = await client.botsFeedback({ ...judged, giver, to, kind, reason, path, link });
+        return answer?.served === true ? { given: answer.given === true, ...(typeof answer.why === "string" ? { why: answer.why } : {}) } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

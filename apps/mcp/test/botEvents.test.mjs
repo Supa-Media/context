@@ -16,6 +16,8 @@ import { botEvents, BOT_EVENTS_KEPT_MS } from "../src/workspaceStore/botEvents.j
 import { deliveredKind } from "../src/mail/kinds.js";
 import { mailFrom } from "../src/machines/jobRoutes.js";
 import { toolCloseMail } from "../src/tools/notes/mailClose.js";
+import { isMailFeedback, toolGiveFeedback } from "../src/tools/notes/mailFeedback.js";
+import { botFeedback } from "../src/workspaceStore/botFeedback.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
@@ -317,6 +319,72 @@ test("through the object: a reader who can't see the note closes nothing, and le
     assert.equal(card.bot, "grok-bot");
     assert.deepEqual({ requests: card.windows[0].requests, notes: card.windows[0].notes }, { requests: 0, notes: 1 });
     assert.doesNotMatch(JSON.stringify(card), /launch code|4471|areas\/secret/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+// ---- peer kudos and critiques (`src/workspaceStore/botFeedback.js`, projects/bot-scorecard) ----
+// Sabotage: drop the `judge.sees(row)` check from `ws.bots.feedback` → "evidence a giver can't read keeps nothing"
+// fails; drop the day check in `botFeedback.give` → "one per bot a day" fails; return `feedback` from `state` without
+// the flag → "only when asked" fails.
+
+test("feedback keeps one kudos or critique per giver and bot a New York day, with a reason, never to itself", { skip }, () => {
+  let clock = Date.parse("2026-12-01T15:00:00.000Z");
+  const { sql } = durableSqlite();
+  const kept = botFeedback(sql, { now: () => clock });
+  const one = { giver: "speed", recipient: "grok-bot", kind: "kudos", reason: "Fixed the chart fast", evidence: "areas/ops/mail/speed.md" };
+  assert.deepEqual(kept.give(one), { given: true, day: "2026-12-01" });
+  assert.deepEqual(kept.give({ ...one, kind: "critique" }), { given: false, why: "already" }, "one item a pair a day, either kind");
+  assert.deepEqual(kept.give({ ...one, giver: "grok-bot", recipient: "speed" }), { given: true, day: "2026-12-01" }, "each direction is its own");
+  assert.deepEqual(kept.give({ ...one, recipient: "speed" }), { given: false, why: "self" });
+  assert.deepEqual(kept.give({ ...one, recipient: "finance", reason: "  " }), { given: false, why: "invalid" });
+  assert.deepEqual(kept.give({ ...one, recipient: "finance", kind: "stars" }), { given: false, why: "invalid" });
+  // 03:00 UTC on Dec 2 is still Dec 1 in New York; 05:30 UTC is Dec 2.
+  clock = Date.parse("2026-12-02T03:00:00.000Z");
+  assert.equal(kept.give(one).why, "already");
+  clock = Date.parse("2026-12-02T05:30:00.000Z");
+  assert.deepEqual(kept.give({ ...one, kind: "critique", link: "https://ci.example.test/run/1" }), { given: true, day: "2026-12-02" });
+  const all = kept.list();
+  assert.deepEqual(all.map(({ giver, recipient, kind, day }) => `${giver}>${recipient} ${kind} ${day}`), ["speed>grok-bot critique 2026-12-02", "grok-bot>speed kudos 2026-12-01", "speed>grok-bot kudos 2026-12-01"]);
+  assert.equal(all[0].link, "https://ci.example.test/run/1");
+  assert.deepEqual(kept.list({ sees: (path) => path !== "areas/ops/mail/speed.md" }), []);
+});
+
+test("giving feedback needs a bound bot, its own name, a reason, and one kind", { skip }, async () => {
+  const store = { actor: { userId: "u1", clientId: "c1", clientName: "Grok Bot" } };
+  const unbound = await toolGiveFeedback(store, null, null, null, { path: KIM, mail: { kudos: "speed", reason: "Quick" } });
+  assert.match(unbound.content[0].text, /bound as no bot/);
+  assert.match((await toolGiveFeedback(store, null, null, null, { path: KIM, mail: { kudos: "speed" } })).content[0].text, /reason is required/);
+  assert.match((await toolGiveFeedback(store, null, null, null, { path: KIM, mail: { kudos: "speed", critique: "speed", reason: "x" } })).content[0].text, /not both/);
+  assert.match((await toolGiveFeedback(store, null, null, null, { path: KIM, mail: { kudos: "speed", reason: "x", text: "hi" } })).content[0].text, /drop text/);
+  const helper = await toolGiveFeedback({ actor: { helper: { name: "x" } } }, null, null, null, { path: KIM, mail: { critique: "speed", reason: "Late" } });
+  assert.match(helper.content[0].text, /helper/);
+  assert.equal(isMailFeedback({ kudos: "speed" }), true);
+  assert.equal(isMailFeedback({ close: true }), false);
+});
+
+test("through the object: feedback is kept against evidence the giver can read, and read back only when asked", { skip }, async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ ok: false, status: 0 }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const w = await objectWorld();
+    await w.create("areas/ops/mail/ada.md", "0199a000-0000-7000-8000-0000000000d1", "team");
+    await w.create("areas/secret/mail/ada.md", "0199a000-0000-7000-8000-0000000000d2", "private");
+    const give = async (who, over) => await w.call("ws.bots.feedback", { ...who, giver: "speed", to: "Grok Bot", kind: "kudos", reason: "Answered in minutes", path: "areas/ops/mail/ada.md", ...over });
+    assert.deepEqual(await give(TEAM, { path: "areas/secret/mail/ada.md" }), { served: true, given: false, why: "invalid" }, "evidence a giver can't read keeps nothing");
+    assert.deepEqual(await give(TEAM, { to: "nobody-here" }), { served: true, given: false, why: "no_bot" });
+    const given = await give(TEAM);
+    assert.equal(given.given, true, JSON.stringify(given));
+    assert.deepEqual(await give(TEAM, { kind: "critique" }), { served: true, given: false, why: "already" });
+    assert.equal((await w.call("ws.bots.state", OWNER)).feedback, undefined, "only when asked");
+    const [kept] = (await w.call("ws.bots.state", { ...OWNER, feedback: true })).feedback;
+    assert.deepEqual({ giver: kept.giver, recipient: kept.recipient, kind: kept.kind, evidence: kept.evidence }, { giver: "speed", recipient: "grok-bot", kind: "kudos", evidence: "areas/ops/mail/ada.md" });
+    // Kept outside every note: no note's text holds it.
+    for (const id of ["0199a000-0000-7000-8000-0000000000d1", "0199a000-0000-7000-8000-0000000000d2"]) {
+      const text = new TextDecoder().decode((await w.store.objects.get(`notes/${id}.md`))?.body ?? new Uint8Array());
+      assert.doesNotMatch(text, /Answered in minutes/);
+    }
   } finally {
     globalThis.fetch = realFetch;
   }

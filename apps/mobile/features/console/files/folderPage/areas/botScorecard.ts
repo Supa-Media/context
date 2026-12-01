@@ -108,3 +108,47 @@ export function scorecardRows(card: BotScorecard): { label: string; cells: strin
     { label: "Not scored", cells: w.map((each) => `${each.notes + each.routines}`) },
   ];
 }
+
+/**
+ * A kudos or critique one bot gave another (`apps/mcp/src/workspaceStore/botFeedback.js`). The gateway sends these
+ * only to a person who may change the workspace, in the app; no bot reads them.
+ */
+export interface BotFeedback {
+  readonly giver: string;
+  readonly recipient: string;
+  readonly day: string;
+  readonly kind: "kudos" | "critique";
+  readonly reason: string;
+  readonly evidence: string;
+  readonly link: string | null;
+  readonly at: number;
+}
+
+/** The gateway's `feedback`, each field checked; undefined where it sent none (a reader, or an older gateway). */
+export function readFeedback(raw: unknown): BotFeedback[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: BotFeedback[] = [];
+  for (const each of raw) {
+    if (!each || typeof each !== "object") continue;
+    const one = each as Record<string, unknown>;
+    const text = (value: unknown, max: number) => (typeof value === "string" && value !== "" ? value.slice(0, max) : null);
+    const giver = text(one.giver, 80);
+    const recipient = text(one.recipient, 80);
+    const reason = text(one.reason, 280);
+    const evidence = text(one.evidence, 512);
+    const day = text(one.day, 10);
+    if (giver === null || recipient === null || reason === null || evidence === null || day === null) continue;
+    if (one.kind !== "kudos" && one.kind !== "critique") continue;
+    const link = text(one.link, 512);
+    out.push({ giver, recipient, day, kind: one.kind, reason, evidence, link: link !== null && /^https:\/\//.test(link) ? link : null, at: typeof one.at === "number" && Number.isFinite(one.at) ? one.at : 0 });
+  }
+  return out;
+}
+
+/** "3 kudos · 1 critique", or "None in 30 days". */
+export function feedbackWords(items: readonly BotFeedback[]): string {
+  const kudos = items.filter((each) => each.kind === "kudos").length;
+  const critiques = items.length - kudos;
+  if (items.length === 0) return "None in 30 days";
+  return [kudos > 0 ? `${kudos} kudos` : null, critiques > 0 ? `${critiques} ${critiques === 1 ? "critique" : "critiques"}` : null].filter(Boolean).join(" · ");
+}

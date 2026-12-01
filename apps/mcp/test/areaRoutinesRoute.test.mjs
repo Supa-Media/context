@@ -72,3 +72,15 @@ test("Run now is refused for a reader, and for another workspace, before anythin
   assert.equal(other.status, 409);
   assert.deepEqual(s.runs, []);
 });
+
+test("peer kudos and critiques reach only a person who may change the workspace (projects/bot-scorecard)", async () => {
+  const FEEDBACK = [{ giver: "speed", recipient: "finance", day: "2026-12-01", kind: "kudos", reason: "Fast numbers", evidence: "areas/finance/mail/speed.md", link: null, at: 3 }];
+  const asks = [];
+  const s = { objectBots: { state: async (options) => (asks.push(options), { ...STATE, scorecards: [], feedback: FEEDBACK }) } };
+  const reader = await (await handleAreaRoutines(post({ workspaceId: "ws-a" }), s, session({ scopes: ["context:read"] }))).json();
+  assert.equal(reader.feedback, undefined, "a member who only reads sees none");
+  assert.deepEqual(reader.scorecards, []);
+  const editor = await (await handleAreaRoutines(post({ workspaceId: "ws-a" }), s, session({ role: "editor", scopes: ["context:read", "context:write"] }))).json();
+  assert.deepEqual(editor.feedback, FEEDBACK);
+  assert.deepEqual(asks, [{ scorecards: true, feedback: false }, { scorecards: true, feedback: true }], "the object is never asked for it on a reader's behalf");
+});

@@ -80,3 +80,23 @@ only where the reader may read its note, as the counts do.
 
 Cost of simplifying it away: a single score hides the fast bot that is drowning and the reliable one nobody asks.
 Tests: `apps/mcp/test/botScorecard.test.mjs`, `apps/mobile/__tests__/botScorecard.test.ts`.
+
+## Peer kudos and critiques are kept out of every note (2026-12-01)
+
+Seyi's spec: bots may give one kudos or critique per recipient per day, with a concise reason and supporting
+evidence, voluntarily; it is visible to authorized humans and inaccessible to AI, including through MCP and search,
+and no bot sees its own or another's. Billy's defaults: a New York day, one item per pair per day (either kind), bots
+only, display only.
+
+- A bot gives one with `write { action: "mail", path: <evidence note>, args: { kudos | critique: "<bot>", reason,
+  where? } }` (`tools/notes/mailFeedback.js`). Only a connection bound as a bot gives one, as that bot, never its
+  helper. The evidence note must be one the giver may read, and the recipient must have a bot card here.
+- It is kept in `ws_bot_feedback` in the workspace object (`workspaceStore/botFeedback.js`), never in a note, so no
+  read, search, fetch or orient reaches it. The giver is told only that it was kept.
+- Its one reader is the app's `/files/area-routines`, and only for a session that may change the workspace; the
+  object is not even asked on a reader's behalf. The bot panel lists what each bot was given in the last 30 days.
+
+Cost of simplifying it away: a note holding the feedback, however private, is one search away from every bot whose
+person can read it, which is exactly what the spec rules out.
+Tests: `apps/mcp/test/botEvents.test.mjs` (feedback), `apps/mcp/test/areaRoutinesRoute.test.mjs`,
+`apps/mobile/__tests__/botScorecard.test.ts`.
