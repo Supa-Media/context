@@ -74,4 +74,19 @@ describe("a new account's first layout", () => {
     expect(result.reason).toBe("existing-context");
     expect(store.raw).toEqual(before);
   });
+
+  test("never touches a note already at a folder's path, and a second run changes nothing", async () => {
+    const ownKeys = new Set([ACTIVITY, TEX_ABOUT]);
+    const theirs = keyedStore([ACTIVITY, TEX_ABOUT, "inbox/about.md"]);
+    const before = [...theirs.raw];
+    expect((await scaffoldContext(theirs, { structureTemplate: "para", ownKeys })).reason).toBe("existing-context");
+    expect(theirs.raw).toEqual(before);
+
+    const fresh = keyedStore([ACTIVITY, TEX_ABOUT]);
+    expect((await scaffoldContext(fresh, { structureTemplate: "para", ownKeys })).reason).toBe("created");
+    const laidOut = [...fresh.raw];
+    const again = await scaffoldContext(fresh, { structureTemplate: "para", ownKeys });
+    expect(again.written).toEqual([]);
+    expect(fresh.raw).toEqual(laidOut);
+  });
 });
