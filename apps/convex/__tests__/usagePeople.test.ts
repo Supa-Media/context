@@ -17,6 +17,8 @@ import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, TEST_GA
  * 3. `exportRows` keeping group turns: "only a person's own 1:1 texts count as texting" fails.
  * 4. The export route built with no gateway check: "the export is the gateway's alone" fails.
  * 5. `exportRows` keeping content reports: "bug reports are the sent ones, by reference and channel" fails.
+ * 6. `markFeedbackAnswered` overwriting an answer, or `exportRows` without the answered lookup: "a report's first
+ *    answer is stamped once ..." fails.
  */
 
 const P1 = "0123456789abcdef";
@@ -140,6 +142,32 @@ describe("the export", () => {
     // The bug sheet's own first run reaches back further than the others'.
     const back = await t.query(internal.functions.usagePeople.exportRows, { since: now - DAY, bugsSince: now - 30 * DAY });
     expect(back.bugs.map((row: { channel: string }) => row.channel)).toEqual(["tex-group", "app", "tex"]);
+  });
+
+  test("a report's first answer is stamped once, and a report answered in the window comes again though filed before it", async () => {
+    const t = setupTest();
+    const ada = await createUser(t, "ada@example.invalid");
+    const now = Date.now();
+    const old = "7".repeat(32);
+    const fresh = "8".repeat(32);
+    const sending = "9".repeat(32);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("feedbackReceipts", { userId: ada, clientReportId: "c7", eventId: old, state: "sent", createdAt: now - 10 * DAY, channel: "agent" });
+      await ctx.db.insert("feedbackReceipts", { userId: ada, clientReportId: "c8", eventId: fresh, state: "sent", createdAt: now - 3000, channel: "app" });
+      await ctx.db.insert("feedbackReceipts", { userId: ada, clientReportId: "c9", eventId: sending, state: "sending", createdAt: now - 2000, channel: "app" });
+    });
+    const mark = internal.functions.feedback.markFeedbackAnswered;
+    expect(await t.mutation(mark, { eventId: old, at: now - 1000 })).toBe(true);
+    // The first answer is the one measured: a later reply never moves it.
+    expect(await t.mutation(mark, { eventId: old, at: now })).toBe(true);
+    // Nothing to answer: no such report, or one not yet sent.
+    expect(await t.mutation(mark, { eventId: "a".repeat(32) })).toBe(false);
+    expect(await t.mutation(mark, { eventId: sending })).toBe(false);
+    const out = await t.query(internal.functions.usagePeople.exportRows, { since: now - DAY });
+    expect(out.bugs).toEqual([
+      { at: now - 10 * DAY, userId: ada, channel: "agent", reference: old, answeredAt: now - 1000 },
+      { at: now - 3000, userId: ada, channel: "app", reference: fresh },
+    ]);
   });
 
   test("the export is the gateway's alone", async () => {

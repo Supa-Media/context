@@ -43,11 +43,14 @@ function rowOf(columns, source) {
  * edits them afterwards (a bug's `status`), and a later run never puts the
  * first value back over theirs. `addedColumns` name columns the source
  * began writing later: an old sheet without one gets it appended.
+ * `fillColumns` name hand columns the source may still fill on an old row,
+ * only while the sheet's cell is empty: a bug's `answered` arrives after the
+ * row, and a date the team typed is never put back.
  *
  * → `{ ok: true, text, added, changed, dropped, rows }`, or
  *   `{ ok: false, refused }` with a plain sentence naming `path`.
  */
-export function mergeSynced({ path, sheet, columns, incoming, key, dateColumn, now = Date.now(), keepDays = KEEP_DAYS, handColumns = [], addedColumns = [] }) {
+export function mergeSynced({ path, sheet, columns, incoming, key, dateColumn, now = Date.now(), keepDays = KEEP_DAYS, handColumns = [], addedColumns = [], fillColumns = [] }) {
   if (!Array.isArray(columns) || !columns.length) return { ok: false, refused: `${path} has no columns to write` };
   for (const column of columns) {
     if (!column || typeof column.name !== "string" || column.name.trim() === "" || RESERVED.has(column.name.trim().toLowerCase())) {
@@ -71,6 +74,7 @@ export function mergeSynced({ path, sheet, columns, incoming, key, dateColumn, n
   if (missing.length) return { ok: false, refused: `${path} is missing the column ${missing.join(", ")}; it was changed by hand, so the sync left it alone` };
 
   const hand = new Set(Array.isArray(handColumns) ? handColumns : []);
+  const fill = new Set(Array.isArray(fillColumns) ? fillColumns : []);
   const byKey = new Map();
   const order = [];
   for (const row of sheet?.rows ?? []) {
@@ -95,7 +99,9 @@ export function mergeSynced({ path, sheet, columns, incoming, key, dateColumn, n
     }
     let different = false;
     for (const column of columns) {
-      if (hand.has(column.name)) continue;
+      if (hand.has(column.name)) {
+        if (!fill.has(column.name) || cellText(old[column.name]).trim() !== "" || cellText(fresh[column.name]).trim() === "") continue;
+      }
       if (old[column.name] !== fresh[column.name]) { old[column.name] = fresh[column.name]; different = true; }
     }
     if (different) changed += 1;

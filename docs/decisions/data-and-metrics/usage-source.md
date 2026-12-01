@@ -85,7 +85,13 @@ sheet overnight, either through tex or in the app".*
   and `answered` (when the person first heard back) are the team's: a run
   adds a row open and unanswered and never writes over either. `answered`
   was added 2026-12-01 for User Feedback's 2-day replies, which reads
-  `answered - filed` per row; an older sheet gains it empty.
+  `answered - filed` per row; an older sheet gains it empty. It also fills
+  itself (Billy, 2026-12-01: "so nobody has to hand-set it"): the control
+  plane stamps a report's `answeredAt` once, when a reply first reached the
+  person (`feedback.markFeedbackAnswered`, never from a client), the export
+  carries it, and a run copies it into `answered` only while that cell is
+  empty (`fillColumns`), so a date the team typed always stays. A report
+  answered inside the window is exported again though filed before it.
 - **Which reports.** Every report sent through the one intake
   (`lib/feedback/deliver.ts`): the app's bug button (`app`), a text to Tex
   (`tex`), Tex in a group chat (`tex-group`) and another AI's
