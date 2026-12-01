@@ -83,3 +83,6 @@ jobs:
           echo "### Tex folder edit grants" >> "$GITHUB_STEP_SUMMARY"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
           if [ "$failed" != "0" ]; then echo "::error::$failed could not be taken away"; exit 1; fi
+          # Nothing is built for an edit grant on a folder above the Tex folder (Architect, 2026-11-30): production held none,
+          # so one appearing turns this run red rather than passing unseen (`scripts/tex-folder-edit-grants.test.mjs`).
+          if [ "$above" != "0" ]; then echo "::error::$above personal workspaces have an edit grant on a folder above the Tex folder"; exit 1; fi
