@@ -32,7 +32,7 @@ import { MOVER_PAGE_PATH } from "../src/moves/mover.js";
 import { TEX_STORE_PATH } from "../src/texStore/door.js";
 import { THREADS_BACKFILL_PATH } from "../src/http/threadsBackfillDoor.js";
 import { TRY_IT_PATH } from "../src/http/tryItDoor.js";
-import { FEEDBACK_SHARING_PATH, STAFF_DATA_PATH } from "../src/http/texStaffDataDoor.js";
+import { FEEDBACK_SHARING_PATH, LINE_ROUTES_PATH, STAFF_DATA_PATH } from "../src/http/texStaffDataDoor.js";
 import { WORKSPACE_STORE_PATH } from "../src/workspaceStore/door.js";
 import { IMAGE_UPLOAD_PATH } from "../src/notes/imageUploads.js";
 import { SEARCH_TEST_SET_PATHS } from "../src/search/testSet/door.js";
@@ -66,6 +66,7 @@ const ROUTE_SETS = {
   THREADS_BACKFILL_PATH: [THREADS_BACKFILL_PATH],
   TRY_IT_PATH: [TRY_IT_PATH],
   STAFF_DATA_PATH: [STAFF_DATA_PATH],
+  LINE_ROUTES_PATH: [LINE_ROUTES_PATH],
   FEEDBACK_SHARING_PATH: [FEEDBACK_SHARING_PATH],
   WORKSPACE_STORE_PATH: [WORKSPACE_STORE_PATH],
   IMAGE_UPLOAD_PATH: [IMAGE_UPLOAD_PATH],

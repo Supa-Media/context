@@ -7,9 +7,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useConvex, useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useAuthToken } from "@convex-dev/auth/react";
 import { api } from "@context/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { S } from "../state";
+import { MCP_ENDPOINT } from "../../../console/placeholderData";
+import { lineRoutesCall } from "../../lineRoutes";
 import type { ConsolePage } from "../types";
 import { acts } from "./people/acts";
 import { props as propsOf, render as renderPeople } from "./people/render";
@@ -18,6 +21,8 @@ import {
   type ConsolePeople,
   type Activity,
   type InviteRow,
+  type LineMove,
+  type LineState,
   type Person,
   type PeopleData,
   type PeopleMutations,
@@ -147,6 +152,28 @@ function useEveryone(): ConsolePeople | undefined {
   }, [accounts.status, accounts.results, waitlist.status, waitlist.results, invites.status, invites.results, usage, activity]);
 }
 
+/**
+ * The chats on Tex's staging, asked of Tex's Worker once on open and again after each switch (`lineRoutes.ts`). A
+ * switch is Tex's: its roster guard, audit and the line the chat is told are all on its side.
+ */
+function useLineRoutes(): { state: LineState | undefined; move: (move: LineMove) => ReturnType<PeopleData["m"]["lineSwitch"]> } {
+  const token = useAuthToken();
+  const [state, setState] = useState<LineState | undefined>(undefined);
+  const refresh = useCallback(async () => setState(await lineRoutesCall((...a) => fetch(...a), MCP_ENDPOINT, token, { op: "list" })), [token]);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  const move = useCallback(
+    async (m: LineMove) => {
+      const answer = await lineRoutesCall((...a) => fetch(...a), MCP_ENDPOINT, token, { op: "switch", ...m });
+      await refresh();
+      return answer;
+    },
+    [token, refresh],
+  );
+  return { state, move };
+}
+
 function usePeopleData(): PeopleData {
   const people = useEveryone();
   const inboxes = useQuery(api.functions.consolePeople.openInboxes, {});
@@ -154,6 +181,8 @@ function usePeopleData(): PeopleData {
   const pickedAccount = people !== undefined && S.x !== null && people.accounts.some((a) => a.userId === S.x) ? S.x : null;
   const acct = useQuery(api.functions.admin.aiCostsAccount, pickedAccount ? { userId: pickedAccount, days: 30 } : "skip");
   const codes = useQuery(api.functions.admin.personCodeLimit, pickedAccount ? { userId: pickedAccount as PersonId } : "skip");
+  const groups = useQuery(api.functions.texLineAdmin.personTexGroups, pickedAccount ? { userId: pickedAccount as PersonId } : "skip");
+  const line = useLineRoutes();
 
   // Tex's list is read by an action, once on open and again after each change; kept in React state.
   const readTex = useAction(api.functions.admin.texAllowlist);
@@ -206,15 +235,16 @@ function usePeopleData(): PeopleData {
       resetCodes: (a) => fnsRef.current.resetCodes(a),
       changeTex: (a) => fnsRef.current.changeTex(a),
       texRefresh: () => refreshTex(),
+      lineSwitch: (move) => line.move(move),
     }),
-    [refreshTex],
+    [refreshTex, line.move],
   );
 
   // One inbox per workspace; the account holding it is what the panel asks about.
   const mailOpen = useMemo(() => new Set<string>((inboxes ?? []).map((i) => i.userId)), [inboxes]);
   return useMemo<PeopleData>(
-    () => ({ people, mailOpen, tex, acct: acct as PeopleData["acct"], codes, m }),
-    [people, mailOpen, tex, acct, codes, m],
+    () => ({ people, mailOpen, tex, line: line.state, groups, acct: acct as PeopleData["acct"], codes, m }),
+    [people, mailOpen, tex, line.state, groups, acct, codes, m],
   );
 }
 

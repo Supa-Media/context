@@ -79,7 +79,7 @@ import { transcriptionForwarder } from "../ingestion/transcription.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
 import { readSummarySetup } from "../meetings/summarySetup.js";
 import { handleTryItDoor, TRY_IT_PATH } from "./tryItDoor.js";
-import { FEEDBACK_SHARING_PATH, STAFF_DATA_PATH, handleFeedbackSharing, handleTexStaffData } from "./texStaffDataDoor.js";
+import { FEEDBACK_SHARING_PATH, LINE_ROUTES_PATH, STAFF_DATA_PATH, handleFeedbackSharing, handleTexLineRoutes, handleTexStaffData } from "./texStaffDataDoor.js";
 import { withSearchPassesHeld } from "../search/heldPasses.js";
 import { MOVER_PAGE_PATH, handleMoverPage } from "../moves/mover.js";
 import { TEX_STORE_PATH, handleTexStoreDoor } from "../texStore/door.js";
@@ -189,6 +189,8 @@ export async function route(request, env, ctx) {
     // The staff console's Tex figures, answered by Tex's Worker (`texStaffDataDoor.js`). The bearer is the person's
     // control-plane sign-in, which Tex checks; it is no grant, so it is matched before any session is resolved.
     if (path === STAFF_DATA_PATH && !slug) return await handleTexStaffData(request, env);
+    // Staff switching a Tex chat between production and staging, the same sign-in door (`texStaffDataDoor.js`).
+    if (path === LINE_ROUTES_PATH && !slug) return await handleTexLineRoutes(request, env);
 
     const challenge = openaiAppsChallengeResponse(request, env, { slug, path });
     if (challenge) return challenge;

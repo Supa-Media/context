@@ -10,6 +10,7 @@ import type { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { handleLine } from "../../kit";
 import type { TexChange } from "../../../texAllowlist";
+import type { LineRoute, LineRouteSwitch, LineRouteTarget } from "../../../lineRoutes";
 import { shortDay } from "../dates";
 
 export type From = "waitlist" | "friend" | "ad" | "staff" | "direct";
@@ -101,6 +102,12 @@ export type ConsolePeople = {
 };
 
 export type TexLine = Awaited<FunctionReturnType<typeof api.functions.admin.texAllowlist>>;
+/** The chats on Tex's staging now, as Tex's Worker said (`lineRoutes.ts`); undefined while it loads. */
+export type LineState = { ok: true; routes: LineRoute[] } | { ok: false; error: string };
+/** The picked person's group chats with Tex (`texLineAdmin:personTexGroups`). */
+export type PersonTexGroups = Awaited<FunctionReturnType<typeof api.functions.texLineAdmin.personTexGroups>>;
+/** One switch, by a 1:1's phone or a group's key. */
+export type LineMove = { to: LineRouteTarget; phone: string } | { to: LineRouteTarget; groupKey: string };
 export type AiAccount = Awaited<FunctionReturnType<typeof api.functions.admin.aiCostsAccount>>;
 /** The picked person's "Check it's you" codes this hour (`personCodeLimit`). */
 export type CodeLimit = Awaited<FunctionReturnType<typeof api.functions.admin.personCodeLimit>>;
@@ -154,6 +161,8 @@ export type PeopleMutations = {
   changeTex(a: { phone: string; change: "add" | "remove" }): Promise<TexChange>;
   /** Reads Tex's list again and returns it, so an act can work from what is there now. */
   texRefresh(): Promise<TexLine>;
+  /** Move one chat between production and staging; the list is read again after. */
+  lineSwitch(move: LineMove): Promise<LineRouteSwitch>;
 };
 
 /** What `useData` hands the page. `people` is undefined while the first query loads. */
@@ -161,6 +170,10 @@ export type PeopleData = {
   people: ConsolePeople | undefined;
   mailOpen: ReadonlySet<string>;
   tex: TexLine | undefined;
+  /** The chats on staging; undefined while Tex's Worker is asked. */
+  line?: LineState;
+  /** The picked person's group chats; undefined while they load or when no account is picked. */
+  groups?: PersonTexGroups;
   acct: AiAccount | null | undefined;
   /** The picked person's codes this hour; undefined while it loads or when no account is picked. */
   codes?: CodeLimit;
