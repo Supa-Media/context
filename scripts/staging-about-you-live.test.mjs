@@ -31,6 +31,12 @@ test("Gmail offered with one link sent by code passes, and Tex's marks are repor
   assert.deepEqual(verdict.problems, []);
   assert.deepEqual(verdict.marks, ["about_you:offered", "about_you:done", "gmail:offered"]);
   assert.equal(verdict.links, 1);
+  assert.equal(verdict.gmailInWords, true);
+});
+
+test("Gmail in Tex's words is reported apart from the link itself", () => {
+  assert.equal(setupVerdict({ texts: ["What do you do?", LINK], steps: [ready] }).gmailInWords, false);
+  assert.equal(setupVerdict({ texts: ["Want to connect your Gmail?"], steps: [ready] }).gmailInWords, true);
 });
 
 test("a skip with no Gmail offer and no link passes", () => {

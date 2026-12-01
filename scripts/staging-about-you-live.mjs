@@ -21,7 +21,8 @@
  *      code;
  *   3. exactly one sign-in link once Tex marks Gmail offered, and none while he hasn't.
  *
- * What Tex chose (which steps he marked, and how) is his judgement, not a rule, so it is reported, never failed.
+ * What Tex chose (which steps he marked, and whether his words brought Gmail up) is his judgement, not a rule, so it is
+ * reported, never failed.
  *
  * Staging only (`stagingGuard`). Prints scenario names, step codes, counts and timings; never an account id, a key,
  * a link, a code or anybody's words. The accounts it makes stay on staging under their fictional numbers.
@@ -89,7 +90,10 @@ export function setupVerdict({ texts, steps }) {
   const offered = steps.some((s) => s.name === "gmail" && s.outcome === "offered");
   if (offered && withLink.length !== 1) problems.push(`link: Gmail was offered and ${withLink.length} sign-in links went (expected 1)`);
   if (!offered && withLink.length !== 0) problems.push(`link: Gmail was not offered and ${withLink.length} sign-in links went (expected 0)`);
-  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length };
+  // Whether Tex's own words brought Gmail up, as a yes or no: with no `gmail offered` mark, it tells a turn that asked
+  // in words but never marked (no link follows) from one that had not moved on yet.
+  const gmailInWords = texts.some((text) => !SIGN_IN.test(text) && /\bgmail\b/i.test(text));
+  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords };
 }
 
 async function runScenario(env, origin, name, log) {
@@ -126,7 +130,7 @@ async function runScenario(env, origin, name, log) {
   const read = await chat.thread();
   if (read === null) throw new StepError(`${name}: the thread could not be read.`);
   const verdict = setupVerdict({ texts: read.messages.filter((m) => m.dir === "in").map((m) => m.text), steps: steps() });
-  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}`);
+  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}`);
   for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
   return verdict.problems.length === 0;
 }
