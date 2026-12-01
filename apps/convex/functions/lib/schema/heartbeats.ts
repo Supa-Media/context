@@ -1,6 +1,12 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+/*
+ * RETIRED (2026-12-01): Tex keeps this schedule itself now. Nothing reads or
+ * writes this table; `functions/texCheckIns.ts` `emptyRetiredJobTables` empties
+ * it, and the definition goes once it is empty in every deployment.
+ */
+
 /**
  * Tex's check-in: when each person's next one is due.
  *

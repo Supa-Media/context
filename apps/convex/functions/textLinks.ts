@@ -19,9 +19,6 @@ import { consumeRateLimit } from "./lib/rateLimit";
 import { getMembership } from "./lib/workspaceAuth";
 import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
-import { armDream } from "./lib/dreams/model";
-import { armHeartbeat } from "./lib/heartbeats/model";
-import { armHousekeeping } from "./lib/housekeeping/model";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { refreshTexting } from "./lib/textingRefresh";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
@@ -580,16 +577,7 @@ export async function keepTextsGrantForUser(
     await keepEarlierToken(ctx, reusable);
     await ctx.db.patch(reusable._id, token);
   }
-  // Tonight's dream reads this text (`lib/dreams/`), and a check-in that
-  // stopped for want of a model or a chat starts again (`lib/heartbeats/`).
-  const zone = effectiveTimeZone(undefined, await accountTimeZone(ctx, userId));
-  await armDream(ctx, { userId, workspaceId, timeZone: zone, now: Date.now(), texted: true });
-  // Check-ins go out as texts, not on the app's chat yet (`docs/decisions/texting-assistant.md`): the app's
-  // session never starts them for someone who only chats in the app.
-  // Nor does Tex in mail (`texMail.ts`): a bot's mail is not the person texting.
-  if (args.via === undefined) await armHeartbeat(ctx, { userId, workspaceId, timeZone: zone, now: Date.now() });
-  // And tomorrow's housekeeping, likewise restarted (`lib/housekeeping/`).
-  await armHousekeeping(ctx, { userId, workspaceId, timeZone: zone, now: Date.now() });
+  // Tonight's dream, the check-ins and housekeeping are armed by Tex's own job schedule when this text reaches it.
   await recordAudit(ctx, {
     workspaceId,
     actorUserId: userId,

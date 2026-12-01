@@ -54,7 +54,7 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   "list_links",
   "revoke_link",
   // Starting Tex's dream is the personal workspace's owner's, for the same
-  // reason: the control plane refuses anyone else (`lib/dreams/now.ts`).
+  // reason: the control plane refuses anyone else (`lib/dreamNow.ts`).
   "dream_now",
   // Filling date properties across the whole context writes many notes at once: the owner's (`tools/fillDates.js`).
   "fill_dates",

@@ -145,7 +145,6 @@ import * as dreams from "./functions/lib/gatewayRoutes/dreams";
 import * as texIdentity from "./functions/lib/gatewayRoutes/texIdentity";
 import { gatewayTranscriptionConsentHandler } from "./functions/lib/gatewayRoutes/transcriptionConsent";
 import * as heartbeats from "./functions/lib/gatewayRoutes/heartbeats";
-import * as housekeeping from "./functions/lib/gatewayRoutes/housekeeping";
 import * as texJobGrants from "./functions/lib/gatewayRoutes/texJobGrants";
 import * as mailHealth from "./functions/lib/gatewayRoutes/mailHealth";
 import * as gmailPush from "./functions/lib/gatewayRoutes/gmailPush";
@@ -899,7 +898,7 @@ http.route({ path: "/gateway/workspaces/invite", method: "POST", handler: gatewa
 http.route({ path: "/gateway/access/profiles", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessProfilesHandler) }); // names for a workspace object's members (`functions/accessProfiles.ts`)
 http.route({ path: "/gateway/access/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessMirrorHandler) }); // Convex written behind an object's access write (`functions/accessMirror.ts`)
 http.route({ path: "/gateway/rows/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayRowsMirrorHandler) }); // Convex written behind an object's note writes (`functions/objectRowsMirror.ts`)
-export const gatewayDreamsStart = gatewayRoute(dreams.gatewayDreamsStartHandler); // Tex's dream now, for the owner's own agent (`lib/dreams/now.ts`)
+export const gatewayDreamsStart = gatewayRoute(dreams.gatewayDreamsStartHandler); // Tex's dream now, for the owner's own agent (`lib/dreamNow.ts`)
 http.route({ path: "/gateway/dreams/start", method: "POST", handler: gatewayDreamsStart });
 for (const [path, handler] of texStyleRoutes.TEX_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // the agent's chat commands on its own grant, and the Tex page's two calls on the console's (`texCommands.ts`, `texPage.ts`)
 export const gatewayAgentIdentity = gatewayRoute(texIdentity.gatewayAgentIdentityHandler); // who is texting Tex (`lib/texIdentity/identity.ts`)
@@ -978,16 +977,8 @@ export const agentRoutinesDue = agentWorkerRoute(routines.agentRoutinesDueHandle
 export const agentRoutinesResult = agentWorkerRoute(routines.agentRoutinesResultHandler);
 http.route({ path: "/agent-texts/routines/due", method: "POST", handler: agentRoutinesDue });
 http.route({ path: "/agent-texts/routines/result", method: "POST", handler: agentRoutinesResult });
-http.route({ path: "/agent-texts/dreams/due", method: "POST", handler: agentWorkerRoute(dreams.agentDreamsDueHandler) });
-http.route({ path: "/agent-texts/dreams/result", method: "POST", handler: agentWorkerRoute(dreams.agentDreamsResultHandler) });
-/* Tex's check-ins (`functions/heartbeats.ts`): the same shape as dreams, plus the person's own phones to text. */
-http.route({ path: "/agent-texts/heartbeats/due", method: "POST", handler: agentWorkerRoute(heartbeats.agentHeartbeatsDueHandler) });
 // Tex in mail: a person's waiting runs, each with a texting session of theirs (`functions/texMail.ts`).
 http.route({ path: "/agent-texts/mail-runs/due", method: "POST", handler: agentWorkerRoute(noteMail.agentTexMailDueHandler) });
-http.route({ path: "/agent-texts/heartbeats/result", method: "POST", handler: agentWorkerRoute(heartbeats.agentHeartbeatsResultHandler) });
-/* Tex's housekeeping (`functions/housekeeping.ts`): the same shape as dreams; it texts nobody. */
-http.route({ path: "/agent-texts/housekeeping/due", method: "POST", handler: agentWorkerRoute(housekeeping.agentHousekeepingDueHandler) });
-http.route({ path: "/agent-texts/housekeeping/result", method: "POST", handler: agentWorkerRoute(housekeeping.agentHousekeepingResultHandler) });
 /* Tex's own jobs on Tex's own schedule (`functions/texJobGrants.ts`): a grant when one is due, its end, who has a linked phone, whose one is. */
 http.route({ path: "/agent-texts/jobs/grant", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobGrantHandler) });
 http.route({ path: "/agent-texts/jobs/end", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobEndHandler) });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { hashToken } from "../functions/lib/crypto";
-import { HEARTBEAT_CLIENT_ID } from "../functions/lib/heartbeats/model";
+import { HEARTBEAT_CLIENT_ID } from "../functions/lib/texJobClients";
 import { ANSWER_TTL_MS, MAX_ANSWER_CHARS, answerTextOf } from "../functions/lib/feedback/answers";
 import { createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 

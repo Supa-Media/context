@@ -40,9 +40,11 @@ The door enforces Context's rules, whatever Tex asks:
 
 Tex keeps when its own jobs are due (the dream, housekeeping, and the check-in with its attention pings), in its own schedule, because the job code is Tex's and this repository is public. Context keeps who may be acted for and the grant: Tex asks `/agent-texts/jobs/grant` when a job is due and `/agent-texts/jobs/end` after it, behind the texting Worker's secret, and Context audits each run. The end of a check-in says whether it texted, so the mailbox states it raised count as told (`texCheckInState`, `lib/texJobGrant.ts`).
 
-Context tells Tex what only Context sees, over `POST /jobs/signal` on Tex's Worker, behind the same secret at `TEX_AGENT_ORIGIN` (`lib/texCheckIn.ts`). New mail in a personal workspace may bring the next look forward. An attention ping is counted and audited here (who may ask, five a day and three emergencies), and Tex answers when it goes. Only an id, a zone and a code cross.
+Context tells Tex what only Context sees, over `POST /jobs/signal` on Tex's Worker, behind the same secret at `TEX_AGENT_ORIGIN` (`lib/texCheckIn.ts`). New mail in a personal workspace may bring the next look forward. An attention ping is counted and audited here (who may ask, five a day and three emergencies), and Tex answers when it goes. A dream asked for now (`/gateway/dreams/start`) is decided here (owner, linked phone, the meter, once in six hours) and started by Tex's schedule, which answers `running` when one is already due (`lib/dreamNow.ts`). Only an id, a zone and a code cross.
 
-**What a simplification would cost:** keeping the schedule here keeps Tex's code in a public repository; letting Tex count attention asks would move a limit no agent may change out of Context. Tests: `apps/convex/__tests__/texJobGrants.test.ts`, `attention.test.ts`, `mailHealth.test.ts`, `texCheckIn.test.ts`.
+Context's own copies of the schedule (`texDreams`, `texHeartbeats`, `texHousekeeping`, their crons and the `/agent-texts/{dreams,heartbeats,housekeeping}` routes) were removed on 2026-12-01. An hourly cron empties the three tables, and their definitions go once they are empty everywhere, since a schema push that drops a table still holding rows is refused. Group chats' own looks stay here (`lib/textGroupLooks.ts`).
+
+**What a simplification would cost:** keeping the schedule here keeps Tex's code in a public repository; letting Tex count attention asks would move a limit no agent may change out of Context. Tests: `apps/convex/__tests__/texJobGrants.test.ts`, `attention.test.ts`, `mailHealth.test.ts`, `texCheckIn.test.ts`, `dreamNow.test.ts`.
 
 ## The contract
 

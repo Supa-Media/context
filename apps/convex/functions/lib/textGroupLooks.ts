@@ -6,7 +6,7 @@
  * `docs/decisions/texting-assistant.md`).
  *
  * Every chat looks on its own (in its home, or in the workspace it reaches), as a person's own
- * check-in does (`lib/heartbeats/`): at the same daily slots in its binder's
+ * check-in did (now on Tex's own schedule): at the same daily slots in its binder's
  * time zone, and about a minute after new mail reaches a mailbox shared there,
  * never sooner than five minutes after its last look. Nothing is set up: a
  * chat is armed by its next turn, and the daily arming catches the rest.
@@ -32,13 +32,33 @@ import { chatWorkspace } from "./textGroupReach";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordAudit } from "./audit";
-import { nextBeatAfter } from "./heartbeats/model";
 import { accountTimeZone, routineRecipients, writerPhones } from "./routines/access";
-import { ROUTINE_LEASE_MS, effectiveTimeZone } from "./routines/model";
+import { ROUTINE_LEASE_MS, effectiveTimeZone, nextRunFor } from "./routines/model";
 import { routineChat } from "./routines/chats";
 import { liveMailShares } from "./textGroupMail";
 import { speaksUpOf } from "./texChatRules";
 import { sealedPin } from "./textGroupHome";
+
+/**
+ * When in the day a chat looks, in the zone of the person it looks as: the
+ * slots a person's own check-in used before it moved onto Tex's schedule.
+ * Waking hours only, three times at most.
+ */
+const LOOK_TIMES = [
+  { hour: 10, minute: 0 },
+  { hour: 14, minute: 0 },
+  { hour: 18, minute: 0 },
+] as const;
+
+/** The next look slot in `timeZone` after `afterMs`. */
+function nextBeatAfter(timeZone: string, afterMs: number): number | null {
+  let soonest: number | null = null;
+  for (const at of LOOK_TIMES) {
+    const next = nextRunFor({ cadence: { unit: "day", every: 1 }, at, paused: false }, timeZone, afterMs);
+    if (next !== null && (soonest === null || next < soonest)) soonest = next;
+  }
+  return soonest;
+}
 
 /** How long after a notification the look starts, so the mail that came with it has landed. */
 export const LOOK_DELAY_MS = 60_000;

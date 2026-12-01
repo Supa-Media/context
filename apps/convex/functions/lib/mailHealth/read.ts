@@ -19,7 +19,7 @@ import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { SCOPE_PRIVATE } from "../consentScopes";
 import { resolveGrantByAccessTokenHandler } from "../controlPlane/session";
 import { personalWorkspaceOf } from "../../textLinks";
-import { HEARTBEAT_CLIENT_ID, HEARTBEAT_LEASE_MS } from "../heartbeats/model";
+import { HEARTBEAT_CLIENT_ID, HEARTBEAT_LEASE_MS } from "../texJobClients";
 import { checkInStateOf } from "../texCheckIn";
 import { TELLABLE, mailboxState, toldRecently, type MailboxState } from "./model";
 import { canSendEmail } from "../googleOAuth";

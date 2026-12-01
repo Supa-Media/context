@@ -101,24 +101,21 @@ crons.interval("re-check revoked Google grants", { hours: 24 }, internal.functio
  */
 crons.interval("read Gmail send-as addresses", { hours: 1 }, internal.functions.gmailSendAs.refreshDue, {});
 
-crons.interval("arm Tex's first dreams", { hours: 24 }, internal.functions.dreams.armLinkedDreams, {});
+/**
+ * A first look for every bound group chat that has none (`lib/textGroupLooks.ts`).
+ * Only a schedule row; whether it runs, and as whom, is asked again when it is
+ * handed out. A person's own dreams, check-ins and housekeeping are on Tex's
+ * own schedule (`lib/texCheckIn.ts`), not here.
+ */
+crons.interval("arm group chats' first looks", { hours: 24 }, internal.functions.heartbeats.armChatLooks, {});
 
 /**
- * And a first look, now, for anyone Tex texts with who still has no
- * `tex/about.md` (`functions/lib/dreams/firstLook.ts`): once each, and only
- * a schedule row.
+ * Empty the tables Tex's jobs kept before they moved onto Tex's own schedule
+ * (`texDreams`, `texHeartbeats`, `texHousekeeping`): deletions only, a batch
+ * an hour, so their definitions can then be removed (a schema push that drops
+ * a table still holding rows is refused).
  */
-crons.interval("give Tex's people a first look", { hours: 1 }, internal.functions.dreams.armFirstLooks, {});
-
-/**
- * The same for Tex's daytime check-in (`functions/heartbeats.ts`): a first one
- * for everyone with a linked phone who has none. Only a schedule row; whether
- * it runs, and as whom, is asked again when it is handed out.
- */
-crons.interval("arm Tex's first check-ins", { hours: 24 }, internal.functions.heartbeats.armLinkedHeartbeats, {});
-
-/** And for Tex's daily housekeeping (`functions/housekeeping.ts`). */
-crons.interval("arm Tex's first housekeeping", { hours: 24 }, internal.functions.housekeeping.armLinkedHousekeeping, {});
+crons.interval("empty Tex's retired job tables", { hours: 1 }, internal.functions.texCheckIns.emptyRetiredJobTables, {});
 
 /**
  * Empty the trash: erase for good what has been in a keyed workspace's trash

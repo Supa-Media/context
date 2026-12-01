@@ -256,7 +256,6 @@ import type * as functions_dreams from "../functions/dreams.js";
 import type * as functions_heartbeats from "../functions/heartbeats.js";
 import type * as functions_mailCanary from "../functions/mailCanary.js";
 import type * as functions_mailHealth from "../functions/mailHealth.js";
-import type * as functions_housekeeping from "../functions/housekeeping.js";
 import type * as functions_builtinModel from "../functions/builtinModel.js";
 import type * as functions_meetingSummary from "../functions/meetingSummary.js";
 import type * as functions_meetingCalendar from "../functions/meetingCalendar.js";
@@ -560,7 +559,6 @@ declare const fullApi: ApiFromModules<{
   "functions/heartbeats": typeof functions_heartbeats;
   "functions/mailCanary": typeof functions_mailCanary;
   "functions/mailHealth": typeof functions_mailHealth;
-  "functions/housekeeping": typeof functions_housekeeping;
   "functions/builtinModel": typeof functions_builtinModel;
   "functions/meetingSummary": typeof functions_meetingSummary;
   "functions/meetingCalendar": typeof functions_meetingCalendar;

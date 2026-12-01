@@ -14,6 +14,8 @@
  *    workspace, so Tex may bring the next look forward.
  *  - `{ signal: "attention", userId, urgency, timeZone }`: a ping was accepted.
  *    Tex answers `{ dueAt }`.
+ *  - `{ signal: "dream", userId, timeZone }`: their agent may have a dream now
+ *    (`lib/dreamNow.ts`). Tex answers `{ status: "started" | "running" }`.
  *
  * Only an id, a zone and a code cross: never mail, a ping's words or a phone.
  */
@@ -34,7 +36,8 @@ const SIGNAL_TIMEOUT_MS = 8_000;
 
 export type TexSignal =
   | { signal: "mail"; userId: string; timeZone: string }
-  | { signal: "attention"; userId: string; urgency: AttentionUrgency; timeZone: string };
+  | { signal: "attention"; userId: string; urgency: AttentionUrgency; timeZone: string }
+  | { signal: "dream"; userId: string; timeZone: string };
 
 type Environment = Record<string, string | undefined>;
 

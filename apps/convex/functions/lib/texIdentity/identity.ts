@@ -18,7 +18,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { resolveGrantByAccessTokenHandler } from "../controlPlane/session";
 import { confirmedEmailsOf } from "../emailProof";
-import { HEARTBEAT_CLIENT_ID } from "../heartbeats/model";
+import { HEARTBEAT_CLIENT_ID } from "../texJobClients";
 import { ROUTINES_CLIENT_ID } from "../routines/model";
 import { personalWorkspaceOf, TEXTS_CLIENT_ID } from "../../textLinks";
 
