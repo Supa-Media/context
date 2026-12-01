@@ -17,7 +17,9 @@
  *    the mobile job at all); then jest asks which tests relate to the changed
  *    source files.
  *  - convex (apps/convex): the same filter for the convex job, then
- *    `vitest list --changed` for the tests that import a changed module.
+ *    `vitest list --changed` for the tests that import a changed module,
+ *    plus the structure tests that read function modules by path
+ *    (`CONVEX_STRUCTURE_TESTS`) whenever a function module changed.
  *
  * Caps: a change that reaches more tests than a suite's cap runs the nearest
  * ones here and leaves the rest to CI. The caps keep the local time bounded:
@@ -199,6 +201,22 @@ export function mobileTestArgs(files) {
 }
 
 /**
+ * The Convex structure tests that read every function module by path, not by
+ * import, so `vitest list --changed` never links them to a change. The
+ * credential reachability guard is one: context#43 added a function that
+ * opens a decrypted binding, precheck passed, and main went red until #45
+ * listed it in `DECRYPT_CAPABLE_FUNCTIONS`. Any change to a Convex function
+ * module now runs it here.
+ */
+export const CONVEX_STRUCTURE_TESTS = [`${CONVEX}/__tests__/structure/reachability.test.ts`];
+
+/** The structure tests a change to a Convex function module reaches. */
+export function convexStructureTests(changed) {
+  const touchesFunctions = changed.some((file) => file.startsWith(`${CONVEX}/functions/`) && SOURCE.test(file));
+  return touchesFunctions ? CONVEX_STRUCTURE_TESTS : [];
+}
+
+/**
  * The Convex tests that import a changed module, through vitest's module graph
  * (`vitest list --changed`, which compares against the merge-base).
  */
@@ -220,7 +238,8 @@ export function selectConvex({ root, base, changed }) {
     .filter((file) => file.startsWith(`${CONVEX}/`) && isFile(join(root, file)));
   // vitest reads git's tracked changes, so a test file not yet added would be missed: the branch's own test files always count.
   const own = changed.filter((file) => file.startsWith(`${CONVEX}/`) && /\.test\.ts$/.test(file) && isFile(join(root, file)));
-  return { tests: [...new Set([...tests, ...own])].sort(byPath) };
+  const structure = convexStructureTests(changed).filter((file) => isFile(join(root, file)));
+  return { tests: [...new Set([...tests, ...own, ...structure])].sort(byPath) };
 }
 
 const tokens = (text) =>
