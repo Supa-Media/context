@@ -235,11 +235,11 @@ export const cancelSubscription = internalAction({
       const attempt = args.attempt ?? 0;
       const mightPass = status === 0 || status === 429 || status >= 500;
       if (mightPass && attempt < CANCEL_ATTEMPTS) {
-        await ctx.scheduler.runAfter(
-          Math.min(60_000 * 2 ** attempt, 6 * 60 * 60_000),
-          internal.functions.billingStripe.cancelSubscription,
-          { subscriptionId: args.subscriptionId, attempt: attempt + 1 },
-        );
+        const delayMs = Math.min(60_000 * 2 ** attempt, 6 * 60 * 60_000);
+        await ctx.scheduler.runAfter(delayMs, internal.functions.billingStripe.cancelSubscription, {
+          subscriptionId: args.subscriptionId,
+          attempt: attempt + 1,
+        });
         return { status: "retrying" };
       }
       return { status: "failed" };
