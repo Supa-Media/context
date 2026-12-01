@@ -403,6 +403,7 @@ test/areaLines.test.mjs
 test/dataSyncGithub.test.mjs
 test/dataSyncGithubReconnect.test.mjs
 test/dataSyncGithubBackfill.test.mjs
+test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
 test/dataSyncUsage.test.mjs
 test/areaRoutineBrief.test.mjs

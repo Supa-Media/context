@@ -254,7 +254,7 @@ test("Deploy to Production runs are read on every branch: no branch param, the w
   });
   const last = await firstRun(w, state);
   assert.equal(last.outcome, "ok", JSON.stringify(last));
-  const deployCalls = seen.filter((call) => call.path.endsWith("/actions/workflows/deploy-production.yml/runs"));
+  const deployCalls = seen.filter((call) => /\/actions\/workflows\/\d+\/runs$/.test(call.path));
   assert.ok(deployCalls.some((call) => call.query.has("created")), "the deploy read ran");
   for (const call of deployCalls) {
     assert.equal(call.query.has("branch"), false, "the deploy read takes no branch");
@@ -262,7 +262,9 @@ test("Deploy to Production runs are read on every branch: no branch param, the w
     assert.equal(call.query.get("per_page"), "100");
     assert.ok(call.query.has("created"));
   }
-  assert.ok(deployCalls.some((call) => call.path === "/repos/supa/context/actions/workflows/deploy-production.yml/runs"), "supa/context's deploy read was made");
+  assert.ok(deployCalls.some((call) => call.path === "/repos/supa/app/actions/workflows/11/runs"), "supa/app's deploy read was made by the workflow's id");
+  assert.ok(deployCalls.some((call) => call.path === "/repos/supa/context/actions/workflows/21/runs"), "supa/context's deploy read was made");
+  assert.equal(deployCalls.some((call) => call.path.endsWith("/workflows/12/runs")), false, "CI is not read as a deploy");
   const mainCalls = seen.filter((call) => call.path === "/repos/supa/app/actions/runs");
   assert.ok(mainCalls.length > 0);
   for (const call of mainCalls) assert.equal(call.query.get("branch"), "main");
@@ -288,7 +290,7 @@ test("each workflow-runs read keeps its own window: kept default-branch runs don
   // The default-branch read: a day before its newest kept run, then the history back to the floor.
   assert.deepEqual(created("/repos/supa/app/actions/runs"), [">=2026-11-23T12:00:00.000Z", `${new Date(runFloor).toISOString()}..2026-10-28T00:00:00.000Z`]);
   // The deploy read has no kept rows of its own yet, so it reads the whole 30 days.
-  assert.deepEqual(created("/repos/supa/app/actions/workflows/deploy-production.yml/runs"), [`>=${new Date(runFloor).toISOString()}`]);
+  assert.deepEqual(created("/repos/supa/app/actions/workflows/11/runs"), [`>=${new Date(runFloor).toISOString()}`]);
 });
 
 test("sheets kept before commits were read gain merge_commit and sha, kept pull requests are read again, and deployed is matched by commit", { skip }, async () => {

@@ -221,10 +221,22 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   update, history carried back toward 90 days a slice a run through search),
   `deploys.csv` (production deployments only, kept 90 days) and
   `workflow-runs.csv` (finished runs on the default branch plus every run of
-  the production deploy workflow (`deploy-production.yml`) on any branch,
-  since Promote to Production dispatches it on a `prod-deploy/<sha>` branch;
-  each read keeps its own catch-up window; kept 30 days, because a busy
-  repository runs thousands a week). `deployed` is when the
+  each production deploy workflow on any branch, since a deploy may run on a
+  `prod-deploy/<sha>` branch; each read keeps its own catch-up window; kept 30
+  days, because a busy repository runs thousands a week). Which workflows
+  deploy to production is read from each repository's own workflow list by
+  name, a deploy word and a production word in the workflow's name or file
+  name, never a file name of ours, so the sheet works for any customer's
+  repository (2026-12-01, asked by Poke for Metric health under Seyi's rule of
+  generic connectors). Their rows say `deploy` `yes` with the run's
+  `attempt`, and each earlier attempt of a re-run deploy is a row of its own
+  keyed `<run id>/<attempt>`, read once: GitHub's run list answers only the
+  latest attempt, so a deploy that failed and passed on a re-run read as one
+  success. Failed production deploys are
+  `count(github/workflow-runs.started where deploy = yes and conclusion = failure)`.
+  `deploys.csv` is not used for that count: GitHub makes a deployment for
+  every job that names an environment, so a nightly benchmark that borrows
+  the production environment's secrets reads there as a failed deploy. `deployed` is when the
   first production release that started at or after the merge finished: a
   successful run of the deploy workflow, or a deployment still marked
   success, filled in by a later run when the deploy comes after. A
