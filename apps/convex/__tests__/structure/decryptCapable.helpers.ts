@@ -8,6 +8,11 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // The decrypt itself. internalAction, so Convex refuses to route it
       // from a client.
       "functions.storage.getBindingForGateway",
+      // Staff's staging readiness check: opens a binding as the gateway does
+      // and returns only whether it opens (`{staging, found, opens}`), never a
+      // field of it. internalAction, refuses off staging, run only by the
+      // manual staging workflow.
+      "functions.stagingStorage.checkStagingStorage",
       // Re-encrypts every binding during a key rotation. Reads plaintext by
       // definition; internal, batched, never client-reachable.
       "functions.storage.rekeyStorageBindings",
