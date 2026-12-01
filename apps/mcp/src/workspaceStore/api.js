@@ -207,7 +207,7 @@ export function workspaceClient(env, workspaceId) {
       create: async (fields) => await ask("ws.create", fields),
     },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
-    botsState: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsState: async ({ scope, groups = [], audience = "member", userId = null, scorecards = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(scorecards === true ? { scorecards: true } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     botsCheck: async ({ bot, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.check", { bot, scope, groups, audience, ...(userId ? { userId } : {}) }),
     // A bot's won't-reply close of what waits for it in one note, at that same clearance.

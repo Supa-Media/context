@@ -289,7 +289,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
-      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path })) });
+      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true }) });
     }
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
     if (op === "ws.bots.check") {

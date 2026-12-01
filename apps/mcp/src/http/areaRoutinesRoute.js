@@ -53,7 +53,7 @@ export async function handleAreaRoutines(request, store, session) {
     ran = typeof store?.objectBots?.runNow === "function" ? await store.objectBots.runNow(body.run) : undefined;
     if (ran === undefined) return json({ served: false });
   }
-  const state = typeof store?.objectBots?.state === "function" ? await store.objectBots.state() : null;
+  const state = typeof store?.objectBots?.state === "function" ? await store.objectBots.state({ scorecards: true }) : null;
   if (state === null) return json({ served: false });
-  return json({ served: true, week: state.week, routines: state.routines, usage: state.usage, checks: state.checks ?? [], inbox: state.inbox ?? [], ...(body.run === undefined ? {} : { ran: ran ?? null }) });
+  return json({ served: true, week: state.week, routines: state.routines, usage: state.usage, checks: state.checks ?? [], inbox: state.inbox ?? [], ...(Array.isArray(state.scorecards) ? { scorecards: state.scorecards } : {}), ...(body.run === undefined ? {} : { ran: ran ?? null }) });
 }

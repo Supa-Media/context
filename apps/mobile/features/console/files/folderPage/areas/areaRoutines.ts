@@ -18,6 +18,7 @@ import { pulseTemplates, templatePath, templateText } from "@context/shared/src/
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { cadenceFromFolder, frontMatter, parseTime, parseWeekdays } from "@context/shared/src/routines.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
+import { readScorecards, type BotScorecard } from "./botScorecard";
 
 export type Outcome = "sent" | "held" | "no_bot" | "failed";
 export type Repeats = "Daily" | "Weekly" | "Monthly" | "Hourly";
@@ -47,6 +48,8 @@ export interface RoutineState {
    * since their newest line (`apps/mcp/src/workspaceStore/botInbox.js` `counts`). Absent from an older gateway.
    */
   readonly inbox?: readonly BotMailCount[];
+  /** Each bot's scorecard (`botScorecard.ts`), only where the gateway counts them. */
+  readonly scorecards?: readonly BotScorecard[];
 }
 
 export interface BotMailCount {
@@ -142,7 +145,8 @@ export function readRoutineState(body: unknown): RoutineState | null {
     inbox.push({ bot, count, unread: unread === null ? -1 : Math.min(Math.max(unread, 0), count) });
   }
   // No `inbox` at all is a gateway that doesn't count it: nothing is said, rather than "none waiting".
-  return { week: str(fields.week) ?? "", routines, usage, checks, ...(Array.isArray(fields.inbox) ? { inbox } : {}) };
+  const scorecards = readScorecards(fields.scorecards);
+  return { week: str(fields.week) ?? "", routines, usage, checks, ...(Array.isArray(fields.inbox) ? { inbox } : {}), ...(scorecards === undefined ? {} : { scorecards }) };
 }
 
 /** A front matter value as its line would read: a list joined with commas, a yes/no as written. */
