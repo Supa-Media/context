@@ -14,7 +14,9 @@ const TIMEOUT_MS = 30_000;
 export const LINE_ROUTES_DOWN = "Tex's line could not be reached just now.";
 
 /** One call: Tex's `data` (`{ ok, ... }`), or `{ ok: false, error }` for a refusal or a door that is down. Never throws. */
+// eslint-disable-next-line no-redeclare -- a TypeScript overload, not a second function
 export async function lineRoutesCall(fetcher: typeof fetch, mcpEndpoint: string, token: string | null | undefined, call: { op: "list" }): Promise<LineRouteList>;
+// eslint-disable-next-line no-redeclare -- a TypeScript overload, not a second function
 export async function lineRoutesCall(fetcher: typeof fetch, mcpEndpoint: string, token: string | null | undefined, call: LineRouteRequest): Promise<LineRouteSwitch>;
 export async function lineRoutesCall(fetcher: typeof fetch, mcpEndpoint: string, token: string | null | undefined, call: LineRouteRequest): Promise<LineRouteList | LineRouteSwitch> {
   const origin = gatewayOriginFrom(mcpEndpoint);
