@@ -28,6 +28,8 @@
  *   A console grant's call (the app's own, a try or a note run) is refused unless it reads (`texMcpReadOnly.js`).
  *   A group chat that reads only its home is refused a call that would publish, share, change a row it holds to view,
  *   or move a note out of what it reads (`texMcpHomeOnly.js`).
+ *   `params._meta.testChat` true marks a Lab test chat's turn, run in Tex's Worker on the developer's grant: its tool
+ *   calls only read, and only Tex's actions that write nothing of the person's run (`texMcpReadOnly.js`).
  *   Nothing else in `_meta` is read, and nothing in it can widen what a call may do. A named turn's sharing judge
  *   reads only the words the inbound handoff kept for it (`tex_turn` op `open` with `words`), never `person_said`.
  *   A `tools/list` here is the tools that token may call, through `toolsForSession`, the filter `/mcp` lists with
@@ -60,7 +62,7 @@ import { actorFor, contextsFor } from "../context/identity.js";
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
-import { texMcpWriteRefusal } from "./texMcpReadOnly.js";
+import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { addressChatHomeWhenNamed } from "../tools/texChatHome.js";
 import { activityHintOf } from "../live/activityHint.js";
@@ -167,9 +169,15 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   if (call.list !== undefined) return answer({ tools: await mcp.step("answer", () => tools.list(session, store, { shape: call.list })) });
   // The call's own token goes with the env, for an ask of the control plane about this grant alone (`tools/texTurnWords.js`).
   const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  if (path === TEX_MCP_ACTION_PATH) return answer(await mcp.step("answer", () => tools.action(call.params, store, session, { env, controlPlane, token, meta: call.meta })));
-  // The app's own grant only reads here (`texMcpReadOnly.js`): a write is refused before anything is routed.
-  const readOnly = texMcpWriteRefusal(call.params, store, session, { legacy: call.legacy });
+  if (path === TEX_MCP_ACTION_PATH) {
+    // A test chat's turn makes none of Tex's actions that keep the person's records (`texMcpReadOnly.js`).
+    const testChat = texMcpTestChatActionRefusal(call.params, call.meta);
+    if (testChat !== null) return answer(testChat);
+    return answer(await mcp.step("answer", () => tools.action(call.params, store, session, { env, controlPlane, token, meta: call.meta })));
+  }
+  // The app's own grant, and a Lab test chat's turn on any grant, only read here (`texMcpReadOnly.js`): a write is
+  // refused before anything is routed.
+  const readOnly = texMcpWriteRefusal(call.params, store, session, { legacy: call.legacy, meta: call.meta });
   if (readOnly !== null) return answer(readOnly);
   // A group chat that reads only its home keeps what it writes there and never publishes (`texMcpHomeOnly.js`).
   const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(call.params, store, session, { legacy: call.legacy }));

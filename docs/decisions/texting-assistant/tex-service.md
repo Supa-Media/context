@@ -26,6 +26,7 @@ The door enforces Context's rules, whatever Tex asks:
 - **The egress ledger stays in Context.** What a turn read from outside, and the asks and offers it raised, are kept in the person's own object for the turn, bound to the grant that first named it. Tex sends none of it.
 - **The texting token is Context's.** The fifteen-minute token Tex acts with is minted by the gateway when the person's object opens a text's session, never by Tex.
 - **Console grants are read-only.** A console grant's call is refused unless the tool is a read. The check is by name, before routing.
+- **A Lab test chat's turn only reads (2026-12-01).** Test chats run in Tex's Worker on the developer's own grant, and Tex's Worker answers their writes in the test chat. A call or batch marked `_meta.testChat: true` is refused every write at the door, on any grant, and of Tex's actions it may make only `tex_web`. The mark can only narrow, so it needs no proof of who sent it. Undoing this would let a test turn whose own gate missed a write change the developer's real notes. Held by `apps/mcp/test/texMcpTestChat.test.mjs`.
 - **A group chat's home is held to its own.** A chat's grant can't publish, share or change who sees something, and can't reach past its home.
 - **Outbound sends come from Context's records.** What a texted turn may send out is set from Context's records, never from the call's arguments.
 

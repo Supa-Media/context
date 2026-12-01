@@ -427,6 +427,7 @@ test/texMcpDoor.test.mjs
 test/texMcpBatch.test.mjs
 test/texMcpBatchStream.test.mjs
 test/texMcpConsoleReads.test.mjs
+test/texMcpTestChat.test.mjs
 test/texTurn.test.mjs
 test/texTurnWords.test.mjs
 test/texTurnMarks.test.mjs
