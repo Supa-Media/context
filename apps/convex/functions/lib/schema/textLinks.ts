@@ -25,6 +25,13 @@ export const textLinkTables = {
      * Either is the one list every reader goes by; only a `sign_in` row follows the account's sign-in number.
      */
     via: v.optional(v.union(v.literal("text"), v.literal("sign_in"))),
+    /**
+     * The Gmail page's two taps, as signals for Tex (Tex onboarding, req 6: quiet until done): when the person last
+     * pressed Connect or Add another (`gmailAddingAt`), and when they last pressed "I'm done" (`gmailDoneAt`). Times
+     * only, never an address. Tex reads them through `POST /agent-texts/gmail` and decides when to pick back up.
+     */
+    gmailAddingAt: v.optional(v.number()),
+    gmailDoneAt: v.optional(v.number()),
   })
     .index("by_phone", ["phone"])
     .index("by_user", ["userId"]),

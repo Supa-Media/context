@@ -1,8 +1,9 @@
 import { getAuthUserId } from "./lib/signedIn";
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery, query, type QueryCtx } from "../_generated/server";
+import { internalQuery, mutation, query, type QueryCtx } from "../_generated/server";
 import { texNumberHere } from "./lib/adminFns/texAllowlist";
+import { ATTEMPT_TTL_MS } from "./lib/googleConnect/config";
 import { currentPhoneOf } from "./lib/emailProof";
 import { personalWorkspaceOf } from "./textLinks";
 
@@ -16,13 +17,7 @@ import { personalWorkspaceOf } from "./textLinks";
 
 /** Gmail addresses the personal workspace reads, oldest connection first. */
 export async function connectedGmailsOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<string[]> {
-  const rows = await ctx.db
-    .query("googleConnections")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .take(50);
-  return rows
-    .filter((row) => row.disconnectedAt === undefined && row.gmail !== undefined)
-    .map((row) => row.address.toLowerCase());
+  return (await connectedGmailRowsOf(ctx, workspaceId)).map((row) => row.address);
 }
 
 /** Whether `phone` has ever reached Tex: a texting link, or a setup Tex started for it. */
@@ -77,17 +72,63 @@ export const mine = query({
   },
 });
 
+/** Each connected Gmail, oldest first, with when it connected. */
+async function connectedGmailRowsOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<{ address: string; at: number }[]> {
+  const rows = await ctx.db
+    .query("googleConnections")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .take(50);
+  return rows
+    .filter((row) => row.disconnectedAt === undefined && row.gmail !== undefined)
+    .map((row) => ({ address: row.address.toLowerCase(), at: row.createdAt }));
+}
+
+/**
+ * The Gmail page's taps (Tex onboarding, req 6): `adding` when the person presses Connect or Add another, `done`
+ * when they press "I'm done". Stamped on their own phone links, so Tex hears them by phone; somebody with no phone
+ * linked to Tex has nobody to tell, and nothing is written.
+ */
+export const gmailStep = mutation({
+  args: { step: v.union(v.literal("adding"), v.literal("done")) },
+  returns: v.null(),
+  handler: async (ctx, { step }) => {
+    const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
+    if (userId === null) return null;
+    const links = await ctx.db
+      .query("phoneLinks")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(10);
+    const now = Date.now();
+    for (const link of links) await ctx.db.patch(link._id, step === "done" ? { gmailDoneAt: now } : { gmailAddingAt: now });
+    return null;
+  },
+});
+
 /**
  * For the texting Worker, after it sent the "notes are ready" text: whether
  * the phone's personal workspace reads a Gmail yet, and whether that Gmail is
  * the account's main email. `gone` is a phone nobody links any more.
+ *
+ * Once one has connected, the signals for "quiet until done" ride along
+ * (Sayo, 2026-11-30: signals, not timers): every Gmail connected, when the
+ * latest connected, whether a Google sign-in from the Gmail page is still
+ * open, and the page's last Connect/Add another and "I'm done" taps. Tex decides when to pick back up; nothing here decides it.
  */
 export const gmailFor = internalQuery({
   args: { phone: v.string() },
   returns: v.union(
     v.object({ status: v.literal("waiting") }),
     v.object({ status: v.literal("gone") }),
-    v.object({ status: v.literal("connected"), address: v.string(), main: v.boolean() }),
+    v.object({
+      status: v.literal("connected"),
+      address: v.string(),
+      main: v.boolean(),
+      addresses: v.array(v.string()),
+      lastConnectAt: v.number(),
+      addingAt: v.union(v.number(), v.null()),
+      connecting: v.boolean(),
+      doneAt: v.union(v.number(), v.null()),
+    }),
   ),
   handler: async (ctx, { phone }) => {
     const link = await ctx.db
@@ -98,8 +139,22 @@ export const gmailFor = internalQuery({
     const user = await ctx.db.get(link.userId);
     const workspaceId = await personalWorkspaceOf(ctx, link.userId);
     if (user === null || workspaceId === null) return { status: "gone" as const };
-    const [first] = await connectedGmailsOf(ctx, workspaceId);
+    const rows = await connectedGmailRowsOf(ctx, workspaceId);
+    const [first] = rows;
     if (first === undefined) return { status: "waiting" as const };
-    return { status: "connected" as const, address: first, main: user.email?.toLowerCase() === first };
+    const lastConnectAt = Math.max(...rows.map((row) => row.at));
+    const addingAt = link.gmailAddingAt ?? null;
+    return {
+      status: "connected" as const,
+      address: first.address,
+      main: user.email?.toLowerCase() === first.address,
+      addresses: rows.map((row) => row.address),
+      lastConnectAt,
+      addingAt,
+      // A Google sign-in pressed after the latest connect, and still inside the attempt's own life: an abandoned one
+      // stops counting when its attempt could no longer finish, so it never holds Tex quiet for good.
+      connecting: addingAt !== null && addingAt > lastConnectAt && Date.now() - addingAt < ATTEMPT_TTL_MS,
+      doneAt: link.gmailDoneAt ?? null,
+    };
   },
 });

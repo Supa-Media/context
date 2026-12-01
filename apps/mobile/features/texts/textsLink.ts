@@ -38,6 +38,16 @@ export function linkMessage(code: string): string {
   return `link ${code}`;
 }
 
+/**
+ * `sms:` to Tex's number with the message already typed: one tap instead of
+ * copy, switch apps, paste. `?&body=` is read by both iOS and Android. Only a
+ * plain phone number is used; anything else draws no button.
+ */
+export function textBackHref(line: string | null, message: string): string | null {
+  if (line === null || !/^\+[1-9][0-9]{6,14}$/.test(line)) return null;
+  return `sms:${line}?&body=${encodeURIComponent(message)}`;
+}
+
 export function resolveTextsLinkView(inputs: {
   token: string | null;
   auth: { isLoading: boolean; isAuthenticated: boolean };
