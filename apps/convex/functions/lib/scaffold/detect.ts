@@ -76,7 +76,11 @@ export async function hasExistingContext(
     options.witness?.(what);
     return true;
   };
-  for (const key of [PRIVACY_KEY, INDEX_KEY]) {
+  // With `ownKeys` the store is a keyed workspace's, whose `privacy.md` is no file: it is the access rules rendered
+  // from the tree's rows (`apps/mcp/src/store/privacyAuthority.js`), and the activity log's and Tex's own rows give
+  // a new account rules at once, so a `get` always answers (2026-12-01: why @seyi on staging got no folders). A
+  // real `privacy.md` in the bucket still lists at the root below and still occupies.
+  for (const key of options.ownKeys === undefined ? [PRIVACY_KEY, INDEX_KEY] : [INDEX_KEY]) {
     if ((await store.get(key)) !== null) return saw(key);
   }
 

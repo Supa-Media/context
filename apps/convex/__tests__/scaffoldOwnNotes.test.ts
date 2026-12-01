@@ -108,4 +108,19 @@ describe("a new account's first layout", () => {
     await hasExistingContext(store, { ownKeys: new Set([ACTIVITY]), witness: (what) => seen.push(what) });
     expect(seen[0]).toBe("notes/n-theirs.md");
   });
+
+  test("a rendered privacy.md is not a file, and a real one in the bucket still refuses", async () => {
+    const ownKeys = new Set([ACTIVITY]);
+    const rendered = keyedStore([ACTIVITY]);
+    const get = rendered.get;
+    rendered.get = async (key: string) =>
+      key === "privacy.md" ? ((await get("notes/n-activity.md")) as Awaited<ReturnType<typeof get>>) : get(key);
+    expect(await hasExistingContext(rendered, { ownKeys })).toBe(false);
+    expect(await hasExistingContext(rendered)).toBe(true);
+
+    const real = keyedStore([ACTIVITY, "privacy.md"]);
+    const seen: string[] = [];
+    expect(await hasExistingContext(real, { ownKeys, witness: (what) => seen.push(what) })).toBe(true);
+    expect(seen[0]).toBe("privacy.md");
+  });
 });
