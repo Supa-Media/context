@@ -19,7 +19,8 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import { internalAction, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { isUsable, type BindingStatus } from "./lib/controlPlane/bindingShapes";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { planFor } from "./lib/billing/plan";
@@ -31,7 +32,7 @@ import { startTextedStorage } from "./lib/textSetup/storage";
  * The personal workspace of the account a texting number is linked to, the number named by the hex SHA-256 of its
  * E.164 form, so the workflow's public log never carries it. Staging's link list is small; each is hashed here.
  */
-async function personalWorkspaceOfPhone(ctx: MutationCtx, phoneSha256: string): Promise<Doc<"workspaces"> | null> {
+async function personalWorkspaceOfPhone(ctx: QueryCtx | MutationCtx, phoneSha256: string): Promise<Doc<"workspaces"> | null> {
   const wanted = phoneSha256.trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(wanted)) return null;
   for (const link of await ctx.db.query("phoneLinks").take(5000)) {
@@ -58,14 +59,44 @@ type Report = {
   provider: string | null;
   ourBucket: boolean | null;
   temporaryKey: boolean | null;
+  /** The binding row's status: only `connected` is one the gateway is handed (`isUsable`). */
+  status: string | null;
 };
+
+/** The workspace a handle or a number's hash names, as the mutation finds it. */
+async function workspaceNamed(ctx: QueryCtx | MutationCtx, handle: string | undefined, phoneSha256: string | undefined): Promise<Doc<"workspaces"> | null> {
+  if (phoneSha256 !== undefined) return await personalWorkspaceOfPhone(ctx, phoneSha256);
+  if (handle === undefined) return null;
+  return await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", handle.trim().replace(/^@/, "").toLowerCase())).unique();
+}
+
+export const stagingWorkspaceFor = internalQuery({
+  args: { handle: v.optional(v.string()), phoneSha256: v.optional(v.string()) },
+  handler: async (ctx, { handle, phoneSha256 }) => (stagingStorageIsFree() ? ((await workspaceNamed(ctx, handle, phoneSha256))?._id ?? null) : null),
+});
+
+/**
+ * Whether the gateway would be handed this workspace's storage: the same credential read and `isUsable` check
+ * `controlPlane.openStorageBinding` makes, so a row that exists but does not open reads as not opening (Billy,
+ * 2026-12-01: the readiness check read the row alone and called Seyi's staging storage ready when it was not).
+ */
+export const checkStagingStorage = internalAction({
+  args: { handle: v.optional(v.string()), phoneSha256: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ staging: boolean; found: boolean; opens: boolean }> => {
+    if (!stagingStorageIsFree()) return { staging: false, found: false, opens: false };
+    const workspaceId = await ctx.runQuery(internal.functions.stagingStorage.stagingWorkspaceFor, args);
+    if (workspaceId === null) return { staging: true, found: false, opens: false };
+    const opened = await ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId }).catch(() => null);
+    return { staging: true, found: true, opens: opened !== null && isUsable(opened.status as BindingStatus) };
+  },
+});
 
 export const startStagingStorage = internalMutation({
   args: { handle: v.optional(v.string()), phoneSha256: v.optional(v.string()), dryRun: v.boolean(), reset: v.optional(v.boolean()) },
   handler: async (ctx, { handle, phoneSha256, dryRun, reset }): Promise<Report> => {
-    const empty: Report = { staging: stagingStorageIsFree(), found: false, personal: false, hasStorage: false, managedStorage: false, provisioning: null, started: "none", provider: null, ourBucket: null, temporaryKey: null };
+    const empty: Report = { staging: stagingStorageIsFree(), found: false, personal: false, hasStorage: false, managedStorage: false, provisioning: null, started: "none", provider: null, ourBucket: null, temporaryKey: null, status: null };
     if (!empty.staging) return empty;
-    const workspace = phoneSha256 !== undefined ? await personalWorkspaceOfPhone(ctx, phoneSha256) : handle !== undefined ? await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", handle.trim().replace(/^@/, "").toLowerCase())).unique() : null;
+    const workspace = await workspaceNamed(ctx, handle, phoneSha256);
     if (workspace === null) return empty;
     const binding = await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).unique();
     const plan = await planFor(ctx, workspace._id);
@@ -79,6 +110,7 @@ export const startStagingStorage = internalMutation({
       provider: binding?.provider ?? null,
       ourBucket: binding === null ? null : binding.bucket === managedBucketName(workspace._id),
       temporaryKey: binding === null ? null : typeof binding.temporaryAccessKeyId === "string",
+      status: binding?.status ?? null,
     };
     if (dryRun || !report.personal) return report;
     const owner = workspace.createdBy;
