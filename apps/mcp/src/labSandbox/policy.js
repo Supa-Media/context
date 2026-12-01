@@ -34,7 +34,7 @@ export const CONTROL_PLANE_READS = Object.freeze(
   new Set([
     "/gateway/access/profiles", "/gateway/agent/identity", "/gateway/connect/apps", "/gateway/links/list", "/gateway/machines/chat/people",
     "/gateway/machines/for-chat", "/gateway/machines/owned", "/gateway/mail-health", "/gateway/mail/get", "/gateway/mail/jobs",
-    "/gateway/note-ids/lookup", "/gateway/note-ids/resolve", "/gateway/objects/behind", "/gateway/tex-store/open", "/gateway/tex/chat-home",
+    "/gateway/tex-onboarding-state", "/gateway/note-ids/lookup", "/gateway/note-ids/resolve", "/gateway/objects/behind", "/gateway/tex-store/open", "/gateway/tex/chat-home",
     "/gateway/tex/page", "/gateway/time-zone", "/gateway/transcription/consent", "/gateway/tree/manifest", "/gateway/workspaces/connect-google",
     "/gateway/binding", "/gateway/email/search", "/gateway/email/read", "/gateway/calendar/days", "/gateway/chat/recent", "/gateway/chat/spaces",
   ]),
@@ -49,7 +49,7 @@ export const NO_NOTES_PERSONAL_READS = Object.freeze(
     "/gateway/email/search", "/gateway/email/read", "/gateway/calendar/days", "/gateway/chat/recent", "/gateway/chat/spaces",
     "/gateway/mail/get", "/gateway/mail/jobs", "/gateway/mail-health", "/gateway/connect/apps", "/gateway/workspaces/connect-google",
     "/gateway/links/list", "/gateway/access/profiles", "/gateway/machines/owned", "/gateway/machines/for-chat",
-    "/gateway/transcription/consent",
+    "/gateway/transcription/consent", "/gateway/tex-onboarding-state",
   ]),
 );
 
@@ -79,6 +79,7 @@ export function emptyPersonalRead(route, body) {
   if (route === "/gateway/mail/get") return { mailbox: null };
   if (route === "/gateway/mail/jobs" || route === "/gateway/mail-health") return { mailboxes: [] };
   if (route === "/gateway/connect/apps") return { apps: [] };
+  if (route === "/gateway/tex-onboarding-state") return { state: null };
   if (route === "/gateway/workspaces/connect-google") return { google: null };
   if (route === "/gateway/links/list") return { links: [] };
   if (route === "/gateway/access/profiles") return { profiles: [] };
