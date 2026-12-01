@@ -73,7 +73,9 @@ const WINDOW_MS = 60 * 60 * 1000;
 const MAX_CANDIDATE = 64;
 
 export const setupAnswerValidator = v.union(
-  v.object({ status: v.literal("not_eligible") }),
+  // `has_account`: the number is on an account that already owns a personal workspace, so it signs in once with the link
+  // (Tex says so in those words; Billy and Architect, 2026-12-01). Every other refusal names no reason.
+  v.object({ status: v.literal("not_eligible"), why: v.optional(v.literal("has_account")) }),
   v.object({ status: v.literal("ask") }),
   v.object({ status: v.literal("too_many") }),
   v.object({ status: v.literal("rejected"), reason: v.string(), handle: v.optional(v.string()) }),
@@ -87,8 +89,11 @@ export type SetupAnswer = typeof setupAnswerValidator.type;
 
 type Who = { kind: "new" } | { kind: "held"; userId: Id<"users"> };
 
-/** Whether `phone` may be set up by text, and as whom; `null` when it may not. */
-async function whoMaySetUp(ctx: MutationCtx, phone: string): Promise<Who | null> {
+/**
+ * Whether `phone` may be set up by text, and as whom; `null` when it may not, and `"has_account"` when it may not
+ * because its account already owns a personal workspace.
+ */
+async function whoMaySetUp(ctx: MutationCtx, phone: string): Promise<Who | "has_account" | null> {
   if (!isPhoneNumber(phone) || phone === APP_REVIEW_PHONE) return null;
   // Linked already (the session said otherwise only because it is paused).
   const link = await ctx.db
@@ -96,11 +101,12 @@ async function whoMaySetUp(ctx: MutationCtx, phone: string): Promise<Who | null>
     .withIndex("by_phone", (q) => q.eq("phone", phone))
     .first();
   // On the list by an app sign-in with no personal workspace yet (`lib/numberList.ts`): that account sets up here.
-  if (link !== null && (link.via !== "sign_in" || (await ownedPersonalWorkspace(ctx, link.userId)) !== null)) return null;
+  if (link !== null && link.via !== "sign_in") return null;
+  if (link !== null && (await ownedPersonalWorkspace(ctx, link.userId)) !== null) return "has_account";
   const holder = link?.userId ?? (await phoneHolder(ctx, phone));
   if (holder === null) return (await isPhoneAdmitted(ctx.db, phone)) ? { kind: "new" } : null;
   if (await phoneSignInPaused(ctx, holder)) return null;
-  if ((await ownedPersonalWorkspace(ctx, holder)) !== null) return null;
+  if ((await ownedPersonalWorkspace(ctx, holder)) !== null) return "has_account";
   const otherLink = await ctx.db
     .query("phoneLinks")
     .withIndex("by_user", (q) => q.eq("userId", holder))
@@ -130,6 +136,7 @@ export const answerSetupText = internalMutation({
   handler: async (ctx, { phone, candidate }): Promise<SetupAnswer> => {
     const who = await whoMaySetUp(ctx, phone);
     if (who === null) return { status: "not_eligible" };
+    if (who === "has_account") return { status: "not_eligible", why: "has_account" };
     if (!(await tryConsumeRateLimit(ctx, { key: `texts.setup:${phone}`, limit: SETUP_TEXTS_PER_HOUR, windowMs: WINDOW_MS }))) {
       return { status: "too_many" };
     }

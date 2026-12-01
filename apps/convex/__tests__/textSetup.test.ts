@@ -205,8 +205,9 @@ describe("a phone that may not be set up", () => {
     const owner = await heldBy(t, "o@example.invalid");
     await createWorkspace(t, owner, "owner-notes", { kind: "personal" });
     await admit(t);
-    expect(await setup(t)).toEqual({ status: "not_eligible" });
-    expect(await setup(t, "ada")).toEqual({ status: "not_eligible" });
+    // Named, so Tex can say the number has an account and to sign in once (2026-12-01); nothing is set up or linked.
+    expect(await setup(t)).toEqual({ status: "not_eligible", why: "has_account" });
+    expect(await setup(t, "ada")).toEqual({ status: "not_eligible", why: "has_account" });
     expect(await counts(t)).toEqual({ users: 1, workspaces: 1, links: 0 });
     expect((await agentPost(t, "/agent-texts/session", { phone: PHONE })).body.status).toBe("unlinked");
   });
@@ -261,6 +262,15 @@ describe("a phone confirmed on an account with no workspace yet", () => {
     expect((await setup(t, "holder")).status).toBe("set_up");
     const links = await t.run(async (ctx) => await ctx.db.query("phoneLinks").collect());
     expect(links.map((row) => [row.userId, row.via])).toEqual([[held, "text"]]);
+  });
+
+  test("an account on the number list by its app sign-in that owns a personal workspace is named, not set up", async () => {
+    const t = setupTest();
+    const held = await heldBy(t, "n@example.invalid");
+    await createWorkspace(t, held, "held-notes", { kind: "personal" });
+    await t.run(async (ctx) => void (await syncSignInNumber(ctx, held)));
+    expect(await setup(t)).toEqual({ status: "not_eligible", why: "has_account" });
+    expect((await counts(t)).workspaces).toBe(1);
   });
 
   test("someone who came in through a work domain needs a personal email first, as in the app", async () => {
