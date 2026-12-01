@@ -41,7 +41,9 @@ export function codeMail({ pr, persona, code, expiresAt, routerHost, from }) {
     subject: `Preview pr${pr} sign-in code for ${email}`,
     text:
       `Sign-in code for ${email} on pull request #${pr}'s preview: ${code}\n\n` +
-      `Sign in at ${link}: type the address, then this code. Do not press "send me a code" first, which replaces it. It works once and expires ${new Date(expiresAt).toUTCString()}.\n` +
+      `Sign in at ${link}: type ${email}, press Continue, and stay on the code box. Run the workflow only then, and type this code there. ` +
+      `Do not press Resend code, and do not press Continue on the address again: either mints a new code that replaces this one. ` +
+      `If you pressed Continue after this code was issued, run the workflow again. It works once and expires ${new Date(expiresAt).toUTCString()}.\n` +
       `The preview holds only fictional seeded data and sends no texts or mail.\n`,
   };
 }
