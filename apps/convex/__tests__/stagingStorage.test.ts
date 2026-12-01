@@ -113,3 +113,28 @@ describe("by the number's hash", () => {
     expect(await t.mutation(internal.functions.stagingStorage.startStagingStorage, { phoneSha256: "0".repeat(64), dryRun: true })).toMatchObject({ found: false });
   });
 });
+
+describe("reset", () => {
+  test("only when asked: drops a binding that no longer opens and starts storage we keep", async () => {
+    onStaging();
+    const t = deployment();
+    const owner = await createUser(t, "aged@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "aged-staging");
+    await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "an-old-bucket" });
+    expect(await run(t, "aged-staging", false)).toMatchObject({ hasStorage: true, ourBucket: false, started: "none" });
+    expect(await t.run((ctx) => ctx.db.query("storageBindings").collect())).toHaveLength(1);
+    expect(await t.mutation(internal.functions.stagingStorage.startStagingStorage, { handle: "aged-staging", dryRun: true, reset: true })).toMatchObject({ started: "none" });
+    expect(await t.mutation(internal.functions.stagingStorage.startStagingStorage, { handle: "aged-staging", dryRun: false, reset: true })).toMatchObject({ started: "reset", provisioning: "running" });
+    expect(await t.run((ctx) => ctx.db.query("storageBindings").collect())).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("workspacePlans").unique())).toMatchObject({ managedStorage: true, managedProvisioning: "running" });
+  });
+
+  test("never off staging", async () => {
+    const t = deployment();
+    const owner = await createUser(t, "aged@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "aged-staging");
+    await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "an-old-bucket" });
+    expect(await t.mutation(internal.functions.stagingStorage.startStagingStorage, { handle: "aged-staging", dryRun: false, reset: true })).toMatchObject({ staging: false, started: "none" });
+    expect(await t.run((ctx) => ctx.db.query("storageBindings").collect())).toHaveLength(1);
+  });
+});
