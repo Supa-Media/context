@@ -26,7 +26,7 @@ import { useFieldFont } from "../../design/fieldFont";
  * paragraph as too wordy (2026-09-27). The preview updates as they type.
  *
  * No per-account email address is shown: there is none (Dev, 2026-12-01; see
- * `noAccountAddress.test.ts`). The one sentence kept is how far it can change:
+ * `onboardingScreens.test.ts`). The one sentence kept is how far it can change:
  * twice in a lifetime, and the old name stays theirs and keeps working
  * (`functions/lib/usernameChange.ts`, Dev2 2026-11-22). Finding that out later,
  * from a support reply, is the outcome it exists to prevent.

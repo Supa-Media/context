@@ -477,7 +477,6 @@ export function useDemoConsoleData(): ConsoleData {
   const [selectedContextId, setSelectedContextId] = useState<string>("seyi");
   const selectContext = useCallback((id: string) => setSelectedContextId(id), []);
   const files = useDemoFileBrowser(selectedContextId);
-  const selected = DEMO_CONTEXTS.find((context) => context.id === selectedContextId) ?? null;
 
   return {
     demo: true,
