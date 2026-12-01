@@ -40,7 +40,36 @@ export async function teamRowsInside(ctx: QueryCtx, workspace: Doc<"workspaces">
  * people other than the owner the workspace lets write (editors) or only read (members) through it, and whether it covers
  * `instructions.md` or the history ledger. Only a dry run answers it.
  */
-export type TeamBaseDetail = { at: string; depth: number; kind: "file" | "folder"; writers: number; readers: number; coversInstructions: boolean; coversLedger: boolean };
+export type TeamBaseDetail = { at: string; depth: number; kind: "file" | "folder"; writers: number; readers: number; coversInstructions: boolean; coversLedger: boolean; trace?: TeamBaseTrace };
+
+/**
+ * Who last wrote a team base, for tracing what puts one back after it was set private (Grok Bot for Architect,
+ * 2026-12-01): the workspace's notes home, how long ago the object last wrote the row (`objectAt`), and the last
+ * audit events naming the row's path, by action, client id and age only. No name, path or content.
+ */
+export type TeamBaseTrace = { home: string; objectAtAgoSec: number | null; recent: Array<{ action: string; clientId: string | null; agoSec: number }> };
+
+/** Audit events read back per workspace when tracing, newest first. */
+const TRACE_AUDIT_SCAN = 500;
+/** Events kept per team base. */
+const TRACE_EVENTS = 5;
+
+async function teamBaseTrace(ctx: QueryCtx, row: Doc<"nodes">, now: number): Promise<TeamBaseTrace> {
+  const home = (await ctx.db
+    .query("workspaceObjectHomes")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", row.workspaceId))
+    .first())?.home ?? "bucket";
+  const events = await ctx.db
+    .query("auditEvents")
+    .withIndex("by_workspace_at", (q) => q.eq("workspaceId", row.workspaceId))
+    .order("desc")
+    .take(TRACE_AUDIT_SCAN);
+  const recent = events
+    .filter((event) => event.paths.includes(row.path))
+    .slice(0, TRACE_EVENTS)
+    .map((event) => ({ action: event.action, clientId: event.actorClientId ?? null, agoSec: Math.round((now - event.at) / 1000) }));
+  return { home, objectAtAgoSec: typeof row.objectAt === "number" ? Math.round((now - row.objectAt) / 1000) : null, recent };
+}
 
 /** Folder names Tex itself creates under the Tex folder: the only names of a person's own part that may appear in `at`. */
 const TEX_OWN_FOLDERS = new Set(["transcripts", "heartbeat"]);
@@ -82,6 +111,13 @@ const teamBaseDetailValidator = v.object({
   readers: v.number(),
   coversInstructions: v.boolean(),
   coversLedger: v.boolean(),
+  trace: v.optional(
+    v.object({
+      home: v.string(),
+      objectAtAgoSec: v.union(v.number(), v.null()),
+      recent: v.array(v.object({ action: v.string(), clientId: v.union(v.string(), v.null()), agoSec: v.number() })),
+    }),
+  ),
 });
 
 export const sweep = internalMutation({
@@ -129,7 +165,7 @@ export const sweep = internalMutation({
             .query("workspaceMembers")
             .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
             .collect()).filter((m) => m.userId !== workspace.createdBy);
-          teamDetail.push(teamBaseDetail(row, texFolder, members));
+          teamDetail.push({ ...teamBaseDetail(row, texFolder, members), trace: await teamBaseTrace(ctx, row, Date.now()) });
         }
         if (dryRun || narrowTeam !== true) continue;
         const answer = await setAccessRow(ctx, { workspaceId: workspace._id, path: row.path, base: "private", actor: { userId: workspace.createdBy, role: "owner", clientId: GUARD_CLIENT } });
