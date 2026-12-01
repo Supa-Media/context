@@ -34,6 +34,39 @@ async function teamRowsInside(ctx: MutationCtx, workspace: Doc<"workspaces">, te
   return rows.filter((row) => row.goneAt === undefined && insideTexFolder(row.path, texFolder));
 }
 
+/**
+ * One team base, described for a privacy call with no names (Architect, 2026-11-30): where it sits under the Tex folder
+ * (its first part and how deep, never the rest of the path), whether it is a file or a folder, how many people other
+ * than the owner the workspace lets write (editors) or only read (members) through it, and whether it covers
+ * `instructions.md` or the history ledger. Only a dry run answers it.
+ */
+export type TeamBaseDetail = { at: string; depth: number; kind: "file" | "folder"; writers: number; readers: number; coversInstructions: boolean; coversLedger: boolean };
+
+function teamBaseDetail(row: Doc<"nodes">, texFolder: string, members: Doc<"workspaceMembers">[]): TeamBaseDetail {
+  const rel = row.path.length > texFolder.length ? row.path.slice(texFolder.length + 1) : "";
+  const parts = rel === "" ? [] : rel.split("/");
+  const covers = (name: string) => rel.toLowerCase() === name || (row.kind === "folder" && rel === "");
+  return {
+    at: parts.length === 0 ? "(the Tex folder)" : parts.length === 1 ? parts[0] : `${parts[0]}/…`,
+    depth: parts.length,
+    kind: row.kind,
+    writers: members.filter((m) => m.role === "editor").length,
+    readers: members.filter((m) => m.role === "member").length,
+    coversInstructions: covers("instructions.md"),
+    coversLedger: covers("history.ledger.json"),
+  };
+}
+
+const teamBaseDetailValidator = v.object({
+  at: v.string(),
+  depth: v.number(),
+  kind: v.union(v.literal("file"), v.literal("folder")),
+  writers: v.number(),
+  readers: v.number(),
+  coversInstructions: v.boolean(),
+  coversLedger: v.boolean(),
+});
+
 export const sweep = internalMutation({
   // `narrowTeam` sets team bases private; without it they are only counted (Architect, 2026-11-30: narrow them only when
   // none is anything but the instructions note, else Billy decides first).
@@ -49,6 +82,7 @@ export const sweep = internalMutation({
     teamOther: v.number(),
     narrowed: v.number(),
     above: v.number(),
+    teamDetail: v.array(teamBaseDetailValidator),
     done: v.boolean(),
     cursor: v.string(),
   }),
@@ -62,6 +96,7 @@ export const sweep = internalMutation({
     let teamOther = 0;
     let narrowed = 0;
     let above = 0;
+    const teamDetail: TeamBaseDetail[] = [];
     for (const workspace of page.page) {
       if (workspace.kind !== "personal") continue;
       people += 1;
@@ -72,6 +107,13 @@ export const sweep = internalMutation({
         if (!texTeamRefused(row.path, texFolder, row.access?.base)) continue;
         teamBases += 1;
         if (row.path.toLowerCase() !== `${texFolder.toLowerCase()}/instructions.md`) teamOther += 1;
+        if (dryRun) {
+          const members = (await ctx.db
+            .query("workspaceMembers")
+            .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
+            .collect()).filter((m) => m.userId !== workspace.createdBy);
+          teamDetail.push(teamBaseDetail(row, texFolder, members));
+        }
         if (dryRun || narrowTeam !== true) continue;
         const answer = await setAccessRow(ctx, { workspaceId: workspace._id, path: row.path, base: "private", actor: { userId: workspace.createdBy, role: "owner", clientId: GUARD_CLIENT } });
         if (answer.ok) narrowed += 1;
@@ -98,7 +140,7 @@ export const sweep = internalMutation({
       }
       if (aboveHere) above += 1;
     }
-    return { dryRun, people, found, revoked, failed, teamBases, teamOther, narrowed, above, done: page.isDone, cursor: page.continueCursor };
+    return { dryRun, people, found, revoked, failed, teamBases, teamOther, narrowed, above, teamDetail, done: page.isDone, cursor: page.continueCursor };
   },
 });
 
