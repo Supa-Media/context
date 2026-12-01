@@ -32,6 +32,7 @@ export type OneTimeCodePurpose =
   | "phone-sign-in"
   | "text-sign-in"
   | "text-link"
+  | "text-setup"
   | "email-proof"
   | "sign-in-email"
   | "email-recovery"
