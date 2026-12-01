@@ -202,8 +202,6 @@ or one folder and can revoke, and a folder link still hides whatever
   Boards over folders, a live map of your notes, comments, forms, drawings.
 - **Meetings** — the desktop app notices a meeting and records it without a
   bot joining the call; the note lands as Markdown in your bucket.
-- **Capture** — mail sent to `<username>@context.lc` lands in your personal
-  workspace's inbox. Shared workspaces have no capture address.
 - **Texting assistant** — Tex, a separate service, answers texts from your
   notes with your own grant, through Context's door.
 - **Websites** — a workspace's `website/` folder can be published at
@@ -219,7 +217,7 @@ or one folder and can revoke, and a folder link still hides whatever
 | `apps/mobile/`                    | The Expo app: web, iOS, Android, and the UI the desktop shell hosts        |
 | `apps/desktop/`                   | Electron shell for macOS and Linux: menu bar, meeting capture, offline queue |
 | `infra/router/`                   | Worker fronting `context.lc`: the web app, Convex auth routes, websites    |
-| `infra/email-worker/`             | Email Worker that turns mail to `<username>@context.lc` into an inbox capture |
+| `infra/email-worker/`             | Email Worker that files mail sent to a group chat's address into its home  |
 | `infra/transcribe-worker/`        | Turns a chunk of meeting audio into text; stores nothing                   |
 | `infra/site-shots/`               | Screenshots a published website for an agent's site check                  |
 | `infra/egress-service/`           | Public-only network egress for already-authorized plugin requests          |

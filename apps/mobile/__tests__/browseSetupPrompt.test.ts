@@ -144,8 +144,6 @@ function emptyContextConsole(over: {
       scaffoldQueuedAt: over.scaffoldQueuedAt,
     },
     endpoint: "https://mcp.example",
-    ingestionAddress: "seyi@example",
-    ingestion: { settings: undefined },
     files,
     fastSearch: { status: null, loading: false },
     members: { rows: [] },

@@ -19,7 +19,6 @@ import type {
   GoogleConnection,
 } from "./google/GoogleConnectionsCard";
 import type { ViewerIdentity } from "./identity";
-import type { IngestionState } from "./ingestion/settings";
 import type { MapGraph } from "./map/layout";
 import type { GroupsView } from "./groups/groups";
 import type { MembersView } from "./members/members";
@@ -530,19 +529,6 @@ export interface ConsoleData {
   googleConnections: GoogleConnection[];
   googleActions?: GoogleActions;
   endpoint: string;
-  /**
-   * The ingestion alias to display when the backend cannot yet answer for it.
-   * Derived from the slug; `ingestion.settings.address` is the real one.
-   */
-  ingestionAddress: string;
-  /**
-   * Where forwarded mail lands and who is allowed to send it.
-   *
-   * Per context, like storage: the alias is issued against a workspace, and
-   * the allow-list is the only thing standing between a semi-public address
-   * and anyone who learns it.
-   */
-  ingestion: IngestionState;
   /**
    * The file editor.
    *

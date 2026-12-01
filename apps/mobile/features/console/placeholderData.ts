@@ -21,17 +21,13 @@
  *   - only the demo path may import one, and `__tests__/liveConsoleFacts.test.ts`
  *     fails if any other module does.
  *
- * The one non-`DEMO_` placeholder left is `placeholderIngestionAddress`, and it
- * is deliberately not a claim: the card that shows it says in words that the
- * rules are not configurable yet.
- *
  * What is **not** here, because it is already live from Convex:
  *   - the list of contexts and your role in each  → `functions/workspaces.listMyWorkspaces`
  *   - the storage binding and its capabilities    → `functions/storage.getStorageBinding`
  *   - connected AI clients and revocation         → `functions/grants.listGrants` / `revokeGrant`
  *
  * The data itself is split by subject under `./placeholderData/`: `map.ts`
- * (the constellation demo), `activity.ts`, `ingestion.ts`, the three demo
+ * (the constellation demo), `activity.ts`, the three demo
  * contexts (`seyi.ts`, `lk.ts`, `publicWorship.ts` — each built from
  * `treeHelpers.ts` and, for `@seyi`, `communications.ts`), and `contexts.ts`,
  * which keys them together. This file re-exports every one of them, so this
@@ -41,7 +37,6 @@
 
 export { DEMO_GRAPH } from "./placeholderData/map";
 export { DEMO_ACTIVITY } from "./placeholderData/activity";
-export { placeholderIngestionAddress, DEMO_INGESTION } from "./placeholderData/ingestion";
 export type { DemoContextTree } from "./placeholderData/treeHelpers";
 export { DEMO_CONTEXT_TREES, demoTreeFor } from "./placeholderData/contexts";
 

@@ -230,7 +230,7 @@ function mockConsoleData(): never {
 
   return {
     demo: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     contexts: [
       {
         id: "w1",
@@ -258,8 +258,6 @@ function mockConsoleData(): never {
       updatedAt: 0,
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files,
     fastSearch: { status: null, loading: false },
     members: { members: [], loading: false },

@@ -110,8 +110,6 @@ function noBucketConsole(over: Partial<FileBrowser> = {}): ConsoleData {
     clients: [],
     storage: null,
     endpoint: "https://mcp.example",
-    ingestionAddress: "seyi@example",
-    ingestion: { settings: undefined },
     files,
     fastSearch: { status: null, loading: false },
     members: { rows: [] },

@@ -5,17 +5,16 @@ import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { GoogleConnectionsCard } from "../../google/GoogleConnectionsCard";
 import { LiveOldCopies } from "../../google/LiveOldCopies";
-import { IngestionCard } from "../../ingestion/IngestionCard";
 import { selectedContext, type ConsoleData } from "../../types";
 import { WorkspaceRefusalCard } from "./PanelHead";
 
 /**
- * Mail and calendar: the Google accounts the AI reads, the forwarding
- * address, and while the owner has not answered, the Old copies row.
+ * Mail and calendar: the Google accounts the AI reads and, while the owner has
+ * not answered, the Old copies row. There is no per-account forwarding address
+ * (Dev, 2026-12-01), so nothing here advertises one.
  *
- * Both gates are unchanged: `GoogleConnectionsCard` draws Add and Disconnect
- * only with `googleActions`, and `IngestionCard` its sender controls only with
- * `ingestion.save`, both absent for anybody who is not the owner.
+ * `GoogleConnectionsCard` draws Add and Disconnect only with `googleActions`,
+ * absent for anybody who is not the owner.
  */
 export function SourcesPanel({ data }: { data: ConsoleData }) {
   const styles = useThemedStyles(makeStyles);
@@ -46,11 +45,10 @@ export function SourcesPanel({ data }: { data: ConsoleData }) {
           {oldCopies === null ? null : (
             <LiveOldCopies workspaceId={oldCopies} open={false} onOpen={() => setOldCopiesOpen(true)} onClose={() => {}} />
           )}
-          <IngestionCard state={data.ingestion} fallbackAddress={data.ingestionAddress} />
         </View>
       ) : (
         <WorkspaceRefusalCard title="Mail and calendar belong to a personal workspace">
-          A shared workspace has no mailbox, calendar or forwarding address of its own.
+          A shared workspace has no mailbox or calendar of its own.
           Notes reach it when someone moves them here.
         </WorkspaceRefusalCard>
       )}

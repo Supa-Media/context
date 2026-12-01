@@ -180,18 +180,17 @@ describe("what the field says", () => {
 });
 
 describe("what the name becomes", () => {
-  test("the context, the path, and the mailbox", () => {
+  test("the context and the path, and no email address (Dev, 2026-12-01)", () => {
     expect(nameConsequences("fixture-person-1")).toEqual({
       context: "@fixture-person-1",
       path: "@fixture-person-1/1-projects/note.md",
-      mailbox: "fixture-person-1@context.lc",
     });
   });
 
   test("an empty field still shows the shape, with a placeholder", () => {
     const shown = nameConsequences("");
     expect(shown.context).toBe("@yourname");
-    expect(shown.mailbox).toBe("yourname@context.lc");
+    expect(shown.path).toBe("@yourname/1-projects/note.md");
   });
 });
 

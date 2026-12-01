@@ -234,8 +234,6 @@ function mockConsoleData(): never {
       updatedAt: 0,
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "someone-else@context.lc",
-    ingestion: { settings: null, loading: false },
     files,
     // Required on `ConsoleData`, and read by the status strip and the phone's
     // tree footer for how much of this context is indexed. `status: null` is

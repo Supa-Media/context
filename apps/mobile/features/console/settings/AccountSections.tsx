@@ -191,21 +191,6 @@ export function AccountSection({
           </Row>
         )}
         {/*
-          Only where it is the address this person's own workspace was issued.
-          `viewerIdentity` substitutes a derived one when the open context is
-          somebody else's, and a guess presented as a fact under the heading
-          "Profile" is a stronger claim than the rail's account block has
-          ever made.
-        */}
-        {owned && data.viewer.detail !== undefined ? (
-          <Row divided>
-            <Grow>
-              <Text variant="rowTitle">Forwarding address</Text>
-            </Grow>
-            <Text variant="mono">{data.viewer.detail}</Text>
-          </Row>
-        ) : null}
-        {/*
           Light, Dark or the device's, saved on the account so it follows the
           person to every device (Dev2, 2026-10-14).
         */}

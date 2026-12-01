@@ -108,7 +108,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | --- | --- | --- |
 | Texting lines (iMessage, SMS, WhatsApp) | The app's Tex chat | A line is a real phone number shared by every customer; a preview must never text a real person |
 | Outgoing email and SMS (sign-in codes, invitations, Tex's mail) | Nothing is sent. Sign-in codes are issued by CI and mailed only to the team inbox. A phone sign-in code for a 555-01XX number that has texted Tex in `/texts-simulator` lands in that simulator thread, through the preview's own Tex Worker (`TEX_AGENT_ORIGIN`, [sign-in-codes-from-tex](./decisions/texting-assistant/sign-in-codes-from-tex.md)) | Same reason: no mail key ever reaches a preview |
-| Mail in (a personal workspace's capture address) | None | Mail routing is per domain; a preview has no domain of its own |
+| Mail in (a group chat's address) | None | Mail routing is per domain; a preview has no domain of its own |
 | Billing (Stripe) | A test Premium switch the seed turns on | No payment key on a preview |
 | The per-workspace search database (D1) and Vectorize | The workspace object's own word and meaning indexes | A preview's config may not bind D1, Vectorize or R2 (`config.mjs`); the object indexes are production's first choice anyway |
 | Its own screenshot and transcription Workers | Staging's, shared by every preview | One copy is enough for stateless helpers |

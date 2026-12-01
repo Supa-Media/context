@@ -2,8 +2,8 @@
  * Who is signed in — which is not the same question as what is being viewed.
  *
  * The account block at the foot of the rail, and the avatar it shares an
- * initial with, are statements about **the viewer**: this is you, this is your
- * capture address, this is the way out. They used to be derived from the
+ * initial with, are statements about **the viewer**: this is you, this is the
+ * way out. They used to be derived from the
  * *selected* context — the avatar took the selected slug's initial, and the
  * name took the first `kind === "personal"` context in the list, which is
  * somebody *else's* personal context the moment one is shared with you. Click
@@ -17,7 +17,8 @@
  *    "owner"`. The kind alone is not ownership: a personal context shared with
  *    you keeps its kind and is still not you. The handle is the identity in
  *    this product (a name addresses the sole owner of the personal context it
- *    names), so its slug is the name and its capture address is the detail.
+ *    names), so its slug is the name. There is no per-account email address to
+ *    show beside it (Dev, 2026-12-01).
  *  - **An invited-only viewer** — someone who owns nothing, living entirely in
  *    contexts other people granted. They still have an identity: the email
  *    they signed in with, which the selected context's member list already
@@ -29,7 +30,6 @@
  */
 
 import { atName } from "./format";
-import { placeholderIngestionAddress } from "./placeholderData";
 
 /** The initial for a viewer with no name yet; avatars draw a faceless figure for it. */
 export const UNKNOWN_INITIAL = "?";
@@ -37,8 +37,6 @@ export const UNKNOWN_INITIAL = "?";
 export interface ViewerIdentity {
   /** "@seyi", or the sign-in email, or "Signed in". */
   name: string;
-  /** The viewer's own capture address; absent when they own no context. */
-  detail?: string;
   /** For the avatar. Derived from `name`'s source, never from the viewed context. */
   initial: string;
 }
@@ -61,17 +59,9 @@ export function ownPersonalContext<C extends IdentityContext>(
 
 export function viewerIdentity({
   contexts,
-  ownAddress,
   email,
 }: {
   contexts: readonly IdentityContext[];
-  /**
-   * The real issued capture address of the viewer's own personal context, when
-   * a subscription has answered for it. Falls back to the derived address for
-   * their own slug — the same formula the backend applies — never to another
-   * context's.
-   */
-  ownAddress?: string;
   /** The signed-in account's email, from the member row marked `isMe`. */
   email?: string;
 }): ViewerIdentity {
@@ -79,7 +69,6 @@ export function viewerIdentity({
   if (own !== null) {
     return {
       name: atName(own.slug),
-      detail: ownAddress ?? placeholderIngestionAddress(own.slug),
       initial: own.slug.slice(0, 1).toUpperCase(),
     };
   }

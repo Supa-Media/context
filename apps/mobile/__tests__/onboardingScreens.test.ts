@@ -142,7 +142,7 @@ function controller(overrides: Partial<OnboardingController>): OnboardingControl
 }
 
 describe("the name screen", () => {
-  test("does not show a capture address for a name it is rejecting", () => {
+  test("does not show a note path for a name it is rejecting", () => {
     const status = nameStatus("Ada Lovelace", undefined);
     expect(status.kind).toBe("malformed");
 
@@ -155,7 +155,9 @@ describe("the name screen", () => {
     expect(text).not.toContain("fixture-person-1 fixture-person-4@context.lc");
     expect(text).not.toContain("@fixture-person-1 fixture-person-4");
     // The placeholder shape stays, so the panel does not blink out of existence.
-    expect(text).toContain("yourname@context.lc");
+    expect(text).toContain("@yourname/1-projects/note.md");
+    // And no per-account email address, ever (Dev, 2026-12-01).
+    expect(text).not.toContain("@context.lc");
   });
 
   test("shows it the moment the name is one somebody could have", () => {
@@ -171,7 +173,7 @@ describe("the name screen", () => {
       }),
     );
 
-    expect(text).toContain("fixture-person-1@context.lc");
+    expect(text).not.toContain("@context.lc");
     expect(text).toContain("@fixture-person-1/1-projects/note.md");
   });
 

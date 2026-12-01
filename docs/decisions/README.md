@@ -98,6 +98,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 
 ## [Identity, grants, invitations, and ingestion](./identity-and-access.md)
 
+- [No per-account address is advertised](./identity-and-access/ingestion.md#no-per-account-address-is-advertised-dev-2026-12-01)
 - Ingestion is on the apex, which makes the reserved-name list a security control
 - Mail lands in a personal context and nowhere else
 - A group chat's address

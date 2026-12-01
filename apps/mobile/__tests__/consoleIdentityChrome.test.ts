@@ -200,7 +200,7 @@ function mockConsoleData(): never {
 
   return {
     demo: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     contexts: shape.contexts ?? [OWN_CONTEXT],
     // `?? null` rather than `[0]!.id`: an account with *no* contexts is a
     // state this file now mounts — it is where the claim entry lives.
@@ -212,8 +212,6 @@ function mockConsoleData(): never {
     storage: shape.storage === undefined ? S3_STORAGE : shape.storage,
     noteLimit: shape.noteLimit ?? null,
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files,
     // Required on `ConsoleData`, and read by the status strip and the phone's
     // tree footer for how much of this context is indexed. `status: null` is

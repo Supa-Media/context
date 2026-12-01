@@ -226,7 +226,7 @@ function mockConsoleData(): never {
 
   return {
     demo: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     /*
       Two, not one, and the second is the point of the pair.
 
@@ -270,8 +270,6 @@ function mockConsoleData(): never {
       conditionalWrite: true,
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files,
     // Read by the status strip and the phone's tree footer, which draw how much
     // of this context is indexed. `status: null` is "not answered yet", so

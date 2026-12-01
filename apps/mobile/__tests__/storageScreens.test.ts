@@ -181,7 +181,7 @@ describe("storage settings import", () => {
 function consoleData(storage: Partial<ConsoleStorage>): ConsoleData {
   return {
     demo: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     contexts: [
       {
         id: "w1",
@@ -216,8 +216,6 @@ function consoleData(storage: Partial<ConsoleStorage>): ConsoleData {
       disconnect: async () => ({ disconnected: true }),
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files: { listings: {} },
     /*
       A whole members view, not the two fields this file's own subject needs:

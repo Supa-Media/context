@@ -158,9 +158,6 @@ export function settingsHome({ data, sections, texLine = null, live, canSignOut 
   if (texLine !== null && texLine !== "") {
     ways.push({ id: "tex-line", title: "Messages", line: readableLine(texLine), icon: "chat", action: { kind: "copy", text: texLine } });
   }
-  if (data.viewer.detail !== undefined && data.viewer.detail !== "") {
-    ways.push({ id: "capture-address", title: "Email", line: data.viewer.detail, icon: "mail", action: { kind: "copy", text: data.viewer.detail } });
-  }
   if (ways.length > 0) out.push({ id: "reach", title: "Text Tex", scope: "everywhere", rows: ways });
 
   /* Account: you, everywhere. */

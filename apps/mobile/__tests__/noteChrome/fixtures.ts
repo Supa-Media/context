@@ -258,7 +258,7 @@ export function dataWith(
 
   return {
     demo: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     contexts: [
       {
         id: "w1",
@@ -285,8 +285,6 @@ export function dataWith(
       conditionalWrite: true,
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files,
     // Required on `ConsoleData`, and read by the status strip and the phone's
     // tree footer for how much of this context is indexed. `status: null` is
