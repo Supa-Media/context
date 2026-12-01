@@ -152,7 +152,7 @@ describe("team bases described for a privacy call", () => {
       ]),
     );
     // Each carries a trace: the notes home, the object's last write, and the last audit events on its path, no path.
-    for (const detail of dry.teamDetail) expect(detail.trace).toMatchObject({ home: "bucket", objectAtAgoSec: null, recent: expect.any(Array) });
+    for (const detail of dry.teamDetail) expect(detail.trace).toMatchObject({ home: "bucket", objectAtAgoSec: null, recent: expect.any(Array), placed: "same" });
     expect(JSON.stringify(dry.teamDetail)).not.toContain("call-mom");
     expect((await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: false })).teamDetail).toEqual([]);
   });
@@ -220,5 +220,34 @@ describe("tracing who put a team base back", () => {
     expect(detail.trace?.objectAtAgoSec).toBeGreaterThanOrEqual(29);
     expect(detail.trace?.recent).toEqual([{ action: "access.set", clientId: "some_writer", agoSec: expect.any(Number) }]);
     expect(JSON.stringify(dry.teamDetail)).not.toContain("day.md");
+  });
+});
+
+describe("a team base whose stored path its parents no longer spell", () => {
+  test("is traced as moved, and the marked narrowing sets the row itself private", async () => {
+    // Paths built from parents, as a workspace whose readers build them (`pathsBuilt`).
+    const before = process.env.CONTEXT_TREE_PATHS;
+    process.env.CONTEXT_TREE_PATHS = "built";
+    try {
+      const t = setupTest();
+      const owner = await createUser(t, "owner@example.com");
+      const ws = await createWorkspace(t, owner, "texedit-stale", { kind: "personal" });
+      await seedTreeRows(t, ws, ["tex/", "tex/transcripts/", "tex/transcripts/day.md"]);
+      const id = await t.run(async (ctx) => {
+        const row = await nodeAt(ctx.db, ws, "tex/transcripts/day.md");
+        // The stored path is stale: the parents still spell day.md.
+        await ctx.db.patch(row!._id, { access: { base: "team" }, path: "tex/transcripts/old.md" });
+        return row!._id;
+      });
+      const dry = await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true });
+      expect(dry.teamBases).toBe(1);
+      expect(dry.teamDetail[0].trace?.placed).toBe("moved");
+      expect(await t.action(internal.functions.texFolderTeamNarrow.narrow, {})).toMatchObject({ narrowed: 1, failed: 0 });
+      expect(await t.run(async (ctx) => (await ctx.db.get(id))?.access?.base)).not.toBe("team");
+      expect(await t.mutation(internal.functions.texFolderEditGrants.sweep, { dryRun: true })).toMatchObject({ teamBases: 0 });
+    } finally {
+      if (before === undefined) delete process.env.CONTEXT_TREE_PATHS;
+      else process.env.CONTEXT_TREE_PATHS = before;
+    }
   });
 });

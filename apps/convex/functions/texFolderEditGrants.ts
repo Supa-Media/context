@@ -18,6 +18,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { texFolderPath } from "./lib/noteIds/texHome";
+import { located } from "./lib/nodes/paths";
 import { granteeInputOf, setAccessRow, type GranteeInput } from "./lib/nodes/setAccess";
 
 /** Workspaces read per page. */
@@ -47,7 +48,7 @@ export type TeamBaseDetail = { at: string; depth: number; kind: "file" | "folder
  * 2026-12-01): the workspace's notes home, how long ago the object last wrote the row (`objectAt`), and the last
  * audit events naming the row's path, by action, client id and age only. No name, path or content.
  */
-export type TeamBaseTrace = { home: string; objectAtAgoSec: number | null; recent: Array<{ action: string; clientId: string | null; agoSec: number }> };
+export type TeamBaseTrace = { home: string; objectAtAgoSec: number | null; recent: Array<{ action: string; clientId: string | null; agoSec: number }>; placed: "same" | "moved" | "none" };
 
 /** Audit events read back per workspace when tracing, newest first. */
 const TRACE_AUDIT_SCAN = 500;
@@ -68,7 +69,11 @@ async function teamBaseTrace(ctx: QueryCtx, row: Doc<"nodes">, now: number): Pro
     .filter((event) => event.paths.includes(row.path))
     .slice(0, TRACE_EVENTS)
     .map((event) => ({ action: event.action, clientId: event.actorClientId ?? null, agoSec: Math.round((now - event.at) / 1000) }));
-  return { home, objectAtAgoSec: typeof row.objectAt === "number" ? Math.round((now - row.objectAt) / 1000) : null, recent };
+  // Whether the row's stored path is where its parents put it now: a row whose parents spell no path is reached by
+  // nobody, and a narrowing by its stored path lands on another row or on none.
+  const live = await located(ctx.db, row);
+  const placed = live === null ? "none" : live.path === row.path ? "same" : "moved";
+  return { home, objectAtAgoSec: typeof row.objectAt === "number" ? Math.round((now - row.objectAt) / 1000) : null, recent, placed };
 }
 
 /** Folder names Tex itself creates under the Tex folder: the only names of a person's own part that may appear in `at`. */
@@ -116,6 +121,7 @@ const teamBaseDetailValidator = v.object({
       home: v.string(),
       objectAtAgoSec: v.union(v.number(), v.null()),
       recent: v.array(v.object({ action: v.string(), clientId: v.union(v.string(), v.null()), agoSec: v.number() })),
+      placed: v.union(v.literal("same"), v.literal("moved"), v.literal("none")),
     }),
   ),
 });

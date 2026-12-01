@@ -20,6 +20,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import { objectFirst } from "./lib/rowWatch/objectFirst";
 import { texFolderPath } from "./lib/noteIds/texHome";
 import { setAccessRow } from "./lib/nodes/setAccess";
+import { located } from "./lib/nodes/paths";
 import { GUARD_CLIENT, teamRowsInside } from "./texFolderEditGrants";
 
 /** Workspaces read per page. */
@@ -56,7 +57,17 @@ export const narrowIn = internalMutation({
     let failed = 0;
     for (const row of await teamRowsInside(ctx, workspace, texFolder)) {
       if (!texTeamRefused(row.path, texFolder, row.access?.base)) continue;
-      const answer = await setAccessRow(ctx, { workspaceId, path: row.path, base: "private", actor: { userId: workspace.createdBy, role: "owner", clientId: GUARD_CLIENT } });
+      // A row's stored path can be one its parents no longer spell. Narrowing by that path would find no row and only
+      // leave a pending entry (answered ok), so the team base stayed: production, 2026-12-01, three times.
+      const live = await located(ctx.db, row);
+      if (live === null) {
+        // No path reaches it, so nobody reads it; its base is set private on the row itself.
+        await ctx.db.patch(row._id, { access: { base: "private" } });
+        narrowed += 1;
+        continue;
+      }
+      if (!texTeamRefused(live.path, texFolder, row.access?.base)) continue;
+      const answer = await setAccessRow(ctx, { workspaceId, path: live.path, base: "private", actor: { userId: workspace.createdBy, role: "owner", clientId: GUARD_CLIENT } });
       if (answer.ok) narrowed += 1;
       else failed += 1;
     }
