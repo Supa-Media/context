@@ -72,7 +72,11 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "day", type: "date" },
       { name: "channel", type: "text" },
       { name: "day1_active", type: "number" },
+      // The first touch's `ref` token (Billy, 2026-12-01), added after the sheet was made: an older sheet gains it,
+      // empty for every account before it, and nothing is guessed for them.
+      { name: "ref", type: "text" },
     ],
+    added: ["ref"],
   },
   replies: {
     file: "tex-replies.csv",
@@ -168,6 +172,11 @@ const BUG_CHANNELS = new Set(["app", "tex", "tex-group", "agent"]);
 /** The app's platforms and vital kinds (`apps/convex/functions/appVitals.ts`). */
 const APP_PLATFORMS = new Set(["web", "desktop", "ios", "android"]);
 const APP_KINDS = new Set(["start", "load", "session", "error"]);
+/**
+ * A sign-up's `ref` token, as `REF_TOKEN` in `packages/shared/src/signupChannel.ts` says it (a test holds the two
+ * equal): a short lower-case token, never a URL or another query key. Anything else an export carries is not written.
+ */
+export const REF_TOKEN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 /** A report's reference: the 32-hex event id the person was told. */
 const REFERENCE = /^[0-9a-f]{32}$/;
 
@@ -274,7 +283,9 @@ export async function usageRows(exported, { key, held, now }) {
     // what the sheet holds stays, so an empty export never clears a hand correction and an old `unknown` stays one.
     const real = typeof made.channel === "string" && SIGNUP_CHANNELS.has(made.channel) ? made.channel : "";
     const channel = real !== "" ? real : typeof old?.channel === "string" ? old.channel : "";
-    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0" });
+    // The ref token the same way: the export's when it is a token, else what the sheet holds, never cleared.
+    const ref = typeof made.ref === "string" && REF_TOKEN.test(made.ref) ? made.ref : typeof old?.ref === "string" && REF_TOKEN.test(old.ref) ? old.ref : "";
+    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref });
   }
 
   for (const reply of exported.replies ?? []) {
@@ -414,7 +425,7 @@ export async function runUsageSource(deps) {
   for (const name of present) {
     const spec = USAGE_SHEETS[name];
     const { sheet, text, current } = read[name];
-    const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [] });
+    const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [] });
     if (!merged.ok) return failed(`Nothing more was written: ${merged.refused}.`);
     total += merged.rows;
     if (merged.text === text) continue;
