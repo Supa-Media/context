@@ -64,8 +64,22 @@ jobs:
           narrowed=0
           above=0
           detail='[]'
+          # Team bases are set private with each workspace's object told first (`texFolderTeamNarrow.ts`): a narrowing
+          # written to Convex alone came back on team. The sweep after it only counts them.
+          if [ "$NARROW" = "true" ] && [ "$DRY_RUN" = "false" ]; then
+            ncursor=""
+            for page in $(seq 1 2000); do
+              nargs='{}'
+              if [ -n "$ncursor" ]; then nargs=$(jq -cn --arg cursor "$ncursor" '{cursor: $cursor}'); fi
+              nanswer=$(npx convex run functions/texFolderTeamNarrow:narrow "$nargs" 2>/dev/null)
+              narrowed=$((narrowed + $(echo "$nanswer" | jq -r '.narrowed')))
+              failed=$((failed + $(echo "$nanswer" | jq -r '.failed')))
+              if [ "$(echo "$nanswer" | jq -r '.done')" = "true" ]; then break; fi
+              ncursor=$(echo "$nanswer" | jq -r '.cursor')
+            done
+          fi
           for page in $(seq 1 2000); do
-            args=$(jq -cn --argjson dry "$DRY_RUN" --argjson narrow "$NARROW" '{dryRun: $dry, narrowTeam: $narrow}')
+            args=$(jq -cn --argjson dry "$DRY_RUN" '{dryRun: $dry}')
             if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
             answer=$(npx convex run functions/texFolderEditGrants:sweep "$args" 2>/dev/null)
             people=$((people + $(echo "$answer" | jq -r '.people')))
