@@ -36,18 +36,35 @@ async function teamRowsInside(ctx: MutationCtx, workspace: Doc<"workspaces">, te
 
 /**
  * One team base, described for a privacy call with no names (Architect, 2026-11-30): where it sits under the Tex folder
- * (its first part and how deep, never the rest of the path), whether it is a file or a folder, how many people other
- * than the owner the workspace lets write (editors) or only read (members) through it, and whether it covers
+ * (a fixed label, never a name a person gave a file or folder, and how deep), whether it is a file or a folder, how many
+ * people other than the owner the workspace lets write (editors) or only read (members) through it, and whether it covers
  * `instructions.md` or the history ledger. Only a dry run answers it.
  */
 export type TeamBaseDetail = { at: string; depth: number; kind: "file" | "folder"; writers: number; readers: number; coversInstructions: boolean; coversLedger: boolean };
+
+/** Folder names Tex itself creates under the Tex folder: the only names of a person's own part that may appear in `at`. */
+const TEX_OWN_FOLDERS = new Set(["transcripts", "heartbeat"]);
+
+/**
+ * The fixed label for `at`, so a person's file or folder name never reaches a public log: "(the Tex folder)", the two
+ * Tex files by their own names, a Tex-owned folder by its name, and "other" for everything else.
+ */
+function teamBaseLabel(row: Doc<"nodes">, rel: string, parts: string[]): string {
+  if (parts.length === 0) return "(the Tex folder)";
+  const lower = rel.toLowerCase();
+  if (lower === "instructions.md" || lower === "history.ledger.json") return lower;
+  const first = parts[0].toLowerCase();
+  // A file named `heartbeat` is a person's, not Tex's folder: only a folder (or something inside one) counts.
+  if (TEX_OWN_FOLDERS.has(first) && (parts.length > 1 || row.kind === "folder")) return first;
+  return "other";
+}
 
 function teamBaseDetail(row: Doc<"nodes">, texFolder: string, members: Doc<"workspaceMembers">[]): TeamBaseDetail {
   const rel = row.path.length > texFolder.length ? row.path.slice(texFolder.length + 1) : "";
   const parts = rel === "" ? [] : rel.split("/");
   const covers = (name: string) => rel.toLowerCase() === name || (row.kind === "folder" && rel === "");
   return {
-    at: parts.length === 0 ? "(the Tex folder)" : parts.length === 1 ? parts[0] : `${parts[0]}/…`,
+    at: teamBaseLabel(row, rel, parts),
     depth: parts.length,
     kind: row.kind,
     writers: members.filter((m) => m.role === "editor").length,
