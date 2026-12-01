@@ -7,6 +7,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { internal } from "../_generated/api";
 import { createUser, createWorkspace, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
 import { MANAGED_R2_ACCOUNT_ID_ENV_VAR } from "../functions/lib/managedStorage";
@@ -93,5 +94,22 @@ describe("staff start a staging account's storage", () => {
     await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "fake-bucket" });
     expect(await run(t, "someone", false)).toMatchObject({ hasStorage: true, started: "none" });
     expect(await t.run((ctx) => ctx.db.query("workspacePlans").collect())).toEqual([]);
+  });
+});
+
+describe("by the number's hash", () => {
+  test("finds the personal workspace of the account a number is linked to", async () => {
+    onStaging();
+    const t = deployment();
+    const owner = await createUser(t, "texter@example.invalid");
+    await createWorkspace(t, owner, "texter");
+    const other = await createUser(t, "other@example.invalid");
+    await createWorkspace(t, other, "other");
+    await t.run((ctx) => ctx.db.insert("phoneLinks", { userId: owner, phone: "+15555550100", linkedAt: 1 }));
+    const hash = createHash("sha256").update("+15555550100").digest("hex");
+    expect(await t.mutation(internal.functions.stagingStorage.startStagingStorage, { phoneSha256: hash, dryRun: false })).toMatchObject({ found: true, started: "started" });
+    const plans = await t.run((ctx) => ctx.db.query("workspacePlans").collect());
+    expect(plans).toHaveLength(1);
+    expect(await t.mutation(internal.functions.stagingStorage.startStagingStorage, { phoneSha256: "0".repeat(64), dryRun: true })).toMatchObject({ found: false });
   });
 });
