@@ -122,15 +122,38 @@ export function orphanNames(scripts, openPrs) {
  * The Cloudflare client for one token. A 404 resolves to null, which callers
  * treat as already gone. Tests pass their own `api` with the same `request`.
  */
-export function cloudflareApi(token) {
-  return { request: (method, path) => cloudflareRequest(token, method, path) };
+export function cloudflareApi(token, { fetchImpl = fetch, wait = sleep } = {}) {
+  return { request: (method, path) => cloudflareRequest(token, method, path, { fetchImpl, wait }) };
 }
 
-async function cloudflareRequest(token, method, path) {
-  const response = await fetch(`${API}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-  });
+/** How many times a request Cloudflare rate-limits (HTTP 429) is tried before it fails. */
+export const RATE_LIMIT_ATTEMPTS = 6;
+const MAX_WAIT_MS = 60_000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * How long to wait before try `attempt` (1-based) after a 429: Retry-After when
+ * Cloudflare sends one (whole seconds), else 1, 2, 4, 8, 16 s; never over a minute.
+ */
+export function rateLimitWait(response, attempt) {
+  const seconds = Number(response.headers?.get?.("retry-after"));
+  const ms = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 1000 * 2 ** (attempt - 1);
+  return Math.min(ms, MAX_WAIT_MS);
+}
+
+async function cloudflareRequest(token, method, path, { fetchImpl = fetch, wait = sleep } = {}) {
+  let response;
+  // Emptying an old preview's buckets deletes objects one by one, and R2 rate-limits that.
+  // Only a 429 is tried again; every other failure throws at once, as before.
+  for (let attempt = 1; ; attempt += 1) {
+    response = await fetchImpl(`${API}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
+    if (response.status !== 429 || attempt >= RATE_LIMIT_ATTEMPTS) break;
+    await wait(rateLimitWait(response, attempt));
+  }
   if (response.status === 404) return null;
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.success === false) {
