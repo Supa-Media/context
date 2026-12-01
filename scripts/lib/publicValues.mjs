@@ -24,6 +24,13 @@ const PUBLIC_SENDER = /@(?:users\.noreply\.github\.com|anthropic\.com)$|^gmail-a
 // A 32-hex value nobody could hold: the hex digits in order, or one digit repeated.
 const PLACEHOLDER_HEX = /^(?:(?:0123456789abcdef){2}|(?:fedcba9876543210){2}|([0-9a-f])\1{31})$/;
 const SAFE_HOST_PART = /^(?:example|fake|fixture|other|your-|<|\$\{|my-|preview|staging|context-[a-z-]*pr\d+)/i;
+// A North American number written with separators or parentheses, in any of the usual punctuated forms (an area code
+// in parentheses or followed by a dot, dash or space, then the exchange and line). The lookbehind and lookahead keep
+// it out of longer digit runs, versions, dates, IP addresses and hex ids. It needs a separator, so a bare ten-digit
+// run is not a phone number here.
+const NANP_SEPARATED = /(?<![\w.+-])(?:\+?1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\d|[.-]\d)/g;
+// Ten digits whose area code or exchange is 555: the fake numbers the docs and fixtures use (`555-01xx` included).
+const is555 = (ten) => ten.slice(0, 3) === "555" || ten.slice(3, 6) === "555";
 
 /** Each rule: a category, a name, and what it finds in one line (an array of matched values). */
 export const RULES = [
@@ -66,7 +73,13 @@ export const RULES = [
   [
     "fixture",
     "phone number outside the 555 exchange",
-    (line) => (line.match(/\+1[2-9]\d{9}\b/g) ?? []).filter((phone) => !/^\+1(?:\d{3}555|555\d{3})\d{4}$/.test(phone)),
+    (line) => [
+      ...(line.match(/\+1[2-9]\d{9}\b/g) ?? []).filter((phone) => !is555(phone.slice(2))),
+      ...(line.match(NANP_SEPARATED) ?? []).filter((phone) => {
+        const digits = phone.replace(/\D/g, "");
+        return !is555(digits.length === 11 ? digits.slice(1) : digits);
+      }),
+    ],
   ],
 ];
 
