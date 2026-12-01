@@ -15,13 +15,14 @@
  *   `onboardingEventOf` taking any name                           1 failed ("only codes are kept")
  *   `labOnboardingHandler` skipping the developer check           1 failed ("counts for a developer only")
  *   `deletePersonalRows` leaving onboarding events                1 failed ("an account's events go with it")
+ *   `countRealAsk` skipping the tool check                         1 failed ("a 1:1 text answered with a tool ...")
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { addMember, asUser, createUser, createWorkspace, seedGoogleConnection, setupTest, type TestConvex } from "./fixtures.helpers";
+import { addMember, asUser, createUser, createWorkspace, gatewayPost, seedGoogleConnection, setupTest, type TestConvex } from "./fixtures.helpers";
 import { ACCESS_A, ACCESS_B, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
 import { capabilitiesAt, causeOf, lifeRung, onboardingEventOf, type PersonFacts } from "../functions/lib/texOnboarding";
 import { factsOf, recordOnboarding, rungsOf } from "../functions/texOnboarding";
@@ -177,6 +178,39 @@ describe("setting up by text records the handle step", () => {
     const rows = await t.run((ctx) => ctx.db.query("texOnboardingEvents").collect());
     expect(rows.map((row) => [row.kind, row.name, row.outcome])).toEqual([["step", "handle", "done"]]);
     expect((await t.run((ctx) => factsOf(ctx, rows[0].userId)))?.handle).not.toBeNull();
+  });
+});
+
+describe("real asks are counted from Tex's turns", () => {
+  test("a 1:1 text answered with a tool that worked counts once; a group text, a failure or a bare reply does not", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada", ADA);
+    const { accessToken } = (await post(t, "/agent-texts/session", { phone: ADA })).body as { accessToken: string };
+    const turn = (body: Record<string, unknown>) =>
+      gatewayPost(t, "/gateway/agent-turn", {
+        accessToken,
+        expectedWorkspaceId: null,
+        provider: "builtin",
+        model: "@cf/fake/model",
+        outcome: "answered",
+        kind: "one",
+        ms: 100,
+        modelMs: 50,
+        toolMs: 50,
+        rounds: 1,
+        inputTokens: 1,
+        outputTokens: 1,
+        trace: [{ kind: "model", ok: true, ms: 50 }, { kind: "tool", tool: "write", ok: true, ms: 50 }],
+        ...body,
+      });
+    await turn({});
+    await turn({});
+    await turn({ kind: "group" });
+    await turn({ outcome: "failed" });
+    await turn({ trace: [{ kind: "model", ok: true, ms: 50 }] });
+    await turn({ trace: [{ kind: "tool", tool: "write", ok: false, ms: 50 }] });
+    const facts = await t.run((ctx) => factsOf(ctx, ada));
+    expect(facts?.facts.filter((f) => f.name === "real_asks").map((f) => f.value)).toEqual([1, 2]);
   });
 });
 
