@@ -71,7 +71,8 @@ import { recordOnboarding } from "./texOnboarding";
  * name first and suggests a handle from it (`lib/textSetup/nameFirst.ts`).
  * Then a short name, a yes or a six-digit code reach here too, each cut out
  * and held to its shape by the Worker and the route, still never the message.
- * Over SMS a picked handle waits for the code Tex texted the number.
+ * Over SMS a picked handle waits for the code Tex texted the number, in either
+ * exchange (`handleFirstOverSms`).
  */
 
 /** How long an unanswered "what handle?" stands; a later text asks again. */
@@ -183,8 +184,9 @@ export const answerSetupText = internalMutation({
     if (flow === "name" && nameFirstSetupOn()) {
       return await nameFirst(ctx, phone, who, asked, now, said ?? {}, { sms: sms === true, newCodeHash });
     }
-    // Handle first: an SMS's words decide nothing here, so it is only ever asked.
-    if (sms === true) candidate = undefined;
+    // Handle first over SMS: a picked handle waits on the code texted to the number, as name first's does
+    // (production's first-text check, 2026-12-01: an SMS phone was asked for a handle and could never give one).
+    if (sms === true) return await handleFirstOverSms(ctx, phone, who, asked, now, said ?? {}, newCodeHash);
     if (asked === null || asked.at + SETUP_ASK_TTL_MS <= now) {
       if (asked === null) await ctx.db.insert("textSetups", { stage: "asked", phone, at: now });
       else await ctx.db.patch(asked._id, { at: now });
@@ -199,6 +201,32 @@ export const answerSetupText = internalMutation({
     return await setUp(ctx, phone, who, availability.normalized, asked._id);
   },
 });
+
+/**
+ * Handle first over SMS. An SMS's sender can be faked, so its word alone never makes an account: the handle it
+ * picks is held as `pending` and Tex texts the number a code (`nameFirstStep`'s handle step, which name first
+ * uses the same way). Only the six digits coming back set it up.
+ */
+async function handleFirstOverSms(
+  ctx: MutationCtx,
+  phone: string,
+  who: Who,
+  asked: Doc<"textSetups"> | null,
+  now: number,
+  said: Said,
+  newCodeHash: string | undefined,
+): Promise<SetupAnswer> {
+  if (asked === null || asked.at + SETUP_ASK_TTL_MS <= now) {
+    const fresh = { stage: "asked" as const, phone, at: now, step: "handle" as const };
+    if (asked === null) await ctx.db.insert("textSetups", fresh);
+    else await ctx.db.replace(asked._id, fresh);
+    return { status: "ask" };
+  }
+  // A row asked before this shipped has no step: it is at the handle.
+  const step = await nameFirstStep(ctx, { ...asked, step: "handle" }, { ...said, yes: undefined }, { sms: true, newCodeHash });
+  if (step.status !== "set_up_with") return step;
+  return await setUp(ctx, phone, who, step.handle, asked._id);
+}
 
 async function nameFirst(
   ctx: MutationCtx,
