@@ -18,11 +18,33 @@
 
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
 import { planFor } from "./lib/billing/plan";
+import { personalWorkspaceOf } from "./lib/faces/people";
 import { stagingStorageIsFree } from "./lib/managedStorage";
 import { startTextedStorage } from "./lib/textSetup/storage";
+
+/**
+ * The personal workspace of the account a texting number is linked to, the number named by the hex SHA-256 of its
+ * E.164 form, so the workflow's public log never carries it. Staging's link list is small; each is hashed here.
+ */
+async function personalWorkspaceOfPhone(ctx: MutationCtx, phoneSha256: string): Promise<Doc<"workspaces"> | null> {
+  const wanted = phoneSha256.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(wanted)) return null;
+  for (const link of await ctx.db.query("phoneLinks").take(5000)) {
+    if ((await sha256Hex(link.phone)) !== wanted) continue;
+    return await personalWorkspaceOf(ctx, link.userId);
+  }
+  return null;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 type Report = {
   staging: boolean;
@@ -35,12 +57,11 @@ type Report = {
 };
 
 export const startStagingStorage = internalMutation({
-  args: { handle: v.string(), dryRun: v.boolean() },
-  handler: async (ctx, { handle, dryRun }): Promise<Report> => {
+  args: { handle: v.optional(v.string()), phoneSha256: v.optional(v.string()), dryRun: v.boolean() },
+  handler: async (ctx, { handle, phoneSha256, dryRun }): Promise<Report> => {
     const empty: Report = { staging: stagingStorageIsFree(), found: false, personal: false, hasStorage: false, managedStorage: false, provisioning: null, started: "none" };
     if (!empty.staging) return empty;
-    const slug = handle.trim().replace(/^@/, "").toLowerCase();
-    const workspace = await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", slug)).unique();
+    const workspace = phoneSha256 !== undefined ? await personalWorkspaceOfPhone(ctx, phoneSha256) : handle !== undefined ? await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", handle.trim().replace(/^@/, "").toLowerCase())).unique() : null;
     if (workspace === null) return empty;
     const binding = await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).unique();
     const plan = await planFor(ctx, workspace._id);

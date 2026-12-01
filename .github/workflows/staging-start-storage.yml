@@ -10,9 +10,15 @@ on:
   workflow_dispatch:
     inputs:
       handle:
-        description: "The staging account's handle (its personal workspace's name)."
+        description: "The staging account's handle (its personal workspace's name). Or leave it blank and give phone_sha256."
         type: string
-        required: true
+        required: false
+        default: ""
+      phone_sha256:
+        description: "Instead of a handle: the hex SHA-256 of the texting number in E.164, the account it is linked to (the number itself never goes in this public log)."
+        type: string
+        required: false
+        default: ""
       dry_run:
         description: "Report only; start nothing."
         type: boolean
@@ -42,10 +48,16 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           HANDLE: ${{ inputs.handle }}
+          PHONE_SHA256: ${{ inputs.phone_sha256 }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          args=$(jq -cn --arg handle "$HANDLE" --argjson dry "$DRY_RUN" '{handle: $handle, dryRun: $dry}')
+          if [ -n "$PHONE_SHA256" ]; then
+            case "$PHONE_SHA256" in *[!0-9a-f]*) echo "phone_sha256 must be lowercase hex" >&2; exit 1 ;; esac
+            args=$(jq -cn --arg hash "$PHONE_SHA256" --argjson dry "$DRY_RUN" '{phoneSha256: $hash, dryRun: $dry}')
+          else
+            args=$(jq -cn --arg handle "$HANDLE" --argjson dry "$DRY_RUN" '{handle: $handle, dryRun: $dry}')
+          fi
           answer=$(npx convex run functions/stagingStorage:startStagingStorage "$args" 2>/dev/null)
           echo "$answer" | jq -c .
           if [ "$(echo "$answer" | jq -r .staging)" != "true" ]; then echo "refused: not staging"; exit 1; fi
