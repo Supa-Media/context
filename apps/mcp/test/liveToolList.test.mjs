@@ -112,9 +112,11 @@ test("the full list stays compact", () => {
   // list stood at 17,601 with 78.
   // Raised to 18,000 on 2026-11-29 for `render_page` (fetch with args render: a picture of an app page, asked for by
   // the owner), unlisted but defined, and fetch's args line naming it: the list stood at 17,835 with 79.
-  // Raised to 18,300 on 2026-12-01 for `answer_report` (send answer_report: staff answer a bug report, asked for by
+  // Raised to 18,100 on 2026-12-01 for read_note's versions and version and write_note's restore (a note's history,
+  // asked for by Billy and Grok Bot after a tool save wiped a note): the list stood at 18,005 with 79.
+  // Raised to 18,400 on 2026-12-01 for `answer_report` (send answer_report: staff answer a bug report, asked for by
   // Billy): one more tool's line.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 18_300);
+  assert.ok(liveToolListSection(toolDefinitions()).length < 18_400);
 });
 
 /* -------------------------------------------------------------------------- */

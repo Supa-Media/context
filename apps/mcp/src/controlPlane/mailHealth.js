@@ -37,6 +37,20 @@ export function createMailHealthMethods({ post }) {
         }));
     },
 
+    /**
+     * The person's own onboarding state for their Tex's Nudge (`apps/convex/functions/texOnboarding.ts`
+     * `stateForOwner`): `{ rung, has }`, their life rung (a to d, or null) and the catalog marks they have, by code.
+     * The same owner rule as their mailboxes; null for anyone else or a control plane that answers nothing.
+     */
+    async readOnboardingState(accessToken, workspaceId) {
+      const parsed = await post("/gateway/tex-onboarding-state", { accessToken, expectedWorkspaceId: workspaceId }, { timeoutMs: MAIL_HEALTH_TIMEOUT_MS });
+      const state = parsed?.state;
+      if (state === null || typeof state !== "object") return null;
+      const rung = ["a", "b", "c", "d"].includes(state.rung) ? state.rung : null;
+      const has = state.has !== null && typeof state.has === "object" ? Object.fromEntries(Object.entries(state.has).filter(([name, value]) => /^[a-z_]{1,32}$/.test(name) && typeof value === "boolean").slice(0, 20)) : {};
+      return { rung, has };
+    },
+
     /** Tex's check-in is about to text these states. Answers how many the control plane kept. */
     async raiseMailNotices(accessToken, workspaceId, mailboxes) {
       const parsed = await post("/gateway/mail-health/raised", {

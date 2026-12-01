@@ -82,6 +82,30 @@ be dodged:
    action `save_many` checks each note, as each is one ordinary save. The gateway's own writers (comments, remember, mail, meeting summaries) are not checked: they
    read the whole note and save it back whole.
 
+## A note's versions
+
+`read_note { versions: true }` (`fetch` with `args { versions: true }`) lists a note's recent versions, newest first,
+with each one's etag, when it was saved and its line count; `version: "<etag>"` reads one; `write_note { restore:
+"<etag>" }` puts one back as a new save, so a restore can itself be undone (`tools/notes/versions.js`). Asked for by
+Billy and Grok Bot (2026-11-30) after a tool save wiped a 64-line note to 13 lines, so a wipe that got through can be
+seen and reversed.
+
+- **Nothing new is stored.** The versions are the document's last 16 saves, rebuilt from the markers its editing
+  state already keeps (`@context/collaboration` `noteVersions`, `packages/collaboration/src/history.js`), plus the
+  first version the oldest marker follows when its file is kept. A rebuilt text that misses its marker's length and
+  hash is left out, never shown wrong. Markers now carry the time they were saved (`at`); older ones say "time not
+  kept". Idle versions kept in the bucket only are not listed.
+- **The same access as the note.** Every call reads the note through `toolReadNote` first, so a note the caller may
+  not see is "not found" in the same words, and a restore is a save through `toolWriteNote` against the version just
+  read, with its write access, privacy, audit and conflict check.
+- **Comments and mail are kept as they are now.** Only the text above them goes back, and a restore that would take
+  out a comment's anchor is refused, as a part write is. Encrypted notes and drawings are not read here.
+- A purge (`redact`) removes the versions with the history, as it should.
+
+Dropping the anchor check strands a comment's thread; restoring the version whole drops mail sent since; restoring
+without the current etag overwrites a save that landed meanwhile. `apps/mcp/test/noteVersions.test.mjs` and
+`packages/collaboration/test/history.mjs` fail if any of these is reversed.
+
 ## What stays the same
 
 - **Privacy.** The part is cut from the answer `toolReadNote` already gave, after `canSee` passed and the body was

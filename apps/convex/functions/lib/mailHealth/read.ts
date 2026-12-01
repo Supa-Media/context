@@ -42,10 +42,10 @@ export type MailboxHealth = {
 /** More than anyone connects; the read stays bounded. */
 const MAX_CONNECTIONS = 50;
 
-type Cleared = { workspaceId: Id<"workspaces">; userId: Id<"users">; clientId: string };
+export type Cleared = { workspaceId: Id<"workspaces">; userId: Id<"users">; clientId: string };
 
 /** The owner of this personal workspace, off the token's live grant, or null for anyone else. */
-async function clearOwner(ctx: QueryCtx, hashedAccessToken: string, expectedWorkspaceId: string): Promise<Cleared | null> {
+export async function clearOwner(ctx: QueryCtx, hashedAccessToken: string, expectedWorkspaceId: string): Promise<Cleared | null> {
   const session = await resolveGrantByAccessTokenHandler(ctx, { hashedAccessToken });
   if (session === null) return null;
   const covered = session.workspaces.find((entry) => entry.workspaceId === expectedWorkspaceId);

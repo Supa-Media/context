@@ -44,6 +44,7 @@ import {
   type StepOutcome,
 } from "./lib/texOnboarding";
 import { SIGNUP_CHANNELS } from "@context/shared";
+import { clearOwner } from "./lib/mailHealth/read";
 
 const DAY_MS = 86_400_000;
 /** The most events one Worker call may carry. */
@@ -300,3 +301,22 @@ export async function exportOnboarding(ctx: QueryCtx, since: number, rungSince: 
   }
   return { events, rungs, cut };
 }
+
+/**
+ * The person's own onboarding state, for their own Tex's Nudge (its tagged offer list,
+ * capability-ladder design B2a: "Tex is given each person's state each turn, as information"): their life rung now and
+ * the catalog marks they have. Only the owner of their personal workspace, off the token's own grant (`clearOwner`,
+ * the mail-health rule); null for anyone else. Codes and booleans only, never a word or another person.
+ */
+export const stateForOwner = internalQuery({
+  args: { hashedAccessToken: v.string(), expectedWorkspaceId: v.string() },
+  returns: v.union(v.null(), v.object({ rung: v.union(v.null(), v.string()), has: v.record(v.string(), v.boolean()) })),
+  handler: async (ctx, args) => {
+    const cleared = await clearOwner(ctx, args.hashedAccessToken, args.expectedWorkspaceId);
+    if (cleared === null) return null;
+    const facts = await factsOf(ctx, cleared.userId);
+    if (facts === null) return null;
+    const now = Date.now();
+    return { rung: lifeRung(facts, now), has: capabilitiesAt(facts, now) };
+  },
+});

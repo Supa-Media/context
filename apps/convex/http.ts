@@ -160,6 +160,7 @@ import { calendarChannelRoute, calendarPushHandler, pubsubPushHandler, pubsubPus
 import { sheetRowsHandler, sheetSourceRoute } from "./functions/lib/sheetSourceRoute";
 import { TEX_MACHINE_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texMachines";
 import { BOT_HELPER_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/botHelpers";
+import { TEX_ONBOARDING_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texOnboarding";
 import { ingestEncryptionSiblings } from "./functions/lib/managedEncryptionFns/storeOption";
 import { addAuthHttpRoutes, withSecurityHeaders } from "./functions/lib/httpSecurityHeaders";
 
@@ -993,8 +994,7 @@ http.route({ path: "/agent-texts/jobs/end", method: "POST", handler: agentWorker
 http.route({ path: "/agent-texts/jobs/linked", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobLinkedHandler) });
 http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler) });
 
-/* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`). Each path is built by the gateway factory. */
-for (const [path, handler] of TEX_MACHINE_GATEWAY_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
-for (const [path, handler] of BOT_HELPER_GATEWAY_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // a bot's helpers
+/* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`), a bot's helpers, and a person's own onboarding state for their Tex (`texOnboarding.ts`). */
+for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
 
 export default http;

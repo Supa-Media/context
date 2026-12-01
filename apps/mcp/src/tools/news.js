@@ -48,6 +48,13 @@ export const TOOL_NEWS = Object.freeze([
     newTool: true,
   },
   {
+    date: "2026-12-01",
+    text:
+      "fetch on a note takes args { versions: true }: its recent versions, newest first, each with its etag, when it was saved and its line " +
+      'count; args { version: "<etag>" } reads one. write takes args { restore: "<etag>" } on the note\'s path to put that version back as a ' +
+      "new save (its comments and mail stay as they are now), so a save that wiped a note can be undone.",
+  },
+  {
     date: "2026-11-30",
     text:
       'write with args { insert: "append" } (or "prepend") and no section adds content to the end of the note (before its comments and mail) or ' +
@@ -570,7 +577,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "754c35fe";
+export const TOOL_SHAPE = "8d37942d";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
