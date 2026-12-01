@@ -41,7 +41,7 @@ const CHEVRON = (
 export const LISTED_NEXT = "When you're let in, we'll text you Tex's number. Text it hello and Tex sets you up.";
 
 /** What the first line says under the field. */
-export const EMAIL_WHY = "Invite only for now. We're letting people in a few at a time. Already in? We'll email you a code.";
+export const EMAIL_WHY = "We'll email you a code to sign in or create your account.";
 
 export function InlineSignUp() {
   const [mode, setMode] = useState<"phone" | "email">("email");
@@ -206,7 +206,7 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
       }}
     >
       <label className="tp-label" htmlFor="tp-email">
-        Join the waitlist
+        Sign in or sign up
       </label>
       <div className="tp-row">
         <span className="tp-field" data-bad={flow.error ? "" : undefined}>
@@ -228,7 +228,7 @@ function EmailLine({ flow, onPhone }: { flow: EmailSignIn; onPhone: () => void }
           />
         </span>
         <button type="submit" className="tp-go" disabled={flow.submitting}>
-          Join the waitlist
+          Get started
         </button>
       </div>
       {error}
@@ -403,7 +403,7 @@ function PhoneLine({ replace, onEmail }: { replace: (href: string) => void; onEm
       </div>
       {error}
       <p className="tp-small" id="tp-phone-why">
-        We'll text you a code. A number we don't know yet joins the waitlist.{" "}
+        We'll text you a code to sign in or create your account.{" "}
         <button type="button" className="tp-link" onClick={onEmail}>
           Use email instead
         </button>

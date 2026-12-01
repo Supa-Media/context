@@ -51,7 +51,7 @@ function JoinSection() {
       <Headline as="h2">
         <span id="lp-join-title">Get on the same page</span>
       </Headline>
-      <p>We're letting people in a few at a time.</p>
+      <p>Sign up free with an email or a phone number.</p>
       <div className="lp-card">
         <LandingSignUp />
       </div>

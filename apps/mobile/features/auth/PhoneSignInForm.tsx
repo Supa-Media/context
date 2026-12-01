@@ -55,9 +55,6 @@ export function PhoneSignInForm({
   if (sentTo === null) {
     return (
       <View>
-        <Text variant="eyebrow" style={styles.eyebrow}>
-          Invite only for now
-        </Text>
         <Text role="heading" aria-level={headingLevel} style={styles.pitch}>
           {PHONE_SIGN_IN_HEADING}
         </Text>
@@ -154,7 +151,6 @@ export function PhoneSignInForm({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    eyebrow: { marginBottom: space.x2, color: colors.muted },
     pitch: {
       fontFamily: fonts.display,
       fontSize: t.h2,

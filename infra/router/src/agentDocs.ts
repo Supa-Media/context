@@ -75,12 +75,11 @@ A workspace is one tree of notes, addressed as \`@name\`.
 
 ## 3. Share with someone you trust
 
-Context does not charge for an account. Sign-up is not open to every address.
+Context does not charge for an account.
 
-1. Each person joins the waitlist at [context.lc](${GUIDE_ORIGIN}) with an email or a phone number.
-2. A sign-in code is sent once that address is admitted. An invitation to a workspace also lets that address create an account.
-3. Make a shared workspace for the notes you both should see. The personal workspace stays with its owner.
-4. The owner invites the other person by email or \`@handle\`, as an editor or a member. Only an owner can invite. An owner cannot be created by an invitation.
+1. Each person signs up at [context.lc](${GUIDE_ORIGIN}) with an email or a phone number, and gets a sign-in code.
+2. Make a shared workspace for the notes you both should see. The personal workspace stays with its owner.
+3. The owner invites the other person by email or \`@handle\`, as an editor or a member. Only an owner can invite. An owner cannot be created by an invitation.
 
 Roles:
 
@@ -170,7 +169,7 @@ A workspace is one tree of notes, addressed as \`@name\` (2 to 32 lowercase lett
 
 ## 4. Share with someone you trust
 
-Context does not charge. A new address joins the waitlist at [context.lc](${GUIDE_ORIGIN}). A sign-in code is sent after the address is admitted. An invitation also lets that address create an account.
+Context does not charge. Anyone can sign up at [context.lc](${GUIDE_ORIGIN}) with an email or a phone number.
 
 The owner of a shared workspace invites the other person by email or \`@handle\`, as an editor or a member.
 

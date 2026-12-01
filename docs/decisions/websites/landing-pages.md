@@ -98,5 +98,5 @@ Test: `apps/mobile/__tests__/landingRoute.test.ts` and `landingPages.test.ts`
 `adminWaitlistRender.test.ts`, the waitlist tests in
 `apps/convex/__tests__/waitlist.test.ts` and `phoneSignIn.test.ts`, and
 `e2e/webkit/landingPages.spec.ts` (a opens on Dev's line, the whole conversation shows at once
-with nothing animating, a phone from 375 to 430 wide gets the phone sizes with the button under the field, the sign-up and the conversation fit a laptop's first screen, the button says "Join the waitlist",
+with nothing animating, a phone from 375 to 430 wide gets the phone sizes with the button under the field, the sign-up and the conversation fit a laptop's first screen, the button says "Get started",
 b is the old page with its map and editor, c is the shell, retired letters go home).
