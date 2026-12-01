@@ -32,6 +32,7 @@ import { botsRootRefusal } from "./botsRoot.js";
 import { normalizePath } from "../../notes/paths.js";
 import { memoWho } from "../../mail/memo.js";
 import { toolSetMailMemo } from "./mailMemo.js";
+import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
 /** A note in a bot's or an area's mail folder, where every agent line says what it used. */
@@ -157,6 +158,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     if (request.join !== undefined || request.text !== undefined) return toolError("mail.read_only goes alone: set it, then join or send in another call");
     return toolSetMailMemo(store, scope, rules, overrides, args, request.read_only);
   }
+  // `{ close: true, where?, reason? }`: a bot's won't-reply, which leaves its queue and writes nothing (`mailClose.js`).
+  if (isMailClose(request)) return toolCloseMail(store, scope, rules, overrides, args);
   const joining = request.join !== undefined;
   if (joining && request.text !== undefined) return toolError("mail takes join or text, not both");
   if (!joining && typeof request.text !== "string") return toolError('mail.text is required to send; or pass mail: { join: "name" } to join');

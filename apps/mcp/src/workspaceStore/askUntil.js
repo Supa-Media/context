@@ -94,7 +94,7 @@ export function askUntil(sql, { facts, inbox, now = Date.now }) {
       if (waiting.length === 0) return;
       const props = facts.props({ paths: [path] }, () => true).props?.[0] ?? null;
       if (props === null || props.sealed || !finished(props.props)) return;
-      for (const row of waiting) inbox()?.closeAsk?.(row.bot, { noteId: row.note_id, note: row.note }, Number(row.at));
+      for (const row of waiting) inbox()?.closeAsk?.(row.bot, { noteId: row.note_id, note: row.note }, Number(row.at), { where: path });
       sql.exec("DELETE FROM ws_ask_until WHERE ref = ?", path);
     },
   };

@@ -59,6 +59,8 @@ function seatOf(store, bot, judge) {
 }
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** A note's id from its object key, `notes/<id>.md`, as the bot inbox keys its items (`botMail.js`). */
+const noteIdOf = (key) => /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(key)?.[1] ?? null;
 const text = (value, max) => typeof value === "string" && value !== "" && value.length <= max;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -123,8 +125,17 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     if (op === MAIL_OPS.READS) return { served: true, found: true, path: note.row.path, reads: reads.of(note.row.id) };
     const held = heldText(store, note.key);
     if (held === null || !hasMailBlock(held.text)) return { served: true, recorded: false };
-    const { reader, name = null, by, clientName = null } = fields;
-    return { served: true, recorded: reads.record(note.row.id, { reader, name, by, clientName }) };
+    const { reader, name = null, by, clientName = null, bot = null } = fields;
+    const recorded = reads.record(note.row.id, { reader, name, by, clientName });
+    // A bound bot's read marks what waits for it in this note read (`botInbox.js` `read`); never fails the read.
+    if (recorded && by === "ai" && typeof bot === "string" && bot !== "") {
+      try {
+        store.areaRoutines?.inbox?.read?.(bot, { noteId: noteIdOf(note.key), note: note.row.path }, now());
+      } catch {
+        // The receipt is kept either way.
+      }
+    }
+    return { served: true, recorded };
   }
   if (op === MAIL_OPS.SINCE) {
     if (typeof fields.name !== "string" || !NAME.test(fields.name)) throw new MailAskRefused("a mail ask names its mailbox's name");
