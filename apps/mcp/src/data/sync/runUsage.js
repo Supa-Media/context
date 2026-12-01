@@ -198,6 +198,9 @@ export const USAGE_SHEETS = Object.freeze({
     // Feedback's 2-day replies reads `answered - filed`); an older sheet gains it empty.
     hand: ["status", "answered"],
     added: ["answered"],
+    // `answered` fills itself when a reply reached the person (`feedback.markFeedbackAnswered`), only while the
+    // cell is empty: a date the team typed stays.
+    fill: ["answered"],
     columns: [
       { name: "reference", type: "text" },
       { name: "filed", type: "date" },
@@ -366,7 +369,8 @@ export async function usageRows(exported, { key, held, now }) {
     if (!Number.isFinite(bug?.at) || typeof bug.reference !== "string" || !REFERENCE.test(bug.reference) || !BUG_CHANNELS.has(bug.channel)) continue;
     const person = await mac(bug.userId);
     if (person === null) continue;
-    bugs.push({ reference: bug.reference, filed: instant(bug.at), person, channel: bug.channel, status: "open", answered: "" });
+    const answered = Number.isFinite(bug.answeredAt) && bug.answeredAt >= bug.at ? instant(bug.answeredAt) : "";
+    bugs.push({ reference: bug.reference, filed: instant(bug.at), person, channel: bug.channel, status: "open", answered });
   }
 
   // Connector calls: one row per call, by its surface, tool, action and time. The cause is one of the fixed codes
@@ -500,7 +504,7 @@ export async function runUsageSource(deps) {
   for (const name of present) {
     const spec = USAGE_SHEETS[name];
     const { sheet, text, current } = read[name];
-    const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [] });
+    const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [], fillColumns: spec.fill ?? [] });
     if (!merged.ok) return failed(`Nothing more was written: ${merged.refused}.`);
     total += merged.rows;
     if (merged.text === text) continue;

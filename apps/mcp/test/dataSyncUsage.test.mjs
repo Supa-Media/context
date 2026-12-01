@@ -15,6 +15,8 @@
  *    still checked owners only" fails on the guest-listed missing connector-calls.csv.
  * 9. `usageRows` taking any ref value: "a sign-up's ref token ..." fails; dropping `addedColumns` from the merge:
  *    "a sign-ups sheet made before the ref column gains it ..." fails.
+ * 10. `mergeSynced` filling a fill column over a typed cell: "a bug's answered fills itself ..." fails; dropping
+ *     `fillColumns` from the merge fails the same test on `b`.
  */
 
 import assert from "node:assert/strict";
@@ -194,6 +196,28 @@ test("a bug's status and answer are the team's: a run adds it as open and unansw
   assert.deepEqual(bugs.rows.map((row) => [row.reference.slice(0, 1), row.status, row.answered]), [["a", "fixed in #1", "2026-11-25T12:00:00Z"], ["b", "open", ""]]);
 });
 
+test("a bug's answered fills itself once a reply reached the person, only while the cell is empty", { skip }, async () => {
+  const exported = structuredClone(EXPORT);
+  const w = await usageWorld({ exported });
+  await arm(w, w.alice, "data/usage/about.md");
+  const key = `files/${w.usage.ids.bugs}.csv`;
+  // The team typed an answer on `a` by hand; `b` has none.
+  const text = await (await w.alice.bucket.get(key)).text();
+  await w.alice.bucket.put(key, text.replace(/open,(\r?\n|$)/, "open,2026-11-25T12:00:00Z$1"));
+  for (const bug of exported.bugs) bug.answeredAt = NOW + 60_000;
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  const stamped = new Date(NOW + 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  let bugs = await w.usage.sheet("bugs");
+  assert.deepEqual(bugs.rows.map((row) => [row.reference.slice(0, 1), row.status, row.answered]), [["a", "open", "2026-11-25T12:00:00Z"], ["b", "open", stamped]]);
+  // A later run never moves a filled answer, even when the export says otherwise.
+  for (const bug of exported.bugs) bug.answeredAt = NOW + 120_000;
+  w.clock.now = NOW + 7_200_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  bugs = await w.usage.sheet("bugs");
+  assert.deepEqual(bugs.rows.map((row) => row.answered), ["2026-11-25T12:00:00Z", stamped]);
+});
+
 test("a bug-reports sheet made before the answered column gains it, empty, and keeps the team's status", { skip }, async () => {
   const w = await usageWorld();
   const filed = new Date(NOW - 90_000).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -216,11 +240,15 @@ test("a bug row is a reference, a time, a person id and a channel: nothing else 
         { at: NOW, userId: "bad id with spaces", channel: "app", reference: "e".repeat(32) },
         { at: "yesterday", userId: "uBea", channel: "app", reference: "f".repeat(32) },
         { at: NOW, userId: "uBea", channel: "agent", reference: "0".repeat(32), message: "secret words" },
+        { at: NOW, userId: "uBea", channel: "app", reference: "1".repeat(32), answeredAt: NOW + 1000 },
+        { at: NOW, userId: "uBea", channel: "app", reference: "2".repeat(32), answeredAt: NOW - 1000 },
       ],
     },
     { key: KEY, held: { activity: new Map(), signups: new Map() }, now: NOW },
   );
-  assert.deepEqual(rows.bugs.map((row) => [row.reference.slice(0, 1), row.channel]), [["c", "tex-group"], ["0", "agent"]]);
+  assert.deepEqual(rows.bugs.map((row) => [row.reference.slice(0, 1), row.channel]), [["c", "tex-group"], ["0", "agent"], ["1", "app"], ["2", "app"]]);
+  // An answer is a time after the report; one before it is no answer.
+  assert.deepEqual(rows.bugs.map((row) => row.answered), ["", "", new Date(NOW + 1000).toISOString().replace(/\.\d{3}Z$/, "Z"), ""]);
   assert.equal(JSON.stringify(rows.bugs).includes("secret"), false);
   assert.equal(JSON.stringify(rows.bugs).includes("uBea"), false);
 });

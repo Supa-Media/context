@@ -106,9 +106,11 @@ export interface UsageExport {
   /**
    * Reports people sent about a bug: the app's bug button, Tex by text or in a group chat, or another AI's
    * `report_problem`. Never one about content, never one still sending. Its reference (the event id the person was
-   * told, and a Tex bug note's `reference:`), its channel, when and whose account: never a word of it.
+   * told, and a Tex bug note's `reference:`), its channel, when and whose account, and when the person first heard
+   * back (`answeredAt`, once a reply reached them): never a word of it. A report answered inside the window comes
+   * again even when it was filed before it.
    */
-  bugs: { at: number; userId: string; channel: "app" | "tex" | "tex-group" | "agent"; reference: string }[];
+  bugs: { at: number; userId: string; channel: "app" | "tex" | "tex-group" | "agent"; reference: string; answeredAt?: number }[];
   /**
    * Tex onboarding (`functions/texOnboarding.ts`): its events since `since`, and each recent sign-up's life rung now and
    * at each checkpoint, by account id for the gateway to MAC. Codes only.
@@ -183,12 +185,28 @@ export const exportRows = internalQuery({
       .withIndex("by_createdAt", (q) => q.gte("createdAt", bugsSince))
       .take(MAX_EXPORT_ROWS + 1);
     if (receipts.length > MAX_EXPORT_ROWS) cut = true;
+    // A report filed before the window but answered inside it comes again, so its row gains its `answered`.
+    const answered = await ctx.db
+      .query("feedbackReceipts")
+      .withIndex("by_answeredAt", (q) => q.gte("answeredAt", Math.min(since, bugsSince)))
+      .take(MAX_EXPORT_ROWS + 1);
+    if (answered.length > MAX_EXPORT_ROWS) cut = true;
+    const seen = new Set<string>();
     const bugs: UsageExport["bugs"] = [];
-    for (const receipt of receipts.slice(0, MAX_EXPORT_ROWS)) {
+    for (const receipt of [...receipts.slice(0, MAX_EXPORT_ROWS), ...answered.slice(0, MAX_EXPORT_ROWS)]) {
       // A receipt from before channels were kept can't say it was a bug rather than a report about content.
       if (receipt.state !== "sent" || receipt.channel === undefined || receipt.channel === "content") continue;
-      bugs.push({ at: receipt.createdAt, userId: receipt.userId as string, channel: receipt.channel, reference: receipt.eventId });
+      if (seen.has(receipt._id)) continue;
+      seen.add(receipt._id);
+      bugs.push({
+        at: receipt.createdAt,
+        userId: receipt.userId as string,
+        channel: receipt.channel,
+        reference: receipt.eventId,
+        ...(receipt.answeredAt === undefined ? {} : { answeredAt: receipt.answeredAt }),
+      });
     }
+    bugs.sort((a, b) => a.at - b.at);
 
     const onboarding = await exportOnboarding(ctx, since, now - RUNG_EXPORT_DAYS * DAY_MS, MAX_EXPORT_ROWS, now);
     if (onboarding.cut) cut = true;
