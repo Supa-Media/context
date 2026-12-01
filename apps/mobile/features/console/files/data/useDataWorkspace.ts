@@ -35,9 +35,12 @@ export interface DataWorkspace {
   readonly rowsOf: RowsOf;
   /** The data folder's notes: about.md lines and metric notes. */
   readonly notes: readonly ListNote[] | null;
+  /** The metrics named that are worked out elsewhere (the gateway, `elsewhere`), which this reads no sheet for. */
+  readonly elsewhere: readonly MetricNote[];
 }
 
 const NO_NOTES: readonly ListNote[] = [];
+const NO_METRICS: readonly MetricNote[] = [];
 
 const folderOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
@@ -89,6 +92,17 @@ export function sheetsRead(metrics: readonly MetricNote[], sources: readonly Dat
 }
 
 /**
+ * `metrics` split into those worked out here (`chosen`: one that counts notes, or whose formula cannot be read) and
+ * those the gateway works out (`elsewhere`: one that reads only sheets), so the page reads no sheet for the second.
+ */
+export function splitElsewhere(metrics: readonly MetricNote[], sources: readonly DataSource[]): { chosen: readonly MetricNote[]; elsewhere: readonly MetricNote[] } {
+  const chosen: MetricNote[] = [];
+  const elsewhere: MetricNote[] = [];
+  for (const metric of metrics) (!metric.parsed.ok || sheetsRead([metric], sources).counted ? chosen : elsewhere).push(metric);
+  return { chosen, elsewhere };
+}
+
+/**
  * `only`: the metrics the page draws, by `metricKey`, or null (the default) for every one. The Areas and Bots pages
  * name only the metrics their areas track, so they read only the sheets those formulas name: every sheet in the data
  * folder was read for them before, about 7 MB in Supa's workspace on 2026-12-01 (the GitHub workflow-runs sheet alone
@@ -100,7 +114,7 @@ export function useDataWorkspace(
   source: FolderListSource | undefined,
   listings: Listings,
   now: number,
-  only: { names: ReadonlySet<string>; keyOf: (name: string) => string } | null = null,
+  only: { names: ReadonlySet<string>; keyOf: (name: string) => string; elsewhere?: boolean } | null = null,
 ): DataWorkspace {
   const { listingOf, loadListing } = listings;
   /*
@@ -165,12 +179,16 @@ export function useDataWorkspace(
   const onlyKey = only?.keyOf;
   const onlyWords = onlyNames === null ? null : [...onlyNames].sort().join("\n");
   // The metrics worked out here, and the sheets they read: every one, unless the page named a few.
-  const chosen = useMemo(
+  const named = useMemo(
     () => (onlyNames === null || onlyKey === undefined ? metrics : chosenMetrics(metrics, onlyNames, onlyKey)),
     // `onlyWords` stands for `onlyNames`, which may be a new set with the same names on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [metrics, onlyWords, onlyKey],
   );
+  // With `elsewhere`, a metric that reads only sheets is worked out by the gateway (`live/metricsRoute.js`), and only
+  // one that counts notes, or whose formula cannot be read, is worked out here.
+  const elsewhereOn = only?.elsewhere === true;
+  const { chosen, elsewhere } = useMemo(() => (elsewhereOn ? splitElsewhere(named, sources) : { chosen: named, elsewhere: NO_METRICS }), [elsewhereOn, named, sources]);
   const reads = useMemo(() => (onlyWords === null ? null : sheetsRead(chosen, sources)), [onlyWords, chosen, sources]);
 
   // The Context source counts the folders its about.md names, from the reader's own notes of them.
@@ -217,5 +235,5 @@ export function useDataWorkspace(
     linkedFolders.every((folder) => listingOf(folder) !== undefined) &&
     sheetsSettled(source?.readBody, wanted.keys()) &&
     [...countRead.values()].every((list) => list !== null);
-  return { sources, metrics, uses, sheets, worked, settled, rowsOf, notes: dataNotes };
+  return { sources, metrics, uses, sheets, worked, settled, rowsOf, notes: dataNotes, elsewhere };
 }

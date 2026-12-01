@@ -13,7 +13,7 @@ import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
 import { sourcesIn } from "../features/console/files/data/sources";
 import { metricOf } from "../features/console/files/data/metrics";
-import { chosenMetrics, sheetsRead } from "../features/console/files/data/useDataWorkspace";
+import { chosenMetrics, sheetsRead, splitElsewhere } from "../features/console/files/data/useDataWorkspace";
 import { metricKey } from "../features/console/files/folderPage/areas/seat";
 
 function entry(path: string, kind: "file" | "folder" = "file"): FileEntry {
@@ -54,5 +54,13 @@ describe("the Areas and Bots pages read only what their areas track", () => {
     const named = chosenMetrics(METRICS, new Set([metricKey("Merged PRs"), metricKey("Revenue")]), metricKey);
     expect(sheetsRead(named, sources)).toEqual({ paths: new Set(["data/github/pull-requests.csv", "data/stripe/revenue.csv"]), counted: false });
     expect(sheetsRead(chosenMetrics(METRICS, new Set([metricKey("Open findings")]), metricKey), sources).counted).toBe(true);
+  });
+
+  test("a metric that reads only sheets is worked out elsewhere; one that counts notes, or cannot be read, here", () => {
+    const broken = metric("broken", "Broken", "count(");
+    const { chosen, elsewhere } = splitElsewhere([...METRICS, broken], sources);
+    expect(elsewhere.map((each) => each.slug)).toEqual(["merged", "check-time", "revenue"]);
+    expect(chosen.map((each) => each.slug)).toEqual(["open", "broken"]);
+    expect(sheetsRead(chosen, sources).paths.size).toBe(0);
   });
 });

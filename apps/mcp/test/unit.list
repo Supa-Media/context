@@ -339,6 +339,7 @@ test/dateStamp.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
 test/mailNotesRoute.test.mjs
+test/metricsRoute.test.mjs
 test/mailReads.test.mjs
 test/mailOwner.test.mjs
 test/noteReadRoute.test.mjs

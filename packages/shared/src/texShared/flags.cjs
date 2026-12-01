@@ -54,6 +54,12 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "areas.metrics-in-browser": {
+    label: "Area metrics in the browser",
+    description: "The Areas page works its metrics out in the browser from the sheets, as before the gateway served them: the rollback while the gateway's readings settle in.",
+    added: "2026-12-01",
+    expires: "2026-12-15",
+  },
   "mail.in-notes": {
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",

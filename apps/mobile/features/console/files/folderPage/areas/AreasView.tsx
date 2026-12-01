@@ -136,7 +136,7 @@ export function AreasView(props: AreasViewProps) {
   // the metrics these areas track are worked out, and so only their sheets read, until a picker or builder wants all.
   const [everyMetric, setEveryMetric] = useState(false);
   const tracked = useMemo(() => (everyMetric ? null : onBots ? NO_METRICS : trackedMetrics(tree)), [everyMetric, onBots, tree]);
-  const { metrics: workspace, ws } = useWorkspaceMetrics(host?.source, listings, tracked);
+  const { metrics: workspace, ws } = useWorkspaceMetrics(host?.source, listings, tracked, host?.workspaceId ?? null);
   const readingOf = useCallback(
     (seat: Seat) => areaReading(seat.metrics[0], workspace, readings.get(seat.folder)),
     [readings, workspace],

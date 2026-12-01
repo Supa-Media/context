@@ -37,6 +37,8 @@ export interface WorkspaceMetrics {
   /** The data folder's notes have come, so "no metrics" is an answer and not a wait. */
   readonly known: boolean;
   readonly now: number;
+  /** The newest dated row behind each metric the gateway worked out, by its path: the page holds none of its sheets. */
+  readonly newest?: ReadonlyMap<string, number | null>;
 }
 
 const keyOf = metricKey;
@@ -73,6 +75,7 @@ export interface AreaReading extends Reading {
 
 /** The newest dated row across the sheets a metric reads, the Context source's counted ones aside: they are counted now. */
 function newestRow(metric: MetricNote, ws: WorkspaceMetrics): number | null {
+  if (ws.newest?.has(metric.path) === true) return ws.newest.get(metric.path) ?? null;
   if (!metric.parsed.ok) return null;
   const bySlug = sourceBySlug(ws.sources);
   let latest: number | null = null;
