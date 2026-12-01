@@ -3,7 +3,6 @@ import { type MutationCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
-import { checkAvailability } from "./lib/nameClaims";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
 import { isPhoneAdmitted } from "./lib/waitlist";
 import { phoneSignInPaused } from "./lib/emailProof";
@@ -18,7 +17,7 @@ import { scheduleSignInAlert } from "./signInAlerts";
 import { isPhoneNumber, TEXTS_CLIENT_ID } from "./textLinks";
 import { acceptPhoneInvitations } from "./lib/invitations/join";
 import { clearTextingStopped } from "./lib/numberList";
-import { cleanName, nameFirstSetupOn, nameFirstStep, offer, type Said } from "./lib/textSetup/nameFirst";
+import { cleanName, nameFirstSetupOn, nameFirstStep, offer, setupAvailability, type Said } from "./lib/textSetup/nameFirst";
 import { recordOnboarding } from "./texOnboarding";
 
 /**
@@ -194,7 +193,7 @@ export const answerSetupText = internalMutation({
     }
     if (candidate === undefined) return { status: "rejected", reason: "not_a_handle" };
 
-    const availability = await checkAvailability(ctx, candidate.slice(0, MAX_CANDIDATE));
+    const availability = await setupAvailability(ctx, candidate.slice(0, MAX_CANDIDATE));
     if (!availability.available) {
       return { status: "rejected", reason: availability.reason, handle: availability.normalized.slice(0, 40) };
     }

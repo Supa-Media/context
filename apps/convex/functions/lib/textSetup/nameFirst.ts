@@ -39,7 +39,7 @@
 
 import type { Id } from "../../../_generated/dataModel";
 import type { MutationCtx } from "../../../_generated/server";
-import { checkAvailability } from "../nameClaims";
+import { checkAvailability, type NameAvailability } from "../nameClaims";
 import { NAME_MAX_LENGTH, NAME_MIN_LENGTH } from "../names";
 import { isIsolatedPreview } from "../previewDeployment";
 
@@ -113,6 +113,20 @@ export function handleSeeds(name: string): string[] {
   return [...new Set(seeds.map((seed) => seed.slice(0, NAME_MAX_LENGTH).replace(/-+$/, "")).filter(fits))];
 }
 
+/**
+ * Words a setup text means as a greeting or a thanks, never as the username picked: setup reads one word as the
+ * pick, and a "hi" mid-setup was held as @hi (production rerun, 2026-12-01). Refused only here, as `reserved`, so
+ * the person gets the suggestion again; nobody already holding one of these names loses it.
+ */
+const NOT_A_PICK = new Set(["hi", "hii", "hey", "heyy", "hello", "hiya", "heya", "howdy", "hola", "yo", "sup", "thanks", "thx", "ok", "okay"]);
+
+/** `checkAvailability` for a word texted during setup, which also refuses a greeting. */
+export async function setupAvailability(ctx: MutationCtx, word: string): Promise<NameAvailability> {
+  const normalized = word.trim().toLowerCase();
+  if (NOT_A_PICK.has(normalized)) return { available: false, reason: "reserved", normalized };
+  return await checkAvailability(ctx, word);
+}
+
 /** The first free handle for `name`, or undefined when none of its seeds is. */
 export async function suggestHandle(ctx: MutationCtx, name: string): Promise<string | undefined> {
   for (const seed of handleSeeds(name).slice(0, MAX_SUGGESTION_CHECKS)) {
@@ -173,7 +187,7 @@ export async function nameFirstStep(
   if (pick === undefined) {
     return { status: "rejected", reason: "not_a_handle", ...(row.suggested === undefined ? {} : { suggested: row.suggested }) };
   }
-  const availability = await checkAvailability(ctx, pick.slice(0, 64));
+  const availability = await setupAvailability(ctx, pick.slice(0, 64));
   if (!availability.available) {
     // Their own pick, or a suggestion taken since: offer a fresh one beside the refusal.
     const suggested = row.name === undefined ? undefined : await suggestHandle(ctx, row.name);

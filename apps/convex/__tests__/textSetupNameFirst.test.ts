@@ -141,6 +141,10 @@ describe("over iMessage", () => {
     expect(await step(t, { name: "Ada Lovelace" })).toEqual({ status: "suggest", name: "Ada Lovelace", suggested: "ada-lovelace" });
     expect(await step(t, { word: "ada" })).toEqual({ status: "rejected", reason: "taken", handle: "ada", suggested: "ada-lovelace" });
     expect(await step(t, { word: "admin" })).toMatchObject({ status: "rejected", reason: "reserved" });
+    // A greeting mid-setup is never held as the pick (production rerun, 2026-12-01: "hi" became @hi).
+    for (const word of ["hi", "Hey", "yo"]) {
+      expect(await step(t, { word, name: word })).toMatchObject({ status: "rejected", reason: "reserved", suggested: "ada-lovelace" });
+    }
     expect(await step(t, { name: "what is this" })).toEqual({ status: "rejected", reason: "not_a_handle", suggested: "ada-lovelace" });
     expect((await counts(t)).users).toBe(1);
   });
