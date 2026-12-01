@@ -58,4 +58,6 @@ jobs:
       environment: production
       sync-secrets-script: scripts/sync-secrets-to-convex.sh
       force-redeploy: ${{ github.event.inputs.force_redeploy == 'true' }}
-    secrets: inherit
+    # No `secrets: inherit`: this workflow is inert (placeholder convex-url) and a
+    # caller that inherits hands every repository secret to a workflow on `@main`
+    # of another repo. Add named secrets here when the redeploy path is wired up.
