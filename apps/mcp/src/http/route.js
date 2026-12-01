@@ -63,6 +63,7 @@ import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.j
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
+import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
 import { handleLiveTicket, LIVE_TICKET_PATH } from "../live/ticket.js";
 import { FILE_OP_PATHS, handleFileOp } from "../live/fileOpsRoute.js";
 import { handleInbox } from "../ingestion/inboxRoute.js";
@@ -303,6 +304,8 @@ export async function route(request, env, ctx) {
     const trashListRoute = path === TRASH_LIST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
     const mailNotesRoute = path === MAIL_NOTES_PATH;
+    // The Areas page's metric readings, worked out from the sheets the reader may read (`live/metricsRoute.js`).
+    const metricsRoute = path === METRICS_PATH;
     // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
     const grantRoute = GRANT_PATHS.has(path);
     if (
@@ -321,6 +324,7 @@ export async function route(request, env, ctx) {
       folderNotesRoute ||
       trashListRoute ||
       mailNotesRoute ||
+      metricsRoute ||
       grantRoute ||
       appRoute ||
       texPageRoute ||
@@ -441,6 +445,7 @@ export async function route(request, env, ctx) {
       if (folderNotesRoute) return handleFolderNotes(request, store, session);
       if (trashListRoute) return handleTrashList(request, store, session);
       if (mailNotesRoute) return handleMailNotes(request, store, session);
+      if (metricsRoute) return handleMetrics(request, store, session);
       if (noteWriteRoute) {
         // The save's change is recorded as this person's, from the app (`activity/record.js`).
         store.actor = actorFor(session);

@@ -596,3 +596,9 @@ working list in a folder nobody opening the area sees; scanning area folders
 for sheets makes every Data page load read the whole areas tree. Tests:
 `apps/mcp/test/dataSheetLinks.test.mjs`, the linked-sheet case in
 `apps/mcp/test/dataSyncSnap.test.mjs`, `apps/mobile/__tests__/dataLinkedSheets.test.ts`.
+
+## The Areas page's readings come from the gateway
+
+The Areas page asks the gateway for the readings it draws and reads no sheet
+(Architect, 2026-12-01). In full:
+[readings-from-the-gateway](./data-and-metrics/readings-from-the-gateway.md).
