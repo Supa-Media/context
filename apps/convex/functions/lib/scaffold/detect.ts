@@ -68,10 +68,16 @@ export async function hasExistingContext(
      * Absent, anything occupies, as before.
      */
     ownKeys?: ReadonlySet<string>;
+    /** Told what made the bucket count as somebody's context, by key or root prefix. */
+    witness?: (what: string) => void;
   } = {},
 ): Promise<boolean> {
+  const saw = (what: string): true => {
+    options.witness?.(what);
+    return true;
+  };
   for (const key of [PRIVACY_KEY, INDEX_KEY]) {
-    if ((await store.get(key)) !== null) return true;
+    if ((await store.get(key)) !== null) return saw(key);
   }
 
   let cursor: string | undefined = undefined;
@@ -85,14 +91,14 @@ export async function hasExistingContext(
     const own = options.ownKeys;
     for (const object of listing.objects ?? []) {
       if (isPlumbingKey(object.key) || own?.has(object.key) === true) continue;
-      return true;
+      return saw(object.key);
     }
     for (const prefix of listing.delimitedPrefixes ?? []) {
       if (isPlumbingKey(prefix)) continue;
       // A prefix is Context's own only when every key under it is one of the exact keys it holds: `notes/` for
       // the activity log, and `tex/` for Tex's notes, whose keys are `tex/<owner>/notes/<id>.md`.
-      if (own !== undefined && (await onlyOwnKeysUnder(store, prefix, own))) continue;
-      return true;
+      if (own !== undefined && (await onlyOwnKeysUnder(store, prefix, own, saw))) continue;
+      return saw(prefix);
     }
     if (!listing.truncated) return false;
     // A walk that did not finish knows nothing, and `false` here is the
@@ -114,7 +120,12 @@ export async function hasExistingContext(
  * Whether every key under `prefix` is one of `ownKeys`, and there is at least one. Unfinished means no, as
  * everywhere here: `true` is the answer that lets a layout be written.
  */
-async function onlyOwnKeysUnder(store: ScaffoldStore, prefix: string, ownKeys: ReadonlySet<string>): Promise<boolean> {
+async function onlyOwnKeysUnder(
+  store: ScaffoldStore,
+  prefix: string,
+  ownKeys: ReadonlySet<string>,
+  saw: (what: string) => true,
+): Promise<boolean> {
   if (![...ownKeys].some((key) => key.startsWith(prefix))) return false;
   let cursor: string | undefined = undefined;
   for (let page = 0; page < DETECT_PAGE_CAP; page += 1) {
@@ -125,7 +136,10 @@ async function onlyOwnKeysUnder(store: ScaffoldStore, prefix: string, ownKeys: R
     });
     for (const object of listing.objects ?? []) {
       if (isPlumbingKey(object.key)) continue;
-      if (!ownKeys.has(object.key)) return false;
+      if (!ownKeys.has(object.key)) {
+        saw(object.key);
+        return false;
+      }
     }
     if (!listing.truncated) return true;
     if (!listing.cursor) return false;

@@ -65,7 +65,7 @@ jobs:
           ms=$(date -u -d "$SINCE" +%s)000
           if [ "$EXPLAIN" = "true" ]; then
             answer=$(npx convex run functions/layoutHeal:explainMissing "{\"since\": $ms}" 2>/dev/null)
-            if [ "$TARGET" = "staging" ]; then echo "$answer"; else echo "$answer" | jq -c 'map(del(.otherTop))'; fi
+            if [ "$TARGET" = "staging" ]; then echo "$answer"; else echo "$answer" | jq -c 'map(del(.otherTop, .witness))'; fi
             exit 0
           fi
           npx convex run functions/layoutHeal:relayMissingLayouts "{\"since\": $ms, \"dryRun\": $DRY_RUN}" 2>/dev/null

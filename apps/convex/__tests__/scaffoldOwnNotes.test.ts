@@ -101,4 +101,11 @@ describe("a new account's first layout", () => {
     const foreignTop = keyedStore([ACTIVITY, "tex.md"]);
     expect(await hasExistingContext(foreignTop, { ownKeys })).toBe(true);
   });
+
+  test("says which key made the bucket somebody's", async () => {
+    const seen: string[] = [];
+    const store = keyedStore([ACTIVITY, "notes/n-theirs.md"]);
+    await hasExistingContext(store, { ownKeys: new Set([ACTIVITY]), witness: (what) => seen.push(what) });
+    expect(seen[0]).toBe("notes/n-theirs.md");
+  });
 });

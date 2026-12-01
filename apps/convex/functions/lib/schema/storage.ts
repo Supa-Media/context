@@ -223,6 +223,12 @@ export const storageTables = {
      */
     scaffoldMissing: v.optional(v.array(v.string())),
     /**
+     * What made the last layout attempt call the bucket somebody's context: `privacy.md`, `index.md`, or the first
+     * key or root prefix that is not Context's own (`lib/scaffold/detect.ts`). Key names only, never note content;
+     * read by `layoutHeal.explainMissing`, whose workflow prints it on staging alone.
+     */
+    scaffoldWitness: v.optional(v.string()),
+    /**
      * When a layout was last asked for and not yet answered.
      *
      * Stamped by `applyStructure`, cleared by the next recorded verification
