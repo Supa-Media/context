@@ -19,6 +19,10 @@ on:
         type: string
         required: false
         default: ""
+      reset:
+        description: "Drop a binding that no longer opens and give the workspace a new bucket we keep. Its staging notes are not carried over."
+        type: boolean
+        default: false
       dry_run:
         description: "Report only; start nothing."
         type: boolean
@@ -50,13 +54,14 @@ jobs:
           HANDLE: ${{ inputs.handle }}
           PHONE_SHA256: ${{ inputs.phone_sha256 }}
           DRY_RUN: ${{ inputs.dry_run }}
+          RESET: ${{ inputs.reset }}
         run: |
           set -euo pipefail
           if [ -n "$PHONE_SHA256" ]; then
             case "$PHONE_SHA256" in *[!0-9a-f]*) echo "phone_sha256 must be lowercase hex" >&2; exit 1 ;; esac
-            args=$(jq -cn --arg hash "$PHONE_SHA256" --argjson dry "$DRY_RUN" '{phoneSha256: $hash, dryRun: $dry}')
+            args=$(jq -cn --arg hash "$PHONE_SHA256" --argjson dry "$DRY_RUN" --argjson reset "$RESET" '{phoneSha256: $hash, dryRun: $dry, reset: $reset}')
           else
-            args=$(jq -cn --arg handle "$HANDLE" --argjson dry "$DRY_RUN" '{handle: $handle, dryRun: $dry}')
+            args=$(jq -cn --arg handle "$HANDLE" --argjson dry "$DRY_RUN" --argjson reset "$RESET" '{handle: $handle, dryRun: $dry, reset: $reset}')
           fi
           answer=$(npx convex run functions/stagingStorage:startStagingStorage "$args" 2>/dev/null)
           echo "$answer" | jq -c .
