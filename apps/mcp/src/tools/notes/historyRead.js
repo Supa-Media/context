@@ -51,19 +51,35 @@ const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
  * calls are in this chat's history, and a connected AI could see only its newest ~30 entries). `job` keeps only the
  * entries that job wrote (`agent/ledger.js` `jobTagged`).
  */
-export async function readOwnHistory(store, { before = null, job = null } = {}) {
-  const ledger = store.texLedger(null);
-  if (ledger === null || typeof ledger?.read !== "function") return null;
+export async function readOwnHistory(store, paging = {}) {
+  return await historyPage(store.texLedger(null), ONE_TO_ONE_CHAT, paging);
+}
+
+/**
+ * One page of `chat` in `ledger`, in the history file's shape (`{manifest, view, entries}`, oldest first), or `null`
+ * when there is no ledger to read: the newest `HISTORY_READ_ENTRIES` entries before `before` (or the newest of all),
+ * only `job`'s when one is named, cut to `HISTORY_READ_CHARS`. A person's own read passes their ledger as it is; a
+ * group chat's page (`groupHistoryRead.js`) passes it sealed (`texStore/sealedLedger.js`), whose answer counts what it
+ * left out as `sealed`, said here as `view.sealed`.
+ */
+export async function historyPage(ledger, chat, { before = null, job = null } = {}) {
+  if (ledger === null || ledger === undefined || typeof ledger.read !== "function") return null;
   const from = Number.isSafeInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER;
   const only = typeof job === "string" && JOB_ID.test(job) ? job : null;
-  const read = await ledger.read(ONE_TO_ONE_CHAT, { before: from, limit: HISTORY_READ_ENTRIES, ...(only ? { job: only } : {}) });
-  let entries = (Array.isArray(read?.entries) ? read.entries : []).slice().reverse();
+  const read = await ledger.read(chat, { before: from, limit: HISTORY_READ_ENTRIES, ...(only ? { job: only } : {}) });
+  const all = (Array.isArray(read?.entries) ? read.entries : []).slice().reverse();
+  let entries = all;
   let older = Number.isSafeInteger(read?.before);
+  const sealed = Number.isSafeInteger(read?.sealed) ? { sealed: read.sealed } : {};
   const oldestSeq = (list) => list.reduce((low, entry) => (Number.isSafeInteger(entry?.seq) && entry.seq < low ? entry.seq : low), Number.MAX_SAFE_INTEGER);
-  const textOf = (list) => {
-    const next = older && list.length > 0 && oldestSeq(list) < Number.MAX_SAFE_INTEGER ? { before: oldestSeq(list) } : {};
-    return JSON.stringify({ manifest: read?.manifest ?? null, view: { shown: list.length, older, ...next, ...(only ? { job: only } : {}) }, entries: list }, null, 2);
+  // The next page starts where this read stopped: below the ledger's own mark when every entry it answered is shown
+  // (so entries left out as sealed are not read again), and below the oldest shown when the page was cut to fit.
+  const nextOf = (list) => {
+    if (!older) return {};
+    if (list === all && Number.isSafeInteger(read?.before)) return { before: read.before };
+    return list.length > 0 && oldestSeq(list) < Number.MAX_SAFE_INTEGER ? { before: oldestSeq(list) } : {};
   };
+  const textOf = (list) => JSON.stringify({ manifest: read?.manifest ?? null, view: { shown: list.length, older, ...nextOf(list), ...(only ? { job: only } : {}), ...sealed }, entries: list }, null, 2);
   let text = textOf(entries);
   while (text.length > HISTORY_READ_CHARS && entries.length > 0) {
     entries = entries.slice(Math.ceil(entries.length / 4));

@@ -43,6 +43,13 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-01",
     text:
+      "fetch of a group chat's history file (tex/groups/<words>/history.ledger.json) takes args { before: <seq> } and { job } as a " +
+      "person's own tex/history.ledger.json does: a page of older entries (up to 300), oldest first, with the next page named as " +
+      "view.before, so entries older than the newest 1,000 can be read. Entries a member now in the chat was not there for stay out, counted in view.sealed.",
+  },
+  {
+    date: "2026-12-01",
+    text:
       'manage has a new action, join `{ workspace?, answer? }`: with no args it lists the workspaces the person was invited to, by @handle; ' +
       'with workspace and answer join or decline it answers one, on the person\'s own yes or no. orient says when one is waiting.',
   },

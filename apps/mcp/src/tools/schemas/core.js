@@ -197,11 +197,11 @@ export function coreToolDefinitions() {
           before: {
             type: "integer",
             minimum: 1,
-            description: "Only for tex/history.ledger.json: the entries before this seq, to page back (each answer names the next one as view.before).",
+            description: "Only for a chat's history file (tex/history.ledger.json, or history.ledger.json in a group chat's home): the entries before this seq, to page back (each answer names the next one as view.before).",
           },
           job: {
             type: "string",
-            description: "Only for tex/history.ledger.json: just the entries a background job wrote (its id, from a job entry).",
+            description: "Only for a chat's history file (tex/history.ledger.json, or history.ledger.json in a group chat's home): just the entries a background job wrote (its id, from a job entry).",
           },
           versions: {
             type: "boolean",
