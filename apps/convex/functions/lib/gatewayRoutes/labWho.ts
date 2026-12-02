@@ -15,6 +15,9 @@
  *    developer's own 1:1, for a Lab test chat run in Tex's Worker on their texting grant), `{ status: "not_found" }`
  *    with no linked number, or `{ status: "refused" }`
  *
+ *  - `POST /agent-texts/own-line` `{ accessToken }` → `{ status: "ok", userId, handle, phone }` for any live grant (the
+ *    caller's own 1:1, for `manage tex_line`), `{ status: "not_found" }` with no linked number, or `{ status: "refused" }`
+ *
  *  - `/agent-texts/onboarding` and `/agent-texts/lab-onboarding`: Tex onboarding metrics, registered from here
  *    (`./texOnboarding.ts`)
  *
@@ -86,6 +89,12 @@ export async function labOwnChatHandler(ctx: ActionCtx, body: Record<string, unk
   return json(await ctx.runQuery(internal.functions.labWho.ownChat, { hashedAccessToken }));
 }
 
+export async function ownLineHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashedOf(body);
+  if (hashedAccessToken === null) return json({ status: "bad_request" });
+  return json(await ctx.runQuery(internal.functions.labWho.ownLine, { hashedAccessToken }));
+}
+
 /** Registered together in `http.ts`, each behind the agent Worker's secret. */
 export const LAB_WHO_ROUTES = [
   ["/agent-texts/lab-who", labWhoHandler],
@@ -94,6 +103,7 @@ export const LAB_WHO_ROUTES = [
   ["/agent-texts/lab-tool-stats", labToolStatsHandler],
   ["/agent-texts/lab-tex-stats", labTexStatsHandler],
   ["/agent-texts/lab-own-chat", labOwnChatHandler],
+  ["/agent-texts/own-line", ownLineHandler],
   // Tex onboarding metrics: a texter's setup steps and facts, and the Lab's onboarding counts (`./texOnboarding.ts`).
   ...TEX_ONBOARDING_ROUTES,
 ] as const;

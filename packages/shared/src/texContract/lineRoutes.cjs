@@ -34,4 +34,24 @@ function lineRouteRequest(body) {
   return phone !== null ? { op: "switch", to: body.to, phone } : { op: "switch", to: body.to, groupKey };
 }
 
-module.exports = { LINE_ROUTES_PATH, LINE_ROUTE_OPS, LINE_ROUTE_TARGETS, lineRouteRequest };
+/**
+ * A person's own 1:1, from any of their agents (`manage tex_line`, Dev, 2026-12-01). The gateway hands Tex's Worker
+ * `lineSelf({ grantToken, ...call })` over its `TEXTING` binding with the connection's own grant token; Tex's Worker
+ * asks the control plane whose number that grant is (`/agent-texts/own-line`) and switches that 1:1 and no other. The
+ * bridge's roster (staff, or a tester's own yes) and the staging check still decide. Ops: `get` `{}`: where the
+ * caller's 1:1 is answered now; `switch` `{ to }`.
+ *
+ * Answers are `{ ok: true, to, was?, told? }` or `{ ok: false, error }`, `error` a sentence for the person.
+ */
+const LINE_SELF_OPS = Object.freeze(["get", "switch"]);
+
+/** A self call read strictly: `{ op: "get" }` or `{ op: "switch", to }`; `to` alone means switch. Else null. */
+function lineSelfRequest(body) {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
+  const op = body.op === undefined ? (body.to === undefined ? "get" : "switch") : body.op;
+  if (op === "get") return { op: "get" };
+  if (op !== "switch" || !LINE_ROUTE_TARGETS.includes(body.to)) return null;
+  return { op: "switch", to: body.to };
+}
+
+module.exports = { LINE_ROUTES_PATH, LINE_ROUTE_OPS, LINE_ROUTE_TARGETS, lineRouteRequest, LINE_SELF_OPS, lineSelfRequest };

@@ -182,3 +182,27 @@ export const ownChat = internalQuery({
     return { status: "ok" as const, phone: link.phone, personalWorkspaceId: workspaceId };
   },
 });
+
+/**
+ * Whose Tex line a connection is (`/agent-texts/own-line`, Dev, 2026-12-01): any live grant's person, their handle and
+ * their newest linked number, so Tex's Worker can switch that person's own 1:1 between production and staging Tex
+ * when one of their agents asks (`manage tex_line`). Unlike `ownChat` this answers any person, never a developer
+ * check: it names only the caller's own number, and the bridge's roster (staff, or a tester's own yes) decides the
+ * switch.
+ */
+export const ownLine = internalQuery({
+  args: { hashedAccessToken: v.string() },
+  returns: v.union(
+    v.object({ status: v.literal("ok"), userId: v.string(), handle: v.union(v.string(), v.null()), phone: v.string() }),
+    v.object({ status: v.literal("not_found") }),
+    v.object({ status: v.literal("refused") }),
+  ),
+  handler: async (ctx, { hashedAccessToken }) => {
+    const caller = await callerOf(ctx, hashedAccessToken);
+    if (caller === null) return { status: "refused" as const };
+    const links = await ctx.db.query("phoneLinks").withIndex("by_user", (q) => q.eq("userId", caller.userId)).take(20);
+    const link = links.sort((a, b) => b.linkedAt - a.linkedAt)[0];
+    if (link === undefined) return { status: "not_found" as const };
+    return { status: "ok" as const, userId: caller.userId, handle: await handleForUser(ctx, caller.userId), phone: link.phone };
+  },
+});
