@@ -241,6 +241,11 @@ export const storageTables = {
      */
     scaffoldQueuedAt: v.optional(v.number()),
     /**
+     * When `relayMissingLayouts` last asked for a layout here. Its own pause: `recordVerification` does not clear
+     * it, so a layout the verify refused is not asked for again within the hour (`functions/layoutHeal.ts`).
+     */
+    layoutHealAt: v.optional(v.number()),
+    /**
      * HOW MANY NOTES WERE IN THE BUCKET WHEN SOMETHING LAST LOOKED.
      *
      * A count, a timestamp, and whether the count is a total or a floor. All

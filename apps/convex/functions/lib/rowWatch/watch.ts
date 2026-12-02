@@ -31,7 +31,7 @@ type Watched = (typeof WATCHED_TABLES)[number];
 export const BINDING_TABLES = ["storageBindings", "managedEncryptionWorkspaces", "workspaceObjectHomes", "workspaceDataKeys", "workspaceKeyRotations"] as const;
 type BindingTable = (typeof BINDING_TABLES)[number];
 /** Fields of a binding row that no request's store is built from (the automatic move's lease and last word among them). */
-const BINDING_QUIET = new Set(["scaffoldQueuedAt", "leftBehind", "moveLeaseUntil", "moveTriedAt", "moveNote"]);
+const BINDING_QUIET = new Set(["scaffoldQueuedAt", "layoutHealAt", "leftBehind", "moveLeaseUntil", "moveTriedAt", "moveNote"]);
 
 /**
  * A person's chosen zone. The binding answer carries it as the owner's zone of every workspace they made

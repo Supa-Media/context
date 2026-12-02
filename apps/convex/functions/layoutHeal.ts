@@ -71,16 +71,22 @@ export const relayMissingLayouts = internalMutation({
       looked += 1;
       if (binding.status !== "connected") continue;
       if (binding.scaffoldReason !== "existing-context" && binding.scaffoldReason !== "empty") continue;
-      if (typeof binding.scaffoldQueuedAt === "number" && now - binding.scaffoldQueuedAt < RELAY_LAYOUT_PAUSE_MS) continue;
+      if (typeof binding.layoutHealAt === "number" && now - binding.layoutHealAt < RELAY_LAYOUT_PAUSE_MS) continue;
       const workspace = await ctx.db.get(binding.workspaceId);
       if (workspace === null || workspace.kind !== "personal" || workspace.structureTemplate !== "para") continue;
       if (!(await onlyProductRows(ctx.db, binding.workspaceId))) continue;
       queued += 1;
       if (dryRun === true) continue;
-      await ctx.db.patch(binding._id, { scaffoldQueuedAt: now });
+      // `layoutHealAt` is the pause, and `recordVerification` never clears it: a refused layout is asked again
+      // only after the hour. `scaffoldQueuedAt` stays set too, because the console shows "setting up your folders"
+      // while a layout is in flight, and a heal-written layout is one.
+      await ctx.db.patch(binding._id, { scaffoldQueuedAt: now, layoutHealAt: now });
       await ctx.scheduler.runAfter(queued * 2_000, internal.functions.provisioning.verifyStorageBinding, {
         workspaceId: binding.workspaceId,
         structure: { template: "para", folders: [], kind: "personal" },
+        // A transient storage failure is retried for a minute, as the other callers do, rather than marking a
+        // working binding `error`.
+        retryUntil: now + 60_000,
       });
     }
     return { looked, queued };
