@@ -13,7 +13,7 @@ import { CONSOLE_ROUTE } from "../redirect";
 import { useGoogleStart } from "../../console/google/useGoogleStart";
 import { textBackHref } from "../../texts/textsLink";
 import { GmailAddedList } from "./GmailAddedList";
-import { GMAIL_SERVICES, newGmail, rememberGmailFirst, type GmailFirstMode } from "./gmailFirst";
+import { GMAIL_SERVICES, newGmail, readGmailFirstBefore, rememberGmailFirst, type GmailFirstMode } from "./gmailFirst";
 import { makeGmailStyles } from "./gmailStyles";
 
 /** How long to wait for the binding before saying "Connected" without the address. */
@@ -35,7 +35,11 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
   const styles = useThemedStyles(makeGmailStyles);
   const router = useRouter();
   const home = useQuery(api.functions.texHome.mine, {});
-  const before = useRef<string[] | null>(null);
+  // The Gmails kept from before leaving for Google (`rememberGmailFirst`), read once, before the callback forgets them;
+  // only without them, the first list this page reads.
+  const kept = useRef<string[] | null | undefined>(undefined);
+  if (kept.current === undefined) kept.current = readGmailFirstBefore();
+  const before = useRef<string[] | null>(kept.current);
   if (before.current === null && home) before.current = home.gmails;
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -62,7 +66,7 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
   const addAnother = () => {
     if (adding) return;
     void step({ step: "adding" }).catch(() => undefined);
-    rememberGmailFirst("another");
+    rememberGmailFirst("another", gmails);
     google.start(GMAIL_SERVICES);
   };
   const done = () => {
