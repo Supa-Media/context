@@ -1,4 +1,5 @@
 import { clientOf } from "@context/shared/src/activityActors.cjs";
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { folderRole } from "@context/shared/src/folderRoles.cjs";
 import { baseName, folderLabel, isUnlistedFile, parentPath, restoreTargetFor } from "../files/paths";
 import type { Home, HomeFolder, HomeNote, HomePin, HomeRecent } from "./homeModel";
@@ -162,6 +163,31 @@ export function humanEdits(
 const offPage = (path: string) =>
   path.split("/").some((segment) => segment.startsWith(".")) || isUnlistedFile(path) || restoreTargetFor(path) !== null;
 
+/** A note the feed names that no listing on the phone holds yet: its name stands in for its title. */
+function unlistedNote(path: string): HomeNote {
+  return { path, title: withoutTextExtension(baseName(path)), lede: null, tags: [] };
+}
+
+/** When anyone last wrote each note, by its path today: the feed's writes, moves carried to the new name. */
+function feedWrites(entries: readonly InboxActivity[]): Map<string, number> {
+  const writes = new Map<string, number>();
+  const oldestFirst = entries
+    .map((entry) => ({ entry, at: Date.parse(entry.at) }))
+    .filter(({ at }) => Number.isFinite(at))
+    .sort((a, b) => a.at - b.at);
+  for (const { entry, at } of oldestFirst) {
+    for (const [from, to] of entry.moves ?? []) {
+      const was = writes.get(from);
+      if (was === undefined) continue;
+      writes.delete(from);
+      writes.set(to, Math.max(was, at));
+    }
+    if (!WRITES.has(entry.kind)) continue;
+    for (const path of entry.paths ?? []) if (at > (writes.get(path) ?? -Infinity)) writes.set(path, at);
+  }
+  return writes;
+}
+
 export function buildInbox({
   notes,
   pins = [],
@@ -209,26 +235,36 @@ export function buildInbox({
   const pinnedPaths = new Set(pinned.map((note) => note.path));
 
   const groups: InboxGroup[] = [];
-  // Nothing your own hand wrote is known, in a workspace that has notes (an
+  const listedRow = (path: string, at: number): { note: HomeNote; at: number }[] => {
+    const note = byPath.get(path);
+    return note === undefined || pinnedPaths.has(path) || offPage(path) ? [] : [{ note, at }];
+  };
+  const byNewest = (rows: { note: HomeNote; at: number }[]) =>
+    rows.sort((a, b) => b.at - a.at || a.note.title.localeCompare(b.note.title));
+  let written = byNewest([...edits].flatMap(([path, at]) => listedRow(path, at)));
+  // Nothing your own hand wrote is on this page, in a workspace that has notes (an
   // account an import or an agent filled, Urkel's audit, 2026-12-01): the page
   // lists the newest notes by their last change instead of saying "nothing
-  // written" over a hundred of them.
-  const dated: [string, number][] =
-    edits.size > 0
-      ? [...edits]
-      : notes.flatMap((note) => (note.updatedAt === undefined ? [] : [[note.path, note.updatedAt] as [string, number]]));
-  const written = dated
-    .flatMap(([path, at]) => {
-      const note = byPath.get(path);
-      return note === undefined || pinnedPaths.has(path) || offPage(path) ? [] : [{ note, at }];
-    })
-    .sort((a, b) => b.at - a.at || a.note.title.localeCompare(b.note.title))
-    .slice(0, edits.size > 0 ? undefined : NEWEST_COUNT);
+  // written" over a hundred of them. The phone may know only the top folder's
+  // notes, so the activity feed's writes (anyone's) stand in for the rest, by path.
+  // Only when none of the hand's notes is listed at all: one that is pinned is already on the page.
+  if ([...edits.keys()].every((path) => !byPath.has(path) || offPage(path))) {
+    const newest = new Map<string, number>();
+    for (const note of notes) if (note.updatedAt !== undefined) newest.set(note.path, note.updatedAt);
+    for (const [path, at] of feedWrites(entries)) if (at > (newest.get(path) ?? -Infinity)) newest.set(path, at);
+    written = byNewest(
+      [...newest].flatMap(([path, at]) => {
+        if (pinnedPaths.has(path) || offPage(path) || !isNotePath(path)) return [];
+        return [{ note: byPath.get(path) ?? unlistedNote(path), at }];
+      }),
+    ).slice(0, NEWEST_COUNT);
+  }
   for (const { note, at } of written) {
     const label = inboxGroupOf(at, now);
     const last = groups[groups.length - 1];
-    if (last?.label === label) last.notes.push(row(note));
-    else groups.push({ label, notes: [row(note)] });
+    const drawn = { ...row(note), at };
+    if (last?.label === label) last.notes.push(drawn);
+    else groups.push({ label, notes: [drawn] });
   }
 
   const today = startOfDay(now);
