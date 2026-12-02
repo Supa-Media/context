@@ -316,6 +316,27 @@ describe("a chat whose sponsor's account is gone", () => {
   });
 });
 
+describe("a chat's live sponsor is not re-pointed by a later turn", () => {
+  /*
+    The other half of the rule #178 narrowed. "The sponsor brought Tex in and pays: set once" is stated at the
+    derivation, and after #178 the write patches whenever the derived sponsor differs rather than only when the row
+    has none — so the invariant now rests on the derivation preferring the kept sponsor, two hundred lines away.
+    This holds the behaviour itself: who pays for a chat, and whose grant reaches its sealed home, must not move
+    because somebody else in the chat texted.
+
+    Sabotage: derive the sponsor as `firstWhoCanPay(...) ?? kept` instead of `kept ?? firstWhoCanPay(...)` → this
+    test fails on the second assertion with Bo's id, and nothing else in the suite reddens.
+  */
+  test("another member who can pay takes over nothing", async () => {
+    const w = await world();
+    await turn(w.t, ADA, [ADA, BO, GUEST, LINE]);
+    expect((await chatRow(w.t))!.sponsorId).toBe(w.ada);
+    const answer = await turn(w.t, BO, [ADA, BO, GUEST, LINE]);
+    expect(answer).toMatchObject({ status: "ready" });
+    expect((await chatRow(w.t))!.sponsorId).toBe(w.ada);
+  });
+});
+
 describe("usage is recorded against the person who tagged Tex", () => {
   test("a guest tagger is recorded by number, and an account holder as themselves", async () => {
     const w = await world();

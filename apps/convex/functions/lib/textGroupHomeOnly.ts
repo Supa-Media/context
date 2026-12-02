@@ -273,8 +273,10 @@ async function mintHomeOnlyGrant(
     await keepEarlierToken(ctx, reusable);
     await ctx.db.patch(reusable._id, token);
   }
-  // Set once, or again when the one it named has no account left (`stillAnAccount`).
-  if (input.chat.sponsorId !== input.sponsor) await ctx.db.patch(input.chat._id, { sponsorId: input.sponsor });
+  // Set once, or again when the one it named has no account left (`stillAnAccount`). The precondition is asked here
+  // rather than left to the caller's derivation: this field decides who pays and whose grant reaches the chat's
+  // sealed home, so the write that can move it says for itself when it may.
+  if ((await stillAnAccount(ctx, input.chat.sponsorId)) === undefined) await ctx.db.patch(input.chat._id, { sponsorId: input.sponsor });
   // The audit names the home's path, which in the pin is shown to its actor alone (`audit.ts`).
   await recordAudit(ctx, {
     workspaceId: input.pinned._id,
