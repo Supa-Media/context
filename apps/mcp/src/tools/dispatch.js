@@ -387,6 +387,27 @@ async function runTool(name, args, store, scope, options = {}) {
     case "pair_device":
       return toolPairDevice(store, args);
     case "tex_line":
+      // **The person's own, from a connection they trusted with their own
+      // context.** `PRIVATE_TIER_ONLY_TOOLS` keeps the name out of this
+      // connection's listing, and that list is a listing filter: every other
+      // name in it has a second gate of its own, in the control plane
+      // (`notify_me`, the link tools, the mail and texts reads) or as a
+      // `scope !== "private"` line here (`list_plugins`, and the two masked
+      // key tools). This one had neither, and nothing downstream supplies it:
+      // the gateway decides nothing, `store.texLine` forwards whatever grant
+      // the connection arrived on, and the control plane's `/agent-texts/own-line`
+      // answers any live grant — by design, since it is asked for the caller's
+      // own number and not for a developer check.
+      //
+      // So a team-tier connection — `context:write` without `context:private`,
+      // which the ordinary write gate lets through because this tool writes —
+      // could read which Tex answers the person's texts and move their live
+      // line to staging Tex, texting their chat a notice on the way. Tex's
+      // roster narrows who that succeeds for; it is not the tier gate, it is
+      // in another repository, and this one cannot see it.
+      if (scope !== "private") {
+        return toolError("moving your 1:1 with Tex is the context owner's, from a connection with private access. Ask the owner.");
+      }
       return toolTexLine(store, args);
     case "notify_me":
       return toolNotifyMe(store, scope, rules, overrides, args);
