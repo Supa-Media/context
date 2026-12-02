@@ -13,6 +13,7 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { APP_ORIGIN_ENV_VAR, badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { isIsolatedPreview } from "../previewDeployment";
 import { TEXTS_GRANT_TTL_MS, TEXTS_LINK_ROUTE } from "../../textLinks";
 import type { SetupAnswer } from "../../textSetup";
 import { SIGN_IN_LINK_ROUTE } from "../../textSignIn";
@@ -114,7 +115,7 @@ export async function agentTextsInviteHandler(
 ): Promise<Response> {
   const phone = stringField(body, "phone");
   if (phone === null) return badRequest();
-  const origin = appOrigin();
+  const origin = textsLinkOrigin();
   if (origin === null) return json({ status: "refused" });
   const token = randomOpaqueToken(24);
   const status: "issued" | "refused" = await ctx.runMutation(
@@ -173,7 +174,7 @@ export async function agentTextsSetupHandler(
   // The code goes back only to be texted to the number itself, and only when a pick waits on it.
   if (answer.status === "confirm" && code !== undefined) return json({ ...answer, code });
   if (answer.status !== "set_up") return json(answer);
-  const origin = appOrigin();
+  const origin = textsLinkOrigin();
   return json(origin === null ? answer : { ...answer, url: `${origin}/console/${answer.handle}` });
 }
 
@@ -220,7 +221,7 @@ export async function agentTextsReadyHandler(
 ): Promise<Response> {
   const phone = stringField(body, "phone");
   if (phone === null) return badRequest();
-  const origin = appOrigin();
+  const origin = textsLinkOrigin();
   if (origin === null) return json({ status: "gone" });
   const token = randomOpaqueToken(32);
   const answer: { status: "waiting" | "gone" } | { status: "ready"; next: string } = await ctx.runMutation(
@@ -305,4 +306,23 @@ function appOrigin(): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The origin of a link Tex texts. On an isolated preview, `TEXTS_LINK_ORIGIN`
+ * (the `preview.context.lc` address a tester signs in through) when it is a
+ * valid https URL; everywhere else it is ignored, and so is a malformed value
+ * on a preview. Both fall back to `APP_ORIGIN`.
+ */
+function textsLinkOrigin(): string | null {
+  const raw = process.env.TEXTS_LINK_ORIGIN;
+  if (isIsolatedPreview() && typeof raw === "string" && raw.length > 0) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol === "https:") return url.origin;
+    } catch {
+      // Malformed: fall through to APP_ORIGIN.
+    }
+  }
+  return appOrigin();
 }
