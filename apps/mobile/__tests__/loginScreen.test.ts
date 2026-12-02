@@ -138,6 +138,11 @@ describe("signing in", () => {
     // Six digits and ten minutes are `@supa-media/convex`'s, not ours to change.
     expect(view.text()).toContain("six-digit code");
     expect(view.text()).toContain("ten minutes");
+    // What comes after the code depends on the account (a phone, a Gmail, a name, or straight in), so the code screen
+    // promises none of them (Urkel's onboarding audit, 2026-12-01: it promised a name, and the next page asked for a
+    // phone number).
+    expect(view.text()).not.toMatch(/\bNext:/);
+    expect(view.text()).not.toMatch(/pick the name/i);
     view.unmount();
   });
 
