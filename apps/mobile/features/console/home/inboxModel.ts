@@ -80,6 +80,8 @@ export interface Inbox {
 }
 
 const FILED_COUNT = 10;
+/** How many of the newest notes stand in when no hand edit is known. */
+const NEWEST_COUNT = 50;
 const DAY = 24 * 60 * 60 * 1000;
 
 const startOfDay = (at: number) => {
@@ -207,12 +209,21 @@ export function buildInbox({
   const pinnedPaths = new Set(pinned.map((note) => note.path));
 
   const groups: InboxGroup[] = [];
-  const written = [...edits]
+  // Nothing your own hand wrote is known, in a workspace that has notes (an
+  // account an import or an agent filled, Urkel's audit, 2026-12-01): the page
+  // lists the newest notes by their last change instead of saying "nothing
+  // written" over a hundred of them.
+  const dated: [string, number][] =
+    edits.size > 0
+      ? [...edits]
+      : notes.flatMap((note) => (note.updatedAt === undefined ? [] : [[note.path, note.updatedAt] as [string, number]]));
+  const written = dated
     .flatMap(([path, at]) => {
       const note = byPath.get(path);
       return note === undefined || pinnedPaths.has(path) || offPage(path) ? [] : [{ note, at }];
     })
-    .sort((a, b) => b.at - a.at || a.note.title.localeCompare(b.note.title));
+    .sort((a, b) => b.at - a.at || a.note.title.localeCompare(b.note.title))
+    .slice(0, edits.size > 0 ? undefined : NEWEST_COUNT);
   for (const { note, at } of written) {
     const label = inboxGroupOf(at, now);
     const last = groups[groups.length - 1];
