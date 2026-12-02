@@ -167,6 +167,14 @@ export const CREDENTIAL_HTTP_ROUTES = new Set([
   // alone opens nothing; with a live ticket, one page of one move already
   // under way.
   "http.gatewayMoverOpen",
+  // The splice scan's door (`/gateway/scan/open`, Reviewer's review,
+  // 2026-12-02): the gateway secret, plus a single-use ticket from its own
+  // `scanTickets` table, hashed at rest, five minutes long and deleted when
+  // spent, minted only by the staff-run, audited, one-time scan. The workspace
+  // comes off the ticket; the answer is that workspace's binding, managed key
+  // and sealed cursor for the gateway's read-only, counts-only door. A mover
+  // ticket opens nothing here.
+  "http.gatewayScanOpen",
   // The person's own Gmail (`/gateway/email/send`, owner 2026-10-17:
   // email goes out from the person's own mailbox, never from ours). The
   // argument made again: the gateway secret, plus the person's live access

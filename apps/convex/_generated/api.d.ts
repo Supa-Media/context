@@ -211,6 +211,7 @@ import type * as functions_smallData from "../functions/smallData.js";
 import type * as functions_smallDataObject from "../functions/smallDataObject.js";
 import type * as functions_storageLag from "../functions/storageLag.js";
 import type * as functions_storageMover from "../functions/storageMover.js";
+import type * as functions_splicedScan from "../functions/splicedScan.js";
 import type * as functions_feedback from "../functions/feedback.js";
 import type * as functions_blocks from "../functions/blocks.js";
 import type * as functions_botHookTickets from "../functions/botHookTickets.js";
@@ -518,6 +519,7 @@ declare const fullApi: ApiFromModules<{
   "functions/smallDataObject": typeof functions_smallDataObject;
   "functions/storageLag": typeof functions_storageLag;
   "functions/storageMover": typeof functions_storageMover;
+  "functions/splicedScan": typeof functions_splicedScan;
   "functions/feedback": typeof functions_feedback;
   "functions/blocks": typeof functions_blocks;
   "functions/botHookTickets": typeof functions_botHookTickets;

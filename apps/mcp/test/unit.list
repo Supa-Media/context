@@ -500,3 +500,5 @@ test/botMailRules.test.mjs
 test/activitySplicedHeal.test.mjs
 test/activityConcurrentWrite.test.mjs
 test/generatedRewriteRace.test.mjs
+test/splicedScanCounts.test.mjs
+test/splicedScanDoor.test.mjs
