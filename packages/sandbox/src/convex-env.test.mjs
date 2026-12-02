@@ -279,3 +279,8 @@ test("a preview's staff gains the fictional alpha persona, keeping staging's lis
   assert.equal(previewEnvValues({ ...env, ADMIN_EMAILS: 'alpha@supa.media' }).set.ADMIN_EMAILS, 'alpha@supa.media');
   assert.equal(previewEnvValues({ ...env, ADMIN_EMAILS: '' }).set.ADMIN_EMAILS, 'alpha@supa.media');
 });
+
+test('with dev sign-in on, texted links use the preview.context.lc address; without it, none is set', () => {
+  assert.equal(previewEnvValues({ ...env, DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: 'team.example' }).set.TEXTS_LINK_ORIGIN, 'https://pr42.preview.context.lc');
+  assert.equal(previewEnvValues(env).set.TEXTS_LINK_ORIGIN, undefined);
+});
