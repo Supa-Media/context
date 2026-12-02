@@ -95,6 +95,9 @@ const SET_ELSEWHERE: Record<string, string> = {
   TEX_NAME_FIRST_SETUP:
     "set by hand once Sayo signs off the name-first texts (`lib/textSetup/nameFirst.ts`); absent, " +
     "only staging and previews run name first, so a deploy must not switch production's sign-up copy",
+  SPLICED_SCAN_FULL:
+    "set by hand only after the splice scan's full scope is signed off (`functions/splicedScan.ts`); absent, " +
+    "the scan reads activity files only, so a deploy must never widen it",
   PHONE_CHECK_EXEMPT_EMAILS:
     "test inboxes set by hand on a deployment whose sign-in tests use them; absent exempts " +
     "nobody, which is the safe default",

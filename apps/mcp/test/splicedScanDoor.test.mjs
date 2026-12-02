@@ -85,6 +85,8 @@ const binding = (fields = {}) => ({ workspaceId: WS, provider: "s3", ...fields }
 
 function harness(opened, { bucket = fakeStore(new Map()), object = fakeStore(new Map()) } = {}) {
   const spent = [];
+  // The spent ticket's scope, `activity` unless a test names another (or, with `scope: undefined`, none).
+  if (opened !== null && !("scope" in opened)) opened = { ...opened, scope: "activity" };
   return {
     bucket,
     object,
@@ -232,6 +234,22 @@ test("only notes/ is listed, so history and files never take a page's places", a
   const { deps } = harness({ workspaceId: WS, binding: binding() }, { bucket });
   await run(request(), deps);
   assert.deepEqual(bucket.prefixes, ["notes/"]);
+});
+
+test("the scope is the spent ticket's: a ticket with none, or an unknown one, opens nothing, and the body's is ignored", async () => {
+  for (const scope of [undefined, "everything"]) {
+    let built = 0;
+    const { deps } = harness({ workspaceId: WS, binding: binding(), scope });
+    deps.buildStore = () => (built += 1, fakeStore(new Map()));
+    assert.deepEqual(JSON.parse((await run(request(), deps)).text), { ok: false, error: "SCAN_FAILED" });
+    assert.equal(built, 0);
+  }
+  const form = "<!-- context:form responses id=requests layout=table -->\n\n| title |\n|---|\n";
+  const bucket = fakeStore(new Map([["notes/n-form.md", form], ["notes/n-activity.md", SPLICED_ACTIVITY]]));
+  const { deps } = harness({ workspaceId: WS, binding: binding() }, { bucket });
+  const body = JSON.parse((await run(request({ body: { ticket: "t-1", scope: "full" } }), deps)).text);
+  assert.equal(body.counts.activitySplicedLines, 1);
+  assert.equal(body.counts.formFiles, 0, "the request asked for full; the ticket said activity");
 });
 
 test("the read-only view is one method, and nothing that writes", () => {

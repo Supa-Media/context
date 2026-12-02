@@ -318,6 +318,8 @@ export const jobTables = {
     workspaceId: v.id("workspaces"),
     /** The binding row the page was handed out for; spending the ticket checks that row's own workspace. */
     bindingId: v.id("storageBindings"),
+    /** What the door may count for this page, the run's own; the request never names it. */
+    scope: v.union(v.literal("activity"), v.literal("full")),
     purpose: v.literal("spliced_scan"),
     cursor: v.optional(v.string()),
     createdAt: v.number(),
@@ -332,6 +334,8 @@ export const jobTables = {
    */
   splicedScanRuns: defineTable({
     status: v.union(v.literal("running"), v.literal("done")),
+    /** `activity` (activity.md alone) or `full`, fixed when the run starts; every call carries it on. */
+    scope: v.union(v.literal("activity"), v.literal("full")),
     actorUserId: v.id("users"),
     startedAt: v.number(),
     heartbeatAt: v.number(),

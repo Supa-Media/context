@@ -31,6 +31,9 @@ export const SCAN_COUNT_KEYS = [
 
 export type ScanCounts = Record<(typeof SCAN_COUNT_KEYS)[number], number>;
 
+/** `activity` counts activity.md alone; `full` adds form responses, meeting notes and captures (the door's `SCAN_SCOPES`). */
+export type ScanScope = "activity" | "full";
+
 /** What makes a workspace "hit": every count that is a damaged line or note. */
 const DAMAGE_KEYS = ["activitySplicedLines", "formSplicedLines", "meetingBrokenFrontMatter", "captureBrokenFrontMatter"] as const;
 
@@ -85,6 +88,7 @@ async function scanPage(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   bindingId: Id<"storageBindings">,
+  scope: ScanScope,
   cursor: string | null,
   origin: string,
   options: { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> },
@@ -97,6 +101,7 @@ async function scanPage(
     hashedTicket,
     workspaceId,
     bindingId,
+    scope,
     ...(cursor === null ? {} : { cursor }),
     now: Date.now(),
   });
@@ -125,13 +130,14 @@ export async function scanWorkspace(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
   bindingId: Id<"storageBindings">,
+  scope: ScanScope,
   origin: string,
   options: { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> } = {},
 ): Promise<ScanCounts | null> {
   const sum = emptyScanCounts();
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const answer = readScanAnswer(await scanPage(ctx, workspaceId, bindingId, cursor, origin, options));
+    const answer = readScanAnswer(await scanPage(ctx, workspaceId, bindingId, scope, cursor, origin, options));
     if (answer === "stale" || answer === "failed") return null;
     for (const key of SCAN_COUNT_KEYS) sum[key] += answer.counts[key];
     if (answer.cursor === null) return sum;
