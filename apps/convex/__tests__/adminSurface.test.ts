@@ -105,6 +105,10 @@ const AUTHORIZED_BY_THEIR_CALLER: ReadonlySet<string> = new Set([
   // not called on behalf of a person at all, and adding one would either be
   // theatre or would break the provisioner.
   "readIntegrationSecret",
+  // Their batch siblings (Convex overage cut, 2026-12-02): several names in one call, same rows, same decrypt, same
+  // shape; internal, and called only by `controlPlane.openStorageBinding`.
+  "secretEnvelopes",
+  "readIntegrationSecrets",
 ]);
 
 /**
