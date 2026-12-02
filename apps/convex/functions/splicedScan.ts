@@ -60,13 +60,18 @@ const fullScopeAllowed = () => process.env[FULL_SCOPE_ENV_VAR] === "on";
 
 const scopeValidator = v.union(v.literal("activity"), v.literal("full"));
 
-/** What the done answer covers, said with the numbers so they are never read for more than they are. */
-export function coverageOf(scope: ScanScope, workspacesFailed: number): string {
+/**
+ * What the done answer covers, said with the numbers so they are never read for more than they are. A sealed note is
+ * never opened, so `clean` says nothing about one (Reviewer, 2026-12-02).
+ */
+export function coverageOf(scope: ScanScope, workspacesFailed: number, sealedSkipped: number): string {
   const kinds =
     scope === "activity"
       ? "activity.md only; form responses, meeting notes and captures not scanned"
       : "body splices in meeting notes and captures not counted, only front matter that no longer parses";
-  return `id-keyed notes only; ${kinds}; ${workspacesFailed} ${workspacesFailed === 1 ? "workspace" : "workspaces"} failed and excluded`;
+  const failed = `${workspacesFailed} ${workspacesFailed === 1 ? "workspace" : "workspaces"} failed and excluded`;
+  const sealed = `${sealedSkipped} sealed ${sealedSkipped === 1 ? "note" : "notes"} not opened`;
+  return `id-keyed notes only; ${kinds}; ${failed}; ${sealed}; clean describes only what was scanned`;
 }
 
 const counts = v.object(Object.fromEntries(SCAN_COUNT_KEYS.map((key) => [key, v.number()])) as Record<(typeof SCAN_COUNT_KEYS)[number], ReturnType<typeof v.number>>);
@@ -173,6 +178,8 @@ export const openScan = internalAction({
     const ticket: { workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; scope: ScanScope; cursor: string | null } | null =
       await ctx.runMutation(internal.functions.splicedScan.claimScan, { hashedTicket: args.hashedTicket, now: Date.now() });
     if (ticket === null) return null;
+    // The flag is read again at the door: a full ticket minted before it was turned off opens nothing (Reviewer, 2026-12-02).
+    if (ticket.scope === "full" && !fullScopeAllowed()) throw new Error("UNAVAILABLE");
     const owner: Id<"workspaces"> | null = await ctx.runQuery(internal.functions.splicedScan.bindingOwner, { bindingId: ticket.bindingId });
     if (owner === null || owner !== ticket.workspaceId) throw new Error("MISMATCH");
     const binding: S3GatewayCredential | null = await ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId: ticket.workspaceId });
@@ -365,7 +372,7 @@ export const run = internalAction({
       ok: true as const,
       done: true as const,
       clean: progress.workspacesFailed === 0 && damageOf(progress.totals) === 0,
-      coverage: coverageOf(lease.scope, progress.workspacesFailed),
+      coverage: coverageOf(lease.scope, progress.workspacesFailed, progress.totals.sealedSkipped),
       ...progress,
     };
   },

@@ -22,7 +22,7 @@ import type { Id } from "../_generated/dataModel";
 import { handleSplicedScan } from "../../mcp/src/scan/door.js";
 import { hashToken, encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { HISTOGRAM_BUCKETS, SCAN_COUNT_KEYS } from "../functions/lib/splicedScan/run";
-import { MIN_WORKSPACES } from "../functions/splicedScan";
+import { MIN_WORKSPACES, coverageOf } from "../functions/splicedScan";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
@@ -163,7 +163,8 @@ describe("the splice scan", () => {
     expect(Object.keys(answer).sort()).toEqual(["clean", "coverage", "done", "histogram", "ok", "totals", "workspacesFailed", "workspacesScanned"]);
     expect(answer.clean).toBe(false);
     expect(answer.coverage).toBe(
-      "id-keyed notes only; activity.md only; form responses, meeting notes and captures not scanned; 0 workspaces failed and excluded",
+      "id-keyed notes only; activity.md only; form responses, meeting notes and captures not scanned; 0 workspaces failed and excluded; " +
+        "0 sealed notes not opened; clean describes only what was scanned",
     );
     expect(Object.keys(answer.totals).sort()).toEqual([...SCAN_COUNT_KEYS].sort());
     expect(Object.keys(answer.histogram).sort()).toEqual([...HISTOGRAM_BUCKETS].sort());
@@ -220,7 +221,7 @@ describe("the splice scan", () => {
     expect(answer.histogram["0"]).toBe(0);
     // A workspace that was not looked at makes the run not clean, and the label says how many.
     expect(answer.clean).toBe(false);
-    expect(answer.coverage).toMatch(/1 workspace failed and excluded$/);
+    expect(answer.coverage).toMatch(/; 1 workspace failed and excluded; /);
     expect(answers.join("")).not.toContain(SENTINEL);
   });
 
@@ -238,6 +239,11 @@ describe("the splice scan", () => {
     expect(answer).toMatchObject({ ok: true, done: true, totals: { activityFiles: 1, formFiles: 1, meetingNotes: 1, captures: 1 } });
     if (!answer.ok || !answer.done) throw new Error("unreachable");
     expect(answer.coverage).toMatch(/^id-keyed notes only; body splices in meeting notes and captures not counted/);
+  });
+
+  test("the coverage label names the sealed notes it never opened", () => {
+    expect(coverageOf("activity", 0, 2)).toMatch(/; 2 sealed notes not opened; clean describes only what was scanned$/);
+    expect(coverageOf("full", 1, 1)).toMatch(/; 1 workspace failed and excluded; 1 sealed note not opened; /);
   });
 
   test("only staff with an account may run it, and never two calls at once", async () => {
@@ -263,9 +269,9 @@ describe("the splice scan", () => {
 });
 
 describe("the scan's tickets", () => {
-  async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now(), bindingOf = workspaceId) {
+  async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now(), bindingOf = workspaceId, scope: "activity" | "full" = "activity") {
     const bindingId = (await t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", bindingOf)).unique()))!._id;
-    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, bindingId, scope: "activity", now });
+    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, bindingId, scope, now });
   }
   const open = async (t: T, ticket: string) => (await (await gatewayPost(t, "/gateway/scan/open", { ticket })).json()).opened;
 
@@ -293,6 +299,19 @@ describe("the scan's tickets", () => {
     const response = await gatewayPost(t, "/gateway/scan/open", { ticket: "crossed-row" });
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("bucket-row");
+  });
+
+  test("a full ticket opens nothing once the deployment no longer allows the full scope", async () => {
+    const t = setupTest();
+    const workspaceId = await workspaceWithBucket(t, "full-off");
+    vi.stubEnv("SPLICED_SCAN_FULL", "on");
+    await minted(t, workspaceId, "full-on", Date.now(), workspaceId, "full");
+    expect((await open(t, "full-on")).scope).toBe("full");
+    await minted(t, workspaceId, "full-then-off", Date.now(), workspaceId, "full");
+    vi.stubEnv("SPLICED_SCAN_FULL", "");
+    const response = await gatewayPost(t, "/gateway/scan/open", { ticket: "full-then-off" });
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("bucket-full-off");
   });
 
   test("the door needs the gateway secret", async () => {
