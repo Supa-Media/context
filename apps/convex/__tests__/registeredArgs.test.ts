@@ -13,6 +13,8 @@
 
 import { expect, test } from "vitest";
 
+import schema from "../schema";
+
 const MODULES = import.meta.glob(["../functions/**/*.ts", "../auth.ts", "../http.ts", "../crons.ts"], {
   eager: true,
 }) as Record<string, Record<string, unknown>>;
@@ -56,24 +58,36 @@ function badFields(validator: unknown, at: string, out: string[]): void {
   }
   if (Array.isArray(node.value)) node.value.forEach((member, index) => badFields(member, `${at}|${index}`, out));
   else badFields(node.value, `${at}[]`, out);
-  badFields(node.values, `${at}{}`, out);
+  // A record's values are `{ fieldType, optional }`, as an object's fields are.
+  badFields((node.values as { fieldType?: unknown } | undefined)?.fieldType, `${at}{}`, out);
 }
 
 test("no registered function's validator names a field Convex refuses", () => {
   const bad: string[] = [];
-  let checked = 0;
+  const checked = { exportArgs: 0, exportReturns: 0 };
   for (const [path, exports] of Object.entries(MODULES)) {
     for (const [name, value] of Object.entries(exports)) {
       for (const which of ["exportArgs", "exportReturns"] as const) {
         const read = (value as Record<string, unknown> | null)?.[which];
         if (typeof read !== "function") continue;
-        checked += 1;
-        const text = read.call(value) as string;
+        const text = read.call(value) as unknown;
         if (typeof text !== "string") continue;
-        badFields(JSON.parse(text), `${path}:${name}:${which}`, bad);
+        const parsed = JSON.parse(text) as unknown;
+        if (parsed === null) continue; // no returns validator
+        checked[which] += 1;
+        badFields(parsed, `${path}:${name}:${which}`, bad);
       }
     }
   }
-  expect(checked).toBeGreaterThan(100);
+  expect(checked.exportArgs).toBeGreaterThan(100);
+  expect(checked.exportReturns).toBeGreaterThan(0);
+  expect(bad).toEqual([]);
+});
+
+test("no table's document validator names a field Convex refuses", () => {
+  const bad: string[] = [];
+  const tables = (JSON.parse((schema as unknown as { export(): string }).export()) as { tables: { tableName: string; documentType: unknown }[] }).tables;
+  for (const table of tables) badFields(table.documentType, `schema:${table.tableName}`, bad);
+  expect(tables.length).toBeGreaterThan(50);
   expect(bad).toEqual([]);
 });
