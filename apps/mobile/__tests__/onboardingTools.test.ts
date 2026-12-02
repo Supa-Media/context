@@ -4,8 +4,11 @@ import {
   LIVE_TAIL,
   connectionRows,
   liveEvents,
+  isOwnClient,
   toolsLive,
 } from "../features/onboarding/tools";
+import { groupClients } from "../features/console/clients/grouped";
+import { consoleClientsFrom } from "../features/console/liveConsole/derive";
 
 const grant = (over: Partial<{ clientId: string; clientName: string; status: string; isMine: boolean; lastUsedAt: number }>) => ({
   clientId: "client-x",
@@ -64,6 +67,14 @@ describe("the live moment", () => {
     expect(toolsLive([grant({ clientId: CONSOLE_CLIENT_ID, lastUsedAt: 5 })])).toBe(false);
   });
 
+  test("Tex using its own grants is not a tool going live, in a chat, a group or a job", () => {
+    for (const clientId of ["context_texts", "context_texts_group", "context_routines", "context_heartbeat", "context_housekeeping", "context_dreams"]) {
+      expect(isOwnClient(clientId)).toBe(true);
+      expect(toolsLive([grant({ clientId, clientName: "Tex", lastUsedAt: 5 })])).toBe(false);
+    }
+    expect(isOwnClient("client-x")).toBe(false);
+  });
+
   test("a teammate's used grant is not this viewer's tool going live", () => {
     expect(toolsLive([grant({ isMine: false, lastUsedAt: 5 })])).toBe(false);
     expect(toolsLive([grant({ isMine: undefined, lastUsedAt: 5 })])).toBe(false);
@@ -89,5 +100,27 @@ describe("the live moment", () => {
   test("nothing to show is an empty tail, never a made-up one", () => {
     expect(liveEvents(undefined)).toEqual([]);
     expect(liveEvents({ agents: [], marks: [] })).toEqual([]);
+  });
+});
+
+describe("Connected apps", () => {
+  test("lists the AI apps a person connected, never Tex or the console itself", () => {
+    const active = (clientId: string, clientName: string) => ({
+      grantId: `g-${clientId}` as never,
+      clientId,
+      clientName,
+      workspaceId: "ws_1" as never,
+      scopes: ["read"],
+      status: "active",
+      isMine: true,
+      lastUsedAt: 5,
+    });
+    const clients = consoleClientsFrom(
+      [active("context_console", "Context (this app)"), active("context_texts", "Tex"), active("client-claude", "Claude")] as never,
+      [{ id: "ws_1", slug: "seyi" }] as never,
+      async () => null,
+    );
+    expect(clients.filter((client) => client.app === true).map((client) => client.name)).toEqual(["Context (this app)", "Tex"]);
+    expect(groupClients(clients).map((group) => group.name)).toEqual(["Claude"]);
   });
 });

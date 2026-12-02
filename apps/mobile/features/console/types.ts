@@ -186,8 +186,9 @@ export interface ConsoleClient {
    */
   machine?: boolean;
   /**
-   * The console's own grant ("Context (this app)"): the app signed in to
-   * itself, not an AI this person connected.
+   * One of Context's own grants: the console's ("Context (this app)"), the
+   * app signed in to itself, or Tex's. Not an AI this person connected
+   * (`isOwnClient`).
    */
   app?: boolean;
   status: StatusTone;

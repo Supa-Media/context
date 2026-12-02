@@ -18,7 +18,7 @@ import { providerIdForClientName } from "../console/clients/providers";
 import { displayName, displayPath } from "../console/files/paths";
 import type { AgentActivityView } from "../console/agents/agentActivity";
 import type { GrantFacts } from "../onboarding/tools";
-import { CONSOLE_CLIENT_ID } from "../onboarding/tools";
+import { isOwnClient } from "../onboarding/tools";
 import type { SetupAgent } from "./guides";
 
 /** No read at all this long after the prompt was copied: say what to check. */
@@ -46,7 +46,7 @@ export function signedIn(agent: SetupAgent, grants: readonly GrantFacts[] | unde
     (grant) =>
       grant.status === "active" &&
       isOwnGrant(grant) &&
-      grant.clientId !== CONSOLE_CLIENT_ID &&
+      !isOwnClient(grant.clientId) &&
       isAgent(agent, grant.clientName ?? grant.clientId),
   );
 }
@@ -57,7 +57,7 @@ export function agentUsed(agent: SetupAgent, grants: readonly GrantFacts[] | und
     (grant) =>
       grant.status === "active" &&
       isOwnGrant(grant) &&
-      grant.clientId !== CONSOLE_CLIENT_ID &&
+      !isOwnClient(grant.clientId) &&
       isAgent(agent, grant.clientName ?? grant.clientId) &&
       typeof grant.lastUsedAt === "number" &&
       grant.lastUsedAt > 0,
