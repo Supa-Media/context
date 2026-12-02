@@ -9,6 +9,7 @@ import { resolveContextRoute, settingsFromQuery, type ConsoleRoute } from "../na
 import { formerHandleRedirect } from "../formerHandles";
 import { trashFromQuery } from "../trash/TrashRouteContext";
 import { vaultFromQuery } from "../vault/route";
+import { texFromQuery } from "../aside/texAsk";
 import { mapFromQuery } from "../map/live/route";
 import { mailFromQuery } from "../mailPage/MailRouteContext";
 import { inboxFolder } from "../files/jobIcons/folderJobs";
@@ -37,6 +38,7 @@ export function useConsoleParams() {
     trash?: string | string[];
     meetings?: string | string[];
     vault?: string | string[];
+    tex?: string | string[];
     mail?: string | string[];
   }>();
   const openSettingsSection = settingsFromQuery(settingsParams.settings);
@@ -62,7 +64,9 @@ export function useConsoleParams() {
   const vaultOpen = vaultFromQuery(settingsParams.vault, settingsParams.settings);
   // The Mail page, drawn where a note would be — see `mailPage/MailPage.tsx`.
   const mailOpen = mailFromQuery(settingsParams.mail);
-  return { quickParams, openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen };
+  // Tex: the rail's tab, or a phone's Tex page (`aside/texAsk.ts`).
+  const texOpen = texFromQuery(settingsParams.tex);
+  return { quickParams, openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
 }
 
 /**

@@ -53,12 +53,15 @@ export const mockConsoleState: {
   paramsSet: Record<string, unknown>[];
   /** Every `router.push` the console made, oldest first. */
   pushed: string[];
+  /** Every `router.replace` the console made, oldest first. */
+  replaced: string[];
 } = {
   pathname: "/console/@seyi",
   selectedPath: null,
   query: {},
   paramsSet: [],
   pushed: [],
+  replaced: [],
 };
 
 /** What the `+` sheet asked the browser to make, as `<kind>:<folder>`. */
@@ -106,7 +109,7 @@ jest.mock("expo-router", () => ({
     return h(NavBand);
   },
   useRouter: () => ({
-    replace: () => {},
+    replace: (href: string) => mockConsoleState.replaced.push(href),
     push: (href: string) => mockConsoleState.pushed.push(href),
     setParams: (params: Record<string, unknown>) => mockConsoleState.paramsSet.push(params),
   }),

@@ -1,4 +1,5 @@
-import { Redirect } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { texFromQuery, withTexAsk } from "../../../features/console/aside/texAsk";
 import { useConsoleData } from "../../../features/console/ConsoleDataContext";
 import { landingStep } from "../../../features/console/lastPlace";
 import { useLastPlace } from "../../../features/console/useLastPlace";
@@ -56,7 +57,9 @@ export default function ConsoleLanding() {
     for the second of those is a picture of an account with nothing in it.
   */
   const step = landingStep(data.contexts, useLastPlace(), !data.loading);
+  // `?tex=1` (tex.lc's sign-in) rides the redirect, so the workspace opens on Tex (`aside/texAsk.ts`).
+  const texAsked = texFromQuery(useLocalSearchParams<{ tex?: string | string[] }>().tex);
   if (step.action === "wait") return null;
-  if (step.action === "redirect") return <Redirect href={step.href} />;
+  if (step.action === "redirect") return <Redirect href={texAsked ? withTexAsk(step.href) : step.href} />;
   return <MapPane data={data} />;
 }
