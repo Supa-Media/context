@@ -447,6 +447,8 @@ export const callBotHook = internalAction({
       area: v.optional(v.string()),
       note: v.optional(v.string()),
       answer_in: v.optional(v.string()),
+      thread: v.optional(v.string()),
+      topic: v.optional(v.string()),
     }),
   },
   returns: outcome,

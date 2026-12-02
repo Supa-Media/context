@@ -208,7 +208,7 @@ export function noteWriteToolDefinitions() {
             type: "object",
             description:
               "Mail on this note instead of rewriting it; pass this without content. " +
-              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to? } sends a message, signed with your mailbox's name when you pass mailbox; { close: true, where? } closes what waits for your bot here without replying; { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
+              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to?, topic } opens a thread and { text, reply_to } answers one, signed with your mailbox's name when you pass mailbox; { close: \"t_8f2\", reason?, where? } closes a thread when its ask is done; { close: true, where? } closes what waits for your bot here without replying; { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
             properties: {
               join: { type: "string", description: "join: a short name for your role here, letters, digits and dashes, e.g. lead, builder, reviewer." },
               device: {
@@ -217,12 +217,18 @@ export function noteWriteToolDefinitions() {
                   "join: this computer's device id when it is paired (manage pair_device; `context-machine status --json`), so mail reaches you here the moment it is sent.",
               },
               text: { type: "string", description: "send: the message, up to 4000 characters." },
+              topic: {
+                type: "string",
+                description:
+                  "send: opens a thread, one line of at most 80 characters saying what this is about, unique among this note's open threads, e.g. \"Memory to staging\". In a bot's or an area's mail (a note in a mail/ folder) a bot's every line has a topic or a reply_to. With rename: the thread's new topic.",
+              },
+              rename: { type: "string", description: "alone, with topic: the id of a thread you opened (e.g. t_8f2), to give it a new topic; the old one stays in the note." },
               to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply." },
               kind: {
                 type: "string",
-                enum: ["note", "ask", "interrupt"],
+                enum: ["note", "ask", "interrupt", "ack"],
                 description:
-                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one. A line to one bot by name already counts as an ask on its scorecard.",
+                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread. A line to one bot by name already counts as an ask on its scorecard.",
               },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
@@ -233,7 +239,7 @@ export function noteWriteToolDefinitions() {
               reply_to: {
                 type: "string",
                 description:
-                  "send: the time of the message you are answering, as read_note lists it (its [re …] or its own time). Your line joins that message's thread; leave it out to write to the whole conversation.",
+                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one.",
               },
               read_only: {
                 type: "boolean",
@@ -241,9 +247,9 @@ export function noteWriteToolDefinitions() {
                   "alone, without join or text: true makes this note's mail read-only, a memo only its area's owner and delegate post in (everyone else still reads it); false opens it again. Only that owner or delegate may change it.",
               },
               close: {
-                type: "boolean",
+                type: ["boolean", "string"],
                 description:
-                  "alone, with reason and where: true closes what waits for your bot in this note without replying (won't reply), the way to end an ask you will not answer. It leaves your queue and counts as handled on your scorecard, wakes nobody and writes nothing to the note; who closed it, when, why and where are kept. Only a connection bound as a bot closes its own mail.",
+                  "alone, with reason and where: a thread's id (e.g. \"t_8f2\") closes that thread, written in the note, when its ask is answered or done; the asker closes it, and a reply opens it again. true closes what waits for your bot in this note without replying (won't reply), the way to end an ask you will not answer. It leaves your queue and counts as handled on your scorecard, wakes nobody and writes nothing to the note; who closed it, when, why and where are kept. Only a connection bound as a bot closes its own mail.",
               },
               where: { type: "string", description: "close: where the answer went instead, a note path or a link, so the close is not read as silence. kudos or critique: a link to more evidence." },
               reason: { type: "string", description: "close: why, at most 120 characters, e.g. \"no reply needed\" or \"answered in the thread\". kudos or critique: why, required, at most 280 characters." },

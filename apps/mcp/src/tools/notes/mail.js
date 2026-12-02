@@ -34,12 +34,13 @@ import { memoWho } from "../../mail/memo.js";
 import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
+import { describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
 /** A note in a bot's or an area's mail folder, where every agent line says what it used. */
 const MAIL_FOLDER_NOTE = /(^|\/)mail\/[^/]+$/;
 
-const { EVERYONE, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, mailName, newFor, pairCount, parseMail } = mail;
+const { EVERYONE, SILENT_KINDS, MAX_ASK_DEPTH, MAX_PER_PAIR_PER_HOUR, MAX_USED, appendMail, askDepth, describeEntry, mailName, newFor, pairCount, parseMail } = mail;
 
 /** The longest an ask's sender may wait for its answer in one call, in seconds. */
 export const MAX_ASK_WAIT_S = 120;
@@ -145,10 +146,13 @@ export async function toolMailNote(store, scope, rules, overrides, args) {
 }
 
 async function mailNoteAt(store, scope, rules, overrides, args) {
-  const request = args.mail;
-  if (!request || typeof request !== "object" || Array.isArray(request)) {
-    return toolError('mail must be an object: pass { join: "name" } to join, or { text, to } to send');
+  if (!args.mail || typeof args.mail !== "object" || Array.isArray(args.mail)) {
+    return toolError('mail must be an object: pass { join: "name" } to join, or { text, to, topic } to send');
   }
+  // A thread's close (`close: "t_8f2"`) or rename is a line in that thread, sent like any other (`mailThread.js`).
+  const asLine = threadLineRequest(args.mail);
+  if (asLine.error) return toolError(asLine.error);
+  const request = asLine.request;
   if (args.content !== undefined) return toolError("pass content or mail, not both: mail is written into the note for you");
   const extra = ["comment", "site", "images", "share", "share_short", "visibility", "confirm_team_publish"].find(
     (key) => args[key] !== undefined
@@ -171,7 +175,9 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
   if (device === null) return toolError("mail.device is not a device id: run `context-machine status --json` and pass the device id it names");
   if (device !== undefined && !joining) return toolError("mail.device goes with join: drop device, or add join");
   const mailKind = request.kind === undefined ? "note" : request.kind;
-  if (!joining && !["note", "ask", "interrupt"].includes(mailKind)) return toolError('mail.kind must be "note", "ask" or "interrupt"; pass one of those');
+  // `close` and `topic` lines come only from `close` and `rename` (`mailThread.js`), never from a kind a caller names.
+  const ownKind = asLine.request !== args.mail;
+  if (!joining && !["note", "ask", "interrupt", "ack"].includes(mailKind) && !ownKind) return toolError('mail.kind must be "note", "ask", "interrupt" or "ack"; pass one of those');
   // How much of the sender's weekly usage the work it answers took, said on the line as `[used N%]` (`mail.cjs`): a bot
   // in an area with a budget says it, and the area's week is added up from it (`workspaceStore/botMail.js`).
   const used = request.used === undefined || request.used === null ? null : Number(request.used);
@@ -180,7 +186,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
   }
   // The message this one answers, by its time (`[re <at>]`, `mail.cjs`): the reply joins that message's thread.
   const replyTo = request.reply_to === undefined || request.reply_to === null ? null : request.reply_to;
-  if (replyTo !== null && (joining || typeof replyTo !== "string")) return toolError("mail.reply_to is the time of the message you answer, as read_note lists it; send it with text (not when joining)");
+  if (replyTo !== null && (joining || typeof replyTo !== "string")) return toolError('mail.reply_to is the thread you answer, such as "t_8f2" (or a message\'s time), as fetch lists it; send it with text (not when joining)');
+  if (request.topic !== undefined && (joining || ownKind)) return toolError("mail.topic goes with text, to open a thread; drop it, then try again");
   const wait = mailKind === "ask" && request.wait !== undefined ? Number(request.wait) : 0;
   if (!Number.isFinite(wait) || wait < 0 || wait > MAX_ASK_WAIT_S) return toolError(`mail.wait is seconds to wait for the answer, at most ${MAX_ASK_WAIT_S}`);
 
@@ -294,14 +301,13 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       }
       const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now() });
       if (refused) return toolError(refused);
-      // A thread is one level deep, as in Slack: answering a reply threads under the message it answered.
-      let root = null;
-      if (replyTo !== null) {
-        const parent = events.find((event) => event.kind === "mail" && event.at === replyTo);
-        if (parent === undefined) return toolError("mail.reply_to names no message in this note: pass the time of a message in this note's mail, as read_note lists it, then send again");
-        root = parent.replyTo ?? parent.at;
-      }
-      entry = { kind: "mail", from, app, to, text: request.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
+      // A thread is one level deep, as in Slack: answering a reply threads under the message it answered. In agent mail
+      // a new line opens a thread with a topic, and a bot's line with neither is refused with the fix (`mailThread.js`).
+      const filed = fileLine({ events, path, from, mailKind, text: request.text, topic: request.topic, replyTo, bot: helper !== null || speakingBot !== null });
+      if (filed.error) return toolError(filed.error);
+      if (filed.wouldRefuse) logWouldRefuse(store, { path, from });
+      const root = filed.replyTo;
+      entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
 
     const at = new Date().toISOString();
@@ -333,12 +339,27 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     if (!joined && !sentFrom && !joining && store.actor?.clientId === TEXTS_GROUP_CLIENT_ID && !store.mailTurn?.job && typeof store.mail?.texSeat === "function") {
       await store.mail.texSeat(path).catch(() => null);
     }
-    const delivered = typeof store.mail?.deliver === "function" ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
+    // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
+    const delivered = typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
     const sent = `${written.content[0].text}\nmail: sent${mailKind === "note" ? "" : ` (${mailKind})`} to ${entry.to} as ${entry.from} (${app})` + (delivered.length ? `; delivered at once to ${delivered.join(", ")}` : "");
     if (wait > 0) return toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`);
     return toolText(sent);
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
+}
+
+/**
+ * A line launch would refuse, sent as before during the dry run (`mailThread.js` `THREADS_ENFORCED`) and logged with
+ * who sent it and where, never its words, so every scripted sender can be found and fixed first.
+ */
+function logWouldRefuse(store, { path, from }) {
+  const fields = { event: "mail_thread_would_refuse", from, path, client: store.actor?.clientId ?? null, workspaceId: store.workspaceId ?? null };
+  try {
+    if (typeof store.log === "function") store.log(fields.event, fields);
+    else console.log(JSON.stringify(fields));
+  } catch {
+    // A log line never fails a send.
+  }
 }
 
 /**
@@ -467,7 +488,7 @@ export async function toolReadMail(store, scope, rules, overrides, args) {
     : shown.length
       ? `New for you (${chosen.length}):`
       : `Nothing new for you. Pass mail: "all" to read everything.`;
-  const body = shown.map(describeEntry).join("\n");
+  const body = shown.map(describeThreaded).join("\n");
   // Read through the newest entry this answer covered, so the footer goes
   // quiet until somebody writes again.
   if (mailbox && events.length) {
