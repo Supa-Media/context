@@ -51,11 +51,13 @@ const LEASE_MS = 15 * 60_000;
 export const MIN_WORKSPACES = 25;
 const MAX_WORKSPACES = 100;
 /**
- * A call stops starting workspaces once it has run this long, and answers. `npx convex run` gives up on an answer
- * after five minutes (its fetch's headers timeout), and the first production run's first call outlived that and
- * came back empty (2026-12-02). A workspace already started is finished, its pages each bounded by a minute.
+ * A call stops starting workspaces once it has run this long, and answers. Convex ends an action at ten minutes, and
+ * a workspace already started is finished, so this leaves room for one more. `npx convex run` stops waiting at five
+ * minutes (its fetch's headers timeout; the first production call came back empty for it, 2026-12-02), so the
+ * workflow waits out a call that outlives the CLI and calls again (Reviewer, 2026-12-02: longer calls, not batches
+ * under the floor). Fixed: no caller can shorten it.
  */
-export const CALL_BUDGET_MS = 150_000;
+export const CALL_BUDGET_MS = 420_000;
 
 /**
  * `full` (form responses, meeting notes and captures as well as activity.md) is refused unless the deployment says
@@ -312,11 +314,52 @@ export const recordProgress = internalMutation({
 });
 
 /**
+ * The finished run's answer, for staff, when the call that finished it lost its answer on the way back (the CLI
+ * stops waiting at five minutes). The same integers that call would have answered; refused until the run is done.
+ */
+export const result = internalQuery({
+  args: { operatorEmail: v.string() },
+  returns: v.union(
+    v.object({ ok: v.literal(false), error: v.string() }),
+    v.object({
+      ok: v.literal(true),
+      done: v.literal(true),
+      clean: v.boolean(),
+      coverage: v.string(),
+      workspacesScanned: v.number(),
+      workspacesFailed: v.number(),
+      totals: counts,
+      histogram,
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const email = args.operatorEmail.trim().toLowerCase();
+    if (!isAdminEmail(email)) return { ok: false as const, error: "NOT_STAFF" };
+    const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+    if (user === null) return { ok: false as const, error: "NOT_STAFF" };
+    const done = await ctx.db.query("splicedScanRuns").withIndex("by_status", (q) => q.eq("status", "done")).first();
+    if (done === null) return { ok: false as const, error: "NOT_DONE" };
+    const totals = { ...emptyScanCounts(), ...done.totals } as ScanCounts;
+    const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, done.histogram[key] ?? 0])) as Histogram;
+    return {
+      ok: true as const,
+      done: true as const,
+      clean: done.workspacesFailed === 0 && damageOf(totals) === 0,
+      coverage: coverageOf(done.scope, done.workspacesFailed, totals.sealedSkipped),
+      workspacesScanned: done.workspacesScanned,
+      workspacesFailed: done.workspacesFailed,
+      totals,
+      histogram: bars,
+    };
+  },
+});
+
+/**
  * One bounded call of the scan. Answers whether the run is done and how many workspaces were scanned and failed, and,
  * once it is done, the totals and the histogram. Integers only.
  */
 export const run = internalAction({
-  args: { operatorEmail: v.string(), maxWorkspaces: v.optional(v.number()), scope: v.optional(scopeValidator), budgetMs: v.optional(v.number()) },
+  args: { operatorEmail: v.string(), maxWorkspaces: v.optional(v.number()), scope: v.optional(scopeValidator) },
   returns: v.union(
     v.object({ ok: v.literal(false), error: v.string() }),
     v.object({ ok: v.literal(true), done: v.literal(false), workspacesScanned: v.number(), workspacesFailed: v.number() }),
@@ -333,7 +376,6 @@ export const run = internalAction({
   ),
   handler: async (ctx, args): Promise<RunAnswer> => {
     const startedAt = Date.now();
-    const budget = Math.max(0, Math.min(CALL_BUDGET_MS, args.budgetMs ?? CALL_BUDGET_MS));
     const origin = storageMoverOrigin();
     if (origin === null) return { ok: false as const, error: "NO_GATEWAY" };
     const lease: Lease = await ctx.runMutation(internal.functions.splicedScan.leaseRun, {
@@ -361,7 +403,7 @@ export const run = internalAction({
     let taken = 0;
     for (const { workspaceId, bindingId, boundAt } of bindings) {
       // Out of time: answer now, and the next call starts after the last workspace finished. One is always taken.
-      if (taken > 0 && Date.now() - startedAt >= budget) break;
+      if (taken > 0 && Date.now() - startedAt >= CALL_BUDGET_MS) break;
       taken += 1;
       const found = await scanWorkspace(ctx, workspaceId, bindingId, lease.scope, origin);
       if (found === null) failed += 1;

@@ -224,13 +224,53 @@ describe("the splice scan", () => {
       buckets[`bucket-scan-slow-${index}`] = memoryBucket({ "notes/a.md": SPLICED_ACTIVITY });
     }
     doorBehindFetch(t, buckets);
-    // The CLI waits five minutes for an answer; a call must give one well before that.
-    expect(CALL_BUDGET_MS).toBeLessThanOrEqual(150_000);
-    // A spent budget still takes one workspace, so every call moves the run on.
-    const call = () => t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, budgetMs: 0 });
-    expect(await call()).toEqual({ ok: true, done: false, workspacesScanned: 1, workspacesFailed: 0 });
-    expect(await call()).toEqual({ ok: true, done: false, workspacesScanned: 2, workspacesFailed: 0 });
-    expect(await call()).toMatchObject({ ok: true, done: true, workspacesScanned: 3, workspacesFailed: 0, totals: { activitySplicedLines: 3 } });
+    // Each workspace's page takes the whole budget: the clock moves on once the door has answered.
+    const door = globalThis.fetch;
+    const realNow = Date.now.bind(Date);
+    let skew = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + skew);
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const response = await door(url, init);
+      skew += CALL_BUDGET_MS;
+      return response;
+    });
+    // Convex ends an action at ten minutes; the budget leaves room for the workspace a call is on.
+    expect(CALL_BUDGET_MS).toBeLessThanOrEqual(7 * 60_000);
+    const call = () => t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
+    try {
+      // Out of time, a call still takes one workspace, so every call moves the run on.
+      expect(await call()).toEqual({ ok: true, done: false, workspacesScanned: 1, workspacesFailed: 0 });
+      expect(await call()).toEqual({ ok: true, done: false, workspacesScanned: 2, workspacesFailed: 0 });
+      expect(await call()).toMatchObject({ ok: true, done: true, workspacesScanned: 3, workspacesFailed: 0, totals: { activitySplicedLines: 3 } });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("a finished run's answer can be read again by staff, and by no one before it is done", async () => {
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    const t = setupTest();
+    await createUser(t, STAFF);
+    await createUser(t, "someone@example.invalid");
+    await workspaceWithBucket(t, "again");
+    doorBehindFetch(t, { "bucket-again": memoryBucket({ "notes/a.md": SPLICED_ACTIVITY }) });
+    const read = (operatorEmail: string) => t.query(internal.functions.splicedScan.result, { operatorEmail });
+    expect(await read(STAFF)).toEqual({ ok: false, error: "NOT_DONE" });
+    const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
+    expect(answer).toMatchObject({ ok: true, done: true });
+    // The call that finished the run may lose its answer to the CLI's five minutes: the same answer is read back.
+    expect(await read(STAFF)).toEqual(answer);
+    expect(await read("someone@example.invalid")).toEqual({ ok: false, error: "NOT_STAFF" });
+  });
+
+  test("no caller can shorten a call's budget", async () => {
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    const t = setupTest();
+    await createUser(t, STAFF);
+    // An argument the function does not declare is refused, so the floor cannot be broken from the command line.
+    await expect(t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, budgetMs: 0 } as never)).rejects.toThrow();
   });
 
   test("a full call that ends after the flag is turned off counts nothing", async () => {
