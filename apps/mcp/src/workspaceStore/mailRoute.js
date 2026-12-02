@@ -106,20 +106,26 @@ export function mailRoute(sql, { rows, facts, areasRoot, holderOf, mailOf = mail
     },
     /**
      * Who hears `line` besides the folder's holder: every other sender in the note (only the one it names, when it
-     * names one), each as whoever holds its seat now, or as itself when it is a bot with no seat kept. Mail names,
-     * never the writer or the folder's holder (told already). Persons and seatless agents are left out.
+     * names one), each as whoever holds its seat now, or as itself when it is a bot with no seat kept. A line to one
+     * named bot also reaches that bot itself, wherever it sits now. Mail names, never the writer or the folder's
+     * holder (told already). Persons and seatless agents are left out.
      */
     recipients(noteId, events, line, areaHolder) {
       const writer = line.from;
       const others = [...new Set(events.filter((event) => event.kind === "mail" && event.from !== writer).map((event) => event.from))];
       const named = line.to && line.to !== "everyone" ? others.filter((name) => name === line.to) : others;
       const out = new Set();
+      const add = (bot) => {
+        if (bot !== null && bot !== writer && bot !== areaHolder) out.add(bot);
+      };
       for (const sender of named) {
         if (isPerson(sender) || sender === "tex") continue;
         const seat = seatOn(noteId, sender);
-        const bot = seat !== null ? holderNow(seat) : isBot(sender) ? sender : null;
-        if (bot === null || bot === writer || bot === areaHolder) continue;
-        out.add(bot);
+        // A line that names its reader reaches that reader, even after it left the seat it wrote from (Billy moved
+        // out of Product on 2026-12-02 and every line to him went to Product's new holder instead, or to nobody).
+        // Whoever holds that seat now hears it too, so the position still carries on.
+        if (line.to === sender && seat !== null && isBot(sender)) add(sender);
+        add(seat !== null ? holderNow(seat) : isBot(sender) ? sender : null);
         if (out.size >= MAX_ROUTED) break;
       }
       return [...out];
