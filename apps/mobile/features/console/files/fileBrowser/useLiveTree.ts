@@ -22,6 +22,11 @@
  * workspace (not switched yet, switched back, or unreachable) the Convex
  * queries above answer as before; the first listing from the object turns
  * them off, and the object saying it does not serve turns them back on.
+ * The Convex queries wait for the socket's first word, at most
+ * `OBJECT_GRACE_MS`: a workspace the object serves never subscribes to Convex
+ * at all, since each subscription re-runs on every write to the tree (the
+ * overage cut's 1c, `nodesListing.listFolder` was 9.2 GB of Convex I/O in the
+ * Nov 12 cycle).
  * Whether the object serves is also written to `objectServes`, which the file
  * actions read when they run.
  */
@@ -58,6 +63,27 @@ export function liveFolders(expanded: ReadonlySet<string>, selected: string | nu
   return [...picked].sort();
 }
 
+/** How long the Convex queries wait for the object's socket to say whether it serves, before answering anyway. */
+export const OBJECT_GRACE_MS = 3000;
+
+/**
+ * Whether the Convex queries watch the tree: only once it is known the object does not serve it (it said so, its
+ * socket closed, there is no gateway to ask), or the socket stayed silent past `OBJECT_GRACE_MS`.
+ */
+export function convexWatches(state: {
+  workspaceId: string | null;
+  offline: boolean;
+  servedBy: string | null;
+  notServedBy: string | null;
+  waitedFor: string | null;
+  hasGateway: boolean;
+}): boolean {
+  const { workspaceId, offline, servedBy, notServedBy, waitedFor, hasGateway } = state;
+  if (workspaceId === null || offline) return false;
+  if (servedBy === workspaceId) return false;
+  return !hasGateway || notServedBy === workspaceId || waitedFor === workspaceId;
+}
+
 interface LiveTreeDeps {
   workspaceId: Id<"workspaces"> | null;
   expanded: ReadonlySet<string>;
@@ -88,18 +114,27 @@ export function useLiveTree(deps: LiveTreeDeps): void {
     [expanded, selectedPath, selectedIsFolder],
   );
 
-  // Whether the workspace's object serves this tree now: until it says so, Convex does.
+  // Whether the workspace's object serves this tree now (`servedBy`), said it does not (`notServedBy`), or kept quiet
+  // past the grace (`waitedFor`). Convex answers only in the last two cases.
   const [servedBy, setServedBy] = useState<string | null>(null);
-  const byObject = workspaceId !== null && servedBy === workspaceId && !offline;
+  const [notServedBy, setNotServedBy] = useState<string | null>(null);
+  const [waitedFor, setWaitedFor] = useState<string | null>(null);
+  const gatewayOrigin = gatewayOriginFrom(MCP_ENDPOINT);
+  const watchConvex = convexWatches({ workspaceId, offline, servedBy, notServedBy, waitedFor, hasGateway: gatewayOrigin !== null });
+  useEffect(() => {
+    if (workspaceId === null || offline) return;
+    const timer = setTimeout(() => setWaitedFor(workspaceId), OBJECT_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [workspaceId, offline]);
 
   const spec = useMemo(() => {
-    if (workspaceId === null || offline || byObject) return EMPTY_QUERY_SPEC;
+    if (workspaceId === null || !watchConvex) return EMPTY_QUERY_SPEC;
     const queries: Record<string, { query: typeof api.functions.nodesListing.listFolder; args: { workspaceId: Id<"workspaces">; path: string } }> = {};
     for (const path of key.split("\n")) {
       queries[`f:${path}`] = { query: api.functions.nodesListing.listFolder, args: { workspaceId, path } };
     }
     return queries;
-  }, [workspaceId, offline, byObject, key]);
+  }, [workspaceId, watchConvex, key]);
   const results = useQueries(spec) as Record<string, FolderListing | null | undefined | Error>;
 
   // What was last laid down per folder, so an unchanged answer redraws nothing.
@@ -146,7 +181,6 @@ export function useLiveTree(deps: LiveTreeDeps): void {
   const latest = useRef({ apply, onVanished, key });
   latest.current = { apply, onVanished, key };
   const objectTree = useRef<ObjectTree | null>(null);
-  const gatewayOrigin = gatewayOriginFrom(MCP_ENDPOINT);
   useEffect(() => {
     if (workspaceId === null || offline || gatewayOrigin === null) return;
     const tree = openObjectTree({
@@ -154,6 +188,7 @@ export function useLiveTree(deps: LiveTreeDeps): void {
       token: async (refresh) => (await mint({ workspaceId }, refresh)).accessToken,
       onServed: (served) => {
         setServedBy((held) => (served ? workspaceId : held === workspaceId ? null : held));
+        setNotServedBy((held) => (served ? (held === workspaceId ? null : held) : workspaceId));
         setObjectServes(workspaceId, served);
       },
       onListing: (folder, page) => {
@@ -167,6 +202,7 @@ export function useLiveTree(deps: LiveTreeDeps): void {
       tree.close();
       if (objectTree.current === tree) objectTree.current = null;
       setServedBy(null);
+      setNotServedBy(null);
       setObjectServes(workspaceId, false);
     };
   }, [workspaceId, offline, gatewayOrigin, mint]);
