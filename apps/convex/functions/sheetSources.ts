@@ -43,7 +43,7 @@ import { hashToken } from "./lib/crypto";
 import { newSourceKey } from "./lib/sheetSourceKeys";
 import { normalizePath } from "./lib/fileOps";
 import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
-import { callerId, resolveFileAccess } from "./lib/filesFns/access";
+import { callerId, resolveFileRole } from "./lib/filesFns/access";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
 
 const MAX_NAME = 60;
@@ -152,7 +152,7 @@ export const list = query({
   returns: v.array(sourceView),
   handler: async (ctx, args) => {
     const userId = await callerId(ctx);
-    const access = await resolveFileAccess(ctx, { actorUserId: userId, workspaceId: args.workspaceId, minimum: "editor" });
+    const access = await resolveFileRole(ctx, { actorUserId: userId, workspaceId: args.workspaceId, minimum: "editor" });
     const path = normalizePath(args.path);
     if (path === null) return [];
     const rows = await ctx.db
@@ -173,7 +173,7 @@ export const revoke = mutation({
     const userId = await callerId(ctx);
     const row = await ctx.db.get(args.sourceId);
     if (row === null) return null;
-    const access = await resolveFileAccess(ctx, { actorUserId: userId, workspaceId: row.workspaceId, minimum: "editor" });
+    const access = await resolveFileRole(ctx, { actorUserId: userId, workspaceId: row.workspaceId, minimum: "editor" });
     if (access.role !== "owner" && row.createdBy !== userId) {
       throw new ConvexError({ code: "NOT_YOURS", message: "Only the person who made this key, or an owner, can revoke it." });
     }

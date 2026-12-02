@@ -218,14 +218,32 @@ export async function pathsBuilt(
 ): Promise<boolean> {
   if (process.env.CONTEXT_TREE_PATHS === "built") return true;
   // A query that has read the workspace's `nodeTrees` row already hands it in (`read`), so it is not read again.
-  const tree =
-    read !== undefined
-      ? read
-      : await db
-          .query("nodeTrees")
-          .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-          .unique();
+  const tree = read !== undefined ? read : await treeRowOf(db, workspaceId);
   return tree?.paths === "built";
+}
+
+/**
+ * The workspace's `nodeTrees` row, read once per query.
+ *
+ * Every row lookup asks it whether paths are built (`pathsBuilt`), and a folder listing asks it whether the tree
+ * serves (`treeServesNow`): one listing read the same row fourteen times. A query cannot change it, so its first
+ * answer is the answer for the rest of the query, as `accessStateOf` keeps the access state. A mutation (a `db` that
+ * can write) always reads afresh, as it may have just written it.
+ */
+const treeReads = new WeakMap<object, Map<string, Promise<Doc<"nodeTrees"> | null>>>();
+
+export async function treeRowOf(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<Doc<"nodeTrees"> | null> {
+  const read = () =>
+    db
+      .query("nodeTrees")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .unique();
+  if ("insert" in db) return await read();
+  let reads = treeReads.get(db);
+  if (reads === undefined) treeReads.set(db, (reads = new Map()));
+  let tree = reads.get(workspaceId);
+  if (tree === undefined) reads.set(workspaceId, (tree = read()));
+  return await tree;
 }
 
 /** The same answers from the stored `path`: what every reader read before the switch. */

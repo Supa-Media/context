@@ -76,7 +76,7 @@ async function run(
 /** Membership alone, for the Slackmojis calls that never touch the bucket. */
 async function authorize(ctx: ActionCtx, workspaceId: Id<"workspaces">, minimum: Role): Promise<void> {
   const actorUserId = await callerId(ctx);
-  await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId, workspaceId, minimum });
+  await ctx.runQuery(internal.functions.files.authorizeFileRole, { actorUserId, workspaceId, minimum });
 }
 
 function asBuffer(bytes: Uint8Array): ArrayBuffer {

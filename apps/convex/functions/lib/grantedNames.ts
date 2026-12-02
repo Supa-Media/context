@@ -31,7 +31,9 @@
  * function returns a **capability**, and a capability function that is safe
  * only because of what its caller happened to do first is one refactor away
  * from handing a group's folders to somebody who left. The cost is one indexed
- * read.
+ * read, and none when the caller hands in the row it read in this same
+ * transaction (`resolveFileAccess`): that row is still checked to be this
+ * person's membership of this workspace, and anything else counts as none.
  *
  * ## Why this is not in `lib/clearance.ts`
  *
@@ -41,9 +43,9 @@
  * but database reads.
  */
 
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { identifiersForUser, resolveAddressedUser } from "./identities";
+import { nameIdentifiersForUser, resolveAddressedUser } from "./identities";
 import { accessRowsOf } from "./nodes/accessRows";
 import { accessNamesFor } from "./nodes/rowAccess";
 import { ownedConfirmedEmailsOf } from "./signInEmails";
@@ -75,13 +77,24 @@ export async function grantedNamesFor(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
   userId: Id<"users">,
+  /**
+   * The caller's membership row of this workspace, when the caller has just read it in this same transaction
+   * (`resolveFileAccess`, through `requireWorkspaceAccess`). Handed in so it is not read twice; it is checked to be
+   * that row, of this workspace and this person, and a row that is not is no membership. Omitted, it is read here.
+   */
+  held?: Doc<"workspaceMembers">,
 ): Promise<string[]> {
-  const membership = await ctx.db
-    .query("workspaceMembers")
-    .withIndex("by_workspace_user", (q) =>
-      q.eq("workspaceId", workspaceId).eq("userId", userId),
-    )
-    .unique();
+  const membership =
+    held !== undefined
+      ? held.workspaceId === workspaceId && held.userId === userId
+        ? held
+        : null
+      : await ctx.db
+          .query("workspaceMembers")
+          .withIndex("by_workspace_user", (q) =>
+            q.eq("workspaceId", workspaceId).eq("userId", userId),
+          )
+          .unique();
   if (membership === null) return [];
 
   const names = new Set<string>();
@@ -103,8 +116,8 @@ export async function grantedNamesFor(
     groupIds.push(group._id);
   }
 
-  for (const identifier of await identifiersForUser(ctx, userId)) {
-    if (identifier.kind !== "name") continue;
+  // Only the names: the addresses and numbers `identifiersForUser` also gathers were read and dropped here.
+  for (const identifier of await nameIdentifiersForUser(ctx, userId)) {
     // The gathering is candidates; this is the authority. A `names` row or a
     // personal workspace slug that resolves to somebody else — or to nobody,
     // which is what an ambiguous claim resolves to — grants nothing.
@@ -117,8 +130,13 @@ export async function grantedNamesFor(
   // person named by a grant who is no longer a member of this workspace gets nothing. The token is stored without
   // its `@`, as the names above are.
   // An email grant matches only an address this account alone holds (`ownedConfirmedEmailsOf`).
-  const emails = await ownedConfirmedEmailsOf(ctx, userId);
-  for (const name of accessNamesFor({ userId, groupIds, emails, member: true, account: true }, await accessRowsOf(ctx, workspaceId))) {
+  // The rows first, and the caller's addresses only when a row grants an address: an email grant is the one thing
+  // they match (`accessNamesFor`), and proving each address the caller's alone is several reads per address.
+  const rows = await accessRowsOf(ctx, workspaceId);
+  const emails = rows.some((row) => row.grantees.some((grantee) => grantee.kind === "email"))
+    ? await ownedConfirmedEmailsOf(ctx, userId)
+    : [];
+  for (const name of accessNamesFor({ userId, groupIds, emails, member: true, account: true }, rows)) {
     names.add(name.slice(1));
   }
 

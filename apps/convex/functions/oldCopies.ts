@@ -34,7 +34,7 @@ import type { Id } from "../_generated/dataModel";
 import { action, internalAction, internalQuery, query, type QueryCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
-import { callerId, resolveFileAccess } from "./lib/filesFns/access";
+import { callerId, resolveFileRole } from "./lib/filesFns/access";
 import { OLD_COPIES_ROOT } from "./lib/fileOps/store";
 import { defaultGoogleDestinationFolder } from "./lib/googleConnect/validation";
 import { applyRowMove, type RowMoveRefusal } from "./lib/nodes/rowMove";
@@ -340,7 +340,7 @@ const summaryValidator = v.union(
 async function ownerOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<Id<"users"> | null> {
   const actorUserId = await callerId(ctx);
   try {
-    await resolveFileAccess(ctx, { actorUserId, workspaceId, minimum: "owner" });
+    await resolveFileRole(ctx, { actorUserId, workspaceId, minimum: "owner" });
     return actorUserId;
   } catch {
     return null;
@@ -521,7 +521,7 @@ export const listForExport = action({
   handler: async (ctx, { workspaceId }): Promise<string[] | null> => {
     const actorUserId = await callerId(ctx);
     try {
-      await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId, workspaceId, minimum: "owner" });
+      await ctx.runQuery(internal.functions.files.authorizeFileRole, { actorUserId, workspaceId, minimum: "owner" });
     } catch {
       return [];
     }
@@ -563,7 +563,7 @@ export const readForExport = action({
   handler: async (ctx, { workspaceId, paths }): Promise<{ results: (typeof readResultValidator.type)[] }> => {
     if (paths.length > 50) throw new ConvexError({ code: "TOO_MANY", message: "Ask for at most 50 at a time." });
     // Refuses anyone but an owner, as every owner-only file action is refused.
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId: await callerId(ctx), workspaceId, minimum: "owner" });
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, { actorUserId: await callerId(ctx), workspaceId, minimum: "owner" });
     const answer = (await ctx.runAction(internal.functions.files.runFileOperation, {
       workspaceId,
       scope: "private",
