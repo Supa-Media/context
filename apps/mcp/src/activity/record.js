@@ -524,7 +524,8 @@ async function recordActivity(store, change) {
       let put;
       try {
         put = collaborationBase
-          ? await writeGeneratedNote(store, ACTIVITY_PATH, next.text, collaborationBase)
+          ? // Rebuilt from the whole file, so a write that landed since is a conflict to re-read, not a merge.
+            await writeGeneratedNote(store, ACTIVITY_PATH, next.text, collaborationBase, { onlyCurrent: true })
           : conditional
             ? await store.put(ACTIVITY_PATH, next.text, { onlyIf: conditional })
             : await store.put(ACTIVITY_PATH, next.text);
