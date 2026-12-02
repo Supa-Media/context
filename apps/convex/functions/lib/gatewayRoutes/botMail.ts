@@ -16,6 +16,14 @@ import { json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { hashToken } from "../crypto";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 
+/** A mail line's thread id and topic (`projects/mail-threading`), when they are well formed; nothing otherwise. */
+function threadOf(body: Record<string, unknown>, type: "mail" | "routine"): { thread?: string; topic?: string } {
+  const thread = stringField(body, "thread");
+  if (type !== "mail" || thread === null || !/^t_[a-z0-9]{4}$/.test(thread)) return {};
+  const topic = stringField(body, "topic");
+  return topic !== null && topic.length <= 80 && !/[\u0000-\u001f]/.test(topic) ? { thread, topic } : { thread };
+}
+
 export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note. A
   // comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) names any note and its thread, no area.
@@ -36,7 +44,7 @@ export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string,
   const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
     workspaceId: cleared.workspaceId,
     bot,
-    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread } : {}) },
+    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread } : threadOf(body, type)) },
   });
   return json(result);
 }

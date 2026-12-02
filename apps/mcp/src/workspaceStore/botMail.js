@@ -40,7 +40,7 @@ import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
 import { deliveredKind } from "../mail/kinds.js";
 
-const { parseMail } = mail;
+const { parseMail, SILENT_KINDS } = mail;
 const { mailJoinName } = areaBots;
 const { isNotePath } = fileKinds;
 
@@ -153,6 +153,11 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const text = new TextDecoder().decode(object.body);
     const lines = parseMail(text).events.filter((event) => event.kind === "mail");
     const newest = lines[lines.length - 1];
+    // The thread the line is in and its opener's topic, for the bot's webhook (`projects/mail-threading`, draft 3 §1).
+    const threadOf = (line) => ({ thread: line.thread, ...(() => {
+      const topic = lines.find((event) => event.thread === line.thread && event.replyTo === null)?.topic;
+      return typeof topic === "string" ? { topic } : {};
+    })() });
     if (newest === undefined) return;
     const mark = `${newest.at}|${newest.from}`;
     const seen = all(sql.exec("SELECT last FROM ws_bot_mail WHERE note_id = ?", noteId))[0]?.last ?? null;
@@ -186,6 +191,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     }
     // Any writer's line answers what waited for it here, wherever the note sits (a reply in another seat's mail).
     if (writer !== bot) routines?.inbox?.clear(writer, { noteId, note: row.path }, at);
+    // An ack, a close or a new topic wakes nobody and is nobody's to answer (draft 3 §1): it only cleared the writer's.
+    if (SILENT_KINDS.includes(newest.mailKind)) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
     // bot's own folder is mail to that bot, not a seat: only its correspondents' seats are kept there.
     if (folderBot === null || writer !== bot) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
@@ -193,7 +200,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     for (const other of route.recipients(noteId, lines, { from: writer, to: newest.to }, bot)) {
       routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed });
       if (ask) until.keep({ bot: other, noteId, note: row.path, text: newest.text, at });
-      tell({ bot: other, area, note: row.path, from: newest.from });
+      tell({ bot: other, area, note: row.path, from: newest.from, ...threadOf(newest) });
     }
     if (bot === null || writer === bot) return;
     // An area whose share of the bot's week is spent is held: the mail stays in the note, and the bot finds it there
@@ -203,7 +210,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     // Kept for a bot that checks in, whether or not a webhook takes it; never the message.
     routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed });
     if (ask) until.keep({ bot, noteId, note: row.path, text: newest.text, at });
-    tell({ bot, area, note: row.path, from: newest.from });
+    tell({ bot, area, note: row.path, from: newest.from, ...threadOf(newest) });
   }
 
   function drain() {

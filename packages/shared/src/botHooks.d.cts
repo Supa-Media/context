@@ -9,8 +9,9 @@ export interface HookPayload {
   note?: string;
   /** Where the answer goes: the mail note, or a routine's area mail (or the setup check's note). */
   answer_in?: string;
-  /** The comment thread a `comment` call names. */
+  /** The mail thread the new line is in (`t_8f2`), and its topic; mail only. A `comment` call's comment thread. */
   thread?: string;
+  topic?: string;
   at?: number;
 }
 

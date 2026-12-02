@@ -240,7 +240,8 @@ test("any call with the mailbox says mail is new, until it is read", async () =>
   assert.ok(!/mail: \d+ new/.test(quiet.text), "no mailbox, no line");
 
   const read = await call(TOKEN_BUILDER, "read_note", { path: PLAN, mail: true, mailbox: builder });
-  assert.match(read.text, /New for you \(1\):\n- \S+ lead \(Claude\) to everyone: You take the pricing page/);
+  // Each line names its thread, so the reader can answer in it without another read (`projects/mail-threading`).
+  assert.match(read.text, /New for you \(1\):\n- \S+ lead \(Claude\) to everyone \[t_[a-z0-9]{4}\]: You take the pricing page/);
   assert.ok(!read.text.includes("Ship on Tuesday"), "mail, not the note");
   const after = await call(TOKEN_BUILDER, "orient", { mailbox: builder });
   assert.ok(!/mail: \d+ new/.test(after.text), after.text);
@@ -280,7 +281,7 @@ test("read_note says the mail is there; reading all of it works without a mailbo
   assert.match(note.text, /\nmail: 2 messages between lead, builder; read only the mail with fetch \{ args: \{ mail: true \} \}/);
   const all = await call(TOKEN_READER, "read_note", { path: PLAN, mail: "all" });
   assert.match(all.text, /All mail:/);
-  assert.match(all.text, /builder \(Codex\) to lead: Pricing done\./);
+  assert.match(all.text, /builder \(Codex\) to lead \[t_[a-z0-9]{4}\]: Pricing done\./);
 });
 
 test("a read-only connection can read mail but cannot send or join", async () => {
@@ -470,6 +471,6 @@ test("reply_to threads a line under a message in the same note, and one level de
   // A time no message here has is refused, and nothing lands.
   const stray = await call(TOKEN_LEAD, "write_note", { path: NOTE, mail: { text: "Lost.", reply_to: "2020-01-01T00:00:00.000Z" } });
   assert.ok(stray.isError);
-  assert.match(stray.text, /^mail\.reply_to names no message in this note/);
+  assert.match(stray.text, /^mail\.reply_to names no thread in this note/);
   assert.doesNotMatch(bucket.get(NOTE).body, /Lost\./);
 });

@@ -2,7 +2,8 @@
 
 import type { CommentChange, CommentsBlock } from "./comments.cjs";
 
-export type MailKind = "note" | "ask" | "interrupt";
+/** `ack`, `close` and `topic` are about a thread (`SILENT_KINDS`): they wake nobody and answer nobody. */
+export type MailKind = "note" | "ask" | "interrupt" | "ack" | "close" | "topic";
 
 export interface MailEvent {
   at: string;
@@ -19,6 +20,10 @@ export interface MailEvent {
   used: number | null;
   /** The time of the message this one answers, `[re <at>]`: its thread's root; null when it answers nobody. */
   replyTo: string | null;
+  /** The thread a mail line is in (`t_8f2`): its own id when it opens one; absent on a join. */
+  thread?: string;
+  /** An opener's topic (`[topic: …]` at the start of its text); null on a reply or an opener without one. */
+  topic?: string | null;
   text: string;
   /** The entry's lines in the file, `[start, end)`. */
   start: number;
@@ -27,7 +32,11 @@ export interface MailEvent {
 
 export declare const MAIL_INFO: "mail";
 export declare const EVERYONE: "everyone";
-export declare const MAIL_KINDS: readonly ["note", "ask", "interrupt"];
+export declare const MAIL_KINDS: readonly ["note", "ask", "interrupt", "ack", "close", "topic"];
+export declare const SILENT_KINDS: readonly ["ack", "close", "topic"];
+export declare const MAX_TOPIC: 80;
+export declare function threadIdOf(at: string, salt?: number): string;
+export declare function topicOf(text: string): string | null;
 export declare const MAX_ASK_DEPTH: 3;
 export declare const MAX_PER_PAIR_PER_HOUR: 20;
 export declare const MAX_USED: 100;
