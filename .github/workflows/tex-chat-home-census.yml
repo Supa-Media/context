@@ -1,0 +1,55 @@
+# How Tex's group chats stand in their homes, as counts and fixed codes (`functions/texChatHomeCensus.ts`): whether
+# the pin resolves and why not, each chat's home code, and, for the chats seen most lately, whether the chat's payer
+# can pay (a sponsor or binder, phone sign-in not paused, a personal workspace). A home-only group turn needs all of
+# these, and a chat with none of them is answered with no shared workspace (`lib/textGroupHomeOnly.ts`).
+#
+# Manual only, read only. It answers codes and counts only, never an id, a slug, a path, a name or a chat key: this
+# repository is public, and so is this job's log.
+name: Tex chat homes census
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment to read."
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      recent:
+        description: "How many of the chats seen most lately to describe (0 to 5)."
+        required: false
+        default: "3"
+
+permissions:
+  contents: read
+
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read the chat homes
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          RECENT: ${{ inputs.recent }}
+        run: |
+          set -euo pipefail
+          case "$RECENT" in [0-5]) ;; *) echo "::error::recent is 0 to 5"; exit 1 ;; esac
+          args=$(jq -cn --argjson n "$RECENT" '{recent:$n}')
+          # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+          answer=$(npx convex run functions/texChatHomeCensus:census "$args" 2>/dev/null)
+          echo "census: $(echo "$answer" | jq -c 'del(.owners)')"
