@@ -211,12 +211,20 @@ export function treePaths(db: DatabaseReader, workspaceId: Id<"workspaces">): Tr
  * Whether this workspace's readers build paths from parents (`nodeTrees.paths`). `CONTEXT_TREE_PATHS=built` builds
  * them for every workspace, whatever its row says: how the suite runs every test against built paths.
  */
-export async function pathsBuilt(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<boolean> {
+export async function pathsBuilt(
+  db: DatabaseReader,
+  workspaceId: Id<"workspaces">,
+  read?: Pick<Doc<"nodeTrees">, "paths"> | null,
+): Promise<boolean> {
   if (process.env.CONTEXT_TREE_PATHS === "built") return true;
-  const tree = await db
-    .query("nodeTrees")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
+  // A query that has read the workspace's `nodeTrees` row already hands it in (`read`), so it is not read again.
+  const tree =
+    read !== undefined
+      ? read
+      : await db
+          .query("nodeTrees")
+          .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+          .unique();
   return tree?.paths === "built";
 }
 
@@ -262,8 +270,12 @@ export function storedPaths(db: DatabaseReader, workspaceId: Id<"workspaces">): 
  * ones. A reader that takes its paths from here reads the same answer either way while the two agree, which the
  * `Tree parents` check confirms before a workspace is flipped.
  */
-export async function nodePaths(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<TreePaths & { built: boolean }> {
-  const built = await pathsBuilt(db, workspaceId);
+export async function nodePaths(
+  db: DatabaseReader,
+  workspaceId: Id<"workspaces">,
+  tree?: Pick<Doc<"nodeTrees">, "paths"> | null,
+): Promise<TreePaths & { built: boolean }> {
+  const built = await pathsBuilt(db, workspaceId, tree);
   return { ...(built ? treePaths(db, workspaceId) : storedPaths(db, workspaceId)), built };
 }
 

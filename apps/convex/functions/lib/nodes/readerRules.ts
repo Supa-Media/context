@@ -5,7 +5,7 @@
  * Convex goes through here, so the answer has one place to be read. Names come from `grantedNames.ts`.
  */
 
-import type { Id } from "../../../_generated/dataModel";
+import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { accessRowsOf, accessVersionOf } from "./accessRows";
 import type { Rules } from "./log";
@@ -18,8 +18,13 @@ import type { PrivacyMirror } from "./table";
  * through the pin. Every function below takes that audience, and a reader that does not pass one gets the member's
  * rules, under which a guest's names see no `team` note at all (`READS_AS_GUEST`): fewer notes, never more.
  */
-async function rowRules(ctx: QueryCtx, workspaceId: Id<"workspaces">, audience: Audience): Promise<Rules> {
-  const { rules, overrides } = renderAccess(await accessRowsOf(ctx, workspaceId), audience);
+async function rowRules(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  audience: Audience,
+  moving?: Doc<"rowMoves">[],
+): Promise<Rules> {
+  const { rules, overrides } = renderAccess(await accessRowsOf(ctx, workspaceId, moving), audience);
   return { rules, overrides };
 }
 
@@ -45,13 +50,17 @@ export async function readerMirror(
   return rowsMirror(await rowRules(ctx, workspaceId, audience));
 }
 
-/** `readerMirror` and `rulesForReaders` together, from one read of the rows. */
+/**
+ * `readerMirror` and `rulesForReaders` together, from one read of the rows. `moving` is the workspace's moves still
+ * moving (`movingRowMoves`) when the caller has read them already in this query; omitted, they are read here.
+ */
 export async function readerView(
   ctx: QueryCtx,
   workspaceId: Id<"workspaces">,
   audience: Audience = "member",
+  moving?: Doc<"rowMoves">[],
 ): Promise<{ mirror: PrivacyMirror; judged: Rules }> {
-  const judged = await rowRules(ctx, workspaceId, audience);
+  const judged = await rowRules(ctx, workspaceId, audience, moving);
   return { mirror: rowsMirror(judged), judged };
 }
 
