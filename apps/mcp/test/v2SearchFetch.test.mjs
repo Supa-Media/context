@@ -637,7 +637,8 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
   it("fetch of the person's own history with lines says it pages by entries, not that it is a drawing", async () => {
     const out = await call(env, OWNER_TOKEN, "fetch", { id: HISTORY, args: { lines: "1-10" } });
     assert.doesNotMatch(out.text, /drawing/);
-    if (out.isError) assert.match(out.text, /pages by entries/);
+    assert.equal(out.isError, true);
+    assert.match(out.text, /pages by entries/);
   });
 
   it("fetch of a folder with a trailing slash lists its notes", async () => {
