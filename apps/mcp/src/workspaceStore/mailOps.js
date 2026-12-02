@@ -19,6 +19,10 @@
  *   `{served, bots}`: which bots a connection is here, several where an app gives its bots one connector (`mailBots.js`). The gateway binds only its own session's
  *   connection, as an owner or editor, once it found the card (`tools/notes/botBind.js`); no note is named.
  *
+ * - `ws.mail.filed {path, sender, client, outcome}` → `{served, recorded}` and `ws.mail.tally {prefixes?, since}` →
+ *   `{served, rows}`: each line a bound bot sent to agent mail, filed or refused, and the tally per sender of those in
+ *   some mail folders (`mailRefusals.js`; the dry run and the first-retry fix rate). No words are kept.
+ *
  * All are judged as a read is (`judgeFor`): a reader who may not see the note gets `found: false`, the same as a
  * note that is not there. Served only in a workspace whose notes live here; elsewhere `{served: false}` and the
  * gateway reads the note as before.
@@ -30,10 +34,11 @@ import { liveRowByPath } from "./rowsByPath.js";
 import { hasMailBlock, mailReads } from "./mailReads.js";
 import { mailBots } from "./mailBots.js";
 import { prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
+import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", FILED: "ws.mail.filed", TALLY: "ws.mail.tally" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -77,6 +82,31 @@ function heldText(store, key) {
   const found = store.objects.get(key, {});
   if (found === null || found.body === undefined) return null;
   return { etag: found.etag, text: new TextDecoder().decode(found.body) };
+}
+
+/** A note directly in a mail folder: agent mail (`tools/notes/mailThread.js` `AGENT_MAIL_NOTE`). */
+const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$/;
+
+/**
+ * The ledger's tally, kept to live notes this reader may see directly in one of `prefixes` (any mail folder when
+ * null), each with its path.
+ */
+function tallyUnder(store, judge, prefixes, since) {
+  const ledger = (store.mailRefusals ??= mailRefusals(store.sql));
+  const rows = [];
+  const paths = new Map();
+  for (const row of ledger.tally(since)) {
+    if (!paths.has(row.note)) {
+      const cursor = store.sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE id = ? AND gone = 0 LIMIT 1", row.note);
+      const live = typeof cursor?.toArray === "function" ? cursor.toArray()[0] : undefined;
+      const shaped = live ? { id: live.id, kind: live.kind, path: live.path, storageKey: live.storage_key ?? null } : null;
+      const inside = shaped !== null && (prefixes === null ? AGENT_MAIL_NOTE.test(shaped.path) : prefixes.some((prefix) => shaped.path.startsWith(prefix) && !shaped.path.slice(prefix.length).includes("/")));
+      paths.set(row.note, inside && judge.sees(shaped) ? shaped.path : null);
+    }
+    const path = paths.get(row.note);
+    if (path !== null) rows.push({ path, sender: row.sender, client: row.client, filed: row.filed, refused: row.refused, wouldRefuse: row.wouldRefuse, fixed: row.fixed, again: row.again, lastAt: row.lastAt });
+  }
+  return rows;
 }
 
 /** Only the parts of an entry a footer or a wait needs to describe it; a wait's answers keep their words. */
@@ -124,8 +154,21 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     if (problem !== null) throw new MailAskRefused(problem);
     return { served: true, ...threadsUnder(store, judge, { prefixes: fields.prefixes, all: fields.all === true, now: now() }) };
   }
+  // Who sent what to agent mail, and how it was filed: a tally per sender of the notes this reader may see.
+  if (op === MAIL_OPS.TALLY) {
+    const prefixes = fields.prefixes ?? null;
+    const problem = prefixes === null ? null : prefixesProblem(prefixes);
+    if (problem !== null) throw new MailAskRefused(problem);
+    return { served: true, rows: tallyUnder(store, judge, prefixes, Number(fields.since)) };
+  }
   if (!text(fields.path, 1024)) throw new MailAskRefused("a mail ask names its note's path");
   const note = visibleNote(store, judge, fields.path);
+  if (op === MAIL_OPS.FILED) {
+    if (!OUTCOMES.includes(fields.outcome)) throw new MailAskRefused(`a filed line's outcome is one of ${OUTCOMES.join(", ")}`);
+    if (note === null) return { served: true, recorded: false };
+    const ledger = (store.mailRefusals ??= mailRefusals(store.sql));
+    return { served: true, recorded: ledger.record(note.row.id, { sender: fields.sender, client: fields.client ?? null, outcome: fields.outcome }) };
+  }
   if (op === MAIL_OPS.READ || op === MAIL_OPS.READS) {
     if (note === null) return op === MAIL_OPS.READ ? { served: true, recorded: false } : { served: true, found: false };
     const reads = (store.mailReads ??= mailReads(store.sql));

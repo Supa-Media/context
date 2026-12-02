@@ -7,6 +7,10 @@
 //     → "a thread in a note the reader may not open counts, and says nothing" fails.
 //  2. The open-only filter in `threadsUnder` replaced with `() => true` (closed threads always kept)
 //     → "the object lists the open threads directly in a mail folder, with their state" fails.
+//  3. `judge.sees(shaped)` in `mailOps.js` `tallyUnder` replaced with `true`
+//     → "the tally is judged as a read: a sender's lines in a note the reader may not open are left out" fails.
+//  4. The retry settle in `mailRefusals.js` `record` made to always say "fixed"
+//     → "a refusal is fixed when the sender's next line in that note is filed, and not when it is refused again" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
@@ -14,7 +18,8 @@ import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { MAIL_OPS } from "../src/workspaceStore/mailOps.js";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { areaMailSummaries, areaThreadsSection, threadsMovedLines } from "../src/orient/mailThreads.js";
+import { areaMailSummaries, areaThreadsSection, filedLines, threadsMovedLines } from "../src/orient/mailThreads.js";
+import { RETRY_WINDOW_MS, mailRefusals } from "../src/workspaceStore/mailRefusals.js";
 import mail from "../../../packages/shared/src/mail.cjs";
 
 const OPEN_ID = "0199a000-0000-7000-8000-0000000000b1";
@@ -62,6 +67,7 @@ async function world() {
 }
 
 const TEAM = { scope: "team", groups: [], audience: "member" };
+const OWNER = { scope: "private", groups: [], audience: "member" };
 
 test("the object lists the open threads directly in a mail folder, with their state", async () => {
   const { ask } = await world();
@@ -165,4 +171,60 @@ test("a check-in lists the threads its mail moved since the last check, newest f
   const lines = await threadsMovedLines(store, [OPEN, "projects/plan.md"], { since: Date.parse("2026-12-02T12:00:00.000Z"), now: NOW });
   assert.deepEqual(lines, ["2 threads moved:", `- t_new2 Memory to staging (answered) · ${OPEN}`, `- t_new1 Splice scan (waiting on billy, 3h) · ${OPEN}`]);
   assert.deepEqual(await threadsMovedLines(store, ["projects/plan.md"], { now: NOW }), [], "only mail notes");
+});
+
+/* -------------------------------------------------------------------------- */
+/* The dry run's ledger                                                       */
+/* -------------------------------------------------------------------------- */
+
+test("a refusal is fixed when the sender's next line in that note is filed, and not when it is refused again", () => {
+  const { sql } = durableSqlite();
+  let clock = NOW;
+  const ledger = mailRefusals(sql, { now: () => clock });
+  assert.equal(ledger.record("n1", { sender: "grok-bot", client: "c1", outcome: "refused" }), true);
+  clock += 60_000;
+  ledger.record("n1", { sender: "grok-bot", client: "c1", outcome: "filed" });
+  ledger.record("n2", { sender: "grok-bot", client: "c1", outcome: "refused" });
+  clock += 60_000;
+  ledger.record("n2", { sender: "grok-bot", client: "c1", outcome: "refused" });
+  ledger.record("n3", { sender: "billy", outcome: "refused" });
+  clock += RETRY_WINDOW_MS + 1;
+  ledger.record("n3", { sender: "billy", outcome: "filed" });
+  const rows = new Map(ledger.tally(NOW - 1).map((row) => [row.note, row]));
+  assert.deepEqual([rows.get("n1").refused, rows.get("n1").filed, rows.get("n1").fixed, rows.get("n1").again], [1, 1, 1, 0]);
+  assert.deepEqual([rows.get("n2").refused, rows.get("n2").fixed, rows.get("n2").again], [2, 0, 1]);
+  assert.equal(rows.get("n3").fixed, 0, "a retry past the window is not this refusal's");
+  assert.equal(ledger.record("n1", { sender: "@seyi", outcome: "filed" }), false, "a person's line is not a bot's");
+  assert.equal(ledger.record("n1", { sender: "grok-bot", outcome: "sent" }), false);
+});
+
+test("the tally is judged as a read: a sender's lines in a note the reader may not open are left out", async () => {
+  const { ask } = await world();
+  // Recorded by the owner, who may open every note; read back by a member, who may not open seyi.md.
+  for (const path of [OPEN, OPEN, SECRET, DEEP]) {
+    const answer = await ask(MAIL_OPS.FILED, { path, sender: "grok-bot", client: "relay", outcome: "would_refuse", ...OWNER });
+    assert.deepEqual([answer.served, answer.recorded], [true, true]);
+  }
+  const owner = await ask(MAIL_OPS.TALLY, { since: 0, ...OWNER });
+  assert.ok(owner.rows.some((row) => row.path === SECRET), "the owner's tally has the private note");
+  await ask(MAIL_OPS.FILED, { path: OPEN, sender: "workhorse", outcome: "filed", ...TEAM });
+  const all = await ask(MAIL_OPS.TALLY, { since: 0, ...TEAM });
+  assert.deepEqual(all.rows.map((row) => [row.path, row.sender, row.wouldRefuse, row.filed]).sort(), [[OPEN, "grok-bot", 2, 0], [OPEN, "workhorse", 0, 1]]);
+  assert.doesNotMatch(JSON.stringify(all), /seyi\.md/);
+  const narrow = await ask(MAIL_OPS.TALLY, { since: 0, prefixes: ["areas/growth/mail/"], ...TEAM });
+  assert.deepEqual(narrow.rows, []);
+  const bad = await ask(MAIL_OPS.FILED, { path: OPEN, sender: "grok-bot", outcome: "nope", ...TEAM });
+  assert.notEqual(bad.served === true && bad.recorded === true, true);
+});
+
+test("the roster's dry-run line counts every bot line and names who launch would refuse", async () => {
+  const store = { objectMail: { tally: async () => [
+    { path: OPEN, sender: "grok-bot", client: "relay", filed: 3, refused: 0, wouldRefuse: 2, fixed: 0, again: 0, lastAt: "2026-12-02T15:00:00.000Z" },
+    { path: OPEN, sender: "workhorse", client: null, filed: 5, refused: 0, wouldRefuse: 0, fixed: 0, again: 0, lastAt: "2026-12-02T15:00:00.000Z" },
+  ] } };
+  assert.deepEqual(await filedLines(store, null, { now: NOW }), [
+    "Threads, last 7 days (as of 2026-12-02T16:00Z): 10 bot lines in agent mail, 2 launch would refuse, 0 refused.",
+    `- grok-bot (relay): 2 of 5 without topic or thread · ${OPEN}`,
+  ]);
+  assert.deepEqual(await filedLines({}, null, { now: NOW }), []);
 });

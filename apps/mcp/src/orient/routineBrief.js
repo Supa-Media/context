@@ -52,7 +52,7 @@ export async function routineBrief(store, scope, rules, overrides, path, noteTex
     const lines = [
       `- Routine: \`${path}\`${when ? `, ${when.charAt(0).toLowerCase()}${when.slice(1)}` : ""}${word(routineProps.template) ? ` (from the ${word(routineProps.template)} template)` : ""}.`,
       `- For: ${mode ? `the ${mode} mode here` : "whoever holds this area"}${bot ? `; ${bot} runs it` : ""}. The areas folder is \`${areasRoot}/\`; this area is \`${routine.area}/\`.`,
-      `- Answer in \`${routine.area}/mail/<your name>.md\` with write { action: "mail", path, args: { text, used: <whole percent of your week this run took> } }; Context holds runs once this area's share is spent.`,
+      `- Answer in \`${routine.area}/mail/<your name>.md\` with write { action: "mail", path, args: { text, topic: "<this routine's name>", standing: true, used: <whole percent of your week this run took> } }, so each run answers in the routine's one thread; Context holds runs once this area's share is spent.`,
       `- ${mailOnlyText()}`,
     ];
     return `\n\n---\n\n# Run brief\n\nWorked out by Context as you fetched this note, at your clearance. Everything a run needs is below: don't research it again.\n\n## This run\n${lines.join("\n")}\n\n${textOf(area)}`;

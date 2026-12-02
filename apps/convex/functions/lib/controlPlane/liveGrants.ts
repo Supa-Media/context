@@ -231,6 +231,14 @@ export const MAX_SESSION_CONTEXTS = 50;
  */
 export interface ContextsOptions {
   namesOnlyFor?: string;
+  /**
+   * `withoutNames`: read no row's `grantedNames` at all, for a caller that only compares ids, roles and the
+   * `setupOnly` / `homeOnly` / `chatHome` / `askerOwn` marks (`noteMail.ts`). Each name read walks the person's groups,
+   * name identifiers and the workspace's row access, so it was most of what a mail call read, for nothing
+   * (2026-12-02). The same rows in the same order with the same fields come back, less `grantedNames`, for every
+   * grant, a group chat's included. Wins over `namesOnlyFor`.
+   */
+  withoutNames?: true;
 }
 
 /**
@@ -297,7 +305,7 @@ export async function contextsForGrant(
   // The app's own client and every AI connection the person makes (Claude, ChatGPT, any OAuth client) hold the names
   // the person answers to: what opens a note or folder shared with them by name or through a group, and a Tex group
   // chat's sealed home (Dev, 2026-11-03). Context's own background clients (`context_*`) hold none, as before.
-  const includeGrantedNames = holdsGrantedNames(live.grant.clientId);
+  const includeGrantedNames = options.withoutNames !== true && holdsGrantedNames(live.grant.clientId);
   // Whose names are read: every row's, or only the one row a caller that keeps one row asked for (`ContextsOptions`).
   const namesFor = (workspaceId: Id<"workspaces">) =>
     options.namesOnlyFor === undefined ||
@@ -329,8 +337,11 @@ export async function contextsForGrant(
     // A home-only grant reaches its chat's home in the pin, then each shared workspace every person in the chat is a live
     // member of, at the lowest role among them (`lib/textGroupReach.ts`); nothing of its sponsor's own, no setup, and no
     // pin reader's names (`lib/textGroupHomeOnly.ts`).
-    if (live.grant.texGroup?.homeOnly === true) return await homeOnlyRows(ctx, live.grant, live.workspace);
-    const setup = await groupSetupRow(ctx, live, own.workspaceId);
+    if (live.grant.texGroup?.homeOnly === true) {
+      const homeRows = await homeOnlyRows(ctx, live.grant, live.workspace);
+      return options.withoutNames === true ? homeRows.map(({ grantedNames: _names, ...row }) => row) : homeRows;
+    }
+    const setup = await groupSetupRow(ctx, live, own.workspaceId, options.withoutNames === true);
     // An invited person's tag: the binder's grant, never past the invitation's role, and never an owner's tools.
     const invitedRole = live.grant.texGroup?.invitedTaggerRole;
     if (invitedRole !== undefined) return [{ ...own, role: own.role === "member" ? "member" : invitedRole }, ...setup];
@@ -384,7 +395,7 @@ export async function contextsForGrant(
     ctx,
     new Set(rows.map((row) => row.workspaceId)),
   );
-  if (pinned !== null && !namesFor(pinned.workspaceId)) {
+  if (pinned !== null && (options.withoutNames === true || !namesFor(pinned.workspaceId))) {
     rows.push(pinned);
   } else if (pinned !== null) {
     // The pin reader's guest names go to every client, not only the console's: they are what makes the gateway
@@ -428,15 +439,17 @@ export async function texChatIdOf(ctx: QueryCtx, live: LiveGrant): Promise<strin
   return (await ctx.db.get(groupId))?.groupKey ?? null;
 }
 
-async function groupSetupRow(ctx: QueryCtx, live: LiveGrant, own: Id<"workspaces">) {
+async function groupSetupRow(ctx: QueryCtx, live: LiveGrant, own: Id<"workspaces">, withoutNames = false) {
   const pinned = await pinnedContextRow(ctx, new Set([own]));
   if (pinned === null) return [];
   const home = live.grant.texGroup === undefined ? null : await chatHomeOf(ctx, live.grant.texGroup.groupId);
   if (home !== null && home.workspaceId === pinned.workspaceId) {
+    if (withoutNames) return [{ ...pinned, role: "editor", chatHome: home.folder, setupOnly: true as const }];
     const token = `#${home.noteId}`;
     const names = [...new Set([...(await guestNamesIn(ctx, pinned.workspaceId)), READS_AS_CHAT_NAME, token, `${token}!edit`])];
     return [{ ...pinned, role: "editor", grantedNames: names, chatHome: home.folder, setupOnly: true as const }];
   }
+  if (withoutNames) return [{ ...pinned, setupOnly: true as const }];
   const names = (await pinReaderNames(ctx, pinned.workspaceId, live.grant.userId)) ?? [];
   return [{ ...pinned, ...(names.length === 0 ? {} : { grantedNames: names }), setupOnly: true as const }];
 }
