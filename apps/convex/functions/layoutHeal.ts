@@ -217,3 +217,58 @@ export const setupTimings = internalQuery({
     return out;
   },
 });
+
+/**
+ * How long a Gmail connect takes, step by step (Billy, 2026-12-01: the first connect sat about 70 s on "Finishing up
+ * with Google" on staging). For each Gmail connect started since `since`, oldest first: seconds from start to coming
+ * back from Google (the person at Google's screens), and from coming back to the connection being bound
+ * (`exchangeAndBind`: the code exchange and Gmail's first read), or the failure's cause. Outcomes and times only.
+ */
+export const gmailConnectTimings = internalQuery({
+  args: { since: v.number() },
+  returns: v.array(
+    v.object({
+      atGoogleMs: v.union(v.number(), v.null()),
+      bindMs: v.union(v.number(), v.null()),
+      outcome: v.string(),
+      cause: v.optional(v.string()),
+      firstForPerson: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, { since }) => {
+    const events = await ctx.db
+      .query("texOnboardingEvents")
+      .withIndex("by_at", (q) => q.gte("at", since))
+      .take(2000);
+    const gmail = events.filter((event) => event.kind === "connect" && event.name === "gmail");
+    const open = new Map<string, { started: number; returned?: number }>();
+    const seen = new Set<string>();
+    const out = [];
+    for (const event of gmail) {
+      const person = event.userId as string;
+      if (event.outcome === "started") {
+        open.set(person, { started: event.at });
+        continue;
+      }
+      const attempt = open.get(person);
+      if (attempt === undefined) continue;
+      if (event.outcome === "returned") {
+        attempt.returned = event.at;
+        continue;
+      }
+      out.push({
+        atGoogleMs: attempt.returned === undefined ? null : attempt.returned - attempt.started,
+        bindMs: attempt.returned === undefined ? null : event.at - attempt.returned,
+        outcome: event.outcome ?? "unknown",
+        ...(event.cause === undefined ? {} : { cause: event.cause }),
+        firstForPerson: !seen.has(person),
+      });
+      seen.add(person);
+      open.delete(person);
+    }
+    for (const attempt of open.values()) {
+      out.push({ atGoogleMs: attempt.returned === undefined ? null : attempt.returned - attempt.started, bindMs: null, outcome: "unfinished", firstForPerson: false });
+    }
+    return out;
+  },
+});
