@@ -92,6 +92,34 @@ describe("healing a workspace that never got its folders", () => {
     expect(await queuedFor(t)).toHaveLength(1);
   });
 
+  test("stays paused for the hour after its verify answers a refusal", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "refused");
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {})).queued).toBe(1);
+    // The verify runs and answers: the layout was refused over an existing note, so the binding is
+    // `existing-context` again. This clears `scaffoldQueuedAt` (the console's marker), not the heal's pause.
+    await t.mutation(internal.functions.storage.recordVerification, {
+      workspaceId,
+      ok: true,
+      scaffolded: false,
+      scaffoldReason: "existing-context",
+    });
+    const again = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
+    expect(again).toEqual({ looked: 1, queued: 0 });
+    expect(await queuedFor(t)).toHaveLength(1);
+  });
+
+  test("schedules the verify with a retry window, so one transient failure does not mark the binding error", async () => {
+    const t = setupTest();
+    await newAccount(t, "retried");
+    const before = Date.now();
+    await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const job = scheduled.find((j) => j.name.includes("verifyStorageBinding"));
+    const args = job?.args as Array<{ retryUntil?: number }> | undefined;
+    expect(args?.[0].retryUntil).toBeGreaterThanOrEqual(before + 60_000);
+  });
+
   test("leaves bindings made before `since` alone", async () => {
     const t = setupTest();
     await newAccount(t, "too-old");
