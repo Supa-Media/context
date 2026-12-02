@@ -9,7 +9,7 @@ import type { MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
-import { ERRORS, type MeetingSession } from "./protocol";
+import { ERRORS, foreignSegmentSessions, type MeetingSession } from "./protocol";
 import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
 import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
@@ -147,6 +147,8 @@ export function createNoteSplicer(options: {
     if (options.readNote === undefined || session.transcript.length === 0) return null;
     const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
     if (workspaceId === null) return null;
+    // Refuse before any words reach the note: a checkpoint is a write too.
+    assertOwnTranscript(session);
     const live: MeetingSession = {
       ...session,
       notes: "",
@@ -210,4 +212,30 @@ export function createNoteSplicer(options: {
   }
 
   return { continueInto, completeInto, checkpointNote };
+}
+
+/**
+ * REFUSE TO WRITE A TRANSCRIPT THAT NAMES ANOTHER MEETING.
+ *
+ * See the header comment inside `finalize`. `foreignSegmentSessions` answers
+ * the meetings this transcript's own segment ids name that are not this
+ * session's — the same function `apps/mcp/src/meetings/state.js`'s
+ * `assertSegmentsAddressed` and this app's own `controller.apply` build on —
+ * so the three checks agree on what "addressed" means without agreeing on
+ * anything else about how they are reached.
+ *
+ * An id that names no meeting at all is not foreign: `foreignSegmentSessions`
+ * already draws that line, and repeating it here would refuse every meeting
+ * recorded before this repository gave phone chunk ids a meeting to name.
+ *
+ * The refusal never quotes a word of the transcript, and the sentence a
+ * person sees never quotes the foreign meeting's id either — `console.warn`
+ * carries that, the same way `controller.apply` logs it, for whoever reads a
+ * device's logs rather than for the person waiting on their notes.
+ */
+export function assertOwnTranscript(session: MeetingSession): void {
+  const foreign = foreignSegmentSessions(session.id, session.transcript);
+  if (foreign.length === 0) return;
+  console.warn(`meeting_transcript_contaminated meeting=${session.id} from=${foreign.join(",")}`);
+  throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.contaminatedTranscript);
 }
