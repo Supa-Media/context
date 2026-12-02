@@ -405,9 +405,10 @@ export function HomeShell() {
         >
           {desk ? <CastWorkspaceBar /> : null}
           {/* Always these two boxes, so the frame is never remounted when a chat appears. */}
-          <View style={phone ? styles.zoomBox : styles.plainBox}>
+          {/* On a phone the comment cards sit below this box, so the frame fills it rather than the window. */}
+          <View style={phone || compact ? styles.zoomBox : styles.plainBox}>
           <View style={paneZoom(phone ? PANE_SCALE.context : 1)}>
-          <FrameFillsParent.Provider value={desk}>
+          <FrameFillsParent.Provider value={desk || compact}>
             {/* A phone's floating buttons would cover the scene in a small window. */}
             <FrameBare.Provider value={phone}>
             <ConsoleFrame

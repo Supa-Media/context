@@ -180,6 +180,9 @@ test.describe("on a phone", () => {
     const bar = page.getByTestId("notes-bar").first();
     const foot = (await bar.count()) > 0 ? await bar.boundingBox() : null;
     if (foot !== null) expect(box.y).toBeGreaterThanOrEqual(foot.y + foot.height - 1);
+    // The page ends where the cards begin: no line of it runs on beneath them.
+    const frame = (await page.getByTestId("app-frame").boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(frame.y + frame.height - 1);
     await expect(card).toContainText("it reads fine", { timeout: 15_000 });
   });
 
