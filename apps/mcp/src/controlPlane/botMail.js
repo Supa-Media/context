@@ -13,8 +13,10 @@ export function createBotMailMethods({ post }) {
      * Resolves `{ok, status}`; throws when the control plane is unreachable. `type` is `"routine"` for an area's
      * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; mail otherwise.
      */
-    async botMail(workspaceId, { bot, area, note, from, type }) {
-      return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, ...(type === "routine" ? { type } : {}) }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
+    async botMail(workspaceId, { bot, area, note, from, type, thread, topic }) {
+      // A mail line's thread and topic ride along (`projects/mail-threading`): a topic is a few words its sender chose.
+      const threaded = type !== "routine" && typeof thread === "string" ? { thread, ...(typeof topic === "string" ? { topic } : {}) } : {};
+      return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, ...(type === "routine" ? { type } : {}), ...threaded }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
     },
 
     /** An agent's `manage area` webhook step, cleared with the person's own token: list, set or test. Never a secret back. */

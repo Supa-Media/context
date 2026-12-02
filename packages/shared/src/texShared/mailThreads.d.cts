@@ -1,0 +1,35 @@
+/** Types for `mailThreads.cjs`; see that file for the states and the reasons. */
+
+import type { MailEvent } from "./mail.cjs";
+
+export interface MailThread {
+  id: string;
+  /** The opener's time. */
+  at: string;
+  from: string;
+  to: string | null;
+  kind: "ask" | "note";
+  topic: string | null;
+  /** The opener's first words, for a thread with no topic. */
+  excerpt: string;
+  state: "open" | "waiting" | "answered" | "closed";
+  waitingOn: string | null;
+  /** When the thread reached its state. */
+  since: string;
+  lastAt: string;
+  replies: number;
+  closedBy: string | null;
+  reason: string | null;
+  /** Closed by itself after 24 quiet hours. */
+  auto: boolean;
+}
+
+export declare const AUTO_CLOSE_MS: number;
+export declare const REFUSAL_LIST: number;
+export declare function threadsOf(events: readonly MailEvent[], now?: number): MailThread[];
+export declare function titleOf(thread: MailThread): string;
+export declare function excerptOf(text: string): string;
+export declare function cleanTopic(raw: unknown): { topic: string; error?: undefined } | { error: string; topic?: undefined };
+export declare function openWithTopic(threads: readonly MailThread[], topic: string): MailThread | undefined;
+export declare function likelyThread(threads: readonly MailThread[], text: string): MailThread | null;
+export declare function refusalText(threads: readonly MailThread[], text: string): string;

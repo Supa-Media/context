@@ -84,7 +84,7 @@ function answerIn({ type, area, note, bot, answer_in: given }) {
  * asks for in so many words, so a bot whose prompt is out of date still knows a routine is work, not mail (the
  * Capabilities bot, 2026-11-27: a routine wake was read as mail with nothing to answer, and dropped). Never the message.
  */
-function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
+function hookInstructions({ type, workspace, note, area, bot, answer_in, thread }) {
   const args = openArgs(workspace);
   if (type === "test") return `This is a test call from Context to check your webhook works; there is nothing to relay. ${RELAY_PROMPT}`;
   // Only a relay (Dev, 2026-11-26: "Make the webhook routine a pure relay that wakes the main bot, never a
@@ -97,7 +97,9 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
   const job =
     type === "routine"
       ? ` The job: this is a routine, not mail. Do what the routine note says now, then answer in ${where} with write ${args}action: "mail", path: ${where}, args: { text, used: <whole percent of your week> } }.`
-      : ` The job: answer the new mail in that same note with write ${args}action: "mail", path: ${where}, args: { text } }.`;
+      : typeof thread === "string" && THREAD_ID.test(thread)
+        ? ` The job: answer the new mail in its thread, in that same note, with write ${args}action: "mail", path: ${where}, args: { text, reply_to: ${JSON.stringify(thread)} } }, and close the thread when it is done.`
+        : ` The job: answer the new mail in that same note with write ${args}action: "mail", path: ${where}, args: { text } }.`;
   // Who the call is for, first (Dev, 2026-11-30: bots said they were woken for mail that was not theirs). Context
   // calls one bot per call (`apps/mcp/src/workspaceStore/botMail.js`), but several bots' webhooks can land in one
   // app's inbound routine; this line lets that routine drop a call meant for another bot.
@@ -106,6 +108,9 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
 }
 
 /** The body a call carries, with only the fields it may: no message, no address, nothing else. */
+/** A mail thread's id (`texShared/mail.cjs` `threadIdOf`). */
+const THREAD_ID = /^t_[a-z0-9]{4}$/;
+
 function hookPayload(input) {
   const type = input.type === "mail" || input.type === "routine" ? input.type : "test";
   const out = { type, workspace: String(input.workspace ?? ""), bot: String(input.bot ?? ""), from: String(input.from ?? "") };
@@ -113,6 +118,11 @@ function hookPayload(input) {
     out.area = String(input.area ?? "");
     out.note = String(input.note ?? "");
     out.answer_in = answerIn({ ...out, answer_in: input.answer_in });
+  }
+  // The thread the new line is in, and its topic (`projects/mail-threading`, draft 3 §1), so a relay can reply in it.
+  if (out.type === "mail" && typeof input.thread === "string" && THREAD_ID.test(input.thread)) {
+    out.thread = input.thread;
+    if (typeof input.topic === "string" && input.topic !== "" && input.topic.length <= 80 && !/[\u0000-\u001f]/.test(input.topic)) out.topic = input.topic;
   }
   out.at = new Date(input.at ?? Date.now()).toISOString();
   out.instructions = hookInstructions(out);
