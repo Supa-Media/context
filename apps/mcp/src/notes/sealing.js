@@ -129,12 +129,18 @@ export async function generatedCollaborationBase(store, path, previousText) {
   return null;
 }
 
-export async function writeGeneratedNote(store, path, body, collaborationBase = null) {
+/**
+ * `onlyCurrent`: the body was built from the base's whole text, so a base something has moved past is a `CONFLICT`
+ * for the caller to re-read and rebuild, never a merge. A character merge of two generated rewrites of the same
+ * lines splices their words together (`activity.md`, Dec 1 UI audit: "Currdwaresor added favorite-epucisode").
+ */
+export async function writeGeneratedNote(store, path, body, collaborationBase = null, { onlyCurrent = false } = {}) {
   if (collaborationBase) {
     return replaceCollaborationText(store, path, {
       documentId: collaborationBase.documentId,
       expectedEtag: collaborationBase.etag,
       text: body,
+      ...(onlyCurrent ? { onlyCurrent: true } : {}),
     });
   }
   return store.put(path, body);
