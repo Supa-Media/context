@@ -22,6 +22,7 @@ import { texStoreNamespace } from "./texStoreFixture.mjs";
 
 const S3_ENDPOINT = "https://s3.example-tex-line.test";
 const TOKEN = `cat_texline_owner_${"0".repeat(22)}`;
+const TEAM_TOKEN = `cat_texline_team_${"0".repeat(23)}`;
 const asks = [];
 let answer = { ok: true, to: "staging", was: "production", told: true };
 const TEXTING = {
@@ -47,12 +48,12 @@ function binding(bucket) {
   };
 }
 
-async function manage(args, useEnv = env) {
+async function manage(args, useEnv = env, token = TOKEN) {
   const { ctx, settle } = createWorkerCtx();
   const response = await worker.fetch(
     new Request("https://mcp.context.test/mcp", {
       method: "POST",
-      headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "manage", arguments: { action: "tex_line", args } } }),
     }),
     useEnv,
@@ -79,6 +80,14 @@ before(async () => {
     accessToken: TOKEN,
     scopes: ["context:read", "context:write", "context:private"],
     clientId: "mcp_client_claude_code",
+  });
+  await controlPlane.addGrant({
+    workspaceId: "ws_tl",
+    role: "owner",
+    userId: "user_tl",
+    accessToken: TEAM_TOKEN,
+    scopes: ["context:read", "context:write"],
+    clientId: "mcp_client_team",
   });
 });
 beforeEach(() => {
@@ -129,4 +138,25 @@ test("a bad target never reaches Tex, and Tex's refusal or absence is a sentence
   assert.match((await manage({ to: "staging" })).text, /can't be reached/);
   const { TEXTING: _gone, ...withoutTex } = env;
   assert.match((await manage({ to: "staging" }, withoutTex)).text, /can't be reached/);
+});
+
+/**
+ * A team-tier connection of the same person: `context:read` and `context:write`, no `context:private`. The ordinary
+ * write gate lets it through, because `tex_line` writes. So the only thing between it and the person's live texting
+ * line was that the tool is not advertised to it (`PRIVATE_TIER_ONLY_TOOLS`), and that list is a listing filter, not a
+ * refusal: every other name in it has a second gate of its own, in the control plane or as a `scope !== "private"`
+ * line here. This one had neither, and the gateway would have handed Tex's Worker a team-tier grant token.
+ */
+test("a team-tier connection is not offered tex_line, and a call by name is refused before Tex is asked", async () => {
+  assert.ok(!(await fullToolList(env, TEAM_TOKEN)).some((tool) => tool.name === "tex_line"));
+  const refused = await manage({ to: "staging" }, env, TEAM_TOKEN);
+  assert.equal(refused.isError, true, refused.text);
+  assert.match(refused.text, /owner/);
+  assert.deepEqual(asks, []);
+});
+
+test("and a team-tier connection cannot even ask where the chat is", async () => {
+  const refused = await manage({}, env, TEAM_TOKEN);
+  assert.equal(refused.isError, true, refused.text);
+  assert.deepEqual(asks, []);
 });

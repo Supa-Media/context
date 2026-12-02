@@ -17,6 +17,8 @@
  * Every value here is fake. This repository is public.
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import { pinReach } from "../functions/pinReachCensus";
@@ -87,5 +89,15 @@ describe("pin reach census", () => {
     expect(text).not.toMatch(/\.md/);
     expect(text).not.toContain(w.pinned);
     expect(text).not.toContain(w.sayo);
+  });
+
+  /**
+   * The walk stops at `MAX_ROWS` and says so. A census that stopped short counted part of the workspace, so its zero
+   * for a sensitive folder is not an answer — and the job that reads the census is where that has to be refused,
+   * because the census itself is only counts. Without this the job passes green on a truncated count.
+   */
+  test("the job refuses a truncated census rather than passing on a partial count", () => {
+    const workflow = readFileSync(path.join(__dirname, "..", "..", "..", ".github", "workflows", "pin-reach-census.yml"), "utf8");
+    expect(workflow).toMatch(/\.truncated/);
   });
 });
