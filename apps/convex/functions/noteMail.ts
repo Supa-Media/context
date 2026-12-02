@@ -255,16 +255,21 @@ export const jobMailboxes = internalQuery({
   ),
   handler: async (ctx, args) => {
     if (!args.path || args.path.length > MAX_PATH) return [];
+    // The note's mailboxes first: most notes mail lands on have none a job or machine joined, and then the answer is
+    // empty whoever asks, so the grant's reach (several reads) is resolved only when there is something to judge.
+    const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+    if (workspaceId === null) return [];
+    const rows = await ctx.db
+      .query("noteMailboxes")
+      .withIndex("by_workspace_path_name", (q) => q.eq("workspaceId", workspaceId).eq("path", args.path))
+      .collect();
+    if (rows.length === 0) return [];
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return [];
-    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === workspaceId);
     if (!target) return [];
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return [];
     if (target.askerOwn === true) return [];
-    const rows = await ctx.db
-      .query("noteMailboxes")
-      .withIndex("by_workspace_path_name", (q) => q.eq("workspaceId", target.workspaceId).eq("path", args.path))
-      .collect();
     const out: Array<{
       mailboxId: string;
       name: string;

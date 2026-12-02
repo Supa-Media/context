@@ -146,3 +146,13 @@ describe("note mail reads no names and answers the same", () => {
     expect(await get(w.t, BOT_TOKEN, mailbox!.mailboxId)).toBeNull();
   });
 });
+
+describe("jobMailboxes on a note nobody joined", () => {
+  test("answers empty for any token, a live one or none, and for an id that is not a workspace's", async () => {
+    const w = await world();
+    const crew = await w.t.run(async (ctx) => (await ctx.db.query("workspaces").collect()).find((row) => row.slug === "crew-co")!._id);
+    expect(await jobs(w.t, ACCESS_A, crew)).toEqual([]);
+    expect(await jobs(w.t, token("nobody_at_all"), crew)).toEqual([]);
+    expect(await jobs(w.t, ACCESS_A, "not-a-workspace")).toEqual([]);
+  });
+});
