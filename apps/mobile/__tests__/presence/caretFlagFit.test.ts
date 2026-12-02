@@ -21,6 +21,9 @@
  * positioned inside it; (1) is `caretFlagFit`, which measures each flag and
  * opens it leftwards when it would cross the content's right edge.
  *
+ * SABOTAGE: always answering `false` from `coversText`, or reading no cast stage, fails the
+ * demo's tests (flags over the page's words, Dec 1 UI audit).
+ *
  * SABOTAGE: dropping `caretFlagFit` from `remoteCarets()` fails the editor
  * tests below; `placeFlag` always answering `flip: false` fails the geometry
  * tests; drawing the bar as the caret's own border again (or the label as a
@@ -193,13 +196,17 @@ describe("in a real editor", () => {
     for (const one of now) one.write(one.read(one.view), one.view);
   }
 
-  function open(labels: "full" | "compact" = "full"): HTMLElement {
+  function open(labels: "full" | "compact" = "full", cast: "phone" | "desk" | null = null): HTMLElement {
     const doc = new Y.Doc();
     const text = doc.getText("t");
     text.insert(0, "new here? is the 90-second tour.");
+    // The homepage's demo marks its pane (`castStage.ts`); everywhere else the editor sits in no such pane.
+    const parent = document.createElement("div");
+    if (cast !== null) parent.setAttribute("data-cast", cast);
+    document.body.appendChild(parent);
     view = new EditorView({
       state: EditorState.create({ doc: text.toString(), extensions: [remoteCarets()] }),
-      parent: document.body,
+      parent,
     });
     const end = cursorPosition(text, text.length);
     view.dispatch({
@@ -296,5 +303,37 @@ describe("in a real editor", () => {
     const label = open();
     expect(label.classList.contains(FLIP_CLASS)).toBe(true);
     expect(label.style.getPropertyValue(ROOM_PROPERTY)).toBe("277px");
+  });
+
+  /** The note's words under every point a flag could cover, or none at all. */
+  function words(under: boolean) {
+    const glyph = { left: 0, right: 1000, top: -100, bottom: 100 };
+    jest.spyOn(EditorView.prototype, "posAtCoords").mockImplementation((() => (under ? 3 : null)) as never);
+    jest.spyOn(EditorView.prototype, "coordsAtPos").mockImplementation((() => glyph) as never);
+  }
+
+  // Dec 1 UI audit: the demo's flags sat over the pricing page's title and words.
+  test("on the homepage's demo, a flag that would cover the page's words is not drawn", () => {
+    geometry(100, 66);
+    words(true);
+    expect(open("full", "desk").style.visibility).toBe("hidden");
+  });
+
+  test("on the demo, a flag over empty space is drawn", () => {
+    geometry(100, 66);
+    words(false);
+    expect(open("full", "desk").style.visibility).toBe("");
+  });
+
+  test("on the demo on a phone, no flag is drawn", () => {
+    geometry(100, 66);
+    words(false);
+    expect(open("compact", "phone").style.visibility).toBe("hidden");
+  });
+
+  test("in the console, a collaborator's flag is drawn wherever it falls, as before", () => {
+    geometry(100, 66);
+    words(true);
+    expect(open().style.visibility).toBe("");
   });
 });

@@ -44,8 +44,9 @@ import { useHomeSite } from "./useHomeSite";
 import { useLocalFileBrowser } from "./useLocalFileBrowser";
 import { useLocalFolderLists } from "./useLocalFolderLists";
 import { CastChat, CastWorkspaceBar } from "./cast/CastChat";
-import { CastPhoneComments } from "./cast/CastPhoneComments";
 import { followWorkspace, scenePage, useCastPeek } from "./cast/castCamera";
+import { castData } from "../console/presence/castStage";
+import { CastPhoneComments } from "./cast/CastPhoneComments";
 import { PANE_SCALE, paneMotion, paneZoom, phoneBoxes, phoneView, usePhoneSwitch } from "./cast/PhoneDesk";
 import { useReducedMotion } from "../design/useReducedMotion";
 import { FrameBare, FrameFillsParent } from "../app/appFrame/fillParent";
@@ -399,6 +400,8 @@ export function HomeShell() {
             phone ? [styles.pane, boxes.context, paneMotion("context", view, phoneSwitch, windowWidth)] : null,
           ]}
           testID={phone ? "cast-phone-context" : undefined}
+          // The cast's editors keep flags and cards off the page's words (`presence/castStage.ts`).
+          {...castData(compact ? "phone" : "desk")}
         >
           {desk ? <CastWorkspaceBar /> : null}
           {/* Always these two boxes, so the frame is never remounted when a chat appears. */}
@@ -431,16 +434,11 @@ export function HomeShell() {
             </FrameBare.Provider>
           </FrameFillsParent.Provider>
           </View>
-          {compact ? (
-            <CastPhoneComments
-              comments={castRoom.comments}
-              keyboard={castRoom.keyboard}
-              colors={cast?.colors}
-              overBar={!phone}
-              scale={phone ? PANE_SCALE.context : 1}
-            />
-          ) : null}
           </View>
+          {compact ? (
+            // Below the page, not over it: the cards covered its words (Dec 1 UI audit), so the page gives them room.
+            <CastPhoneComments comments={castRoom.comments} keyboard={castRoom.keyboard} colors={cast?.colors} scale={phone ? PANE_SCALE.context : 1} />
+          ) : null}
         </View>
         {phone ? (
           <View style={[styles.pane, boxes.chat, paneMotion("chat", view, phoneSwitch, windowWidth)]} testID="cast-phone-chat">

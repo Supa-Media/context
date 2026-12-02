@@ -78,8 +78,9 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-function mount(doc: string, options: { withHost?: boolean; author?: string } = {}) {
+function mount(doc: string, options: { withHost?: boolean; author?: string; cast?: "desk" } = {}) {
   const parent = document.createElement("div");
+  if (options.cast !== undefined) parent.setAttribute("data-cast", options.cast);
   document.body.append(parent);
   const { withHost = true, author = "@dev2" } = options;
   // Tex hears of a sent comment through commentSent, as texInNote() wires it (proven for real in texInNoteRunner.test.ts).
@@ -299,5 +300,42 @@ describe("the card's subtitle", () => {
   test("a message to nobody still invites Tex", () => {
     expect(sub("who picks up the cake?")).toContain("Type @ to bring in Tex");
     expect(sub("email me at a@tex.test")).not.toContain("Tex is in this thread");
+  });
+});
+
+// Dec 1 UI audit: on the homepage's demo at 1440, the card docked at the pane's foot sat over the page's words.
+describe("on the homepage's demo", () => {
+  function placedCard(cast: "desk" | undefined) {
+    const measured: Array<{ read: () => unknown; write: (value: unknown) => void }> = [];
+    const original = EditorView.prototype.requestMeasure;
+    jest.spyOn(EditorView.prototype, "requestMeasure").mockImplementation(function (this: EditorView, request) {
+      if (request !== undefined) measured.push(request as never);
+      else original.call(this, request);
+    });
+    const { view, card, select, chord } = mount(NOTE, cast === undefined ? {} : { cast });
+    const at = view.state.doc.toString().indexOf("free");
+    select(at, at + 4);
+    chord("m");
+    // The card's own measurement; the selection toolbar's asks jsdom for layout it does not have, and is skipped.
+    for (const request of measured.splice(0)) {
+      let value: unknown;
+      try {
+        value = request.read();
+      } catch {
+        continue;
+      }
+      request.write(value);
+    }
+    return card()!;
+  }
+
+  test("a card with no room beside the words is not drawn over them", () => {
+    expect(placedCard("desk").style.visibility).toBe("hidden");
+  });
+
+  test("in the console, the same card docks at the pane's foot, as before", () => {
+    const card = placedCard(undefined);
+    expect(card.style.visibility).toBe("");
+    expect(card.classList.contains("cm-cw-dock")).toBe(true);
   });
 });

@@ -19,6 +19,7 @@
 
 import type { EditorView, PluginValue, ViewUpdate } from "@codemirror/view";
 import { ViewPlugin } from "@codemirror/view";
+import { castStageOf } from "../../presence/castStage";
 import type { CommentThread } from "@context/shared/src/comments.cjs";
 import {
   addToThread,
@@ -208,6 +209,8 @@ class Popover implements PluginValue {
       // Level with its words, in the column beside them: nothing it covers is the note.
       return { top: Math.max(0, start.top - box.top + scroller.scrollTop - LIFT), left: column.left, where: "margin" };
     }
+    // The homepage's demo has no room for a card that covers its page (Dec 1 UI audit): beside the words or not at all.
+    if (castStageOf(view.dom) !== null) return null;
     // No room for the margin: docked to the bottom of the pane, above the round + button there.
     const width = card.offsetWidth;
     const height = card.offsetHeight;
