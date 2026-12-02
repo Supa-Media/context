@@ -67,8 +67,16 @@ export function useAdvanced(options: {
   kind: string | undefined;
   /** The addressable name, with or without its `@`. */
   slug: string | undefined;
+  /**
+   * Whether the Settings section that draws the audit trail (Activity) is the
+   * open one. The trail is subscribed only while it is: a subscription
+   * re-sends its whole 200-row answer each time a matching audit row
+   * changes, and nothing else in the console reads it. Closed is "nothing
+   * asked" — no rows, not loading — and never a different access answer.
+   */
+  auditOpen?: boolean;
 }): AdvancedView {
-  const { workspaceId, role, kind, slug } = options;
+  const { workspaceId, role, kind, slug, auditOpen = false } = options;
   // Owner-only in the console — see `canReadAuditTrail` for why this is
   // stricter than what `listEvents` itself allows on the backend, and never
   // relax it without the server-side fix that section describes.
@@ -79,15 +87,23 @@ export function useAdvanced(options: {
   // subscribing anyway would trade a plain "only an owner sees this" sentence
   // for a query this console must not be sending in the first place.
   //
-  // `workspaceId` and `isOwner` are the only dependencies, and `api.…` is
-  // reached for *inside* the memo. See `./querySpec.ts`.
+  // `workspaceId`, `isOwner` and `auditOpen` are the only dependencies, and
+  // `api.…` is reached for *inside* the memo. See `./querySpec.ts`.
+  //
+  // `events` is in the spec only while the Activity section is open; Convex
+  // drops the subscription when the key leaves it. `billing` stays for every
+  // owner regardless, for the deletion card below.
   const spec = useMemo<RequestForQueries>(() => {
     if (workspaceId === null || !isOwner) return EMPTY_QUERY_SPEC;
     return {
-      events: {
-        query: api.functions.audit.listEvents,
-        args: { workspaceId, limit: AUDIT_LIMIT },
-      },
+      ...(auditOpen
+        ? {
+            events: {
+              query: api.functions.audit.listEvents,
+              args: { workspaceId, limit: AUDIT_LIMIT },
+            },
+          }
+        : {}),
       /*
         Only for the one fact the deletion card needs: whether the bucket
         behind this workspace is one we run. The plan itself is Premium's
@@ -101,7 +117,7 @@ export function useAdvanced(options: {
         args: { workspaceId },
       },
     };
-  }, [workspaceId, isOwner]);
+  }, [workspaceId, isOwner, auditOpen]);
 
   const results = useQueries(spec);
   const raw = results.events;
@@ -169,9 +185,10 @@ export function useAdvanced(options: {
   return {
     audit: {
       events,
-      // A query that threw is an answer, not a wait. And a non-owner is never
-      // "loading": there is nothing being asked for on their behalf.
-      loading: workspaceId !== null && isOwner && raw === undefined,
+      // A query that threw is an answer, not a wait. And a non-owner, or an
+      // owner with the section closed, is never "loading": there is nothing
+      // being asked for on their behalf.
+      loading: workspaceId !== null && isOwner && auditOpen && raw === undefined,
       failure: failed === null ? null : describeQueryFailure(failed, "the audit trail"),
       readOnlyReason:
         workspaceId === null || isOwner
