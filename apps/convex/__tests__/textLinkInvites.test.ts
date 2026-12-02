@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import {
   asUser,
@@ -180,5 +180,30 @@ describe("texting UNLINK", () => {
     expect((await agentPost(t, "/agent-texts/session", { phone: PHONE })).body).toEqual({ status: "unlinked" });
     expect((await agentPost(t, "/agent-texts/session", { phone: OTHER_PHONE })).body.status).toBe("linked");
     expect((await agentPost(t, "/agent-texts/unlink", { phone: PHONE })).body).toEqual({ status: "not_linked" });
+  });
+});
+
+describe("a preview with dev sign-in texts its links on its preview.context.lc address", () => {
+  // Sabotage: drop the isIsolatedPreview check in agentTexts.appOrigin -> "anywhere else" fails.
+  afterEach(() => vi.unstubAllEnvs());
+  const CONVEX_CLOUD = ["convex", "cloud"].join(".");
+
+  test("on an isolated preview, TEXTS_LINK_ORIGIN starts the link", async () => {
+    vi.stubEnv("APP_ENV", "preview");
+    vi.stubEnv("PREVIEW_NAME", "pr42");
+    vi.stubEnv("APP_ORIGIN", "https://context-router-pr42.example-sub.workers.dev");
+    vi.stubEnv("CONVEX_CLOUD_URL", `https://happy-otter-123.${CONVEX_CLOUD}`);
+    vi.stubEnv("TEXTS_LINK_ORIGIN", "https://pr42.preview.context.invalid");
+    const t = setupTest();
+    const { url, token } = await invite(t);
+    expect(url.origin).toBe("https://pr42.preview.context.invalid");
+    expect(url.pathname).toBe(`/texts/${token}`);
+  });
+
+  test("anywhere else it is ignored", async () => {
+    vi.stubEnv("TEXTS_LINK_ORIGIN", "https://elsewhere.context.invalid");
+    const t = setupTest();
+    const { url } = await invite(t);
+    expect(url.origin).toBe("https://app.context.invalid");
   });
 });
