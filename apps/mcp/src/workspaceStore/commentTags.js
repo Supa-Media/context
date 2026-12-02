@@ -111,10 +111,10 @@ export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer =
         const bot = botOfTag(tag);
         if (bot === null || bot === author) continue;
         const at = Date.parse(event.at);
-        const said = String(event.author ?? "");
+        const wrote = String(event.author ?? "");
         // Who, as the control plane takes a sender (`@seyi`, `Claude`); an agent's longer name as its mail name.
-        const from = WHO.test(said) ? said : mailJoinName(said);
-        inbox()?.add?.({ bot, noteId, note: row.path, kind: "comment", area: null, from, at: Number.isFinite(at) ? at : now(), addressed: "one", thread });
+        const from = WHO.test(wrote) ? wrote : mailJoinName(wrote);
+        inbox()?.add?.({ bot, noteId, note: row.path, kind: "comment", area: null, from: wrote.slice(0, 80), at: Number.isFinite(at) ? at : now(), addressed: "one", thread });
         tell({ type: "comment", bot, area: "", note: row.path, from, thread });
         told += 1;
       }
