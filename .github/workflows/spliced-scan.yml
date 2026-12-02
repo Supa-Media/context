@@ -1,0 +1,96 @@
+# The splice scan, run once (Steve Jobs' scope (b) and Reviewer's shape, 2026-12-02;
+# `apps/convex/functions/splicedScan.ts`). Manual only.
+#
+# `preflight` reads, and changes nothing: how many rows the scan's two tables
+# hold and whether the full scope is turned on, as counts and set/unset only.
+# `run` checks the same first, then calls `functions/splicedScan:run` until it
+# answers done, as the first staff address, and prints only what the run
+# answers: integers, the histogram and the coverage label. Nothing it prints
+# names a workspace or a note: this repository is public, and so is this log.
+name: Splice scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment."
+        type: choice
+        options: [staging, production]
+        default: production
+      mode:
+        description: "preflight reads only; run scans."
+        type: choice
+        options: [preflight, run]
+        default: preflight
+      scope:
+        description: "activity (activity.md only), or full once SPLICED_SCAN_FULL is on by hand."
+        type: choice
+        options: [activity, full]
+        default: activity
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spliced-scan-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Preflight
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          SCOPE: ${{ inputs.scope }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          # Rows only counted, never printed: a row names a workspace.
+          rows() { (npx convex data "$1" --limit 100 --format jsonl 2>/dev/null || true) | grep -c '^{' || true; }
+          tickets=$(rows scanTickets)
+          runs=$(rows splicedScanRuns)
+          if [ -n "$(npx convex env get SPLICED_SCAN_FULL 2>/dev/null || true)" ]; then full=set; else full=unset; fi
+          echo "preflight: scanTickets=$tickets splicedScanRuns=$runs SPLICED_SCAN_FULL=$full"
+          # In preflight, both tables empty is the check that a schema push adding a required field can land.
+          if [ "$MODE" = "preflight" ] && { [ "$tickets" != "0" ] || [ "$runs" != "0" ]; }; then echo "::error::the scan's tables are not empty"; exit 1; fi
+          if [ "$SCOPE" = "activity" ] && [ "$full" = "set" ]; then echo "::error::SPLICED_SCAN_FULL is set; unset it for an activity run"; exit 1; fi
+
+      - name: Run
+        if: ${{ inputs.mode == 'run' }}
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          operator=$(printf '%s' "$ADMIN_EMAILS" | cut -d, -f1 | tr -d ' ')
+          if [ -z "$operator" ]; then echo "::error::no staff address"; exit 1; fi
+          echo "::add-mask::$operator"
+          args=$(jq -nc --arg e "$operator" --arg s "$SCOPE" '{operatorEmail: $e, scope: $s}')
+          for call in $(seq 1 400); do
+            # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+            answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null)
+            if [ "$(echo "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: $(echo "$answer" | jq -r '.error // "unknown"')"; exit 1; fi
+            if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then
+              echo "done: $(echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, totals, histogram}')"
+              exit 0
+            fi
+            echo "call $call: $(echo "$answer" | jq -c '{workspacesScanned, workspacesFailed}')"
+          done
+          echo "::error::not done after 400 calls"; exit 1
