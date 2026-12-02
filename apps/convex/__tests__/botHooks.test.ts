@@ -174,6 +174,32 @@ describe("a bot's webhook", () => {
     expect(seen).toHaveLength(1);
   });
 
+  test("a comment that tagged a bot is a signed call of type comment naming the note and thread, never the words", async () => {
+    // Seyi, 2026-12-02: tagging a bot in a note comment reaches that bot.
+    const seen = stubNet();
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const tag = { workspaceId: supa, bot: "finance", note: "projects/launch/plan.md", from: "@kim", type: "comment", thread: "k7f2" };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", tag)).json()).toEqual({ ok: true, status: 200 });
+    const sent = JSON.parse(seen[0]!.body);
+    expect(Object.keys(sent).sort()).toEqual(["answer_in", "area", "at", "bot", "from", "instructions", "note", "thread", "type", "workspace"]);
+    expect(sent).toMatchObject({ type: "comment", bot: "finance", from: "@kim", area: "", note: "projects/launch/plan.md", thread: "k7f2", answer_in: "projects/launch/plan.md" });
+    expect(sent.instructions).toContain(RELAY_PROMPT);
+    expect(sent.instructions).toContain('args: { action: "reply", thread: "k7f2", text }');
+    // No thread, a thread that is not one, a path that climbs out or is not a note, or a bot with no webhook: nobody.
+    for (const odd of [
+      { thread: undefined },
+      { thread: "K7F2!" },
+      { note: "projects/../secrets.md" },
+      { note: "/projects/plan.md" },
+      { note: "files/picture.png" },
+      { bot: "payroll" },
+    ]) {
+      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...tag, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0 });
+    }
+    expect(seen).toHaveLength(1);
+  });
+
   test("a bot that fails is retried once and its status shown; an outsider's test reaches nobody", async () => {
     const seen = stubNet(503);
     const { t, ana, outsider, supa } = await world();

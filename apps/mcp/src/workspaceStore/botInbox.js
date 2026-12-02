@@ -4,7 +4,8 @@
  * in its inbox or not, that way the loops don't burn a lot of tokens ... as long as the agent is pinging every 5
  * minutes it can be in good standing").
  *
- * Every routine sent to a bot and every mail line told to it (`areaRoutines.js` `send`, `botMail.js`) is kept here as
+ * Every routine sent to a bot, every mail line told to it and every comment that tags it (`areaRoutines.js` `send`,
+ * `botMail.js`, `commentTags.js`) is kept here as
  * one row per bot and note, whether or not a webhook took it, so a bot with no webhook finds it with one cheap call
  * (`orient { for, check: true }`). The bot's own line in that note clears it; a routine is also cleared where it is
  * marked answered. Rows older than two weeks go, and a bot keeps at most `MAX_PER_BOT`.
@@ -31,13 +32,15 @@ export const BOT_INBOX_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 export const MAX_PER_BOT = 50;
 /** Bots whose last check-in is kept; anyone who may read can check in under a name, so the oldest go first. */
 export const MAX_CHECKS = 200;
-export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine"]);
+export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine", "comment"]);
 
 /** `ask`: 1 when a line waiting there asked for an answer (`[ask]`), kept until the bot answers in that note. */
 function addAskColumn(sql) {
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_inbox')")).map((column) => column.name);
   if (!columns.includes("ask")) sql.exec("ALTER TABLE ws_bot_inbox ADD COLUMN ask INTEGER NOT NULL DEFAULT 0");
   if (!columns.includes("read_at")) sql.exec("ALTER TABLE ws_bot_inbox ADD COLUMN read_at INTEGER");
+  // The comment thread a `comment` item is about, the newest one that tagged the bot in its note (`commentTags.js`).
+  if (!columns.includes("thread")) sql.exec("ALTER TABLE ws_bot_inbox ADD COLUMN thread TEXT");
 }
 
 /** Whether an item is unread: its bot has not read its note since its newest line. */
@@ -74,12 +77,12 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
 
   return {
     /** One item for `bot`: the note's row is kept once, with its newest time and sender. */
-    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null }) {
+    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null }) {
       if (typeof bot !== "string" || bot === "" || typeof note !== "string" || note === "" || !BOT_INBOX_KINDS.includes(kind)) return;
       const name = mailJoinName(bot);
       const when = Number.isFinite(at) ? Math.min(at, now()) : now();
       sql.exec(
-        "INSERT INTO ws_bot_inbox (bot, note_key, note_id, note, kind, area, sender, at, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot, note_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask)",
+        "INSERT INTO ws_bot_inbox (bot, note_key, note_id, note, kind, area, sender, at, ask, thread) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot, note_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread",
         name,
         keyOf(noteId, note),
         noteId,
@@ -90,6 +93,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
         when,
         // Owed an answer: tagged an ask, or sent to this bot by name, which its scorecard counts (`botScorecard.js`).
         ask === true || addressed === "one" ? 1 : 0,
+        kind === "comment" && typeof thread === "string" && thread !== "" ? thread : null,
       );
       events.record({ bot: name, event: "asked", noteKey: keyOf(noteId, note), note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
       prune(name, now());
@@ -152,7 +156,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
     },
     /**
      * `bot` checked in: its time is kept, and it is handed what waits for it in notes `sees` lets this reader read,
-     * newest first. `[{kind, note, area, from, at}]`; paths and names only.
+     * newest first. `[{kind, note, area, from, at, ask, thread?}]`; paths and names only (`thread` on a comment item).
      */
     check(bot, sees = () => true, at = now()) {
       const name = mailJoinName(bot);
@@ -168,7 +172,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
           continue;
         }
         if (!sees(path)) continue;
-        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: Number(row.ask ?? 0) === 1 });
+        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: Number(row.ask ?? 0) === 1, ...(typeof row.thread === "string" && row.thread !== "" ? { thread: row.thread } : {}) });
       }
       return items;
     },

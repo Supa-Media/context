@@ -11,10 +11,13 @@ export function createBotMailMethods({ post }) {
   return {
     /**
      * Resolves `{ok, status}`; throws when the control plane is unreachable. `type` is `"routine"` for an area's
-     * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; mail otherwise.
+     * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; `"comment"` for a comment
+     * that tagged the bot, with its `thread`; mail otherwise.
      */
-    async botMail(workspaceId, { bot, area, note, from, type }) {
-      return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, ...(type === "routine" ? { type } : {}) }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
+    async botMail(workspaceId, { bot, area, note, from, type, thread }) {
+      // A comment that tagged the bot (`workspaceStore/commentTags.js`) names its thread too.
+      const kind = type === "routine" ? { type } : type === "comment" ? { type, thread } : {};
+      return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, ...kind }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
     },
 
     /** An agent's `manage area` webhook step, cleared with the person's own token: list, set or test. Never a secret back. */

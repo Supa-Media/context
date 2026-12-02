@@ -6,7 +6,9 @@
  * The workspace object records the check and hands back what waits for the bot in notes this connection may read
  * (`workspaceStore/botInbox.js`, `store/objectBots.js` `check`). The answer is one line when nothing is new, and
  * otherwise one line per note: who and when, or the routine's name, and its path. Never a message's words: the bot
- * opens what it wants with fetch, or a whole area with `orient { area }`.
+ * opens what it wants with fetch, or a whole area with `orient { area }`. The one exception is a comment that tagged
+ * the bot (`workspaceStore/commentTags.js`): its words come with it, read from a note this connection may read, since
+ * a tag is short and asked of this bot by name.
  *
  * Its first check-in, and the first after `FULL_AFTER_MS` without one, is answered with the full holder answer
  * instead: how Context works and every area it holds, once a working session (Dev, 2026-11-27: "the full orient does
@@ -33,11 +35,25 @@ const routineName = (path) => withoutTextExtension(String(path).split("/").pop()
 
 /** One item as a line: paths, names and times only, whatever else the item carries. */
 function itemLine(item) {
+  if (item.kind === "comment") return commentLine(item);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
   const area = typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : "";
   return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}`;
+}
+
+/**
+ * A comment that tagged the bot: who, when, the note and the thread, and the words that tagged it, which the workspace
+ * object read from a note this connection may read (`workspaceStore/commentTags.js`), and how to answer in the thread.
+ */
+function commentLine(item) {
+  const sender = typeof item.from === "string" && item.from !== "" ? ` by ${item.from}` : "";
+  const at = when(item.at);
+  const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
+  const words = typeof item.text === "string" && item.text !== "" ? `: ${quoted(item.text)}` : "";
+  const answer = thread === null ? "" : `\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`;
+  return `- tagged in a comment${sender}${at ? `, ${at}` : ""}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}`;
 }
 
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf) {

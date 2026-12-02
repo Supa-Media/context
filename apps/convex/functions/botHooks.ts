@@ -330,27 +330,49 @@ const WHO = /^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
  * Answers the workspace's handle, or null to do nothing.
  */
 export const authorizeObjectMail = internalMutation({
-  args: { workspaceId: v.string(), bot: v.string(), area: v.string(), note: v.string(), from: v.string(), type: v.optional(v.union(v.literal("mail"), v.literal("routine"))) },
+  args: {
+    workspaceId: v.string(),
+    bot: v.string(),
+    area: v.string(),
+    note: v.string(),
+    from: v.string(),
+    type: v.optional(v.union(v.literal("mail"), v.literal("routine"), v.literal("comment"))),
+    thread: v.optional(v.string()),
+  },
   returns: v.union(v.null(), v.object({ workspaceId: v.id("workspaces"), workspace: v.string() })),
   handler: async (ctx, args) => {
     const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
     if (workspaceId === null || !NAME.test(args.bot) || !WHO.test(args.from)) return null;
+    // A comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) is on any note: a Markdown path and
+    // a thread id as the comments format writes them (`comments.cjs`), never an area's folder.
+    if (args.type === "comment") {
+      if (!COMMENT_THREAD.test(args.thread ?? "") || !args.note.endsWith(".md") || args.note.startsWith("/") || args.note.split("/").includes("..") || args.note.length > 512) return null;
+      return await clearHookCall(ctx, workspaceId, args.bot);
+    }
     // Mail names a note in the area's `mail/`; a routine that came due names one in its `routines/`.
     const folder = args.type === "routine" ? "routines" : "mail";
     // A bot's helper's note (`bots/<bot>/helpers/…`) is mail to that bot too: its helper reports there (`botHelpers.ts`).
     const helperNote = args.type !== "routine" && (args.area === `bots/${args.bot}` || args.area.endsWith(`/bots/${args.bot}`)) && args.note.startsWith(`${args.area}/helpers/`);
     if (args.area.length > 512 || !(args.note.startsWith(`${args.area}/${folder}/`) || helperNote) || args.note.includes("/../") || args.note.length > 512) return null;
-    const row = await ctx.db
-      .query("botHooks")
-      .withIndex("by_workspace_bot", (q) => q.eq("workspaceId", workspaceId).eq("bot", args.bot))
-      .unique();
-    if (row === null) return null;
-    if (!(await tryConsumeRateLimit(ctx, { key: `bot.mail:${workspaceId}:${args.bot}`, limit: BOT_MAIL_PER_HOUR, windowMs: HOUR_MS }))) return null;
-    const workspace = await ctx.db.get(workspaceId);
-    if (workspace === null) return null;
-    return { workspaceId, workspace: `@${workspace.slug}` };
+    return await clearHookCall(ctx, workspaceId, args.bot);
   },
 });
+
+/** A comments thread id (`packages/shared/src/texShared/comments.cjs` `ID`). */
+const COMMENT_THREAD = /^[a-z0-9]{4,12}$/;
+
+/** The bot has a webhook here and its hourly allowance is not spent: the workspace's handle, or null. */
+async function clearHookCall(ctx: MutationCtx, workspaceId: Id<"workspaces">, bot: string): Promise<{ workspaceId: Id<"workspaces">; workspace: string } | null> {
+  const row = await ctx.db
+    .query("botHooks")
+    .withIndex("by_workspace_bot", (q) => q.eq("workspaceId", workspaceId).eq("bot", bot))
+    .unique();
+  if (row === null) return null;
+  if (!(await tryConsumeRateLimit(ctx, { key: `bot.mail:${workspaceId}:${bot}`, limit: BOT_MAIL_PER_HOUR, windowMs: HOUR_MS }))) return null;
+  const workspace = await ctx.db.get(workspaceId);
+  if (workspace === null) return null;
+  return { workspaceId, workspace: `@${workspace.slug}` };
+}
 
 /**
  * A card's mail name changed (`setup_bot` gave it `<bot>-<owner>`, or left a name another owner's bot signs): its
@@ -440,13 +462,14 @@ export const callBotHook = internalAction({
     /** Who asked for a test; absent for mail and a routine, which the workspace's own object noticed. */
     actorUserId: v.optional(v.id("users")),
     payload: v.object({
-      type: v.union(v.literal("test"), v.literal("mail"), v.literal("routine")),
+      type: v.union(v.literal("test"), v.literal("mail"), v.literal("routine"), v.literal("comment")),
       workspace: v.string(),
       bot: v.string(),
       from: v.string(),
       area: v.optional(v.string()),
       note: v.optional(v.string()),
       answer_in: v.optional(v.string()),
+      thread: v.optional(v.string()),
     }),
   },
   returns: outcome,

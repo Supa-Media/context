@@ -28,6 +28,11 @@
  *    "area":"areas/operations/Scorecard",
  *    "note":"areas/operations/Scorecard/routines/weekly/score-every-area.md",
  *    "answer_in":"areas/operations/Scorecard/mail/grok-bot.md","at":"…"}
+ *
+ * A bot tagged in a note's comment (`@grok-bot`) is told which note and which thread, never the words; it reads the
+ * thread at its own clearance and answers in it (Seyi, 2026-12-02):
+ *   {"type":"comment","workspace":"@supa","bot":"grok-bot","from":"@seyi","area":"",
+ *    "note":"projects/launch/plan.md","thread":"k7f2","answer_in":"projects/launch/plan.md","at":"…"}
  */
 
 const { RELAY_PROMPT } = require("./botRelay.cjs");
@@ -73,7 +78,7 @@ function openArgs(workspace) {
 
 /** Where a call's answer goes: the mail note itself, or for a routine its area's mail under the bot's mail name. */
 function answerIn({ type, area, note, bot, answer_in: given }) {
-  if (type === "mail") return note;
+  if (type === "mail" || type === "comment") return note;
   if (type !== "routine") return "";
   if (typeof given === "string" && given !== "") return given;
   return `${area}/mail/${bot}.md`;
@@ -84,7 +89,7 @@ function answerIn({ type, area, note, bot, answer_in: given }) {
  * asks for in so many words, so a bot whose prompt is out of date still knows a routine is work, not mail (the
  * Capabilities bot, 2026-11-27: a routine wake was read as mail with nothing to answer, and dropped). Never the message.
  */
-function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
+function hookInstructions({ type, workspace, note, area, bot, answer_in, thread: rawThread }) {
   const args = openArgs(workspace);
   if (type === "test") return `This is a test call from Context to check your webhook works; there is nothing to relay. ${RELAY_PROMPT}`;
   // Only a relay (Dev, 2026-11-26: "Make the webhook routine a pure relay that wakes the main bot, never a
@@ -94,6 +99,11 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
   // main chat reads that, never the call, so the brief is worked out at its clearance (`orient/routineBrief.js`).
   const brief = type === "routine" ? " It comes back with its run brief after the note: the area, its metric worked out now, its budget left and where heavy lifting goes." : "";
   const where = JSON.stringify(answerIn({ type, area, note, bot, answer_in }));
+  if (type === "comment") {
+    const thread = JSON.stringify(String(rawThread ?? ""));
+    const forThis = typeof bot === "string" && bot !== "" ? `This call is only for the bot whose Context mail name is ${JSON.stringify(bot)}: if that is not your mail name, stop here and wake nobody. ` : "";
+    return `${forThis}${RELAY_PROMPT} You were tagged in a comment on the note ${JSON.stringify(note)}, thread ${thread}; read it with fetch ${args}id: ${JSON.stringify(note)} }, which lists each thread. The job: answer in that thread with write ${args}action: "comment", path: ${where}, args: { action: "reply", thread: ${thread}, text } }.`;
+  }
   const job =
     type === "routine"
       ? ` The job: this is a routine, not mail. Do what the routine note says now, then answer in ${where} with write ${args}action: "mail", path: ${where}, args: { text, used: <whole percent of your week> } }.`
@@ -107,11 +117,12 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
 
 /** The body a call carries, with only the fields it may: no message, no address, nothing else. */
 function hookPayload(input) {
-  const type = input.type === "mail" || input.type === "routine" ? input.type : "test";
+  const type = input.type === "mail" || input.type === "routine" || input.type === "comment" ? input.type : "test";
   const out = { type, workspace: String(input.workspace ?? ""), bot: String(input.bot ?? ""), from: String(input.from ?? "") };
   if (out.type !== "test") {
     out.area = String(input.area ?? "");
     out.note = String(input.note ?? "");
+    if (out.type === "comment") out.thread = String(input.thread ?? "");
     out.answer_in = answerIn({ ...out, answer_in: input.answer_in });
   }
   out.at = new Date(input.at ?? Date.now()).toISOString();

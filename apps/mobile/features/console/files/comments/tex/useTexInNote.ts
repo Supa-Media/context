@@ -15,6 +15,8 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import type { GrantRefresh } from "../../../../agent/consoleGrantCache";
 import type { Mentionable, NoteRunRequest, NoteRunRow, TexInNoteHost } from "./contract";
+import type { FolderListSource } from "../../listBlock/model";
+import { useMentionBots } from "./mentionBots";
 import { fetchNoteRuns, noteRunEndpoint, noteRunsEndpoint, runNoteRun, type NoteRunMint } from "./noteRun";
 import type { EditorState } from "../../editor";
 
@@ -60,6 +62,12 @@ export function noteRefOf(workspace: string | null | undefined, editor: Pick<Edi
 /** The workspace's members as mention-menu entries: `@handle` and the name it is drawn with. A member with no handle is not mentionable. */
 export function mentionablesOf(members: readonly { handle?: string; name?: string }[] | undefined): Mentionable[] {
   return (members ?? []).flatMap((member) => (member.handle ? [{ handle: `@${member.handle}`, name: member.name ?? member.handle }] : []));
+}
+
+/** A comment's @ menu after Tex: the workspace's people, then its bots (`mentionBots.ts`). */
+export function useMentionables(members: readonly { handle?: string; name?: string }[] | undefined, source: FolderListSource | undefined): Mentionable[] {
+  const bots = useMentionBots(source);
+  return useMemo(() => [...mentionablesOf(members), ...bots], [members, bots]);
 }
 
 export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | null; people: Mentionable[] }): TexInNoteState {
