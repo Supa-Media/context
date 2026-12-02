@@ -502,4 +502,5 @@ test/activityConcurrentWrite.test.mjs
 test/generatedRewriteRace.test.mjs
 test/splicedScanCounts.test.mjs
 test/splicedScanDoor.test.mjs
+test/commentTags.test.mjs
 test/mailThreads.test.mjs

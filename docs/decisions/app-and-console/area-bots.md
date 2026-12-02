@@ -353,3 +353,26 @@ every bot, or a step only in a tool's reply. Tests:
 `apps/mcp/test/botLogins.test.mjs` (Poke, 401, run again, logo),
 `apps/mobile/__tests__/areaBotPrompts.test.ts` (the logo step, Poke) and
 `apps/mcp/test/imageUploadLinks.test.mjs` (base64, what arrived).
+
+**A bot tagged in a note's comment hears it** (Seyi, 2026-12-02, signed off by
+Steve Jobs: "tagging a bot in a note comment should reach that bot"). The
+workspace object reads each saved note's comment threads, as it reads mail, so
+a comment from the app's margin, an agent's `write { action: "comment" }` or a
+hand edit all count. A comment that tags `@<name>`, where `<name>` is the mail
+name a bot card here signs, is kept in that bot's queue as a `comment` item
+with its thread, so its next check-in lists it, and when the bot has a webhook
+the control plane calls it with `type: "comment"`, the note and the thread.
+The call never carries the words; the check-in does, read from the note for a
+reader allowed to read it, since a tag is short and asked of that bot by name.
+A tag is the commenter's own words asking that bot in, so its webhook hears the
+note's path even when the note is private. Each comment tells once; a note
+first seen here tells only of comments from the last hour; a bot's own comment,
+`@Tex` (answered in the editor) and a person's handle tell nobody. The bot
+answers in the thread, which takes the item off its queue, or closes it with
+`write { action: "mail", args: { close: true } }`. The mention menu offers the
+workspace's bots after Tex and the people. What a simplification would cost:
+copying the comment into a mail note (its words would reach whoever reads that
+mail, not who may read the note), or watching only the gateway's comment tool
+(the app's comments would reach nobody). Tests:
+`apps/mcp/test/commentTags.test.mjs`, `apps/convex/__tests__/botHooks.test.ts`
+("a comment that tagged a bot") and `apps/mobile/__tests__/mentionBots.test.ts`.

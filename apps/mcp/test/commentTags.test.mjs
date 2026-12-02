@@ -1,0 +1,218 @@
+// A bot tagged in a note's comment hears it (`src/workspaceStore/commentTags.js`; Seyi, 2026-12-02): its check-in
+// lists the note, the thread and the words, and its webhook is called when it has one. Fake values only.
+//
+// Sabotage: drop `inbox()?.add?.(...)` from `commentTags.js` → "a tag reaches the bot's check-in" fails; drop the
+// `seen` bookkeeping → "told once" fails; drop `judge.sees` from `ws.bots.check` → "a note the reader can't see" fails.
+import test from "node:test";
+import assert from "node:assert/strict";
+import comments from "../../../packages/shared/src/comments.cjs";
+import { commentTags } from "../../../packages/shared/src/commentTags.cjs";
+import { hookPayload } from "../../../packages/shared/src/botHooks.cjs";
+import { commentTagWatch, FIRST_SEEN_FRESH_MS, taggedComment } from "../src/workspaceStore/commentTags.js";
+import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { WorkspaceStore } from "../src/workspaceStore.js";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  DatabaseSync = null;
+}
+const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
+const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durableSqlite;
+
+const NOW = Date.parse("2026-12-02T15:00:00.000Z");
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+function apply(text, outcome) {
+  assert.equal(outcome.error, undefined, outcome.error);
+  return comments.applyChanges(text, outcome.changes);
+}
+
+function commentOn(text, { author, body, at, quote = "launch" }) {
+  const outcome = comments.addThread(text, { quote, author, body, at });
+  return { text: apply(text, outcome), id: outcome.id };
+}
+
+function reply(text, { thread, author, body, at }) {
+  return apply(text, comments.appendEvent(text, { thread, kind: "comment", author, body, at }));
+}
+
+test("which @names a comment tags", () => {
+  assert.deepEqual(commentTags("@Grok-Bot can you and @steve-jobs. look? cc dev@supa.media, see @supa/areas/x"), ["grok-bot", "steve-jobs"]);
+  assert.deepEqual(commentTags("(@workhorse) @workhorse"), ["workhorse"]);
+  assert.deepEqual(commentTags("no tags here"), []);
+});
+
+test("a comment call to a bot's webhook names the note and thread, never the words", () => {
+  const payload = hookPayload({ type: "comment", workspace: "@acme", bot: "grok-bot", from: "@ada", area: "", note: "projects/plan.md", thread: "k7f2" });
+  assert.equal(payload.type, "comment");
+  assert.equal(payload.thread, "k7f2");
+  assert.equal(payload.answer_in, "projects/plan.md");
+  assert.match(payload.instructions, /action: "comment"/);
+  assert.match(payload.instructions, /thread: "k7f2"/);
+  assert.equal(Object.keys(payload).includes("text"), false);
+});
+
+const CARDS = new Map([
+  ["grok-bot", { slug: "grok-bot", path: "areas/bots/grok-bot/about.md", props: { holder: "Grok Bot", bot: "grok" } }],
+  ["muse-shyoh", { slug: "muse", path: "areas/bots/shyoh/muse/about.md", props: { holder: "Muse", bot: "muse", mail_name: "muse-shyoh" } }],
+]);
+
+function world() {
+  const notes = new Map();
+  const told = [];
+  const added = [];
+  let clock = NOW;
+  const watch = commentTagWatch(durableSqlite().sql, {
+    rows: { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null) },
+    objects: {
+      get: (key) => {
+        const id = /^notes\/(.+)\.md$/.exec(key)?.[1];
+        return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null;
+      },
+    },
+    bots: () => ({ cardOfMail: (mail) => CARDS.get(mail) ?? null }),
+    inbox: () => ({ add: (item) => added.push(item) }),
+    tell: (message) => told.push(message),
+    defer: () => {},
+    now: () => clock,
+  });
+  const save = (id, path, text) => {
+    notes.set(id, { path, text });
+    watch.noted(`notes/${id}.md`, { changed: true });
+    watch.drain();
+  };
+  return { told, added, save, tick: (ms) => (clock += ms) };
+}
+
+test("a tag reaches the bot's check-in and its webhook, once, with the thread", { skip }, () => {
+  const { told, added, save } = world();
+  const first = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@grok-bot can you check this?", at: iso(NOW - 60_000) });
+  save("n1", "projects/plan.md", first.text);
+  assert.deepEqual(told, [{ type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id }]);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].kind, "comment");
+  assert.equal(added[0].thread, first.id);
+  assert.equal(added[0].addressed, "one");
+  // Saved again, with an edit elsewhere: nobody is told twice.
+  save("n1", "projects/plan.md", first.text.replace("Monday", "Tuesday"));
+  assert.equal(told.length, 1);
+  // A reply that tags another bot by its card's mail name tells that bot only.
+  const replied = reply(first.text, { thread: first.id, author: "@ada", body: "and @muse-shyoh too", at: iso(NOW - 30_000) });
+  save("n1", "projects/plan.md", replied);
+  assert.deepEqual(told.map((each) => each.bot), ["grok-bot", "muse-shyoh"]);
+});
+
+test("a person, Tex, an email address, the bot itself and an old thread tell nobody", { skip }, () => {
+  const { told, save } = world();
+  let text = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@kim and @tex, mail dev@acme.test", at: iso(NOW - 60_000) }).text;
+  save("n1", "projects/plan.md", text);
+  // The bot's own comment naming itself.
+  text = commentOn("# Notes\n\nThe launch.\n", { author: "Grok Bot", body: "@grok-bot noted", at: iso(NOW - 30_000) }).text;
+  save("n2", "projects/notes.md", text);
+  // A note first seen here with a thread older than an hour (moved in, or saved before this shipped).
+  text = commentOn("# Old\n\nThe launch.\n", { author: "@ada", body: "@grok-bot old ask", at: iso(NOW - FIRST_SEEN_FRESH_MS - 60_000) }).text;
+  save("n3", "projects/old.md", text);
+  assert.deepEqual(told, []);
+});
+
+test("the check-in shows a tag's words and how to answer in its thread", async () => {
+  const store = {
+    objectBots: {
+      check: async () => ({
+        previousAt: NOW - 60_000,
+        items: [{ kind: "comment", note: "projects/plan.md", from: "@ada", at: NOW - 30_000, ask: true, thread: "k7f2", text: "@grok-bot can you check this?" }],
+      }),
+    },
+  };
+  const answer = await botCheckAnswer(store, "Grok Bot", null, NOW, async () => [{ bot: "grok-bot", name: "Grok Bot" }]);
+  const said = answer.content[0].text;
+  assert.match(said, /tagged in a comment by @ada/);
+  assert.match(said, /projects\/plan\.md \(thread k7f2\): "@grok-bot can you check this\?"/);
+  assert.match(said, /args: \{ action: "reply", thread: "k7f2", text \}/);
+});
+
+test("taggedComment finds the newest comment in the thread that tags the bot", () => {
+  let { text, id } = commentOn("# Plan\n\nThe launch.\n", { author: "@ada", body: "@grok-bot first", at: "2026-12-02T14:00:00Z" });
+  text = reply(text, { thread: id, author: "@kim", body: "unrelated", at: "2026-12-02T14:01:00Z" });
+  text = reply(text, { thread: id, author: "@kim", body: "@grok-bot second", at: "2026-12-02T14:02:00Z" });
+  assert.deepEqual(taggedComment(text, id, "Grok Bot"), { from: "@kim", at: "2026-12-02T14:02:00Z", text: "@grok-bot second" });
+  assert.equal(taggedComment(text, id, "muse"), null);
+  assert.equal(taggedComment(text, "zzzz", "grok-bot"), null);
+});
+
+const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@ada\"\n---\n";
+const OBJECT_RULES = {
+  etag: "m.1",
+  accessVersion: 1,
+  folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "private", visibility: "private" }],
+  notes: [],
+};
+
+test("the workspace object tells a tagged bot's webhook and its check-in, only where the reader may read", { skip }, async () => {
+  const realFetch = globalThis.fetch;
+  const posted = [];
+  globalThis.fetch = async (url, init) => {
+    posted.push({ url: String(url), body: JSON.parse(init?.body ?? "{}") });
+    return new Response(JSON.stringify({ ok: true, status: 200 }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const { sql, transact } = durableSqlite();
+    const waits = [];
+    const state = {
+      id: { toString: () => "object-comment-tags" },
+      storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async () => {} },
+      waitUntil: (promise) => waits.push(promise),
+      getWebSockets: () => [],
+      acceptWebSocket() {},
+      setWebSocketAutoResponse() {},
+    };
+    const object = new WorkspaceStore(state, { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" });
+    const store = object.ready();
+    store.rows.pinWorkspace("ws_fake");
+    store.rows.put(["areas", "areas/bots", "areas/bots/grok-bot", "projects", "private"].map((path, index) => ({ id: `folder-${index}`, path, kind: "folder", at: 1 })));
+    const cardId = "0199a000-0000-7000-8000-000000000001";
+    const written = await store.objects.put(`notes/${cardId}.md`, CARD);
+    store.rows.put([{ id: "row-card", noteId: cardId, path: "areas/bots/grok-bot/about.md", kind: "file", storageKey: `notes/${cardId}.md`, etag: written.etag, at: 2 }]);
+    store.rows.putRules(OBJECT_RULES, "member");
+    store.rows.setHome("object");
+    store.rows.markBackfilled(1);
+    const call = async (op, body) =>
+      await (await object.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify(body) }))).json();
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await Promise.allSettled(waits.splice(0));
+      }
+    };
+    const shared = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@grok-bot can you check the date?", at: new Date().toISOString() });
+    const sharedId = "0199a000-0000-7000-8000-0000000000c1";
+    await call("ws.create", { workspaceId: "ws_fake", path: "projects/plan.md", noteId: sharedId, key: `notes/${sharedId}.md`, text: shared.text, tier: "team", at: 5 });
+    const hidden = commentOn("# Mine\n\nThe launch.\n", { author: "@ada", body: "@grok-bot private ask", at: new Date().toISOString() });
+    const hiddenId = "0199a000-0000-7000-8000-0000000000c2";
+    await call("ws.create", { workspaceId: "ws_fake", path: "private/mine.md", noteId: hiddenId, key: `notes/${hiddenId}.md`, text: hidden.text, tier: "private", at: 6 });
+    await settle();
+
+    const hooks = posted.filter((each) => each.url.endsWith("/gateway/bots/mail")).map((each) => each.body);
+    assert.deepEqual(
+      hooks.map(({ type, bot, note, thread, from }) => ({ type, bot, note, thread, from })),
+      [
+        { type: "comment", bot: "grok-bot", note: "projects/plan.md", thread: shared.id, from: "@ada" },
+        { type: "comment", bot: "grok-bot", note: "private/mine.md", thread: hidden.id, from: "@ada" },
+      ],
+    );
+    assert.doesNotMatch(JSON.stringify(hooks), /check the date|private ask/);
+
+    // A member's connection checking in as the bot sees the team note, with its words, and not the private one.
+    const answer = await call("ws.bots.check", { workspaceId: "ws_fake", bot: "grok-bot", scope: "team", groups: [], audience: "member" });
+    assert.equal(answer.served, true, JSON.stringify(answer));
+    assert.deepEqual(
+      answer.items.map(({ kind, note, thread, text }) => ({ kind, note, thread, text })),
+      [{ kind: "comment", note: "projects/plan.md", thread: shared.id, text: "@grok-bot can you check the date?" }],
+    );
+    assert.doesNotMatch(JSON.stringify(answer), /private ask/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

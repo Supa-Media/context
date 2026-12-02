@@ -53,6 +53,7 @@ import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
+import { commentTagWatch } from "./workspaceStore/commentTags.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 
 const CALL = "x-tex-call";
@@ -114,12 +115,15 @@ export class WorkspaceStore {
     // Each note saved here counted as created or edited, by its id (`observability/callCounts.js`), for tex.lc/admin.
     // And a new line in an area's mail, for the bot that holds the area (`workspaceStore/botMail.js`).
     let botMail = null;
+    // And a comment that tags a bot, for that bot (`workspaceStore/commentTags.js`).
+    let commentTags = null;
     // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
     let routines = null;
     const objects = texObjects(sql, {
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         botMail?.noted(key, change);
+        commentTags?.noted(key, change);
         routines?.noted(key, change);
       },
     });
@@ -238,6 +242,13 @@ export class WorkspaceStore {
       },
     });
     store.botMail = botMail;
+    commentTags = commentTagWatch(sql, {
+      rows,
+      objects,
+      bots: () => routines.bots,
+      inbox: () => routines.inbox,
+      tell: (message) => void tellBot(message),
+    });
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     this.store.onTreeChange = (change) => {
@@ -245,6 +256,7 @@ export class WorkspaceStore {
       routines.treeChanged(change);
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
+      commentTags.treeChanged(change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);

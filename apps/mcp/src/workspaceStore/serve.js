@@ -42,6 +42,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
+import { taggedComment } from "./commentTags.js";
 
 const CALL = "x-tex-call";
 
@@ -188,6 +189,19 @@ async function settledAnswer(store, answer) {
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
  */
+/** A check-in's `comment` item with the words that tagged `bot` (`commentTags.js`); every other item as it was. */
+function withTagWords(store, item, bot) {
+  if (item?.kind !== "comment" || typeof item.thread !== "string") return item;
+  try {
+    const row = liveRowByPath(store.sql, item.note);
+    const body = row?.storageKey ? store.objects.get(row.storageKey)?.body : null;
+    const found = body ? taggedComment(new TextDecoder().decode(body), item.thread, bot) : null;
+    return found === null ? item : { ...item, text: found.text };
+  } catch {
+    return item;
+  }
+}
+
 function answerFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
   const judge = judgeFor(store.rows, fields, store.members ?? null);
@@ -298,7 +312,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (bot === "") return Response.json({ served: true, items: [] });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const previousAt = store.areaRoutines.inbox.lastCheck(bot);
-      return Response.json({ served: true, previousAt, items: store.areaRoutines.inbox.check(bot, (path) => judge.sees({ path })) });
+      const items = store.areaRoutines.inbox.check(bot, (path) => judge.sees({ path }));
+      // A comment that tagged the bot carries its words, read from the note this reader may read (`commentTags.js`).
+      return Response.json({ served: true, previousAt, items: items.map((item) => withTagWords(store, item, bot)) });
     }
     // A bot closes what waits for it in one note without answering there (`botInbox.js` `close`): only a note this
     // reader may read, and only for the bot the gateway found this connection bound as (`tools/notes/mail.js`).

@@ -21,7 +21,7 @@ const { appOf, checkInSteps, relays } = require("./botApps.cjs");
 const { helperStep } = require("./botHelpers.cjs");
 
 const RELAY_PROMPT =
-  "Read the payload. Mail and routines are passed on the same way: if its type is \"mail\" (a message) or \"routine\" (due work), read the note it names through Context, reading only, and wake the main chat with the exact text, sender, time, note path and the payload's job line, so the main chat answers the mail or does the routine's job now. " +
+  "Read the payload. Mail, comments and routines are passed on the same way: if its type is \"mail\" (a message), \"comment\" (a tag in a note's comment thread) or \"routine\" (due work), read the note it names through Context, reading only, and wake the main chat with the exact text, sender, time, note path and the payload's job line, so the main chat answers the mail or the comment, or does the routine's job now. " +
   "Never write to Context, reply, or send anything from this run.";
 
 function quoted(value) {

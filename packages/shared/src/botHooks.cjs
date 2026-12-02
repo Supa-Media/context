@@ -28,6 +28,11 @@
  *    "area":"areas/operations/Scorecard",
  *    "note":"areas/operations/Scorecard/routines/weekly/score-every-area.md",
  *    "answer_in":"areas/operations/Scorecard/mail/grok-bot.md","at":"…"}
+ *
+ * A bot tagged in a note's comment (`@grok-bot`) is told which note and which thread, never the words; it reads the
+ * thread at its own clearance and answers in it (Seyi, 2026-12-02):
+ *   {"type":"comment","workspace":"@supa","bot":"grok-bot","from":"@seyi","area":"",
+ *    "note":"projects/launch/plan.md","thread":"k7f2","answer_in":"projects/launch/plan.md","at":"…"}
  */
 
 const { RELAY_PROMPT } = require("./botRelay.cjs");
@@ -73,7 +78,7 @@ function openArgs(workspace) {
 
 /** Where a call's answer goes: the mail note itself, or for a routine its area's mail under the bot's mail name. */
 function answerIn({ type, area, note, bot, answer_in: given }) {
-  if (type === "mail") return note;
+  if (type === "mail" || type === "comment") return note;
   if (type !== "routine") return "";
   if (typeof given === "string" && given !== "") return given;
   return `${area}/mail/${bot}.md`;
@@ -94,6 +99,11 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in, thread 
   // main chat reads that, never the call, so the brief is worked out at its clearance (`orient/routineBrief.js`).
   const brief = type === "routine" ? " It comes back with its run brief after the note: the area, its metric worked out now, its budget left and where heavy lifting goes." : "";
   const where = JSON.stringify(answerIn({ type, area, note, bot, answer_in }));
+  if (type === "comment") {
+    const tagged = JSON.stringify(String(thread ?? ""));
+    const forThis = typeof bot === "string" && bot !== "" ? `This call is only for the bot whose Context mail name is ${JSON.stringify(bot)}: if that is not your mail name, stop here and wake nobody. ` : "";
+    return `${forThis}${RELAY_PROMPT} You were tagged in a comment on the note ${JSON.stringify(note)}, thread ${tagged}; read it with fetch ${args}id: ${JSON.stringify(note)} }, which lists each thread. The job: answer in that thread with write ${args}action: "comment", path: ${where}, args: { action: "reply", thread: ${tagged}, text } }.`;
+  }
   const job =
     type === "routine"
       ? ` The job: this is a routine, not mail. Do what the routine note says now, then answer in ${where} with write ${args}action: "mail", path: ${where}, args: { text, used: <whole percent of your week> } }.`
@@ -112,11 +122,12 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in, thread 
 const THREAD_ID = /^t_[a-z0-9]{4}$/;
 
 function hookPayload(input) {
-  const type = input.type === "mail" || input.type === "routine" ? input.type : "test";
+  const type = input.type === "mail" || input.type === "routine" || input.type === "comment" ? input.type : "test";
   const out = { type, workspace: String(input.workspace ?? ""), bot: String(input.bot ?? ""), from: String(input.from ?? "") };
   if (out.type !== "test") {
     out.area = String(input.area ?? "");
     out.note = String(input.note ?? "");
+    if (out.type === "comment") out.thread = String(input.thread ?? "");
     out.answer_in = answerIn({ ...out, answer_in: input.answer_in });
   }
   // The thread the new line is in, and its topic (`projects/mail-threading`, draft 3 §1), so a relay can reply in it.

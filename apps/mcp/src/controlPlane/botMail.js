@@ -11,9 +11,12 @@ export function createBotMailMethods({ post }) {
   return {
     /**
      * Resolves `{ok, status}`; throws when the control plane is unreachable. `type` is `"routine"` for an area's
-     * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; mail otherwise.
+     * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; `"comment"` for a comment
+     * that tagged the bot, with its `thread`; mail otherwise.
      */
     async botMail(workspaceId, { bot, area, note, from, type, thread, topic }) {
+      // A comment that tagged the bot (`workspaceStore/commentTags.js`) names its comment thread.
+      if (type === "comment") return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, type, thread }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
       // A mail line's thread and topic ride along (`projects/mail-threading`): a topic is a few words its sender chose.
       const threaded = type !== "routine" && typeof thread === "string" ? { thread, ...(typeof topic === "string" ? { topic } : {}) } : {};
       return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, ...(type === "routine" ? { type } : {}), ...threaded }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });

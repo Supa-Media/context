@@ -34,6 +34,7 @@ import { isSheetPath } from "../../sheets/csv.js";
 import { toolReadNote } from "./read.js";
 import { toolCommentSheet } from "./sheetComment.js";
 import { toolWriteNote } from "./write.js";
+import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 
 const { addThread, appendEvent, applyChanges, deleteComment, parseComments, sanitizeAuthor } = comments;
 
@@ -186,6 +187,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
+    if (request.action === "reply" || request.action === "add" || request.action === "resolve") await answeredTag(store, path);
     const done =
       request.action === "add"
         ? `comment: started thread ${outcome.id} on ${JSON.stringify(quote)} as ${author}`
@@ -195,4 +197,19 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     return toolText(`${written.content[0].text}\n${done}`);
   }
   return toolError("conflict: note kept changing while the comment was being added; try again");
+}
+
+/**
+ * A bot that comments in a note has answered the comment that tagged it there (`workspaceStore/commentTags.js`): what
+ * waited for it in this note leaves its queue. Only a connection bound as a bot, and never a reason to fail the comment.
+ */
+async function answeredTag(store, path) {
+  if (typeof store?.objectBots?.close !== "function" || store.actor?.helper) return;
+  try {
+    const speaking = botFor(await boundBotsOf(store), { path });
+    const bot = speaking.bot?.bot;
+    if (typeof bot === "string" && bot !== "") await store.objectBots.close(bot, path, { where: path, reason: "answered in the comment thread" });
+  } catch {
+    // The item stays; the bot closes it with write { action: "mail", args: { close: true } }.
+  }
 }
