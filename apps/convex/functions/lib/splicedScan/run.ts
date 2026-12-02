@@ -37,14 +37,18 @@ export type ScanScope = "activity" | "full";
 /** What makes a workspace "hit": every count that is a damaged line or note. */
 const DAMAGE_KEYS = ["activitySplicedLines", "formSplicedLines", "meetingBrokenFrontMatter", "captureBrokenFrontMatter"] as const;
 
-export const HISTOGRAM_BUCKETS = ["0", "1", "2-5", "6-50", "51+"] as const;
+/**
+ * Workspaces per bucket of damaged lines found in each: 0, 1, 2 to 5, 6 to 50, over 50. The names are identifiers
+ * because Convex refuses any other key in an object validator, and refused the whole deploy for "0" (2026-12-02).
+ */
+export const HISTOGRAM_BUCKETS = ["none", "one", "twoToFive", "sixToFifty", "overFifty"] as const;
 
 export function bucketOf(damaged: number): (typeof HISTOGRAM_BUCKETS)[number] {
-  if (damaged <= 0) return "0";
-  if (damaged === 1) return "1";
-  if (damaged <= 5) return "2-5";
-  if (damaged <= 50) return "6-50";
-  return "51+";
+  if (damaged <= 0) return "none";
+  if (damaged === 1) return "one";
+  if (damaged <= 5) return "twoToFive";
+  if (damaged <= 50) return "sixToFifty";
+  return "overFifty";
 }
 
 export function emptyScanCounts(): ScanCounts {

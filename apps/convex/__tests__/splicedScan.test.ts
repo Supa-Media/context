@@ -13,7 +13,7 @@
  *
  * Stop deleting a scan ticket in `claimScan` fails "a scan ticket opens once". Serve `/gateway/scan/open` with the
  * mover's handler fails "a mover ticket opens nothing at the scan door" (and three more). Count a failed workspace
- * into the "0" bucket fails "a page that fails counts the workspace as failed".
+ * into the "none" bucket fails "a page that fails counts the workspace as failed".
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -131,6 +131,11 @@ const isIntegerRecord = (record: Record<string, unknown>) =>
   Object.values(record).every((value) => typeof value === "number" && Number.isInteger(value) && value >= 0);
 
 describe("the splice scan", () => {
+  test("every key its validators name is one Convex takes, or the deploy is refused", () => {
+    // Convex refused production's push for a histogram keyed "0" (2026-12-02); convex-test does not check names.
+    for (const key of [...HISTOGRAM_BUCKETS, ...SCAN_COUNT_KEYS]) expect(key).toMatch(/^[A-Za-z][A-Za-z0-9_]*$/);
+  });
+
   test("staff run it once: totals and a histogram come back, the door saw only tickets, and it is audited", async () => {
     vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
     vi.stubEnv("ADMIN_EMAILS", STAFF);
@@ -171,7 +176,7 @@ describe("the splice scan", () => {
     expect(isIntegerRecord(answer.totals) && isIntegerRecord(answer.histogram)).toBe(true);
     // The default scope is activity.md alone: a form, a meeting note and a capture are read past, never counted.
     expect(answer.totals).toMatchObject({ notesRead: 6, activityFiles: 1, activitySplicedLines: 1, formFiles: 0, meetingNotes: 0, captures: 0 });
-    expect(answer.histogram).toEqual({ "0": 1, "1": 1, "2-5": 0, "6-50": 0, "51+": 0 });
+    expect(answer.histogram).toEqual({ none: 1, one: 1, twoToFive: 0, sixToFifty: 0, overFifty: 0 });
 
     // Every ticket is gone, and the trail has a start and an end, naming no workspace.
     expect(await t.run((ctx) => ctx.db.query("scanTickets").collect())).toEqual([]);
@@ -218,7 +223,7 @@ describe("the splice scan", () => {
     const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
     expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 0, workspacesFailed: 1 });
     if (!answer.ok || !answer.done) throw new Error("unreachable");
-    expect(answer.histogram["0"]).toBe(0);
+    expect(answer.histogram.none).toBe(0);
     // A workspace that was not looked at makes the run not clean, and the label says how many.
     expect(answer.clean).toBe(false);
     expect(answer.coverage).toMatch(/; 1 workspace failed and excluded; /);

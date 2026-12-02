@@ -345,7 +345,7 @@ export const jobTables = {
     workspacesScanned: v.number(),
     workspacesFailed: v.number(),
     totals: v.record(v.string(), v.number()),
-    /** Workspaces per bucket of spliced lines found in each: "0", "1", "2-5", "6-50", "51+". */
+    /** Workspaces per bucket of spliced lines found in each (`HISTOGRAM_BUCKETS`): none, one, twoToFive, sixToFifty, overFifty. */
     histogram: v.record(v.string(), v.number()),
   }).index("by_status", ["status"]),
 };
