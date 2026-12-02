@@ -60,7 +60,7 @@ export const groupChatsForExport = internalQuery({
 async function ownerOf(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<Id<"users"> | null> {
   const actorUserId = await callerId(ctx);
   try {
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId, workspaceId, minimum: "owner" });
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, { actorUserId, workspaceId, minimum: "owner" });
   } catch (error) {
     if (error instanceof ConvexError) return null;
     throw error;

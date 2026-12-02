@@ -9,14 +9,15 @@
 
 import type { ActionCtx, QueryCtx } from "../../../_generated/server";
 import { ConvexError } from "convex/values";
-import type { Id } from "../../../_generated/dataModel";
+import type { Doc, Id } from "../../../_generated/dataModel";
 import { PINNED_CONTEXT_ROLE } from "@context/shared";
 import type { Scope } from "../privacy";
 import type { TreeChange } from "../treeAnnounce";
 import { type WorkspaceRole, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { getAuthUserId } from "../signedIn";
 import { grantedNamesFor } from "../grantedNames";
-import { pinReaderNames } from "../pinnedReaders";
+import { guestNamesIn } from "../pinnedReaders";
+import { reachesPinnedContext } from "../pinnedContext";
 import type { FileOperation } from "./operationTypes";
 import { type MemberWrite, memberMayWrite } from "./memberWrite";
 
@@ -97,67 +98,41 @@ export function treeChangeOfResult(operation: FileOperation, result: unknown): T
 }
 
 /**
- * `authorizeFileAccess`'s answer, for a query that has to ask it itself — a
- * reactive one cannot `runQuery`. One body, so the two can never disagree
- * about who reaches what.
+ * How a caller was let in: the three doors `resolveFileRole` has. Which one it was decides where their names come
+ * from (`namesFor`), so it travels with the role rather than being guessed again.
  */
-export async function resolveFileAccess(
+type Admission =
+  | { via: "memberWrite" }
+  | { via: "pinned" }
+  | { via: "membership"; membership: Doc<"workspaceMembers"> };
+
+/**
+ * Who the caller is here, and at what scope, without the names: the role check and nothing after it.
+ *
+ * The first half of `resolveFileAccess`, which calls this and then reads the names, so the two can never disagree
+ * about who gets in: the same doors in the same order, refusing with the same errors. A caller that reads only the
+ * role or the scope (an owner-only action, blended search's per-context tier, a listing the tree does not serve)
+ * asks this, and does not pay for the names: the access rows, the groups, the handles and the emails, which are most
+ * of what `resolveFileAccess` reads (Convex invoice, Dec 2026: `authorizeFileAccess` 9.00 GB in one cycle).
+ */
+export async function resolveFileRole(
   ctx: QueryCtx,
-  args: {
-    actorUserId: Id<"users">;
-    workspaceId: Id<"workspaces">;
-    minimum: "member" | "editor" | "owner";
-    /**
-     * A body write that a `member` may make through an edit grant on the row
-     * that governs its path (`memberWrite.ts`). Only `editor` takes it: every
-     * other call still needs the role, and a member is refused as before.
-     */
-    memberWrite?: MemberWrite;
-  },
-): Promise<{
-  role: WorkspaceRole;
-  scope: Scope;
-  grantedNames: string[];
-  actorName: string | null;
-}> {
+  args: FileAccessArgs,
+): Promise<{ role: WorkspaceRole; scope: Scope; admission: Admission }> {
   if (
     args.minimum === "editor" &&
     args.memberWrite !== undefined &&
     (await memberMayWrite(ctx, args.workspaceId, args.actorUserId, args.memberWrite))
   ) {
-    return {
-      role: "member",
-      scope: scopeForRole("member"),
-      grantedNames: await grantedNamesFor(ctx, args.workspaceId, args.actorUserId),
-      actorName: await personalNameFor(ctx, args.actorUserId),
-    };
+    return { role: "member", scope: scopeForRole("member"), admission: { via: "memberWrite" } };
   }
   if (args.minimum === "member") {
     // Tried before the membership read rather than after a caught failure:
     // `requireWorkspaceAccess` throws the same error for "not a member" and
     // "no such workspace", so catching it would mean guessing which one this
     // was. Asking the narrower question first needs no guess.
-    const pinned = await pinReaderNames(ctx, args.workspaceId, args.actorUserId);
-    if (pinned !== null) {
-      /*
-        A PIN READER READS AS A GUEST.
-
-        The pin is *reach* rather than membership, and `team` here means the
-        workspace's real members, as everywhere (`lib/pinnedReaders.ts`). So a
-        pin reader holds the guest names: the token of every row open to All
-        Context users, and `READS_AS_GUEST`, which every reader of these names
-        renders the rows for a guest by and which shuts `team` to them. Before
-        the migration has run the list is empty and they read at `team`, as
-        they did. No group's name and no person's grant reaches them here.
-      */
-      return {
-        role: PINNED_CONTEXT_ROLE,
-        scope: scopeForRole(PINNED_CONTEXT_ROLE),
-        grantedNames: pinned,
-        // A pinned reader is read-only, so there is nothing for a name to
-        // appear beside. See `personalNameFor`.
-        actorName: null,
-      };
+    if (await reachesPinnedContext(ctx, args.workspaceId, args.actorUserId)) {
+      return { role: PINNED_CONTEXT_ROLE, scope: scopeForRole(PINNED_CONTEXT_ROLE), admission: { via: "pinned" } };
     }
   }
   const access =
@@ -172,7 +147,69 @@ export async function resolveFileAccess(
   return {
     role: access.membership.role,
     scope: scopeForRole(access.membership.role),
-    grantedNames: await grantedNamesFor(ctx, args.workspaceId, args.actorUserId),
+    admission: { via: "membership", membership: access.membership },
+  };
+}
+
+/**
+ * The names a caller let in by `resolveFileRole` holds, by the door they came in through.
+ *
+ * A PIN READER READS AS A GUEST. The pin is *reach* rather than membership, and `team` here means the workspace's
+ * real members, as everywhere (`lib/pinnedReaders.ts`). So a pin reader holds the guest names: the token of every
+ * row open to All Context users, and `READS_AS_GUEST`, which every reader of these names renders the rows for a
+ * guest by and which shuts `team` to them. Before the migration has run the list is empty and they read at `team`,
+ * as they did. No group's name and no person's grant reaches them here.
+ *
+ * Everybody else holds what `grantedNamesFor` gives them; a member let in by their membership hands it the row
+ * `resolveFileRole` already read in this transaction, so it is not read twice.
+ */
+export async function namesFor(
+  ctx: QueryCtx,
+  args: Pick<FileAccessArgs, "workspaceId" | "actorUserId">,
+  admission: Admission,
+): Promise<string[]> {
+  if (admission.via === "pinned") return await guestNamesIn(ctx, args.workspaceId);
+  return await grantedNamesFor(
+    ctx,
+    args.workspaceId,
+    args.actorUserId,
+    admission.via === "membership" ? admission.membership : undefined,
+  );
+}
+
+/** What `resolveFileAccess` and `resolveFileRole` are asked. */
+export interface FileAccessArgs {
+  actorUserId: Id<"users">;
+  workspaceId: Id<"workspaces">;
+  minimum: "member" | "editor" | "owner";
+  /**
+   * A body write that a `member` may make through an edit grant on the row
+   * that governs its path (`memberWrite.ts`). Only `editor` takes it: every
+   * other call still needs the role, and a member is refused as before.
+   */
+  memberWrite?: MemberWrite;
+}
+
+/**
+ * `authorizeFileAccess`'s answer, for a query that has to ask it itself — a
+ * reactive one cannot `runQuery`. One body, so the two can never disagree
+ * about who reaches what. `resolveFileRole` and then the names: a caller that
+ * needs only the role asks that alone.
+ */
+export async function resolveFileAccess(
+  ctx: QueryCtx,
+  args: FileAccessArgs,
+): Promise<{
+  role: WorkspaceRole;
+  scope: Scope;
+  grantedNames: string[];
+  actorName: string | null;
+}> {
+  const { role, scope, admission } = await resolveFileRole(ctx, args);
+  return {
+    role,
+    scope,
+    grantedNames: await namesFor(ctx, args, admission),
     /*
       Resolved only for a caller who can change something.
 
@@ -183,6 +220,10 @@ export async function resolveFileAccess(
       actions), and every read asks for `member` — so the tier is already
       the question "could this call write", and a second flag saying the
       same thing would be a second thing to keep in step.
+
+      A pinned reader is read-only (they only come in at `member`), so there
+      is nothing for a name to appear beside. A member writing through an edit
+      grant is named, as an editor is.
     */
     actorName:
       args.minimum === "member" ? null : await personalNameFor(ctx, args.actorUserId),

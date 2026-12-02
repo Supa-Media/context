@@ -342,11 +342,12 @@ export async function searchContextsHandler(
         (async () => {
           // The one authorization function, per context, per page. The
           // searchable list already established membership; this re-establishes
-          // it through the same query every other file action uses, so a
-          // blended search cannot come to disagree with a single one about
-          // what role means what scope.
+          // it through the same role check every other file action starts with
+          // (`resolveFileRole`), so a blended search cannot come to disagree
+          // with a single one about what role means what scope. Only the scope
+          // is used here, so the names are not read.
           const { scope: tier } = await ctx.runQuery(
-            internal.functions.files.authorizeFileAccess,
+            internal.functions.files.authorizeFileRole,
             {
               actorUserId,
               workspaceId: context.workspaceId as Id<"workspaces">,

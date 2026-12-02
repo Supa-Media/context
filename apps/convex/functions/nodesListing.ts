@@ -11,15 +11,16 @@
  * falls back to the bucket, and Pause stops copying work only (decided by the
  * owner).
  *
- * Who may read is decided first, by the same `resolveFileAccess` the bucket
- * listing uses, so a stranger is refused whether or not the tree serves; and
+ * Who may read is decided first, by the same `resolveFileRole` the bucket
+ * listing's `resolveFileAccess` starts with, so a stranger is refused whether
+ * or not the tree serves, and the names are read only when it does; and
  * which names they see is `listFolder`'s own decision (`lib/nodes/listing.ts`).
  */
 
 import { v } from "convex/values";
 import { internalQuery, query } from "../_generated/server";
 import { clearanceOf } from "./lib/clearance";
-import { callerId, resolveFileAccess } from "./lib/filesFns/access";
+import { callerId, namesFor, resolveFileRole } from "./lib/filesFns/access";
 import { listingValidator } from "./lib/filesFns/validators";
 import { listFolderFromNodes, treeServesNow } from "./lib/nodes/listing";
 import { nodeAt } from "./lib/nodes/paths";
@@ -30,8 +31,12 @@ export const listFolder = query({
   returns: v.union(v.null(), listingValidator),
   handler: async (ctx, { workspaceId, path }) => {
     const actorUserId = await callerId(ctx);
-    const { scope, grantedNames } = await resolveFileAccess(ctx, { actorUserId, workspaceId, minimum: "member" });
+    const access = { actorUserId, workspaceId, minimum: "member" as const };
+    // Who may read first, so a stranger is refused whether or not the tree serves; their names only once it does,
+    // because a listing that answers `null` judges no path by them (`resolveFileAccess` is these two steps).
+    const { scope, admission } = await resolveFileRole(ctx, access);
     if (!(await treeServesNow(ctx.db, workspaceId))) return null;
+    const grantedNames = await namesFor(ctx, access, admission);
     const listing = await listFolderFromNodes(ctx, workspaceId, path, clearanceOf(scope, grantedNames));
     return { kind: "listing" as const, ...listing };
   },

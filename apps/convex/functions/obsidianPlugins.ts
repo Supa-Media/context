@@ -86,7 +86,7 @@ export const searchCommunityPlugins = action({
   returns: v.array(communityPluginValidator),
   handler: async (ctx, args): Promise<CommunityPlugin[]> => {
     const actorUserId = await callerId(ctx);
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "owner",
@@ -107,7 +107,7 @@ export const installCommunityPlugin = action({
   returns: v.object({ pluginId: v.string(), version: v.string(), installed: v.literal(true) }),
   handler: async (ctx, args): Promise<{ pluginId: string; version: string; installed: true }> => {
     const actorUserId = await callerId(ctx);
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "owner",
@@ -198,7 +198,7 @@ export const uninstallCommunityPlugin = action({
   returns: v.object({ pluginId: v.string(), uninstalled: v.literal(true) }),
   handler: async (ctx, args): Promise<{ pluginId: string; uninstalled: true }> => {
     const actorUserId = await callerId(ctx);
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "owner",
@@ -274,7 +274,7 @@ export const recoverPluginLifecycle = action({
   returns: v.object({ pluginId: v.string(), recovered: v.literal(true) }),
   handler: async (ctx, args): Promise<{ pluginId: string; recovered: true }> => {
     const actorUserId = await callerId(ctx);
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "owner",
@@ -327,7 +327,7 @@ export const loadPluginBundle = action({
     expiresAt: number;
   }> => {
     const actorUserId = await callerId(ctx);
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "owner",
@@ -388,7 +388,7 @@ export const approvePlugin = action({
     const actorUserId = await callerId(ctx);
     // A plugin may read notes and reach the network: a big change (`lib/emailProof.ts`).
     await ctx.runQuery(internal.functions.emailProof.requireProof, {});
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId,
       workspaceId: args.workspaceId,
       minimum: "owner",
@@ -555,7 +555,7 @@ export const executePluginRequest = action({
     if (!session || session.createdBy !== actorUserId) {
       throw pluginError("PLUGIN_SESSION_INVALID", "Start this plugin again");
     }
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId,
       workspaceId: session.workspaceId,
       minimum: "owner",

@@ -102,7 +102,7 @@ export const createLinkShare = action({
     // Owner clearance before a single byte of the customer's bucket is spent:
     // an editor must not be able to make us issue a LIST or a GET, and the
     // refusal they get must not depend on what the note turned out to be.
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, {
       actorUserId: userId,
       workspaceId: args.workspaceId,
       minimum: "owner",

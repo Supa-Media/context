@@ -162,6 +162,27 @@ export async function identifiersForUser(
     identifiers.push({ kind: "phone", value: phone });
   }
 
+  identifiers.push(...(await handlesOf(ctx, userId)));
+  return identifiers;
+}
+
+/**
+ * The `name` identifiers `identifiersForUser` gathers, and only those, in the same order: for a caller that uses
+ * nothing else (`grantedNamesFor`), so the addresses and numbers are not read to be dropped. `[]` for an account
+ * that does not exist, as `identifiersForUser` answers. Candidates, like every identifier here.
+ */
+export async function nameIdentifiersForUser(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+): Promise<Invitee[]> {
+  const me = await ctx.db.get(userId);
+  if (me === null) return [];
+  return await handlesOf(ctx, userId);
+}
+
+/** The handles: the account's `user` claims, then each personal workspace it owns, its slug and former slugs. */
+async function handlesOf(ctx: QueryCtx, userId: Id<"users">): Promise<Invitee[]> {
+  const identifiers: Invitee[] = [];
   const claims = await ctx.db
     .query("names")
     .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -185,7 +206,6 @@ export async function identifiersForUser(
       if (former !== workspace.slug) identifiers.push({ kind: "name", value: former });
     }
   }
-
   return identifiers;
 }
 
