@@ -16,7 +16,7 @@ import { mcpEntry } from "../mcp/mcpEntryPoint.js";
 import { BINDING_OPS } from "./bindingRows.js";
 import { ACCESS_OPS } from "./access.js";
 import { TEXTING_OPS } from "./personTexting.js";
-import { countDoorCall } from "../observability/callCounts.js";
+import { countDoorCall, meterDoorResponse } from "../observability/callCounts.js";
 
 export const WORKSPACE_STORE_PATH = "/internal/workspace-store";
 const CALL = "x-tex-call";
@@ -44,10 +44,32 @@ export async function handleWorkspaceStoreDoor(request, env, deps = {}) {
   // Every door call is one `mcp_entry` point under "door": its op, its workspace, how long the ticket check and
   // the object took, so the control plane's background traffic can be read by op instead of guessed at.
   const door = mcpEntry(env, { surface: "door" });
-  return door.done(await serveDoor(request, env, deps, door));
+  // Which control-plane caller this is, by its own fixed label, counted per op with the bytes each way
+  // (`observability/callCounts.js`): set once the ticket has opened a workspace, written once per call.
+  const meter = { counted: null };
+  let response;
+  try {
+    response = await serveDoor(request, env, deps, door, meter);
+  } catch (error) {
+    if (meter.counted !== null) count(meter.counted, 0);
+    throw error;
+  }
+  if (meter.counted !== null) {
+    const counted = meter.counted;
+    try {
+      response = meterDoorResponse(response, (bytes) => count(counted, bytes));
+    } catch {
+      // Metering never fails a call: the answer goes back as the object gave it, uncounted.
+    }
+  }
+  return door.done(response);
+
+  function count({ workspaceId, op, caller, requestBytes }, responseBytes) {
+    countDoorCall(env, workspaceId, op, caller, requestBytes, responseBytes);
+  }
 }
 
-async function serveDoor(request, env, { controlPlane = null } = {}, door) {
+async function serveDoor(request, env, { controlPlane = null } = {}, door, meter) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!(await carriesGatewaySecret(request, env))) return json({ error: "unauthorized" }, 401);
   const ticket = request.headers.get("x-workspace-ticket") ?? "";
@@ -64,11 +86,12 @@ async function serveDoor(request, env, { controlPlane = null } = {}, door) {
   }
   if (opened === null || typeof opened.workspaceId !== "string" || opened.workspaceId === "") return json({ error: "forbidden" }, 403);
   door.workspace = opened.workspaceId;
-  // Which control-plane caller this is, by its own fixed label, counted per op (`observability/callCounts.js`).
-  countDoorCall(env, opened.workspaceId, op, request.headers.get("x-door-caller"));
+  meter.counted = { workspaceId: opened.workspaceId, op, caller: request.headers.get("x-door-caller"), requestBytes: 0 };
+  // The request's bytes as the caller sent them, before a `ws.*` call's rewrite names the workspace.
+  let body = await request.arrayBuffer();
+  meter.counted.requestBytes = body.byteLength;
   const stub = workspaceStub(env, opened.workspaceId);
   if (stub === null) return json({ error: "workspace_store_unavailable" }, 503);
-  let body = await request.arrayBuffer();
   if (op.startsWith("ws.")) {
     let fields;
     try {

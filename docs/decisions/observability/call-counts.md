@@ -28,6 +28,14 @@ gets one point per call, from `apps/mcp/src/observability/callCounts.js`:
   file operation (`lib/filesFns/fileOperationBarrier.ts`), `tree` and `facts` for the control plane's tree and fact
   reads, and otherwise the calling module's name. An unusable label is recorded as `unlabelled`, and a Convex caller
   that names none is recorded as `convex`. Its index is the workspace.
+  Since 2026-12-02 it also carries bytes (Finance, 2026-11-28: Convex's data egress was over its plan, and the call
+  counts could not say which caller moved the bytes). `double1` stays 1, so every count query still holds. `double2`
+  is the request's bytes as the caller sent them, before the door names the workspace in a `ws.*` call's body.
+  `double3` is the response's bytes as the caller got them: the `Content-Length` when the response has one, or
+  otherwise the bytes counted as the body streams through unchanged. The point is written once, when the last
+  byte has passed, the stream fails, or the caller cancels it. A call whose object throws is written with
+  `double3` 0. Sizes only: never a body, a header or an error's text. The calls counted are the same as before:
+  every call the ticket let through, including the 400, 403 and 503 that follow it.
 
 A point never holds a path, a slug, a note id, a token or a word. A route the list doesn't name is recorded as `page`
 (a workspace's own path) or `other`, and an op that isn't a plain name is recorded as `other`. Writing a point never
@@ -47,6 +55,16 @@ GROUP BY minute, op, caller ORDER BY minute, calls DESC
 
 The same query with `blob1 = 'in'` grouped by `blob2, blob3` names the gateway route and the client kind behind a
 spike.
+
+The bytes each control-plane caller moved through the door, which is the question Convex's egress bill asks:
+
+```sql
+SELECT blob3 AS caller, SUM(_sample_interval) AS calls,
+  SUM(_sample_interval * double2) AS request_bytes, SUM(_sample_interval * double3) AS response_bytes
+FROM context_calls
+WHERE blob1 = 'door' AND timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY caller ORDER BY response_bytes DESC
+```
 
 ## What a simplification would cost
 
