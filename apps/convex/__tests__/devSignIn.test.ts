@@ -55,7 +55,7 @@ const b64json = (value: unknown) => b64url(new TextEncoder().encode(JSON.stringi
 async function token(keys: Keys, claims: Record<string, unknown> = {}, header: Record<string, unknown> = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const head = b64json({ alg: "RS256", kid: keys.jwk.kid, typ: "JWT", ...header });
-  const body = b64json({ aud: [AUD], email: "dev@supa.media", iss: `https://${TEAM}`, iat: now, nbf: now, exp: now + 3600, type: "app", ...claims });
+  const body = b64json({ aud: [AUD], email: "beta@supa.media", iss: `https://${TEAM}`, iat: now, nbf: now, exp: now + 3600, type: "app", ...claims });
   const signature = await webcrypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(`${head}.${body}`));
   return `${head}.${body}.${b64url(new Uint8Array(signature))}`;
 }
@@ -159,7 +159,7 @@ describe("on a preview with Access set", () => {
     expect(logged).toContain('"event":"devSignIn.issued"');
     expect(logged).toContain('"persona":"alpha"');
     expect(logged).toContain('"emailDomain":"supa.media"');
-    expect(logged).not.toContain("dev@supa.media");
+    expect(logged).not.toContain("beta@supa.media");
     expect(logged).not.toContain(code);
     expect(logged).not.toContain(jwt.split(".")[2]!);
   });
