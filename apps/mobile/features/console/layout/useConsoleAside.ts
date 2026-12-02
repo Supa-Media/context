@@ -15,6 +15,7 @@ import { useContextHref, useContextPlaces } from "../useLastPlace";
 import type { ConsoleContext, ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
 import { useConsoleVaultRoute } from "../vault/route";
+import { TEX_ROUTE } from "../../tex/texComputer";
 
 /**
  * The right panel, the + menu's meeting rows, and the microphone's host:
@@ -36,9 +37,12 @@ export function useConsoleAside({
   selectedEntry,
   meetingsAsked = null,
   vaultAsked = false,
+  texAsked = false,
 }: {
   /** `?vault=1` (or an old `?settings=vault`) is on the address. */
   vaultAsked?: boolean;
+  /** `?tex=1` is on the address (`aside/texAsk.ts`). */
+  texAsked?: boolean;
   data: ConsoleData;
   router: ConsoleRouter;
   phone: boolean;
@@ -94,6 +98,30 @@ export function useConsoleAside({
     selectedPath: data.files.selectedPath,
     onPanel: showVault,
   });
+
+  /*
+    Tex (`?tex=1`, where tex.lc sends somebody it has no Tex line to show):
+    the panel opened on its Tex tab once, and the parameter off the address,
+    as the vault's ask is; a phone has no panel, so its own Tex page instead.
+  */
+  const [texAt, setTexAt] = useState<number | null>(null);
+  const handledTexAsk = useRef(false);
+  useEffect(() => {
+    if (!texAsked) {
+      handledTexAsk.current = false;
+      return;
+    }
+    if (handledTexAsk.current) return;
+    handledTexAsk.current = true;
+    if (phone) {
+      router.replace(TEX_ROUTE);
+      return;
+    }
+    router.setParams({ tex: undefined });
+    const at = Date.now();
+    setOpenAsideAt(at);
+    setTexAt(at);
+  }, [texAsked, phone, router]);
 
   /*
     This console is showing the running meeting, so the floating `RecordingBar`
@@ -289,6 +317,7 @@ export function useConsoleAside({
     meetingsAt,
     showMeetings,
     vaultAt,
+    texAt,
     vaultIn,
     vaultRoute,
     places,
