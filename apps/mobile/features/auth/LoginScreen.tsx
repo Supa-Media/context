@@ -306,11 +306,14 @@ export function LoginScreen({ join }: { join?: JoinVariant }) {
             </>
           )}
 
-          {view !== "waitlist" && view !== "password" ? (
+          {/*
+            The code screen promises no next step: what follows depends on the account (a phone, a Gmail, a name, or
+            straight into the notes). It once said "pick the name your notes live under" and the next page asked for
+            a phone number (Urkel's onboarding audit, 2026-12-01).
+          */}
+          {view !== "waitlist" && view !== "password" && view !== "verify" ? (
             <Text variant="foot" style={styles.foot}>
-              {view === "verify"
-                ? "Next: pick the name your notes live under."
-                : join?.kind === "invite"
+              {join?.kind === "invite"
                   ? JOIN_HELPER
                   : sharedNote
                     ? SHARED_NOTE_FOOT
