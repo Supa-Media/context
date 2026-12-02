@@ -315,7 +315,13 @@ export const openStorageBinding = internalAction({
       before 2026-11-02 they were nine serial round trips inside this action.
       Each keeps its own failure rule, written beside it.
     */
-    const [credentialAnswer, indexes, keyRead, rotationRead, capRead, encryptionRead] = await Promise.all([
+    /*
+      THE SIBLINGS: the search projection, the meaning index, the rotation, the note cap and the managed-encryption
+      mode, in one query (`bindingSiblings.ts`) rather than six function calls; each keeps its own failure, answered
+      below as its own query's failure was.
+    */
+    const siblingsRead = ctx.runQuery(internal.functions.bindingSiblings.forWorkspace, { workspaceId }).catch(() => null);
+    const [credentialAnswer, indexes, keyRead, siblings] = await Promise.all([
       credentialRead,
       /*
         THE INDEX CREDENTIAL, FOR THE SAME WORKSPACE AND NOBODY ELSE'S. Absent
@@ -331,20 +337,19 @@ export const openStorageBinding = internalAction({
       */
       (async (): Promise<{ searchIndex?: GatewaySearchIndex; meaningIndex?: GatewayMeaningIndex; meaningOn?: true }> => {
         try {
-          const [target, meaning, on] = await Promise.all([
-            ctx.runQuery(internal.functions.fastSearch.projectionTargetForWorkspace, { workspaceId }),
-            ctx
-              .runQuery(internal.functions.meaningSearch.writeTargetForWorkspace, { workspaceId })
-              .catch(() => null),
-            // The owner's switch apart from the index's health, for the object's own meaning index. No credential.
-            ctx.runQuery(internal.functions.meaningSearch.meaningOnForWorkspace, { workspaceId }).catch(() => false),
-          ]);
+          const read = await siblingsRead;
+          // A failed projection read fails the whole index answer, as its query's failure did; the meaning reads fail alone.
+          if (read === null || !read.projection.ok) return {};
+          const target = read.projection.value;
+          const meaning = read.meaningTarget.ok ? read.meaningTarget.value : null;
+          // The owner's switch apart from the index's health, for the object's own meaning index. No credential.
+          const on = read.meaningOn.ok ? read.meaningOn.value : false;
           const meaningOn = on ? { meaningOn: true as const } : {};
           if (target === null && meaning === null) return meaningOn;
-          const [apiToken, accountId] = await Promise.all([
-            ctx.runAction(internal.functions.admin.readIntegrationSecret, { name: D1_TOKEN_SECRET }),
-            ctx.runAction(internal.functions.admin.readIntegrationSecret, { name: D1_ACCOUNT_SECRET }),
-          ]);
+          // Both D1 secrets in one action and one read (`admin.readIntegrationSecrets`), not two of each.
+          const [apiToken, accountId] = await ctx.runAction(internal.functions.admin.readIntegrationSecrets, {
+            names: [D1_TOKEN_SECRET, D1_ACCOUNT_SECRET],
+          });
           // Both or neither, matching `fastSearchProvision.configFor`: half a
           // configuration reads exactly like none, because there is one cure.
           if (typeof apiToken !== "string" || apiToken.length === 0) return meaningOn;
@@ -375,31 +380,27 @@ export const openStorageBinding = internalAction({
         (opened): GatewayEncryptionKey | undefined => (opened === null ? undefined : opened),
         () => undefined,
       ),
-      /* ROTATION STATUS: a plain query, no decrypt, so a gateway that only reads still sees a walk outstanding. */
-      ctx.runQuery(internal.functions.encryptionKeys.getActiveWorkspaceKeyRotation, { workspaceId }).then(
-        (active): GatewayKeyRotation | undefined =>
-          active === null ? undefined : { fromGeneration: active.fromGeneration, toGeneration: active.toGeneration },
-        () => undefined,
-      ),
-      /*
-        THE NOTE CAP: absent for every context not on the free managed tier,
-        and absent on a failed read too; a billing lookup must never cost
-        somebody their notes.
-      */
-      ctx.runQuery(internal.functions.billing.noteCap, { workspaceId }).then(
-        (cap): number | undefined => (cap === null ? undefined : cap),
-        () => undefined,
-      ),
-      /*
-        MANAGED-STORAGE ENCRYPTION. Unlike the siblings, a failed read is NOT
-        absent: absent builds a plain store, and a plain store over a sealed
-        bucket serves sealed bytes as note text. So a failure is no binding.
-      */
-      ctx.runQuery(internal.functions.managedEncryption.gatewayMode, { workspaceId }).then(
-        (mode) => ({ ok: true as const, value: mode === null ? undefined : { mode } }),
-        () => ({ ok: false as const }),
-      ),
+      siblingsRead,
     ]);
+    /* ROTATION STATUS: a plain read, no decrypt, so a gateway that only reads still sees a walk outstanding. */
+    const rotationRead: GatewayKeyRotation | undefined =
+      siblings !== null && siblings.rotation.ok && siblings.rotation.value !== null ? siblings.rotation.value : undefined;
+    /*
+      THE NOTE CAP: absent for every context not on the free managed tier,
+      and absent on a failed read too; a billing lookup must never cost
+      somebody their notes.
+    */
+    const capRead: number | undefined =
+      siblings !== null && siblings.noteCap.ok && siblings.noteCap.value !== null ? siblings.noteCap.value : undefined;
+    /*
+      MANAGED-STORAGE ENCRYPTION. Unlike the siblings, a failed read is NOT
+      absent: absent builds a plain store, and a plain store over a sealed
+      bucket serves sealed bytes as note text. So a failure is no binding.
+    */
+    const encryptionRead =
+      siblings !== null && siblings.encryptionMode.ok
+        ? { ok: true as const, value: siblings.encryptionMode.value === null ? undefined : { mode: siblings.encryptionMode.value } }
+        : { ok: false as const };
     if (!credentialAnswer.ok) return null;
     const credential = credentialAnswer.value;
     if (credential === null) return null;
