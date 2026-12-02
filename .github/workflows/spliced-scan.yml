@@ -12,8 +12,11 @@
 # keygen), so only whoever holds its private key reads them. Nothing printed
 # names a workspace or a note: this repository is public, and so is this log.
 #
-# Only the activity scope is offered: `full` waits for Billy's yes (Reviewer,
-# 2026-12-02), and is added here in the same pull request that records it.
+# Scope `full` (Billy for Sayo, 2026-12-02, option A): every workspace's
+# activity.md, form responses, gateway meeting notes and inbox captures, private
+# notes in, sealed notes out, counts only. A `full` run turns SPLICED_SCAN_FULL
+# on for the run alone and removes it after, whatever the run's outcome; the
+# preflight still requires it unset at the start.
 name: Splice scan
 
 on:
@@ -29,6 +32,11 @@ on:
         type: choice
         options: [preflight, run]
         default: preflight
+      scope:
+        description: "For run: activity, or full (every workspace's activity, forms, meeting notes and inbox captures)."
+        type: choice
+        options: [activity, full]
+        default: activity
       public_key:
         description: "For run: the 43-character public key `agent-sign-in.mjs keygen` printed; the totals are sealed to it."
         type: string
@@ -94,7 +102,19 @@ jobs:
           echo "preflight: scanTickets=$tickets splicedScanRuns=$runs SPLICED_SCAN_FULL=$full"
           # In preflight, both tables empty is the check that a schema push adding a required field can land.
           if [ "$MODE" = "preflight" ] && { [ "$tickets" != "0" ] || [ "$runs" != "0" ]; }; then echo "::error::the scan's tables are not empty"; exit 1; fi
-          if [ "$full" = "set" ]; then echo "::error::SPLICED_SCAN_FULL is set; an activity run wants it unset"; exit 1; fi
+          # Unset at the start for either scope: a full run sets it itself and removes it after.
+          if [ "$full" = "set" ]; then echo "::error::SPLICED_SCAN_FULL is set; it must be unset before a run"; exit 1; fi
+
+      - name: Turn on the full scope
+        if: ${{ inputs.mode == 'run' && inputs.scope == 'full' }}
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          # The code accepts exactly "on".
+          npx convex env set SPLICED_SCAN_FULL on >/dev/null 2>&1
+          echo "SPLICED_SCAN_FULL=set"
 
       - name: Run
         if: ${{ inputs.mode == 'run' }}
@@ -103,13 +123,15 @@ jobs:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
           PUBLIC_KEY: ${{ inputs.public_key }}
+          SCOPE: ${{ inputs.scope }}
         run: |
           set -euo pipefail
           if ! printf '%s' "$PUBLIC_KEY" | grep -Eqx '[A-Za-z0-9_-]{43}'; then echo "::error::pass the public key agent-sign-in.mjs keygen printed"; exit 1; fi
           operator=$(printf '%s' "$ADMIN_EMAILS" | cut -d, -f1 | tr -d ' ')
           if [ -z "$operator" ]; then echo "::error::no staff address"; exit 1; fi
           echo "::add-mask::$operator"
-          args=$(jq -nc --arg e "$operator" '{operatorEmail: $e, scope: "activity"}')
+          case "$SCOPE" in activity|full) ;; *) echo "::error::unknown scope"; exit 1;; esac
+          args=$(jq -nc --arg e "$operator" --arg s "$SCOPE" '{operatorEmail: $e, scope: $s}')
           seal_stdin() {
             node --input-type=module -e '
               import { readFileSync } from "node:fs";
@@ -134,3 +156,16 @@ jobs:
             echo "call $call: $(echo "$answer" | jq -c '{done, workspacesFailed}')"
           done
           echo "::error::not done after 400 calls"; exit 1
+
+      - name: Turn off the full scope
+        # Runs whatever happened before it, so the flag never outlives the run.
+        if: ${{ always() && inputs.mode == 'run' && inputs.scope == 'full' }}
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          npx convex env remove SPLICED_SCAN_FULL >/dev/null 2>&1 || true
+          listed=$(npx convex env list 2>/dev/null)
+          if printf '%s\n' "$listed" | grep -q '^SPLICED_SCAN_FULL='; then echo "::error::SPLICED_SCAN_FULL is still set; remove it by hand"; exit 1; fi
+          echo "SPLICED_SCAN_FULL=unset"
