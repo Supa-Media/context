@@ -77,7 +77,8 @@ jobs:
           # Rows only counted, never printed: a row names a workspace. A failed read fails the job (`set -e` on the capture).
           rows() {
             local out
-            out=$(npx convex data "$1" --limit 1 --format jsonl 2>/dev/null)
+            # `set -e` does not reach inside $(...): a failed read must return, or it would count as 0 rows.
+            out=$(npx convex data "$1" --limit 1 --format jsonl 2>/dev/null) || return 1
             printf '%s\n' "$out" | grep -c '^{' || true
           }
           if [ "$(rows workspaces)" != "1" ]; then echo "::error::cannot read the deployment"; exit 1; fi
@@ -109,6 +110,17 @@ jobs:
           if [ -z "$operator" ]; then echo "::error::no staff address"; exit 1; fi
           echo "::add-mask::$operator"
           args=$(jq -nc --arg e "$operator" '{operatorEmail: $e, scope: "activity"}')
+          seal_stdin() {
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              import { parsePublicKey, seal } from "../../packages/sandbox/src/agent-sign-in.mjs";
+              console.log(seal(JSON.parse(readFileSync(0, "utf8")), parsePublicKey(process.env.PUBLIC_KEY)));
+            '
+          }
+          # The scan runs once, so the seal is proven on an empty object before it starts, never found broken after.
+          probe=$(echo '{}' | seal_stdin)
+          printf '%s' "$probe" | grep -q '^AGENT_SIGN_IN v1\.' || { echo "::error::the totals could not be sealed"; exit 1; }
+          echo "seal probe ok"
           for call in $(seq 1 400); do
             # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
             answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null)
@@ -116,12 +128,7 @@ jobs:
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then
               echo "done: $(echo "$answer" | jq -c '{done, clean, workspacesFailed}')"
               # The totals, the histogram and the coverage label, sealed: only the key's holder reads them.
-              echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, totals, histogram}' |
-                node --input-type=module -e '
-                  import { readFileSync } from "node:fs";
-                  import { parsePublicKey, seal } from "../../packages/sandbox/src/agent-sign-in.mjs";
-                  console.log(seal(JSON.parse(readFileSync(0, "utf8")), parsePublicKey(process.env.PUBLIC_KEY)));
-                '
+              echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, totals, histogram}' | seal_stdin
               exit 0
             fi
             echo "call $call: $(echo "$answer" | jq -c '{done, workspacesFailed}')"
