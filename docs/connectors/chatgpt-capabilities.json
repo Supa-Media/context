@@ -79,6 +79,7 @@
     "run_context_reflection",
     "fill_dates",
     "pair_device",
+    "tex_line",
     "set_area",
     "set_folder_job",
     "get_website_status",
@@ -363,6 +364,12 @@
       "capability": "manage.pair_device",
       "tools": [
         "pair_device"
+      ]
+    },
+    {
+      "capability": "manage.tex_line",
+      "tools": [
+        "tex_line"
       ]
     },
     {

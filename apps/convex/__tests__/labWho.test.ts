@@ -20,6 +20,9 @@
  *
  * (2026-12-01) A test chat's own 1:1 (`/agent-texts/lab-own-chat`, `ownChat`):
  *   `ownChat` taking any live caller                1 failed ("a caller who is not a developer is refused ...")
+ *
+ * (2026-12-01) Whose line a connection is (`/agent-texts/own-line`, `ownLine`), for `manage tex_line`:
+ *   `ownLine` taking the oldest link                1 failed ("any person gets their own newest number ...")
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -57,7 +60,7 @@ async function world() {
 describe("the Lab asks who its caller is", () => {
   test("only the agent Worker's secret opens them", async () => {
     const { t } = await world();
-    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats", "/agent-texts/lab-own-chat"]) {
+    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats", "/agent-texts/lab-own-chat", "/agent-texts/own-line"]) {
       expect((await post(t, path, { accessToken: ACCESS_A }, "not-the-secret")).status).toBe(401);
     }
   });
@@ -243,5 +246,25 @@ describe("the search bench asks whether its caller is a Tex developer", () => {
     const { t } = await world();
     for (const token of [ACCESS_B, "cat_not_a_real_token_0000000000", undefined, 7]) expect(await (await developer(t, token)).json()).toEqual({ status: "refused" });
     expect((await developer(t, ACCESS_A, null)).status).toBe(401);
+  });
+});
+
+describe("any connection finds its own Tex line", () => {
+  test("any person gets their own newest number and handle, developer or not", async () => {
+    const { t, alice, bob } = await world();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550111", linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550112", linkedAt: 2 });
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: "+15555550113", linkedAt: 3 });
+    });
+    expect((await post(t, "/agent-texts/own-line", { accessToken: ACCESS_B })).body).toEqual({ status: "ok", userId: bob, handle: "alphabet", phone: "+15555550112" });
+  });
+
+  test("no linked number is not_found, a dead token is refused, never anyone the body names", async () => {
+    const { t, alice } = await world();
+    await t.run(async (ctx) => void (await ctx.db.insert("phoneLinks", { userId: alice, phone: "+15555550113", linkedAt: 3 })));
+    expect((await post(t, "/agent-texts/own-line", { accessToken: ACCESS_B, userId: alice })).body).toEqual({ status: "not_found" });
+    expect((await post(t, "/agent-texts/own-line", { accessToken: "cat_not_a_real_token_0000000000" })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/own-line", {})).body).toEqual({ status: "bad_request" });
   });
 });

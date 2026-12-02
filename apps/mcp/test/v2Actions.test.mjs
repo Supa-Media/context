@@ -191,6 +191,7 @@ const MANAGE = [
   ["fill_dates", "fill_dates", { after: "a.md" }],
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@seyi", reach: "webhook" } }],
   ["pair_device", "pair_device", { code: "KQ7-4MP" }],
+  ["tex_line", "tex_line", { to: "staging" }],
   ["run_model", "run_model", { model: "@cf/cloudflare/clef", input: { state: "x" } }],
 ];
 

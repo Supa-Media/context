@@ -188,6 +188,11 @@ const ACTIONS = {
       summary: "Approve the code this session's own computer shows, so it gets note mail at once (mail only, never jobs).",
       take: plain,
     },
+    tex_line: {
+      tool: "tex_line",
+      summary: "Switch the person's own 1:1 with Tex to staging or production Tex ({ to }), or see where it is (no args); staff and opted-in testers only.",
+      take: plain,
+    },
   },
   send: {
     api: {

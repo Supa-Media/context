@@ -247,6 +247,18 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     writable: false,
     configurable: true,
   });
+  // `tex_line`: the person's own 1:1 between production and staging Tex. Tex's Worker asks the control plane whose
+  // number this grant is and moves that chat alone (`tools/texLine.js`); nothing here names a chat.
+  Object.defineProperty(store, "texLine", {
+    value: async (call) => {
+      const worker = env?.TEXTING;
+      if (typeof worker?.lineSelf !== "function") return null;
+      return await worker.lineSelf({ grantToken: session.accessToken, ...call });
+    },
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
   // Tex's machine tools (`machines/texTools.js`): its reads and changes of the person's computers, bound here so the
   // tool layer is handed functions, never the env.
   Object.defineProperty(store, MACHINE_DOOR, {

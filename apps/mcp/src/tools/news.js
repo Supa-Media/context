@@ -42,6 +42,14 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-01",
+    newTool: true,
+    text:
+      'manage action tex_line (args `{ to: "staging" | "production" }`, or none to ask) moves the person\'s own 1:1 with Tex between ' +
+      "production and staging Tex, from any of their agents. Only their own 1:1, and only when they are staff or a tester who said yes; " +
+      "the chat is told in one line.",
+  },
+  {
+    date: "2026-12-01",
     text:
       "fetch of a group chat's history file (tex/groups/<words>/history.ledger.json) takes args { before: <seq> } and { job } as a " +
       "person's own tex/history.ledger.json does: a page of older entries (up to 300), oldest first, with the next page named as " +
@@ -598,7 +606,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f6ab9988";
+export const TOOL_SHAPE = "30e006b2";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

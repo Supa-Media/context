@@ -34,6 +34,7 @@ import { toolFillDates } from "./fillDates.js";
 import { toolSetArea } from "./notes/setArea.js";
 import { toolRedactNote } from "./notes/redact.js";
 import { toolPairDevice } from "./pairDevice.js";
+import { toolTexLine } from "./texLine.js";
 import { toolNotifyMe } from "./attention.js";
 import { toolVaultAddLink, toolVaultList, toolVaultShareLink, toolVaultViewLink } from "./vault.js";
 import { toolError, toolText } from "./results.js";
@@ -385,6 +386,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolSetArea(store, scope, rules, overrides, args);
     case "pair_device":
       return toolPairDevice(store, args);
+    case "tex_line":
+      return toolTexLine(store, args);
     case "notify_me":
       return toolNotifyMe(store, scope, rules, overrides, args);
     case "list_links":

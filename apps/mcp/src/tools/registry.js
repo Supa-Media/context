@@ -63,6 +63,8 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   // Texting the person is theirs alone: the control plane refuses anyone
   // but the owner of their own personal workspace (`lib/attention/ask.ts`).
   "notify_me",
+  // Moving the person's own 1:1 with Tex between production and staging is theirs (`tools/texLine.js`).
+  "tex_line",
 ]);
 
 /**
