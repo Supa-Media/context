@@ -40,6 +40,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const CHAT_MAIL_NAME = "tex-group-chats";
 /** The most chats' Tex may hold a mailbox on one note: a note mailed from every chat stops at this many. */
 const MAX_CHAT_MAIL_ROWS = 10;
+/**
+ * Mail compares a row's id and its `homeOnly` / `chatHome` / `askerOwn` marks and never reads its `grantedNames`, so
+ * every reach check here skips reading them (`ContextsOptions.withoutNames`): the same rows, less the names.
+ */
+const NO_NAMES = { withoutNames: true } as const;
 
 /**
  * A person's own Tex's mailbox: joined as "tex" from their 1:1 texts (the texting grant, never a group chat's), by
@@ -102,7 +107,7 @@ async function ownMailbox(ctx: QueryCtx, hashedAccessToken: string, mailboxId: s
     .withIndex("by_mailboxId", (q) => q.eq("mailboxId", mailboxId))
     .unique();
   if (row === null || !mayUse(live, row)) return null;
-  const reach = addressable(await contextsForGrant(ctx, live));
+  const reach = addressable(await contextsForGrant(ctx, live, NO_NAMES));
   if (!reach.some((entry) => entry.workspaceId === row.workspaceId)) return null;
   return row;
 }
@@ -155,7 +160,7 @@ export const joinMailbox = internalMutation({
       if (machine === null || machine.ownerId !== live.grant.userId || !(await deviceStillLive(ctx, machine))) return refused;
       machineId = machine._id;
     }
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
     if (!target) return refused;
     // A group chat's home in the pin is the one place in the pin it may hold a mailbox: its folder, never the pin.
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return refused;
@@ -252,7 +257,7 @@ export const jobMailboxes = internalQuery({
     if (!args.path || args.path.length > MAX_PATH) return [];
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return [];
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
     if (!target) return [];
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return [];
     if (target.askerOwn === true) return [];
@@ -318,7 +323,7 @@ export const askTexMail = internalMutation({
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return null;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return null;
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
     if (!target || target.askerOwn === true) return null;
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return null;
     const row = await ctx.db
@@ -393,7 +398,7 @@ async function chatSeatMailbox(
   chatId: Id<"textGroups">,
   args: { workspaceId: string; path: string; mailboxId: string },
 ): Promise<string | null> {
-  const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+  const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
   if (!target || target.askerOwn === true) return null;
   if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return null;
   const existing = await ctx.db
@@ -435,7 +440,7 @@ export const askChatMail = internalMutation({
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return false;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return false;
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
     if (!target || target.askerOwn === true) return false;
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return false;
     const row = await ctx.db
