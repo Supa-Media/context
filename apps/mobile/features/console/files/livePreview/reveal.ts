@@ -52,7 +52,14 @@ export function isHiddenPlumbing(node: SyntaxNode): boolean {
   if (!HIDDEN_PLUMBING.has(node.name)) return false;
   const parent = node.parent;
   // Only inside a real `[…](…)`. An Autolink's URL is the visible text.
-  return parent !== null && (parent.name === "Link" || parent.name === "Image");
+  if (parent === null || (parent.name !== "Link" && parent.name !== "Image")) return false;
+  // Only after the label closes. An address written as the label itself,
+  // `[name@example.invalid](mailto:…)`, parses as a URL too, and it is the
+  // words a reader is meant to see: hiding it drew "Email  if sign-in fails".
+  for (let before = node.prevSibling; before !== null; before = before.prevSibling) {
+    if (before.name === "LinkMark" && before.from > parent.from) return true;
+  }
+  return false;
 }
 
 type Doc = { sliceString: (from: number, to: number) => string };
