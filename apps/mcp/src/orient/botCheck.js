@@ -17,6 +17,7 @@ import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.
 import { toolError, toolText } from "../tools/results.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE } from "./botMailRules.js";
+import { threadsMovedLines } from "./mailThreads.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
@@ -69,6 +70,8 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     [
       `${items.length} new for ${bot}:`,
       ...items.map(itemLine),
+      // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
+      ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,
       CHECK_ANSWER_LINE,
     ].join("\n"),

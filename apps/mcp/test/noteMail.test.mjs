@@ -196,7 +196,8 @@ test("agents join under a name and get a mailbox; a held name is refused", async
   assert.match(joined.text, /send the first message/);
   // The six's names, which every connection is now shown; never the older ones.
   assert.match(joined.text, /Read new mail: fetch \{ id: "1-projects\/launch\/plan\.md", args: \{ mail: "new" \}/);
-  assert.match(joined.text, /Send: write \{ path: "1-projects\/launch\/plan\.md", action: "mail", args: \{ text, to \}/);
+  assert.match(joined.text, /Send: write \{ path: "1-projects\/launch\/plan\.md", action: "mail", args: \{ text, to, topic \}/);
+  assert.match(joined.text, /answer a thread with args: \{ text, reply_to: "<thread>" \}/);
   assert.doesNotMatch(joined.text, /read_note|write_note/);
   // The owner, 2026-10-16: a check timer kept in a session's memory was wiped and the checks stopped.
   assert.match(joined.text, /Check mail every 5 minutes with a timer that survives your session restarting/);
@@ -241,7 +242,8 @@ test("any call with the mailbox says mail is new, until it is read", async () =>
 
   const read = await call(TOKEN_BUILDER, "read_note", { path: PLAN, mail: true, mailbox: builder });
   // Each line names its thread, so the reader can answer in it without another read (`projects/mail-threading`).
-  assert.match(read.text, /New for you \(1\):\n- \S+ lead \(Claude\) to everyone \[t_[a-z0-9]{4}\]: You take the pricing page/);
+  // New mail comes grouped by thread, each headed by how it stands (`projects/mail-threading`, draft 3 §3).
+  assert.match(read.text, /New for you \(1\), by thread:\nt_[a-z0-9]{4} You take the pricing page\. We check mail every 10 minutes\. \(open\):\n- \S+ lead \(Claude\) to everyone \[t_[a-z0-9]{4}\]: You take the pricing page/);
   assert.ok(!read.text.includes("Ship on Tuesday"), "mail, not the note");
   const after = await call(TOKEN_BUILDER, "orient", { mailbox: builder });
   assert.ok(!/mail: \d+ new/.test(after.text), after.text);

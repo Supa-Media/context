@@ -29,10 +29,11 @@ import { HOMES, isWorkspaceObjectKey } from "./api.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { hasMailBlock, mailReads } from "./mailReads.js";
 import { mailBots } from "./mailBots.js";
+import { prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -116,6 +117,12 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
       return seat === null ? each : { ...each, seat };
     }) };
     return { served: true, ...bots.bind(fields.grantId, { bot: fields.bot, name: fields.name, drop: fields.drop }) };
+  }
+  // The open threads in some mail folders, for an area's view and the org view (`mailThreadsOp.js`).
+  if (op === MAIL_OPS.THREADS) {
+    const problem = prefixesProblem(fields.prefixes);
+    if (problem !== null) throw new MailAskRefused(problem);
+    return { served: true, ...threadsUnder(store, judge, { prefixes: fields.prefixes, all: fields.all === true, now: now() }) };
   }
   if (!text(fields.path, 1024)) throw new MailAskRefused("a mail ask names its note's path");
   const note = visibleNote(store, judge, fields.path);

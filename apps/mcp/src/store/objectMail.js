@@ -24,6 +24,20 @@ export function objectFirstMail(options) {
         return null;
       }
     },
+    /**
+     * The threads in some mail folders (`<folder>/mail/`), open ones only unless `all`: `{notes, truncated}`, a note
+     * this reader may not open as `path: null` with nothing it says (Q5); null where unserved.
+     */
+    async threads(prefixes, { all = false } = {}) {
+      if (typeof client.mail.threads !== "function") return null;
+      try {
+        const answer = served(await client.mail.threads({ prefixes, ...(all === true ? { all: true } : {}), ...judged }));
+        return answer === null ? null : { notes: Array.isArray(answer.notes) ? answer.notes : [], truncated: answer.truncated === true };
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "threads", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
     async wait(path, { from, to, since, seconds }) {
       try {
         return served(await client.mail.wait({ path, from, to, since, timeoutMs: Math.round(seconds * 1000), ...judged }));

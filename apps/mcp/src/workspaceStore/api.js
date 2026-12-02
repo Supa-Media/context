@@ -225,6 +225,8 @@ export function workspaceClient(env, workspaceId) {
       // Which bot a connection is here (`workspaceStore/mailBots.js`).
       bind: async (fields) => await ask("ws.mail.bind", fields),
       bound: async (fields) => await ask("ws.mail.bound", fields),
+      // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).
+      threads: async (fields) => await ask("ws.mail.threads", fields),
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),

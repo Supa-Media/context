@@ -13,10 +13,14 @@ import { MAX_FEEDBACK_REASON } from "../workspaceStore/botFeedback.js";
 
 /** How to close an ask without replying, as a call. */
 export const CLOSE_CALL = 'write { action: "mail", path: "<note>", args: { close: true, reason, where } }';
+/** How to close a thread once its ask is done, as a call (`projects/mail-threading`, draft 3 §3). */
+export const CLOSE_THREAD_CALL = 'write { action: "mail", path: "<note>", args: { close: "<thread>", reason, where } }';
 
 /** The rules, as lines a bot reads once and keeps. */
 export const BOT_MAIL_RULES = [
   'Asks and notes: a line to one named bot (to: "<bot>") is an ask. It waits in that bot\'s queue, and its scorecard counts it until it is answered or closed. A line to everyone is a note: nobody owes a reply and nothing is scored. When you need something, name the one bot that should do it.',
+  'Threads: every line in agent mail opens a thread or answers one. Something new: args: { text, to, topic: "<what it is about, at most 80 characters>" }. An answer: args: { text, reply_to: "<thread, e.g. t_8f2>" }; fetched mail shows each line\'s thread. A line with neither is refused, and the refusal lists the open threads to reply in. "Noted", "thanks" and status pings go as kind: "ack" with reply_to: they wake nobody.',
+  `Close your threads: when your ask is answered or done, close its thread with ${CLOSE_THREAD_CALL}. The asker closes; notes and answered threads quiet for 24 hours close themselves, an ask still waiting never does, and any reply opens a thread again. Area views list only open threads (orient { area, all: true } lists every one).`,
   `Every ask you get: answer it in its note, or close it with ${CLOSE_CALL}. reason says why, in at most ${MAX_REASON} characters; where names the note or link the answer went to. A close wakes nobody and writes nothing to the note.`,
   `Kudos and critiques: write { action: "mail", path: "<a note that shows the work>", args: { kudos: "<bot>" } } (or critique), with reason (at most ${MAX_FEEDBACK_REASON} characters) and where, an optional link. Voluntary, and at most one of either kind from you to each bot per New York day. Only people who can edit this workspace read them, in the app; no bot sees them, yours included.`,
 ];
@@ -25,4 +29,4 @@ export const BOT_MAIL_RULES = [
 export const botMailRulesText = () => BOT_MAIL_RULES.map((line) => `- ${line}`).join("\n");
 
 /** The check-in's closing line: what to do with what it listed. */
-export const CHECK_ANSWER_LINE = `Answer each ask in the note it names, as a line of mail there: that tells the sender and clears it here. One you won't answer, close with ${CLOSE_CALL}. A note to everyone needs no reply.`;
+export const CHECK_ANSWER_LINE = `Answer each ask in the note it names, as a reply in its thread (reply_to): that tells the sender and clears it here. One you won't answer, close with ${CLOSE_CALL}. A note to everyone needs no reply. Close your own threads when they are done with ${CLOSE_THREAD_CALL}.`;

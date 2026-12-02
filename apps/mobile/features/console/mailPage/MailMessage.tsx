@@ -116,8 +116,13 @@ export function MailMessage({
                   </Text>
                 </View>
               ) : null}
-              <Text variant="tree" style={styles.words} selectable>
-                {message.text}
+              {message.topic ? (
+                <Text variant="tree" style={styles.topic} selectable testID="mail-topic">
+                  {message.topic}
+                </Text>
+              ) : null}
+              <Text variant="tree" style={[styles.words, isThreadLine(message) && styles.muted]} selectable>
+                {wordsOf(message)}
               </Text>
               {children}
             </View>
@@ -139,6 +144,19 @@ export function MailMessage({
       </Pressable>
     </View>
   );
+}
+
+/** An ack, a close or a new topic: a line about the thread rather than in it (`mail.cjs` `SILENT_KINDS`). */
+const isThreadLine = (message: PlacedMessage) => message.mailKind === "ack" || message.mailKind === "close" || message.mailKind === "topic";
+
+/**
+ * A message's words as a person reads them: its topic is shown above it, so the `[topic: …]` it starts with is not
+ * repeated; a close or a rename says what it did (`projects/mail-threading`).
+ */
+function wordsOf(message: PlacedMessage): string {
+  if (message.mailKind === "close") return `Closed this thread: ${message.text}`;
+  if (message.mailKind === "topic") return `Renamed this thread: ${message.text}`;
+  return message.topic ? message.text.replace(/^\[topic: [^\]\n]*\] ?/, "") : message.text;
 }
 
 /** Under a message with replies: the repliers' faces, how many, and when the last came; opens the thread. */
@@ -205,6 +223,7 @@ const makeStyles = (colors: Colors) =>
     name: { fontWeight: "700" },
     nameOver: { textDecorationLine: "underline" },
     muted: { color: colors.muted },
+    topic: { color: colors.text, fontWeight: "600" },
     words: { lineHeight: 21 },
     replies: {
       flexDirection: "row",

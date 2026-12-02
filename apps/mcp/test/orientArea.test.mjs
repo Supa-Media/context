@@ -163,7 +163,7 @@ test("the overview says who holds each area, delegate first, and to mail the are
   assert.match(out, /- `areas\/support\/` — owner Finance · mail/);
   assert.doesNotMatch(out, /payroll|areas\/about/);
   assert.match(out, /slow CI for a DevOps area/);
-  assert.match(out, /write \{ action: "mail", path, args: \{ text \} \}/);
+  assert.match(out, /write \{ action: "mail", path, args: \{ text, to, topic \} \}/);
   assert.match(out, /Its delegate is alerted first; go to its owner only when it has no delegate, or for what its approvals name/);
   // An area this connection cannot see is never named; its owner sees it.
   assert.doesNotMatch(out, /secret/);

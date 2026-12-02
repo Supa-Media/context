@@ -54,6 +54,10 @@ export function coreToolDefinitions() {
             description:
               "Optional, with for naming a bot. true is a bot's cheap check-in: one line when nothing is new, or what is new and its path.",
           },
+          all: {
+            type: "boolean",
+            description: "Optional, with area. true lists every mail thread there, closed ones too; without it only open threads are listed.",
+          },
         },
         additionalProperties: false,
       },
