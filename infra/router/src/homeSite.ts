@@ -22,7 +22,7 @@
  */
 
 import { injectAgentFront } from "./agentFront";
-import { escapeHtml, HOME_DESCRIPTION, HOME_TITLE, OG_CARD_URL, ORIGIN } from "./preview/meta";
+import { escapeHtml, HOME_DESCRIPTION, HOME_STRUCTURED_DATA_SCRIPT, HOME_TITLE, OG_CARD_URL, ORIGIN } from "./preview/meta";
 
 /** The element the app reads (`apps/mobile/features/home/homeSnapshot.ts`). */
 export const HOME_SITE_ELEMENT_ID = "context-home-site";
@@ -357,7 +357,9 @@ const HOME_HEAD_MARK = 'data-context-home-head=""';
 
 /**
  * `/`'s head says what the crawler's card says (`preview/meta.ts`): the same
- * title, a canonical URL, and the OpenGraph tags. The shell is one document
+ * title, a canonical URL, the OpenGraph tags and the JSON-LD (WebSite,
+ * Organization, SoftwareApplication with its free Offer, FAQPage), so a search
+ * engine that renders the app reads what one given the card reads. The shell is one document
  * for every route, so only the Worker, which knows this one is the homepage,
  * may give it a canonical. The description is already the homepage's in the
  * shell itself (`apps/mobile/public/index.html`). Constants only.
@@ -377,6 +379,7 @@ export function injectHomeHead(html: string): string {
     `<meta property="og:url" content="${ORIGIN}/">`,
     `<meta property="og:image" content="${OG_CARD_URL}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
+    HOME_STRUCTURED_DATA_SCRIPT,
   ].join("\n    ");
   const head = `${html.slice(0, close)}    ${tags}\n  ${html.slice(close)}`;
   // The first title only: the shell has one, before anything the app adds.

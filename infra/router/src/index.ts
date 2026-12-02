@@ -24,7 +24,7 @@ import { messagesCardResponse } from "./messagesCards";
 import { pictureResponse } from "./messagesPicture";
 import { threadsResponse } from "./messagesThreads";
 import { agentDocResponse } from "./agentDocs";
-import { iconResponse, robotsResponse, staticAsset } from "./icons";
+import { iconResponse, robotsResponse, staticAsset, withNoindex } from "./icons";
 import { originFor, readOrigin, VAR_NAME } from "./upstream";
 // Bundled as bytes by the `Data` rule in wrangler.jsonc, so the OpenGraph card
 // ships with the Worker. Deliberately not an Expo bundle asset: the one thing
@@ -57,7 +57,11 @@ export default {
     if (!isPlatformHost(url.hostname)) {
       return await siteResponse(request, url, env, ctx, respond);
     }
-    return withSecurityHeaders(await platformResponse(request, url, env, ctx), url.pathname, env.CONVEX_ORIGIN);
+    // Staging, previews and workers.dev say noindex on everything (`icons.ts`).
+    return withNoindex(
+      withSecurityHeaders(await platformResponse(request, url, env, ctx), url.pathname, env.CONVEX_ORIGIN),
+      url.hostname,
+    );
   },
 };
 
@@ -239,7 +243,7 @@ async function respond(
         return iconResponse(decision.name);
 
       case "robots":
-        return robotsResponse();
+        return robotsResponse(new URL(request.url).hostname);
 
       case "agent-doc":
         return agentDocResponse(decision.doc, request.method);

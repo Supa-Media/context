@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
+import { HOME_STRUCTURED_DATA, HOME_STRUCTURED_DATA_SCRIPT, renderPreviewHtml, previewFor } from "./preview/meta";
 import {
   HOME_SITE_ELEMENT_ID,
   fetchHomeSnapshot,
@@ -111,6 +112,41 @@ describe("the homepage's HTML", () => {
     expect(block).toContain("<code>orient</code>");
     expect(response.headers.get("ETag")).toBeNull();
     expect(response.headers.get("Cache-Control")).toBe("no-cache");
+  });
+
+  /*
+    The homepage's JSON-LD used to reach only crawlers given the card
+    (`renderPreviewHtml`); a search engine that renders the app got none. Now
+    the shell at `/` carries the same block in its head, byte for byte, and
+    no other address does.
+  */
+  it("carries the homepage's JSON-LD in its head, the same as the crawler card", async () => {
+    const html = await (await get("/")).text();
+    const at = html.indexOf('<script type="application/ld+json">');
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(html.indexOf("</head>"));
+    expect(html.split('type="application/ld+json"')).toHaveLength(2);
+    expect(html).toContain(HOME_STRUCTURED_DATA_SCRIPT);
+    expect(renderPreviewHtml(previewFor("/"))).toContain(HOME_STRUCTURED_DATA_SCRIPT);
+    const data = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)![1]!) as {
+      "@graph": { "@type": string; offers?: { "@type": string; price: string } }[];
+    };
+    expect(data).toEqual(JSON.parse(HOME_STRUCTURED_DATA));
+    expect(data["@graph"].map((node) => node["@type"])).toEqual([
+      "WebSite",
+      "Organization",
+      "SoftwareApplication",
+      "FAQPage",
+    ]);
+    expect(data["@graph"][2]!.offers).toMatchObject({ "@type": "Offer", price: "0" });
+    // It cannot close its own element.
+    expect(HOME_STRUCTURED_DATA).not.toContain("<");
+  });
+
+  it("puts the JSON-LD on / only", async () => {
+    for (const path of ["/a", "/Legal/privacy"]) {
+      expect(await (await get(path)).text()).not.toContain("application/ld+json");
+    }
   });
 
   it("asks for the homepage's own handle, and nothing else", async () => {
