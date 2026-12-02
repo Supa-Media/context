@@ -120,6 +120,7 @@ export async function readNoteThroughGateway(options: {
   } catch {
     return null; // No grant to send: the control plane, which signs in its own way.
   }
+  if (typeof token !== "string" || token === "") return null;
   let answer = await send(token);
   if (answer.status === 401) {
     try {
@@ -137,4 +138,106 @@ export async function readNoteThroughGateway(options: {
   // The gateway's own word that this is not its to answer, and an answer about access the control plane words better.
   if (answer.status === 409 || answer.status === 401 || answer.status === 403 || answer.status === 400 || answer.status === 404 || answer.status === 405) return null;
   throw unavailable();
+}
+
+/** `POST /files/read-many` on the gateway that serves `mcpEndpoint`, addressed to `slug` when known, or `null`. */
+export function noteReadManyUrl(mcpEndpoint: string, slug: string | null): string | null {
+  const one = noteReadUrl(mcpEndpoint, slug);
+  return one === null ? null : `${one}-many`;
+}
+
+/** One path of a batch, in the shape `files.readNotes` answers (`BatchRead` in `lib/fileOps.ts`). */
+export type GatewayBatchRead =
+  | { path: string; outcome: "read"; note: GatewayNoteRead }
+  | { path: string; outcome: "error"; code: string; message: string }
+  | { path: string; outcome: "deferred" };
+
+/**
+ * A batch through the gateway with the console grant: refused once, re-minted once, never a loop. `null` means "ask
+ * the control plane for the whole batch"; otherwise `read` holds what the gateway answered and `notServed` the paths
+ * the control plane is still asked for (a picture, a Tex note, a note this reader may not open: the gateway answers
+ * those alike). A network failure throws, as a Convex call that never came back does.
+ */
+export async function readNotesThroughGateway(options: {
+  url: string;
+  token: (refresh: false | { rejected: string }) => Promise<string>;
+  paths: string[];
+  /** The Markdown as stored, without the editing history: what a folder List and the offline copy's retry read. */
+  plain?: boolean;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<{ read: GatewayBatchRead[]; notServed: string[] } | null> {
+  const doFetch = options.fetchImpl ?? globalThis.fetch;
+  if (typeof doFetch !== "function") return null;
+  const send = async (token: string): Promise<{ status: number; body: unknown }> => {
+    const abort = typeof AbortController === "function" ? new AbortController() : null;
+    const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? GATEWAY_NOTE_READ_TIMEOUT_MS);
+    try {
+      const response = await doFetch(options.url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify(options.plain === true ? { paths: options.paths, plain: true } : { paths: options.paths }),
+        ...(abort === null ? {} : { signal: abort.signal }),
+      });
+      const body = await response.json().catch(() => null);
+      if (abort?.signal.aborted) throw new TypeError("Network request failed");
+      return { status: response.status, body };
+    } catch {
+      // The reason is dropped: an error here can carry the address.
+      throw new TypeError("Network request failed");
+    } finally {
+      clearTimeout(deadline);
+    }
+  };
+
+  let token: string;
+  try {
+    token = await options.token(false);
+  } catch {
+    return null;
+  }
+  // No grant to send: the control plane, which signs in its own way.
+  if (typeof token !== "string" || token === "") return null;
+  let answer = await send(token);
+  if (answer.status === 401) {
+    try {
+      token = await options.token({ rejected: token });
+    } catch {
+      return null;
+    }
+    answer = await send(token);
+  }
+  // Too many batches this minute: a failure like a dropped connection, so the caller stops and comes back later rather
+  // than sending the same reads through the control plane.
+  if (answer.status === 429) throw new TypeError("Network request failed");
+  // Anything but a whole answer is the control plane's batch, as before: it words refusals and outages its own way.
+  if (answer.status !== 200) return null;
+  const results = (answer.body as { results?: unknown } | null)?.results;
+  if (!Array.isArray(results)) return null;
+  const asked = new Set(options.paths);
+  const read: GatewayBatchRead[] = [];
+  const notServed: string[] = [];
+  const answered = new Set<string>();
+  for (const item of results) {
+    if (!item || typeof item !== "object") continue;
+    const { path, outcome, note, code, message } = item as Record<string, unknown>;
+    if (typeof path !== "string" || !asked.has(path) || answered.has(path)) continue;
+    answered.add(path);
+    if (outcome === "read") {
+      const parsed = readNoteAnswer(note);
+      // A note this build cannot read is asked of the control plane rather than dropped.
+      if (parsed !== null && parsed.path === path) read.push({ path, outcome: "read", note: parsed });
+      else notServed.push(path);
+    } else if (outcome === "deferred") {
+      // Past the answer's byte budget: asked again by the caller, as the control plane's `deferred` is.
+      read.push({ path, outcome: "deferred" });
+    } else if (outcome === "error" && typeof code === "string") {
+      read.push({ path, outcome: "error", code, message: typeof message === "string" ? message : NOTE_READ_UNAVAILABLE });
+    } else {
+      notServed.push(path);
+    }
+  }
+  // A path the answer left out is the control plane's too.
+  for (const path of options.paths) if (!answered.has(path)) notServed.push(path);
+  return { read, notServed };
 }

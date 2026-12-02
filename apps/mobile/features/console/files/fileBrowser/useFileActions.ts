@@ -23,6 +23,7 @@ import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
+import { useReadNotes } from "../useReadNotes";
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
@@ -63,7 +64,7 @@ export function useFileActions(deps: FileActionsDeps) {
     [listFilesAction],
   );
   const readNoteAction = useAction(api.functions.files.readNote);
-  const readNotesAction = useAction(api.functions.files.readNotes);
+  const readNotesAction = useReadNotes();
   const searchContextAction = useAction(api.functions.files.searchContext);
   const mintGrant = useConsoleGrant();
   /*

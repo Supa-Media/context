@@ -68,51 +68,82 @@ export async function handleNoteRead(request, store, session) {
   // Pictures, PDFs and the rest, and the old access file, stay with the control plane's read.
   if (!path.endsWith(".md") || path.toLowerCase() === PRIVACY_KEY) return notServed();
 
-  const reading = store?.objectReading ?? null;
-  if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return notServed();
-  const view = typeof store.oneRead === "function" ? store.oneRead(store) : store;
-  if (typeof view.readInObject !== "function" || typeof view.noteAt !== "function") return notServed();
+  const view = objectReadView(store);
+  if (view === null) return notServed();
 
   const privacy = await loadPrivacyState(store);
   if (privacy.error) return json({ error: "unavailable" }, 503);
-  const { rules, overrides } = privacy;
-  const seen = canSee(path, session.scope, rules, overrides, session.grantedGroups);
-  // The name is looked up for every reader, so a held-back note costs what a missing one costs.
-  const row = await view.noteAt(path).catch(() => null);
-  if (!seen || row === null) return notServed();
-
-  let answer;
-  try {
-    answer = await view.readInObject(path, { start: !peek });
-  } catch {
-    return json({ error: "unavailable" }, 503);
-  }
-  // Not this object's to answer (a Tex note, a row that moved on the way): the control plane reads it, as before.
-  // A row gone since the lookup above is `{miss: true}` (`store/workspaceRouting.js`), with no Markdown to read.
-  if (answer === null || answer === undefined || answer.miss === true) return notServed();
-  // The engine could not give the history's text just now (a save still waiting on an earlier one, say). Not a
-  // refusal: the reader may read this note, and the app keeps what it shows and asks again.
-  if (answer.error) return json({ error: "unavailable" }, 503);
-
-  const markdown = answer.markdown;
-  const collaboration = answer.collaboration ?? null;
-  const encrypted = isEncryptedNote(markdown.text);
-  const visibility = effectiveVisibility(path, rules, overrides);
-  const inherited = visibilityOf(path, rules);
+  const read = await readOneInObject({ view, session, privacy, path, start: !peek });
+  if (read.outcome === "not_served") return notServed();
+  if (read.outcome === "unavailable") return json({ error: "unavailable" }, 503);
   // One open by this person, for search to rank by (`search/opens.js`).
   if (!peek) countPersonOpen(store, path);
   // And, for a note with mail, this person's read receipt (`mail/reads.js`).
-  if (!peek) countPersonMailRead(store, path, { userId: session.actorUserId, name: personalNameFor(session), text: markdown.text });
-  return json({
-    kind: "file",
-    path,
-    text: collaboration?.text ?? markdown.text,
-    etag: collaboration?.etag ?? markdown.etag,
-    ...(collaboration ? { rawEtag: markdown.etag, documentId: collaboration.documentId } : {}),
-    visibility,
-    inherited,
-    exception: visibility !== inherited,
-    readOnly: encrypted,
-    encrypted,
-  });
+  if (!peek) countPersonMailRead(store, path, { userId: session.actorUserId, name: personalNameFor(session), text: read.markdownText });
+  return json(read.note);
+}
+
+/**
+ * The view a read inside the workspace's object goes through (the id layer's `oneRead`, which looks a name up once),
+ * or `null` where this request's store cannot answer one: not object home, behind, or no such view. A `null` is the
+ * control plane's to read.
+ */
+export function objectReadView(store) {
+  const reading = store?.objectReading ?? null;
+  if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return null;
+  const view = typeof store.oneRead === "function" ? store.oneRead(store) : store;
+  return typeof view.readInObject === "function" && typeof view.noteAt === "function" ? view : null;
+}
+
+/**
+ * One note read for `session` inside the object, judged here first: `canSee` over the held rules, then the row looked
+ * up for every reader so a held-back note costs what a missing one costs, and only then the object asked for its
+ * words. `{outcome: "read", note, markdownText}`, `{outcome: "not_served"}` (the control plane reads it, as for a
+ * note this reader may not open, a Tex note, or a row gone on the way), or `{outcome: "unavailable"}` (the engine
+ * could not give the history's text just now). Shared by `/files/read` and `/files/read-many`.
+ *
+ * `plain` answers the Markdown as stored, with no editing history read into it: what a folder List and the offline
+ * copy's retry read (`files.readNotes` with `plain`).
+ */
+export async function readOneInObject({ view, session, privacy, path, start = false, plain = false }) {
+  const { rules, overrides } = privacy;
+  const seen = canSee(path, session.scope, rules, overrides, session.grantedGroups);
+  const row = await view.noteAt(path).catch(() => null);
+  if (!seen || row === null) return { outcome: "not_served" };
+
+  let answer;
+  try {
+    answer = await view.readInObject(path, { start: plain ? false : start });
+  } catch {
+    return { outcome: "unavailable" };
+  }
+  // Not this object's to answer (a Tex note, a row that moved on the way): the control plane reads it, as before.
+  // A row gone since the lookup above is `{miss: true}` (`store/workspaceRouting.js`), with no Markdown to read.
+  if (answer === null || answer === undefined || answer.miss === true) return { outcome: "not_served" };
+  // The engine could not give the history's text just now (a save still waiting on an earlier one, say). Not a
+  // refusal: the reader may read this note, and the app keeps what it shows and asks again. A plain read never
+  // needed the history, so it is answered from the Markdown the answer carries.
+  if (answer.error && !(plain && answer.markdown)) return { outcome: "unavailable" };
+
+  const markdown = answer.markdown;
+  const collaboration = plain ? null : (answer.collaboration ?? null);
+  const encrypted = isEncryptedNote(markdown.text);
+  const visibility = effectiveVisibility(path, rules, overrides);
+  const inherited = visibilityOf(path, rules);
+  return {
+    outcome: "read",
+    markdownText: markdown.text,
+    note: {
+      kind: "file",
+      path,
+      text: collaboration?.text ?? markdown.text,
+      etag: collaboration?.etag ?? markdown.etag,
+      ...(collaboration ? { rawEtag: markdown.etag, documentId: collaboration.documentId } : {}),
+      visibility,
+      inherited,
+      exception: visibility !== inherited,
+      readOnly: encrypted,
+      encrypted,
+    },
+  };
 }

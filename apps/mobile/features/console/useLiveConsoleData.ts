@@ -48,6 +48,7 @@ import { useContextSurfaces } from "./liveConsole/useContextSurfaces";
 import { useOfflineUpkeep } from "./liveConsole/useOfflineUpkeep";
 import { accountActionsFor } from "./liveConsole/accountActions";
 import { useNoteLimit } from "./noteLimit";
+import { useReadNotes } from "./files/useReadNotes";
 
 /**
  * The live console.
@@ -193,7 +194,7 @@ export function useLiveConsoleData(): ConsoleData {
   */
   const writeNoteAction = useWriteNote();
   const syncManifestAction = useAction(api.functions.files.syncManifest);
-  const readNotesAction = useAction(api.functions.files.readNotes);
+  const readNotesAction = useReadNotes();
   /** The bytes behind a workspace's icon. See the prefetch below for why here. */
   const workspaceIconPhotoAction = useAction(api.functions.files.workspaceIconPhoto);
   // People's faces, for every surface that draws a person (`faces/faceStore.ts`).

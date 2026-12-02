@@ -113,6 +113,8 @@ export function isTransportPath(path) {
     path === "/files/visibility" ||
     // The app opening a note (`live/noteReadRoute.js`): it answers a note's words.
     path === "/files/read" ||
+    // The app's batch reads (`live/noteReadManyRoute.js`): it answers notes' words.
+    path === "/files/read-many" ||
     // A folder page's notes (`live/folderNotesRoute.js`): it names notes and answers their front matter.
     path === "/files/folder-notes" ||
     // The Trash page's list (`live/trashListRoute.js`): it names trashed notes, so a page on another origin must not read it.
