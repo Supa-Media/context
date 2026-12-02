@@ -1,12 +1,7 @@
 /** `POST /inbox` — a capture dropped into the Inbox (`inbox/`). */
 
 import { actorFor } from "../context/identity.js";
-import {
-  generatedCollaborationBase,
-  generatedNoteFor,
-  openStoredNote,
-  writeGeneratedNote,
-} from "../notes/sealing.js";
+import { generatedNoteFor, openStoredNote, rewriteGeneratedNote } from "../notes/sealing.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import {
@@ -124,28 +119,30 @@ export async function writeInboxCapture(store, capture, { actorScope = "inbox", 
   }
 
   const note = `${frontmatter.join("\n")}\n\n${bodyParts.join("\n")}`;
-  let previous = null;
-  let collaborationBase = null;
-  if (existing) {
-    previous = await existing.text();
-    collaborationBase = await generatedCollaborationBase(store, key, previous);
-    previous = collaborationBase?.text ?? previous;
-    // Idempotency only. An unchanged capture is not re-written; a changed one
-    // overwrites, and the version it replaces is kept only if the customer
-    // enabled versioning on their bucket.
-    //
-    // Compared against the *plaintext* where the note is encrypted, or every
-    // replay of the same capture would look changed — the envelope is never
-    // equal to the note it holds — and would burn a write and a sync in every
-    // connected vault for a capture nobody made.
-    const opened = await openStoredNote(store, previous);
-    if (opened.ok && opened.text === note) return { path: key, duplicate: true };
-  }
-  // The form of the note at this path outlives this capture. See
-  // `generatedNoteBytes`.
-  const body = await generatedNoteFor(store, note, previous);
-  if (body === null) return { path: key, duplicate: false, updated: false, locked: true };
-  await writeGeneratedNote(store, key, body, collaborationBase);
+  // Rebuilt from what is stored at write time, so a capture that landed since is read again, never merged into it.
+  let duplicate = false;
+  const put = await rewriteGeneratedNote(store, key, async (previous) => {
+    if (previous !== null) {
+      // Idempotency only. An unchanged capture is not re-written; a changed one
+      // overwrites, and the version it replaces is kept only if the customer
+      // enabled versioning on their bucket.
+      //
+      // Compared against the *plaintext* where the note is encrypted, or every
+      // replay of the same capture would look changed — the envelope is never
+      // equal to the note it holds — and would burn a write and a sync in every
+      // connected vault for a capture nobody made.
+      const opened = await openStoredNote(store, previous);
+      if (opened.ok && opened.text === note) {
+        duplicate = true;
+        return null;
+      }
+    }
+    // The form of the note at this path outlives this capture. See
+    // `generatedNoteBytes`.
+    return await generatedNoteFor(store, note, previous);
+  });
+  if (duplicate) return { path: key, duplicate: true };
+  if (put === null) return { path: key, duplicate: false, updated: false, locked: true };
   await recordChange(store, existing ? "inbox_update" : "inbox_capture", actorScope, [key], { source });
   return { path: key, duplicate: false, updated: Boolean(existing) };
 }

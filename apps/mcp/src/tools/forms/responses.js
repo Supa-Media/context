@@ -197,10 +197,12 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
           documentId: current.collaboration.documentId,
           expectedEtag: current.etag,
           text: rendered,
+          // Rendered from the whole file this pass read, so a version that moved since is a conflict to re-read, never
+          // a letter-by-letter merge of two rewrites of one row (two racing votes came back "@ed@seyi").
+          onlyCurrent: true,
         });
       } catch {
-        // The collaboration engine owns the CAS and can merge a concurrent
-        // editor update. A failed merge is retried from a fresh read below;
+        // The collaboration engine owns the CAS. A conflict or a failed write is retried from a fresh read below;
         // never fall back to a raw put that would orphan the document state.
         continue;
       }
