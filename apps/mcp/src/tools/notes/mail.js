@@ -34,7 +34,7 @@ import { memoWho } from "../../mail/memo.js";
 import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
-import { byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
+import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
 /** A note in a bot's or an area's mail folder, where every agent line says what it used. */
@@ -188,6 +188,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
   const replyTo = request.reply_to === undefined || request.reply_to === null ? null : request.reply_to;
   if (replyTo !== null && (joining || typeof replyTo !== "string")) return toolError('mail.reply_to is the thread you answer, such as "t_8f2" (or a message\'s time), as fetch lists it; send it with text (not when joining)');
   if (request.topic !== undefined && (joining || ownKind)) return toolError("mail.topic goes with text, to open a thread; drop it, then try again");
+  if (request.standing !== undefined && (typeof request.standing !== "boolean" || request.topic === undefined)) return toolError("mail.standing is true, with topic, for a scheduled job's one thread: pass both, or leave standing out");
   const wait = mailKind === "ask" && request.wait !== undefined ? Number(request.wait) : 0;
   if (!Number.isFinite(wait) || wait < 0 || wait > MAX_ASK_WAIT_S) return toolError(`mail.wait is seconds to wait for the answer, at most ${MAX_ASK_WAIT_S}`);
 
@@ -216,6 +217,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     const helper = store.actor?.helper ?? null;
     const bots = helper ? [] : await boundBotsOf(store);
     let entry;
+    // How a bot's line in agent mail was filed, for the dry run's tally and the first-retry fix rate (`mailRefusals.js`).
+    let ledger = null;
     let joined = null;
     let sentFrom = null;
     // The one bot a sent line is signed by, if any: in a memo (`mail/memo.js`) that bot is who posts.
@@ -303,9 +306,11 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       if (refused) return toolError(refused);
       // A thread is one level deep, as in Slack: answering a reply threads under the message it answered. In agent mail
       // a new line opens a thread with a topic, and a bot's line with neither is refused with the fix (`mailThread.js`).
-      const filed = fileLine({ events, path, from, mailKind, text: request.text, topic: request.topic, replyTo, bot: helper !== null || speakingBot !== null });
+      const bot = helper !== null || speakingBot !== null;
+      const filed = fileLine({ events, path, from, mailKind, text: request.text, topic: request.topic, standing: request.standing === true, replyTo, bot });
+      if (filed.refused) await recordFiled(store, { path, from, outcome: "refused" });
       if (filed.error) return toolError(filed.error);
-      if (filed.wouldRefuse) logWouldRefuse(store, from);
+      if (bot && !from.startsWith("@") && AGENT_MAIL_NOTE.test(path)) ledger = filed.wouldRefuse ? "would_refuse" : "filed";
       const root = filed.replyTo;
       entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
@@ -327,6 +332,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
+    if (ledger !== null) await recordFiled(store, { path, from: entry.from, outcome: ledger });
     if (joined) return toolText(`${written.content[0].text}\n${joinedText(path, joined, events, false, store.mailTurn?.job, device)}`);
     // A person's own Tex that sends here without joining keeps a mailbox all the same, so a reply to it wakes their Tex
     // in mail (`mail/deliver.js`). Nothing is written to the note for it; a name another connection holds stays theirs.
@@ -349,29 +355,37 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
 }
 
 /**
- * A line launch would refuse, sent as before during the dry run (`mailThread.js` `THREADS_ENFORCED`) and logged so
- * every scripted sender can be found and fixed first: **who** sent it, from which client, in which workspace, and
- * never its words or its note's path.
+ * A line launch would refuse (or, once launched, refused) is logged so every scripted sender can be found and fixed
+ * first: **who** sent it, from which client, in which workspace, and never its words or its note's path.
  *
  * The path is left out, and the signature takes only the sender so it cannot come back by accident. A mail note's
  * path is `<folder>/mail/<sender>.md`, and that folder is the customer's own naming — which is what CLAUDE.md's rule
  * about structured logs is written for: a path segment under a folder somebody named is not metadata. Every other
  * `event:` line the gateway logs carries ids and names, never a note path; this was the only one that did. For the
  * dry run's own question — "is every scripted sender fixed?" — `from` and `client` are the actionable pair, and if a
- * note has to be named, its id is the identifier-shaped way to do it.
+ * note has to be named, its id is the identifier-shaped way to do it: the workspace object's ledger keeps it by row id.
  */
-export function wouldRefuseFields(store, from) {
-  return { event: "mail_thread_would_refuse", from, client: store?.actor?.clientId ?? null, workspaceId: store?.workspaceId ?? null };
+export function wouldRefuseFields(store, from, event = "mail_thread_would_refuse") {
+  return { event, from, client: store?.actor?.clientId ?? null, workspaceId: store?.workspaceId ?? null };
 }
 
-function logWouldRefuse(store, from) {
-  const fields = wouldRefuseFields(store, from);
-  try {
-    if (typeof store.log === "function") store.log(fields.event, fields);
-    else console.log(JSON.stringify(fields));
-  } catch {
-    // A log line never fails a send.
+/**
+ * How a bot's line in agent mail was filed: kept in the workspace object (`ws.mail.filed`, `mailRefusals.js`) by the
+ * note's row id, with who sent it and from which client, never its words, so the dry run shows every scripted sender
+ * at zero before launch and the first-retry fix rate can be read. A refused line is logged as above. Never fails a send.
+ */
+async function recordFiled(store, { path, from, outcome }) {
+  const client = store.actor?.clientId ?? null;
+  if (outcome !== "filed") {
+    const fields = wouldRefuseFields(store, from, outcome === "refused" ? "mail_thread_refused" : "mail_thread_would_refuse");
+    try {
+      if (typeof store.log === "function") store.log(fields.event, fields);
+      else console.log(JSON.stringify(fields));
+    } catch {
+      // A log line never fails a send.
+    }
   }
+  await store.objectMail?.filed?.(path, { sender: from, client: typeof client === "string" ? client.slice(0, 120) : null, outcome });
 }
 
 /**

@@ -134,7 +134,7 @@ export async function areaWorkSections(store, entries, area, areasRoot, properti
         (cap === null
           ? `No cap: ${bot} may spend any share of its week here. ${state ? `It has said it used ${used}% here this week${week}.` : ""}`.trim()
           : `${bot} may spend ${cap}% of its weekly usage here; it has said it used ${used}%${week}. ${used >= cap ? "That share is spent: routines and mail pings here wait until Monday." : `${cap - used}% is left.`}`) +
-        '\nSay what each answer used with write { action: "mail", ..., args: { text, used: <whole percent> } }.',
+        '\nSay what each answer used with write { action: "mail", ..., args: { text, reply_to: "<thread>" or topic, used: <whole percent> } }.',
     );
   }
   return parts;

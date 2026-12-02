@@ -222,6 +222,11 @@ export function noteWriteToolDefinitions() {
                 description:
                   "send: opens a thread, one line of at most 80 characters saying what this is about, unique among this note's open threads, e.g. \"Memory to staging\". In a bot's or an area's mail (a note in a mail/ folder) a bot's every line has a topic or a reply_to. With rename: the thread's new topic.",
               },
+              standing: {
+                type: "boolean",
+                description:
+                  "send, with topic: true for a scheduled job's one standing thread (e.g. topic \"Daily metric check\"): the line answers the open thread of that topic, and opens it only when there is none, so a job that runs every day keeps one thread.",
+              },
               rename: { type: "string", description: "alone, with topic: the id of a thread you opened (e.g. t_8f2), to give it a new topic; the old one stays in the note." },
               to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply." },
               kind: {

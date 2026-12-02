@@ -13,6 +13,7 @@ import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { fileLine, describeThreaded, rootOf } from "../src/tools/notes/mailThread.js";
 import { wouldRefuseFields } from "../src/tools/notes/mail.js";
+import { CHECK_TOPIC, answeredCheck, checkEntry } from "../src/tools/notes/botBind.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
@@ -170,6 +171,17 @@ test("a topic opens a thread, unique among the open ones; a rename is the opener
   assert.match(fileLine({ ...base, replyTo: "t_zzzz" }).error, /names no thread in this note/);
 });
 
+test("a scheduled job's standing thread is opened once, then answered in; closed, the next run opens it again (§5)", () => {
+  const base = { path: BOX, from: "workhorse", text: "All metrics fresh", bot: true, now: T0, enforced: true, replyTo: null, mailKind: "note", topic: "Daily metric check", standing: true };
+  assert.deepEqual(fileLine({ ...base, events: [] }), { replyTo: null, text: "[topic: Daily metric check] All metrics fresh" });
+  const open = note({ at: at(0), from: "workhorse", to: "everyone", text: "[topic: Daily metric check] run 1" });
+  assert.deepEqual(fileLine({ ...base, events: open }), { replyTo: at(0), text: "All metrics fresh" });
+  const closed = note({ at: at(0), from: "workhorse", to: "everyone", text: "[topic: Daily metric check] run 1" }, { at: at(1), from: "billy", to: "everyone", mailKind: "close", replyTo: at(0), text: "done" });
+  assert.deepEqual(fileLine({ ...base, events: closed }), { replyTo: null, text: "[topic: Daily metric check] All metrics fresh" });
+  // Without standing, the same topic is still a clash.
+  assert.match(fileLine({ ...base, standing: false, events: open }).error, /already open as/);
+});
+
 test("a line as an agent reads it names its thread", () => {
   const events = note({ at: at(0), from: "billy", to: "workhorse", text: "[topic: Memory to staging] q" }, { at: at(1), from: "workhorse", to: "billy", replyTo: at(0), text: "a: b" });
   assert.equal(describeThreaded(events[0]), `- ${at(0)} billy to workhorse [${events[0].thread}]: [topic: Memory to staging] q`);
@@ -296,4 +308,22 @@ test("the dry run's log names the sender, the client and the workspace, and neve
   for (const value of Object.values(fields)) assert.doesNotMatch(String(value), /\//);
   // A store that knows neither still logs an event rather than throwing inside a send.
   assert.deepEqual(wouldRefuseFields(undefined, "grok-bot"), { event: "mail_thread_would_refuse", from: "grok-bot", client: null, workspaceId: null });
+  // A refused line (after launch) is the same shape under its own event.
+  assert.equal(wouldRefuseFields(undefined, "grok-bot", "mail_thread_refused").event, "mail_thread_refused");
+});
+
+test("Context's setup check is one thread: opened with its topic, a later check a line in it, answered by a standing line (§5)", () => {
+  const first = checkEntry("# Mail\n", at(0));
+  assert.match(first.text, /^\[topic: Setup check\] Setup check from Context/);
+  assert.equal(first.replyTo, undefined);
+  const opened = mail.appendMail("# Mail\n", first);
+  let body = comments.applyChanges("# Mail\n", opened.changes);
+  const again = checkEntry(body, at(5));
+  assert.equal(again.replyTo, at(0), "a check sent while the first is open is a line in its thread");
+  body = comments.applyChanges(body, mail.appendMail(body, again).changes);
+  const events = mail.parseMail(body).events;
+  const answer = fileLine({ events, path: BOX, from: "grok-bot", mailKind: "note", text: "set up", topic: CHECK_TOPIC, standing: true, replyTo: null, bot: true, now: T0, enforced: true });
+  assert.deepEqual(answer, { replyTo: at(0), text: "set up" });
+  body = comments.applyChanges(body, mail.appendMail(body, { at: at(6), from: "grok-bot", kind: "mail", to: "everyone", text: answer.text, replyTo: answer.replyTo }).changes);
+  assert.equal(answeredCheck(body, ["grok-bot"], T0 + 10 * 60 * 1000), at(6), "the answer counts after the newest check, topic or not");
 });

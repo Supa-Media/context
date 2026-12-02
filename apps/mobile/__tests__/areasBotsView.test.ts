@@ -298,6 +298,10 @@ describe("The bots folder", () => {
     const bot = threadOf(sent.text.replace("```\n", "- 2026-11-26T20:01:00.000Z grok-bot (Cursor) to everyone: here\n```\n")).check;
     expect(checkHealth(bot, ["grok-bot"], at + BOT_CHECK_MS)).toBe("answering");
     expect(checkHealth(threadOf("# Mail\n").check, ["grok-bot"])).toBeNull();
+    // Since threads (2026-12-02) the check opens its thread with a topic in front; it is read the same.
+    const threaded = firstMailNote("Grok Bot", "context", "[topic: Setup check] Setup check from Context: answer here with one line.", "2026-11-26T20:00:00.000Z");
+    if ("error" in threaded) throw new Error(threaded.error);
+    expect(threadOf(threaded.text).check?.at).toBe("2026-11-26T20:00:00.000Z");
   });
 
   test("a mail note says when Refresh last went in it", () => {

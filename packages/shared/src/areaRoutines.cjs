@@ -285,7 +285,7 @@ function routinesText(where, reach = "webhook") {
   return (
     `Your recurring jobs are the area's routines, notes in ${where}routines/<how often>/<name>.md. Context runs them on time and sends each one to you (${how}. ` +
     "Fetch the routine note: its run brief comes after it, with the area, its metric worked out now, its budget left and where heavy lifting goes, so a run needs no research. " +
-    `Do the job, then answer in the area's mail, saying how much of your weekly usage it took: write { action: "mail", path: "${where}mail/<your name>.md", args: { text, used: <whole percent> } }. ` +
+    `Do the job, then answer in the area's mail, saying how much of your weekly usage it took: write { action: "mail", path: "${where}mail/<your name>.md", args: { text, topic: "<the routine's name>", standing: true, used: <whole percent> } }, so every run of a routine answers in its one thread. ` +
     "When several routines or mail lines wait, or several arrive at once, do every one, oldest first, and answer each in its own area's mail: never only the newest, and never drop one because others came with it. " +
     "An area may cap how much of your week it spends; once its share is used, Context holds its routines and mail pings until Monday."
   );

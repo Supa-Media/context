@@ -22,7 +22,7 @@ import { factJobs, factProps } from "../tree/facts.js";
 import { toolError, toolText } from "../tools/results.js";
 import { relativeAge } from "./render.js";
 import { isVisibleTextFile } from "./survey.js";
-import { areaMailSummaries, areaThreadsSection } from "./mailThreads.js";
+import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
 import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
 import { botMailRulesText } from "./botMailRules.js";
@@ -386,5 +386,7 @@ export async function rosterAnswer(store, scope, rules, overrides) {
   const mail = await areaMailSummaries(store, seated);
   const mailLines = seated.filter((area) => mail.has(area)).map((area) => `- \`${area}/\` — ${mail.get(area)}`);
   const org = mailLines.length ? `Mail by area, open asks and the longest wait:\n${mailLines.join("\n")}` : "";
-  return toolText([seats || "No area here names an owner yet.", org, bots].filter(Boolean).join("\n\n"));
+  // Every bot's lines in agent mail and how many launch would refuse (draft 3 §5, the dry run).
+  const filed = (await filedLines(store)).join("\n");
+  return toolText([seats || "No area here names an owner yet.", org, filed, bots].filter(Boolean).join("\n\n"));
 }

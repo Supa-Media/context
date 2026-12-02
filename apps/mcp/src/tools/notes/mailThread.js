@@ -13,6 +13,8 @@
  *   write { action: "mail", path, args: { text, reply_to, kind: "ack" } }     noted: wakes nobody, changes nothing
  *   write { action: "mail", path, args: { close: "t_8f2", reason?, where? } } closes it
  *   write { action: "mail", path, args: { rename: "t_8f2", topic } }          its opener renames it
+ *   write { action: "mail", path, args: { text, topic, standing: true } }     a scheduled job's one thread: opened the
+ *                                                                              first time, answered in after that
  *
  * Until launch (`THREADS_ENFORCED`), a line that would be refused is sent as before and counted, so the dry run can
  * show every scripted sender at zero before anyone is refused (§5).
@@ -58,7 +60,7 @@ export const isThreadClose = (request) => request !== null && typeof request ===
 /** A `close` or `rename` request as the line it writes: `{ request }` for the ordinary send, or `{ error }`. */
 export function threadLineRequest(request) {
   if (isThreadClose(request)) {
-    const extra = ["join", "text", "to", "kind", "reply_to", "topic", "rename", "wait", "read_only", "device"].find((key) => request[key] !== undefined);
+    const extra = ["join", "text", "to", "kind", "reply_to", "topic", "standing", "rename", "wait", "read_only", "device"].find((key) => request[key] !== undefined);
     if (extra) return { error: `mail.close with a thread id goes alone with reason and where: drop ${extra}, then close again` };
     const reason = optionalWords(request.reason, 200, "mail.reason is a short phrase saying why, such as \"shipped\"");
     if (reason.error) return reason;
@@ -69,7 +71,7 @@ export function threadLineRequest(request) {
   }
   if (request.rename !== undefined) {
     if (typeof request.rename !== "string") return { error: 'mail.rename is the id of your thread, such as "t_8f2", with topic: the new one' };
-    const extra = ["join", "text", "kind", "reply_to", "close", "wait", "read_only", "device"].find((key) => request[key] !== undefined);
+    const extra = ["join", "text", "kind", "reply_to", "close", "standing", "wait", "read_only", "device"].find((key) => request[key] !== undefined);
     if (extra) return { error: `mail.rename goes alone with topic: drop ${extra}, then try again` };
     const cleaned = threads.cleanTopic(request.topic);
     if (cleaned.error) return cleaned;
@@ -96,9 +98,13 @@ export function rootOf(events, replyTo) {
  * Where one new line goes: `{ replyTo, text }` to send (its root's time, and the text with its topic in front), or
  * `{ error }`, or, for a line launch would refuse, `{ replyTo: null, text, wouldRefuse }` while the dry run lasts.
  *
- * @param {{ events: any[], path: string, from: string, mailKind: string, text: string, topic?: unknown, replyTo: string|null, bot: boolean, now?: number, enforced?: boolean }} line
+ * `standing` (with `topic`) is a scheduled job's standing thread (draft 3 §5: "a sender that runs on a schedule reuses
+ * one standing thread per job"): the open thread of that topic gets the line as a reply, and only when there is none
+ * does the line open it, so a daily run never opens a thread a day.
+ *
+ * @param {{ events: any[], path: string, from: string, mailKind: string, text: string, topic?: unknown, standing?: boolean, replyTo: string|null, bot: boolean, now?: number, enforced?: boolean }} line
  */
-export function fileLine({ events, path, from, mailKind, text, topic, replyTo, bot, now = Date.now(), enforced = THREADS_ENFORCED }) {
+export function fileLine({ events, path, from, mailKind, text, topic, standing = false, replyTo, bot, now = Date.now(), enforced = THREADS_ENFORCED }) {
   const listed = threads.threadsOf(events, now);
   const silent = mail.SILENT_KINDS.includes(mailKind);
   if (replyTo !== null) {
@@ -120,6 +126,7 @@ export function fileLine({ events, path, from, mailKind, text, topic, replyTo, b
     const cleaned = threads.cleanTopic(topic);
     if (cleaned.error) return cleaned;
     const clash = threads.openWithTopic(listed, cleaned.topic);
+    if (clash && standing) return { replyTo: clash.at, text };
     if (clash) return { error: `the topic "${cleaned.topic}" is already open as ${clash.id}: reply there with reply_to: "${clash.id}", or pick another topic` };
     return { replyTo: null, text: `[topic: ${cleaned.topic}] ${text}` };
   }
@@ -128,7 +135,7 @@ export function fileLine({ events, path, from, mailKind, text, topic, replyTo, b
   // (`mailThreads.cjs` `titleOf`), so nothing is added to their line. Only a bot's line is held to the rule.
   if (!bot || from.startsWith("@")) return { replyTo: null, text };
   const refusal = threads.refusalText(listed, text);
-  if (enforced) return { error: refusal };
+  if (enforced) return { error: refusal, refused: true };
   return { replyTo: null, text, wouldRefuse: refusal };
 }
 
