@@ -7,12 +7,7 @@ import {
   visibilityOf,
 } from "../privacy/engine.js";
 import { createSearchBudget } from "../search/maintain.js";
-import {
-  generatedCollaborationBase,
-  generatedNoteFor,
-  storedTextAt,
-  writeGeneratedNote,
-} from "../notes/sealing.js";
+import { generatedNoteFor, rewriteGeneratedNote } from "../notes/sealing.js";
 import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
 import { MEETING_RESOLVE_CANDIDATES, MEETING_RESOLVE_SEARCH_BUDGET } from "../tools/communicationsSupport.js";
 import { MeetingRefusal } from "./state.js";
@@ -240,19 +235,19 @@ export async function publishMeetingNote(store, scope, { path, markdown, segment
   // A meeting note regenerated over one somebody encrypted stays encrypted. A
   // note we cannot open is left exactly as it is, and the refusal says so
   // rather than replacing an envelope with plaintext.
-  const previousText = await storedTextAt(store, notePath);
-  const collaborationBase = await generatedCollaborationBase(store, notePath, previousText);
-  const canonicalPreviousText = collaborationBase?.text ?? previousText;
-  const body = await generatedNoteFor(store, markdown, canonicalPreviousText);
-  if (body === null) {
+  // Rebuilt from what is stored, so a write that landed since is read again, never merged into it.
+  const put = await rewriteGeneratedNote(store, notePath, async (previousText) => {
+    const body = await generatedNoteFor(store, markdown, previousText);
+    if (body !== null && visibility === "private") await persistExactVisibility(store, notePath, "private", rules);
+    return body;
+  });
+  if (put === null) {
     throw new MeetingRefusal(
       409,
       "note_encrypted",
       "that meeting note is encrypted and this request cannot open it; nothing was written",
     );
   }
-  if (visibility === "private") await persistExactVisibility(store, notePath, "private", rules);
-  const put = await writeGeneratedNote(store, notePath, body, collaborationBase);
   if (visibility === "team") await persistExactVisibility(store, notePath, "team", rules);
   await recordChange(store, "meeting_note", scope, [notePath], {
     etag: put.etag,
