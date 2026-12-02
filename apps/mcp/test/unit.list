@@ -496,3 +496,4 @@ test/writeSafety.test.mjs
 test/noteVersions.test.mjs
 test/answerReport.test.mjs
 test/botMailRules.test.mjs
+test/activitySplicedHeal.test.mjs
