@@ -56,7 +56,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -96,6 +96,11 @@ jobs:
           done
           tickets=$(rows scanTickets)
           runs=$(rows splicedScanRuns)
+          if [ "$runs" != "0" ]; then
+            # Where an earlier run stands, as its status and two counts: never its totals, which only the sealed line carries.
+            state=$(npx convex data splicedScanRuns --limit 5 --format jsonl 2>/dev/null) || { echo "::error::cannot read splicedScanRuns"; exit 1; }
+            printf '%s\n' "$state" | grep '^{' | jq -c '{status, scope, workspacesScanned, workspacesFailed}'
+          fi
           listed=$(npx convex env list 2>/dev/null)
           # Positive control: a blank list must not read as "unset". The scan's staff check needs ADMIN_EMAILS.
           if [ "$(printf '%s\n' "$listed" | grep -c '^ADMIN_EMAILS=' || true)" = "0" ]; then echo "::error::cannot read the deployment's environment"; exit 1; fi
@@ -154,10 +159,22 @@ jobs:
           args=$(jq -nc --arg e "$operator" --arg s "$SCOPE" '{operatorEmail: $e, scope: $s}')
           # One helper for the probe and the final seal, so the probe proves what seals the totals.
           seal_stdin() { node ../../scripts/splice-scan-seal.mjs; }
+          # A call that comes back empty (the CLI stopped waiting at five minutes) or IN_PROGRESS is still running on the
+          # deployment: wait for its lease, then carry on. Six in a row is a stuck run, not a slow one.
+          waits=0
           for call in $(seq 1 400); do
             # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
-            answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null)
-            if [ "$(echo "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: $(echo "$answer" | jq -r '.error // "unknown"')"; exit 1; fi
+            answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null) || answer=""
+            error=$(printf '%s' "$answer" | jq -r '.error // empty' 2>/dev/null || true)
+            if [ -z "$answer" ] || [ "$error" = "IN_PROGRESS" ]; then
+              waits=$((waits + 1))
+              echo "call $call: ${error:-no answer}, wait $waits of 6"
+              if [ "$waits" -ge 6 ]; then echo "::error::the run is stuck"; exit 1; fi
+              sleep 180
+              continue
+            fi
+            waits=0
+            if [ "$(printf '%s' "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: ${error:-unknown}"; exit 1; fi
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then
               echo "done: $(echo "$answer" | jq -c '{done, clean, workspacesFailed}')"
               # The totals, the histogram and the coverage label, sealed: only the key's holder reads them.

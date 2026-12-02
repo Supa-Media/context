@@ -9,7 +9,7 @@
  * - run by staff from the command line, `npx convex run functions/splicedScan:run '{"operatorEmail": "…"}'`, never
  *   a public function; the address must be on the staff allowlist and is the audit trail's actor;
  * - one run, ever: a second is refused once the first is done, and two calls at once are refused by a lease;
- * - each call is bounded (`maxWorkspaces`, 25 to 100), and the next call carries on where it stopped; totals come
+ * - each call is bounded (`maxWorkspaces`, 25 to 100, and `CALL_BUDGET_MS` of time), and the next call carries on where it stopped; totals come
  *   back only once the run is done;
  * - each page of each workspace goes to the gateway's door (`apps/mcp/src/scan/door.js`) on its own single-use
  *   ticket from `scanTickets`, never `moverTickets`; the door reads the notes and answers integers;
@@ -45,11 +45,17 @@ const SCAN_TICKET_TTL_MS = 5 * 60_000;
 /** A call holds the run this long; a call that died lets the next one in after it. */
 const LEASE_MS = 15 * 60_000;
 /**
- * A call scans at least this many workspaces (Reviewer, 2026-12-02), and nothing but how many it scanned comes back
+ * A call scans at least this many workspaces unless it runs out of time (`CALL_BUDGET_MS`) first (Reviewer, 2026-12-02), and nothing but how many it scanned comes back
  * until the run is done, so no call's answer, or the difference between two, is one workspace's counts.
  */
 export const MIN_WORKSPACES = 25;
 const MAX_WORKSPACES = 100;
+/**
+ * A call stops starting workspaces once it has run this long, and answers. `npx convex run` gives up on an answer
+ * after five minutes (its fetch's headers timeout), and the first production run's first call outlived that and
+ * came back empty (2026-12-02). A workspace already started is finished, its pages each bounded by a minute.
+ */
+export const CALL_BUDGET_MS = 150_000;
 
 /**
  * `full` (form responses, meeting notes and captures as well as activity.md) is refused unless the deployment says
@@ -269,6 +275,11 @@ export const recordProgress = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (run === null || run.status !== "running") throw new Error("RUN_GONE");
+    /*
+      A full call that ends after the flag was turned off is not counted: its later pages were refused at the door,
+      and would read as failed workspaces. The mutation reads the flag fresh, unlike the action that called it.
+    */
+    if (run.scope === "full" && !fullScopeAllowed()) throw new Error("FULL_NOT_ALLOWED");
     const totals = { ...emptyScanCounts(), ...run.totals } as ScanCounts;
     for (const key of SCAN_COUNT_KEYS) totals[key] += args.totals[key];
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, (run.histogram[key] ?? 0) + args.histogram[key]])) as Record<(typeof HISTOGRAM_BUCKETS)[number], number>;
@@ -305,7 +316,7 @@ export const recordProgress = internalMutation({
  * once it is done, the totals and the histogram. Integers only.
  */
 export const run = internalAction({
-  args: { operatorEmail: v.string(), maxWorkspaces: v.optional(v.number()), scope: v.optional(scopeValidator) },
+  args: { operatorEmail: v.string(), maxWorkspaces: v.optional(v.number()), scope: v.optional(scopeValidator), budgetMs: v.optional(v.number()) },
   returns: v.union(
     v.object({ ok: v.literal(false), error: v.string() }),
     v.object({ ok: v.literal(true), done: v.literal(false), workspacesScanned: v.number(), workspacesFailed: v.number() }),
@@ -321,6 +332,8 @@ export const run = internalAction({
     }),
   ),
   handler: async (ctx, args): Promise<RunAnswer> => {
+    const startedAt = Date.now();
+    const budget = Math.max(0, Math.min(CALL_BUDGET_MS, args.budgetMs ?? CALL_BUDGET_MS));
     const origin = storageMoverOrigin();
     if (origin === null) return { ok: false as const, error: "NO_GATEWAY" };
     const lease: Lease = await ctx.runMutation(internal.functions.splicedScan.leaseRun, {
@@ -338,14 +351,18 @@ export const run = internalAction({
       internal.functions.splicedScan.nextBindings,
       { ...(lease.after === null ? {} : { after: lease.after }), limit: limit + MIN_WORKSPACES },
     );
-    const finished = fetched.length < limit + MIN_WORKSPACES;
-    const bindings = finished ? fetched : fetched.slice(0, limit);
+    const lastWindow = fetched.length < limit + MIN_WORKSPACES;
+    const bindings = lastWindow ? fetched : fetched.slice(0, limit);
     const totals = emptyScanCounts();
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, 0])) as Histogram;
     let scanned = 0;
     let failed = 0;
     let after: number | null = null;
+    let taken = 0;
     for (const { workspaceId, bindingId, boundAt } of bindings) {
+      // Out of time: answer now, and the next call starts after the last workspace finished. One is always taken.
+      if (taken > 0 && Date.now() - startedAt >= budget) break;
+      taken += 1;
       const found = await scanWorkspace(ctx, workspaceId, bindingId, lease.scope, origin);
       if (found === null) failed += 1;
       else {
@@ -355,6 +372,7 @@ export const run = internalAction({
       }
       after = boundAt;
     }
+    const finished = lastWindow && taken === bindings.length;
     const progress: Progress = await ctx.runMutation(internal.functions.splicedScan.recordProgress, {
       runId: lease.runId,
       after,

@@ -22,7 +22,7 @@ import type { Id } from "../_generated/dataModel";
 import { handleSplicedScan } from "../../mcp/src/scan/door.js";
 import { hashToken, encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { HISTOGRAM_BUCKETS, SCAN_COUNT_KEYS } from "../functions/lib/splicedScan/run";
-import { MIN_WORKSPACES, coverageOf } from "../functions/splicedScan";
+import { CALL_BUDGET_MS, MIN_WORKSPACES, coverageOf } from "../functions/splicedScan";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
@@ -211,6 +211,53 @@ describe("the splice scan", () => {
     // 26 are left, fewer than two floors: the last call takes them all rather than leave a batch of one.
     const last = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 });
     expect(last).toMatchObject({ ok: true, done: true, workspacesScanned: total, totals: { activitySplicedLines: total } });
+  });
+
+  test("a call out of time answers after the workspace it is on, and the next carries on to the same totals", async () => {
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    const t = setupTest();
+    await createUser(t, STAFF);
+    const buckets: Record<string, ReturnType<typeof memoryBucket>> = {};
+    for (let index = 0; index < 3; index += 1) {
+      await workspaceWithBucket(t, `scan-slow-${index}`);
+      buckets[`bucket-scan-slow-${index}`] = memoryBucket({ "notes/a.md": SPLICED_ACTIVITY });
+    }
+    doorBehindFetch(t, buckets);
+    // The CLI waits five minutes for an answer; a call must give one well before that.
+    expect(CALL_BUDGET_MS).toBeLessThanOrEqual(150_000);
+    // A spent budget still takes one workspace, so every call moves the run on.
+    const call = () => t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, budgetMs: 0 });
+    expect(await call()).toEqual({ ok: true, done: false, workspacesScanned: 1, workspacesFailed: 0 });
+    expect(await call()).toEqual({ ok: true, done: false, workspacesScanned: 2, workspacesFailed: 0 });
+    expect(await call()).toMatchObject({ ok: true, done: true, workspacesScanned: 3, workspacesFailed: 0, totals: { activitySplicedLines: 3 } });
+  });
+
+  test("a full call that ends after the flag is turned off counts nothing", async () => {
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    vi.stubEnv("SPLICED_SCAN_FULL", "on");
+    const t = setupTest();
+    await createUser(t, STAFF);
+    const lease = await t.mutation(internal.functions.splicedScan.leaseRun, { operatorEmail: STAFF, scope: "full", now: Date.now() });
+    if (!lease.ok) throw new Error("unreachable");
+    vi.stubEnv("SPLICED_SCAN_FULL", "");
+    const zero = Object.fromEntries(SCAN_COUNT_KEYS.map((key) => [key, 0]));
+    const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, 0]));
+    // The later pages of such a call were refused at the door: counted, they would read as failed workspaces.
+    await expect(
+      t.mutation(internal.functions.splicedScan.recordProgress, {
+        runId: lease.runId,
+        after: 1,
+        scanned: 0,
+        failed: 2,
+        totals: zero as never,
+        histogram: bars as never,
+        finished: true,
+        now: Date.now(),
+      }),
+    ).rejects.toThrow(/FULL_NOT_ALLOWED/);
+    const [row] = await t.run((ctx) => ctx.db.query("splicedScanRuns").collect());
+    expect(row).toMatchObject({ status: "running", workspacesFailed: 0 });
   });
 
   test("a page that fails counts the workspace as failed, not clean, and its words stay in the gateway", async () => {
