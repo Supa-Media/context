@@ -130,3 +130,13 @@ test("the desk read takes no argument and a model's call never reaches it", asyn
   assert.equal((await callToolForSession({ name: "tex_desk", arguments: { op: "read" } }, store, session())).isError, true);
   assert.equal(reads, 0);
 });
+
+test("the desk carries the 1:1's open promises by key, as it carries About me", async () => {
+  const { readDesk, DESK_KEYS_KEY } = await import("../src/texStore/desk.js");
+  const KEY = "notes/0195f3a0-0000-7000-8000-000000000001.md";
+  const bodies = new Map([[DESK_KEYS_KEY, JSON.stringify({ v: 1, direct: { promises: KEY, jobs: false } })], [KEY, "# Open promises\n\n(nothing open)\n"]]);
+  const objects = { get: (key) => (bodies.has(key) ? { etag: "e1", body: new TextEncoder().encode(bodies.get(key)) } : null) };
+  const { notes } = readDesk(objects);
+  assert.equal(notes.promises.text, "# Open promises\n\n(nothing open)\n");
+  assert.equal(notes.jobs, false);
+});

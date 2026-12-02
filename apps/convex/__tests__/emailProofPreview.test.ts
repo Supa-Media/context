@@ -70,3 +70,31 @@ describe("a preview persona's email proof", () => {
     expect(String(error)).toMatch(/press Send/);
   });
 });
+
+describe("a persona on a preview never sees \"Check it's you\"", () => {
+  // Sabotage: drop the deployment check in isTestPersonaHere -> "production still asks" fails;
+  // drop the persona check -> "a real person on a preview still asks" fails.
+  test("a persona's live session is proven with no code", async () => {
+    onPreview();
+    const t = setupTest();
+    const beta = await createUser(t, PERSONA);
+    const phone = await asPhoneOnly(t, beta);
+    expect(await phone.view.query(api.functions.emailProof.myEmailProof, {})).toMatchObject({ proven: true });
+  });
+
+  test("a real person on a preview still asks", async () => {
+    onPreview();
+    const t = setupTest();
+    const ada = await createUser(t, "ada@home.example");
+    const phone = await asPhoneOnly(t, ada);
+    expect(await phone.view.query(api.functions.emailProof.myEmailProof, {})).toMatchObject({ proven: false });
+  });
+
+  test("production still asks a persona-named account", async () => {
+    vi.stubEnv("APP_ENV", "production");
+    const t = setupTest();
+    const beta = await createUser(t, PERSONA);
+    const phone = await asPhoneOnly(t, beta);
+    expect(await phone.view.query(api.functions.emailProof.myEmailProof, {})).toMatchObject({ proven: false });
+  });
+});

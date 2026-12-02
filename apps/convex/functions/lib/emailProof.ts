@@ -3,6 +3,9 @@ import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { attachedEmailsOf } from "./signInEmails";
+import { isIsolatedStaging } from "./otpBypass";
+import { isIsolatedPreview } from "./previewDeployment";
+import { STAGING_PERSONAS } from "./issuedSignInCodes";
 
 /**
  * Your phone opens Context; your email guards it (Dev2, 2026-10-12).
@@ -75,10 +78,27 @@ export async function liveSessionOf(
   return sessionId;
 }
 
+/**
+ * A seeded persona on the isolated staging deployment or an isolated preview:
+ * a fictional account whose mail goes nowhere and whose every sign-in is a
+ * code staff or dev sign-in (Cloudflare Access, supa.media only) issued. Its
+ * live sessions count as email-proven, so a tester is never shown "Check it's
+ * you" for a code no mailbox receives (Billy, 2026-12-01). Production never
+ * matches: both deployment checks are false there, and no persona account can
+ * be signed in to (`issuedSignInCodes.issueTarget` refuses).
+ */
+async function isTestPersonaHere(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
+  if (!isIsolatedStaging() && !isIsolatedPreview()) return false;
+  const user = await ctx.db.get(userId);
+  const email = user?.email?.toLowerCase();
+  return email !== undefined && STAGING_PERSONAS.includes(email);
+}
+
 /** Whether this request's session confirmed an emailed code in the last fifteen minutes. */
 export async function hasEmailProof(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
   const sessionId = await liveSessionOf(ctx, userId);
   if (sessionId === null) return false;
+  if (await isTestPersonaHere(ctx, userId)) return true;
   const proofs = await ctx.db
     .query("emailProofs")
     .withIndex("by_session", (q) => q.eq("sessionId", sessionId))
