@@ -22,7 +22,7 @@ import type { Id } from "../_generated/dataModel";
 import { handleSplicedScan } from "../../mcp/src/scan/door.js";
 import { hashToken, encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { HISTOGRAM_BUCKETS, SCAN_COUNT_KEYS } from "../functions/lib/splicedScan/run";
-import { MIN_WORKSPACES } from "../functions/splicedScan";
+import { MIN_WORKSPACES, coverageOf } from "../functions/splicedScan";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
@@ -43,6 +43,13 @@ const SPLICED_ACTIVITY = [
 ].join("\n");
 
 type T = ReturnType<typeof setupTest>;
+
+/** A form response file, a meeting note and an inbox capture: what only the full scope counts. */
+const OTHER_KINDS: Record<string, string> = {
+  "notes/n-form.md": "<!-- context:form responses id=requests layout=table -->\n\n| title |\n|---|\n",
+  "notes/n-meeting.md": "---\nmeeting-id: m-1\n---\n\n# A call\n",
+  "notes/n-capture.md": "---\ncaptured: 2026-12-01T10:00:00Z\nsource: email\n---\n\n# A capture\n",
+};
 
 function memoryBucket(seed: Record<string, string>) {
   const keys = Object.keys(seed).sort();
@@ -132,7 +139,7 @@ describe("the splice scan", () => {
     const hit = await workspaceWithBucket(t, "hit");
     const clean = await workspaceWithBucket(t, "clean");
     const buckets = {
-      "bucket-hit": memoryBucket({ "notes/n-activity.md": SPLICED_ACTIVITY, [`notes/${SENTINEL}.md`]: `# ${SENTINEL}\n` }),
+      "bucket-hit": memoryBucket({ "notes/n-activity.md": SPLICED_ACTIVITY, [`notes/${SENTINEL}.md`]: `# ${SENTINEL}\n`, ...OTHER_KINDS }),
       "bucket-clean": memoryBucket({ "notes/n-1.md": "# plain\n" }),
     };
     const { sent, answers, elsewhere } = doorBehindFetch(t, buckets);
@@ -153,11 +160,17 @@ describe("the splice scan", () => {
 
     expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 2, workspacesFailed: 0 });
     if (!answer.ok || !answer.done) throw new Error("unreachable");
-    expect(Object.keys(answer).sort()).toEqual(["done", "histogram", "ok", "totals", "workspacesFailed", "workspacesScanned"]);
+    expect(Object.keys(answer).sort()).toEqual(["clean", "coverage", "done", "histogram", "ok", "totals", "workspacesFailed", "workspacesScanned"]);
+    expect(answer.clean).toBe(false);
+    expect(answer.coverage).toBe(
+      "id-keyed notes only; activity.md only; form responses, meeting notes and captures not scanned; 0 workspaces failed and excluded; " +
+        "0 sealed notes not opened; clean describes only what was scanned",
+    );
     expect(Object.keys(answer.totals).sort()).toEqual([...SCAN_COUNT_KEYS].sort());
     expect(Object.keys(answer.histogram).sort()).toEqual([...HISTOGRAM_BUCKETS].sort());
     expect(isIntegerRecord(answer.totals) && isIntegerRecord(answer.histogram)).toBe(true);
-    expect(answer.totals).toMatchObject({ notesRead: 3, activityFiles: 1, activitySplicedLines: 1 });
+    // The default scope is activity.md alone: a form, a meeting note and a capture are read past, never counted.
+    expect(answer.totals).toMatchObject({ notesRead: 6, activityFiles: 1, activitySplicedLines: 1, formFiles: 0, meetingNotes: 0, captures: 0 });
     expect(answer.histogram).toEqual({ "0": 1, "1": 1, "2-5": 0, "6-50": 0, "51+": 0 });
 
     // Every ticket is gone, and the trail has a start and an end, naming no workspace.
@@ -168,18 +181,21 @@ describe("the splice scan", () => {
       ["scan.spliced", "end", STAFF],
     ]);
     expect(JSON.stringify(audit)).not.toContain(String(hit));
+    expect(audit[0]!.details).toMatchObject({ scope: "activity" });
+    expect(audit[1]!.details).toMatchObject({ scope: "activity", workspacesFailed: 0, clean: false });
 
     // One run, ever.
     expect(await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF })).toEqual({ ok: false, error: "ALREADY_RUN" });
   });
 
-  test("a call takes at least 25 workspaces, says only how many until the run is done, and the next carries on", async () => {
+  test("a call takes at least 25 workspaces, says only how many until the run is done, and folds a short last batch in", async () => {
     vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
     vi.stubEnv("ADMIN_EMAILS", STAFF);
     const t = setupTest();
     await createUser(t, STAFF);
     const buckets: Record<string, ReturnType<typeof memoryBucket>> = {};
-    for (let index = 0; index < MIN_WORKSPACES + 1; index += 1) {
+    const total = 2 * MIN_WORKSPACES + 1;
+    for (let index = 0; index < total; index += 1) {
       await workspaceWithBucket(t, `scan-many-${index}`);
       buckets[`bucket-scan-many-${index}`] = memoryBucket({ "notes/a.md": SPLICED_ACTIVITY });
     }
@@ -187,8 +203,9 @@ describe("the splice scan", () => {
     // Asking for one is asking for the floor: no call's answer, or the gap between two, is one workspace's counts.
     const first = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 });
     expect(first).toEqual({ ok: true, done: false, workspacesScanned: MIN_WORKSPACES, workspacesFailed: 0 });
+    // 26 are left, fewer than two floors: the last call takes them all rather than leave a batch of one.
     const last = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 });
-    expect(last).toMatchObject({ ok: true, done: true, workspacesScanned: MIN_WORKSPACES + 1, totals: { activitySplicedLines: MIN_WORKSPACES + 1 } });
+    expect(last).toMatchObject({ ok: true, done: true, workspacesScanned: total, totals: { activitySplicedLines: total } });
   });
 
   test("a page that fails counts the workspace as failed, not clean, and its words stay in the gateway", async () => {
@@ -202,7 +219,31 @@ describe("the splice scan", () => {
     expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 0, workspacesFailed: 1 });
     if (!answer.ok || !answer.done) throw new Error("unreachable");
     expect(answer.histogram["0"]).toBe(0);
+    // A workspace that was not looked at makes the run not clean, and the label says how many.
+    expect(answer.clean).toBe(false);
+    expect(answer.coverage).toMatch(/; 1 workspace failed and excluded; /);
     expect(answers.join("")).not.toContain(SENTINEL);
+  });
+
+  test("the full scope is refused until the deployment allows it, and then counts every kind", async () => {
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    const t = setupTest();
+    await createUser(t, STAFF);
+    await workspaceWithBucket(t, "kinds");
+    doorBehindFetch(t, { "bucket-kinds": memoryBucket({ "notes/n-activity.md": SPLICED_ACTIVITY, ...OTHER_KINDS }) });
+    expect(await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, scope: "full" })).toEqual({ ok: false, error: "FULL_NOT_ALLOWED" });
+    expect(await t.run((ctx) => ctx.db.query("splicedScanRuns").collect())).toEqual([]);
+    vi.stubEnv("SPLICED_SCAN_FULL", "on");
+    const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, scope: "full" });
+    expect(answer).toMatchObject({ ok: true, done: true, totals: { activityFiles: 1, formFiles: 1, meetingNotes: 1, captures: 1 } });
+    if (!answer.ok || !answer.done) throw new Error("unreachable");
+    expect(answer.coverage).toMatch(/^id-keyed notes only; body splices in meeting notes and captures not counted/);
+  });
+
+  test("the coverage label names the sealed notes it never opened", () => {
+    expect(coverageOf("activity", 0, 2)).toMatch(/; 2 sealed notes not opened; clean describes only what was scanned$/);
+    expect(coverageOf("full", 1, 1)).toMatch(/; 1 workspace failed and excluded; 1 sealed note not opened; /);
   });
 
   test("only staff with an account may run it, and never two calls at once", async () => {
@@ -211,22 +252,26 @@ describe("the splice scan", () => {
     const t = setupTest();
     await createUser(t, STAFF);
     await createUser(t, "someone@example.invalid");
-    const lease = (operatorEmail: string) => t.mutation(internal.functions.splicedScan.leaseRun, { operatorEmail, now: Date.now() });
+    const lease = (operatorEmail: string) => t.mutation(internal.functions.splicedScan.leaseRun, { operatorEmail, scope: "activity", now: Date.now() });
     expect(await lease("someone@example.invalid")).toEqual({ ok: false, error: "NOT_STAFF" });
     expect(await lease("no-account@example.invalid")).toEqual({ ok: false, error: "NOT_STAFF" });
     expect(await lease(STAFF)).toMatchObject({ ok: true });
     expect(await lease(STAFF)).toEqual({ ok: false, error: "IN_PROGRESS" });
     // A call that died lets the next one in once its lease runs out.
-    const later = await t.mutation(internal.functions.splicedScan.leaseRun, { operatorEmail: STAFF, now: Date.now() + 16 * 60_000 });
-    expect(later).toMatchObject({ ok: true });
+    const after = Date.now() + 16 * 60_000;
+    // A run keeps its scope: a call asking for another is refused even once the lease is free.
+    vi.stubEnv("SPLICED_SCAN_FULL", "on");
+    expect(await t.mutation(internal.functions.splicedScan.leaseRun, { operatorEmail: STAFF, scope: "full", now: after })).toEqual({ ok: false, error: "SCOPE_MISMATCH" });
+    const later = await t.mutation(internal.functions.splicedScan.leaseRun, { operatorEmail: STAFF, scope: "activity", now: after });
+    expect(later).toMatchObject({ ok: true, scope: "activity" });
     expect(await t.run((ctx) => ctx.db.query("splicedScanRuns").collect())).toHaveLength(1);
   });
 });
 
 describe("the scan's tickets", () => {
-  async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now(), bindingOf = workspaceId) {
+  async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now(), bindingOf = workspaceId, scope: "activity" | "full" = "activity") {
     const bindingId = (await t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", bindingOf)).unique()))!._id;
-    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, bindingId, now });
+    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, bindingId, scope, now });
   }
   const open = async (t: T, ticket: string) => (await (await gatewayPost(t, "/gateway/scan/open", { ticket })).json()).opened;
 
@@ -236,7 +281,8 @@ describe("the scan's tickets", () => {
     await minted(t, workspaceId, "good");
     const opened = await open(t, "good");
     expect(opened).toMatchObject({ workspaceId: String(workspaceId), cursor: null, binding: { workspaceId: String(workspaceId), bucket: "bucket-tickets" } });
-    expect(Object.keys(opened).sort()).toEqual(["binding", "cursor", "managedEncryption", "workspaceId"]);
+    expect(Object.keys(opened).sort()).toEqual(["binding", "cursor", "managedEncryption", "scope", "workspaceId"]);
+    expect(opened.scope).toBe("activity");
     expect(await open(t, "good")).toBeNull();
     await minted(t, workspaceId, "expired", Date.now() - 6 * 60_000);
     expect(await open(t, "expired")).toBeNull();
@@ -253,6 +299,19 @@ describe("the scan's tickets", () => {
     const response = await gatewayPost(t, "/gateway/scan/open", { ticket: "crossed-row" });
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("bucket-row");
+  });
+
+  test("a full ticket opens nothing once the deployment no longer allows the full scope", async () => {
+    const t = setupTest();
+    const workspaceId = await workspaceWithBucket(t, "full-off");
+    vi.stubEnv("SPLICED_SCAN_FULL", "on");
+    await minted(t, workspaceId, "full-on", Date.now(), workspaceId, "full");
+    expect((await open(t, "full-on")).scope).toBe("full");
+    await minted(t, workspaceId, "full-then-off", Date.now(), workspaceId, "full");
+    vi.stubEnv("SPLICED_SCAN_FULL", "");
+    const response = await gatewayPost(t, "/gateway/scan/open", { ticket: "full-then-off" });
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("bucket-full-off");
   });
 
   test("the door needs the gateway secret", async () => {

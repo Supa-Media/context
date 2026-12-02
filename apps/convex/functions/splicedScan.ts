@@ -33,6 +33,7 @@ import {
   HISTOGRAM_BUCKETS,
   SCAN_COUNT_KEYS,
   type ScanCounts,
+  type ScanScope,
   bucketOf,
   damageOf,
   emptyScanCounts,
@@ -50,6 +51,29 @@ const LEASE_MS = 15 * 60_000;
 export const MIN_WORKSPACES = 25;
 const MAX_WORKSPACES = 100;
 
+/**
+ * `full` (form responses, meeting notes and captures as well as activity.md) is refused unless the deployment says
+ * so, and the deployment says so only once Billy's yes is recorded (Reviewer, 2026-12-02): a guard, not a promise.
+ */
+export const FULL_SCOPE_ENV_VAR = "SPLICED_SCAN_FULL";
+const fullScopeAllowed = () => process.env[FULL_SCOPE_ENV_VAR] === "on";
+
+const scopeValidator = v.union(v.literal("activity"), v.literal("full"));
+
+/**
+ * What the done answer covers, said with the numbers so they are never read for more than they are. A sealed note is
+ * never opened, so `clean` says nothing about one (Reviewer, 2026-12-02).
+ */
+export function coverageOf(scope: ScanScope, workspacesFailed: number, sealedSkipped: number): string {
+  const kinds =
+    scope === "activity"
+      ? "activity.md only; form responses, meeting notes and captures not scanned"
+      : "body splices in meeting notes and captures not counted, only front matter that no longer parses";
+  const failed = `${workspacesFailed} ${workspacesFailed === 1 ? "workspace" : "workspaces"} failed and excluded`;
+  const sealed = `${sealedSkipped} sealed ${sealedSkipped === 1 ? "note" : "notes"} not opened`;
+  return `id-keyed notes only; ${kinds}; ${failed}; ${sealed}; clean describes only what was scanned`;
+}
+
 const counts = v.object(Object.fromEntries(SCAN_COUNT_KEYS.map((key) => [key, v.number()])) as Record<(typeof SCAN_COUNT_KEYS)[number], ReturnType<typeof v.number>>);
 type Histogram = Record<(typeof HISTOGRAM_BUCKETS)[number], number>;
 type Opened = {
@@ -57,13 +81,14 @@ type Opened = {
   binding: S3GatewayCredential & { workspaceId: Id<"workspaces"> };
   managedEncryption: { current: string; keys: Record<string, string> } | null;
   cursor: string | null;
+  scope: ScanScope;
 };
-type Lease = { ok: true; runId: Id<"splicedScanRuns">; after: number | null } | { ok: false; error: string };
+type Lease = { ok: true; runId: Id<"splicedScanRuns">; after: number | null; scope: ScanScope } | { ok: false; error: string };
 type Progress = { workspacesScanned: number; workspacesFailed: number; totals: ScanCounts; histogram: Histogram };
 type RunAnswer =
   | { ok: false; error: string }
   | { ok: true; done: false; workspacesScanned: number; workspacesFailed: number }
-  | ({ ok: true; done: true } & Progress);
+  | ({ ok: true; done: true; clean: boolean; coverage: string } & Progress);
 
 const histogram = v.object(Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, v.number()])) as Record<(typeof HISTOGRAM_BUCKETS)[number], ReturnType<typeof v.number>>);
 
@@ -75,6 +100,7 @@ export const mintScan = internalMutation({
     hashedTicket: v.string(),
     workspaceId: v.id("workspaces"),
     bindingId: v.id("storageBindings"),
+    scope: scopeValidator,
     cursor: v.optional(v.string()),
     now: v.number(),
   },
@@ -86,6 +112,7 @@ export const mintScan = internalMutation({
       hashedTicket: args.hashedTicket,
       workspaceId: args.workspaceId,
       bindingId: args.bindingId,
+      scope: args.scope,
       purpose: "spliced_scan",
       ...(args.cursor === undefined ? {} : { cursor: args.cursor }),
       createdAt: args.now,
@@ -100,14 +127,19 @@ export const claimScan = internalMutation({
   args: { hashedTicket: v.string(), now: v.number() },
   returns: v.union(
     v.null(),
-    v.object({ workspaceId: v.id("workspaces"), bindingId: v.id("storageBindings"), cursor: v.union(v.string(), v.null()) }),
+    v.object({
+      workspaceId: v.id("workspaces"),
+      bindingId: v.id("storageBindings"),
+      scope: scopeValidator,
+      cursor: v.union(v.string(), v.null()),
+    }),
   ),
   handler: async (ctx, args) => {
     const row = await ctx.db.query("scanTickets").withIndex("by_hashed_ticket", (q) => q.eq("hashedTicket", args.hashedTicket)).unique();
     if (row === null) return null;
     await ctx.db.delete(row._id);
     if (row.expiresAt <= args.now || row.purpose !== "spliced_scan") return null;
-    return { workspaceId: row.workspaceId, bindingId: row.bindingId, cursor: row.cursor ?? null };
+    return { workspaceId: row.workspaceId, bindingId: row.bindingId, scope: row.scope, cursor: row.cursor ?? null };
   },
 });
 
@@ -143,9 +175,11 @@ export const openScan = internalAction({
   args: { hashedTicket: v.string() },
   returns: v.any(),
   handler: async (ctx, args): Promise<Opened | null> => {
-    const ticket: { workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; cursor: string | null } | null =
+    const ticket: { workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; scope: ScanScope; cursor: string | null } | null =
       await ctx.runMutation(internal.functions.splicedScan.claimScan, { hashedTicket: args.hashedTicket, now: Date.now() });
     if (ticket === null) return null;
+    // The flag is read again at the door: a full ticket minted before it was turned off opens nothing (Reviewer, 2026-12-02).
+    if (ticket.scope === "full" && !fullScopeAllowed()) throw new Error("UNAVAILABLE");
     const owner: Id<"workspaces"> | null = await ctx.runQuery(internal.functions.splicedScan.bindingOwner, { bindingId: ticket.bindingId });
     if (owner === null || owner !== ticket.workspaceId) throw new Error("MISMATCH");
     const binding: S3GatewayCredential | null = await ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId: ticket.workspaceId });
@@ -156,6 +190,8 @@ export const openScan = internalAction({
       binding: { ...binding, workspaceId: owner },
       managedEncryption: encryption === null ? null : { current: encryption.current, keys: encryption.keys },
       cursor: ticket.cursor,
+      // What the door may count: the spent ticket's, never the request's.
+      scope: ticket.scope,
     };
   },
 });
@@ -180,9 +216,9 @@ export const nextBindings = internalQuery({
  * once the run is done, and while another call holds the lease.
  */
 export const leaseRun = internalMutation({
-  args: { operatorEmail: v.string(), now: v.number() },
+  args: { operatorEmail: v.string(), scope: scopeValidator, now: v.number() },
   returns: v.union(
-    v.object({ ok: v.literal(true), runId: v.id("splicedScanRuns"), after: v.union(v.number(), v.null()) }),
+    v.object({ ok: v.literal(true), runId: v.id("splicedScanRuns"), after: v.union(v.number(), v.null()), scope: scopeValidator }),
     v.object({ ok: v.literal(false), error: v.string() }),
   ),
   handler: async (ctx, args) => {
@@ -190,16 +226,20 @@ export const leaseRun = internalMutation({
     if (!isAdminEmail(email)) return { ok: false as const, error: "NOT_STAFF" };
     const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
     if (user === null) return { ok: false as const, error: "NOT_STAFF" };
+    if (args.scope === "full" && !fullScopeAllowed()) return { ok: false as const, error: "FULL_NOT_ALLOWED" };
     const done = await ctx.db.query("splicedScanRuns").withIndex("by_status", (q) => q.eq("status", "done")).first();
     if (done !== null) return { ok: false as const, error: "ALREADY_RUN" };
     const running = await ctx.db.query("splicedScanRuns").withIndex("by_status", (q) => q.eq("status", "running")).first();
     if (running !== null) {
       if (running.heartbeatAt + LEASE_MS > args.now) return { ok: false as const, error: "IN_PROGRESS" };
+      // A run keeps the scope it started with; a call asking for another is refused, not quietly widened.
+      if (running.scope !== args.scope) return { ok: false as const, error: "SCOPE_MISMATCH" };
       await ctx.db.patch(running._id, { heartbeatAt: args.now });
-      return { ok: true as const, runId: running._id, after: running.afterBoundAt ?? null };
+      return { ok: true as const, runId: running._id, after: running.afterBoundAt ?? null, scope: running.scope };
     }
     const runId = await ctx.db.insert("splicedScanRuns", {
       status: "running",
+      scope: args.scope,
       actorUserId: user._id,
       startedAt: args.now,
       heartbeatAt: args.now,
@@ -208,8 +248,8 @@ export const leaseRun = internalMutation({
       totals: emptyScanCounts(),
       histogram: Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, 0])),
     });
-    await recordAdminAudit(ctx, { userId: user._id, email }, "scan.spliced", "start", { at: args.now });
-    return { ok: true as const, runId, after: null };
+    await recordAdminAudit(ctx, { userId: user._id, email }, "scan.spliced", "start", { at: args.now, scope: args.scope });
+    return { ok: true as const, runId, after: null, scope: args.scope };
   },
 });
 
@@ -247,9 +287,12 @@ export const recordProgress = internalMutation({
     if (args.finished) {
       const user = await ctx.db.get(run.actorUserId);
       await recordAdminAudit(ctx, { userId: run.actorUserId, email: user?.email ?? "" }, "scan.spliced", "end", {
+        scope: run.scope,
         workspacesScanned,
         workspacesFailed,
         damaged: damageOf(totals),
+        // A workspace that failed was not looked at, so a run with one is never clean.
+        clean: workspacesFailed === 0 && damageOf(totals) === 0,
         durationMs: args.now - run.startedAt,
       });
     }
@@ -262,29 +305,48 @@ export const recordProgress = internalMutation({
  * once it is done, the totals and the histogram. Integers only.
  */
 export const run = internalAction({
-  args: { operatorEmail: v.string(), maxWorkspaces: v.optional(v.number()) },
+  args: { operatorEmail: v.string(), maxWorkspaces: v.optional(v.number()), scope: v.optional(scopeValidator) },
   returns: v.union(
     v.object({ ok: v.literal(false), error: v.string() }),
     v.object({ ok: v.literal(true), done: v.literal(false), workspacesScanned: v.number(), workspacesFailed: v.number() }),
-    v.object({ ok: v.literal(true), done: v.literal(true), workspacesScanned: v.number(), workspacesFailed: v.number(), totals: counts, histogram }),
+    v.object({
+      ok: v.literal(true),
+      done: v.literal(true),
+      clean: v.boolean(),
+      coverage: v.string(),
+      workspacesScanned: v.number(),
+      workspacesFailed: v.number(),
+      totals: counts,
+      histogram,
+    }),
   ),
   handler: async (ctx, args): Promise<RunAnswer> => {
     const origin = storageMoverOrigin();
     if (origin === null) return { ok: false as const, error: "NO_GATEWAY" };
-    const lease: Lease = await ctx.runMutation(internal.functions.splicedScan.leaseRun, { operatorEmail: args.operatorEmail, now: Date.now() });
+    const lease: Lease = await ctx.runMutation(internal.functions.splicedScan.leaseRun, {
+      operatorEmail: args.operatorEmail,
+      scope: args.scope ?? "activity",
+      now: Date.now(),
+    });
     if (!lease.ok) return lease;
     const limit = Math.max(MIN_WORKSPACES, Math.min(MAX_WORKSPACES, Math.floor(args.maxWorkspaces ?? MIN_WORKSPACES)));
-    const bindings: Array<{ workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; boundAt: number }> = await ctx.runQuery(internal.functions.splicedScan.nextBindings, {
-      ...(lease.after === null ? {} : { after: lease.after }),
-      limit,
-    });
+    /*
+      A last batch shorter than the floor would make the gap between two runs' totals a few workspaces' counts, so
+      when fewer than the floor would be left after this call, they are folded into it (Reviewer, 2026-12-02).
+    */
+    const fetched: Array<{ workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; boundAt: number }> = await ctx.runQuery(
+      internal.functions.splicedScan.nextBindings,
+      { ...(lease.after === null ? {} : { after: lease.after }), limit: limit + MIN_WORKSPACES },
+    );
+    const finished = fetched.length < limit + MIN_WORKSPACES;
+    const bindings = finished ? fetched : fetched.slice(0, limit);
     const totals = emptyScanCounts();
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, 0])) as Histogram;
     let scanned = 0;
     let failed = 0;
     let after: number | null = null;
     for (const { workspaceId, bindingId, boundAt } of bindings) {
-      const found = await scanWorkspace(ctx, workspaceId, bindingId, origin);
+      const found = await scanWorkspace(ctx, workspaceId, bindingId, lease.scope, origin);
       if (found === null) failed += 1;
       else {
         scanned += 1;
@@ -300,12 +362,18 @@ export const run = internalAction({
       failed,
       totals,
       histogram: bars,
-      finished: bindings.length < limit,
+      finished,
       now: Date.now(),
     });
-    if (bindings.length >= limit) {
+    if (!finished) {
       return { ok: true as const, done: false as const, workspacesScanned: progress.workspacesScanned, workspacesFailed: progress.workspacesFailed };
     }
-    return { ok: true as const, done: true as const, ...progress };
+    return {
+      ok: true as const,
+      done: true as const,
+      clean: progress.workspacesFailed === 0 && damageOf(progress.totals) === 0,
+      coverage: coverageOf(lease.scope, progress.workspacesFailed, progress.totals.sealedSkipped),
+      ...progress,
+    };
   },
 });

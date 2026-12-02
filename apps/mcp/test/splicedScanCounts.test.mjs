@@ -21,7 +21,7 @@ import { renderResponsesFile } from "../src/forms/render.js";
 import { COUNT_KEYS, addCounts, countNote, emptyCounts } from "../src/scan/splicedCounts.js";
 import { writeInboxCapture } from "../src/ingestion/inboxRoute.js";
 
-const counted = (...texts) => texts.reduce((counts, text) => countNote(counts, text), emptyCounts());
+const counted = (...texts) => texts.reduce((counts, text) => countNote(counts, text, "full"), emptyCounts());
 
 function activityFile() {
   let text = "";
@@ -90,6 +90,21 @@ test("whole notes of every kind count as read and spliced nowhere", async () => 
     meetingNotes: 1,
     captures: 1,
   });
+});
+
+test("the activity scope, the default, counts activity.md alone and passes every other kind over", async () => {
+  const notes = [
+    activityFile(),
+    renderResponsesFile(TABLE, [response("r-00000001", ["@ed", "@seyi"])]),
+    meetingNote(),
+    await captureNote(),
+  ];
+  for (const counts of [
+    notes.reduce((into, text) => countNote(into, text), emptyCounts()),
+    notes.reduce((into, text) => countNote(into, text, "activity"), emptyCounts()),
+  ]) {
+    assert.deepEqual(counts, { ...emptyCounts(), notesRead: 4, activityFiles: 1 });
+  }
 });
 
 test("a spliced activity line counts one, exactly", () => {

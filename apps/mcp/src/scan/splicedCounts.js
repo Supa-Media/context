@@ -45,8 +45,14 @@ export function addCounts(into, more) {
   return into;
 }
 
-/** Count one note's text into `counts`. */
-export function countNote(counts, text) {
+/**
+ * What a run may count, set on the spent ticket and never by the caller (Reviewer, 2026-12-02): `activity` counts
+ * activity.md alone, and `full` adds form responses, meeting notes and inbox captures, once Billy has said yes to it.
+ */
+export const SCAN_SCOPES = Object.freeze(["activity", "full"]);
+
+/** Count one note's text into `counts`. Under `activity` scope every other kind is passed over, uncounted. */
+export function countNote(counts, text, scope = "activity") {
   if (typeof text !== "string") return counts;
   counts.notesRead += 1;
   if (isEncryptedNote(text)) {
@@ -58,6 +64,7 @@ export function countNote(counts, text) {
     counts.activitySplicedLines += splicedActivityLines(text);
     return counts;
   }
+  if (scope !== "full") return counts;
   const firstLine = text.slice(0, text.indexOf("\n") === -1 ? text.length : text.indexOf("\n")).trim();
   const form = MARKER_RE.exec(firstLine);
   if (form) {
