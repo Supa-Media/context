@@ -9,7 +9,7 @@
  * - run by staff from the command line, `npx convex run functions/splicedScan:run '{"operatorEmail": "…"}'`, never
  *   a public function; the address must be on the staff allowlist and is the audit trail's actor;
  * - one run, ever: a second is refused once the first is done, and two calls at once are refused by a lease;
- * - each call is bounded (`maxWorkspaces`, 25 to 100), and the next call carries on where it stopped; totals come
+ * - each call is bounded (`maxWorkspaces`, 25 to 100, and `CALL_BUDGET_MS` of time), and the next call carries on where it stopped; totals come
  *   back only once the run is done;
  * - each page of each workspace goes to the gateway's door (`apps/mcp/src/scan/door.js`) on its own single-use
  *   ticket from `scanTickets`, never `moverTickets`; the door reads the notes and answers integers;
@@ -45,11 +45,19 @@ const SCAN_TICKET_TTL_MS = 5 * 60_000;
 /** A call holds the run this long; a call that died lets the next one in after it. */
 const LEASE_MS = 15 * 60_000;
 /**
- * A call scans at least this many workspaces (Reviewer, 2026-12-02), and nothing but how many it scanned comes back
+ * A call scans at least this many workspaces unless it runs out of time (`CALL_BUDGET_MS`) first (Reviewer, 2026-12-02), and nothing but how many it scanned comes back
  * until the run is done, so no call's answer, or the difference between two, is one workspace's counts.
  */
 export const MIN_WORKSPACES = 25;
 const MAX_WORKSPACES = 100;
+/**
+ * A call stops starting workspaces once it has run this long, and answers. Convex ends an action at ten minutes, and
+ * a workspace already started is finished, so this leaves room for one more. `npx convex run` stops waiting at five
+ * minutes (its fetch's headers timeout; the first production call came back empty for it, 2026-12-02), so the
+ * workflow waits out a call that outlives the CLI and calls again (Reviewer, 2026-12-02: longer calls, not batches
+ * under the floor). Fixed: no caller can shorten it.
+ */
+export const CALL_BUDGET_MS = 420_000;
 
 /**
  * `full` (form responses, meeting notes and captures as well as activity.md) is refused unless the deployment says
@@ -139,6 +147,10 @@ export const claimScan = internalMutation({
     if (row === null) return null;
     await ctx.db.delete(row._id);
     if (row.expiresAt <= args.now || row.purpose !== "spliced_scan") return null;
+    // The door opens storage only while a run is under way: once it is done, `/gateway/scan/open` opens nothing
+    // (Architect, 2026-12-02: the route is off after the scan; its removal follows in its own pull request).
+    const running = await ctx.db.query("splicedScanRuns").withIndex("by_status", (q) => q.eq("status", "running")).first();
+    if (running === null) return null;
     return { workspaceId: row.workspaceId, bindingId: row.bindingId, scope: row.scope, cursor: row.cursor ?? null };
   },
 });
@@ -269,6 +281,11 @@ export const recordProgress = internalMutation({
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (run === null || run.status !== "running") throw new Error("RUN_GONE");
+    /*
+      A full call that ends after the flag was turned off is not counted: its later pages were refused at the door,
+      and would read as failed workspaces. The mutation reads the flag fresh, unlike the action that called it.
+    */
+    if (run.scope === "full" && !fullScopeAllowed()) throw new Error("FULL_NOT_ALLOWED");
     const totals = { ...emptyScanCounts(), ...run.totals } as ScanCounts;
     for (const key of SCAN_COUNT_KEYS) totals[key] += args.totals[key];
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, (run.histogram[key] ?? 0) + args.histogram[key]])) as Record<(typeof HISTOGRAM_BUCKETS)[number], number>;
@@ -301,6 +318,47 @@ export const recordProgress = internalMutation({
 });
 
 /**
+ * The finished run's answer, for staff, when the call that finished it lost its answer on the way back (the CLI
+ * stops waiting at five minutes). The same integers that call would have answered; refused until the run is done.
+ */
+export const result = internalQuery({
+  args: { operatorEmail: v.string() },
+  returns: v.union(
+    v.object({ ok: v.literal(false), error: v.string() }),
+    v.object({
+      ok: v.literal(true),
+      done: v.literal(true),
+      clean: v.boolean(),
+      coverage: v.string(),
+      workspacesScanned: v.number(),
+      workspacesFailed: v.number(),
+      totals: counts,
+      histogram,
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const email = args.operatorEmail.trim().toLowerCase();
+    if (!isAdminEmail(email)) return { ok: false as const, error: "NOT_STAFF" };
+    const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+    if (user === null) return { ok: false as const, error: "NOT_STAFF" };
+    const done = await ctx.db.query("splicedScanRuns").withIndex("by_status", (q) => q.eq("status", "done")).first();
+    if (done === null) return { ok: false as const, error: "NOT_DONE" };
+    const totals = { ...emptyScanCounts(), ...done.totals } as ScanCounts;
+    const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, done.histogram[key] ?? 0])) as Histogram;
+    return {
+      ok: true as const,
+      done: true as const,
+      clean: done.workspacesFailed === 0 && damageOf(totals) === 0,
+      coverage: coverageOf(done.scope, done.workspacesFailed, totals.sealedSkipped),
+      workspacesScanned: done.workspacesScanned,
+      workspacesFailed: done.workspacesFailed,
+      totals,
+      histogram: bars,
+    };
+  },
+});
+
+/**
  * One bounded call of the scan. Answers whether the run is done and how many workspaces were scanned and failed, and,
  * once it is done, the totals and the histogram. Integers only.
  */
@@ -321,6 +379,7 @@ export const run = internalAction({
     }),
   ),
   handler: async (ctx, args): Promise<RunAnswer> => {
+    const startedAt = Date.now();
     const origin = storageMoverOrigin();
     if (origin === null) return { ok: false as const, error: "NO_GATEWAY" };
     const lease: Lease = await ctx.runMutation(internal.functions.splicedScan.leaseRun, {
@@ -338,14 +397,18 @@ export const run = internalAction({
       internal.functions.splicedScan.nextBindings,
       { ...(lease.after === null ? {} : { after: lease.after }), limit: limit + MIN_WORKSPACES },
     );
-    const finished = fetched.length < limit + MIN_WORKSPACES;
-    const bindings = finished ? fetched : fetched.slice(0, limit);
+    const lastWindow = fetched.length < limit + MIN_WORKSPACES;
+    const bindings = lastWindow ? fetched : fetched.slice(0, limit);
     const totals = emptyScanCounts();
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, 0])) as Histogram;
     let scanned = 0;
     let failed = 0;
     let after: number | null = null;
+    let taken = 0;
     for (const { workspaceId, bindingId, boundAt } of bindings) {
+      // Out of time: answer now, and the next call starts after the last workspace finished. One is always taken.
+      if (taken > 0 && Date.now() - startedAt >= CALL_BUDGET_MS) break;
+      taken += 1;
       const found = await scanWorkspace(ctx, workspaceId, bindingId, lease.scope, origin);
       if (found === null) failed += 1;
       else {
@@ -355,6 +418,7 @@ export const run = internalAction({
       }
       after = boundAt;
     }
+    const finished = lastWindow && taken === bindings.length;
     const progress: Progress = await ctx.runMutation(internal.functions.splicedScan.recordProgress, {
       runId: lease.runId,
       after,
