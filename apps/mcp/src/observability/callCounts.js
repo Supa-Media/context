@@ -22,6 +22,9 @@
  *
  * - The door writes `door` for every control-plane call it lets through: the op and the caller's own fixed label
  *   (`x-door-caller`: `file:<operation>`, `tree`, `facts`, or the calling module's name), indexed by workspace.
+ *   doubles = [1, the request's bytes as the caller sent them, the response's bytes as the caller got them]
+ *   (double1 stays 1, so a count query still sums it), written once when the response's last byte has passed
+ *   (`meterDoorResponse`): sizes only, never a body.
  *
  * Writing a point never throws and never waits: a missing binding (tests, self-hosting) writes nothing.
  */
@@ -132,19 +135,78 @@ export function countObjectCall(env, objectId, op, caller) {
 
 const LABEL = /^[a-z][a-zA-Z0-9:._-]{0,47}$/;
 
-/** The door's point for one control-plane call: the op and the caller's own label (`file:<operation>`, `tree`, ...). */
-export function countDoorCall(env, workspaceId, op, caller) {
+/** A byte count as a non-negative whole number: anything else is 0, and a size past what a double holds exactly is capped. */
+const byteCount = (n) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), Number.MAX_SAFE_INTEGER) : 0);
+
+/**
+ * The door's point for one control-plane call: the op and the caller's own label (`file:<operation>`, `tree`, ...),
+ * with the request's and the response's bytes (Finance, 2026-11-28: which caller moves Convex's egress).
+ */
+export function countDoorCall(env, workspaceId, op, caller, requestBytes = 0, responseBytes = 0) {
   try {
     const dataset = env?.CALL_COUNTS;
     if (!dataset || typeof dataset.writeDataPoint !== "function") return;
     dataset.writeDataPoint({
       indexes: [typeof workspaceId === "string" ? workspaceId.slice(0, 96) : "unknown"],
       blobs: ["door", typeof op === "string" && OP.test(op) ? op : "other", typeof caller === "string" && LABEL.test(caller) ? caller : "unlabelled"],
-      doubles: [1],
+      doubles: [1, byteCount(requestBytes), byteCount(responseBytes)],
     });
   } catch {
     // Counting never fails a call.
   }
+}
+
+/**
+ * Hand `response` back with `count(bytes)` called once, with its body's size, and the body never read here or held.
+ * A `Content-Length` is the size, and the response is returned as it is. With none, the body is passed through chunk
+ * by chunk, unchanged and still streaming, and counted when it ends, fails or the caller cancels it. No body is 0.
+ */
+export function meterDoorResponse(response, count) {
+  let counted = false;
+  const once = (n) => {
+    if (counted) return;
+    counted = true;
+    try {
+      count(n);
+    } catch {
+      // Counting never fails a call.
+    }
+  };
+  const length = response.headers.get("content-length");
+  if (length !== null && /^\d{1,16}$/.test(length.trim())) {
+    once(Number(length.trim()));
+    return response;
+  }
+  if (response.body === null) {
+    once(0);
+    return response;
+  }
+  const source = response.body.getReader();
+  let bytes = 0;
+  const body = new ReadableStream({
+    async pull(controller) {
+      let part;
+      try {
+        part = await source.read();
+      } catch (error) {
+        once(bytes);
+        controller.error(error);
+        return;
+      }
+      if (part.done) {
+        once(bytes);
+        controller.close();
+        return;
+      }
+      bytes += part.value?.byteLength ?? 0;
+      controller.enqueue(part.value);
+    },
+    cancel(reason) {
+      once(bytes);
+      return source.cancel(reason);
+    },
+  });
+  return new Response(body, response);
 }
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;

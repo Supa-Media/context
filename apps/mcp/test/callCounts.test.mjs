@@ -131,7 +131,149 @@ test("a control-plane call through the door is counted with its caller's label",
   });
   const response = await handleWorkspaceStoreDoor(request, env, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: "w1", owners: [] }) } });
   assert.equal(response.status, 200);
-  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "get", "file:maintainIndex"], doubles: [1] }]);
+  assert.equal(await response.text(), "{}");
+  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "get", "file:maintainIndex"], doubles: [1, 0, 2] }]);
+});
+
+// The door's byte meter (Finance, 2026-11-28: Convex egress over its plan, and only call counts per caller): double2
+// the request's bytes as the caller sent them, double3 the response's bytes. double1 stays 1 so the count queries hold.
+// Sabotage: pass 0 for either byte count in `meterDoorCall`, or drop the `pipeThrough` count → these tests fail.
+test("the door's point carries the request's and the response's bytes, clamped, and nothing else", async () => {
+  const { countDoorCall } = await import("../src/observability/callCounts.js");
+  const CALL_COUNTS = dataset();
+  countDoorCall({ CALL_COUNTS }, "ws_1", "get", "file:readMany", 12, 3400);
+  countDoorCall({ CALL_COUNTS }, "ws_1", "get", "tree", -5, Number.NaN);
+  countDoorCall({ CALL_COUNTS }, "ws_1", "get", "tree", Number.POSITIVE_INFINITY, "300");
+  countDoorCall({ CALL_COUNTS }, "ws_1", "get", "tree", 2.7, 1e300);
+  countDoorCall({ CALL_COUNTS }, "ws_1", "notes/secret plan.md", "Robert'); DROP", 1, 1);
+  assert.deepEqual(CALL_COUNTS.points, [
+    { indexes: ["ws_1"], blobs: ["door", "get", "file:readMany"], doubles: [1, 12, 3400] },
+    { indexes: ["ws_1"], blobs: ["door", "get", "tree"], doubles: [1, 0, 0] },
+    { indexes: ["ws_1"], blobs: ["door", "get", "tree"], doubles: [1, 0, 0] },
+    { indexes: ["ws_1"], blobs: ["door", "get", "tree"], doubles: [1, 2, Number.MAX_SAFE_INTEGER] },
+    { indexes: ["ws_1"], blobs: ["door", "other", "unlabelled"], doubles: [1, 1, 1] },
+  ]);
+  for (const point of CALL_COUNTS.points) {
+    assert.deepEqual(Object.keys(point).sort(), ["blobs", "doubles", "indexes"]);
+    assert.ok(point.doubles.every((n) => typeof n === "number" && Number.isInteger(n) && n >= 0));
+  }
+});
+
+function doorEnv(answer) {
+  const CALL_COUNTS = dataset();
+  const sent = [];
+  const env = {
+    GATEWAY_SECRET: "s".repeat(32),
+    CALL_COUNTS,
+    WORKSPACE_STORE: { idFromName: (name) => ({ name }), get: () => ({ fetch: async (request) => { sent.push(request); return answer(); } }) },
+  };
+  return { env, CALL_COUNTS, sent };
+}
+
+function doorRequest(op, body, headers = {}) {
+  return new Request("https://gateway/internal/workspace-store", {
+    method: "POST",
+    headers: { authorization: `Bearer ${"s".repeat(32)}`, "x-workspace-ticket": "ticket", "x-door-caller": "file:readMany", "x-tex-call": encodeURIComponent(JSON.stringify({ op })), ...headers },
+    body,
+  });
+}
+
+const ticket = { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: "w1", owners: [] }) } };
+
+function streamed(text, chunks = 3) {
+  const bytes = new TextEncoder().encode(text);
+  const size = Math.ceil(bytes.length / chunks);
+  let at = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (at >= bytes.length) return controller.close();
+      controller.enqueue(bytes.slice(at, at + size));
+      at += size;
+    },
+  });
+}
+
+test("the door meters a ws.* call's request as the caller sent it, and the object's answer by its Content-Length", async () => {
+  const { handleWorkspaceStoreDoor } = await import("../src/workspaceStore/door.js");
+  const answerText = JSON.stringify({ rows: ["a", "b", "c"] });
+  const { env, CALL_COUNTS, sent } = doorEnv(() => new Response(answerText, { status: 207, statusText: "Multi", headers: { "content-type": "application/json", "content-length": String(answerText.length), "x-kept": "yes" } }));
+  const posted = JSON.stringify({ ids: ["n1", "n2"] });
+  const response = await handleWorkspaceStoreDoor(doorRequest("ws.rows.lookup", posted), env, ticket);
+  // The rewrite added workspaceId on the way to the object; the meter counts what the caller sent.
+  assert.ok((await sent[0].clone().arrayBuffer()).byteLength > posted.length);
+  assert.equal(response.status, 207);
+  assert.equal(response.statusText, "Multi");
+  assert.equal(response.headers.get("x-kept"), "yes");
+  assert.equal(response.headers.get("content-length"), String(answerText.length));
+  assert.equal(await response.text(), answerText);
+  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "ws.rows.lookup", "file:readMany"], doubles: [1, posted.length, answerText.length] }]);
+});
+
+test("the door meters a streamed answer with no length as it passes, unchanged, and writes the point once at its end", async () => {
+  const { handleWorkspaceStoreDoor } = await import("../src/workspaceStore/door.js");
+  const answerText = "x".repeat(1000) + "é".repeat(10);
+  const { env, CALL_COUNTS } = doorEnv(() => new Response(streamed(answerText), { status: 200, headers: { "content-type": "text/markdown", "x-kept": "yes" } }));
+  const posted = "a body for get";
+  const response = await handleWorkspaceStoreDoor(doorRequest("get", posted), env, ticket);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "text/markdown");
+  assert.equal(response.headers.get("x-kept"), "yes");
+  assert.equal(response.headers.get("content-length"), null);
+  assert.equal(CALL_COUNTS.points.length, 0, "the response's size is known only when it has been read");
+  assert.equal(await response.text(), answerText);
+  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "get", "file:readMany"], doubles: [1, posted.length, new TextEncoder().encode(answerText).length] }]);
+});
+
+test("a streamed answer the caller cancels is still one point, with the bytes that passed", async () => {
+  const { handleWorkspaceStoreDoor } = await import("../src/workspaceStore/door.js");
+  const { env, CALL_COUNTS } = doorEnv(() => new Response(streamed("y".repeat(300)), { status: 200 }));
+  const response = await handleWorkspaceStoreDoor(doorRequest("get", ""), env, ticket);
+  const reader = response.body.getReader();
+  const first = await reader.read();
+  await reader.cancel();
+  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "get", "file:readMany"], doubles: [1, 0, first.value.byteLength] }]);
+});
+
+test("the door's early exits are counted exactly as before: only after the ticket, once each", async () => {
+  const { handleWorkspaceStoreDoor } = await import("../src/workspaceStore/door.js");
+  const cases = [
+    { name: "401", request: new Request("https://gateway/internal/workspace-store", { method: "POST", body: "x" }), counted: false },
+    { name: "400 no ticket", request: doorRequest("get", "x", { "x-workspace-ticket": "" }), counted: false },
+    { name: "403 gateway-only", request: doorRequest("ws.open", "x"), counted: false },
+    { name: "403 ticket", request: doorRequest("get", "x"), deps: { controlPlane: { openTexStoreTicket: async () => null } }, counted: false },
+    { name: "503 control plane", request: doorRequest("get", "x"), deps: { controlPlane: { openTexStoreTicket: async () => { throw new Error("down"); } } }, counted: false },
+    { name: "400 ws body", request: doorRequest("ws.rows.lookup", "not json"), counted: true },
+  ];
+  for (const { name, request, deps = ticket, counted } of cases) {
+    const { env, CALL_COUNTS } = doorEnv(() => new Response("{}"));
+    const response = await handleWorkspaceStoreDoor(request, env, deps);
+    const text = await response.text();
+    assert.equal(CALL_COUNTS.points.length, counted ? 1 : 0, name);
+    if (counted) assert.deepEqual(CALL_COUNTS.points[0].doubles, [1, "not json".length, new TextEncoder().encode(text).length], name);
+  }
+  // No object to open (the binding missing) is a 503 after the ticket: counted, as it was.
+  const { CALL_COUNTS } = doorEnv(() => new Response("{}"));
+  const env = { GATEWAY_SECRET: "s".repeat(32), CALL_COUNTS };
+  const response = await handleWorkspaceStoreDoor(doorRequest("get", "abc"), env, ticket);
+  assert.equal(response.status, 503);
+  await response.text();
+  assert.equal(CALL_COUNTS.points.length, 1);
+  assert.equal(CALL_COUNTS.points[0].doubles[1], 3);
+});
+
+test("an object that throws is still counted once, and the throw reaches the caller as before", async () => {
+  const { handleWorkspaceStoreDoor } = await import("../src/workspaceStore/door.js");
+  const { env, CALL_COUNTS } = doorEnv(() => { throw new Error("object gone"); });
+  await assert.rejects(handleWorkspaceStoreDoor(doorRequest("get", "ab"), env, ticket), /object gone/);
+  assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["w1"], blobs: ["door", "get", "file:readMany"], doubles: [1, 2, 0] }]);
+});
+
+test("a dataset that throws never fails or changes a door call", async () => {
+  const { handleWorkspaceStoreDoor } = await import("../src/workspaceStore/door.js");
+  const { env } = doorEnv(() => new Response(streamed("z".repeat(50)), { status: 200 }));
+  env.CALL_COUNTS = { writeDataPoint: () => { throw new Error("full"); } };
+  const response = await handleWorkspaceStoreDoor(doorRequest("get", "q"), env, ticket);
+  assert.equal(await response.text(), "z".repeat(50));
 });
 
 // Notes created and edited, for tex.lc/admin's basics (`apps/convex/functions/lib/adminFns/texStats.ts`).
