@@ -112,7 +112,7 @@ const MAX_ENTRY_PATHS = 5;
 /** A summary longer than this is a paragraph, and this is a list. */
 const MAX_SUMMARY_LENGTH = 140;
 
-const { KINDS, SUBSTANCE } = require("./activityVocabulary.cjs");
+const { KINDS, SUBSTANCE, isEntryTime } = require("./activityVocabulary.cjs");
 const { CONSOLE_CLIENT_NAME, actorLabel, clientOf } = require("./activityActors.cjs");
 const { decodeMoves, mergeMoves, movePairsOf } = require("./activityMoves.cjs");
 const { unseenCount, unseenPaths, visibleEntries } = require("./activityReading.cjs");
@@ -508,7 +508,7 @@ function decodeEntry(raw) {
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== "object") return null;
-    if (typeof value.at !== "string") return null;
+    if (!isEntryTime(value.at)) return null;
     if (!KINDS.includes(value.kind)) return null;
     const paths = Array.isArray(value.paths)
       ? value.paths.filter((path) => typeof path === "string" && path !== "")
