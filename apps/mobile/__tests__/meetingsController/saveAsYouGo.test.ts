@@ -1,7 +1,9 @@
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { fakeSegment } from "../../features/meetings/capture/fake";
-import { createConvexGateway } from "../../features/meetings/convexGateway";
+import { createConvexGateway, MEETING_WRITE_SENTENCES } from "../../features/meetings/convexGateway";
+import { seedSession } from "../../features/meetings/session";
+import { ERRORS, PROTOCOL_VERSION, type MeetingSession } from "../../features/meetings/protocol";
 import { parseMeetingNote, renderMeetingNote } from "@context/meetings/note";
 import { harness, memoryStore, settle, type FakeGateway } from "./fixtures";
 
@@ -179,5 +181,59 @@ describe("a finished meeting checked against its note on opening", () => {
     await settle();
     await settle();
     expect(notes.writes()).toBe(after);
+  });
+});
+
+describe("the checkpoint holds the same transcript guard finalize does", () => {
+  /*
+    finalize refuses a transcript naming another meeting (`assertOwnTranscript`).
+    A checkpoint writes the note mid-recording, so without the same guard the
+    foreign words reach the customer's note before finalize would refuse them.
+  */
+  function recording(transcript: MeetingSession["transcript"]): MeetingSession {
+    return {
+      ...seedSession({
+        id: "mtg_abcdefghjkmnpqrstv",
+        version: PROTOCOL_VERSION,
+        title: "Design review",
+        startedAt: "2026-09-05T18:50:00.000Z",
+        source: { kind: "in-person" },
+        device: { platform: "ios", name: "Seyi's phone" },
+        transcription: "on-device",
+      }),
+      state: "recording",
+      transcript,
+    };
+  }
+
+  test("a checkpoint whose transcript names another meeting writes no note, fresh or appended", async () => {
+    const notes = bucket();
+    const gateway = writerOver(notes) as unknown as {
+      checkpoint: (to: null, session: MeetingSession, previous: unknown) => Promise<unknown>;
+    };
+    const foreignId = `mtg_${"z".repeat(20)}`;
+
+    // A clean first save writes the note, as it does today.
+    const mine = recording([fakeSegment("mtg_abcdefghjkmnpqrstv-0", 0, "mine so far")]);
+    const first = (await gateway.checkpoint(null, mine, null)) as { path: string; title: string };
+    expect(notes.writes()).toBe(1);
+
+    // The same meeting, now carrying a segment that names another one.
+    const contaminated = recording([
+      ...mine.transcript,
+      fakeSegment(`${foreignId}-0`, 20_000, "spoken in a different room"),
+    ]);
+    const failure = await gateway.checkpoint(null, contaminated, first).catch((error: unknown) => error);
+    expect((failure as { code: string }).code).toBe(ERRORS.invalid);
+    expect((failure as { message: string }).message).toBe(MEETING_WRITE_SENTENCES.contaminatedTranscript);
+    expect(notes.writes()).toBe(1);
+    expect(notes.notes.get(first.path)!.text).not.toContain("spoken in a different room");
+
+    // On a fresh path, nothing is created at all.
+    const fresh = bucket();
+    const freshGateway = writerOver(fresh) as unknown as typeof gateway;
+    await freshGateway.checkpoint(null, contaminated, null).catch(() => undefined);
+    expect(fresh.writes()).toBe(0);
+    expect(fresh.notes.size).toBe(0);
   });
 });
