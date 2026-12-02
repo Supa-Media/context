@@ -184,8 +184,8 @@ describe("icoFromPng", () => {
   www.context.lc are untouched, and tex.lc is never this Worker's.
 */
 describe("non-production hosts", () => {
-  const STAGING = ["staging.context.lc", "pr-12.preview.context.lc", "context-router.example.workers.dev", "STAGING.context.lc"];
-  const PRODUCTION = ["context.lc", "www.context.lc", "tex.lc", "www.tex.lc", "preview.context.lc", "evil-staging.context.lc", "context.lc.workers.dev.example.com"];
+  const STAGING = ["staging.context.lc", "pr-12.preview.context.lc", "context-router-pr12.fake-sub.workers.dev", "STAGING.context.lc"];
+  const PRODUCTION = ["context.lc", "www.context.lc", "tex.lc", "www.tex.lc", "preview.context.lc", "evil-staging.context.lc", "workers.dev.example.test"];
 
   it("are named exactly", () => {
     for (const host of STAGING) expect(isNonProductionHost(host), host).toBe(true);
