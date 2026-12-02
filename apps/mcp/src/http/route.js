@@ -84,7 +84,6 @@ import { handleTryItDoor, TRY_IT_PATH } from "./tryItDoor.js";
 import { FEEDBACK_SHARING_PATH, LINE_ROUTES_PATH, STAFF_DATA_PATH, handleFeedbackSharing, handleTexLineRoutes, handleTexStaffData } from "./texStaffDataDoor.js";
 import { withSearchPassesHeld } from "../search/heldPasses.js";
 import { MOVER_PAGE_PATH, handleMoverPage } from "../moves/mover.js";
-import { SPLICED_SCAN_PATH, handleSplicedScan } from "../scan/door.js";
 import { TEX_STORE_PATH, handleTexStoreDoor } from "../texStore/door.js";
 import { THREADS_BACKFILL_PATH, handleThreadsBackfill } from "./threadsBackfillDoor.js";
 import { WORKSPACE_STORE_PATH, handleWorkspaceStoreDoor } from "../workspaceStore/door.js";
@@ -112,7 +111,6 @@ export async function route(request, env, ctx) {
     // The control plane's own call to the mover, on the raw path so no workspace selector is ever read off it.
     // It takes no person's token: the gateway secret and a ticket the control plane minted (`moves/mover.js`).
     if (url.pathname === MOVER_PAGE_PATH) return await handleMoverPage(request, env);
-    if (url.pathname === SPLICED_SCAN_PATH) return await handleSplicedScan(request, env);
     // The control plane reaching Tex's notes (`texStore/door.js`) or a workspace object (`workspaceStore/door.js`), the same way.
     if (url.pathname === TEX_STORE_PATH) return await handleTexStoreDoor(request, env);
     if (url.pathname === WORKSPACE_STORE_PATH) return await handleWorkspaceStoreDoor(request, env);

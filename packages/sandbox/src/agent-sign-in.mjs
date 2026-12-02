@@ -74,7 +74,10 @@ export function seal(payload, recipientPublicKey) {
   return `${LINE_TAG} v1.${b64url(ephemeralRaw)}.${b64url(nonce)}.${b64url(body)}`;
 }
 
-/** Finds the sealed line in `text` (the line itself, or a whole job log) and opens it with the private key. */
+/**
+ * Finds the sealed line in `text` (the line itself, or a whole job log) and opens it with the private key. Use this,
+ * not `open`, for any other sealed line, such as the splice scan's totals: `open` takes only sign-in payloads.
+ */
 export function unseal(text, privateKey) {
   const match = new RegExp(`${LINE_TAG} v1\\.([A-Za-z0-9_-]{43})\\.([A-Za-z0-9_-]{16})\\.([A-Za-z0-9_-]+)`).exec(String(text ?? ""));
   if (match === null) throw new Error(`No ${LINE_TAG} line found.`);

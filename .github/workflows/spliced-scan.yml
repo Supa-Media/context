@@ -7,10 +7,20 @@
 # `workspaces` table must answer a row) proves the deployment was read at all.
 # `run` checks the same first, then calls `functions/splicedScan:run` until it
 # answers done, as the first staff address. The public log gets only done,
-# clean and how many workspaces failed. The totals and the histogram are
-# sealed to the public key passed in (`packages/sandbox/src/agent-sign-in.mjs`
-# keygen), so only whoever holds its private key reads them. Nothing printed
-# names a workspace or a note: this repository is public, and so is this log.
+# clean, how many workspaces failed and how many for each reason code. The
+# totals, the histogram and the failed workspaces' ids are sealed to the public
+# key passed in (`packages/sandbox/src/agent-sign-in.mjs` keygen), so only
+# whoever holds its private key reads them. Nothing printed names a workspace
+# or a note: this repository is public, and so is this log.
+#
+# To read the sealed line, call `unseal(line, privateKey)` from
+# agent-sign-in.mjs: its `open` command takes only sign-in payloads and fails
+# on this one ("Invalid URL").
+#
+# The one run is done (2026-12-02), and the gateway's scan door and the control
+# plane's /gateway/scan/open were removed after it (Architect). `run` cannot
+# scan anything until that pull request is reverted, which needs Billy's and
+# Architect's written yes first.
 #
 # Scope `full` (Billy for Sayo, 2026-12-02, option A): every workspace's
 # activity.md, form responses, gateway meeting notes and inbox captures, private
@@ -197,9 +207,10 @@ jobs:
             fi
             if [ "$(printf '%s' "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: ${error:-unknown}"; exit 1; fi
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then
-              echo "done: $(echo "$answer" | jq -c '{done, clean, workspacesFailed}')"
-              # The totals, the histogram and the coverage label, sealed: only the key's holder reads them.
-              echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, totals, histogram}' | seal_stdin
+              # Failures as counts per reason code only: never an id in the public log.
+              echo "done: $(echo "$answer" | jq -c '{done, clean, workspacesFailed, failedByReason}')"
+              # The totals, the histogram, the coverage label and the failed workspaces' ids, sealed: only the key's holder reads them.
+              echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, failedByReason, totals, histogram, failedWorkspaceIds}' | seal_stdin
               exit 0
             fi
             echo "call $call: $(echo "$answer" | jq -c '{done, workspacesFailed}')"

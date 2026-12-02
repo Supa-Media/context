@@ -91,12 +91,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // refuses a page the move has already passed. internalAction; the only
       // thing that reaches it is `/gateway/mover/open`.
       "functions.managedProvisioning.openMoverPage",
-      // The splice scan's door (Reviewer, 2026-12-02): spends a single-use
-      // `scanTickets` row (never a mover ticket), reads the workspace off it,
-      // and opens that one workspace's binding and managed key for the
-      // gateway's read-only scan of one page. internalAction; the only thing
-      // that reaches it is `/gateway/scan/open`. No exemption.
-      "functions.splicedScan.openScan",
       // The readiness gate in front of that copy, and the narrowest use of
       // the same parked credential: it opens the destination secret to ask
       // the new bucket one question — does it answer, and will it take a
@@ -238,10 +232,6 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // single-use ticket minted for one page of one running whole-bucket
       // move. See its CREDENTIAL_HTTP_ROUTES entry.
       "http.gatewayMoverOpen",
-      // THE SPLICE SCAN'S DOOR. `/gateway/scan/open`: the gateway secret and
-      // a single-use scan ticket for one page of one workspace. See its
-      // CREDENTIAL_HTTP_ROUTES entry.
-      "http.gatewayScanOpen",
       // THE SECOND ONE. `/gateway/ingest/binding`. Requires the email worker's
       // own secret and a ticket we minted; there is no user token, because an
       // inbound email has nobody behind it. Read the CREDENTIAL_HTTP_ROUTES

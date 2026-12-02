@@ -11,9 +11,14 @@
  * - one run, ever: a second is refused once the first is done, and two calls at once are refused by a lease;
  * - each call is bounded (`maxWorkspaces`, 25 to 100, and `CALL_BUDGET_MS` of time), and the next call carries on where it stopped; totals come
  *   back only once the run is done;
- * - each page of each workspace goes to the gateway's door (`apps/mcp/src/scan/door.js`) on its own single-use
- *   ticket from `scanTickets`, never `moverTickets`; the door reads the notes and answers integers;
+ * - each page of each workspace goes to the gateway's door (`/internal/scan/spliced`) on its own single-use
+ *   ticket from `scanTickets`, never `moverTickets`; the door reads the notes and answers integers. The door and the
+ *   control plane's `/gateway/scan/open` were removed after the one run (Architect, 2026-12-02); a later run needs
+ *   that pull request reverted and Billy's and Architect's written yes;
  * - totals and a histogram of workspaces per bucket come back, never a row, an id or an ordinal per workspace;
+ * - the one exception is a workspace that failed: the done answer counts failures per reason code, and lists the
+ *   failed workspaces' ids, which the workflow prints only sealed (Grok Bot and Steve Jobs, 2026-12-02: ids only,
+ *   no names, no content), so a later run could retry only those;
  * - `scan.spliced` rows in `adminAuditEvents` at the start and the end.
  *
  * Finding out which workspaces were hit, or telling anyone, is a separate decision (Sayo, through Billy).
@@ -26,12 +31,12 @@ import { internalAction, internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { isAdminEmail } from "./lib/admin";
 import { recordAdminAudit } from "./lib/adminFns/audit";
-import { managedEncryptionOption } from "./lib/managedEncryptionFns/storeOption";
-import type { S3GatewayCredential } from "./lib/storage/shapes";
 import { storageMoverOrigin } from "./lib/storageMover";
 import {
+  FAILURE_REASONS,
   HISTOGRAM_BUCKETS,
   SCAN_COUNT_KEYS,
+  type FailureReason,
   type ScanCounts,
   type ScanScope,
   bucketOf,
@@ -84,19 +89,26 @@ export function coverageOf(scope: ScanScope, workspacesFailed: number, sealedSki
 
 const counts = v.object(Object.fromEntries(SCAN_COUNT_KEYS.map((key) => [key, v.number()])) as Record<(typeof SCAN_COUNT_KEYS)[number], ReturnType<typeof v.number>>);
 type Histogram = Record<(typeof HISTOGRAM_BUCKETS)[number], number>;
-type Opened = {
-  workspaceId: Id<"workspaces">;
-  binding: S3GatewayCredential & { workspaceId: Id<"workspaces"> };
-  managedEncryption: { current: string; keys: Record<string, string> } | null;
-  cursor: string | null;
-  scope: ScanScope;
-};
 type Lease = { ok: true; runId: Id<"splicedScanRuns">; after: number | null; scope: ScanScope } | { ok: false; error: string };
 type Progress = { workspacesScanned: number; workspacesFailed: number; totals: ScanCounts; histogram: Histogram };
+/** Failed workspaces per reason code; a run from before reasons were kept says its failures are `UNRECORDED`. */
+type FailedByReason = Record<string, number>;
+/** What only a done answer adds: why workspaces failed (counts, public) and which (ids, sealed by the workflow). */
+type Failures = { failedByReason: FailedByReason; failedWorkspaceIds: Id<"workspaces">[] };
 type RunAnswer =
   | { ok: false; error: string }
   | { ok: true; done: false; workspacesScanned: number; workspacesFailed: number }
-  | ({ ok: true; done: true; clean: boolean; coverage: string } & Progress);
+  | ({ ok: true; done: true; clean: boolean; coverage: string } & Progress & Failures);
+
+/** At most this many failed ids are kept on the run, far above any run's failures so far. */
+const MAX_FAILED_IDS = 2000;
+const failedByReasonValidator = v.record(v.string(), v.number());
+
+/** The run row's failures, said the same way for a run that kept them and one from before they were kept. */
+function failuresOf(row: { workspacesFailed: number; failedByReason?: FailedByReason; failedWorkspaceIds?: Id<"workspaces">[] }): Failures {
+  const failedByReason = row.failedByReason ?? (row.workspacesFailed > 0 ? { UNRECORDED: row.workspacesFailed } : {});
+  return { failedByReason, failedWorkspaceIds: row.failedWorkspaceIds ?? [] };
+}
 
 const histogram = v.object(Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, v.number()])) as Record<(typeof HISTOGRAM_BUCKETS)[number], ReturnType<typeof v.number>>);
 
@@ -130,31 +142,6 @@ export const mintScan = internalMutation({
   },
 });
 
-/** Spend a ticket: deleted on read, good or not, so it opens one page once. */
-export const claimScan = internalMutation({
-  args: { hashedTicket: v.string(), now: v.number() },
-  returns: v.union(
-    v.null(),
-    v.object({
-      workspaceId: v.id("workspaces"),
-      bindingId: v.id("storageBindings"),
-      scope: scopeValidator,
-      cursor: v.union(v.string(), v.null()),
-    }),
-  ),
-  handler: async (ctx, args) => {
-    const row = await ctx.db.query("scanTickets").withIndex("by_hashed_ticket", (q) => q.eq("hashedTicket", args.hashedTicket)).unique();
-    if (row === null) return null;
-    await ctx.db.delete(row._id);
-    if (row.expiresAt <= args.now || row.purpose !== "spliced_scan") return null;
-    // The door opens storage only while a run is under way: once it is done, `/gateway/scan/open` opens nothing
-    // (Architect, 2026-12-02: the route is off after the scan; its removal follows in its own pull request).
-    const running = await ctx.db.query("splicedScanRuns").withIndex("by_status", (q) => q.eq("status", "running")).first();
-    if (running === null) return null;
-    return { workspaceId: row.workspaceId, bindingId: row.bindingId, scope: row.scope, cursor: row.cursor ?? null };
-  },
-});
-
 /** Drop a ticket the door never spent. */
 export const dropScan = internalMutation({
   args: { hashedTicket: v.string() },
@@ -163,48 +150,6 @@ export const dropScan = internalMutation({
     const row = await ctx.db.query("scanTickets").withIndex("by_hashed_ticket", (q) => q.eq("hashedTicket", args.hashedTicket)).unique();
     if (row !== null) await ctx.db.delete(row._id);
     return null;
-  },
-});
-
-/** The workspace a binding row belongs to, read off the row itself; `null` when the row is gone. */
-export const bindingOwner = internalQuery({
-  args: { bindingId: v.id("storageBindings") },
-  returns: v.union(v.id("workspaces"), v.null()),
-  handler: async (ctx, args) => (await ctx.db.get(args.bindingId))?.workspaceId ?? null,
-});
-
-/**
- * `/gateway/scan/open`: spend a scan ticket and open that one workspace's storage for the door. Everything comes off
- * the ticket; the request carries nothing else.
- *
- * The ticket names the binding row its page was handed out for, and that row must still belong to the ticket's
- * workspace (Reviewer, 2026-12-02): a row that is gone or names another workspace opens nothing. The binding goes to
- * the door stamped with the *row's* workspace, which the door checks against the ticket's before it builds a store.
- * The credential itself is opened for the ticket's workspace, the envelope's bound data, so a confused id is a
- * decrypt failure too. Reached only through that route.
- */
-export const openScan = internalAction({
-  args: { hashedTicket: v.string() },
-  returns: v.any(),
-  handler: async (ctx, args): Promise<Opened | null> => {
-    const ticket: { workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; scope: ScanScope; cursor: string | null } | null =
-      await ctx.runMutation(internal.functions.splicedScan.claimScan, { hashedTicket: args.hashedTicket, now: Date.now() });
-    if (ticket === null) return null;
-    // The flag is read again at the door: a full ticket minted before it was turned off opens nothing (Reviewer, 2026-12-02).
-    if (ticket.scope === "full" && !fullScopeAllowed()) throw new Error("UNAVAILABLE");
-    const owner: Id<"workspaces"> | null = await ctx.runQuery(internal.functions.splicedScan.bindingOwner, { bindingId: ticket.bindingId });
-    if (owner === null || owner !== ticket.workspaceId) throw new Error("MISMATCH");
-    const binding: S3GatewayCredential | null = await ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId: ticket.workspaceId });
-    if (binding === null) throw new Error("UNAVAILABLE");
-    const encryption = await managedEncryptionOption(ctx, ticket.workspaceId);
-    return {
-      workspaceId: ticket.workspaceId,
-      binding: { ...binding, workspaceId: owner },
-      managedEncryption: encryption === null ? null : { current: encryption.current, keys: encryption.keys },
-      cursor: ticket.cursor,
-      // What the door may count: the spent ticket's, never the request's.
-      scope: ticket.scope,
-    };
   },
 });
 
@@ -271,13 +216,21 @@ export const recordProgress = internalMutation({
     runId: v.id("splicedScanRuns"),
     after: v.union(v.number(), v.null()),
     scanned: v.number(),
-    failed: v.number(),
+    /** This call's failed workspaces, each with its reason code (`FAILURE_REASONS`). */
+    failures: v.array(v.object({ workspaceId: v.id("workspaces"), reason: v.string() })),
     totals: counts,
     histogram,
     finished: v.boolean(),
     now: v.number(),
   },
-  returns: v.object({ workspacesScanned: v.number(), workspacesFailed: v.number(), totals: counts, histogram }),
+  returns: v.object({
+    workspacesScanned: v.number(),
+    workspacesFailed: v.number(),
+    totals: counts,
+    histogram,
+    failedByReason: failedByReasonValidator,
+    failedWorkspaceIds: v.array(v.id("workspaces")),
+  }),
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (run === null || run.status !== "running") throw new Error("RUN_GONE");
@@ -290,13 +243,22 @@ export const recordProgress = internalMutation({
     for (const key of SCAN_COUNT_KEYS) totals[key] += args.totals[key];
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, (run.histogram[key] ?? 0) + args.histogram[key]])) as Record<(typeof HISTOGRAM_BUCKETS)[number], number>;
     const workspacesScanned = run.workspacesScanned + args.scanned;
-    const workspacesFailed = run.workspacesFailed + args.failed;
+    const workspacesFailed = run.workspacesFailed + args.failures.length;
+    const earlier = failuresOf(run);
+    const failedByReason = { ...earlier.failedByReason };
+    for (const { reason } of args.failures) {
+      const code = (FAILURE_REASONS as readonly string[]).includes(reason) ? reason : "BAD_ANSWER";
+      failedByReason[code] = (failedByReason[code] ?? 0) + 1;
+    }
+    const failedWorkspaceIds = [...earlier.failedWorkspaceIds, ...args.failures.map((failure) => failure.workspaceId)].slice(0, MAX_FAILED_IDS);
     await ctx.db.patch(args.runId, {
       ...(args.after === null ? {} : { afterBoundAt: args.after }),
       workspacesScanned,
       workspacesFailed,
       totals,
       histogram: bars,
+      failedByReason,
+      failedWorkspaceIds,
       // The lease is handed back: the next call may start at once.
       heartbeatAt: 0,
       ...(args.finished ? { status: "done" as const, finishedAt: args.now } : {}),
@@ -307,13 +269,15 @@ export const recordProgress = internalMutation({
         scope: run.scope,
         workspacesScanned,
         workspacesFailed,
+        // Counts per reason only, as "REASON=n,…": the audit trail names no workspace.
+        failedByReason: Object.entries(failedByReason).map(([reason, n]) => `${reason}=${n}`).sort().join(","),
         damaged: damageOf(totals),
         // A workspace that failed was not looked at, so a run with one is never clean.
         clean: workspacesFailed === 0 && damageOf(totals) === 0,
         durationMs: args.now - run.startedAt,
       });
     }
-    return { workspacesScanned, workspacesFailed, totals, histogram: bars };
+    return { workspacesScanned, workspacesFailed, totals, histogram: bars, failedByReason, failedWorkspaceIds };
   },
 });
 
@@ -334,6 +298,8 @@ export const result = internalQuery({
       workspacesFailed: v.number(),
       totals: counts,
       histogram,
+      failedByReason: failedByReasonValidator,
+      failedWorkspaceIds: v.array(v.id("workspaces")),
     }),
   ),
   handler: async (ctx, args) => {
@@ -354,6 +320,7 @@ export const result = internalQuery({
       workspacesFailed: done.workspacesFailed,
       totals,
       histogram: bars,
+      ...failuresOf(done),
     };
   },
 });
@@ -376,6 +343,8 @@ export const run = internalAction({
       workspacesFailed: v.number(),
       totals: counts,
       histogram,
+      failedByReason: failedByReasonValidator,
+      failedWorkspaceIds: v.array(v.id("workspaces")),
     }),
   ),
   handler: async (ctx, args): Promise<RunAnswer> => {
@@ -402,7 +371,7 @@ export const run = internalAction({
     const totals = emptyScanCounts();
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, 0])) as Histogram;
     let scanned = 0;
-    let failed = 0;
+    const failures: Array<{ workspaceId: Id<"workspaces">; reason: FailureReason }> = [];
     let after: number | null = null;
     let taken = 0;
     for (const { workspaceId, bindingId, boundAt } of bindings) {
@@ -410,7 +379,7 @@ export const run = internalAction({
       if (taken > 0 && Date.now() - startedAt >= CALL_BUDGET_MS) break;
       taken += 1;
       const found = await scanWorkspace(ctx, workspaceId, bindingId, lease.scope, origin);
-      if (found === null) failed += 1;
+      if ("failure" in found) failures.push({ workspaceId, reason: found.failure });
       else {
         scanned += 1;
         for (const key of SCAN_COUNT_KEYS) totals[key] += found[key];
@@ -419,17 +388,18 @@ export const run = internalAction({
       after = boundAt;
     }
     const finished = lastWindow && taken === bindings.length;
-    const progress: Progress = await ctx.runMutation(internal.functions.splicedScan.recordProgress, {
+    const progress: Progress & Failures = await ctx.runMutation(internal.functions.splicedScan.recordProgress, {
       runId: lease.runId,
       after,
       scanned,
-      failed,
+      failures,
       totals,
       histogram: bars,
       finished,
       now: Date.now(),
     });
     if (!finished) {
+      // Until the run is done, how many only: never a reason, an id or a count per workspace.
       return { ok: true as const, done: false as const, workspacesScanned: progress.workspacesScanned, workspacesFailed: progress.workspacesFailed };
     }
     return {

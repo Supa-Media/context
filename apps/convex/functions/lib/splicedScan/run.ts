@@ -2,9 +2,14 @@
  * The splice scan's loop (`functions/splicedScan.ts` holds the Convex functions): for each workspace, hand its pages
  * to the gateway's scan door one ticket at a time, and add up what comes back.
  *
- * Only integers come back from the door (`apps/mcp/src/scan/door.js`), and only sums and a histogram leave this
- * file: a workspace's own result is folded into a bucket the moment it is finished, never kept or returned against
- * it (Reviewer, 2026-12-02: an ordinal or a per-workspace row re-identifies a small count).
+ * Only integers come back from the door, and only sums and a histogram leave this file: a workspace's own result is
+ * folded into a bucket the moment it is finished, never kept or returned against it (Reviewer, 2026-12-02: an ordinal
+ * or a per-workspace row re-identifies a small count). A workspace that fails is the one exception: its id and a reason
+ * code are kept, so a later run could retry only those (Grok Bot, 2026-12-02); the ids leave only sealed.
+ *
+ * The gateway's door (`/internal/scan/spliced`) and the control plane's `/gateway/scan/open` were removed once the one
+ * run was done (Architect, 2026-12-02). A later run needs both back, by reverting that pull request, and Billy's and
+ * Architect's written yes first.
  */
 
 import { internal } from "../../../_generated/api";
@@ -15,7 +20,7 @@ import { GATEWAY_SECRET_ENV_VAR, randomOpaqueToken } from "../gatewayAuth";
 
 export const SPLICED_SCAN_PATH = "/internal/scan/spliced";
 
-/** The door's counts, in its order (`apps/mcp/src/scan/splicedCounts.js`). Any other key is refused. */
+/** The door's counts, in its order (the door's own list, removed with it). Any other key is refused. */
 export const SCAN_COUNT_KEYS = [
   "notesRead",
   "sealedSkipped",
@@ -59,23 +64,47 @@ export function damageOf(counts: ScanCounts): number {
   return DAMAGE_KEYS.reduce((sum, key) => sum + counts[key], 0);
 }
 
-/** A page's answer, read strictly: fixed keys of non-negative integers and a cursor string, or a failure code. */
-export function readScanAnswer(body: unknown): { counts: ScanCounts; cursor: string | null } | "stale" | "failed" {
-  if (!body || typeof body !== "object") return "failed";
+/**
+ * Why a workspace counted as failed, one code each (Architect, 2026-12-02: the cause of failures as counts by reason,
+ * never names). The door's own codes come through as they are; the rest say where the page went wrong on this side.
+ */
+export const FAILURE_REASONS = [
+  "STALE",
+  "UNAVAILABLE",
+  "MISMATCH",
+  "BAD_CURSOR",
+  "SCAN_FAILED",
+  "NO_SECRET",
+  "HTTP_STATUS",
+  "NO_RESPONSE",
+  "BAD_ANSWER",
+  "TOO_MANY_PAGES",
+] as const;
+export type FailureReason = (typeof FAILURE_REASONS)[number];
+const DOOR_FAILURES: ReadonlySet<string> = new Set(["STALE", "UNAVAILABLE", "MISMATCH", "BAD_CURSOR", "SCAN_FAILED"]);
+
+/** A page that did not come back as counts: why, as one code. */
+export type PageFailure = { failure: FailureReason };
+
+/** A page's answer, read strictly: fixed keys of non-negative integers and a cursor string, or why it failed. */
+export function readScanAnswer(body: unknown): { counts: ScanCounts; cursor: string | null } | PageFailure {
+  if (!body || typeof body !== "object") return { failure: "BAD_ANSWER" };
   const answer = body as Record<string, unknown>;
-  if (answer.ok !== true) return answer.error === "STALE" ? "stale" : "failed";
+  if (answer.ok !== true) {
+    return { failure: typeof answer.error === "string" && DOOR_FAILURES.has(answer.error) ? (answer.error as FailureReason) : "BAD_ANSWER" };
+  }
   const raw = answer.counts;
-  if (!raw || typeof raw !== "object") return "failed";
+  if (!raw || typeof raw !== "object") return { failure: "BAD_ANSWER" };
   const counts = emptyScanCounts();
   const given = raw as Record<string, unknown>;
-  if (Object.keys(given).length !== SCAN_COUNT_KEYS.length) return "failed";
+  if (Object.keys(given).length !== SCAN_COUNT_KEYS.length) return { failure: "BAD_ANSWER" };
   for (const key of SCAN_COUNT_KEYS) {
     const value = given[key];
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return "failed";
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return { failure: "BAD_ANSWER" };
     counts[key] = value;
   }
   const cursor = answer.cursor;
-  if (cursor !== null && (typeof cursor !== "string" || cursor === "" || cursor.length > 4096)) return "failed";
+  if (cursor !== null && (typeof cursor !== "string" || cursor === "" || cursor.length > 4096)) return { failure: "BAD_ANSWER" };
   return { counts, cursor: cursor as string | null };
 }
 
@@ -92,9 +121,9 @@ async function scanPage(
   cursor: string | null,
   origin: string,
   options: { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> },
-): Promise<unknown> {
+): Promise<PageFailure | { body: unknown }> {
   const secret = (options.env ?? process.env)[GATEWAY_SECRET_ENV_VAR];
-  if (!secret) return null;
+  if (!secret) return { failure: "NO_SECRET" };
   const ticket = randomOpaqueToken();
   const hashedTicket = await hashToken(ticket);
   await ctx.runMutation(internal.functions.splicedScan.mintScan, {
@@ -115,17 +144,21 @@ async function scanPage(
       signal: controller.signal,
       redirect: "manual",
     });
-    if (response.status !== 200) return null;
-    return (await response.json().catch(() => null)) ?? null;
+    if (response.status !== 200) return { failure: "HTTP_STATUS" };
+    return { body: await response.json().catch(() => null) };
   } catch {
-    return null;
+    // Refused, unreachable, or past the page's minute.
+    return { failure: "NO_RESPONSE" };
   } finally {
     clearTimeout(timer);
     await ctx.runMutation(internal.functions.splicedScan.dropScan, { hashedTicket }).catch(() => undefined);
   }
 }
 
-/** Every page of one workspace, summed; `null` when a page failed, so the workspace counts as failed, not as clean. */
+/**
+ * Every page of one workspace, summed; or, when a page failed, why, so the workspace counts as failed (never as clean)
+ * and the run can say how many failed for each reason.
+ */
 export async function scanWorkspace(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
@@ -133,15 +166,16 @@ export async function scanWorkspace(
   scope: ScanScope,
   origin: string,
   options: { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> } = {},
-): Promise<ScanCounts | null> {
+): Promise<ScanCounts | PageFailure> {
   const sum = emptyScanCounts();
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const answer = readScanAnswer(await scanPage(ctx, workspaceId, bindingId, scope, cursor, origin, options));
-    if (answer === "stale" || answer === "failed") return null;
+    const page = await scanPage(ctx, workspaceId, bindingId, scope, cursor, origin, options);
+    const answer = "failure" in page ? page : readScanAnswer(page.body);
+    if ("failure" in answer) return answer;
     for (const key of SCAN_COUNT_KEYS) sum[key] += answer.counts[key];
     if (answer.cursor === null) return sum;
     cursor = answer.cursor;
   }
-  return null;
+  return { failure: "TOO_MANY_PAGES" };
 }
