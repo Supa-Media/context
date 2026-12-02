@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.supa-media/context",
+  "name": "lc.context/context",
   "title": "Context",
   "description": "Plain Markdown notes you own, shared by every AI client you connect, over one MCP endpoint.",
   "version": "0.1.0",
