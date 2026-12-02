@@ -194,7 +194,12 @@ describe("the page", () => {
   beforeEach(() => {
     forgetMail();
     mockWrites.length = 0;
-    (globalThis as { fetch: unknown }).fetch = async () => ({ status: 200, json: async () => ({ kind: "mailNotes", notes: ROWS, complete: true }) });
+    // The Mail page's list from the gateway; a note's own read is handed to the control plane's mock (409), as for a
+    // workspace whose notes are not in its object.
+    (globalThis as { fetch: unknown }).fetch = async (url: string) =>
+      String(url).includes("/files/read")
+        ? { status: 409, json: async () => ({ error: "not_object" }) }
+        : { status: 200, json: async () => ({ kind: "mailNotes", notes: ROWS, complete: true }) };
   });
   afterEach(() => {
     for (const unmount of roots.splice(0)) unmount();

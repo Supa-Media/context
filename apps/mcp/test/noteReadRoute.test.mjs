@@ -33,6 +33,7 @@ import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
+import { handleNoteReadMany, NOTE_READ_MANY_PATH, READ_MANY_BYTES, READ_MANY_PATHS, READ_MANY_PER_MINUTE, resetBatchCounts, takeBatch } from "../src/live/noteReadManyRoute.js";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import * as Y from "yjs";
@@ -262,6 +263,7 @@ function handlerStore(answer, home = "object") {
 }
 
 const request = (body) => new Request("https://gateway.test/files/read", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const manyRequest = (body) => new Request("https://gateway.test/files/read-many", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const PLAN = "1-projects/plan.md";
 const TEAM = { scope: "team", scopes: ["context:read"], grantedGroups: new Set() };
 
@@ -397,3 +399,143 @@ test("the editor's whole-text replacement keeps its merge inside the object", { 
   assert.equal(stale.status, 200, JSON.stringify(merged));
   assert.equal(merged.text, "# Todo\n\nBuy oat milk.\n\nAnd bread.\n");
 }));
+
+// `POST /files/read-many` (`live/noteReadManyRoute.js`): the app's offline copy and batch reads, read in the object so
+// no body crosses Convex (Convex overage cut, PR 1, 2026-12-02). Each path is judged exactly as one open is.
+//
+// Sabotage, confirmed (applied, run, named case failing, reverted):
+//  1. `canSee` dropped from `readOneInObject` → "in a batch, the gateway judges each reader itself…" fails. The
+//     front-door case still passes then, because the object's own lookup holds the note back too, as for one open.
+//  2. `start: plain ? false : start` replaced by `start: true` → "a batch reads the words and starts nothing" fails.
+const readMany = (w, body, prefix = `/@${SLUG}`) => post(w, `${prefix}${NOTE_READ_MANY_PATH}`, body);
+
+test("a batch reads the words and starts nothing", { skip }, async () => {
+  const w = await world();
+  w.ns.ops.length = 0;
+  const response = await readMany(w, { paths: ["todo.md", "areas/daniel-2.md"] });
+  const body = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.deepEqual(body.results.map((r) => [r.path, r.outcome]), [["todo.md", "read"], ["areas/daniel-2.md", "read"]]);
+  const todo = body.results[0].note;
+  assert.equal(todo.text, "# Todo\n\nBuy milk.\n");
+  assert.doesNotMatch(todo.etag, /^c2\./, "a copy is not an open: no editing history started");
+  assert.equal(todo.documentId, undefined);
+  assert.deepEqual([todo.visibility, todo.readOnly, todo.encrypted], ["team", false, false]);
+  assert.ok(!w.ns.ops.includes("get"), `the gateway read storage itself: ${w.ns.ops.join(", ")}`);
+  // A note already edited together comes back as its history's text and version, as `files.readNotes` answers it.
+  await open(w, "todo.md");
+  const again = (await (await readMany(w, { paths: ["todo.md"] })).json()).results[0].note;
+  assert.match(again.etag, /^c2\./);
+  assert.equal(typeof again.rawEtag, "string");
+  // `plain` is the Markdown as stored, never the history.
+  const plain = (await (await readMany(w, { paths: ["todo.md"], plain: true })).json()).results[0].note;
+  assert.doesNotMatch(plain.etag, /^c2\./);
+  assert.equal(plain.documentId, undefined);
+});
+
+test("a held-back note in a batch answers as a missing one, and its words are never read", { skip }, async () => {
+  const w = await world();
+  w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "member", groups: [], at: 1 }]);
+  await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "member", groups: [], at: 1 }]);
+  w.ns.ops.length = 0;
+  const response = await readMany(w, { paths: ["todo.md", "areas/secret.md", "areas/nobody.md"] });
+  const body = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.deepEqual(body.results, [
+    body.results[0],
+    { path: "areas/secret.md", outcome: "not_served" },
+    { path: "areas/nobody.md", outcome: "not_served" },
+  ]);
+  assert.equal(body.results[0].outcome, "read");
+  assert.equal(w.ns.ops.filter((op) => op === "ws.collab.read").length, 1, `only the note this reader may see was read: ${w.ns.ops.join(", ")}`);
+  assert.ok(!JSON.stringify(body).includes("Not for members"));
+});
+
+test("a batch hands back what it does not serve, path by path, and refuses what it does not take", { skip }, async () => {
+  const w = await world();
+  w.ns.ops.length = 0;
+  const response = await readMany(w, { paths: ["areas/photo.png", "areas/notes.pdf"] });
+  assert.deepEqual((await response.json()).results, [
+    { path: "areas/photo.png", outcome: "not_served" },
+    { path: "areas/notes.pdf", outcome: "not_served" },
+  ]);
+  assert.ok(!w.ns.ops.includes("ws.collab.read"), w.ns.ops.join(", "));
+  const tooMany = Array.from({ length: READ_MANY_PATHS + 1 }, (_, i) => `n${i}.md`);
+  for (const body of [{ paths: tooMany }, { paths: [] }, { paths: "todo.md" }, { paths: [".context/collaboration/v1/heads/x.json"] }, { paths: ["todo.md"], text: "x" }, { paths: ["todo.md"], plain: "yes" }]) {
+    assert.equal((await readMany(w, body)).status, 400, JSON.stringify(body).slice(0, 60));
+  }
+});
+
+test("a batch a workspace's object cannot answer goes to the control plane whole, its object never asked", async () => {
+  for (const home of ["bucket", "dual"]) {
+    let asked = false;
+    const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null }, home);
+    const view = store.oneRead(store);
+    store.oneRead = () => ({ ...view, readInObject: async () => { asked = true; return null; } });
+    const response = await handleNoteReadMany(manyRequest({ paths: [PLAN] }), store, TEAM);
+    assert.deepEqual([response.status, await response.json()], [409, { error: "not_object" }], home);
+    assert.equal(asked, false, home);
+  }
+  const store = handlerStore({ served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null });
+  const refused = await handleNoteReadMany(manyRequest({ paths: [PLAN] }), store, { scope: "team", scopes: [], grantedGroups: new Set() });
+  assert.equal(refused.status, 403, "no read access, nothing looked up");
+});
+
+test("in a batch, a note the engine cannot finish is that note's error; a plain read answers its Markdown", async () => {
+  const store = handlerStore({ served: true, markdown: { etag: "raw", size: 3, text: "old" }, error: { code: "DEPENDENCY_PENDING", message: "waiting" } });
+  const busy = await (await handleNoteReadMany(manyRequest({ paths: [PLAN] }), store, TEAM)).json();
+  assert.deepEqual(busy.results.map((r) => [r.outcome, r.code]), [["error", "STORAGE_UNSAFE"]]);
+  const plain = await (await handleNoteReadMany(manyRequest({ paths: [PLAN], plain: true }), store, TEAM)).json();
+  assert.deepEqual([plain.results[0].outcome, plain.results[0].note.text, plain.results[0].note.etag], ["read", "old", "raw"]);
+});
+
+test("in a batch, the gateway judges each reader itself: a note its rules hold back is never asked of the object", async () => {
+  const asked = [];
+  const store = handlerStore(null);
+  const view = store.oneRead(store);
+  store.oneRead = () => ({ ...view, readInObject: async (path) => { asked.push(path); return { served: true, markdown: { etag: "raw", size: 1, text: "x" }, collaboration: null }; } });
+  const response = await handleNoteReadMany(manyRequest({ paths: [PLAN, "2-areas/private.md"] }), store, TEAM);
+  const body = await response.json();
+  assert.deepEqual(body.results.map((r) => [r.path, r.outcome]), [[PLAN, "read"], ["2-areas/private.md", "not_served"]]);
+  assert.deepEqual(asked, [PLAN], "the object was asked for a note this reader may not see");
+});
+
+// Architect's conditions (2026-12-02): held back and missing answer alike and cost alike, decided only after the
+// gateway's own `canSee`; a Tex note and a normal note in the same batch; a byte budget and a per-grant rate.
+test("held back, missing, a Tex note and a normal note in one batch: the held-back and missing answer and cost alike", { skip }, async () => {
+  const w = await world();
+  w.object.store.rows.put([{ id: "f-tex", path: "tex/memory.md", kind: "file", at: 5, storageKey: "tex/person/0199a000-0000-7000-8000-000000000009.md", noteId: "0199a000-0000-7000-8000-000000000009", etag: "e-tex" }]);
+  w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "member", groups: [], at: 1 }]);
+  await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "member", groups: [], at: 1 }]);
+  resetBatchCounts();
+  const mixed = await (await readMany(w, { paths: ["todo.md", "areas/secret.md", "areas/nobody.md", "tex/memory.md"] })).json();
+  assert.deepEqual(mixed.results.map((r) => [r.path, r.outcome]), [["todo.md", "read"], ["areas/secret.md", "not_served"], ["areas/nobody.md", "not_served"], ["tex/memory.md", "not_served"]]);
+  // The same calls to the object for a held-back note as for a missing one, so neither answer nor cost tells them apart.
+  const opsFor = async (path) => {
+    w.ns.ops.length = 0;
+    const body = await (await readMany(w, { paths: [path] })).json();
+    return { body: body.results.map((r) => r.outcome), ops: [...w.ns.ops] };
+  };
+  const hidden = await opsFor("areas/secret.md");
+  const missing = await opsFor("areas/nobody.md");
+  assert.deepEqual(hidden.body, missing.body);
+  assert.deepEqual(hidden.ops, missing.ops, "a held-back note costs what a missing one costs");
+  assert.ok(!hidden.ops.includes("ws.collab.read"), "the held-back note's words were asked for");
+});
+
+test("a batch past its byte budget hands the rest back deferred, always sending the first note", async () => {
+  const big = "x".repeat(READ_MANY_BYTES - 10);
+  const store = handlerStore({ served: true, markdown: { etag: "raw", size: big.length, text: big }, collaboration: null });
+  resetBatchCounts();
+  const body = await (await handleNoteReadMany(manyRequest({ paths: ["1-projects/a.md", "1-projects/b.md", "1-projects/c.md"] }), store, TEAM)).json();
+  assert.deepEqual(body.results.map((r) => r.outcome), ["read", "deferred", "deferred"]);
+});
+
+test("a grant asking too many batches in a minute is told to wait", () => {
+  resetBatchCounts();
+  for (let i = 0; i < READ_MANY_PER_MINUTE; i += 1) assert.equal(takeBatch("g1", 1_000), true);
+  assert.equal(takeBatch("g1", 1_000), false, "one over the minute's count");
+  assert.equal(takeBatch("g2", 1_000), true, "another grant counts its own");
+  assert.equal(takeBatch("g1", 61_000), true, "a new minute");
+  resetBatchCounts();
+});

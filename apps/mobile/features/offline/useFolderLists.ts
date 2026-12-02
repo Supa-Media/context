@@ -22,6 +22,7 @@ import type { FolderListSource } from "../console/files/listBlock/model";
 import { visibilityTierForRole } from "../console/visibility";
 import { DEFAULT_AGENTS } from "../console/files/folderPage/agents";
 import { matchingAgents } from "../console/files/folderPage/useAgents";
+import { useReadNotes } from "../console/files/useReadNotes";
 
 /**
  * Where the console's folder lists read their notes: the server while there is
@@ -52,7 +53,7 @@ export function useFolderLists(
 ): (FolderListSource & ListWriteBack) | undefined {
   const tier = visibilityTierForRole(role);
   const readNote = useAction(api.functions.files.readNote);
-  const readNotes = useAction(api.functions.files.readNotes);
+  const readNotes = useReadNotes();
   const folderNotes = useAction(api.functions.folderNotes.folderNotes);
   // Read at load time, not render time, so going offline does not rebuild the source.
   const reachability = useReachability();

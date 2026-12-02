@@ -73,13 +73,6 @@ const FLAGS = Object.freeze({
     expires: "2027-02-21",
     staff: true,
   },
-  "files.app-reads-in-objects": {
-    label: "App reads in objects",
-    description: "The app's previews, peeks, mail and admin note reads go through the gateway to the workspace object, not through Convex.",
-    added: "2026-11-29",
-    expires: "2027-02-26",
-    staff: true,
-  },
   "files.app-trash-list-in-objects": {
     label: "Trash list in objects",
     description: "The app's Trash page lists the trash from the workspace object through the gateway, not from Convex.",
