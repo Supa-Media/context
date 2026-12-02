@@ -9,6 +9,10 @@ one the first text introduced ("I'm Ada"), skips the question. Built in `apps/co
 
 - **Still a fixed exchange.** No model runs before the phone is linked. The Worker cuts a short name, one word, a yes
   or six digits out of the text and sends only those; `/agent-texts/setup` holds each to its shape.
+- **A courtesy is never the pick.** The Worker's yes is the strict send-it yes, so "good" or "great" arrives as one
+  word. With a handle on offer, `nameFirst.ts` `acceptsOffer` takes it as accepting the offer; with none on offer it
+  is refused like a greeting, so nobody becomes @good or @hi (staging, 2026-12-02). `textSetupNameFirst.test.ts`
+  fails if it is reversed.
 - **The name lands on the account** (`users.name`, and the personal workspace's display name) only when the account
   has none.
 - **An SMS's words alone never make an account.** Anyone can send an SMS showing somebody else's number. Over SMS, a

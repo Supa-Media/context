@@ -156,12 +156,35 @@ export function handleSeeds(name: string): string[] {
  * pick, and a "hi" mid-setup was held as @hi (production rerun, 2026-12-01). Refused only here, as `reserved`, so
  * the person gets the suggestion again; nobody already holding one of these names loses it.
  */
-const NOT_A_PICK = new Set(["hi", "hii", "hey", "heyy", "hello", "hiya", "heya", "howdy", "hola", "yo", "sup", "thanks", "thx", "ok", "okay"]);
+const GREETINGS = ["hi", "hii", "hey", "heyy", "hello", "hiya", "heya", "howdy", "hola", "yo", "sup", "thanks", "thx"];
 
-/** `checkAvailability` for a word texted during setup, which also refuses a greeting. */
+/**
+ * One word that takes the username on offer (staging, Workhorse, 2026-12-02: "good" to the suggestion became
+ * @good). The Worker's yes (`said.yes`) is the strict send-it yes, which leaves courtesies like "good" out on
+ * purpose; at this step, with a username on offer, they accept it. With nothing on offer they are refused like a
+ * greeting, so the person is asked again rather than given @good.
+ */
+const ACCEPTS_OFFER = new Set([
+  "yes", "yeah", "yep", "yup", "ya", "sure", "ok", "okay", "k", "kk", "good", "great", "nice", "cool", "perfect",
+  "fine", "awesome", "sweet", "excellent", "lovely", "amazing", "alright", "works", "bet", "dope", "love",
+]);
+
+const NOT_A_PICK = new Set([...GREETINGS, ...ACCEPTS_OFFER]);
+
+/** One texted word, as these lists hold it: lower case, without an `@` or closing punctuation. */
+function plainWord(word: string): string {
+  return word.trim().toLowerCase().replace(/^@/, "").replace(/[.!]+$/, "");
+}
+
+/** Whether one texted word accepts the username on offer rather than picking its own. */
+export function acceptsOffer(word: string | undefined): boolean {
+  return word !== undefined && ACCEPTS_OFFER.has(plainWord(word));
+}
+
+/** `checkAvailability` for a word texted during setup, which also refuses a greeting or a bare "good". */
 export async function setupAvailability(ctx: MutationCtx, word: string): Promise<NameAvailability> {
   const normalized = word.trim().toLowerCase();
-  if (NOT_A_PICK.has(normalized)) return { available: false, reason: "reserved", normalized };
+  if (NOT_A_PICK.has(plainWord(word))) return { available: false, reason: "reserved", normalized };
   return await checkAvailability(ctx, word);
 }
 
@@ -221,7 +244,8 @@ export async function nameFirstStep(
     return { status: "rejected", reason: "wrong_code", handle: row.pending };
   }
 
-  const pick = said.yes ? row.suggested : said.word;
+  // A yes, or one word that accepts it ("good"), takes the username on offer; any other word is their own pick.
+  const pick = said.yes || (row.suggested !== undefined && acceptsOffer(said.word)) ? row.suggested : said.word;
   if (pick === undefined) {
     return { status: "rejected", reason: "not_a_handle", ...(row.suggested === undefined ? {} : { suggested: row.suggested }) };
   }
