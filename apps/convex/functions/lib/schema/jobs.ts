@@ -330,7 +330,8 @@ export const jobTables = {
 
   /**
    * The splice scan's one run: who started it, how far it got, and its totals. Counts only: no workspace is named
-   * here beyond the cursor of where to start next, and the per-workspace result is kept only as a histogram bucket.
+   * here beyond the cursor of where to start next and the ids of the workspaces that failed, and the per-workspace
+   * result is kept only as a histogram bucket.
    */
   splicedScanRuns: defineTable({
     status: v.union(v.literal("running"), v.literal("done")),
@@ -347,5 +348,9 @@ export const jobTables = {
     totals: v.record(v.string(), v.number()),
     /** Workspaces per bucket of spliced lines found in each (`HISTOGRAM_BUCKETS`): none, one, twoToFive, sixToFifty, overFifty. */
     histogram: v.record(v.string(), v.number()),
+    /** Failed workspaces per reason code (`FAILURE_REASONS`); absent on a run from before reasons were kept. */
+    failedByReason: v.optional(v.record(v.string(), v.number())),
+    /** The failed workspaces' ids, nothing else about them, so a later run could retry only those; printed only sealed. */
+    failedWorkspaceIds: v.optional(v.array(v.id("workspaces"))),
   }).index("by_status", ["status"]),
 };

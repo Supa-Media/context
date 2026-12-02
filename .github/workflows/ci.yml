@@ -238,7 +238,6 @@ jobs:
           - 'apps/mcp/src/plugins/**'
           - 'apps/mcp/src/presence.js'
           - 'apps/mcp/src/privacy/**'
-          - 'apps/mcp/src/scan/**'
           - 'apps/mcp/src/search/**'
           - 'apps/mcp/src/session.js'
           - 'apps/mcp/src/sessionPayload.js'

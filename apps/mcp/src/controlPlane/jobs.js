@@ -48,19 +48,6 @@ export function createJobMethods({ post, required }) {
     },
 
     /**
-     * Spend a splice scan ticket (`scan/door.js`): one page of one workspace's
-     * notes, with its binding, its managed key and the page's sealed cursor.
-     * `null` when the ticket is spent, expired or not a scan ticket.
-     */
-    async openScanTicket(ticket) {
-      const parsed = await post("/gateway/scan/open", { ticket });
-      const opened = required(parsed, "opened");
-      if (opened === null) return null;
-      if (!opened || typeof opened !== "object") throw new ControlPlaneError("malformed scan ticket");
-      return opened;
-    },
-
-    /**
      * Open a Tex store ticket (`texStore/door.js`): which workspace's control
      * plane call it is, and the owners whose objects it may reach. `null`
      * when it is unknown or expired.

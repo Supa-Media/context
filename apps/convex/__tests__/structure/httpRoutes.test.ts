@@ -171,7 +171,6 @@ describe("the gateway's HTTP routes", () => {
     "/gateway/jobs/open": "gatewayJobsOpen",
     "/gateway/jobs/report": "gatewayJobsReport",
     "/gateway/mover/open": "gatewayMoverOpen",
-    "/gateway/scan/open": "gatewayScanOpen",
     "/gateway/tex-store/open": "gatewayTexStoreOpen",
     "/gateway/usage": "gatewayUsage",
     "/gateway/search-timing": "gatewaySearchTiming",

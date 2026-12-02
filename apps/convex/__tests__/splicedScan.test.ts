@@ -1,76 +1,44 @@
 /**
- * The splice scan (`functions/splicedScan.ts`, `lib/splicedScan/run.ts`), held to Reviewer's security review
- * (2026-12-02). End to end: the run's request to the gateway is answered by the gateway's real door
- * (`apps/mcp/src/scan/door.js`), which spends the ticket at this deployment's real `/gateway/scan/open` and reads
- * in-memory buckets.
+ * The splice scan's run (`functions/splicedScan.ts`, `lib/splicedScan/run.ts`), held to Reviewer's security review
+ * (2026-12-02). The gateway's door and the control plane's `/gateway/scan/open` were removed after the one run
+ * (Architect, 2026-12-02), so the run's requests are answered here by a stand-in door behind `fetch`: it spends the
+ * ticket the run minted (a `scanTickets` row) and answers the counts each workspace's bucket is given.
  *
  * - only staff run it, once, never two calls at once, and each run is audited at its start and end;
- * - its own single-use tickets: a mover ticket opens nothing at the scan door, a scan ticket nothing at the mover's;
  * - the request names nothing but a ticket, and the answer is integers: totals and a histogram, no workspace id;
- * - a workspace whose page failed is counted as failed, never as clean.
+ * - a workspace whose page failed is counted as failed, never as clean, with a reason code, and only the done answer
+ *   says why (counts per reason) and which (ids, which the workflow prints only sealed).
  *
  * ## Sabotage record
  *
- * Stop deleting a scan ticket in `claimScan` fails "a scan ticket opens once". Serve `/gateway/scan/open` with the
- * mover's handler fails "a mover ticket opens nothing at the scan door" (and three more). Count a failed workspace
- * into the "none" bucket fails "a page that fails counts the workspace as failed".
+ * Count a failed workspace into the "none" bucket fails "a page that fails counts the workspace as failed". Drop the
+ * reason in `recordProgress` fails "each failed workspace is kept with its reason". Return `failedWorkspaceIds` from
+ * a call that is not done fails "until the run is done, a call says how many and nothing else".
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { handleSplicedScan } from "../../mcp/src/scan/door.js";
 import { hashToken, encryptSecret, requireKeyset } from "../functions/lib/crypto";
-import { HISTOGRAM_BUCKETS, SCAN_COUNT_KEYS } from "../functions/lib/splicedScan/run";
+import { FAILURE_REASONS, HISTOGRAM_BUCKETS, SCAN_COUNT_KEYS, type ScanCounts } from "../functions/lib/splicedScan/run";
 import { CALL_BUDGET_MS, MIN_WORKSPACES, coverageOf } from "../functions/splicedScan";
-import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { TEST_GATEWAY_SECRET, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
 const STAFF = "staff@example.invalid";
-const SENTINEL = "SENTINEL-scan-7f3a";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
-const SPLICED_ACTIVITY = [
-  "# Activity",
-  "<!-- BEGIN CONTEXT ACTIVITY -->",
-  `- **12:00** spliced <!--ctx {"at":"2026-12-01T1dware1:00Z","kind":"revised","paths":["inbox/${SENTINEL}.md"],"n":1}-->`,
-  "<!-- END CONTEXT ACTIVITY -->",
-  "",
-].join("\n");
-
 type T = ReturnType<typeof setupTest>;
 
-/** A form response file, a meeting note and an inbox capture: what only the full scope counts. */
-const OTHER_KINDS: Record<string, string> = {
-  "notes/n-form.md": "<!-- context:form responses id=requests layout=table -->\n\n| title |\n|---|\n",
-  "notes/n-meeting.md": "---\nmeeting-id: m-1\n---\n\n# A call\n",
-  "notes/n-capture.md": "---\ncaptured: 2026-12-01T10:00:00Z\nsource: email\n---\n\n# A capture\n",
-};
+/** What the stand-in door answers for one bucket: counts, a door failure code, or a status that is not 200. */
+type Answer = Partial<ScanCounts> | { error: string } | { status: number };
 
-function memoryBucket(seed: Record<string, string>) {
-  const keys = Object.keys(seed).sort();
-  const calls: string[] = [];
-  return {
-    calls,
-    async list({ cursor, limit }: { cursor?: string; limit: number }) {
-      calls.push("list");
-      const from = cursor ? Number(cursor) : 0;
-      const page = keys.slice(from, from + limit);
-      const more = from + limit < keys.length;
-      return { objects: page.map((key) => ({ key })), truncated: more, ...(more ? { cursor: String(from + limit) } : {}) };
-    },
-    async get(key: string) {
-      calls.push("get");
-      const text = seed[key];
-      if (text === undefined) return null;
-      const bytes = new TextEncoder().encode(text);
-      return { arrayBuffer: async () => bytes.buffer.slice(0) };
-    },
-  };
+function countsOf(partial: Partial<ScanCounts>): ScanCounts {
+  return Object.fromEntries(SCAN_COUNT_KEYS.map((key) => [key, partial[key] ?? 0])) as ScanCounts;
 }
 
 async function workspaceWithBucket(t: T, slug: string) {
@@ -96,10 +64,9 @@ async function workspaceWithBucket(t: T, slug: string) {
   return workspaceId;
 }
 
-/** Stand the gateway's door up behind `fetch`. Every other request is recorded, and must not happen. */
-function doorBehindFetch(t: T, buckets: Record<string, ReturnType<typeof memoryBucket>>, options: { failBucket?: string } = {}) {
+/** A stand-in for the removed door, behind `fetch`. Every other request is recorded, and must not happen. */
+function doorBehindFetch(t: T, answers: Record<string, Answer>) {
   const sent: { url: string; body: string; authorization: string | null }[] = [];
-  const answers: string[] = [];
   const elsewhere: string[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (!String(url).startsWith(GATEWAY)) {
@@ -108,23 +75,20 @@ function doorBehindFetch(t: T, buckets: Record<string, ReturnType<typeof memoryB
     }
     const headers = new Headers(init.headers);
     sent.push({ url: String(url), body: String(init.body), authorization: headers.get("authorization") });
-    const response = await handleSplicedScan(new Request(String(url), { method: "POST", headers, body: init.body }), { GATEWAY_SECRET: TEST_GATEWAY_SECRET }, {
-      controlPlane: {
-        async openScanTicket(ticket: string) {
-          const opened = await gatewayPost(t, "/gateway/scan/open", { ticket });
-          if (opened.status !== 200) throw new Error("control plane unavailable");
-          return ((await opened.json()) as { opened: object | null }).opened;
-        },
-      },
-      buildStore: ((binding: { bucket: string }) => {
-        if (binding.bucket === options.failBucket) throw new Error(`boom ${SENTINEL}`);
-        return buckets[binding.bucket];
-      }) as never,
+    const { ticket } = JSON.parse(String(init.body)) as { ticket: string };
+    const hashedTicket = await hashToken(ticket);
+    const bucket = await t.run(async (ctx) => {
+      const row = await ctx.db.query("scanTickets").withIndex("by_hashed_ticket", (q) => q.eq("hashedTicket", hashedTicket)).unique();
+      if (row === null) return null;
+      await ctx.db.delete(row._id);
+      return (await ctx.db.get(row.bindingId))?.bucket ?? null;
     });
-    answers.push(await response.clone().text());
-    return response;
+    const answer = bucket === null ? { error: "STALE" } : (answers[bucket] ?? { error: "SCAN_FAILED" });
+    if ("status" in answer) return new Response("{}", { status: answer.status as number });
+    if ("error" in answer) return Response.json({ ok: false, error: answer.error });
+    return Response.json({ ok: true, counts: countsOf(answer as Partial<ScanCounts>), cursor: null });
   });
-  return { sent, answers, elsewhere };
+  return { sent, elsewhere };
 }
 
 const isIntegerRecord = (record: Record<string, unknown>) =>
@@ -133,7 +97,7 @@ const isIntegerRecord = (record: Record<string, unknown>) =>
 describe("the splice scan", () => {
   test("every key its validators name is one Convex takes, or the deploy is refused", () => {
     // Convex refused production's push for a histogram keyed "0" (2026-12-02); convex-test does not check names.
-    for (const key of [...HISTOGRAM_BUCKETS, ...SCAN_COUNT_KEYS]) expect(key).toMatch(/^[A-Za-z][A-Za-z0-9_]*$/);
+    for (const key of [...HISTOGRAM_BUCKETS, ...SCAN_COUNT_KEYS, ...FAILURE_REASONS, "UNRECORDED"]) expect(key).toMatch(/^[A-Za-z][A-Za-z0-9_]*$/);
   });
 
   test("staff run it once: totals and a histogram come back, the door saw only tickets, and it is audited", async () => {
@@ -143,11 +107,10 @@ describe("the splice scan", () => {
     await createUser(t, STAFF);
     const hit = await workspaceWithBucket(t, "hit");
     const clean = await workspaceWithBucket(t, "clean");
-    const buckets = {
-      "bucket-hit": memoryBucket({ "notes/n-activity.md": SPLICED_ACTIVITY, [`notes/${SENTINEL}.md`]: `# ${SENTINEL}\n`, ...OTHER_KINDS }),
-      "bucket-clean": memoryBucket({ "notes/n-1.md": "# plain\n" }),
-    };
-    const { sent, answers, elsewhere } = doorBehindFetch(t, buckets);
+    const { sent, elsewhere } = doorBehindFetch(t, {
+      "bucket-hit": { notesRead: 5, activityFiles: 1, activitySplicedLines: 1 },
+      "bucket-clean": { notesRead: 1 },
+    });
 
     const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
 
@@ -156,16 +119,28 @@ describe("the splice scan", () => {
     expect(sent.every((request) => request.authorization === `Bearer ${TEST_GATEWAY_SECRET}`)).toBe(true);
     // The request names nothing: one opaque ticket.
     expect(sent.every((request) => JSON.stringify(Object.keys(JSON.parse(request.body))) === '["ticket"]')).toBe(true);
-    // Nothing that names a workspace or a note came back from the door, or out of the run.
-    for (const text of [...answers, JSON.stringify(answer)]) {
-      expect(text).not.toContain(SENTINEL);
-      expect(text).not.toContain(String(hit));
-      expect(text).not.toContain(String(clean));
+    for (const request of sent) {
+      expect(request.body).not.toContain(String(hit));
+      expect(request.body).not.toContain(String(clean));
     }
+    // Nothing that names a workspace came out of a run where none failed.
+    expect(JSON.stringify(answer)).not.toContain(String(hit));
+    expect(JSON.stringify(answer)).not.toContain(String(clean));
 
-    expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 2, workspacesFailed: 0 });
+    expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 2, workspacesFailed: 0, failedByReason: {}, failedWorkspaceIds: [] });
     if (!answer.ok || !answer.done) throw new Error("unreachable");
-    expect(Object.keys(answer).sort()).toEqual(["clean", "coverage", "done", "histogram", "ok", "totals", "workspacesFailed", "workspacesScanned"]);
+    expect(Object.keys(answer).sort()).toEqual([
+      "clean",
+      "coverage",
+      "done",
+      "failedByReason",
+      "failedWorkspaceIds",
+      "histogram",
+      "ok",
+      "totals",
+      "workspacesFailed",
+      "workspacesScanned",
+    ]);
     expect(answer.clean).toBe(false);
     expect(answer.coverage).toBe(
       "id-keyed notes only; activity.md only; form responses, meeting notes and captures not scanned; 0 workspaces failed and excluded; " +
@@ -174,8 +149,7 @@ describe("the splice scan", () => {
     expect(Object.keys(answer.totals).sort()).toEqual([...SCAN_COUNT_KEYS].sort());
     expect(Object.keys(answer.histogram).sort()).toEqual([...HISTOGRAM_BUCKETS].sort());
     expect(isIntegerRecord(answer.totals) && isIntegerRecord(answer.histogram)).toBe(true);
-    // The default scope is activity.md alone: a form, a meeting note and a capture are read past, never counted.
-    expect(answer.totals).toMatchObject({ notesRead: 6, activityFiles: 1, activitySplicedLines: 1, formFiles: 0, meetingNotes: 0, captures: 0 });
+    expect(answer.totals).toMatchObject({ notesRead: 6, activityFiles: 1, activitySplicedLines: 1 });
     expect(answer.histogram).toEqual({ none: 1, one: 1, twoToFive: 0, sixToFifty: 0, overFifty: 0 });
 
     // Every ticket is gone, and the trail has a start and an end, naming no workspace.
@@ -198,13 +172,13 @@ describe("the splice scan", () => {
     vi.stubEnv("ADMIN_EMAILS", STAFF);
     const t = setupTest();
     await createUser(t, STAFF);
-    const buckets: Record<string, ReturnType<typeof memoryBucket>> = {};
+    const answers: Record<string, Answer> = {};
     const total = 2 * MIN_WORKSPACES + 1;
     for (let index = 0; index < total; index += 1) {
       await workspaceWithBucket(t, `scan-many-${index}`);
-      buckets[`bucket-scan-many-${index}`] = memoryBucket({ "notes/a.md": SPLICED_ACTIVITY });
+      answers[`bucket-scan-many-${index}`] = { notesRead: 1, activityFiles: 1, activitySplicedLines: 1 };
     }
-    doorBehindFetch(t, buckets);
+    doorBehindFetch(t, answers);
     // Asking for one is asking for the floor: no call's answer, or the gap between two, is one workspace's counts.
     const first = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 });
     expect(first).toEqual({ ok: true, done: false, workspacesScanned: MIN_WORKSPACES, workspacesFailed: 0 });
@@ -218,12 +192,12 @@ describe("the splice scan", () => {
     vi.stubEnv("ADMIN_EMAILS", STAFF);
     const t = setupTest();
     await createUser(t, STAFF);
-    const buckets: Record<string, ReturnType<typeof memoryBucket>> = {};
+    const answers: Record<string, Answer> = {};
     for (let index = 0; index < 3; index += 1) {
       await workspaceWithBucket(t, `scan-slow-${index}`);
-      buckets[`bucket-scan-slow-${index}`] = memoryBucket({ "notes/a.md": SPLICED_ACTIVITY });
+      answers[`bucket-scan-slow-${index}`] = { notesRead: 1, activityFiles: 1, activitySplicedLines: 1 };
     }
-    doorBehindFetch(t, buckets);
+    doorBehindFetch(t, answers);
     // Each workspace's page takes the whole budget: the clock moves on once the door has answered.
     const door = globalThis.fetch;
     const realNow = Date.now.bind(Date);
@@ -254,14 +228,41 @@ describe("the splice scan", () => {
     await createUser(t, STAFF);
     await createUser(t, "someone@example.invalid");
     await workspaceWithBucket(t, "again");
-    doorBehindFetch(t, { "bucket-again": memoryBucket({ "notes/a.md": SPLICED_ACTIVITY }) });
+    await workspaceWithBucket(t, "again-broken");
+    doorBehindFetch(t, { "bucket-again": { notesRead: 1, activitySplicedLines: 1 }, "bucket-again-broken": { error: "UNAVAILABLE" } });
     const read = (operatorEmail: string) => t.query(internal.functions.splicedScan.result, { operatorEmail });
     expect(await read(STAFF)).toEqual({ ok: false, error: "NOT_DONE" });
     const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
-    expect(answer).toMatchObject({ ok: true, done: true });
+    expect(answer).toMatchObject({ ok: true, done: true, workspacesFailed: 1, failedByReason: { UNAVAILABLE: 1 } });
     // The call that finished the run may lose its answer to the CLI's five minutes: the same answer is read back.
     expect(await read(STAFF)).toEqual(answer);
     expect(await read("someone@example.invalid")).toEqual({ ok: false, error: "NOT_STAFF" });
+  });
+
+  test("a run from before reasons were kept reads back its failures as unrecorded, with no ids", async () => {
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    const t = setupTest();
+    const actorUserId = await createUser(t, STAFF);
+    await t.run((ctx) =>
+      ctx.db.insert("splicedScanRuns", {
+        status: "done",
+        scope: "full",
+        actorUserId,
+        startedAt: 1,
+        heartbeatAt: 0,
+        finishedAt: 2,
+        workspacesScanned: 3,
+        workspacesFailed: 2,
+        totals: {},
+        histogram: {},
+      }),
+    );
+    expect(await t.query(internal.functions.splicedScan.result, { operatorEmail: STAFF })).toMatchObject({
+      ok: true,
+      workspacesFailed: 2,
+      failedByReason: { UNRECORDED: 2 },
+      failedWorkspaceIds: [],
+    });
   });
 
   test("no caller can shorten a call's budget", async () => {
@@ -278,18 +279,23 @@ describe("the splice scan", () => {
     vi.stubEnv("SPLICED_SCAN_FULL", "on");
     const t = setupTest();
     await createUser(t, STAFF);
+    const failing = await workspaceWithBucket(t, "flag-off");
     const lease = await t.mutation(internal.functions.splicedScan.leaseRun, { operatorEmail: STAFF, scope: "full", now: Date.now() });
     if (!lease.ok) throw new Error("unreachable");
     vi.stubEnv("SPLICED_SCAN_FULL", "");
     const zero = Object.fromEntries(SCAN_COUNT_KEYS.map((key) => [key, 0]));
     const bars = Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, 0]));
     // The later pages of such a call were refused at the door: counted, they would read as failed workspaces.
+    // That is how the first production run's 24 failures came about (12:30 PM ET, 2026-12-02).
     await expect(
       t.mutation(internal.functions.splicedScan.recordProgress, {
         runId: lease.runId,
         after: 1,
         scanned: 0,
-        failed: 2,
+        failures: [
+          { workspaceId: failing, reason: "UNAVAILABLE" },
+          { workspaceId: failing, reason: "UNAVAILABLE" },
+        ],
         totals: zero as never,
         histogram: bars as never,
         finished: true,
@@ -300,13 +306,13 @@ describe("the splice scan", () => {
     expect(row).toMatchObject({ status: "running", workspacesFailed: 0 });
   });
 
-  test("a page that fails counts the workspace as failed, not clean, and its words stay in the gateway", async () => {
+  test("a page that fails counts the workspace as failed, not clean", async () => {
     vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
     vi.stubEnv("ADMIN_EMAILS", STAFF);
     const t = setupTest();
     await createUser(t, STAFF);
     await workspaceWithBucket(t, "broken");
-    const { answers } = doorBehindFetch(t, {}, { failBucket: "bucket-broken" });
+    doorBehindFetch(t, { "bucket-broken": { error: "SCAN_FAILED" } });
     const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
     expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 0, workspacesFailed: 1 });
     if (!answer.ok || !answer.done) throw new Error("unreachable");
@@ -314,16 +320,72 @@ describe("the splice scan", () => {
     // A workspace that was not looked at makes the run not clean, and the label says how many.
     expect(answer.clean).toBe(false);
     expect(answer.coverage).toMatch(/; 1 workspace failed and excluded; /);
-    expect(answers.join("")).not.toContain(SENTINEL);
   });
 
-  test("the full scope is refused until the deployment allows it, and then counts every kind", async () => {
+  test("each failed workspace is kept with its reason: counts per reason, and its id only in the done answer", async () => {
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    const t = setupTest();
+    await createUser(t, STAFF);
+    const answers: Record<string, Answer> = {};
+    const failing: Record<string, Answer> = {
+      "fail-stale": { error: "STALE" },
+      "fail-unavailable": { error: "UNAVAILABLE" },
+      "fail-unknown-code": { error: "SOMETHING_ELSE" },
+      "fail-status": { status: 502 },
+    };
+    const failedIds: Id<"workspaces">[] = [];
+    for (const [slug, answer] of Object.entries(failing)) {
+      failedIds.push(await workspaceWithBucket(t, slug));
+      answers[`bucket-${slug}`] = answer;
+    }
+    // Enough that the run takes two calls: the first takes the floor, failures included.
+    for (let index = 0; index < 2 * MIN_WORKSPACES; index += 1) {
+      await workspaceWithBucket(t, `fine-${index}`);
+      answers[`bucket-fine-${index}`] = { notesRead: 1 };
+    }
+    doorBehindFetch(t, answers);
+
+    // Until the run is done, a call says how many and nothing else: no reason, no id.
+    const first = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
+    expect(first).toEqual({ ok: true, done: false, workspacesScanned: MIN_WORKSPACES - failedIds.length, workspacesFailed: failedIds.length });
+
+    const done = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
+    expect(done).toMatchObject({
+      ok: true,
+      done: true,
+      workspacesFailed: 4,
+      failedByReason: { STALE: 1, UNAVAILABLE: 1, BAD_ANSWER: 1, HTTP_STATUS: 1 },
+    });
+    if (!done.ok || !done.done) throw new Error("unreachable");
+    expect([...done.failedWorkspaceIds].sort()).toEqual([...failedIds].sort());
+    // The audit trail counts per reason and names no workspace.
+    const audit = await t.run((ctx) => ctx.db.query("adminAuditEvents").collect());
+    for (const id of failedIds) expect(JSON.stringify(audit)).not.toContain(String(id));
+    expect(audit.at(-1)!.details).toMatchObject({ failedByReason: "BAD_ANSWER=1,HTTP_STATUS=1,STALE=1,UNAVAILABLE=1" });
+  });
+
+  test("a page the door never answers counts the workspace as failed for no response", async () => {
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
+    vi.stubEnv("ADMIN_EMAILS", STAFF);
+    const t = setupTest();
+    await createUser(t, STAFF);
+    await workspaceWithBucket(t, "silent");
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("timed out");
+    });
+    const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
+    expect(answer).toMatchObject({ ok: true, done: true, workspacesFailed: 1, failedByReason: { NO_RESPONSE: 1 } });
+    expect(await t.run((ctx) => ctx.db.query("scanTickets").collect())).toEqual([]);
+  });
+
+  test("the full scope is refused until the deployment allows it", async () => {
     vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
     vi.stubEnv("ADMIN_EMAILS", STAFF);
     const t = setupTest();
     await createUser(t, STAFF);
     await workspaceWithBucket(t, "kinds");
-    doorBehindFetch(t, { "bucket-kinds": memoryBucket({ "notes/n-activity.md": SPLICED_ACTIVITY, ...OTHER_KINDS }) });
+    doorBehindFetch(t, { "bucket-kinds": { activityFiles: 1, formFiles: 1, meetingNotes: 1, captures: 1 } });
     expect(await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, scope: "full" })).toEqual({ ok: false, error: "FULL_NOT_ALLOWED" });
     expect(await t.run((ctx) => ctx.db.query("splicedScanRuns").collect())).toEqual([]);
     vi.stubEnv("SPLICED_SCAN_FULL", "on");
@@ -358,110 +420,18 @@ describe("the splice scan", () => {
     expect(later).toMatchObject({ ok: true, scope: "activity" });
     expect(await t.run((ctx) => ctx.db.query("splicedScanRuns").collect())).toHaveLength(1);
   });
-});
 
-describe("the scan's tickets", () => {
-  async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now(), bindingOf = workspaceId, scope: "activity" | "full" = "activity") {
-    const bindingId = (await t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", bindingOf)).unique()))!._id;
-    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, bindingId, scope, now });
-    await underWay(t, "running", scope);
-  }
-  /** The run a ticket is handed out for: the door opens storage only while one is running. */
-  async function underWay(t: T, status: "running" | "done", scope: "activity" | "full" = "activity") {
-    await t.run(async (ctx) => {
-      for (const row of await ctx.db.query("splicedScanRuns").collect()) await ctx.db.delete(row._id);
-      const actorUserId = await ctx.db.insert("users", { email: `actor-${status}@example.invalid` } as never);
-      await ctx.db.insert("splicedScanRuns", {
-        status,
-        scope,
-        actorUserId,
-        startedAt: 1,
-        heartbeatAt: 1,
-        workspacesScanned: 0,
-        workspacesFailed: 0,
-        totals: {},
-        histogram: {},
-      });
+  test("the control plane no longer opens a scan ticket: the route is off after the scan", async () => {
+    const t = setupTest();
+    const workspaceId = await workspaceWithBucket(t, "route-off");
+    const bindingId = (await t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique()))!._id;
+    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken("late"), workspaceId, bindingId, scope: "activity", now: Date.now() });
+    const response = await t.fetch("/gateway/scan/open", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TEST_GATEWAY_SECRET}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: "late" }),
     });
-  }
-  const open = async (t: T, ticket: string) => (await (await gatewayPost(t, "/gateway/scan/open", { ticket })).json()).opened;
-
-  test("a scan ticket opens once, never after it expires, and answers that workspace's binding stamped with its id", async () => {
-    const t = setupTest();
-    const workspaceId = await workspaceWithBucket(t, "tickets");
-    await minted(t, workspaceId, "good");
-    const opened = await open(t, "good");
-    expect(opened).toMatchObject({ workspaceId: String(workspaceId), cursor: null, binding: { workspaceId: String(workspaceId), bucket: "bucket-tickets" } });
-    expect(Object.keys(opened).sort()).toEqual(["binding", "cursor", "managedEncryption", "scope", "workspaceId"]);
-    expect(opened.scope).toBe("activity");
-    expect(await open(t, "good")).toBeNull();
-    await minted(t, workspaceId, "expired", Date.now() - 6 * 60_000);
-    expect(await open(t, "expired")).toBeNull();
-    expect(await open(t, "never-minted")).toBeNull();
-    expect(await t.run((ctx) => ctx.db.query("scanTickets").collect())).toEqual([]);
-  });
-
-  test("once the run is done, a ticket opens nothing: the route is off after the scan", async () => {
-    const t = setupTest();
-    const workspaceId = await workspaceWithBucket(t, "after-done");
-    await minted(t, workspaceId, "late");
-    await underWay(t, "done");
-    expect(await open(t, "late")).toBeNull();
-  });
-
-  test("a ticket whose binding row belongs to another workspace opens nothing", async () => {
-    const t = setupTest();
-    const mine = await workspaceWithBucket(t, "row-mine");
-    await workspaceWithBucket(t, "row-other");
-    const other = (await t.run((ctx) => ctx.db.query("workspaces").collect())).find((row) => row._id !== mine && row.slug === "row-other")!._id;
-    await minted(t, mine, "crossed-row", Date.now(), other);
-    const response = await gatewayPost(t, "/gateway/scan/open", { ticket: "crossed-row" });
-    expect(response.status).toBe(503);
-    expect(await response.text()).not.toContain("bucket-row");
-  });
-
-  test("a full ticket opens nothing once the deployment no longer allows the full scope", async () => {
-    const t = setupTest();
-    const workspaceId = await workspaceWithBucket(t, "full-off");
-    vi.stubEnv("SPLICED_SCAN_FULL", "on");
-    await minted(t, workspaceId, "full-on", Date.now(), workspaceId, "full");
-    expect((await open(t, "full-on")).scope).toBe("full");
-    await minted(t, workspaceId, "full-then-off", Date.now(), workspaceId, "full");
-    vi.stubEnv("SPLICED_SCAN_FULL", "");
-    const response = await gatewayPost(t, "/gateway/scan/open", { ticket: "full-then-off" });
-    expect(response.status).toBe(503);
-    expect(await response.text()).not.toContain("bucket-full-off");
-  });
-
-  test("the door needs the gateway secret", async () => {
-    const t = setupTest();
-    expect((await gatewayPost(t, "/gateway/scan/open", { ticket: "x" }, { secret: null })).status).toBe(401);
-    expect((await gatewayPost(t, "/gateway/scan/open", { ticket: "x" }, { secret: "wrong" })).status).toBe(401);
-  });
-
-  test("a mover ticket opens nothing at the scan door, and a scan ticket nothing at the mover's", async () => {
-    const t = setupTest();
-    const workspaceId = await workspaceWithBucket(t, "crossed");
-    await t.run(async (ctx) =>
-      ctx.db.insert("moverTickets", {
-        hashedTicket: await hashToken("mover-ticket"),
-        workspaceId,
-        phase: "copy",
-        createdAt: Date.now(),
-        expiresAt: Date.now() + 5 * 60_000,
-      }),
-    );
-    expect(await open(t, "mover-ticket")).toBeNull();
-    expect(await t.run((ctx) => ctx.db.query("moverTickets").collect())).toHaveLength(1);
-
-    await minted(t, workspaceId, "scan-ticket");
-    const atMover = await (await gatewayPost(t, "/gateway/mover/open", { ticket: "scan-ticket" })).json();
-    expect(atMover.page).toBeNull();
-    for (const door of ["/gateway/jobs/open", "/gateway/tex-store/open"]) {
-      const response = await gatewayPost(t, door, { ticket: "scan-ticket" });
-      expect(JSON.stringify(await response.json().catch(() => null))).not.toContain("bucket-crossed");
-    }
-    // The scan ticket is still there: the other doors never touched it.
-    expect(await t.run((ctx) => ctx.db.query("scanTickets").collect())).toHaveLength(1);
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain("bucket-route-off");
   });
 });
