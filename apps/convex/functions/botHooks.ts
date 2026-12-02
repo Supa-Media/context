@@ -38,6 +38,7 @@ import { mayCarry, mayStoreFor } from "./lib/botHookCards";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
 import { dohQuery, RR } from "./lib/customDomains/dns";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { isPrivateAddress, publicHttps } from "@context/shared/src/publicAddress.cjs";
 import { HOOK_TIMEOUT_MS, headerLine, hookPayload, signHook, signingKeyShaped, type HookPayload } from "@context/shared/src/botHooks.cjs";
 
@@ -346,7 +347,7 @@ export const authorizeObjectMail = internalMutation({
     // A comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) is on any note: a Markdown path and
     // a thread id as the comments format writes them (`comments.cjs`), never an area's folder.
     if (args.type === "comment") {
-      if (!COMMENT_THREAD.test(args.thread ?? "") || !args.note.endsWith(".md") || args.note.startsWith("/") || args.note.split("/").includes("..") || args.note.length > 512) return null;
+      if (!COMMENT_THREAD.test(args.thread ?? "") || !isNotePath(args.note) || args.note.startsWith("/") || args.note.split("/").includes("..") || args.note.length > 512) return null;
       return await clearHookCall(ctx, workspaceId, args.bot);
     }
     // Mail names a note in the area's `mail/`; a routine that came due names one in its `routines/`.
