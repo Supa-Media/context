@@ -1,12 +1,19 @@
 # The splice scan, run once (Steve Jobs' scope (b) and Reviewer's shape, 2026-12-02;
-# `apps/convex/functions/splicedScan.ts`). Manual only.
+# `apps/convex/functions/splicedScan.ts`). Manual only, from main only.
 #
 # `preflight` reads, and changes nothing: how many rows the scan's two tables
 # hold and whether the full scope is turned on, as counts and set/unset only.
+# It fails closed: every read runs under `set -e`, and a positive control (the
+# `workspaces` table must answer a row) proves the deployment was read at all.
 # `run` checks the same first, then calls `functions/splicedScan:run` until it
-# answers done, as the first staff address, and prints only what the run
-# answers: integers, the histogram and the coverage label. Nothing it prints
+# answers done, as the first staff address. The public log gets only done,
+# clean and how many workspaces failed. The totals and the histogram are
+# sealed to the public key passed in (`packages/sandbox/src/agent-sign-in.mjs`
+# keygen), so only whoever holds its private key reads them. Nothing printed
 # names a workspace or a note: this repository is public, and so is this log.
+#
+# Only the activity scope is offered: `full` waits for Billy's yes (Reviewer,
+# 2026-12-02), and is added here in the same pull request that records it.
 name: Splice scan
 
 on:
@@ -22,11 +29,11 @@ on:
         type: choice
         options: [preflight, run]
         default: preflight
-      scope:
-        description: "activity (activity.md only), or full once SPLICED_SCAN_FULL is on by hand."
-        type: choice
-        options: [activity, full]
-        default: activity
+      public_key:
+        description: "For run: the 43-character public key `agent-sign-in.mjs keygen` printed; the totals are sealed to it."
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -37,6 +44,8 @@ concurrency:
 
 jobs:
   scan:
+    # A dispatch from any other branch would run that branch's copy of this file with the deployment's key.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     timeout-minutes: 60
@@ -52,29 +61,39 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Who and which run
+        env:
+          ACTOR: ${{ github.actor }}
+          RUN_ID: ${{ github.run_id }}
+        run: echo "dispatched by $ACTOR, run $RUN_ID"
+
       - name: Preflight
         working-directory: apps/convex
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
-          SCOPE: ${{ inputs.scope }}
           MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          # A read that fails stops here, so a failure is never printed as an empty table or an unset flag.
+          # Rows only counted, never printed: a row names a workspace. A failed read fails the job (`set -e` on the capture).
+          rows() {
+            local out
+            out=$(npx convex data "$1" --limit 1 --format jsonl 2>/dev/null)
+            printf '%s\n' "$out" | grep -c '^{' || true
+          }
+          if [ "$(rows workspaces)" != "1" ]; then echo "::error::cannot read the deployment"; exit 1; fi
           tables=$(npx convex data 2>/dev/null)
-          listed=$(npx convex env list 2>/dev/null | cut -d= -f1)
           for table in scanTickets splicedScanRuns; do
             printf '%s\n' "$tables" | grep -qw "$table" || { echo "::error::no $table table on this deployment"; exit 1; }
           done
-          # Rows only counted, never printed: a row names a workspace.
-          rows() { local out; out=$(npx convex data "$1" --limit 100 --format jsonl 2>/dev/null) || return 1; printf '%s\n' "$out" | grep -c '^{' || true; }
           tickets=$(rows scanTickets)
           runs=$(rows splicedScanRuns)
-          if printf '%s\n' "$listed" | grep -qx SPLICED_SCAN_FULL; then full=set; else full=unset; fi
+          listed=$(npx convex env list 2>/dev/null)
+          flag=$(printf '%s\n' "$listed" | grep -c '^SPLICED_SCAN_FULL=' || true)
+          if [ "$flag" = "0" ]; then full=unset; else full=set; fi
           echo "preflight: scanTickets=$tickets splicedScanRuns=$runs SPLICED_SCAN_FULL=$full"
           # In preflight, both tables empty is the check that a schema push adding a required field can land.
           if [ "$MODE" = "preflight" ] && { [ "$tickets" != "0" ] || [ "$runs" != "0" ]; }; then echo "::error::the scan's tables are not empty"; exit 1; fi
-          if [ "$SCOPE" = "activity" ] && [ "$full" = "set" ]; then echo "::error::SPLICED_SCAN_FULL is set; unset it for an activity run"; exit 1; fi
+          if [ "$full" = "set" ]; then echo "::error::SPLICED_SCAN_FULL is set; an activity run wants it unset"; exit 1; fi
 
       - name: Run
         if: ${{ inputs.mode == 'run' }}
@@ -82,21 +101,29 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
-          SCOPE: ${{ inputs.scope }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
         run: |
           set -euo pipefail
+          if ! printf '%s' "$PUBLIC_KEY" | grep -Eqx '[A-Za-z0-9_-]{43}'; then echo "::error::pass the public key agent-sign-in.mjs keygen printed"; exit 1; fi
           operator=$(printf '%s' "$ADMIN_EMAILS" | cut -d, -f1 | tr -d ' ')
           if [ -z "$operator" ]; then echo "::error::no staff address"; exit 1; fi
           echo "::add-mask::$operator"
-          args=$(jq -nc --arg e "$operator" --arg s "$SCOPE" '{operatorEmail: $e, scope: $s}')
+          args=$(jq -nc --arg e "$operator" '{operatorEmail: $e, scope: "activity"}')
           for call in $(seq 1 400); do
             # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
             answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null)
             if [ "$(echo "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: $(echo "$answer" | jq -r '.error // "unknown"')"; exit 1; fi
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then
-              echo "done: $(echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, totals, histogram}')"
+              echo "done: $(echo "$answer" | jq -c '{done, clean, workspacesFailed}')"
+              # The totals, the histogram and the coverage label, sealed: only the key's holder reads them.
+              echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, totals, histogram}' |
+                node --input-type=module -e '
+                  import { readFileSync } from "node:fs";
+                  import { parsePublicKey, seal } from "../../packages/sandbox/src/agent-sign-in.mjs";
+                  console.log(seal(JSON.parse(readFileSync(0, "utf8")), parsePublicKey(process.env.PUBLIC_KEY)));
+                '
               exit 0
             fi
-            echo "call $call: $(echo "$answer" | jq -c '{workspacesScanned, workspacesFailed}')"
+            echo "call $call: $(echo "$answer" | jq -c '{done, workspacesFailed}')"
           done
           echo "::error::not done after 400 calls"; exit 1
