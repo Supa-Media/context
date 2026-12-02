@@ -68,10 +68,14 @@ function worstTone(clients: readonly ConsoleClient[]): ConsoleClient["status"] {
  * over sorted by last use, so the app somebody touched most recently is the
  * first group, and re-sorting would put a big pile of stale grants above the
  * app they are actually using.
+ *
+ * Context's own grants (`app`: the console signed in to itself, and Tex) are not AI apps the person connected, so
+ * they are never a group here (Urkel's onboarding audit, 2026-12-01).
  */
 export function groupClients(clients: readonly ConsoleClient[]): ClientGroup[] {
   const groups = new Map<string, ConsoleClient[]>();
   for (const client of clients) {
+    if (client.app === true) continue;
     const existing = groups.get(client.name);
     if (existing === undefined) groups.set(client.name, [client]);
     else existing.push(client);
