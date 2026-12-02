@@ -38,9 +38,18 @@ jest.mock("../features/console/google/useGoogleStart", () => ({
 }));
 
 import { GmailDone } from "../features/auth/gmailFirst/GmailDone";
+import { readGmailFirstBefore, rememberGmailFirst } from "../features/auth/gmailFirst/gmailFirst";
 
 let root: Root;
 let container: HTMLDivElement;
+
+function drawLanded(mode: "primary" | "another") {
+  // The new Gmail's binding has already landed when the page first reads (bound 0.5 s after Google came back).
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  act(() => root.render(createElement(SafeAreaProvider, { initialMetrics: METRICS }, createElement(GmailDone, { mode }))));
+}
 
 function draw(mode: "primary" | "another") {
   container = document.createElement("div");
@@ -64,6 +73,7 @@ function press(testId: string) {
 }
 
 beforeEach(() => {
+  globalThis.sessionStorage?.clear();
   mockStep.mockClear();
   mockStart.mockClear();
   mockHome = {
@@ -115,5 +125,25 @@ describe("after a Gmail connects", () => {
     expect(open).not.toHaveBeenCalled();
     expect(mockStep).toHaveBeenCalledWith({ step: "done" });
     open.mockRestore();
+  });
+});
+
+describe("a Gmail added while the page was away at Google", () => {
+  /*
+    Billy, 2026-12-01: "Finishing up" sat about 70 s on staging while the server had bound the Gmail 0.5 s after
+    Google came back. The page told the new Gmail by the list it first read, which already held it.
+    Sabotage (checked): read `before` from the page's first list instead of `readGmailFirstBefore` and this fails.
+  */
+  test("is named at once, from the list kept before leaving", () => {
+    rememberGmailFirst("another", ["ada@example.test"]);
+    drawLanded("another");
+    expect(container.textContent).not.toContain("Finishing up with Google");
+    expect(container.textContent).toContain("ada.work@example.test");
+  });
+
+  test("leaving for Google keeps the Gmails already added", () => {
+    draw("another");
+    press("gmail-done-another");
+    expect(readGmailFirstBefore()).toEqual(["ada@example.test", "ada.work@example.test"]);
   });
 });

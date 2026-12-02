@@ -62,7 +62,7 @@ export function GmailFirstScreen({
   const connect = () => {
     if (busy) return;
     void step({ step: "adding" }).catch(() => undefined);
-    rememberGmailFirst(mode);
+    rememberGmailFirst(mode, gmails);
     google.start(GMAIL_SERVICES);
   };
 
