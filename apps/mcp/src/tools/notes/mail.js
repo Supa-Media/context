@@ -34,7 +34,7 @@ import { memoWho } from "../../mail/memo.js";
 import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
-import { describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
+import { byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
 /** A note in a bot's or an area's mail folder, where every agent line says what it used. */
@@ -450,7 +450,7 @@ function joinedText(path, mailbox, events, again, job, device) {
     `mail: ${again ? "already joined" : "joined"} as ${mailbox.name}. mailbox: ${mailbox.mailboxId}`,
     `Pass mailbox: ${id} on every Context call from now on, whatever the tool; each answer then ends with a line when mail is new for you.`,
     `Read new mail: fetch { id: ${JSON.stringify(path)}, args: { mail: "new" }, mailbox: ${id} }. ` +
-      `Send: write { path: ${JSON.stringify(path)}, action: "mail", args: { text, to }, mailbox: ${id} }, to "${EVERYONE}" or a name.`,
+      `Send: write { path: ${JSON.stringify(path)}, action: "mail", args: { text, to, topic }, mailbox: ${id} }, to "${EVERYONE}" or a name; answer a thread with args: { text, reply_to: "<thread>" } instead of topic.`,
     earlier
       ? `${earlier} message${earlier === 1 ? " was" : "s were"} sent before you joined; read them with args: { mail: "all" }.`
       : "No mail yet. If you lead this work, send the first message: what each of you does, and the deadline.",
@@ -486,9 +486,10 @@ export async function toolReadMail(store, scope, rules, overrides, args) {
       ? `All mail${chosen.length > shown.length ? ` (the newest ${shown.length} of ${chosen.length})` : ""}:`
       : "No mail on this note yet."
     : shown.length
-      ? `New for you (${chosen.length}):`
+      ? `New for you (${chosen.length}), by thread:`
       : `Nothing new for you. Pass mail: "all" to read everything.`;
-  const body = shown.map(describeThreaded).join("\n");
+  // New mail comes grouped by thread, each headed by how it stands (draft 3 §3); all of it stays in the note's order.
+  const body = all ? shown.map(describeThreaded).join("\n") : byThread(shown, events);
   // Read through the newest entry this answer covered, so the footer goes
   // quiet until somebody writes again.
   if (mailbox && events.length) {

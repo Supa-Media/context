@@ -504,3 +504,4 @@ test/splicedScanCounts.test.mjs
 test/splicedScanDoor.test.mjs
 test/commentTags.test.mjs
 test/mailThreads.test.mjs
+test/mailThreadsViews.test.mjs

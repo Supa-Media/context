@@ -294,7 +294,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   // One area, or every area one person or bot holds (the owner, 2026-11-25). Also
   // as `about: "area <path>"` and `about: "for @who"`, for an app that drops arguments it
   // was not told about when it connected.
-  if (typeof options.area === "string" && options.area.trim() !== "") return await areaAnswer(store, scope, rules, overrides, options.area);
+  if (typeof options.area === "string" && options.area.trim() !== "") return await areaAnswer(store, scope, rules, overrides, options.area, { all: options.all === true || options.all === "true" });
   // A bot's cheap check-in: one line, or what is new and where (`botCheck.js`), never the full holder answer.
   // `check` as the word "true" too: some apps send a flag as text.
   const checking = options.check === true || options.check === "true";

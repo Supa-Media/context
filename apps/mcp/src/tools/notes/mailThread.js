@@ -22,6 +22,28 @@ import mail from "../../../../../packages/shared/src/mail.cjs";
 import threads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 
 /**
+ * New lines grouped by their thread, each group headed by the thread's id, name and how it stands, threads in the
+ * order their newest line came; the lines inside keep the note's order.
+ */
+export function byThread(lines, events, now = Date.now()) {
+  const states = new Map(threads.threadsOf(events, now).map((thread) => [thread.id, thread]));
+  const groups = new Map();
+  for (const line of lines) {
+    const key = typeof line.thread === "string" ? line.thread : "";
+    groups.set(key, [...(groups.get(key) ?? []), line]);
+  }
+  const ordered = [...groups.entries()].sort((a, b) => Date.parse(a[1].at(-1).at) - Date.parse(b[1].at(-1).at));
+  return ordered
+    .map(([id, group]) => {
+      const thread = states.get(id);
+      const stands = thread === undefined ? "" : thread.state === "waiting" ? `waiting on ${thread.waitingOn}` : thread.state;
+      const head = thread === undefined ? "Not in a thread:" : `${id} ${threads.titleOf(thread)} (${stands}):`;
+      return [head, ...group.map(describeThreaded)].join("\n");
+    })
+    .join("\n");
+}
+
+/**
  * Whether a bot's line with neither a topic nor a thread is refused. Off for the dry run; the launch pull request
  * turns it on (§5: launch waits until every scripted sender is fixed).
  */
