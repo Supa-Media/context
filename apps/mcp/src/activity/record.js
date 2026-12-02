@@ -19,6 +19,7 @@ import { AUDIT_PREFIX } from "../../../../packages/shared/src/storageLayout.cjs"
 import { isHomeRoutinePath, isRoutinePath } from "../../../../packages/shared/src/routines.cjs";
 import { effectiveVisibility, GROUP_SCOPE_PATTERN, isPlumbing, PRIVACY_KEY } from "../privacy/engine.js";
 import { generatedCollaborationBase, writeGeneratedNote } from "../notes/sealing.js";
+import { logSplicedDropped } from "./splicedCount.js";
 import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
 import { timestampSlug } from "../notes/paths.js";
 import { sendsTreeHint, treeHintOf } from "./changes.js";
@@ -533,6 +534,8 @@ async function recordActivity(store, change) {
         continue;
       }
       if (put === null) continue;
+      // A spliced line the rewrite left out, counted for the Dec 1 incident: the count only (`splicedCount.js`).
+      logSplicedDropped(current);
       // The replay's index of these lines, behind the response (`history/record.js`).
       keepHistoryActivityLater(store, next.entries, typeof put?.etag === "string" ? put.etag : null);
       /*

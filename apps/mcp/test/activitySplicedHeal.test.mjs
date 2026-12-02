@@ -45,3 +45,54 @@ test("the next write leaves the spliced lines out of the file", () => {
   assert.ok(!next.text.includes("Undated"));
   assert.ok(next.text.includes("inbox/d.md") && next.text.includes("inbox/e.md"));
 });
+
+// The incident's size, read from the logs as each file heals: a count, and nothing that names a workspace or note.
+test("the rewrite that drops spliced lines logs how many, and nothing else", async () => {
+  const { logSplicedDropped, splicedLineCount } = await import("../src/activity/splicedCount.js");
+  const spliced = file([SPLICED_WORDS, SPLICED_DIGITS, WHOLE]);
+  assert.equal(splicedLineCount(spliced), 2);
+  assert.equal(splicedLineCount(file([WHOLE])), 0, "a whole file counts none");
+  const logged = [];
+  assert.equal(logSplicedDropped(spliced, (line) => logged.push(line)), 2);
+  assert.deepEqual(logged.map((line) => JSON.parse(line)), [{ event: "activity_spliced_dropped", lines: 2 }]);
+  assert.ok(!logged.join("").includes("inbox/"), "no path in the line");
+  logSplicedDropped(file([WHOLE]), (line) => logged.push(line));
+  assert.equal(logged.length, 1, "a whole file logs nothing");
+});
+
+test("recording a change over a spliced file logs the count once the rewrite lands", async () => {
+  const { recordChange } = await import("../src/activity/record.js");
+  const { ACTIVITY_PATH } = await import("../../../packages/shared/src/activity.cjs");
+  const objects = new Map([[ACTIVITY_PATH, { etag: "e0", text: file([SPLICED_WORDS, SPLICED_DIGITS, WHOLE]) }]]);
+  let sequence = 0;
+  const store = {
+    capabilities: { conditionalWrite: true, conditionalCreate: true },
+    async get(key) {
+      const object = objects.get(key);
+      return object ? { etag: object.etag, text: async () => object.text } : null;
+    },
+    async head(key) {
+      return objects.has(key) ? { etag: objects.get(key).etag } : null;
+    },
+    async put(key, value) {
+      objects.set(key, { etag: `e${++sequence}`, text: String(value) });
+      return { etag: `e${sequence}` };
+    },
+    async delete() {},
+    async list() {
+      return { objects: [], truncated: false };
+    },
+    actor: { userId: "u_ada", name: "@ada", client: "Claude" },
+  };
+  const logged = [];
+  const realLog = console.log;
+  console.log = (line) => logged.push(String(line));
+  try {
+    await recordChange(store, "create_note", "private", ["inbox/e.md"]);
+  } finally {
+    console.log = realLog;
+  }
+  assert.ok(!objects.get(ACTIVITY_PATH).text.includes("inbox/a.md"), "the rewrite landed without the spliced lines");
+  const counts = logged.filter((line) => line.includes("activity_spliced_dropped"));
+  assert.deepEqual(counts.map((line) => JSON.parse(line)), [{ event: "activity_spliced_dropped", lines: 2 }]);
+});
