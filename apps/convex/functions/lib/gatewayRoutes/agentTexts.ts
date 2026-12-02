@@ -12,7 +12,6 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
-import { isIsolatedPreview } from "../previewDeployment";
 import { APP_ORIGIN_ENV_VAR, badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { isIsolatedPreview } from "../previewDeployment";
 import { TEXTS_GRANT_TTL_MS, TEXTS_LINK_ROUTE } from "../../textLinks";
@@ -298,21 +297,8 @@ export async function agentTextsOldLineHandler(ctx: ActionCtx): Promise<Response
   return json(await ctx.runQuery(internal.functions.texOldLine.oldLineForWorker, {}));
 }
 
-/**
- * The origin every texted link starts with. On an isolated preview with dev sign-in on, that is the preview's
- * `pr<N>.preview.context.lc` address (`TEXTS_LINK_ORIGIN`, set by `packages/sandbox/src/convex-env.mjs`), where a
- * tester signed in through Cloudflare Access already is; a sign-in on the workers.dev address does not carry over
- * (Billy, 2026-12-01). Everywhere else, and when it is unset or not https, the app's own origin.
- */
 function appOrigin(): string | null {
-  if (isIsolatedPreview()) {
-    const link = httpsOrigin(process.env.TEXTS_LINK_ORIGIN);
-    if (link !== null) return link;
-  }
-  return httpsOrigin(process.env[APP_ORIGIN_ENV_VAR]);
-}
-
-function httpsOrigin(raw: string | undefined): string | null {
+  const raw = process.env[APP_ORIGIN_ENV_VAR];
   if (typeof raw !== "string" || raw.length === 0) return null;
   try {
     const url = new URL(raw);
