@@ -24,6 +24,10 @@ on:
         description: "Count only, queue nothing."
         type: boolean
         default: true
+      gmail:
+        description: "Report how long recent Gmail connects took, step by step (outcomes and times only), instead of queuing."
+        type: boolean
+        default: false
       backups:
         description: "Count workspaces whose managed bucket never landed, by reason (counts only), instead of queuing."
         type: boolean
@@ -69,12 +73,17 @@ jobs:
           EXPLAIN: ${{ inputs.explain }}
           TIMINGS: ${{ inputs.timings }}
           BACKUPS: ${{ inputs.backups }}
+          GMAIL: ${{ inputs.gmail }}
           TARGET: ${{ inputs.environment }}
         run: |
           # pipefail: a failed `convex run` (bad deploy key, network) fails the step, not the jq/filter after it.
           set -o pipefail
           if ! [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "since must be YYYY-MM-DD"; exit 1; fi
           ms=$(date -u -d "$SINCE" +%s)000
+          if [ "$GMAIL" = "true" ]; then
+            npx convex run functions/layoutHeal:gmailConnectTimings "{\"since\": $ms}" 2>/dev/null | jq -c '.[]'
+            exit 0
+          fi
           if [ "$BACKUPS" = "true" ]; then
             npx convex run functions/backupPending:pendingBackups '{}' 2>/dev/null | jq -c '.'
             exit 0
