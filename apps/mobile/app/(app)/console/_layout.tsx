@@ -47,11 +47,13 @@ import {
  * for which context you are in — both unchanged.
  */
 export default function ConsoleLayout() {
-  const data = useLiveConsoleData();
+  const { quickParams, openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen } = useConsoleParams();
+  // The audit trail is drawn only in Settings' Activity section, so it is
+  // subscribed only while the URL has that section open.
+  const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity" });
   const router = useRouter();
   const pathname = usePathname();
   const route = routeForPath(pathname);
-  const { quickParams, openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen } = useConsoleParams();
   const handledQuickNote = useRef(false);
   /*
     What only a real console address has: which context the URL names, applied,

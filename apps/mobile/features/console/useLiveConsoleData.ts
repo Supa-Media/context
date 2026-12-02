@@ -78,7 +78,15 @@ import { useReadNotes } from "./files/useReadNotes";
  * that made a *cached* tree impossible.
  */
 
-export function useLiveConsoleData(): ConsoleData {
+export function useLiveConsoleData(
+  options: {
+    /**
+     * Whether Settings' Activity section is open: the audit trail is
+     * subscribed only then (see `useAdvanced`). Absent is closed.
+     */
+    auditOpen?: boolean;
+  } = {},
+): ConsoleData {
   // `useQueries`, not `useQuery`, and this is the whole point of the exercise.
   // `listMyWorkspaces` is the query the console cannot render without, and a
   // `useQuery` re-throws a failure *during render* — with no boundary above it
@@ -384,6 +392,7 @@ export function useLiveConsoleData(): ConsoleData {
     canEdit,
     isOwner,
     storage,
+    auditOpen: options.auditOpen === true,
   });
 
   const mirrors = useOfflineUpkeep({

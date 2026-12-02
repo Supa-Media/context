@@ -38,6 +38,7 @@ export function useContextSurfaces({
   canEdit,
   isOwner,
   storage,
+  auditOpen = false,
 }: {
   membershipContextId: Id<"workspaces"> | null;
   selectedContextId: Id<"workspaces"> | null;
@@ -46,6 +47,8 @@ export function useContextSurfaces({
   canEdit: boolean;
   isOwner: boolean;
   storage: ConsoleStorage | null | undefined;
+  /** Whether Settings' Activity section, the audit trail's one reader, is open. */
+  auditOpen?: boolean;
 }) {
   const members = useMembers({
     workspaceId: membershipContextId,
@@ -158,6 +161,8 @@ export function useContextSurfaces({
     // panel, and the name is what confirms the deletion.
     kind: selected?.kind,
     slug: selected?.slug,
+    // The trail is subscribed only while its section is open — see `useAdvanced`.
+    auditOpen,
   });
 
   /*
