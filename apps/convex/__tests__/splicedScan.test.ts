@@ -22,6 +22,7 @@ import type { Id } from "../_generated/dataModel";
 import { handleSplicedScan } from "../../mcp/src/scan/door.js";
 import { hashToken, encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { HISTOGRAM_BUCKETS, SCAN_COUNT_KEYS } from "../functions/lib/splicedScan/run";
+import { MIN_WORKSPACES } from "../functions/splicedScan";
 import { TEST_GATEWAY_SECRET, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 
 const GATEWAY = "https://gateway.example.invalid";
@@ -151,7 +152,7 @@ describe("the splice scan", () => {
     }
 
     expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 2, workspacesFailed: 0 });
-    if (!answer.ok) throw new Error("unreachable");
+    if (!answer.ok || !answer.done) throw new Error("unreachable");
     expect(Object.keys(answer).sort()).toEqual(["done", "histogram", "ok", "totals", "workspacesFailed", "workspacesScanned"]);
     expect(Object.keys(answer.totals).sort()).toEqual([...SCAN_COUNT_KEYS].sort());
     expect(Object.keys(answer.histogram).sort()).toEqual([...HISTOGRAM_BUCKETS].sort());
@@ -172,21 +173,22 @@ describe("the splice scan", () => {
     expect(await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF })).toEqual({ ok: false, error: "ALREADY_RUN" });
   });
 
-  test("a call is bounded, and the next one carries on where it stopped", async () => {
+  test("a call takes at least 25 workspaces, says only how many until the run is done, and the next carries on", async () => {
     vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
     vi.stubEnv("ADMIN_EMAILS", STAFF);
     const t = setupTest();
     await createUser(t, STAFF);
-    await workspaceWithBucket(t, "scan-one");
-    await workspaceWithBucket(t, "scan-two");
-    doorBehindFetch(t, {
-      "bucket-scan-one": memoryBucket({ "notes/a.md": SPLICED_ACTIVITY }),
-      "bucket-scan-two": memoryBucket({ "notes/b.md": SPLICED_ACTIVITY }),
-    });
-    expect(await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 })).toMatchObject({ ok: true, done: false, workspacesScanned: 1 });
-    expect(await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 })).toMatchObject({ ok: true, done: false, workspacesScanned: 2 });
+    const buckets: Record<string, ReturnType<typeof memoryBucket>> = {};
+    for (let index = 0; index < MIN_WORKSPACES + 1; index += 1) {
+      await workspaceWithBucket(t, `scan-many-${index}`);
+      buckets[`bucket-scan-many-${index}`] = memoryBucket({ "notes/a.md": SPLICED_ACTIVITY });
+    }
+    doorBehindFetch(t, buckets);
+    // Asking for one is asking for the floor: no call's answer, or the gap between two, is one workspace's counts.
+    const first = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 });
+    expect(first).toEqual({ ok: true, done: false, workspacesScanned: MIN_WORKSPACES, workspacesFailed: 0 });
     const last = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF, maxWorkspaces: 1 });
-    expect(last).toMatchObject({ ok: true, done: true, workspacesScanned: 2, totals: { activitySplicedLines: 2 } });
+    expect(last).toMatchObject({ ok: true, done: true, workspacesScanned: MIN_WORKSPACES + 1, totals: { activitySplicedLines: MIN_WORKSPACES + 1 } });
   });
 
   test("a page that fails counts the workspace as failed, not clean, and its words stay in the gateway", async () => {
@@ -198,7 +200,7 @@ describe("the splice scan", () => {
     const { answers } = doorBehindFetch(t, {}, { failBucket: "bucket-broken" });
     const answer = await t.action(internal.functions.splicedScan.run, { operatorEmail: STAFF });
     expect(answer).toMatchObject({ ok: true, done: true, workspacesScanned: 0, workspacesFailed: 1 });
-    if (!answer.ok) throw new Error("unreachable");
+    if (!answer.ok || !answer.done) throw new Error("unreachable");
     expect(answer.histogram["0"]).toBe(0);
     expect(answers.join("")).not.toContain(SENTINEL);
   });
@@ -222,8 +224,9 @@ describe("the splice scan", () => {
 });
 
 describe("the scan's tickets", () => {
-  async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now()) {
-    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, now });
+  async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now(), bindingOf = workspaceId) {
+    const bindingId = (await t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", bindingOf)).unique()))!._id;
+    await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, bindingId, now });
   }
   const open = async (t: T, ticket: string) => (await (await gatewayPost(t, "/gateway/scan/open", { ticket })).json()).opened;
 
@@ -239,6 +242,17 @@ describe("the scan's tickets", () => {
     expect(await open(t, "expired")).toBeNull();
     expect(await open(t, "never-minted")).toBeNull();
     expect(await t.run((ctx) => ctx.db.query("scanTickets").collect())).toEqual([]);
+  });
+
+  test("a ticket whose binding row belongs to another workspace opens nothing", async () => {
+    const t = setupTest();
+    const mine = await workspaceWithBucket(t, "row-mine");
+    await workspaceWithBucket(t, "row-other");
+    const other = (await t.run((ctx) => ctx.db.query("workspaces").collect())).find((row) => row._id !== mine && row.slug === "row-other")!._id;
+    await minted(t, mine, "crossed-row", Date.now(), other);
+    const response = await gatewayPost(t, "/gateway/scan/open", { ticket: "crossed-row" });
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("bucket-row");
   });
 
   test("the door needs the gateway secret", async () => {

@@ -11,7 +11,9 @@
  *
  * ## Sabotage record
  *
- * Dropping the binding check in `door.js` fails "a binding for another workspace is refused". Reading an object-home
+ * Dropping the binding check in `door.js` fails "a binding for another workspace is refused". Reading a dual-home
+ * workspace from its object fails "a dual-home workspace is read from its bucket". Skipping a sealed body with no key
+ * fails "a body sealed with no key to open it fails the page". Reading an object-home
  * workspace from its object whether or not it was copied in (`objectHome` ignoring `notesBackfilledAt`) fails "a
  * workspace not yet copied into its object is read from its bucket". Returning the error's message as the code fails
  * "a store that throws answers a fixed code".
@@ -47,8 +49,10 @@ function fakeStore(objects, { pageSize = 1000, throwOnGet = null } = {}) {
   const keys = [...objects.keys()].sort();
   const store = {
     calls,
+    prefixes: [],
     async list({ cursor, limit, prefix } = {}) {
       calls.push("list");
+      store.prefixes.push(prefix ?? null);
       const from = cursor ? Number(cursor) : 0;
       const matching = keys.filter((key) => !prefix || key.startsWith(prefix));
       const size = Math.min(limit ?? pageSize, pageSize);
@@ -204,6 +208,30 @@ test("a store that throws answers a fixed code, and the error's words stay insid
   assert.deepEqual(JSON.parse(text), { ok: false, error: "SCAN_FAILED" });
   assert.ok(!text.includes(SENTINEL));
   assert.deepEqual(logged, []);
+});
+
+test("a dual-home workspace is read from its bucket, its complete copy, never its object", async () => {
+  const bucket = fakeStore(new Map([["notes/n-activity.md", SPLICED_ACTIVITY]]));
+  const object = fakeStore(new Map());
+  const { deps } = harness({ workspaceId: WS, binding: binding({ notesHome: "dual", notesBackfilledAt: 1 }) }, { bucket, object });
+  const body = JSON.parse((await run(request(), deps)).text);
+  assert.equal(body.counts.activitySplicedLines, 1);
+  assert.deepEqual(object.calls, []);
+  NEVER_WRITES(bucket);
+});
+
+test("a body sealed with no key to open it fails the page, never goes uncounted", async () => {
+  const sealed = await new ManagedCipher(WS, dataKey).seal(new TextEncoder().encode(SPLICED_ACTIVITY));
+  const bucket = fakeStore(new Map([["notes/n-activity.md", sealed]]));
+  const { deps } = harness({ workspaceId: WS, binding: binding(), managedEncryption: null }, { bucket });
+  assert.deepEqual(JSON.parse((await run(request(), deps)).text), { ok: false, error: "UNAVAILABLE" });
+});
+
+test("only notes/ is listed, so history and files never take a page's places", async () => {
+  const bucket = fakeStore(new Map([["notes/n.md", "# n\n"], [".context/x.md", "x"], ["files/n-1.md", "x"]]));
+  const { deps } = harness({ workspaceId: WS, binding: binding() }, { bucket });
+  await run(request(), deps);
+  assert.deepEqual(bucket.prefixes, ["notes/"]);
 });
 
 test("the read-only view is one method, and nothing that writes", () => {

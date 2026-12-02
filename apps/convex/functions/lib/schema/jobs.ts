@@ -316,6 +316,8 @@ export const jobTables = {
   scanTickets: defineTable({
     hashedTicket: v.string(),
     workspaceId: v.id("workspaces"),
+    /** The binding row the page was handed out for; spending the ticket checks that row's own workspace. */
+    bindingId: v.id("storageBindings"),
     purpose: v.literal("spliced_scan"),
     cursor: v.optional(v.string()),
     createdAt: v.number(),

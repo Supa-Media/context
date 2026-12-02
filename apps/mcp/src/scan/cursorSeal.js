@@ -11,16 +11,15 @@ import { decodeBase64, encodeBase64 } from "../crypto/bytes.js";
 
 const INFO = new TextEncoder().encode("context spliced scan cursor v1");
 
+/**
+ * The cursor key: HMAC-SHA-256 of a fixed label under the gateway secret, imported as an AES-GCM key. A one-block
+ * HKDF-Expand by hand, so this file needs no key-derivation call, which the gateway keeps to its envelope module.
+ */
 async function keyFor(secret) {
   if (typeof secret !== "string" || secret === "") throw new Error("SCAN_FAILED");
-  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "HKDF", false, ["deriveKey"]);
-  return await crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: INFO },
-    material,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
+  const mac = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", mac, INFO));
+  return await crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
 const toUrl = (bytes) => encodeBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

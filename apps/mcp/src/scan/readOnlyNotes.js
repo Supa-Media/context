@@ -6,7 +6,7 @@
  * would both write and undercount (Reviewer, 2026-12-02, `store/workspaceRouting.js`). This reads from exactly one
  * place, below every layer that writes:
  *
- * - the workspace object's own bodies, once its notes live there and are all copied in;
+ * - the workspace object's own bodies, once its notes live only there (`object`) and are all copied in;
  * - otherwise the workspace's bucket, the bare adapter, where every save has been written behind. A body sealed with
  *   the managed key is opened here, in memory, with that workspace's key.
  *
@@ -27,8 +27,12 @@ function noteKey(key) {
   return typeof key === "string" && isNotePath(key) && !key.startsWith(".") && !key.startsWith("files/") && !key.includes("/.");
 }
 
+/**
+ * Read from the object only once it is the notes' home and every note is copied in. A `dual` workspace is still
+ * written to its bucket first, so the bucket is the complete copy there (Reviewer, 2026-12-02).
+ */
 function objectHome(binding) {
-  return (binding.notesHome === "object" || binding.notesHome === "dual") && typeof binding.notesBackfilledAt === "number";
+  return binding.notesHome === "object" && typeof binding.notesBackfilledAt === "number";
 }
 
 /**
@@ -52,7 +56,8 @@ export function readOnlyNotes(opened, env, deps = {}) {
     if (!object) return null;
     let bytes = new Uint8Array(await object.arrayBuffer());
     if (isManagedEnvelope(bytes)) {
-      if (cipher === null) return null;
+      // A body sealed with no key to open it would go uncounted; the workspace counts as failed instead.
+      if (cipher === null) throw new Error("UNAVAILABLE");
       bytes = await cipher.open(bytes);
     }
     return new TextDecoder().decode(bytes);
@@ -61,7 +66,8 @@ export function readOnlyNotes(opened, env, deps = {}) {
   return Object.freeze({
     /** One page of note texts from `cursor`, and the next cursor, or `null` at the end. */
     async page(cursor) {
-      const listed = await list({ ...(inObject ? { prefix: "notes/" } : {}), ...(cursor ? { cursor } : {}), limit: SCAN_PAGE_KEYS });
+      // Notes only, so history, markers and files never take a page's places.
+      const listed = await list({ prefix: "notes/", ...(cursor ? { cursor } : {}), limit: SCAN_PAGE_KEYS });
       const keys = (Array.isArray(listed?.objects) ? listed.objects : []).map((entry) => entry?.key).filter(noteKey);
       const texts = [];
       for (const key of keys) {

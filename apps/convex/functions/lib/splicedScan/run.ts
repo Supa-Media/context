@@ -80,6 +80,7 @@ const PAGE_TIMEOUT_MS = 60_000;
 async function scanPage(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
+  bindingId: Id<"storageBindings">,
   cursor: string | null,
   origin: string,
   options: { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> },
@@ -91,6 +92,7 @@ async function scanPage(
   await ctx.runMutation(internal.functions.splicedScan.mintScan, {
     hashedTicket,
     workspaceId,
+    bindingId,
     ...(cursor === null ? {} : { cursor }),
     now: Date.now(),
   });
@@ -118,13 +120,14 @@ async function scanPage(
 export async function scanWorkspace(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
+  bindingId: Id<"storageBindings">,
   origin: string,
   options: { fetchImpl?: typeof fetch; env?: Record<string, string | undefined> } = {},
 ): Promise<ScanCounts | null> {
   const sum = emptyScanCounts();
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const answer = readScanAnswer(await scanPage(ctx, workspaceId, cursor, origin, options));
+    const answer = readScanAnswer(await scanPage(ctx, workspaceId, bindingId, cursor, origin, options));
     if (answer === "stale" || answer === "failed") return null;
     for (const key of SCAN_COUNT_KEYS) sum[key] += answer.counts[key];
     if (answer.cursor === null) return sum;

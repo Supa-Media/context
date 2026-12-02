@@ -9,7 +9,8 @@
  * - run by staff from the command line, `npx convex run functions/splicedScan:run '{"operatorEmail": "…"}'`, never
  *   a public function; the address must be on the staff allowlist and is the audit trail's actor;
  * - one run, ever: a second is refused once the first is done, and two calls at once are refused by a lease;
- * - each call is bounded (`maxWorkspaces`), and the next call carries on where it stopped;
+ * - each call is bounded (`maxWorkspaces`, 25 to 100), and the next call carries on where it stopped; totals come
+ *   back only once the run is done;
  * - each page of each workspace goes to the gateway's door (`apps/mcp/src/scan/door.js`) on its own single-use
  *   ticket from `scanTickets`, never `moverTickets`; the door reads the notes and answers integers;
  * - totals and a histogram of workspaces per bucket come back, never a row, an id or an ordinal per workspace;
@@ -42,7 +43,11 @@ import {
 const SCAN_TICKET_TTL_MS = 5 * 60_000;
 /** A call holds the run this long; a call that died lets the next one in after it. */
 const LEASE_MS = 15 * 60_000;
-const DEFAULT_WORKSPACES = 25;
+/**
+ * A call scans at least this many workspaces (Reviewer, 2026-12-02), and nothing but how many it scanned comes back
+ * until the run is done, so no call's answer, or the difference between two, is one workspace's counts.
+ */
+export const MIN_WORKSPACES = 25;
 const MAX_WORKSPACES = 100;
 
 const counts = v.object(Object.fromEntries(SCAN_COUNT_KEYS.map((key) => [key, v.number()])) as Record<(typeof SCAN_COUNT_KEYS)[number], ReturnType<typeof v.number>>);
@@ -55,7 +60,10 @@ type Opened = {
 };
 type Lease = { ok: true; runId: Id<"splicedScanRuns">; after: number | null } | { ok: false; error: string };
 type Progress = { workspacesScanned: number; workspacesFailed: number; totals: ScanCounts; histogram: Histogram };
-type RunAnswer = { ok: false; error: string } | ({ ok: true; done: boolean } & Progress);
+type RunAnswer =
+  | { ok: false; error: string }
+  | { ok: true; done: false; workspacesScanned: number; workspacesFailed: number }
+  | ({ ok: true; done: true } & Progress);
 
 const histogram = v.object(Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [key, v.number()])) as Record<(typeof HISTOGRAM_BUCKETS)[number], ReturnType<typeof v.number>>);
 
@@ -63,7 +71,13 @@ const histogram = v.object(Object.fromEntries(HISTOGRAM_BUCKETS.map((key) => [ke
 
 /** Store one page's ticket, hashed, and clear this workspace's expired ones. */
 export const mintScan = internalMutation({
-  args: { hashedTicket: v.string(), workspaceId: v.id("workspaces"), cursor: v.optional(v.string()), now: v.number() },
+  args: {
+    hashedTicket: v.string(),
+    workspaceId: v.id("workspaces"),
+    bindingId: v.id("storageBindings"),
+    cursor: v.optional(v.string()),
+    now: v.number(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const old = await ctx.db.query("scanTickets").withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId)).take(20);
@@ -71,6 +85,7 @@ export const mintScan = internalMutation({
     await ctx.db.insert("scanTickets", {
       hashedTicket: args.hashedTicket,
       workspaceId: args.workspaceId,
+      bindingId: args.bindingId,
       purpose: "spliced_scan",
       ...(args.cursor === undefined ? {} : { cursor: args.cursor }),
       createdAt: args.now,
@@ -83,13 +98,16 @@ export const mintScan = internalMutation({
 /** Spend a ticket: deleted on read, good or not, so it opens one page once. */
 export const claimScan = internalMutation({
   args: { hashedTicket: v.string(), now: v.number() },
-  returns: v.union(v.null(), v.object({ workspaceId: v.id("workspaces"), cursor: v.union(v.string(), v.null()) })),
+  returns: v.union(
+    v.null(),
+    v.object({ workspaceId: v.id("workspaces"), bindingId: v.id("storageBindings"), cursor: v.union(v.string(), v.null()) }),
+  ),
   handler: async (ctx, args) => {
     const row = await ctx.db.query("scanTickets").withIndex("by_hashed_ticket", (q) => q.eq("hashedTicket", args.hashedTicket)).unique();
     if (row === null) return null;
     await ctx.db.delete(row._id);
     if (row.expiresAt <= args.now || row.purpose !== "spliced_scan") return null;
-    return { workspaceId: row.workspaceId, cursor: row.cursor ?? null };
+    return { workspaceId: row.workspaceId, bindingId: row.bindingId, cursor: row.cursor ?? null };
   },
 });
 
@@ -104,26 +122,38 @@ export const dropScan = internalMutation({
   },
 });
 
+/** The workspace a binding row belongs to, read off the row itself; `null` when the row is gone. */
+export const bindingOwner = internalQuery({
+  args: { bindingId: v.id("storageBindings") },
+  returns: v.union(v.id("workspaces"), v.null()),
+  handler: async (ctx, args) => (await ctx.db.get(args.bindingId))?.workspaceId ?? null,
+});
+
 /**
  * `/gateway/scan/open`: spend a scan ticket and open that one workspace's storage for the door. Everything comes off
- * the ticket; the request carries nothing else. The binding is stamped with the ticket's workspace, which the door
- * checks before it builds a store. Reached only through that route.
+ * the ticket; the request carries nothing else.
+ *
+ * The ticket names the binding row its page was handed out for, and that row must still belong to the ticket's
+ * workspace (Reviewer, 2026-12-02): a row that is gone or names another workspace opens nothing. The binding goes to
+ * the door stamped with the *row's* workspace, which the door checks against the ticket's before it builds a store.
+ * The credential itself is opened for the ticket's workspace, the envelope's bound data, so a confused id is a
+ * decrypt failure too. Reached only through that route.
  */
 export const openScan = internalAction({
   args: { hashedTicket: v.string() },
   returns: v.any(),
   handler: async (ctx, args): Promise<Opened | null> => {
-    const ticket: { workspaceId: Id<"workspaces">; cursor: string | null } | null = await ctx.runMutation(
-      internal.functions.splicedScan.claimScan,
-      { hashedTicket: args.hashedTicket, now: Date.now() },
-    );
+    const ticket: { workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; cursor: string | null } | null =
+      await ctx.runMutation(internal.functions.splicedScan.claimScan, { hashedTicket: args.hashedTicket, now: Date.now() });
     if (ticket === null) return null;
+    const owner: Id<"workspaces"> | null = await ctx.runQuery(internal.functions.splicedScan.bindingOwner, { bindingId: ticket.bindingId });
+    if (owner === null || owner !== ticket.workspaceId) throw new Error("MISMATCH");
     const binding: S3GatewayCredential | null = await ctx.runAction(internal.functions.storage.getBindingForGateway, { workspaceId: ticket.workspaceId });
     if (binding === null) throw new Error("UNAVAILABLE");
     const encryption = await managedEncryptionOption(ctx, ticket.workspaceId);
     return {
       workspaceId: ticket.workspaceId,
-      binding: { ...binding, workspaceId: ticket.workspaceId },
+      binding: { ...binding, workspaceId: owner },
       managedEncryption: encryption === null ? null : { current: encryption.current, keys: encryption.keys },
       cursor: ticket.cursor,
     };
@@ -135,13 +165,13 @@ export const openScan = internalAction({
 /** The workspaces with storage, in the order they were bound, after `after`. */
 export const nextBindings = internalQuery({
   args: { after: v.optional(v.number()), limit: v.number() },
-  returns: v.array(v.object({ workspaceId: v.id("workspaces"), boundAt: v.number() })),
+  returns: v.array(v.object({ workspaceId: v.id("workspaces"), bindingId: v.id("storageBindings"), boundAt: v.number() })),
   handler: async (ctx, args) => {
     const rows = await ctx.db
       .query("storageBindings")
       .withIndex("by_creation_time", (q) => (args.after === undefined ? q : q.gt("_creationTime", args.after)))
       .take(args.limit);
-    return rows.map((row) => ({ workspaceId: row.workspaceId, boundAt: row._creationTime }));
+    return rows.map((row) => ({ workspaceId: row.workspaceId, bindingId: row._id, boundAt: row._creationTime }));
   },
 });
 
@@ -228,22 +258,23 @@ export const recordProgress = internalMutation({
 });
 
 /**
- * One bounded call of the scan. Answers the run so far: whether it is done, how many workspaces were scanned and
- * failed, the totals and the histogram. Integers only.
+ * One bounded call of the scan. Answers whether the run is done and how many workspaces were scanned and failed, and,
+ * once it is done, the totals and the histogram. Integers only.
  */
 export const run = internalAction({
   args: { operatorEmail: v.string(), maxWorkspaces: v.optional(v.number()) },
   returns: v.union(
     v.object({ ok: v.literal(false), error: v.string() }),
-    v.object({ ok: v.literal(true), done: v.boolean(), workspacesScanned: v.number(), workspacesFailed: v.number(), totals: counts, histogram }),
+    v.object({ ok: v.literal(true), done: v.literal(false), workspacesScanned: v.number(), workspacesFailed: v.number() }),
+    v.object({ ok: v.literal(true), done: v.literal(true), workspacesScanned: v.number(), workspacesFailed: v.number(), totals: counts, histogram }),
   ),
   handler: async (ctx, args): Promise<RunAnswer> => {
     const origin = storageMoverOrigin();
     if (origin === null) return { ok: false as const, error: "NO_GATEWAY" };
     const lease: Lease = await ctx.runMutation(internal.functions.splicedScan.leaseRun, { operatorEmail: args.operatorEmail, now: Date.now() });
     if (!lease.ok) return lease;
-    const limit = Math.max(1, Math.min(MAX_WORKSPACES, Math.floor(args.maxWorkspaces ?? DEFAULT_WORKSPACES)));
-    const bindings: Array<{ workspaceId: Id<"workspaces">; boundAt: number }> = await ctx.runQuery(internal.functions.splicedScan.nextBindings, {
+    const limit = Math.max(MIN_WORKSPACES, Math.min(MAX_WORKSPACES, Math.floor(args.maxWorkspaces ?? MIN_WORKSPACES)));
+    const bindings: Array<{ workspaceId: Id<"workspaces">; bindingId: Id<"storageBindings">; boundAt: number }> = await ctx.runQuery(internal.functions.splicedScan.nextBindings, {
       ...(lease.after === null ? {} : { after: lease.after }),
       limit,
     });
@@ -252,8 +283,8 @@ export const run = internalAction({
     let scanned = 0;
     let failed = 0;
     let after: number | null = null;
-    for (const { workspaceId, boundAt } of bindings) {
-      const found = await scanWorkspace(ctx, workspaceId, origin);
+    for (const { workspaceId, bindingId, boundAt } of bindings) {
+      const found = await scanWorkspace(ctx, workspaceId, bindingId, origin);
       if (found === null) failed += 1;
       else {
         scanned += 1;
@@ -272,6 +303,9 @@ export const run = internalAction({
       finished: bindings.length < limit,
       now: Date.now(),
     });
-    return { ok: true as const, done: bindings.length < limit, ...progress };
+    if (bindings.length >= limit) {
+      return { ok: true as const, done: false as const, workspacesScanned: progress.workspacesScanned, workspacesFailed: progress.workspacesFailed };
+    }
+    return { ok: true as const, done: true as const, ...progress };
   },
 });
