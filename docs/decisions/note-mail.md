@@ -269,6 +269,13 @@ holding that folder, so when Muse (holding Operations) answered Grok Bot (holdin
   into that bot's inbox and to its webhook, as the folder holder's line always did. This holds in an area a person
   holds with no delegate, and in a bot's own `bots/<bot>/mail/`. A person, Tex and an agent with no seat are not routed
   to here; they read their own mailbox.
+- **A line that names a bot reaches that bot** (2026-12-02), wherever it sits now, and whoever holds the seat it
+  wrote from hears it too. When Steve Jobs took Product from Billy at 04:28 UTC on 2026-12-02, Billy's kept seat on
+  every note he had written in was Product, so each line to him went to Steve Jobs instead, and Steve Jobs' own lines to
+  him went to nobody: Billy's webhook went quiet for eight hours with nothing filtered or failed. A line to everyone
+  still goes to the position only. **Simplifying it away costs:** a bot moved out of a seat stops hearing mail written
+  to it by name; the tests that fail are "a line that names a bot reaches it after it left its seat" and "the
+  successor's own line to the bot it replaced reaches that bot" (`apps/mcp/test/mailReplyRoute.test.mjs`).
 - **Any writer's line clears what waited for it in that note**, not only the folder holder's.
 - **An ask stays an ask.** A line sent with `kind: "ask"` is kept as one in the inbox (`ask`), and a later plain line in
   the same note does not turn it back into a note; the asked bot's own line there clears it. A check-in names each one

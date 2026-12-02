@@ -129,6 +129,31 @@ test("a swapped seat's successor gets the reply, and the bot that left does not"
   assert.deepEqual(w.waiting("grok-bot"), [], "the old holder does not");
 });
 
+// Billy held Product and wrote from that seat; when Steve Jobs took Product (2026-12-02), every line to Billy went to
+// Steve Jobs (or to nobody, when Steve Jobs wrote it), and Billy's webhook went quiet for eight hours.
+// Sabotage: drop the `line.to === sender` branch in `mailRoute.js` `recipients` → both tests below fail.
+test("a line that names a bot reaches it after it left its seat, and the successor hears it too", { skip }, () => {
+  const w = world();
+  w.send(OPS_MAIL, "grok-bot", "What's the top savings move?");
+  w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
+  w.tick(60_000);
+  w.send(OPS_MAIL, "muse", "Grok Bot, can you take this to Seyi?", { to: "grok-bot", kind: "ask" });
+  assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [OPS_MAIL], "the named bot hears it");
+  assert.equal(w.waiting("grok-bot")[0].ask, true);
+  assert.ok(w.told.some((message) => message.bot === "grok-bot" && message.note === OPS_MAIL), "its webhook is called");
+  assert.deepEqual(w.waiting("nova").map((item) => item.note), [OPS_MAIL], "the seat's new holder hears it too");
+});
+
+test("the successor's own line to the bot it replaced reaches that bot", { skip }, () => {
+  const w = world();
+  w.send(OPS_MAIL, "grok-bot", "Kicking this off.");
+  w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
+  w.tick(60_000);
+  w.send(OPS_MAIL, "nova", "I have the Areas seat now. Please hand me the open items.", { to: "grok-bot", kind: "ask" });
+  assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [OPS_MAIL], "the bot that left hears the line to it");
+  assert.deepEqual(w.waiting("nova"), [], "the writer is never told of its own line");
+});
+
 test("answering in the note clears the ask, and a later note keeps it an ask until then", { skip }, () => {
   const w = world();
   w.send(OPS_MAIL, "grok-bot", "Status: net burn unchanged.");
