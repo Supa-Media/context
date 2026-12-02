@@ -305,7 +305,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       // a new line opens a thread with a topic, and a bot's line with neither is refused with the fix (`mailThread.js`).
       const filed = fileLine({ events, path, from, mailKind, text: request.text, topic: request.topic, replyTo, bot: helper !== null || speakingBot !== null });
       if (filed.error) return toolError(filed.error);
-      if (filed.wouldRefuse) logWouldRefuse(store, { path, from });
+      if (filed.wouldRefuse) logWouldRefuse(store, from);
       const root = filed.replyTo;
       entry = { kind: "mail", from, app, to, text: filed.text, mailKind, ...(used === null ? {} : { used }), ...(root === null ? {} : { replyTo: root }) };
     }
@@ -349,11 +349,23 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
 }
 
 /**
- * A line launch would refuse, sent as before during the dry run (`mailThread.js` `THREADS_ENFORCED`) and logged with
- * who sent it and where, never its words, so every scripted sender can be found and fixed first.
+ * A line launch would refuse, sent as before during the dry run (`mailThread.js` `THREADS_ENFORCED`) and logged so
+ * every scripted sender can be found and fixed first: **who** sent it, from which client, in which workspace, and
+ * never its words or its note's path.
+ *
+ * The path is left out, and the signature takes only the sender so it cannot come back by accident. A mail note's
+ * path is `<folder>/mail/<sender>.md`, and that folder is the customer's own naming — which is what CLAUDE.md's rule
+ * about structured logs is written for: a path segment under a folder somebody named is not metadata. Every other
+ * `event:` line the gateway logs carries ids and names, never a note path; this was the only one that did. For the
+ * dry run's own question — "is every scripted sender fixed?" — `from` and `client` are the actionable pair, and if a
+ * note has to be named, its id is the identifier-shaped way to do it.
  */
-function logWouldRefuse(store, { path, from }) {
-  const fields = { event: "mail_thread_would_refuse", from, path, client: store.actor?.clientId ?? null, workspaceId: store.workspaceId ?? null };
+export function wouldRefuseFields(store, from) {
+  return { event: "mail_thread_would_refuse", from, client: store?.actor?.clientId ?? null, workspaceId: store?.workspaceId ?? null };
+}
+
+function logWouldRefuse(store, from) {
+  const fields = wouldRefuseFields(store, from);
   try {
     if (typeof store.log === "function") store.log(fields.event, fields);
     else console.log(JSON.stringify(fields));

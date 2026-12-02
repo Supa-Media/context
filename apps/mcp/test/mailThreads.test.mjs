@@ -12,6 +12,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { fileLine, describeThreaded, rootOf } from "../src/tools/notes/mailThread.js";
+import { wouldRefuseFields } from "../src/tools/notes/mail.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
@@ -273,4 +274,26 @@ test("through the worker: an unbound connection's line without a topic goes thro
   assert.ok(!sent.isError, sent.text);
   assert.equal(lines().at(-1).topic, null);
   assert.equal(threads.titleOf(threads.threadsOf(mail.parseMail(bucket.get(AREA_BOX).body).events).at(-1)), "Quick one from Sayo's own Claude.");
+});
+
+/**
+ * The dry run's own log line. It is emitted for a line launch would refuse, so that every scripted sender can be
+ * found and fixed before the refusal is turned on — which needs the sender, not the note.
+ *
+ * A mail note's path is `<folder>/mail/<sender>.md`, and that folder is the customer's own naming. CLAUDE.md's rule
+ * is that structured logs carry request, workspace and grant identifiers and never note content, and every other
+ * `event:` line the gateway logs follows it; this was the only one carrying a note path. Held by its keys rather
+ * than by a captured line, because the emission needs a bot-card sender this file has no world for — so this test
+ * says what the fields are and the narrowed signature says a path cannot be handed in again.
+ */
+test("the dry run's log names the sender, the client and the workspace, and never the note", () => {
+  const fields = wouldRefuseFields({ actor: { clientId: "mcp_client_grok" }, workspaceId: "ws_1" }, "grok-bot");
+  assert.deepEqual(Object.keys(fields).sort(), ["client", "event", "from", "workspaceId"]);
+  assert.equal(fields.from, "grok-bot");
+  assert.equal(fields.client, "mcp_client_grok");
+  assert.equal(fields.workspaceId, "ws_1");
+  // Nothing in it is a path, however the fields are spelled.
+  for (const value of Object.values(fields)) assert.doesNotMatch(String(value), /\//);
+  // A store that knows neither still logs an event rather than throwing inside a send.
+  assert.deepEqual(wouldRefuseFields(undefined, "grok-bot"), { event: "mail_thread_would_refuse", from: "grok-bot", client: null, workspaceId: null });
 });
