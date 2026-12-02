@@ -60,11 +60,17 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
+          # A read that fails stops here, so a failure is never printed as an empty table or an unset flag.
+          tables=$(npx convex data 2>/dev/null)
+          listed=$(npx convex env list 2>/dev/null | cut -d= -f1)
+          for table in scanTickets splicedScanRuns; do
+            printf '%s\n' "$tables" | grep -qw "$table" || { echo "::error::no $table table on this deployment"; exit 1; }
+          done
           # Rows only counted, never printed: a row names a workspace.
-          rows() { (npx convex data "$1" --limit 100 --format jsonl 2>/dev/null || true) | grep -c '^{' || true; }
+          rows() { local out; out=$(npx convex data "$1" --limit 100 --format jsonl 2>/dev/null) || return 1; printf '%s\n' "$out" | grep -c '^{' || true; }
           tickets=$(rows scanTickets)
           runs=$(rows splicedScanRuns)
-          if [ -n "$(npx convex env get SPLICED_SCAN_FULL 2>/dev/null || true)" ]; then full=set; else full=unset; fi
+          if printf '%s\n' "$listed" | grep -qx SPLICED_SCAN_FULL; then full=set; else full=unset; fi
           echo "preflight: scanTickets=$tickets splicedScanRuns=$runs SPLICED_SCAN_FULL=$full"
           # In preflight, both tables empty is the check that a schema push adding a required field can land.
           if [ "$MODE" = "preflight" ] && { [ "$tickets" != "0" ] || [ "$runs" != "0" ]; }; then echo "::error::the scan's tables are not empty"; exit 1; fi
