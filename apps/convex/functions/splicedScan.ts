@@ -147,6 +147,10 @@ export const claimScan = internalMutation({
     if (row === null) return null;
     await ctx.db.delete(row._id);
     if (row.expiresAt <= args.now || row.purpose !== "spliced_scan") return null;
+    // The door opens storage only while a run is under way: once it is done, `/gateway/scan/open` opens nothing
+    // (Architect, 2026-12-02: the route is off after the scan; its removal follows in its own pull request).
+    const running = await ctx.db.query("splicedScanRuns").withIndex("by_status", (q) => q.eq("status", "running")).first();
+    if (running === null) return null;
     return { workspaceId: row.workspaceId, bindingId: row.bindingId, scope: row.scope, cursor: row.cursor ?? null };
   },
 });

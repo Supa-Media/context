@@ -364,6 +364,25 @@ describe("the scan's tickets", () => {
   async function minted(t: T, workspaceId: Id<"workspaces">, ticket: string, now = Date.now(), bindingOf = workspaceId, scope: "activity" | "full" = "activity") {
     const bindingId = (await t.run((ctx) => ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", bindingOf)).unique()))!._id;
     await t.mutation(internal.functions.splicedScan.mintScan, { hashedTicket: await hashToken(ticket), workspaceId, bindingId, scope, now });
+    await underWay(t, "running", scope);
+  }
+  /** The run a ticket is handed out for: the door opens storage only while one is running. */
+  async function underWay(t: T, status: "running" | "done", scope: "activity" | "full" = "activity") {
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("splicedScanRuns").collect()) await ctx.db.delete(row._id);
+      const actorUserId = await ctx.db.insert("users", { email: `actor-${status}@example.invalid` } as never);
+      await ctx.db.insert("splicedScanRuns", {
+        status,
+        scope,
+        actorUserId,
+        startedAt: 1,
+        heartbeatAt: 1,
+        workspacesScanned: 0,
+        workspacesFailed: 0,
+        totals: {},
+        histogram: {},
+      });
+    });
   }
   const open = async (t: T, ticket: string) => (await (await gatewayPost(t, "/gateway/scan/open", { ticket })).json()).opened;
 
@@ -380,6 +399,14 @@ describe("the scan's tickets", () => {
     expect(await open(t, "expired")).toBeNull();
     expect(await open(t, "never-minted")).toBeNull();
     expect(await t.run((ctx) => ctx.db.query("scanTickets").collect())).toEqual([]);
+  });
+
+  test("once the run is done, a ticket opens nothing: the route is off after the scan", async () => {
+    const t = setupTest();
+    const workspaceId = await workspaceWithBucket(t, "after-done");
+    await minted(t, workspaceId, "late");
+    await underWay(t, "done");
+    expect(await open(t, "late")).toBeNull();
   });
 
   test("a ticket whose binding row belongs to another workspace opens nothing", async () => {
