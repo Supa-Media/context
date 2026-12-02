@@ -24,7 +24,9 @@
  *     /favicon.ico etc -> the Worker's own icons (icons.ts)
  *     /robots.txt      -> search allowed, AI training crawlers disallowed
  *                         except GPTBot and ClaudeBot (robotsTxt.ts), then
- *                         the sitemap's address (icons.ts)
+ *                         the sitemap's address (icons.ts); on staging,
+ *                         previews and workers.dev, "Disallow: /", and every
+ *                         answer there carries X-Robots-Tag: noindex
  *     /llms.txt        -> the agent index, plain text (agentDocs.ts)
  *     /grokbot.md, /claude.md -> the setup guides, markdown
  *     /agents, /grokbot, /claude -> those guides as HTML, from the same source

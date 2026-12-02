@@ -38,7 +38,7 @@ export const HOME_DESCRIPTION =
  * interpolated, so there is nothing to escape but `<` (a `</script>` in a
  * future edit would otherwise close the block).
  */
-const HOME_STRUCTURED_DATA = JSON.stringify({
+export const HOME_STRUCTURED_DATA = JSON.stringify({
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -77,6 +77,14 @@ const HOME_STRUCTURED_DATA = JSON.stringify({
     faqJsonLd(HOME_FAQ, `${ORIGIN}/#faq`),
   ],
 }).replace(/</g, "\\u003c");
+
+/**
+ * The homepage's JSON-LD as one element. The crawler card carries it, and so
+ * does the app shell at `/` (`injectHomeHead` in `../homeSite.ts`), so a search
+ * engine that renders the SPA reads the same facts as one that gets the card.
+ * A data block, never run, so the shell's `script-src` does not apply to it.
+ */
+export const HOME_STRUCTURED_DATA_SCRIPT = `<script type="application/ld+json">${HOME_STRUCTURED_DATA}</script>`;
 
 /**
  * The favicon set, absolute so the tags mean the same on every host that
@@ -320,7 +328,7 @@ export function renderPreviewHtml(meta: PreviewMeta): string {
   // Somebody's website keeps its own icon; only Context's pages link ours.
   const icons = meta.siteName === undefined ? ICON_LINKS : "";
   const jsonLd = meta.structuredData
-    ? `\n  <script type="application/ld+json">${HOME_STRUCTURED_DATA}</script>`
+    ? `\n  ${HOME_STRUCTURED_DATA_SCRIPT}`
     : "";
   const robots = meta.robots
     ? `\n  <meta name="robots" content="${escapeHtml(meta.robots)}">`
