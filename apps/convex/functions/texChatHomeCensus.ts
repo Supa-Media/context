@@ -22,6 +22,9 @@ import { grantedNamesFor } from "./lib/grantedNames";
 import { listFolderFromNodes } from "./lib/nodes/listing";
 import { clearanceOf } from "./lib/clearance";
 import { scopeForRole } from "./lib/filesFns/access";
+import { phoneSignInPaused } from "./lib/emailProof";
+import { personalWorkspaceOf } from "./textLinks";
+import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 /** How one chat's home stands, as a code. */
 type HomeCode = "ok" | "no_words" | "folder_missing" | "not_a_folder" | "no_note_id" | "bound_to_pin";
@@ -42,9 +45,37 @@ async function noteHash(groupKey: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * Why the pin does or doesn't resolve (`lib/pinnedContext.ts`): no row by its slug, a row that isn't a shared workspace,
+ * a row nobody in `ADMIN_EMAILS` stands behind, or ok. A home-only group turn needs "ok" (`lib/textGroupHomeOnly.ts`).
+ */
+async function pinWhy(ctx: QueryCtx, pinned: Id<"workspaces"> | null): Promise<"ok" | "no_row" | "not_shared" | "not_vouched"> {
+  if (pinned !== null) return "ok";
+  const row = await ctx.db
+    .query("workspaces")
+    .withIndex("by_slug", (q) => q.eq("slug", PINNED_CONTEXT_SLUG))
+    .unique();
+  if (row === null) return "no_row";
+  return row.kind === "shared" ? "not_vouched" : "not_shared";
+}
+
+/**
+ * Whether the chat's payer can pay, as `homeOnlyTurn` asks before it mints (`lib/textGroupHomeOnly.ts`): who it is
+ * (the row's sponsor, else whoever bound it, else nobody yet, when the turn picks one of the people), whether their
+ * phone sign-in is paused, and whether they have a personal workspace to meter to.
+ */
+async function payer(ctx: QueryCtx, chat: Doc<"textGroups">) {
+  const who = chat.sponsorId ?? chat.boundBy;
+  const source = chat.sponsorId !== undefined ? "sponsor" : chat.boundBy !== undefined ? "bound_by" : "none";
+  if (who === undefined) return { payer: source };
+  const account = await ctx.db.get(who);
+  if (account === null) return { payer: source, payerAccount: "gone" };
+  return { payer: source, payerPaused: await phoneSignInPaused(ctx, who), payerPersonal: (await personalWorkspaceOf(ctx, who)) !== null };
+}
+
 export const census = internalQuery({
-  args: { match: v.optional(v.string()) },
-  handler: async (ctx, { match }) => {
+  args: { match: v.optional(v.string()), recent: v.optional(v.number()) },
+  handler: async (ctx, { match, recent }) => {
     const pin = await pinnedContextWorkspace(ctx);
     const pinned = pin?._id ?? null;
     const chats = await ctx.db.query("textGroups").collect();
@@ -66,12 +97,27 @@ export const census = internalQuery({
       }
     }
     if (matched.length > 3) matched = matched.slice(0, 3);
+    // The chats seen most lately, at most 5, each by codes only: a deployment with few chats (staging) is read this way
+    // when nobody has the chat's hash, the newest row being the chat that just texted.
+    const latest = typeof recent === "number" && recent > 0 ? [...chats].sort((a, b) => b.lastSeenAt - a.lastSeenAt).slice(0, Math.min(5, Math.floor(recent))) : [];
+    const recentRows: Record<string, unknown>[] = [];
+    for (const chat of latest) {
+      recentRows.push({
+        home: await homeCode(ctx, chat, pinned),
+        homeUsers: chat.homeUsers?.length ?? 0,
+        boundToAWorkspace: chat.workspaceId !== undefined,
+        minutesSinceSeen: Math.round((now - chat.lastSeenAt) / 60_000),
+        ...(await payer(ctx, chat)),
+      });
+    }
     return {
       pin: pinned === null ? "none" : "ok",
+      pinWhy: await pinWhy(ctx, pinned),
       chats: chats.length,
       homes: counts,
       owners: pinned === null ? [] : await ownersSee(ctx, pinned, chats),
       ...(wanted !== null ? { matched } : {}),
+      ...(latest.length > 0 ? { recent: recentRows } : {}),
     };
   },
 });
