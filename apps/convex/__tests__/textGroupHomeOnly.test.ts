@@ -297,6 +297,25 @@ describe("a home-only grant lives only as long as the chat may", () => {
   });
 });
 
+describe("a chat whose sponsor's account is gone", () => {
+  test("is answered again, sponsored by the first one here who can pay", async () => {
+    // Staging, 2026-12-02: a group's sponsorId named a deleted account, so no grant could be minted and every turn
+    // fell back to "not everyone here shares a workspace", whatever was asked.
+    const w = await world();
+    await turn(w.t, ADA, [ADA, BO, GUEST, LINE]);
+    const gone = await createUser(w.t, "gone@example.invalid");
+    await w.t.run(async (ctx) => {
+      const chat = (await ctx.db.query("textGroups").collect())[0]!;
+      await ctx.db.patch(chat._id, { sponsorId: gone });
+      await ctx.db.delete(gone);
+    });
+    const answer = await turn(w.t, BO, [ADA, BO, GUEST, LINE]);
+    expect(answer).toMatchObject({ status: "ready", minted: true });
+    expect((await chatRow(w.t))!.sponsorId).toBe(w.bo);
+    expect(await resolves(w.t, answer.accessToken as string)).not.toBeNull();
+  });
+});
+
 describe("usage is recorded against the person who tagged Tex", () => {
   test("a guest tagger is recorded by number, and an account holder as themselves", async () => {
     const w = await world();

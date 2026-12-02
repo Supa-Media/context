@@ -112,7 +112,9 @@ export async function homeOnlyTurn(
   }
   // The sponsor brought Tex in and pays: set once (`textGroupUsage.ts`). Before the row has one, whoever is here with an
   // account that can pay (a personal workspace to meter to), the tagger first: an app sign-in with no handle yet can't.
-  const sponsor = chat.sponsorId ?? chat.boundBy ?? (await firstWhoCanPay(ctx, [...(senderUser === null ? [] : [senderUser]), ...people])) ?? senderUser ?? people[0];
+  // A sponsor whose account is gone is no sponsor: the chat is taken up again as if it had none.
+  const kept = await stillAnAccount(ctx, chat.sponsorId ?? chat.boundBy);
+  const sponsor = kept ?? (await firstWhoCanPay(ctx, [...(senderUser === null ? [] : [senderUser]), ...people])) ?? senderUser ?? people[0];
   if (sponsor === undefined) return null;
   // The chat's reach, worked out now (`lib/textGroupReach.ts`): every shared workspace each account holder here, and the
   // sponsor, is a member of and every guest is invited to by number. Kept on the chat for its single-workspace readers
@@ -183,6 +185,11 @@ export async function homeOnlyTurn(
     ...(own !== null ? { unshared: reach.filter((row) => row.askerOwn !== true && !chatReachIds.includes(row.workspace._id)).map((row) => row.workspace.slug).filter((slug) => !opened.has(slug)) } : {}),
     ...(senderUser === null ? { guestTagger: await guestLabel(args.groupKey, args.sender) } : {}),
   };
+}
+
+/** `userId` while its account still exists, else undefined. */
+async function stillAnAccount(ctx: MutationCtx, userId: Id<"users"> | undefined): Promise<Id<"users"> | undefined> {
+  return userId !== undefined && (await ctx.db.get(userId)) !== null ? userId : undefined;
 }
 
 /** The first of `candidates` with a personal workspace to meter a chat's turns to, or undefined. */
@@ -266,7 +273,8 @@ async function mintHomeOnlyGrant(
     await keepEarlierToken(ctx, reusable);
     await ctx.db.patch(reusable._id, token);
   }
-  if (input.chat.sponsorId === undefined) await ctx.db.patch(input.chat._id, { sponsorId: input.sponsor });
+  // Set once, or again when the one it named has no account left (`stillAnAccount`).
+  if (input.chat.sponsorId !== input.sponsor) await ctx.db.patch(input.chat._id, { sponsorId: input.sponsor });
   // The audit names the home's path, which in the pin is shown to its actor alone (`audit.ts`).
   await recordAudit(ctx, {
     workspaceId: input.pinned._id,
