@@ -97,6 +97,8 @@ jobs:
           tickets=$(rows scanTickets)
           runs=$(rows splicedScanRuns)
           listed=$(npx convex env list 2>/dev/null)
+          # Positive control: a blank list must not read as "unset". The scan's staff check needs ADMIN_EMAILS.
+          if [ "$(printf '%s\n' "$listed" | grep -c '^ADMIN_EMAILS=' || true)" = "0" ]; then echo "::error::cannot read the deployment's environment"; exit 1; fi
           flag=$(printf '%s\n' "$listed" | grep -c '^SPLICED_SCAN_FULL=' || true)
           if [ "$flag" = "0" ]; then full=unset; else full=set; fi
           echo "preflight: scanTickets=$tickets splicedScanRuns=$runs SPLICED_SCAN_FULL=$full"
@@ -119,13 +121,8 @@ jobs:
           operator=$(printf '%s' "$ADMIN_EMAILS" | cut -d, -f1 | tr -d ' ')
           if [ -z "$operator" ]; then echo "::error::no staff address"; exit 1; fi
           case "$SCOPE" in activity|full) ;; *) echo "::error::unknown scope"; exit 1;; esac
-          seal_stdin() {
-            node --input-type=module -e '
-              import { readFileSync } from "node:fs";
-              import { parsePublicKey, seal } from "../../packages/sandbox/src/agent-sign-in.mjs";
-              console.log(seal(JSON.parse(readFileSync(0, "utf8")), parsePublicKey(process.env.PUBLIC_KEY)));
-            '
-          }
+          # One helper for the probe and the final seal, so the probe proves what seals the totals.
+          seal_stdin() { node ../../scripts/splice-scan-seal.mjs; }
           # The scan runs once, so the seal is proven on an empty object before it starts, never found broken after.
           probe=$(echo '{}' | seal_stdin)
           grep -q '^AGENT_SIGN_IN v1\.' <<<"$probe" || { echo "::error::the totals could not be sealed"; exit 1; }
@@ -155,13 +152,8 @@ jobs:
           operator=$(printf '%s' "$ADMIN_EMAILS" | cut -d, -f1 | tr -d ' ')
           echo "::add-mask::$operator"
           args=$(jq -nc --arg e "$operator" --arg s "$SCOPE" '{operatorEmail: $e, scope: $s}')
-          seal_stdin() {
-            node --input-type=module -e '
-              import { readFileSync } from "node:fs";
-              import { parsePublicKey, seal } from "../../packages/sandbox/src/agent-sign-in.mjs";
-              console.log(seal(JSON.parse(readFileSync(0, "utf8")), parsePublicKey(process.env.PUBLIC_KEY)));
-            '
-          }
+          # One helper for the probe and the final seal, so the probe proves what seals the totals.
+          seal_stdin() { node ../../scripts/splice-scan-seal.mjs; }
           for call in $(seq 1 400); do
             # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
             answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null)
@@ -186,6 +178,7 @@ jobs:
           set -euo pipefail
           npx convex env remove SPLICED_SCAN_FULL >/dev/null 2>&1 || true
           listed=$(npx convex env list 2>/dev/null)
+          if [ "$(printf '%s\n' "$listed" | grep -c '^ADMIN_EMAILS=' || true)" = "0" ]; then echo "::error::cannot read the deployment's environment; check SPLICED_SCAN_FULL by hand"; exit 1; fi
           # Counted, not `printf | grep -q`: under pipefail a long list closes the pipe early and a set flag would read as gone.
           if [ "$(printf '%s\n' "$listed" | grep -c '^SPLICED_SCAN_FULL=' || true)" != "0" ]; then echo "::error::SPLICED_SCAN_FULL is still set; remove it by hand"; exit 1; fi
           echo "SPLICED_SCAN_FULL=unset"
