@@ -37,6 +37,10 @@ on:
         type: choice
         options: [activity, full]
         default: activity
+      accept_earlier_failures:
+        description: "For run: carry on a run that already counts failed workspaces (only with Billy's yes). Off, such a run is refused."
+        type: boolean
+        default: false
       public_key:
         description: "For run: the 43-character public key `agent-sign-in.mjs keygen` printed; the totals are sealed to it."
         type: string
@@ -56,7 +60,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -80,6 +84,7 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           MODE: ${{ inputs.mode }}
+          ACCEPT_FAILED: ${{ inputs.accept_earlier_failures }}
         run: |
           set -euo pipefail
           # Rows only counted, never printed: a row names a workspace. A failed read fails the job (`set -e` on the capture).
@@ -96,6 +101,14 @@ jobs:
           done
           tickets=$(rows scanTickets)
           runs=$(rows splicedScanRuns)
+          if [ "$runs" != "0" ]; then
+            # Where an earlier run stands, as its status and two counts: never its totals, which only the sealed line carries.
+            state=$(npx convex data splicedScanRuns --limit 5 --format jsonl 2>/dev/null) || { echo "::error::cannot read splicedScanRuns"; exit 1; }
+            printf '%s\n' "$state" | grep '^{' | jq -c '{status, scope, workspacesScanned, workspacesFailed}'
+            # A run that already counts failed workspaces is never clean: carrying it on is a decision, not a default.
+            earlier=$(printf '%s\n' "$state" | grep '^{' | jq -s '[.[] | select(.status == "running") | .workspacesFailed] | add // 0')
+            if [ "$MODE" = "run" ] && [ "$earlier" != "0" ] && [ "$ACCEPT_FAILED" != "true" ]; then echo "::error::the running scan already counts failed workspaces; pass accept_earlier_failures only with Billy's yes"; exit 1; fi
+          fi
           listed=$(npx convex env list 2>/dev/null)
           # Positive control: a blank list must not read as "unset". The scan's staff check needs ADMIN_EMAILS.
           if [ "$(printf '%s\n' "$listed" | grep -c '^ADMIN_EMAILS=' || true)" = "0" ]; then echo "::error::cannot read the deployment's environment"; exit 1; fi
@@ -154,10 +167,35 @@ jobs:
           args=$(jq -nc --arg e "$operator" --arg s "$SCOPE" '{operatorEmail: $e, scope: $s}')
           # One helper for the probe and the final seal, so the probe proves what seals the totals.
           seal_stdin() { node ../../scripts/splice-scan-seal.mjs; }
+          # A call that comes back empty (the CLI stopped waiting at five minutes) or IN_PROGRESS is still running on the
+          # deployment: wait for its lease, then carry on. Six waits with no workspace added is a stuck run, not a slow one.
+          scanned_now() {
+            { npx convex data splicedScanRuns --limit 5 --format jsonl 2>/dev/null || true; } | { grep '^{' || true; } | jq -s '[.[] | .workspacesScanned + .workspacesFailed] | add // 0'
+          }
+          waits=0
+          lost=0
+          seen=$(scanned_now)
           for call in $(seq 1 400); do
             # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
-            answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null)
-            if [ "$(echo "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: $(echo "$answer" | jq -r '.error // "unknown"')"; exit 1; fi
+            answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null) || answer=""
+            error=$(printf '%s' "$answer" | jq -r '.error // empty' 2>/dev/null || true)
+            if [ -z "$answer" ] || [ "$error" = "IN_PROGRESS" ]; then
+              [ -z "$answer" ] && lost=1
+              now=$(scanned_now)
+              if [ "$now" != "$seen" ]; then seen=$now; waits=0; fi
+              waits=$((waits + 1))
+              echo "call $call: ${error:-no answer}, wait $waits of 6"
+              if [ "$waits" -ge 6 ]; then echo "::error::the run is stuck"; exit 1; fi
+              sleep 180
+              continue
+            fi
+            waits=0
+            # The call that finished the run may be the one whose answer the CLI dropped: read the result instead, once.
+            if [ "$error" = "ALREADY_RUN" ] && [ "$lost" = "1" ]; then
+              answer=$(npx convex run functions/splicedScan:result "$(jq -nc --arg e "$operator" '{operatorEmail: $e}')" 2>/dev/null)
+              error=$(printf '%s' "$answer" | jq -r '.error // empty' 2>/dev/null || true)
+            fi
+            if [ "$(printf '%s' "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: ${error:-unknown}"; exit 1; fi
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then
               echo "done: $(echo "$answer" | jq -c '{done, clean, workspacesFailed}')"
               # The totals, the histogram and the coverage label, sealed: only the key's holder reads them.
