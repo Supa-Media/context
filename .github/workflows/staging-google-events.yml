@@ -44,7 +44,7 @@ jobs:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           HISTORY: ${{ inputs.history }}
         run: |
-          set -u
+          set -uo pipefail
           # `convex logs` streams after the history; the timeout ends it (exit 124), which is the normal end here.
-          # Without pipefail the step's status is the filter's, which fails only if the filter does.
-          timeout 60 npx convex logs --history "$HISTORY" 2>/dev/null | node scripts/google-connect-events.mjs
+          # pipefail makes a failed `convex logs` (bad deploy key, network) fail the step instead of printing nothing.
+          { timeout 60 npx convex logs --history "$HISTORY" 2>/dev/null || [ $? -eq 124 ]; } | node scripts/google-connect-events.mjs
