@@ -14,7 +14,7 @@ import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { accessVersionOf } from "./lib/nodes/accessRows";
-import { privacyEtagOf, rulesForReaders } from "./lib/nodes/readerRules";
+import { privacyEtagAt, readerViewFor, rulesForReaders } from "./lib/nodes/readerRules";
 import type { Audience } from "./lib/nodes/rowAccess";
 import { INDEX_KEY } from "./lib/scaffold/store";
 import { nodeAt } from "./lib/nodes/paths";
@@ -31,24 +31,30 @@ const audienceValidator = v.union(v.literal("member"), v.literal("guest"));
 const readOnlyValidator = v.object({ folders: v.array(v.string()), notes: v.array(v.string()) });
 const heldValidator = v.object({ etag: v.string(), folders, notes, accessVersion: v.number(), readOnly: v.optional(readOnlyValidator) });
 
-/** The rules as the gateway holds them: rendered from the rows for a member (or a guest), with the rows' version. */
-async function heldFor(
+/**
+ * The rules as the gateway holds them: rendered from the rows for a member (or a guest), with the rows' version.
+ * The rows are read once (`readerViewFor`: the member's mirror for the etag, and the rules for whom they are
+ * rendered), and the version once, for both the etag and `accessVersion`.
+ */
+export async function heldFor(
   ctx: Parameters<typeof rulesForReaders>[0],
   workspaceId: Id<"workspaces">,
   audience: Audience,
   chatNames?: readonly string[],
   setupOnly = false,
 ) {
-  const guest = await rulesForReaders(ctx, workspaceId, setupOnly ? "member" : chatNames === undefined ? audience : "guest");
+  const view = await readerViewFor(ctx, workspaceId, setupOnly ? "member" : chatNames === undefined ? audience : "guest");
+  const guest = view.judged;
   // A Tex guest chat holds the guest rules read for it: its rows `team`, the rest `private` (`chatFolders.ts`).
   const chat = setupOnly || chatNames === undefined ? null : chatRules(guest, chatNames);
   // Tex's own read of its setup: a member's rules, narrowed to the setup's folders (`lib/texSetupRead.ts`).
   const rendered = setupOnly ? setupRules(guest) : chat ?? guest;
+  const accessVersion = await accessVersionOf(ctx, workspaceId);
   return {
-    etag: await privacyEtagOf(ctx, workspaceId),
+    etag: privacyEtagAt(view.mirror, accessVersion),
     folders: rendered.rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })),
     notes: [...rendered.overrides].map(([path, visibility]) => ({ path, visibility })),
-    accessVersion: await accessVersionOf(ctx, workspaceId),
+    accessVersion,
     ...(chat !== null ? { readOnly: chat.readOnly } : {}),
   };
 }

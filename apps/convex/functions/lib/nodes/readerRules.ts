@@ -9,7 +9,7 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import type { QueryCtx } from "../../../_generated/server";
 import { accessRowsOf, accessVersionOf } from "./accessRows";
 import type { Rules } from "./log";
-import { renderAccess, type Audience } from "./rowAccess";
+import { renderAccess, type AccessRow, type Audience } from "./rowAccess";
 import type { PrivacyMirror } from "./table";
 
 /**
@@ -24,7 +24,12 @@ async function rowRules(
   audience: Audience,
   moving?: Doc<"rowMoves">[],
 ): Promise<Rules> {
-  const { rules, overrides } = renderAccess(await accessRowsOf(ctx, workspaceId, moving), audience);
+  return renderedFor(await accessRowsOf(ctx, workspaceId, moving), audience);
+}
+
+/** The access rows already read, rendered for an audience. */
+function renderedFor(rows: AccessRow[], audience: Audience): Rules {
+  const { rules, overrides } = renderAccess(rows, audience);
   return { rules, overrides };
 }
 
@@ -64,6 +69,21 @@ export async function readerView(
   return { mirror: rowsMirror(judged), judged };
 }
 
+/**
+ * The member's mirror (what `privacyEtagOf` versions) and the rules `audience` judges by, from one read of the rows:
+ * read once, rendered for the member, and rendered again for the audience only when it is not the member. What
+ * `readerMirror(ctx, ws)` and `rulesForReaders(ctx, ws, audience)` answer, each, from a read of its own.
+ */
+export async function readerViewFor(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  audience: Audience,
+): Promise<{ mirror: PrivacyMirror; judged: Rules }> {
+  const rows = await accessRowsOf(ctx, workspaceId);
+  const member = renderedFor(rows, "member");
+  return { mirror: rowsMirror(member), judged: audience === "member" ? member : renderedFor(rows, audience) };
+}
+
 /** The mirror view of the rows' member rules (`readerMirror`). */
 function rowsMirror({ rules, overrides }: Rules): PrivacyMirror {
   const folders = rules
@@ -85,7 +105,12 @@ export async function privacyEtagOf(ctx: QueryCtx, workspaceId: Id<"workspaces">
 
 /** `privacyEtagOf` from a mirror already read in this transaction, so the rows are rendered once. */
 export async function privacyEtagFrom(ctx: QueryCtx, workspaceId: Id<"workspaces">, mirror: PrivacyMirror): Promise<string> {
-  return `${mirror.etag}.${await accessVersionOf(ctx, workspaceId)}`;
+  return privacyEtagAt(mirror, await accessVersionOf(ctx, workspaceId));
+}
+
+/** `privacyEtagFrom` with the access version (`accessVersionOf`) already read in this query, so it is read once. */
+export function privacyEtagAt(mirror: PrivacyMirror, accessVersion: number): string {
+  return `${mirror.etag}.${accessVersion}`;
 }
 
 /** A version of the rows' rules: a 32-bit FNV-1a of what they say, so it moves exactly when they do. */
