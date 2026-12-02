@@ -21,7 +21,7 @@ import { json } from "../http/responses.js";
 import { carriesGatewaySecret } from "../moves/mover.js";
 import { openCursor, sealCursor } from "./cursorSeal.js";
 import { readOnlyNotes } from "./readOnlyNotes.js";
-import { countNote, emptyCounts } from "./splicedCounts.js";
+import { SCAN_SCOPES, countNote, emptyCounts } from "./splicedCounts.js";
 
 export const SPLICED_SCAN_PATH = "/internal/scan/spliced";
 
@@ -43,7 +43,9 @@ async function ticketOf(request) {
 /** The spent ticket's answer, in exactly the shape the scan needs, or `null`. */
 function readOpened(opened) {
   if (!opened || typeof opened !== "object") return null;
-  const { workspaceId, binding, managedEncryption, cursor } = opened;
+  const { workspaceId, binding, managedEncryption, cursor, scope } = opened;
+  // The scope is the spent ticket's: a request body never carries one.
+  if (!SCAN_SCOPES.includes(scope)) return null;
   if (typeof workspaceId !== "string" || !WORKSPACE_ID.test(workspaceId)) return null;
   if (!binding || typeof binding !== "object") return null;
   if (managedEncryption !== null && managedEncryption !== undefined) {
@@ -51,7 +53,7 @@ function readOpened(opened) {
         !managedEncryption.keys || typeof managedEncryption.keys[managedEncryption.current] !== "string") return null;
   }
   if (cursor !== null && cursor !== undefined && typeof cursor !== "string") return null;
-  return { workspaceId, binding, managedEncryption: managedEncryption ?? null, cursor: cursor ?? null };
+  return { workspaceId, binding, managedEncryption: managedEncryption ?? null, cursor: cursor ?? null, scope };
 }
 
 const failed = (error) => json({ ok: false, error });
@@ -88,7 +90,7 @@ export async function handleSplicedScan(request, env, deps = {}) {
     const notes = readOnlyNotes(page, env, deps);
     const { texts, next } = await notes.page(cursor);
     const counts = emptyCounts();
-    for (const text of texts) countNote(counts, text);
+    for (const text of texts) countNote(counts, text, page.scope);
     return json({ ok: true, counts, cursor: next === null ? null : await sealCursor(env.GATEWAY_SECRET, page.workspaceId, next) });
   } catch (error) {
     return failed(error instanceof Error && error.message === "UNAVAILABLE" ? "UNAVAILABLE" : "SCAN_FAILED");
