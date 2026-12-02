@@ -17,6 +17,7 @@
 
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { isSpeaker, lookUpBot } from "./botCards.js";
 // `setArea.js` imports this file too; `change` is only called once both have loaded.
 import { change as changeNote } from "./setArea.js";
@@ -37,6 +38,13 @@ const { mailJoinName } = areaBots;
 
 /** How the check starts, as the app reads it (`areaMail.ts` `CHECK_START`). */
 const CHECK_START = "Setup check from Context";
+
+/**
+ * The setup check's thread (`projects/mail-threading/about.md` §5): the first check opens it with this topic, a check
+ * sent while it is still open is a line in it, and the bot answers with `topic: CHECK_TOPIC, standing: true`, which
+ * files the answer in the open one. Exported for the instruction texts that tell bots how to answer.
+ */
+export const CHECK_TOPIC = "Setup check";
 
 const CHECK_TEXT =
   "Setup check from Context: answer here with one line from your main chat, as yourself, so Context knows your webhook relay wakes you and your login is bound. If no answer comes within 5 minutes, your card says you are not answering.";
@@ -81,13 +89,23 @@ export function answeredCheck(body, names, now = Date.now()) {
   const messages = parseMail(body).events.filter((event) => event.kind === "mail");
   let at = -1;
   messages.forEach((event, index) => {
-    if (event.from === "context" && (event.text ?? "").startsWith(CHECK_START)) at = index;
+    if (event.from === "context" && isCheckLine(event.text)) at = index;
   });
   if (at === -1) return null;
   const answer = messages.slice(at + 1).find((event) => names.includes(event.from));
   if (!answer) return null;
   const when = Date.parse(answer.at ?? "");
   return Number.isFinite(when) && now - when < ANSWER_COUNTS_MS ? answer.at : null;
+}
+
+/** Whether a line is a setup check, with the check's topic in front or not (`areaMail.ts` reads it the same way). */
+const isCheckLine = (text) => String(text ?? "").replace(/^\[topic: [^\]\n]*\] /, "").startsWith(CHECK_START);
+
+/** The check as the line it appends: a line in the open check thread, or the opener of a new one. */
+export function checkEntry(body, at) {
+  const open = mailThreads.openWithTopic(mailThreads.threadsOf(parseMail(body).events, Date.parse(at)), CHECK_TOPIC);
+  const entry = { from: "context", app: "Context", kind: "mail", to: "everyone", at };
+  return open ? { ...entry, replyTo: open.at, text: CHECK_TEXT } : { ...entry, text: `[topic: ${CHECK_TOPIC}] ${CHECK_TEXT}` };
 }
 
 /** Appends the check line to `path`, made when missing: `{failed}` (null, or why not) or `{answered}` when it needn't. */
@@ -106,7 +124,7 @@ async function mailCheck(store, scope, rules, overrides, path, holder, names) {
       const answered = names === null ? null : answeredCheck(body, names);
       if (answered !== null) return { failed: null, answered };
     }
-    const outcome = appendMail(body, { from: "context", app: "Context", kind: "mail", to: "everyone", text: CHECK_TEXT, at: new Date().toISOString() });
+    const outcome = appendMail(body, checkEntry(body, new Date().toISOString()));
     if (outcome.error) return { failed: outcome.error };
     const written = await toolWriteNote(
       store,
@@ -199,7 +217,7 @@ export async function toolBindBot(store, scope, rules, overrides, raw) {
     [
       boundLine(bound),
       bound.failed === null
-        ? `- check: mailed to ${bound.checkPath}. Answer it there from your main chat within 5 minutes: write { action: "mail", path: "${bound.checkPath}", args: { text, used } }.`
+        ? `- check: mailed to ${bound.checkPath}. Answer it there from your main chat within 5 minutes: write { action: "mail", path: "${bound.checkPath}", args: { text, topic: "${CHECK_TOPIC}", standing: true, used } }.`
         : `- not done: the check mail (${bound.failed}). Ask the person to mail you from the app's bot page instead.`,
     ].join("\n"),
   );

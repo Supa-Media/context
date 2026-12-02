@@ -227,6 +227,9 @@ export function workspaceClient(env, workspaceId) {
       bound: async (fields) => await ask("ws.mail.bound", fields),
       // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).
       threads: async (fields) => await ask("ws.mail.threads", fields),
+      // Each line a bot sent to agent mail and how it was filed, and the tally per sender (`workspaceStore/mailRefusals.js`).
+      filed: async (fields) => await ask("ws.mail.filed", fields),
+      tally: async (fields) => await ask("ws.mail.tally", fields),
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),

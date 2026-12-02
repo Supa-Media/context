@@ -106,10 +106,10 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in, thread 
   }
   const job =
     type === "routine"
-      ? ` The job: this is a routine, not mail. Do what the routine note says now, then answer in ${where} with write ${args}action: "mail", path: ${where}, args: { text, used: <whole percent of your week> } }.`
+      ? ` The job: this is a routine, not mail. Do what the routine note says now, then answer in ${where} with write ${args}action: "mail", path: ${where}, args: { text, topic: "<the routine's name>", standing: true, used: <whole percent of your week> } }.`
       : typeof thread === "string" && THREAD_ID.test(thread)
         ? ` The job: answer the new mail in its thread, in that same note, with write ${args}action: "mail", path: ${where}, args: { text, reply_to: ${JSON.stringify(thread)} } }, and close the thread when it is done.`
-        : ` The job: answer the new mail in that same note with write ${args}action: "mail", path: ${where}, args: { text } }.`;
+        : ` The job: answer the new mail in its thread, in that same note, with write ${args}action: "mail", path: ${where}, args: { text, reply_to: "<its thread, as the fetch lists it>" } }.`;
   // Who the call is for, first (Dev, 2026-11-30: bots said they were woken for mail that was not theirs). Context
   // calls one bot per call (`apps/mcp/src/workspaceStore/botMail.js`), but several bots' webhooks can land in one
   // app's inbound routine; this line lets that routine drop a call meant for another bot.

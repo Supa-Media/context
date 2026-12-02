@@ -86,7 +86,8 @@ export function threadOf(text: string): Thread {
   const refreshes = messages.filter((event) => REFRESH_STARTS.some((start) => (event.text ?? "").startsWith(start)));
   let checkIndex = -1;
   messages.forEach((event, index) => {
-    if (event.from === "context" && (event.text ?? "").startsWith(CHECK_START)) checkIndex = index;
+    // The check opens its thread with a topic in front (`botBind.js` `checkEntry`); one sent before threads has none.
+    if (event.from === "context" && (event.text ?? "").replace(/^\[topic: [^\]\n]*\] /, "").startsWith(CHECK_START)) checkIndex = index;
   });
   const check = checkIndex === -1 ? null : { at: messages[checkIndex]!.at, after: messages.slice(checkIndex + 1).map((event) => event.from) };
   return { count: messages.length, last: messages[messages.length - 1] ?? null, refreshedAt: refreshes[refreshes.length - 1]?.at ?? null, check };

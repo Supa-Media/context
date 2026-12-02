@@ -122,3 +122,25 @@ export async function threadsMovedLines(store, notes, { since = null, now = Date
     ...(moved.length > MOVED_SHOWN ? [`- (+${moved.length - MOVED_SHOWN} more)`] : []),
   ];
 }
+
+/** How far back the dry run's tally reads. */
+export const FILED_WINDOW_MS = 7 * LONG_WAIT_MS;
+/** Senders the tally names before "N more". */
+export const FILED_SHOWN = 15;
+
+/**
+ * The threads dry run, for the roster (draft 3 §5: "every scripted sender at zero before launch"): how many lines bots
+ * sent to agent mail in the last 7 days, how many launch would refuse (or refused), from whom and where, and how many
+ * refusals the sender fixed on its next try. `prefixes` null reads every mail folder this reader may see. Lines to add,
+ * or none where the object can't say or no bot sent any.
+ */
+export async function filedLines(store, prefixes = null, { now = Date.now() } = {}) {
+  const rows = (await store?.objectMail?.tally?.(prefixes, now - FILED_WINDOW_MS)) ?? null;
+  if (rows === null || rows.length === 0) return [];
+  const sum = (key) => rows.reduce((total, row) => total + (Number(row[key]) || 0), 0);
+  const total = sum("filed") + sum("refused") + sum("wouldRefuse");
+  const off = rows.filter((row) => row.refused + row.wouldRefuse > 0);
+  const head = `Threads, last 7 days (as of ${asOf(now)}): ${total} bot ${total === 1 ? "line" : "lines"} in agent mail, ${sum("wouldRefuse")} launch would refuse, ${sum("refused")} refused${sum("refused") ? ` (${sum("fixed")} fixed on the next try)` : ""}.`;
+  const named = off.slice(0, FILED_SHOWN).map((row) => `- ${row.sender}${row.client ? ` (${row.client})` : ""}: ${row.refused + row.wouldRefuse} of ${row.filed + row.refused + row.wouldRefuse} without topic or thread · ${row.path}`);
+  return [head, ...named, ...(off.length > FILED_SHOWN ? [`- (+${off.length - FILED_SHOWN} more senders)`] : [])];
+}
