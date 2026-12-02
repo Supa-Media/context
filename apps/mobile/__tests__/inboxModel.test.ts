@@ -149,10 +149,35 @@ describe("the notes people wrote by hand", () => {
     // Urkel's audit (2026-12-01): a phone said "Nothing you've handwritten yet"
     // over an account with 101 notes an import and agents wrote.
     const { groups } = inbox([wrote(at(12), ["projects/dc-chapter.md"], { via: "Claude" })]);
+    // The agent's write counts here too: the stand-in is the newest notes by any hand (Steve Jobs, 2026-12-02).
     expect(groups.map((group) => [group.label, group.notes.map((row) => row.title)])).toEqual([
-      ["Today", ["Sermon thoughts"]],
+      ["Today", ["DC chapter", "Sermon thoughts"]],
       ["Previous 7 Days", ["Old idea"]],
     ]);
+  });
+
+  test("a phone that knows only the top folder's notes still lists the newest writes, by their names", () => {
+    // Urkel's re-check (2026-12-02): 101 notes in 19 folders and still "Nothing you've handwritten yet".
+    // The phone had listed no folder's notes yet, and only an agent had written.
+    const { groups } = buildInbox({
+      notes: [],
+      home: { folders: [], openMost: [] as never },
+      entries: [wrote(at(12), ["projects/dc-chapter.md"], { by: "@seyi", via: "Claude" }), moved(at(13), [["projects/dc-chapter.md", "projects/dc.md"]])],
+      isMe: () => true,
+      now: NOW,
+    });
+    expect(groups.map((group) => [group.label, group.notes.map((row) => [row.title, row.path])])).toEqual([["Today", [["dc", "projects/dc.md"]]]]);
+  });
+
+  test("a hand edit to a note the phone hasn't listed doesn't hide the rest", () => {
+    // The looker's own Recent names one note no listing holds: the page still falls back.
+    const { groups } = inbox([], [], [], { recents: [{ path: "gone/elsewhere.md", kind: "edited", at: NOW - 1000 } as never] });
+    expect(groups.map((group) => group.notes.map((row) => row.title))).toEqual([["Sermon thoughts"], ["Old idea"]]);
+  });
+
+  test("the page is empty only when there's truly nothing", () => {
+    const { groups } = buildInbox({ notes: [], home: { folders: [], openMost: [] as never }, entries: [], isMe: () => true, now: NOW });
+    expect(groups).toEqual([]);
   });
 
   test("the fallback keeps the page short: the 50 newest", () => {
