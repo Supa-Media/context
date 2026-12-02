@@ -53,6 +53,14 @@ describe("markup hides when the cursor is elsewhere", () => {
     expect(visibleText(doc, 0)).toBe("see the proposal now");
   });
 
+  test("a link whose label is an address shows the address", () => {
+    // The bug: the homepage's support line read "Email  if sign-in fails",
+    // because the label's address parses as a URL node inside the Link and
+    // was hidden along with the target.
+    const doc = "Email [help@example.invalid](mailto:help@example.invalid) if sign-in fails.";
+    expect(visibleText(doc, 0)).toBe("Email help@example.invalid if sign-in fails.");
+  });
+
   test("an autolink keeps its URL, because the URL is the label", () => {
     const doc = "see <https://example.invalid/x> now";
     expect(visibleText(doc, 0)).toContain("https://example.invalid/x");
