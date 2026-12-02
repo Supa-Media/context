@@ -306,4 +306,40 @@ export const jobTables = {
   })
     .index("by_hashed_ticket", ["hashedTicket"])
     .index("by_workspace", ["workspaceId"]),
+
+  /**
+   * The splice scan's tickets (`functions/splicedScan.ts`): one page of one workspace's notes, handed to the
+   * gateway's scan door. Its own table, never `moverTickets` (Reviewer, 2026-12-02): a mover ticket must open nothing
+   * at the scan's door and a scan ticket nothing at the mover's. Hashed, minutes long, deleted when read. `cursor` is
+   * the gateway's own sealed cursor, which nothing here can read.
+   */
+  scanTickets: defineTable({
+    hashedTicket: v.string(),
+    workspaceId: v.id("workspaces"),
+    purpose: v.literal("spliced_scan"),
+    cursor: v.optional(v.string()),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_hashed_ticket", ["hashedTicket"])
+    .index("by_workspace", ["workspaceId"]),
+
+  /**
+   * The splice scan's one run: who started it, how far it got, and its totals. Counts only: no workspace is named
+   * here beyond the cursor of where to start next, and the per-workspace result is kept only as a histogram bucket.
+   */
+  splicedScanRuns: defineTable({
+    status: v.union(v.literal("running"), v.literal("done")),
+    actorUserId: v.id("users"),
+    startedAt: v.number(),
+    heartbeatAt: v.number(),
+    finishedAt: v.optional(v.number()),
+    /** When the last scanned workspace's storage was bound; the next call starts after it. */
+    afterBoundAt: v.optional(v.number()),
+    workspacesScanned: v.number(),
+    workspacesFailed: v.number(),
+    totals: v.record(v.string(), v.number()),
+    /** Workspaces per bucket of spliced lines found in each: "0", "1", "2-5", "6-50", "51+". */
+    histogram: v.record(v.string(), v.number()),
+  }).index("by_status", ["status"]),
 };

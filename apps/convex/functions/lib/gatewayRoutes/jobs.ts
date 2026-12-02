@@ -130,6 +130,28 @@ export async function gatewayMoverOpenHandler(
 }
 
 /**
+ * `POST /gateway/scan/open`: the splice scan's door spends one page's ticket (`scanTickets`) and gets that one
+ * workspace's storage back (`splicedScan.openScan`). The ticket is the only field read; a spent, expired or foreign
+ * one answers `null`.
+ */
+export async function gatewayScanOpenHandler(
+  ctx: ActionCtx,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const ticket = stringField(body, "ticket");
+  if (ticket === null) return json({ opened: null });
+  try {
+    const opened: unknown = await ctx.runAction(internal.functions.splicedScan.openScan, {
+      hashedTicket: await hashToken(ticket),
+    });
+    return json({ opened: opened ?? null });
+  } catch {
+    // The door answers UNAVAILABLE and the workspace counts as failed.
+    return json({ ok: false }, 503);
+  }
+}
+
+/**
  * `POST /gateway/tex-store/open`: the gateway checks a Tex store ticket
  * (`texStoreTickets`) before it passes the control plane's call to a Durable
  * Object. Answers the workspace and the owners it may reach, or `null`.

@@ -408,6 +408,7 @@ export const gatewayJobsReport = gatewayRoute(jobs.gatewayJobsReportHandler);
 
 /* 2f. POST /gateway/mover/open, /gateway/tex-store/open — the control plane's tickets */
 export const gatewayMoverOpen = gatewayRoute(jobs.gatewayMoverOpenHandler);
+export const gatewayScanOpen = gatewayRoute(jobs.gatewayScanOpenHandler);
 export const gatewayTexStoreOpen = gatewayRoute(jobs.gatewayTexStoreOpenHandler);
 
 /* -------------------------------------------------------------------------- */
@@ -772,6 +773,7 @@ http.route({ path: "/gateway/jobs/create", method: "POST", handler: gatewayJobsC
 http.route({ path: "/gateway/jobs/open", method: "POST", handler: gatewayJobsOpen });
 http.route({ path: "/gateway/jobs/report", method: "POST", handler: gatewayJobsReport });
 http.route({ path: "/gateway/mover/open", method: "POST", handler: gatewayMoverOpen });
+http.route({ path: "/gateway/scan/open", method: "POST", handler: gatewayScanOpen });
 http.route({ path: "/gateway/tex-store/open", method: "POST", handler: gatewayTexStoreOpen });
 http.route({ path: "/gateway/clients/register", method: "POST", handler: gatewayClientsRegister });
 http.route({ path: "/gateway/clients/get", method: "POST", handler: gatewayClientsGet });

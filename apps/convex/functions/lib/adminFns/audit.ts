@@ -45,6 +45,7 @@ export const ADMIN_ACTIONS = [
   "group.person_removed",
   "storage.home_set",
   "mail.inbox_closed",
+  "scan.spliced",
 ] as const;
 
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
