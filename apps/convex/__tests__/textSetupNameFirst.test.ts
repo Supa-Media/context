@@ -169,6 +169,29 @@ describe("over iMessage", () => {
     expect(await step(t, { word: "countess" })).toMatchObject({ status: "set_up", handle: "countess" });
   });
 
+  test("one word that accepts the suggestion takes it, never becomes the username", async () => {
+    // Staging, Workhorse, 2026-12-02: "good" to the suggested username set it up as @good.
+    nameFirstOn();
+    for (const word of ["good", "Great!", "cool", "fine."]) {
+      const t = setupTest();
+      await admit(t);
+      await step(t);
+      await step(t, { name: "Ada Lovelace" });
+      expect(await step(t, { word, name: word })).toMatchObject({ status: "set_up", handle: "ada", name: "Ada Lovelace" });
+    }
+  });
+
+  test("with no username on offer, a bare \"good\" is asked again, never taken as the pick", async () => {
+    nameFirstOn();
+    const t = setupTest();
+    await admit(t);
+    await step(t);
+    // No free username can be made from a name with no Latin letters, so nothing is on offer.
+    expect(await step(t, { name: "李" })).toEqual({ status: "suggest", name: "李" });
+    expect(await step(t, { word: "good", name: "good" })).toMatchObject({ status: "rejected", reason: "reserved" });
+    expect((await counts(t)).users).toBe(0);
+  });
+
   test("a taken handle offers the next free one, and a taken pick says so beside a fresh one", async () => {
     nameFirstOn();
     const t = setupTest();
