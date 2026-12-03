@@ -32,11 +32,14 @@
 const NOTE = "note";
 const SHEET = "sheet";
 const FILE = "file";
+/** A live mock: a page of HTML a note embeds with `![[name.html]]` (`docs/decisions/app-and-console/live-mocks.md`). */
+const MOCK = "mock";
 
 /** The text kinds, by lowercased extension. One line adds one. */
 const TEXT_KINDS = Object.freeze({
   ".md": NOTE,
   ".csv": SHEET,
+  ".html": MOCK,
 });
 
 /** The extensions Context reads and writes as text, in `TEXT_KINDS` order. */
@@ -79,12 +82,17 @@ function isNotePath(path) {
   return kindOf(path) === NOTE;
 }
 
+/** A live mock (`.html`). @param {unknown} path */
+function isMockPath(path) {
+  return kindOf(path) === MOCK;
+}
+
 /** A sheet (`.csv`). @param {unknown} path */
 function isSheetPath(path) {
   return kindOf(path) === SHEET;
 }
 
-/** Text Context reads and writes itself: a note or a sheet. @param {unknown} path */
+/** Text Context reads and writes itself: a note, a sheet or a mock. @param {unknown} path */
 function isTextFilePath(path) {
   return kindOf(path) !== FILE;
 }
@@ -98,18 +106,23 @@ function withoutTextExtension(name) {
   return isTextFilePath(name) ? name.slice(0, -extensionOf(name).length) : name;
 }
 
+/** The extensions the privacy parsers match, as written. A mock is not one: it takes its folder's visibility. */
+const EXACT_OVERRIDE_EXTENSIONS = Object.freeze([".md", ".csv"]);
+
 /**
- * Text whose extension is written exactly as `TEXT_KINDS` lists it, the only
- * paths the privacy parsers take an exact override for. `Budget.CSV` is a
- * sheet, but it takes its folder's visibility. @param {unknown} path
+ * Text whose extension is written exactly as the privacy parsers match it, the
+ * only paths they take an exact override for. `Budget.CSV` is a sheet, but it
+ * takes its folder's visibility, and so does every `.html` mock: one line the
+ * parsers refuse makes the whole manifest unreadable. @param {unknown} path
  */
 function takesExactOverride(path) {
-  return Object.prototype.hasOwnProperty.call(TEXT_KINDS, writtenExtensionOf(path));
+  return EXACT_OVERRIDE_EXTENSIONS.includes(writtenExtensionOf(path));
 }
 
 module.exports = {
   NOTE,
   SHEET,
+  MOCK,
   FILE,
   TEXT_KINDS,
   TEXT_EXTENSIONS,
@@ -117,6 +130,7 @@ module.exports = {
   kindOf,
   isNotePath,
   isSheetPath,
+  isMockPath,
   isTextFilePath,
   takesExactOverride,
   withoutTextExtension,

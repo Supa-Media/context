@@ -551,6 +551,7 @@ export function check(root = ROOT) {
     communications: { packages: ["@context/communications"], runs: "packages/communications" },
     drawings: { packages: ["@context/drawings"], runs: "packages/drawings" },
     sentry: { packages: ["@context/sentry-worker"], runs: "infra/sentry-worker" },
+    embed: { packages: ["@context/embed-sandbox"], runs: "infra/embed-sandbox" },
   });
   assertMultiScopedJob(readFileSync(join(root, ".github/workflows/workers.yml"), "utf8"), "test", ".github/workflows/workers.yml", {
     router: { packages: ["@context/router"], runs: "infra/router" },

@@ -1,0 +1,58 @@
+name: Deploy Live-Mock Sandbox (production)
+
+# `context-embed` (infra/embed-sandbox): the free *.workers.dev address live
+# mocks in notes run on, never context.lc. It holds no binding and no secret,
+# so this is a test, a deploy, and a check that the address answers with the
+# sandbox's headers. Called by deploy-production.yml; staging deploys it from
+# deploy-staging.yml's Worker matrix.
+
+on:
+  workflow_call:
+
+concurrency:
+  group: deploy-embed-sandbox-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  test:
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node --test infra/embed-sandbox/test/worker.test.mjs
+
+  deploy:
+    needs: test
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --filter "@context/embed-sandbox..." --frozen-lockfile
+
+      - name: Deploy worker
+        working-directory: infra/embed-sandbox
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy
+
+      # `/health` answers once the new version is live; the URL is never printed (it names the account's subdomain).
+      - name: Wait for the sandbox to answer
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/wait-health.mjs workers.dev:context-embed --name "the live-mock sandbox" --timeout-ms 120000

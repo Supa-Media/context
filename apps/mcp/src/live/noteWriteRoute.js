@@ -45,6 +45,8 @@ import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
 import { memoGate, memoWho } from "../mail/memo.js";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { inlineMockRefusal } from "../../../../packages/shared/src/htmlMocks.cjs";
 
 export const NOTE_WRITE_PATH = "/files/write";
 
@@ -135,6 +137,9 @@ export async function handleNoteWrite(request, store, session) {
 
   const { path, text, expectedEtag } = asked;
   if (isPlumbing(path)) return json({ error: "invalid_path" }, 400);
+  // The same refusal `write_note` gives, in the same words, before anything is read (`htmlMocks.cjs`).
+  const mockRefusal = isNotePath(path) ? inlineMockRefusal(text) : null;
+  if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
   if (!flagOn(session, APP_SAVES_FLAG)) return notServed(store, "flag_off");
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return notServed(store, "not_object");

@@ -1,0 +1,27 @@
+{
+  // context-embed: the address live mocks in notes run on (src/worker.js,
+  // docs/decisions/app-and-console/live-mocks.md). A free *.workers.dev
+  // hostname and never a route on context.lc: a mock is somebody's script,
+  // and the one thing it must never share is a site with the app.
+  //
+  // No bindings, no secrets, no storage. FRAME_ANCESTORS is the list of app
+  // origins allowed to frame it, and the only thing that differs by env.
+  "name": "context-embed",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "vars": {
+    "FRAME_ANCESTORS": "https://context.lc https://www.context.lc"
+  },
+  "env": {
+    "staging": {
+      "name": "context-embed-staging",
+      "workers_dev": true,
+      // Staging's app, every pull request's preview app (which shares this
+      // staging Worker), and the app run locally.
+      "vars": {
+        "FRAME_ANCESTORS": "https://staging.context.lc https://*.preview.context.lc http://localhost:*"
+      }
+    }
+  }
+}

@@ -338,6 +338,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$WORKER" in
+            embed)
+              # The live-mock sandbox (infra/embed-sandbox) holds no secret, by design.
+              ;;
             transcribe)
               printf '%s' "$TRANSCRIBE_WORKER_SECRET" | pnpm --dir infra/transcribe-worker exec wrangler secret put TRANSCRIBE_WORKER_SECRET --env staging
               ;;
