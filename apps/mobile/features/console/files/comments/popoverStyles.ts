@@ -69,15 +69,39 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
   color: transparent; animation: cm-sh 1.6s linear infinite;
 }
 .cm-cw .cm-cmt-problem { padding: 0 10px 6px; }
-.cm-mention { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px; }
-.cm-mention button {
-  display: flex; align-items: center; gap: 6px;
-  padding: 4px 8px; border-radius: 7px; font-size: 12.5px;
-  border: 1px solid ${colors.line}; color: ${colors.text2};
+.cm-mention {
+  display: flex; flex-direction: column; margin: 8px 8px 0; padding: 4px; max-height: 220px; overflow: auto;
+  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
 }
-.cm-mention button:hover { background: ${colors.chipFill}; }
+.cm-mopt {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 7px;
+  font-size: 12.5px; color: ${colors.text}; text-align: left;
+}
+.cm-mopt:hover:not(.cm-mopt-no), .cm-mopt.cm-mopt-act { background: ${colors.chipFill}; }
+.cm-mname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-mhint { margin-left: auto; display: flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 11.5px; color: ${colors.muted}; }
+.cm-mhint svg { width: 12px; height: 12px; }
+.cm-mhint-no { color: ${colors.critText}; }
+.cm-mopt-no { cursor: default; }
+.cm-mopt-no .cm-mname { color: ${colors.muted}; font-weight: 500; }
+.cm-mopt-no .cm-cmt-av { opacity: 0.55; }
 .cm-mention .cm-cav { width: 18px; height: 18px; font-size: 10px; }
 .cm-mention .cm-cmt-av { width: 18px; height: 18px; font-size: 9px; }
+@media (pointer: coarse) {
+  .cm-mopt { min-height: 44px; font-size: 15px; gap: 12px; }
+  .cm-mhint { font-size: 13px; }
+  .cm-mention .cm-cav, .cm-mention .cm-cmt-av { width: 28px; height: 28px; font-size: 12px; }
+}
+.cm-cwfield { position: relative; flex: 1; min-width: 0; overflow: hidden; display: flex; }
+.cm-cwmirror {
+  position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; white-space: pre;
+  pointer-events: none; color: transparent; font: inherit; font-size: 14px;
+}
+@media (pointer: coarse) { .cm-cwmirror { font-size: 16px; } }
+.cm-refused { text-decoration: underline wavy ${colors.critText}; text-underline-offset: 3px; }
+.cm-cw .cm-refusal { margin: -2px 10px 10px; padding: 0; line-height: 1.35; }
+.cm-refusal-hint { color: ${colors.muted}; }
 .cm-cwbox {
   display: flex; align-items: center; gap: 6px; box-sizing: border-box;
   margin: 8px; padding: 4px 4px 4px 10px;
@@ -132,6 +156,7 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cmini-who .cm-cmt-av { width: 18px; height: 18px; font-size: 9px; }
 .cm-cmini-more { margin-left: auto; font-size: 11px; color: ${colors.muted}; }
 .cm-cmini-more + .cm-cmini-more { margin-left: 6px; }
+.cm-cmini-res { color: ${colors.okText}; font-weight: 600; }
 .cm-cmini-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .cm-mic {
   width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;

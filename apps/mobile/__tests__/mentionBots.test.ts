@@ -19,8 +19,8 @@ test("each bot card is offered once, by its mail name; people and Tex are not bo
     note("bots/grok-bot/notes.md", { holder: "Grok Bot", kind: "agent", bot: "grok" }),
   ];
   expect(mentionBotsOf("areas", notes)).toEqual([
-    { handle: "@grok-bot", name: "Grok Bot" },
-    { handle: "@muse-shyoh", name: "Muse" },
+    { handle: "@grok-bot", name: "Grok Bot", kind: "bot" },
+    { handle: "@muse-shyoh", name: "Muse", kind: "bot" },
   ]);
   expect(mentionBotsOf("areas", [])).toEqual([]);
 });

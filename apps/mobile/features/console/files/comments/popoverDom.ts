@@ -14,6 +14,8 @@
 import type { CommentEvent, CommentThread } from "@context/shared/src/comments.cjs";
 import { avatar, button, el, report as reportTo } from "./dom";
 import { resolvedBy } from "./model";
+import { delegateLabel } from "./mentions";
+import { mentionMenu, refusal } from "./mentionMenu";
 import { TEX_AUTHOR, type Mentionable } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 import type { TexRunLive } from "./tex/runner";
@@ -199,7 +201,10 @@ function row(face: HTMLElement, name: string, text: Node[], extra: Node[] = []):
   const node = el("div", "cm-cmsg");
   const main = el("div", "cm-cmsg-main");
   const who = el("div", "cm-cwho");
-  who.append(el("b", undefined, name));
+  // A delegate's reply names who it stands in for, muted after the bold name: "Billy for Sayo".
+  const signed = delegateLabel(name);
+  who.append(el("b", undefined, signed.name));
+  if (signed.forWhom !== null) who.append(el("span", "cm-cfor", `for ${signed.forWhom}`));
   const body = el("div", "cm-cbody");
   body.append(...text);
   main.append(who, body, ...extra);
@@ -296,24 +301,8 @@ function composer(
   actions: CardActions,
   report: (error: string | null) => void,
 ): { menu: HTMLElement; box: HTMLElement; input: HTMLInputElement } {
-  const menu = el("div", "cm-mention");
-  const picks: { name: string; node: HTMLElement }[] = [];
-  const addPick = (name: string, face: HTMLElement, label: string) => {
-    const node = el("button");
-    node.type = "button";
-    node.append(face, el("span", undefined, label));
-    node.addEventListener("mousedown", (event) => event.preventDefault());
-    node.addEventListener("click", () => pick(name));
-    picks.push({ name, node });
-    menu.append(node);
-  };
-  if (model.tex) addPick("Tex", texAvatar(), "Tex");
-  for (const person of model.people) {
-    const face = avatar(person.handle);
-    face.setAttribute("aria-hidden", "true");
-    addPick(person.handle.replace(/^@/, ""), face, person.name);
-  }
-  menu.hidden = true;
+  const mentions = mentionMenu(model.people, model.tex, (name) => pick(name));
+  const menu = mentions.menu;
 
   const box = el("div", "cm-cwbox");
   const input = el("input", "cm-cwin");
@@ -335,13 +324,18 @@ function composer(
   mic.addEventListener("mousedown", (event) => event.preventDefault());
   const engine = dictationEngine();
   mic.hidden = !engine.available;
-  box.append(input, mic, send);
+  const refused = refusal(model.people, input);
+  const field = el("div", "cm-cwfield");
+  field.append(refused.mirror, input);
+  box.append(field, mic, send);
 
   const sync = () => {
     const value = input.value;
     const caret = input.selectionStart ?? value.length;
-    menu.hidden = picks.length === 0 || !/(^|\s)@\w*$/.test(value.slice(0, caret));
-    send.disabled = !value.trim() || model.run !== null;
+    mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
+    // A mention of someone who can't open the note keeps Send off until it is taken out (the gateway refuses it too).
+    const blocked = refused.check(value);
+    send.disabled = !value.trim() || model.run !== null || blocked;
   };
   const pick = (name: string) => {
     const value = input.value;
@@ -353,7 +347,7 @@ function composer(
     sync();
   };
   const submit = () => {
-    if (model.run !== null) return;
+    if (model.run !== null || send.disabled) return;
     const body = input.value.trim();
     if (!body) return;
     input.value = "";
@@ -442,12 +436,23 @@ function composer(
         engine.finalize();
         return;
       }
-      // With the menu open, Enter takes its first choice: Tex when it is there.
-      if (!menu.hidden && picks[0]) pick(picks[0].name);
+      // With the menu open, Enter takes its active choice: the first, Tex when it is there.
+      const active = mentions.open ? mentions.active() : null;
+      if (active !== null) pick(active);
       else submit();
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && mentions.open) {
+      event.preventDefault();
+      mentions.move(event.key === "ArrowDown" ? 1 : -1);
     }
   });
   send.addEventListener("click", submit);
   sync();
-  return { menu, box, input };
+  return { menu, box: composed(box, refused.line), input };
+}
+
+/** The box and the refusal line under it, as one piece the card appends. */
+function composed(box: HTMLElement, line: HTMLElement): HTMLElement {
+  const wrap = el("div", "cm-cwcompose");
+  wrap.append(box, line);
+  return wrap;
 }
