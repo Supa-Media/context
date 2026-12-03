@@ -18,7 +18,6 @@ import { sanitizeHeaderText } from "../invitationEmail";
 const MAX_SUBJECT = 200;
 const MAX_TEXT = 40_000;
 const FROM_ENV_VAR = "COMMENT_EMAIL_FROM";
-const DEFAULT_FROM = "comments@context.lc";
 
 function log(fields: { event: "sent" | "skipped" | "send_failed"; reason?: string; status?: number; workspaceId?: string }): void {
   console.log(JSON.stringify({ controlPlane: "comment-email", ...fields }));
@@ -51,7 +50,8 @@ export async function gatewayCommentEmailHandler(ctx: ActionCtx, body: Record<st
   }
   const result = await sendAccountMailResult("comment_email", {
     to: recipient.email,
-    from: process.env[FROM_ENV_VAR] ?? DEFAULT_FROM,
+    // Its own sender when the deployment names one; otherwise the account mail sender (`accountMail.ts`).
+    ...(process.env[FROM_ENV_VAR] ? { from: process.env[FROM_ENV_VAR] } : {}),
     subject: sanitizeHeaderText(subject).slice(0, MAX_SUBJECT),
     text,
     headers: { "List-Unsubscribe": `<${unsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
