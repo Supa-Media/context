@@ -7,6 +7,8 @@ import { ConflictResolver } from "../../files/ConflictResolver";
 import { FolderView } from "../../files/FolderView";
 import { NoteEditor } from "../../files/NoteEditor";
 import { noteRefOf, useMentionables, useTexInNote } from "../../files/comments/tex/useTexInNote";
+import { useCommentsAsk } from "../../files/comments/useCommentsAsk";
+import { useMentionAccess } from "../../files/comments/useMentionAccess";
 import { texChatTarget } from "../../layout/slots";
 import { trashedViewOf } from "../../files/noteEditor/trashed";
 import { RoutineProvider } from "../../routines/RoutineHost";
@@ -152,7 +154,10 @@ export function BrowseDocument({
   const people = data.members?.members;
   const memberNames = useMemo(() => (people ?? []).map((member) => member.name ?? "").filter((name) => name !== ""), [people]);
   // Tex in this note: the person's own Tex and the open note's log; its @ menu the people, then the bots (`comments/tex/`).
-  const texInNote = useTexInNote({ tex: texChatTarget(data), note: noteRefOf(current?.id, files.editor), people: useMentionables(people, folderLists) });
+  // Who can't be mentioned in this note is asked of the comments door, so the @ list marks them before Send (`comments/useMentionAccess.ts`).
+  const commentsAsk = useCommentsAsk(data.visitor !== undefined ? null : data.selectedContextId, current?.slug);
+  const mentionables = useMentionAccess(useMentionables(people, folderLists), commentsAsk, files.editor.path);
+  const texInNote = useTexInNote({ tex: texChatTarget(data), note: noteRefOf(current?.id, files.editor), people: mentionables });
   // Adding, nesting and moving a project's tasks, through the console's own writes (undefined for who may not write).
   const tasks = useTaskHost(files, local === undefined ? current?.id : undefined, folderLists, setFolderDialog);
   // The one editor, lent to a folder page's side peek: the note typed in there is the editor's note, in its room.

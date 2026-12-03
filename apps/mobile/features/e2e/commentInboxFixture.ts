@@ -84,7 +84,9 @@ function items() {
 export function commentInboxAsk(): CommentsAsk {
   const list = items();
   const subscriptions = new Set(["projects/doc-collaboration/about.md", "plans/q1-roadmap.md"]);
-  return async ({ filter = "all", follow }) => {
+  return async ({ filter = "all", follow, check }) => {
+    // Ada isn't in the workspace's notes: the check names her, as the gateway would.
+    if (check !== undefined) return { served: true, found: true, cantOpen: check.names.filter((name) => name.replace(/^@/, "").toLowerCase() === "ada"), unknown: [] };
     let followed: boolean | undefined;
     if (follow !== undefined) {
       if (follow.mode === "subscribe") subscriptions.add(follow.path);
@@ -93,7 +95,7 @@ export function commentInboxAsk(): CommentsAsk {
       followed = true;
     }
     const counts = { total: list.length, unread: list.filter((each) => each.unread && !each.resolved).length, overdue: list.filter((each) => each.overdue).length };
-    // `subscriptions`: where the reader stands on each note, which the bell reads (not served by the gateway yet).
+    // `subscriptions`: the notes the reader subscribed to, which the bell reads.
     return { served: true, items: filter === "mail" ? [] : list.map((each) => ({ ...each, at: Date.parse(each.at) })), counts, subscriptions: [...subscriptions], ...(followed === undefined ? {} : { followed }) };
   };
 }

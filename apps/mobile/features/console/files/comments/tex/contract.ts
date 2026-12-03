@@ -86,7 +86,7 @@ export interface Mentionable {
   kind?: "person" | "bot";
   /** The delegate their card names, in words ("Grok Bot"): a mention of them goes there first. */
   delegate?: string;
-  /** They can't open this note, so they can't be mentioned in it. Nothing sets it yet: the app route does not say who can't. */
+  /** They can't open this note, so they can't be mentioned in it: the comments door's check says so (`useMentionAccess.ts`). */
   cantOpen?: boolean;
 }
 

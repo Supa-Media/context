@@ -8,7 +8,8 @@ import { displayName, parentPath } from "../files/paths";
 import { setReadMode, useReadMode } from "../files/readMode";
 import { findEntry, treeRowFor } from "../files/tree";
 import type { FileEntry } from "../files/types";
-import type { ConsoleData } from "../types";
+import { selectedContext, type ConsoleData } from "../types";
+import { useNoteSubscription } from "../files/comments/useNoteSubscription";
 import { noteActionItems, type NoteActionId } from "./noteActions";
 import { askAddProperty } from "../files/noteEditor/chips/addPropertyAsk";
 import { trackButton } from "../../observability/client";
@@ -40,6 +41,8 @@ export function NoteActionsSheet({
   const reading = useReadMode();
   const asText = usePageAsText(entry.path);
   const page = PAGE_VIEW_AVAILABLE && isPagePath(entry.path);
+  // The wide head's Subscribe bell, as a row: null, and no row, until the comments door says where the reader stands.
+  const subscription = useNoteSubscription(visitor !== undefined ? null : data.selectedContextId, selectedContext(data)?.slug, entry.kind === "file" ? entry.path : null, files.say);
   const items = noteActionItems({
     entry,
     canEdit: files.canEdit,
@@ -47,6 +50,7 @@ export function NoteActionsSheet({
     visitor: visitor !== undefined,
     reading,
     pageAsText: page ? asText : undefined,
+    subscribed: subscription?.on,
   });
 
   const copyNoteText = useCopyNoteText(data);
@@ -58,6 +62,7 @@ export function NoteActionsSheet({
     if (id === "pageText") return setPageAsText(entry.path, !asText);
     if (id === "addProperty") return askAddProperty();
     if (id === "copyText") return copyText();
+    if (id === "subscribe") return subscription?.toggle();
     runNoteAction(id, { data, entry, contextLabel, setBarDialog });
   };
 
@@ -77,8 +82,8 @@ export function NoteActionsSheet({
  * the two cannot disagree about what Share or Move does.
  */
 export function runNoteAction(
-  /** Reading mode, Add property and Copy text are the sheet's own rows (`NoteActionsSheet`), not operations on the note. */
-  id: Exclude<NoteActionId, "read" | "pageText" | "addProperty" | "copyText">,
+  /** Reading mode, Add property, Copy text and Subscribe are the sheet's own rows (`NoteActionsSheet`), not operations on the note. */
+  id: Exclude<NoteActionId, "read" | "pageText" | "addProperty" | "copyText" | "subscribe">,
   {
     data,
     entry,

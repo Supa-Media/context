@@ -6,7 +6,7 @@
  * - A person whose card names a `delegate:` is reached through it first: "Goes to Grok Bot first".
  * - A person who can't open the note can't be mentioned: the gateway refuses it at write time, naming them
  *   (MCP `comment add`). A `Mentionable` marked `cantOpen` is shown so in the list and keeps Send off while it is in
- *   the box; the app route does not yet say who can't open a note, so nothing marks one there today.
+ *   the box; the comments door's check marks them for the open note (`useMentionAccess.ts`).
  * - A delegate's reply names who it stands in for: "Billy for Sayo".
  */
 
@@ -78,6 +78,12 @@ export function refusalCopy(names: readonly string[]): { lead: string; hint: str
   if (names.length === 0) return null;
   const who = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return { lead: `${who} can't open this note.`, hint: `Share the note with ${names.length === 1 ? who : "them"} first, or take the mention out.` };
+}
+
+/** The people the gateway refused for this note (`refused`, bare lowercase handles) marked `cantOpen`; bots never. */
+export function withAccess(people: readonly Mentionable[], refused: ReadonlySet<string> | null): Mentionable[] {
+  if (refused === null || refused.size === 0) return [...people];
+  return people.map((each) => (each.kind !== "bot" && refused.has(each.handle.replace(/^@/, "").toLowerCase()) ? { ...each, cantOpen: true } : each));
 }
 
 /**

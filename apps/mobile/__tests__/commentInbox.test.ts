@@ -28,7 +28,8 @@ import {
 import { allGroups, commentGroups } from "../features/console/mailPage/inboxList";
 import { itemThread, withThreadEvent } from "../features/console/mailPage/commentThread";
 import type { Conversation } from "../features/console/mailPage/model";
-import { commentsUrl } from "../features/console/files/comments/commentsRoute";
+import { cantMention, commentsUrl, refusedHandles, type CommentsAsk } from "../features/console/files/comments/commentsRoute";
+import { withAccess } from "../features/console/files/comments/mentions";
 import { subscribedTo } from "../features/console/files/comments/useNoteSubscription";
 
 const NOW = Date.parse("2026-12-03T15:00:00.000Z");
@@ -87,6 +88,24 @@ describe("the gateway's answer", () => {
     expect(subscribedTo({ served: true, subscriptions: ["a.md"] }, "a.md")).toBe(true);
     expect(subscribedTo({ served: true, subscriptions: ["a.md"] }, "b.md")).toBe(false);
     expect(subscribedTo({ served: true, items: [] }, "a.md")).toBeNull();
+  });
+
+  test("the mention check marks who the door refuses, can't-open and unknown alike, in batches of ten, and never a bot", async () => {
+    expect(refusedHandles({ served: true, found: true, cantOpen: ["@Ada"], unknown: ["@stranger"] })).toEqual(["ada", "stranger"]);
+    expect(refusedHandles({ served: false })).toBeNull();
+    const calls: (readonly string[])[] = [];
+    const ask: CommentsAsk = async (call) => (calls.push(call.check!.names), { served: true, found: true, cantOpen: call.check!.names.filter((name) => name === "p11"), unknown: [] });
+    const handles = Array.from({ length: 12 }, (_, at) => `p${at}`);
+    expect([...(await cantMention(ask, "a.md", handles))!]).toEqual(["p11"]);
+    expect(calls.map((names) => names.length)).toEqual([10, 2]);
+    expect(await cantMention(async () => null, "a.md", ["ada"])).toBeNull();
+    const people = [
+      { handle: "@ada", name: "Ada" },
+      { handle: "@ada", name: "Ada's bot", kind: "bot" as const },
+      { handle: "@sayo", name: "Sayo", delegate: "Billy" },
+    ];
+    expect(withAccess(people, new Set(["ada"])).map((each) => each.cantOpen === true)).toEqual([true, false, false]);
+    expect(withAccess(people, null)).toEqual(people);
   });
 });
 
