@@ -68,7 +68,7 @@ export function MailRow({
           </View>
         ) : (
           <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-            {last === null ? conversation.where : `${sideName(last.from, me)}: ${last.text}`}
+            {last === null ? conversation.where : `${sideName(last.from, me)}: ${last.text.replace(/^\[topic: [^\]\n]*\] ?/, "")}`}
           </Text>
         )}
         {(conversation.threads ?? 0) > 0 ? (
