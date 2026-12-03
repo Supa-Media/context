@@ -503,3 +503,4 @@ test/generatedRewriteRace.test.mjs
 test/commentTags.test.mjs
 test/mailThreads.test.mjs
 test/mailThreadsViews.test.mjs
+test/texStagingUndo.test.mjs
