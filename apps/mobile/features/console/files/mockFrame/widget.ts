@@ -36,6 +36,11 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, scrollCorrection } from "./bridge";
 import type { MockHost } from "./host";
+import { pageHash, pinsKey, type PinView } from "./pinModel";
+import { PinLayer } from "./pins";
+
+/** Each drawn mock's pins, by its DOM, so new pins are drawn in place (`updateDOM`). */
+const layers = new WeakMap<HTMLElement, PinLayer>();
 
 /** The height each mock last measured, by its source, so a redraw reserves it and nothing below jumps. */
 const lastHeights = new Map<string, number>();
@@ -69,6 +74,15 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return node;
 }
 
+/** A mock's pinned comments, for a widget: the name pins call it by, its open pins, and whether this viewer may pin. */
+export interface MockPins {
+  readonly embed: string;
+  readonly pins: readonly PinView[];
+  readonly canPin: boolean;
+}
+
+const NO_PINS: MockPins = { embed: "", pins: [], canPin: false };
+
 export class MockFrameWidget extends WidgetType {
   constructor(
     /** What the header names: the file, or `mock` for a fence. */
@@ -77,6 +91,7 @@ export class MockFrameWidget extends WidgetType {
     private readonly host: MockHost,
     /** The fence's own `height=`, which fixes the frame; `undefined` lets the mock size it. */
     private readonly height?: number,
+    private readonly pinned: MockPins = NO_PINS,
   ) {
     super();
   }
@@ -85,9 +100,22 @@ export class MockFrameWidget extends WidgetType {
     return this.source.kind === "inline" ? `inline:${this.source.html}` : `file:${this.source.path}`;
   }
 
+  /** Everything that needs a new frame when it changes; pins do not. */
+  private get frameKey(): string {
+    return JSON.stringify([this.key, this.name, this.height ?? null, this.host.origin, this.pinned.embed, this.pinned.canPin]);
+  }
+
   /* Compared on what is drawn: a widget new on every keystroke would reload the mock under the reader. */
   eq(other: MockFrameWidget): boolean {
-    return other.key === this.key && other.name === this.name && other.height === this.height && other.host.origin === this.host.origin;
+    return other.frameKey === this.frameKey && pinsKey(other.pinned.pins) === pinsKey(this.pinned.pins);
+  }
+
+  /* New pins on the same frame are drawn in place: the frame, and the page running in it, stay. */
+  updateDOM(dom: HTMLElement): boolean {
+    const layer = layers.get(dom);
+    if (layer === undefined || dom.dataset.frame !== this.frameKey) return false;
+    layer.update(this.pinned.pins);
+    return true;
   }
 
   get estimatedHeight(): number {
@@ -104,8 +132,20 @@ export class MockFrameWidget extends WidgetType {
     head.append(state);
     const body = element("div", "cm-lp-mock-body");
     body.style.height = `${reservedHeight(this.key, this.height)}px`;
-    box.append(head, body);
+    const stage = element("div", "cm-lp-mock-stage");
+    stage.append(body);
+    box.append(head, stage);
     block.append(box);
+    block.dataset.frame = this.frameKey;
+    let layer: PinLayer | null = null;
+    if (this.pinned.embed !== "") {
+      layer = new PinLayer(block, box, this.pinned.embed, this.pinned.canPin, () => EditorView.findFromDOM(block));
+      stage.append(layer.overlay);
+      if (layer.toggle !== null) head.append(layer.toggle);
+      block.append(layer.list);
+      layer.update(this.pinned.pins);
+      layers.set(block, layer);
+    }
 
     let stopped = false;
     let cleanup: (() => void) | null = null;
@@ -131,6 +171,7 @@ export class MockFrameWidget extends WidgetType {
 
     const run = (html: string): void => {
       body.replaceChildren();
+      layer?.setPage(pageHash(html));
       state.textContent = "Live";
       state.dataset.state = "live";
       const id = newMockId();
@@ -222,6 +263,7 @@ export class MockFrameWidget extends WidgetType {
       stopped = true;
       cleanup?.();
       cleanup = null;
+      layer?.destroy();
     });
     return block;
   }
@@ -229,11 +271,15 @@ export class MockFrameWidget extends WidgetType {
   destroy(dom: HTMLElement): void {
     teardowns.get(dom)?.();
     teardowns.delete(dom);
+    layers.delete(dom);
   }
 
-  /* A click on the header places the caret, which reveals the source; the frame takes its own clicks. */
-  ignoreEvent(): boolean {
-    return false;
+  /*
+   * A click on the header places the caret, which reveals the source; the frame takes its own clicks. The pins,
+   * the Comment button and the list under the frame are the widget's own: the editor ignores them.
+   */
+  ignoreEvent(event: Event): boolean {
+    return event.target instanceof Element && event.target.closest(".cm-lp-mock-pins, .cm-lp-mock-toggle, .cm-lp-pin-list") !== null;
   }
 }
 

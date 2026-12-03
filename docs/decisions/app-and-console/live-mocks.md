@@ -46,11 +46,48 @@ follow-up, not this.
 Nothing the frame says. Once the mock is written, the shell's script is the
 mock's to replace, so the app checks every message: `event.source` is that
 frame's window, `event.origin` is `"null"` (the sandbox's opaque origin), and
-the data is `{v: 1, type, id}` with a type it lists (`size`, `beat`; part 3b
-adds pinned comments as one more type). A size is clamped and never moves
+the data is `{v: 1, type, id}` with a type it lists (`size`, `beat`; pinned
+comments added none, below). A size is clamped and never moves
 the reader's scroll position; the frame keeps its last known height. No
 heartbeat for a few seconds swaps the frame for "This mock stopped
 responding".
+
+### Pinned comments (part 3b, 2026-12-03)
+
+A comment can be pinned to a spot on a mock. Comment mode (the header's
+Comment button, `C` from the mock, `Esc` to stop) lays a layer over the frame,
+**outside** it: a click there drops a pin and never reaches the mock, and
+nothing new is sent into the sandbox, so the frame's rules above are
+untouched. With comment mode off the layer is not drawn, so the mock is fully
+usable and the pins are hidden; the numbered list under the frame stays.
+
+A pin is an ordinary thread in the note's `comments` block with no anchor in
+the text and one more line under its header
+(`packages/shared/src/mockPins.cjs`):
+`@ pin "checkout.html" 0.4120 0.3180 9f2c1a7b`: the mock as the note embeds
+it (`name.html`, or `inline:N` for the Nth `html-preview` block), where on the
+frame as fractions, and a hash of the mock's HTML when the pin was made. The
+comments parser skips a line it does not know and keeps the thread, so every
+reader that predates pins, Tex's copy included, still reads a pin as a thread
+on the words "checkout.html", and replies, resolves, deletes and the
+@mention pings work on it unchanged. A header with an extra field would not
+parse there, and that parser would credit the pin's comments to the thread
+above it; that is why the comments parser was not changed. The margin draws
+only anchored threads, so a pin is listed under its mock, not in the margin.
+
+When the mock's HTML no longer hashes to a pin's, the pin is drawn amber with
+"Mock changed". The thumbnail beside it is a sketch of where the pin was
+dropped, not a picture of the old page: a cross-origin frame cannot be
+photographed from outside, a still the frame drew of itself would be the
+mock's word for what it looked like, and keeping one per pin needs a file
+per pin beside the note. A real still is a follow-up.
+
+Agents pin with `write { action: "comment", args: { action: "add", pin:
+{ embed, x, y }, text } }`. The gateway computes the hash from the mock as that
+connection reads it, so a pin always records the page it was made on; a mock
+it may not open and a missing one are refused in the same words. `read_note`
+lists each open pin under its mock's stub, and says "mock changed since" only
+for a mock that reader read.
 
 ### Size, and what an agent reads
 
@@ -84,7 +121,12 @@ is the note's own text and a client that edits and writes back must keep it.
 headers, the frame-ancestors list, the shell's origin and schema checks),
 `apps/mcp/test/liveMocks.test.mjs` (the 50 KB refusal through MCP and the
 app's save, the stubs, a private embed never quoted or fetched, an unclosed
-fence), `apps/mcp/test/fileKinds.test.mjs` (a mock takes no override).
+fence), `apps/mcp/test/fileKinds.test.mjs` (a mock takes no override),
+`apps/mcp/test/mockPins.test.mjs` (the pin format, older readers, the
+gateway's hash, a held-back mock) and
+`apps/mobile/__tests__/livePreview/mockPins.test.ts` (the overlay keeps
+clicks from the mock only in comment mode, row and pin highlight, Mock
+changed, a pin written into the note without reloading the frame).
 
 ### Known limits
 
