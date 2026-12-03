@@ -101,7 +101,10 @@ messages are the ones it had inline. The box's place in the note is held at
 its height while it is out, and the scroller's position is put back on close.
 The pins' list follows Comment mode, with no panel toggle: hidden while
 Comment is off, a 300px side panel on a desktop and a bottom sheet on a phone
-while it is on. Esc turns Comment off first and closes on the next press;
+while it is on. Pins are fractions of the frame as drawn in the note, so
+while Comment is on the frame keeps that size and is scaled up with a
+transform to fit; a page laid out again at full width would move what each
+pin points at. With Comment off it lays out at full width. Esc turns Comment off first and closes on the next press;
 Close and the backdrop always close, keeping Comment mode as it was. Only the
 list (which holds no frame) moves into the box. Reversing "never moved" fails
 `apps/mobile/__tests__/livePreview/mockFullscreen.test.ts` ("the same frame,
