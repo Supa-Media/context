@@ -527,6 +527,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Only a note in the Projects folder is offered the task chips](./app-and-console/property-chips.md) (2026-10-18)
 - [A scene's sounds are chosen in the note, and an uploaded one is stored like a pasted image](./app-and-console/scene-sounds.md)
 - [The script is edited on the studio's rail, and the note stays the only copy](./app-and-console/scene-sounds.md)
+- [An embedded CSV is its first rows, and a private one is a gap](./app-and-console/csv-embeds.md) (2026-12-03)
 - [A scene can be a chat with an assistant, and its workspace steps are real](./app-and-console/scene-sounds.md)
 - [People and agents working now share one bar, and it counts only who is active](./app-and-console/active-people-bar.md)
 - [People are drawn as faces, never initials](./app-and-console/faces.md)

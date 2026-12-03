@@ -131,6 +131,7 @@ import { imageStyles } from "./livePreview/styles/images";
 import { listStyles } from "./livePreview/styles/lists";
 import { listProjectStyles } from "./livePreview/styles/listProjects";
 import { tableStyles } from "./livePreview/styles/tables";
+import { csvEmbedStyles } from "./csvEmbed/styles";
 import { textStyles } from "./livePreview/styles/text";
 
 /**
@@ -180,4 +181,5 @@ const headingStyles = `
  * system: this is a note editor, and a document that looks like a magazine is
  * harder to edit than one that looks like a document.
  */
-export const livePreviewStyles = headingStyles + textStyles + tableStyles + formStyles + imageStyles + listStyles + listProjectStyles;
+export const livePreviewStyles =
+  headingStyles + textStyles + tableStyles + formStyles + imageStyles + listStyles + listProjectStyles + csvEmbedStyles;

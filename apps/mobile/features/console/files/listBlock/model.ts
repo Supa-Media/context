@@ -248,6 +248,12 @@ export interface ListHostContext {
   searchOwners?: OwnerSearch;
   /** See `FolderListSource.suggestOwner`. */
   suggestOwner?: OwnerSuggest;
+  /**
+   * One file's whole text, for a CSV the note embeds (`csvEmbed/`). See
+   * `FolderListSource.readBody`. Absent where the surface has nothing to
+   * read, and an embed is then left as its text.
+   */
+  readBody?(path: string): Promise<{ text: string; encrypted: boolean } | null>;
   /** The note holding the block, which is never listed. */
   readonly selfPath: string | null;
 }

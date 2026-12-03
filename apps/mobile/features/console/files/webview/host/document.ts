@@ -66,6 +66,13 @@ export function themeVars(
     "--lp-line-strong": colors.lineStrong,
     // One step up from the note's ground: a callout card. See `.cm-lp-callout`.
     "--lp-raised": colors.surface2,
+    // An embedded CSV and the long-table tip (`csvEmbed/styles.ts`), as the web half declares them.
+    "--lp-soft": colors.muted,
+    "--lp-accent-text": colors.accentText,
+    "--lp-chrome-muted": colors.chromeMuted,
+    "--lp-hint-wash": colors.hintWash,
+    "--lp-hint-border": colors.hintBorder,
+    "--lp-hint-text": colors.hintText,
     // The wash behind a focused control. `accentDim` is already that colour;
     // `--lp-selection` is the same value for the same reason.
     "--lp-focus-ring": colors.accentDim,
