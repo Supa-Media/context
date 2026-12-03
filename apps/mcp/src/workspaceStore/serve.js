@@ -42,7 +42,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { botCommentItems, isCommentOp, serveComments } from "./serveComments.js";
+import { botCommentItems, COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
 
 const CALL = "x-tex-call";
 
@@ -284,6 +284,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // Binding a connection to its bot reads no note, so it is not judged as a read is: it names no scope (2026-11-26,
     // Dev: "the workspace could not be reached" on every bind, because the read judge refused a call with no scope).
     // Comments for a reader, a mention check, Subscribe and Mute (`serveComments.js`), judged as a read is.
+    // A comment email's one-tap link (`commentEmailLinks.js`): its signature is the whole authority, so no read is judged.
+    if (op === COMMENT_LINK_OP) return Response.json(await serveCommentLink(store, fields));
     if (isCommentOp(op)) return Response.json(serveComments(store, op, fields, judgeFor(rows, fields, store.members ?? null)));
     if (isMailOp(op)) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND ? null : judgeFor(rows, fields, store.members ?? null);

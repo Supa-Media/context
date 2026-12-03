@@ -4,14 +4,18 @@
  * items and counts an agent gets from `fetch { id: "comments:" }` (`tools/commentsList.js`). Under `/files/`, a first
  * segment no workspace can be called; the app addresses it as `/@<slug>/files/comments`.
  *
- * Body: `{workspaceId, filter?, follow?}`.
+ * Body: `{workspaceId, filter?, follow?, read?, email?}`.
  * - `filter`: `all` (default) | `comments` (the same: every comment item) | `subscribed` (subscribed and following
  *   items) | `mail` (no comment items, only the counts, for the page's mail tab).
  * - `follow: {path, mode, thread?}`: Subscribe (`subscribe`), Unsubscribe (`unsubscribe`), Mute (`mute`, with
  *   `thread`) or clear (`clear`) first, as `write { action: "comment", args: { action: "subscribe" | ... } }` does.
+ * - `read: {path, thread?}`: the person opened these comments (one thread, or the note's); the comment email never
+ *   mails what was read (`workspaceStore/commentEmail.js`). The app sends it when a thread is shown.
+ * - `email: {enabled?, timeZone?}`: the person's own comment email in this workspace, turned on or off (`enabled`),
+ *   with the device's IANA zone for the quiet hours; with neither, read back. Answered as `email: {enabled, timeZone}`.
  *
  * Answer: `{served: true, items, counts: {total, unread, overdue}, followed?}`, or `{served: false}` where the
- * workspace's notes are not in their object yet. Each item: `{noteId, path, thread, quote, text, from, at, reason,
+ * workspace's notes are not in their object yet, plus `read` (items marked) and `email` when asked. Each item: `{noteId, path, thread, quote, text, from, at, reason,
  * unread, overdue, via, textChanged, resolved, bot?}` (`workspaceStore/commentInbox.js`).
  *
  * - **The Context app only** (`context_console`): an agent reads the same through `fetch { id: "comments:" }`.
@@ -37,12 +41,23 @@ async function readBody(request) {
   try {
     const body = JSON.parse(new TextDecoder().decode(bytes));
     if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
-    if (Object.keys(body).some((key) => !["workspaceId", "filter", "follow"].includes(key))) return null;
+    if (Object.keys(body).some((key) => !["workspaceId", "filter", "follow", "read", "email"].includes(key))) return null;
     if (body.filter !== undefined && !Object.hasOwn(FILTERS, body.filter)) return null;
     if (body.follow !== undefined) {
       const { path, mode, thread } = body.follow ?? {};
       if (typeof path !== "string" || path === "" || path.length > 1024 || !MODES.has(mode)) return null;
       if (thread !== undefined && !(typeof thread === "string" && /^[a-z0-9]{4,12}$/.test(thread))) return null;
+    }
+    if (body.read !== undefined) {
+      const { path, thread } = body.read ?? {};
+      if (typeof path !== "string" || path === "" || path.length > 1024) return null;
+      if (thread !== undefined && !(typeof thread === "string" && /^[a-z0-9]{4,12}$/.test(thread))) return null;
+    }
+    if (body.email !== undefined) {
+      if (body.email === null || typeof body.email !== "object" || Object.keys(body.email).some((key) => key !== "enabled" && key !== "timeZone")) return null;
+      const { enabled, timeZone } = body.email;
+      if (enabled !== undefined && typeof enabled !== "boolean") return null;
+      if (timeZone !== undefined && !(typeof timeZone === "string" && timeZone.length <= 64)) return null;
     }
     return typeof body.workspaceId === "string" && body.workspaceId !== "" && body.workspaceId.length <= 128 ? body : null;
   } catch {
@@ -67,8 +82,20 @@ export async function handleComments(request, store, session) {
     if (answer === null) return json({ served: false });
     followed = answer.found === true && answer.ok === true;
   }
+  let read;
+  if (body.read !== undefined) {
+    const answer = await store.objectComments.read(reader, body.read.path, body.read.thread ?? null);
+    if (answer === null) return json({ served: false });
+    read = answer.found === true ? Number(answer.read ?? 0) : 0;
+  }
+  let email;
+  if (body.email !== undefined) {
+    const answer = await store.objectComments.email(reader, body.email);
+    if (answer === null) return json({ served: false });
+    email = answer.ok === true ? { enabled: answer.enabled === true, timeZone: answer.timeZone ?? null } : { error: "not_changed" };
+  }
   const filter = body.filter ?? "all";
   const answer = await store.objectComments.inbox(reader, FILTERS[filter]);
   if (answer === null) return json({ served: false });
-  return json({ served: true, items: filter === "mail" ? [] : answer.items, counts: answer.counts, ...(followed === undefined ? {} : { followed }) });
+  return json({ served: true, items: filter === "mail" ? [] : answer.items, counts: answer.counts, ...(followed === undefined ? {} : { followed }), ...(read === undefined ? {} : { read }), ...(email === undefined ? {} : { email }) });
 }

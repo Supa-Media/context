@@ -57,6 +57,7 @@ import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTa
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
+import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 
 const CALL = "x-tex-call";
 /** How long a person-object write that failed waits before it is sent again. */
@@ -102,7 +103,7 @@ export class WorkspaceStore {
       // An owed member write waits its retry, whatever Tex arms the one alarm for.
       // So does an index build with changes still waiting (`workspaceStore/indexBuild.js`): the earlier of the two.
       const otherWake = () => {
-        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null];
+        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.commentEmail?.wake() ?? null];
         const set = times.filter((at) => typeof at === "number");
         return set.length === 0 ? null : Math.min(...set);
       };
@@ -246,8 +247,10 @@ export class WorkspaceStore {
     store.botMail = botMail;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
     // waited in their mail queue before comments had their own are moved here once.
-    const pings = commentPings(sql);
+    // A new item re-arms the alarm for the email digest of whoever turned it on (`workspaceStore/commentEmailRun.js`).
+    const pings = commentPings(sql, { onPing: () => store.commentEmail?.arm() });
     store.commentPings = pings;
+    store.commentEmail = commentEmailFor(store, this.env, { arm: () => this.tex().arm(), waitUntil: (promise) => this.state.waitUntil?.(promise) });
     moveBotCommentItems(sql, pings);
     commentTags = commentTagWatch(sql, {
       rows,
@@ -352,6 +355,8 @@ export class WorkspaceStore {
         console.log(JSON.stringify({ event: "area_routines_failed", reason: String(error?.name ?? "Error") }));
       }
     }
+    // The comment email digest that is owed now (`workspaceStore/commentEmailRun.js`); a failure waits its retry.
+    await store.commentEmail.runDue();
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     if (store.indexBuild.wake() !== null && store.indexBuild.wake() <= Date.now()) await store.indexBuild.run();
     tex.arm();
