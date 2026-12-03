@@ -27,7 +27,7 @@ import type { GithubFlow } from "./GithubConnect";
 import { openGithubInstall } from "./githubSync";
 import { forgetShopify, goToShopify, NO_SHOPIFY_APP, recalledShopifyInstall, rememberShopifyConnect, SHOPIFY_INSTALL_KEY, type ShopifyFlow } from "./shopifySync";
 import { MetricBuilderDialog } from "./MetricBuilder";
-import { metricsFolderOf, textOf, USAGE_SHEETS, type DataSource } from "./sources";
+import { builtInSheets, metricsFolderOf, textOf, type DataSource } from "./sources";
 import { useSourceSyncs } from "./useSourceSync";
 import type { SyncState } from "./words";
 import type { DataWorkspace, Listings } from "./useDataWorkspace";
@@ -355,7 +355,8 @@ export function useDataMaking({
             void (async () => {
               // A sheet deleted by hand is made again, empty, before the sync is asked to fill it.
               const dataset = textOf(source.about?.properties.dataset);
-              const wanted = source.kind === "usage" ? USAGE_SHEETS.map((name) => `${source.folder}/${name}.csv`) : slugOf(dataset) === "" ? [] : [`${source.folder}/${slugOf(dataset)}.csv`];
+              const sheets = builtInSheets(source.kind);
+              const wanted = sheets !== null ? sheets.map((name) => `${source.folder}/${name}.csv`) : slugOf(dataset) === "" ? [] : [`${source.folder}/${slugOf(dataset)}.csv`];
               const missing = wanted.filter((sheetPath) => !source.datasets.some((each) => each.path === sheetPath));
               if (io !== undefined && missing.length > 0) {
                 for (const sheetPath of missing) await io.create(sheetPath, "").catch(() => undefined);

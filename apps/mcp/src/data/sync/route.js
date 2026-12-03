@@ -34,6 +34,7 @@ import { frontMatterFields, urlSourceOf } from "./about.js";
 import { callDataSync, dataSyncStub } from "./object.js";
 import { sourceFolderOf } from "./run.js";
 import { keptSheetOf } from "./snap.js";
+import { isMailAbout } from "./runMail.js";
 import { isUsageAbout, usageWorkspaceOf } from "./runUsage.js";
 import { parseFormula } from "../formula/index.js";
 import { CONNECT_OPS, handleConnect, mayConnect, parseConnect } from "../connect/route.js";
@@ -156,6 +157,7 @@ export async function handleDataSync(request, store, session, _path, env) {
   if (typeof text !== "string") return json({ error: "unavailable" }, 503);
   if (asked.kind === "metric") return await armMetric(stub, session, row, text);
   if (isUsageAbout(text)) return await armUsage(stub, session, row, env);
+  if (isMailAbout(text)) return await armMail(stub, session, row);
   const settings = urlSourceOf(text);
   if (!settings.ok) return json({ error: "not_a_url_source", message: `This source can't sync: ${settings.said}.` }, 400);
   if (publicHttps(settings.url) === null) return json({ error: "refused", message: "The address must be https on a public name, with no port, login or IP address." }, 400);
@@ -180,6 +182,17 @@ async function armUsage(stub, session, row, env) {
   }
   if (session.role !== "owner") return json({ error: "forbidden", message: "Only a workspace's owners can sync Context usage." }, 403);
   const answered = await callDataSync(stub, "arm", { workspaceId: session.workspaceId, noteId: row.noteId, armedBy: session.actorUserId, kind: "usage" });
+  if (answered.status !== 200 || answered.body?.error) {
+    const said = typeof answered.body?.said === "string" ? answered.body.said : null;
+    return json({ error: answered.body?.error ?? "unavailable", ...(said ? { message: said } : {}) }, answered.body?.error === "too_many" ? 409 : 503);
+  }
+  return json({ about: row.path, armed: answered.body.armed === true, last: answered.body.last ?? null });
+}
+
+/** Arming the agent mail source: this workspace's own mail, so any owner here, and only an owner (the sheets are owners only). */
+async function armMail(stub, session, row) {
+  if (session.role !== "owner") return json({ error: "forbidden", message: "Only a workspace's owners can sync its agent mail." }, 403);
+  const answered = await callDataSync(stub, "arm", { workspaceId: session.workspaceId, noteId: row.noteId, armedBy: session.actorUserId, kind: "mail" });
   if (answered.status !== 200 || answered.body?.error) {
     const said = typeof answered.body?.said === "string" ? answered.body.said : null;
     return json({ error: answered.body?.error ?? "unavailable", ...(said ? { message: said } : {}) }, answered.body?.error === "too_many" ? 409 : 503);

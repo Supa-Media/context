@@ -34,6 +34,17 @@ export function prefixesProblem(prefixes) {
   return null;
 }
 
+/** Every mail folder in the workspace (`<folder>/mail/` holding at least one note), at most `MAX_PREFIXES`, for a read of all agent mail. */
+export function mailFoldersOf(store) {
+  const folders = new Set();
+  for (const row of all(store.sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path LIKE '%mail/%' ORDER BY path"))) {
+    const match = typeof row.path === "string" ? /^((?:[^/]+\/)*mail\/)[^/]+$/.exec(row.path) : null;
+    if (match !== null && isNotePath(row.path)) folders.add(match[1]);
+    if (folders.size >= MAX_PREFIXES) break;
+  }
+  return [...folders];
+}
+
 /** A thread as a reader who may not open its note sees it: how it stands and since when, nothing it says. */
 const privateThread = (thread) => ({ id: null, kind: thread.kind, state: thread.state, since: thread.since, lastAt: thread.lastAt, auto: thread.auto, private: true });
 
