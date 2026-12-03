@@ -81,7 +81,7 @@ export function outsideQuiet(at, zone) {
  * it went in an email already). → `{send: null | "digest" | "roundup", wake: ms | null}`; `send` names which email,
  * and `wake` when to look again when nothing goes now.
  */
-export function planFor(person, unread, now) {
+export function emailDue(person, unread, now) {
   if (!person?.enabled) return { send: null, wake: null };
   const zone = person.tz ?? DEFAULT_ZONE;
   const here = localTime(now, zone);

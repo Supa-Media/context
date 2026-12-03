@@ -1,7 +1,7 @@
 /**
  * The comment email digest, sent (projects/doc-collaboration, part 1d). The workspace object's alarm asks `wake()` when
  * it is next owed and calls `run()` then; each person with the digest on (`commentEmail.js`) gets the email
- * `planFor` says, or nothing.
+ * `emailDue` says, or nothing.
  *
  * What one email holds is that person's "comments for you" list (`commentInbox.js`), filtered to the unread, re-read
  * **at send time, at their own clearance** (`commentReach.js` `personSees`): a note they can no longer open is left out
@@ -17,7 +17,7 @@
  */
 
 import { commentInbox } from "./commentInbox.js";
-import { localTime, planFor, zoneOrNull } from "./commentEmail.js";
+import { localTime, emailDue, zoneOrNull } from "./commentEmail.js";
 import { emailLinkUrl, signEmailLink } from "./commentEmailLinks.js";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 
@@ -78,7 +78,7 @@ export function commentEmailWatch(store, { email, pings, sees, send, zoneOf = nu
   }
 
   /**
-   * A person who set no zone here, with something unread: their account's zone is asked before anything is planned,
+   * A person who set no zone here, with something unread: their account's zone is asked before anything is decided,
    * so the quiet hours are theirs from the first email. Not again while a failed ask waits its retry.
    */
   const zoneOwed = (person, at) => person.tz == null && typeof zoneOf === "function" && !(person.retry_at != null && person.retry_at > at) && unreadFor(person.user_id, at).length > 0;
@@ -120,8 +120,8 @@ export function commentEmailWatch(store, { email, pings, sees, send, zoneOf = nu
       const at = now();
       let soonest = null;
       for (const person of email.subscribers()) {
-        const plan = planFor(person, unreadFor(person.user_id, at), at);
-        const when = plan.send !== null || zoneOwed(person, at) ? at : plan.wake;
+        const due = emailDue(person, unreadFor(person.user_id, at), at);
+        const when = due.send !== null || zoneOwed(person, at) ? at : due.wake;
         if (when !== null && (soonest === null || when < soonest)) soonest = when;
       }
       return soonest;
@@ -146,13 +146,13 @@ export function commentEmailWatch(store, { email, pings, sees, send, zoneOf = nu
         }
         const at = now();
         const unread = unreadFor(person.user_id, at);
-        const plan = planFor(person, unread, at);
-        if (plan.send === null) continue;
+        const due = emailDue(person, unread, at);
+        if (due.send === null) continue;
         const zone = person.tz ?? undefined;
-        const composed = await compose(person.user_id, plan.send, unread, at, zone);
+        const composed = await compose(person.user_id, due.send, unread, at, zone);
         if (composed === null) {
           // A roundup with nothing left to say still counts as the day's: it is not tried again tonight.
-          if (plan.send === "roundup") email.sent(person.user_id, { roundupDay: localTime(at, zone).day });
+          if (due.send === "roundup") email.sent(person.user_id, { roundupDay: localTime(at, zone).day });
           continue;
         }
         let result = null;
@@ -166,7 +166,7 @@ export function commentEmailWatch(store, { email, pings, sees, send, zoneOf = nu
           continue;
         }
         for (const item of composed.items) email.mailed(person.user_id, item.noteId, item.thread, item.at);
-        email.sent(person.user_id, plan.send === "roundup" ? { roundupDay: localTime(at, zone).day } : {});
+        email.sent(person.user_id, due.send === "roundup" ? { roundupDay: localTime(at, zone).day } : {});
         if (typeof result.timeZone === "string") email.learnZone(person.user_id, result.timeZone);
         sent += 1;
       }
