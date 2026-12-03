@@ -3,6 +3,7 @@ import { runStoreChecks } from "./store.test.mjs";
 import { messageAnchor } from "../../../packages/communications/src/anchors.js";
 import { renderChannelDayNote } from "../../../packages/communications/src/note.js";
 import { runCommentFormatChecks, runCommentToolChecks, runSheetCommentToolChecks } from "./comments.test.mjs";
+import { runMockPinFormatChecks, runMockPinToolChecks } from "./mockPins.test.mjs";
 import { runProtocolBasicsChecks } from "./protocolBasics.test.mjs";
 import { runTransportSecurityChecks } from "./transportSecurity.test.mjs";
 import { runTokenTransportChecks } from "./tokenTransport.test.mjs";
@@ -62,6 +63,8 @@ await suite("runStoreChecks", () => runStoreChecks(check, {
 await suite("runCommentFormatChecks", () => runCommentFormatChecks(check));
 await suite("runCommentToolChecks", () => runCommentToolChecks(check, { call, controlPlane, contextStore, storedText, WORKSPACE_ID }));
 await suite("runSheetCommentToolChecks", () => runSheetCommentToolChecks(check, { call, contextStore, storedText }));
+await suite("runMockPinFormatChecks", () => runMockPinFormatChecks(check));
+await suite("runMockPinToolChecks", () => runMockPinToolChecks(check, { call, contextStore, storedText }));
 
 /*
   A MESSAGE DEEP LINK IS A KEY THE READ TOOLS ACCEPT.
