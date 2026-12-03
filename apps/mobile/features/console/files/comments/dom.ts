@@ -12,6 +12,7 @@
 import { faceNode, robotNode } from "../../faces/faceDom";
 import { isPerson, whenLabel } from "./model";
 import { TEX_AUTHOR } from "./tex/contract";
+import { delegateLabel } from "./mentions";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -61,8 +62,11 @@ export function message(author: string, at: string, text: string, deletion?: Del
   face.setAttribute("aria-hidden", "true");
   const main = el("div", "cm-cmt-main");
   const who = el("div", "cm-cmt-who");
-  who.append(el("b", undefined, author));
-  if (!isPerson(author)) who.append(el("span", "cm-cmt-tag", "agent"));
+  // A delegate's reply names who it stands in for, muted, never the uppercase agent tag: "Billy for Sayo".
+  const signed = delegateLabel(author);
+  who.append(el("b", undefined, signed.name));
+  if (signed.forWhom !== null) who.append(el("span", "cm-cfor", `for ${signed.forWhom}`));
+  else if (!isPerson(author)) who.append(el("span", "cm-cmt-tag", "agent"));
   const when = el("span", "cm-cmt-when", whenLabel(at));
   when.title = at;
   who.append(when);

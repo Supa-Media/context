@@ -25,6 +25,7 @@ import type { CommentThread } from "@context/shared/src/comments.cjs";
 import { commentUi, commentsParsed, setActiveThread } from "./extension";
 import { avatar, el } from "./dom";
 import { MARGIN_PX, hasMargin, messages } from "./model";
+import { delegateLabel } from "./mentions";
 import { texRuns } from "./tex/runner";
 
 /** The gap between the text column and the cards. */
@@ -215,10 +216,10 @@ class Margin implements PluginValue {
     if (first) {
       const face = avatar(first.author);
       face.setAttribute("aria-hidden", "true");
-      who.append(face, el("b", undefined, first.author.replace(/^@/, "")));
+      who.append(face, el("b", undefined, delegateLabel(first.author).name.replace(/^@/, "")));
     }
     if (all.length > 1) who.append(el("span", "cm-cmini-more", `${all.length - 1} ${all.length === 2 ? "reply" : "replies"}`));
-    if (thread.status === "resolved") who.append(el("span", "cm-cmini-more", "Resolved"));
+    if (thread.status === "resolved") who.append(el("span", "cm-cmini-more cm-cmini-res", "✓ Resolved"));
     card.append(who, el("div", "cm-cmini-body", first?.text ?? thread.quote));
     card.setAttribute("aria-label", `Open the comment on ${thread.quote}`);
     card.addEventListener("mousedown", (event) => event.preventDefault());

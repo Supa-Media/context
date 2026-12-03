@@ -60,7 +60,10 @@ const host: TexInNoteHost = {
   run: async function* () {},
   runs: async () => [],
   note: () => null,
-  people: () => [{ handle: "@sayo", name: "Sayo" }],
+  people: () => [
+    { handle: "@sayo", name: "Sayo", delegate: "Billy" },
+    { handle: "@ada", name: "Ada", cantOpen: true },
+  ],
 };
 
 let views: EditorView[] = [];
@@ -209,8 +212,12 @@ describe("the popover", () => {
     expect(menu().hidden).toBe(true);
     type("ask @");
     expect(menu().hidden).toBe(false);
-    const names = [...menu().querySelectorAll("button")].map((node) => node.textContent);
-    expect(names).toEqual(["Tex", "Sayo"]);
+    const names = [...menu().querySelectorAll("button .cm-mname")].map((node) => node.textContent);
+    expect(names).toEqual(["Tex", "Sayo", "Ada"]);
+    // Where a mention goes, and who can't be picked (projects/doc-collaboration, part 1).
+    const hints = [...menu().querySelectorAll(".cm-mhint")].map((node) => node.textContent);
+    expect(hints).toEqual(["Goes to Billy first", "Can't open this note"]);
+    expect(menu().querySelector('[aria-disabled="true"] .cm-mname')?.textContent).toBe("Ada");
     // Tex is its one blue mark (an SVG), never a "#" glyph (Dev2 2026-11-21).
     expect(menu().querySelector("button .cm-cav-tex svg")).not.toBeNull();
     type("no mention here");
@@ -220,6 +227,29 @@ describe("the popover", () => {
     expect(input()!.value).toBe("@Tex ");
     expect(startTexRun).not.toHaveBeenCalled();
     expect(parseComments(view.state.doc.toString()).threads[0]!.events).toHaveLength(2);
+  });
+
+  test("a hand-typed mention of someone who can't open the note keeps Send off and names them", () => {
+    const { view, card, type } = mount(WITH_TEX);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const send = card()!.querySelector<HTMLButtonElement>(".cm-send")!;
+    const line = card()!.querySelector<HTMLElement>(".cm-refusal")!;
+    type("@Ada does this match the brief?");
+    expect(send.disabled).toBe(true);
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toBe("Ada can't open this note. Share the note with Ada first, or take the mention out.");
+    expect(card()!.querySelector(".cm-refused")?.textContent).toBe("@Ada");
+    type("does this match the brief?");
+    expect(send.disabled).toBe(false);
+    expect(line.hidden).toBe(true);
+  });
+
+  test("a delegate's reply reads as the bot, for the person", () => {
+    const doc = WITH_TEX.replace("- 2026-09-27T07:31:40Z Tex: Here is a shorter version.", "- 2026-09-27T07:31:40Z Billy for @sayo: Sayo's view: no.");
+    const { view, card } = mount(doc);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const who = [...card()!.querySelectorAll(".cm-cwho")].map((node) => node.textContent);
+    expect(who).toContain("Billyfor Sayo");
   });
 
   test("the send button is disabled while the field is empty", () => {
