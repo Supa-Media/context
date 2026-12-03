@@ -55,6 +55,34 @@ describe("phone funnel at the operation boundary", () => {
   });
 });
 
+describe("a link Tex texted, at the operation boundary", () => {
+  const token = "a".repeat(64);
+  test("shows the phone by its last four digits, and signs in and texts again by the link, never by the number", async () => {
+    mockSignIn.mockResolvedValue({ signingIn: true });
+    mockStart.mockResolvedValue({ status: "sent" });
+    const signed = jest.fn();
+    const flow = mount(() => usePhoneSignIn({ onSignedIn: signed, onUnavailable: jest.fn(), link: { token, ending: "0100" } }));
+    expect(flow().sentTo).toBe("the phone ending in 0100");
+    await act(async () => { await flow().send(true); });
+    expect(mockStart).toHaveBeenCalledWith({ token });
+    expect(flow().sentTo).toBe("the phone ending in 0100");
+    await act(async () => { await flow().verify("123456"); });
+    expect(mockSignIn).toHaveBeenCalledWith("text-sign-in-link", { token, code: "123456" });
+    expect(signed).toHaveBeenCalled();
+  });
+  test("another number, once changed to, signs in as any typed number does", async () => {
+    mockStart.mockResolvedValue({ status: "sent", phone: "+15555550123" });
+    mockSignIn.mockResolvedValue({ signingIn: true });
+    const flow = mount(() => usePhoneSignIn({ onSignedIn: jest.fn(), onUnavailable: jest.fn(), link: { token, ending: "0100" } }));
+    act(() => flow().changeNumber());
+    expect(flow().sentTo).toBeNull();
+    act(() => flow().setPhone("+15555550123"));
+    await act(async () => { await flow().send(); });
+    await act(async () => { await flow().verify("123456"); });
+    expect(mockSignIn).toHaveBeenCalledWith("phone-verify", { phone: "+15555550123", code: "123456" });
+  });
+});
+
 describe("email funnel at the operation boundary", () => {
   test.each([true, false])("verification success is the auth result (%s)", async (signingIn) => {
     mockSignIn.mockResolvedValue({ signingIn });
