@@ -65,7 +65,7 @@ async function acceptedId(response: Response): Promise<string | undefined> {
 /** Send one account mail and say what happened. Never throws. */
 export async function sendAccountMailResult(
   event: string,
-  mail: { to: string; subject: string; text: string; from?: string },
+  mail: { to: string; subject: string; text: string; from?: string; headers?: Record<string, string> },
 ): Promise<AccountMailResult> {
   const apiKey = process.env.RESEND_API_KEY;
   if (typeof apiKey !== "string" || apiKey.length === 0) {
@@ -81,6 +81,7 @@ export async function sendAccountMailResult(
         to: mail.to,
         subject: mail.subject,
         text: mail.text,
+        ...(mail.headers === undefined ? {} : { headers: mail.headers }),
       }),
     });
     if (!response.ok) {
