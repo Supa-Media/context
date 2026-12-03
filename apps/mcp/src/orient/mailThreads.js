@@ -46,7 +46,7 @@ function threadLine(thread, now) {
     thread.state === "waiting"
       ? `waiting on ${thread.waitingOn} ${waited(thread.since, now)}${long}`
       : thread.state === "closed"
-        ? `closed ${waited(thread.since, now)} ago${thread.auto ? " (quiet 24h)" : thread.closedBy ? ` by ${thread.closedBy}` : ""}`
+        ? `closed ${waited(thread.since, now)} ago${thread.archived ? " (archived at launch)" : thread.auto ? " (quiet 24h)" : thread.closedBy ? ` by ${thread.closedBy}` : ""}`
         : `${thread.state} ${waited(thread.since, now)}`;
   return `- ${thread.id} ${titleOf(thread)} — ${people}, ${state}, ${thread.replies} ${thread.replies === 1 ? "reply" : "replies"} · ${thread.path}`;
 }

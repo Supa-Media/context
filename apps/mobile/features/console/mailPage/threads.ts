@@ -82,7 +82,7 @@ export function stateWords(thread: MailThread, name: (mailName: string) => strin
   const since = waitLabel(thread.since, now);
   if (thread.state === "waiting" && thread.waitingOn !== null) return { words: `Waiting on ${name(thread.waitingOn)} · ${since}`, tone: "warn" };
   if (thread.state === "answered") return { words: "Answered", tone: "ok" };
-  if (thread.state === "closed") return { words: thread.auto ? "Closed after a quiet day" : thread.closedBy ? `Closed by ${name(thread.closedBy)} · ${since}` : "Closed", tone: "muted" };
+  if (thread.state === "closed") return { words: thread.archived === true ? "Archived at launch" : thread.auto ? "Closed after a quiet day" : thread.closedBy ? `Closed by ${name(thread.closedBy)} · ${since}` : "Closed", tone: "muted" };
   return { words: "Open", tone: "muted" };
 }
 

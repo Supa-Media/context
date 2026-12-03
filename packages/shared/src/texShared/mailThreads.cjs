@@ -16,6 +16,11 @@
  * - A note thread, or an answered one, with no new line for 24 hours is closed by itself (Q2). An ask still waiting
  *   never is: it shows as the longest wait instead.
  *
+ * - At launch, old mail is sorted (Dev2, 2026-12-03: "categorize old messages and rethread them, or archive them"): an
+ *   ask with no topic, opened before `THREADS_LAUNCH_AT` and quiet for `ARCHIVE_QUIET_MS`, is **closed as archived**
+ *   (`archived: true`); one that moved more recently is carried over and keeps waiting as a thread. The note's lines
+ *   are never changed: this is a reading, so the whole history stays in the note.
+ *
  * Every state carries the time it was reached (`since`), so a roll-up can say how long a thread has waited.
  *
  * Pure, CommonJS with its types beside it, read by the gateway, the app and Tex's copy of the shared code.
@@ -29,6 +34,10 @@ const { EVERYONE, MAX_TOPIC, SILENT_KINDS } = mail;
 
 /** How long a note thread or an answered one stays open with nothing new (Seyi, 2026-12-02: was 7 days). */
 const AUTO_CLOSE_MS = 24 * 60 * 60 * 1000;
+/** When threads launched: an untitled ask opened before this is old mail, sorted by `archiveOld`. */
+const THREADS_LAUNCH_AT = "2026-12-03T15:47:00.000Z";
+/** How long an old untitled ask must have been quiet to be archived rather than carried over. */
+const ARCHIVE_QUIET_MS = 3 * 24 * 60 * 60 * 1000;
 /** How many open threads a refusal names, newest first, before "N more" (Hermes, 2026-12-02). */
 const REFUSAL_LIST = 5;
 
@@ -75,6 +84,7 @@ function threadsOf(events, now = Date.now()) {
   }
   const list = [...threads.values()];
   for (const thread of list) autoClose(thread, now);
+  for (const thread of list) archiveOld(thread, now);
   return list;
 }
 
@@ -114,6 +124,16 @@ function autoClose(thread, now) {
   const quietSince = Date.parse(thread.lastAt);
   if (!Number.isFinite(quietSince) || !Number.isFinite(now) || now - quietSince < AUTO_CLOSE_MS) return;
   Object.assign(thread, { state: "closed", waitingOn: null, since: new Date(quietSince + AUTO_CLOSE_MS).toISOString(), auto: true, closedBy: null, reason: "no new message for 24 hours" });
+}
+
+/** An untitled ask from before threads, quiet for `ARCHIVE_QUIET_MS`: closed as archived. */
+function archiveOld(thread, now) {
+  if (thread.kind !== "ask" || thread.state !== "waiting" || thread.topic) return;
+  const opened = Date.parse(thread.at);
+  const quietSince = Date.parse(thread.lastAt);
+  if (!Number.isFinite(opened) || !Number.isFinite(quietSince) || !Number.isFinite(now)) return;
+  if (opened >= Date.parse(THREADS_LAUNCH_AT) || now - quietSince < ARCHIVE_QUIET_MS) return;
+  Object.assign(thread, { state: "closed", waitingOn: null, since: new Date(quietSince + ARCHIVE_QUIET_MS).toISOString(), auto: true, closedBy: null, reason: "archived: an untitled ask from before threads, quiet 3 days", archived: true });
 }
 
 const later = (a, b) => (Date.parse(b) > Date.parse(a) ? b : a);
@@ -192,4 +212,4 @@ function refusalText(threads, text) {
   return `refused: every message in agent mail opens a thread or answers one. Add topic: "<what this is about>"${reply}, then send again.${hint}`;
 }
 
-module.exports = { AUTO_CLOSE_MS, REFUSAL_LIST, threadsOf, titleOf, excerptOf, cleanTopic, openWithTopic, likelyThread, refusalText };
+module.exports = { AUTO_CLOSE_MS, ARCHIVE_QUIET_MS, THREADS_LAUNCH_AT, REFUSAL_LIST, threadsOf, titleOf, excerptOf, cleanTopic, openWithTopic, likelyThread, refusalText };
