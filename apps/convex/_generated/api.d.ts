@@ -24,6 +24,7 @@ import type * as functions_billing from "../functions/billing.js";
 import type * as functions_bindingSiblings from "../functions/bindingSiblings.js";
 import type * as functions_chatHomesPush from "../functions/chatHomesPush.js";
 import type * as functions_texFolderEditGrants from "../functions/texFolderEditGrants.js";
+import type * as functions_texFolderEditRevoke from "../functions/texFolderEditRevoke.js";
 import type * as functions_texFolderTeamNarrow from "../functions/texFolderTeamNarrow.js";
 import type * as functions_texLineAdmin from "../functions/texLineAdmin.js";
 import type * as functions_texChatHomeCensus from "../functions/texChatHomeCensus.js";
@@ -333,6 +334,7 @@ declare const fullApi: ApiFromModules<{
   "functions/bindingSiblings": typeof functions_bindingSiblings;
   "functions/chatHomesPush": typeof functions_chatHomesPush;
   "functions/texFolderEditGrants": typeof functions_texFolderEditGrants;
+  "functions/texFolderEditRevoke": typeof functions_texFolderEditRevoke;
   "functions/texFolderTeamNarrow": typeof functions_texFolderTeamNarrow;
   "functions/texLineAdmin": typeof functions_texLineAdmin;
   "functions/texChatHomeCensus": typeof functions_texChatHomeCensus;
