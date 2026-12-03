@@ -16,8 +16,8 @@
  *   write { action: "mail", path, args: { text, topic, standing: true } }     a scheduled job's one thread: opened the
  *                                                                              first time, answered in after that
  *
- * Until launch (`THREADS_ENFORCED`), a line that would be refused is sent as before and counted, so the dry run can
- * show every scripted sender at zero before anyone is refused (§5).
+ * Since launch (`THREADS_ENFORCED`, 2026-12-03), a bot's line with neither a topic nor a thread is refused, and the
+ * refusal and the sender's next try are counted for the first-retry fix rate.
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
@@ -46,10 +46,10 @@ export function byThread(lines, events, now = Date.now()) {
 }
 
 /**
- * Whether a bot's line with neither a topic nor a thread is refused. Off for the dry run; the launch pull request
- * turns it on (§5: launch waits until every scripted sender is fixed).
+ * Whether a bot's line with neither a topic nor a thread is refused. On since launch (Dev2, 2026-12-03), once the
+ * dry run read no scripted sender without a topic (§5); chat bots are refused and retry.
  */
-export const THREADS_ENFORCED = false;
+export const THREADS_ENFORCED = true;
 
 /** A note in a bot's or an area's mail folder: agent mail, where threads are required. */
 export const AGENT_MAIL_NOTE = /(^|\/)mail\/[^/]+$/;

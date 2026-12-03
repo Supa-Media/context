@@ -125,14 +125,14 @@ test("a bound login's mail is signed by its bot, asking its workspace once", asy
   const { store, calls, asks, text } = await world({ role: "editor", name: "@seyi", bot: "grok-bot", botName: "Grok Bot" });
   const deferred = [];
   store.defer = (work) => deferred.push(work);
-  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { text: "Done.", used: 1 } });
+  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { topic: "Status", text: "Done.", used: 1 } });
   assert.equal(result.isError, undefined, said(result));
   await Promise.all(deferred);
   const lines = await mailOf(text, "bots/grok-bot/mail/seyi.md");
   assert.equal(lines.at(-1).from, "grok-bot");
   assert.deepEqual(calls, []);
   // One ask per connection, however many lines it writes.
-  await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { text: "Again.", used: 0 } });
+  await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { topic: "Status", text: "Again.", used: 0 } });
   assert.equal(asks.length, 1);
 });
 
@@ -141,7 +141,7 @@ test("a bound login's mail is signed by its bot, asking its workspace once", asy
 // (`mail/reads.js`); the card's role after " · " is left off, and an unbound connection keeps its app's name.
 test("a bound login's line names its bot, not the app it connects through", async () => {
   const { store, text } = await world({ role: "editor", name: "@seyi", bot: "grok-bot", botName: "Grok Bot · Grok's ops" });
-  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { text: "Done.", used: 0 } });
+  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { topic: "Status", text: "Done.", used: 0 } });
   assert.equal(result.isError, undefined, said(result));
   assert.equal((await mailOf(text, "bots/grok-bot/mail/seyi.md")).at(-1).app, "Grok Bot · @seyi");
   assert.match(said(result), /as grok-bot \(Grok Bot · @seyi\)/);
@@ -159,7 +159,7 @@ test("a bound login's join names its bot too", async () => {
 
 test("an unbound connection's line still names its app", async () => {
   const { store, text } = await world({ role: "editor", name: "@seyi" });
-  await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { text: "hi", used: 0 } });
+  await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { topic: "Status", text: "hi", used: 0 } });
   assert.equal((await mailOf(text, "bots/grok-bot/mail/seyi.md")).at(-1).app, mail.appWithOwner(store.actor.client, "@seyi"));
 });
 
@@ -173,7 +173,7 @@ test("only an owner's or editor's connection binds a bot", async () => {
 
 test("a login bound before bindings moved to the object is carried there once, and signs as its bot", async () => {
   const { store, calls, held, text } = await world({ role: "editor", name: "@seyi", carried: { bot: "grok-bot", name: "Grok Bot" } });
-  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { text: "Here.", used: 0 } });
+  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { topic: "Status", text: "Here.", used: 0 } });
   assert.equal(result.isError, undefined, said(result));
   assert.equal((await mailOf(text, "bots/grok-bot/mail/seyi.md")).at(-1).from, "grok-bot");
   assert.deepEqual(held.get("grant-1"), [{ bot: "grok-bot", name: "Grok Bot" }]);
@@ -197,7 +197,7 @@ test("another connection can't join under a bot's name", async () => {
 
 test("an unbound connection still sends under its app's name", async () => {
   const { store, calls, text } = await world({ role: "editor", name: "@seyi" });
-  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { text: "hi", used: 0 } });
+  const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { topic: "Status", text: "hi", used: 0 } });
   assert.equal(result.isError, undefined, said(result));
   assert.equal((await mailOf(text, "bots/grok-bot/mail/seyi.md")).at(-1).from, "cursor--seyi");
   assert.deepEqual(calls, []);
@@ -213,7 +213,8 @@ test("two bots on one connection each sign as themselves", async () => {
     assert.equal(bound.isError, undefined, said(bound));
   }
   assert.deepEqual(held.get("grant-1").map((each) => each.bot), ["grok-bot", "reviewer"], "Reviewer binding after Grok Bot keeps Grok Bot");
-  const send = (path, extra = {}) => toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { text: "Done.", used: 0, ...extra } });
+  let sent = 0;
+  const send = (path, extra = {}) => toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { topic: `Status ${(sent += 1)}`, text: "Done.", used: 0, ...extra } });
   // In its own folder each is itself, naming nothing.
   assert.equal((await send("bots/grok-bot/mail/seyi.md")).isError, undefined);
   assert.equal((await mailOf(text, "bots/grok-bot/mail/seyi.md")).at(-1).from, "grok-bot");
@@ -240,7 +241,7 @@ test("write_note's schema takes mail.as", async () => {
   const { noteWriteToolDefinitions } = await import("../src/tools/schemas/notes.js");
   const { validateArguments } = await import("../src/toolArguments.js");
   const writeNote = noteWriteToolDefinitions().find((tool) => tool.name === "write_note");
-  assert.equal(validateArguments(writeNote.inputSchema, { path: "areas/plans.md", mail: { text: "hi", as: "grok-bot", used: 0 } }), null);
+  assert.equal(validateArguments(writeNote.inputSchema, { path: "areas/plans.md", mail: { topic: "Status", text: "hi", as: "grok-bot", used: 0 } }), null);
 });
 
 test("setup_bot binds, mails the check and answers with every step left, filled in for that bot", async () => {
@@ -357,7 +358,7 @@ test("setup_bot run again after the check was answered asks nothing again, and s
   const { store, text } = await world({ role: "editor", name: "@seyi" }, CARD.replace("reach: webhook\n", "reach: mail\n"));
   const first = said(await toolSetArea(store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Grok Bot" }));
   assert.match(first, /Answer Context's setup check now/);
-  const answered = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/context.md", mail: { text: "Set up.", used: 0 } });
+  const answered = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/context.md", mail: { topic: "Status", text: "Set up.", used: 0 } });
   assert.equal(answered.isError, undefined, said(answered));
   const again = said(await toolSetArea(store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Grok Bot" }));
   assert.match(again, /that answer still counts, so no new check was sent/);

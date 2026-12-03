@@ -69,7 +69,7 @@ test("a seated bot's note is kept under its seat, and the answer says where", as
   const { store, text } = await world([{ bot: "grok-bot", name: "Grok Bot", seat: "areas" }]);
   const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), {
     path: "areas/operations/mail/grok-bot.md",
-    mail: { text: "Finance, what is the top savings move?", kind: "ask", used: 1 },
+    mail: { topic: "Status", text: "Finance, what is the top savings move?", kind: "ask", used: 1 },
   });
   assert.equal(result.isError, undefined, said(result));
   const lines = await linesIn(text, "areas/operations/mail/areas.md");
@@ -84,7 +84,7 @@ test("a bot with no seat writes where it names", async () => {
   const { store, text } = await world([{ bot: "grok-bot", name: "Grok Bot" }]);
   const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), {
     path: "areas/operations/mail/grok-bot.md",
-    mail: { text: "Finance, what is the top savings move?", used: 1 },
+    mail: { topic: "Status", text: "Finance, what is the top savings move?", used: 1 },
   });
   assert.equal(result.isError, undefined, said(result));
   assert.equal((await linesIn(text, "areas/operations/mail/grok-bot.md")).length, 1);
