@@ -165,7 +165,7 @@ describe("the drawn table", () => {
     expect([...dom.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["Aaname", "$amount"]);
     const rows = dom.querySelectorAll("tbody tr");
     expect(rows).toHaveLength(20);
-    expect(rows[19].textContent).toBe("item-2020");
+    expect(rows[19].textContent).toBe("item-20$20");
     expect(dom.textContent).not.toContain("item-21");
     // One caption, under the frame: the path, the count, and the only link.
     const caption = dom.querySelector(".cm-lp-csv-cap");
@@ -186,6 +186,15 @@ describe("the drawn table", () => {
     const [name, amount] = [...rows[0].querySelectorAll("td")];
     expect(name.classList.contains("cm-lp-csv-n")).toBe(false);
     expect(amount.classList.contains("cm-lp-csv-n")).toBe(true);
+    // Headings sit left over every column, as the sheet grid's do (artboard-csv); only the figures align right.
+    expect([...dom.querySelectorAll("th")].some((cell) => cell.classList.contains("cm-lp-csv-n"))).toBe(false);
+  });
+
+  test("cells read as the sheet grid shows them: money with its sign, a checkbox as a box", async () => {
+    const dom = draw(hostWith({ readBody: async () => ({ text: "plan,price:usd,digest:checkbox\nFree,0,false\nTeam,12,true\n", encrypted: false }) }));
+    await flush();
+    const cells = [...dom.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
+    expect(cells).toEqual([["Free", "$0", "\u2610"], ["Team", "$12", "\u2611"]]);
   });
 
   test("a short file says only its row count, and fades nothing", async () => {

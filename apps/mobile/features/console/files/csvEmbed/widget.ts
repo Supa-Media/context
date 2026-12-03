@@ -22,7 +22,7 @@ import { WidgetType, type EditorView } from "@codemirror/view";
 
 import { csvPreview } from "../../../../../../packages/shared/src/csvEmbeds.cjs";
 import type { ListHostRef } from "../listBlock/model";
-import { TYPE_GLYPH, type ColumnType } from "../sheet/sheetModel";
+import { displayText, TYPE_GLYPH, type ColumnType } from "../sheet/sheetModel";
 import {
   CSV_EMBED_ROWS,
   CSV_LAYOUT,
@@ -154,7 +154,8 @@ export class CsvEmbedWidget extends WidgetType {
     const table = el("table", "cm-lp-csv-table");
     const head = el("tr", "");
     preview.columns.forEach((name, index) => {
-      const cell = el("th", numeric[index] ? "cm-lp-csv-n" : "");
+      // Headings sit left over every column, as the sheet grid's do; only the figures under them align right.
+      const cell = el("th", "");
       const glyph = TYPE_GLYPH[(preview.types[index] ?? "text") as ColumnType] ?? TYPE_GLYPH.text;
       cell.append(el("span", "cm-lp-csv-glyph", glyph), name);
       cell.title = name;
@@ -166,7 +167,7 @@ export class CsvEmbedWidget extends WidgetType {
     preview.rows.forEach((cells, rowIndex) => {
       const tr = el("tr", cut && rowIndex === preview.rows.length - 1 ? "cm-lp-csv-fade" : "");
       cells.forEach((value, index) => {
-        const cell = el("td", numeric[index] ? "cm-lp-csv-n" : "", value);
+        const cell = el("td", numeric[index] ? "cm-lp-csv-n" : "", cellText((preview.types[index] ?? "text") as ColumnType, value));
         if (value.length > 24) cell.title = value;
         tr.append(cell);
       });
@@ -202,4 +203,10 @@ export class CsvEmbedWidget extends WidgetType {
     });
     return button;
   }
+}
+
+/** A cell as the sheet grid shows it: figures formatted for their type (`$12`), a checkbox as a box, ticked or not. */
+export function cellText(type: ColumnType, value: string): string {
+  if (type === "checkbox") return value.trim() === "true" ? "\u2611" : "\u2610";
+  return displayText(type, value);
 }
