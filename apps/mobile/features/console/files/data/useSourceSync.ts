@@ -38,7 +38,7 @@ export interface SourceSyncs {
 }
 
 /** The sources whose runs the sync object keeps: a url source's, the usage source's, and an app's an owner connected. */
-const SYNCED = new Set(["fetch", "usage", "stripe", "cloudflare", "github", "shopify", "posthog"]);
+const SYNCED = new Set(["fetch", "usage", "mail", "stripe", "cloudflare", "github", "shopify", "posthog"]);
 
 /**
  * How long to wait before asking the status again, one entry per retry: a status ask that failed, or a first run
