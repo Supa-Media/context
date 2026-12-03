@@ -230,6 +230,8 @@ export function LiveEditor({
           ...(folderLists.setProperty === undefined ? {} : { setProperty: folderLists.setProperty }),
           ...(folderLists.searchOwners === undefined ? {} : { searchOwners: folderLists.searchOwners }),
           ...(folderLists.suggestOwner === undefined ? {} : { suggestOwner: folderLists.suggestOwner }),
+          // An embedded CSV's rows (`csvEmbed/`), read the way a folder page reads a note's body.
+          ...(folderLists.readBody === undefined ? {} : { readBody: folderLists.readBody }),
           open: (path, background) => onOpenNote(path, background ? "background" : "foreground"),
           selfPath: notePath ?? null,
         };

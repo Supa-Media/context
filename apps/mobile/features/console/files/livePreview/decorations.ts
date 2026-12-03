@@ -50,6 +50,9 @@ import {
 } from "./reveal";
 import { tableGrids, tableLines } from "./tableModel";
 import { TableGridWidget } from "./tableWidget";
+import { csvEmbedRows } from "../csvEmbed/model";
+import { CsvEmbedWidget } from "../csvEmbed/widget";
+import { TableTipWidget, wantsTableTip } from "../csvEmbed/tip";
 
 const hideMark = Decoration.replace({});
 
@@ -259,6 +262,8 @@ export function decorationsFor(state: EditorState): DecorationSet {
     toolbar on the selected image is what replaced it.
   */
   const rows: ImageRow[] = imageRows(state, frontEnd);
+  /* A line that is one CSV embed is drawn as the table's first rows, under the reveal rule — see `csvEmbedRows`. */
+  const tables = csvEmbedRows(state, frontEnd);
   /*
     A `cast` fence — the homepage's demo script — folds to one row while the
     caret is elsewhere, under the frontmatter's rule — see `castFences`.
@@ -274,6 +279,7 @@ export function decorationsFor(state: EditorState): DecorationSet {
     forms.some((form) => pos >= form.from && pos < form.to) ||
     lists.some((list) => pos >= list.from && pos < list.to) ||
     rows.some((row) => pos >= row.from && pos < row.to) ||
+    tables.some((table) => pos >= table.from && pos < table.to) ||
     casts.some((cast) => pos >= cast.from && pos < cast.to) ||
     joins.some((join) => pos >= join.from && pos < join.to) ||
     insideGrid(pos);
@@ -457,6 +463,17 @@ export function decorationsFor(state: EditorState): DecorationSet {
         widget: new TableGridWidget(grid, !state.readOnly),
         block: true,
       }).range(grid.from, grid.to),
+    );
+    // A long one gets the "move it to a CSV" tip under it, in the editor only — see `wantsTableTip`.
+    if (wantsTableTip(grid.rows.length, !state.readOnly)) {
+      hides.push(Decoration.widget({ widget: new TableTipWidget(), block: true, side: 1 }).range(grid.to));
+    }
+  }
+
+  const tableHost = state.facet(listHost);
+  for (const table of tables) {
+    hides.push(
+      Decoration.replace({ widget: new CsvEmbedWidget(table, tableHost), block: true }).range(table.from, table.to),
     );
   }
 
