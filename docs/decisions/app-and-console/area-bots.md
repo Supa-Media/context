@@ -359,15 +359,18 @@ Steve Jobs: "tagging a bot in a note comment should reach that bot"). The
 workspace object reads each saved note's comment threads, as it reads mail, so
 a comment from the app's margin, an agent's `write { action: "comment" }` or a
 hand edit all count. A comment that tags `@<name>`, where `<name>` is the mail
-name a bot card here signs, is kept in that bot's queue as a `comment` item
-with its thread, so its next check-in lists it, and when the bot has a webhook
+name a bot card here signs, is kept as that bot's comment item (one per
+thread, `ws_comment_pings`, since 2026-12-03 beside people's: see
+[comments](../comments.md#every-comment-reaches-someone)), so its next
+check-in lists it, and when the bot has a webhook
 the control plane calls it with `type: "comment"`, the note and the thread.
 The call never carries the words; the check-in does, read from the note for a
 reader allowed to read it, since a tag is short and asked of that bot by name.
 A tag is the commenter's own words asking that bot in, so its webhook hears the
 note's path even when the note is private. Each comment tells once; a note
 first seen here tells only of comments from the last hour; a bot's own comment,
-`@Tex` (answered in the editor) and a person's handle tell nobody. The bot
+and `@Tex` (answered in the editor) tell no bot; a person's handle tells that
+person. The bot
 answers in the thread, which takes the item off its queue, or closes it with
 `write { action: "mail", args: { close: true } }`. The mention menu offers the
 workspace's bots after Tex and the people. What a simplification would cost:

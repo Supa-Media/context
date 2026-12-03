@@ -1,13 +1,15 @@
 /**
- * The area panel's Mail: one row per conversation in the area's `mail/`
- * folder (who it is with, how many messages, the newest), and a box to start
+ * The area panel's Mail: the area's open threads across its `mail/` folder,
+ * asks waiting longest first, then notes and answered ones, each with where it
+ * stands (`projects/mail-threading`, draft 3 §3; closed ones are left to Agent
+ * Mail), and a box to start
  * your own with whoever holds the area (the owner, 2026-11-25: "when people
  * look in areas, they are able to sort of dialogue with that grokbot, like
  * send it mail and it be able to send mail back"). A conversation opens as its
  * note, whose own mail box answers in place.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
@@ -16,7 +18,16 @@ import { fonts, pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel } from "../../mail/model";
 import { OwnerFace, type Face } from "../Glyphs";
-import { firstMailNote, senderNote, senderOf, threadOf, type Thread } from "./areaMail";
+import { titleOf } from "@context/shared/src/texShared/mailThreads.cjs";
+import { ThreadState } from "../../../mailPage/ThreadState";
+import { stateWords } from "../../../mailPage/threads";
+import { areaThreadsOf, firstMailNote, senderNote, threadOf, type AreaThread, type Thread } from "./areaMail";
+import { cardSlug } from "./seat";
+
+/** Threads the panel lists before "Show more" (a 300-point panel; the area's full list is in Agent Mail). */
+export const THREAD_ROWS = 5;
+/** Threads quiet longer than this, from mail before threads, count in an area's view but aren't drawn here. */
+export const LEGACY_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** What the panel needs to show and start an area's mail. */
 export interface PanelMailTools {
@@ -83,33 +94,44 @@ export function PanelMail({ area, holder, label, tools }: { area: string; holder
     }
   };
 
+  const listed = useMemo(() => {
+    const { waiting, rest } = areaThreadsOf(threads);
+    // Mail from before threads can hold hundreds of open asks; older than two weeks they count, but aren't drawn.
+    const recent = (thread: AreaThread) => Date.now() - (Date.parse(thread.lastAt) || 0) < LEGACY_MS;
+    return [...waiting, ...rest].filter(recent);
+  }, [threads]);
+  const [shown, setShown] = useState(THREAD_ROWS);
+  const name = (mailName: string) => (tools.me !== undefined && cardSlug(mailName) === cardSlug(tools.me) ? "you" : mailName);
+
   return (
     <View style={styles.mail} testID="area-panel-mail">
       {paths.length === 0 && sent === null ? <Text variant="treeMeta" style={styles.muted}>No mail yet.</Text> : null}
-      {[...paths, ...(sent !== null && !paths.includes(sent) ? [sent] : [])].map((path) => {
-        const thread = threads.get(path);
-        const who = senderOf(path);
-        const face = path === mine ? null : (tools.faceOf?.(who) ?? null);
+      {paths.length > 0 && threads.size > 0 && listed.length === 0 ? <Text variant="treeMeta" style={styles.muted}>No open threads: nothing waits on anyone here.</Text> : null}
+      {listed.slice(0, shown).map((thread) => {
+        const face = tools.faceOf?.(thread.from) ?? null;
         return (
           <Pressable
-            key={path}
-            onPress={() => tools.open(path)}
+            key={`${thread.path}|${thread.at}`}
+            onPress={() => tools.open(thread.path)}
             role="link"
-            accessibilityLabel={`Mail from ${who}`}
+            accessibilityLabel={`${titleOf(thread)}, from ${thread.from}`}
             style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.thread, hovered && styles.hover]}
-            testID={`area-panel-mail-${who}`}
+            testID={`area-panel-thread-${thread.id}`}
           >
             {face === null ? <Icon name="mail" size={14} color={colors.muted} /> : <OwnerFace face={face} size={16} />}
             <View style={styles.threadText}>
-              <Text variant="tree" numberOfLines={1}>{path === mine ? `You ↔ ${holder === null ? "the owner" : label(holder)}` : who}</Text>
-              {thread?.last ? (
-                <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>{`${thread.last.from}: ${thread.last.text}`}</Text>
-              ) : null}
+              <Text variant="tree" numberOfLines={1}>{titleOf(thread)}</Text>
+              <ThreadState state={stateWords(thread, name)} lead={name(thread.from)} />
             </View>
-            {thread?.last ? <Text variant="treeMeta" style={styles.muted}>{agoLabel(thread.last.at)}</Text> : null}
+            <Text variant="treeMeta" style={styles.muted}>{agoLabel(thread.lastAt)}</Text>
           </Pressable>
         );
       })}
+      {listed.length > shown ? (
+        <Pressable onPress={() => setShown(shown + THREAD_ROWS)} role="button" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.thread, hovered && styles.hover]} testID="area-panel-mail-more">
+          <Text variant="treeMeta" style={styles.muted}>{`Show ${Math.min(THREAD_ROWS, listed.length - shown)} more of ${listed.length - shown}`}</Text>
+        </Pressable>
+      ) : null}
       {canStart && holder !== null ? (
         <View style={styles.write}>
           <TextInput

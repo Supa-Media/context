@@ -107,6 +107,7 @@ import { SearchQualityKeyObject } from "./search/qualityKeyObject.js";
 import { CreditRestObject } from "./models/creditRest.js";
 import { openTextsSession } from "./texts/session.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
+import { TEX_STAGING_DEPLOYMENT } from "./context/identity.js";
 import { hearForTexts, TEXTS_HEAR_PATH } from "./http/textsHear.js";
 import { PresenceRoom as PresenceRoomDurableObject } from "./presenceRoom.js";
 import { TexStore as TexStoreDurableObject } from "./texStore.js";
@@ -228,6 +229,21 @@ export const TexMcp = {
   async fetch(request, env, ctx) {
     try {
       return await serveTexMcp(request, env, ctx);
+    } catch {
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
+/**
+ * The same door for Tex's staging Worker alone (`http/texMcpDoor.js` `TEX_STAGING_DEPLOYMENT`): every write a call here
+ * makes is recorded as `tex-staging`, so staging can run against real workspaces and its writes can be found and undone
+ * (`tools/texStagingUndo.js`). Which entrypoint a Worker binds is set in its own configuration, never in a call.
+ */
+export const TexMcpStaging = {
+  async fetch(request, env, ctx) {
+    try {
+      return await serveTexMcp(request, env, ctx, { deployment: TEX_STAGING_DEPLOYMENT });
     } catch {
       return json({ error: "server_error" }, 500);
     }

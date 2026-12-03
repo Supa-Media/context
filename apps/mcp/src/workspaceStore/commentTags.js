@@ -1,32 +1,33 @@
 /**
- * A bot tagged in a note's comment hears it (Seyi, 2026-12-02: "tagging a bot in a note comment should reach that
- * bot"). Comments live in the note's own text (`packages/shared/src/comments.cjs`), however they were written: the
- * app's margin through the live editor, an agent's `write { action: "comment" }`, or by hand. Each lands here as a
- * saved note, so this is the one place that sees all of them, the way `botMail.js` sees every mail line.
+ * Every comment reaches someone (Seyi, 2026-12-02: "tagging a bot in a note comment should reach that bot";
+ * projects/doc-collaboration, part 1, signed off 2026-12-03: people too). Comments live in the note's own text
+ * (`packages/shared/src/comments.cjs`), however they were written: the app's margin through the live editor, an
+ * agent's `write { action: "comment" }`, or by hand. Each lands here as a saved note, so this is the one place that
+ * sees all of them, the way `botMail.js` sees every mail line.
  *
- * After each saved note it reads the note's comment threads and takes each comment it has not seen before. A comment
- * that tags `@<name>` (`packages/shared/src/commentTags.cjs`), where `<name>` is a bot with a card here
- * (`botDirectory.js`, by the mail name its card signs), reaches that bot twice over:
+ * After each saved note it reads the note's comment threads and takes each comment it has not seen before. Who it is
+ * for is decided in `commentRecipients.js` (a person or bot it tags, the note's owner on a new thread, the thread's
+ * earlier writers, the note's subscribers), and each gets one item per thread in `ws_comment_pings`
+ * (`commentPings.js`). A bot it tags (`packages/shared/src/commentTags.cjs`, by the mail name its card signs,
+ * `botDirectory.js`) is also told through its webhook when one is saved: the control plane is told
+ * (`POST /gateway/bots/mail`, type `comment`, with the comment's key so a retry is recognised) and calls it.
  *
- *   - **its queue**: one item per note in `ws_bot_inbox` (`botInbox.js`), kind `comment`, with the thread, so its next
- *     check-in (`orient { for, check: true }`) lists it, whether or not it has a webhook;
- *   - **its webhook**, when one is saved: the control plane is told (`POST /gateway/bots/mail`, type `comment`) and
- *     calls it, the same as mail.
- *
- * Neither carries the comment's words: the queue keeps the note, thread, who and when, and the check-in reads the
- * words out of the note for a reader allowed to see that note (`serve.js`). A tag is the commenter's own words asking
- * that bot in, so naming the note to that bot's webhook is what was asked.
+ * Nothing kept carries the comment's words: items keep the note id, thread, who and when, and a reader's list reads
+ * the words out of the note for a reader allowed to see that note (`commentInbox.js`).
  *
  * What it keeps: per note, the time of the newest comment it has taken and the comments at that time, so a later save
- * of the same note, an edit elsewhere in it or a resolve tells nobody again. A note it has never seen tells only of
- * comments from the last hour, so a note moved in or first saved here with old threads wakes nobody. A comment never
- * tags its own author, Tex is never told this way (it answers `@Tex` in the editor), and a sealed note says nothing.
+ * of the same note or an edit elsewhere in it tells nobody again; and per comment, the names it has told, so an edit
+ * that adds a tag tells only the name added. A note it has never seen tells only of comments from the last hour, so a
+ * note moved in or first saved here with old threads wakes nobody. A comment never tells its own author, Tex is never
+ * told this way (it answers `@Tex` in the editor), and a sealed note says nothing.
  */
 
 import comments from "../../../../packages/shared/src/comments.cjs";
 import commentTagsModule from "../../../../packages/shared/src/commentTags.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import { isPerson } from "./commentPings.js";
+import { authorKey, recipientsFor } from "./commentRecipients.js";
 
 const { parseComments } = comments;
 const { commentTags } = commentTagsModule;
@@ -37,23 +38,33 @@ const WHO = /^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** A comment older than this, in a note seen here for the first time, is not news. */
 export const FIRST_SEEN_FRESH_MS = 60 * 60 * 1000;
-/** Comments told from one save at most: a pasted block of old threads wakes a bot a few times, not hundreds. */
+/** Items made from one save at most: a pasted block of old threads tells a few, not hundreds. */
 const MAX_TOLD_PER_SAVE = 20;
 /** Paths of one tree change looked at: a move of thousands of notes is not read through for comments. */
 const MAX_TREE_PATHS = 200;
-const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_comment_tags (note_id TEXT PRIMARY KEY, last_at TEXT NOT NULL, at_last TEXT NOT NULL)"];
+/** Comments of one note read per save, newest last: a note with thousands of comments is read for its newest. */
+const MAX_COMMENTS_READ = 300;
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS ws_comment_tags (note_id TEXT PRIMARY KEY, last_at TEXT NOT NULL, at_last TEXT NOT NULL)",
+  // The tags each comment has told, by its key, so an edit that adds a name tells only that name.
+  "CREATE TABLE IF NOT EXISTS ws_comment_told (note_id TEXT NOT NULL, comment_key TEXT NOT NULL, names TEXT NOT NULL, PRIMARY KEY (note_id, comment_key))",
+];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
+/** A comment's key, `<thread>|<author>|<at>`: what a webhook retry and an edit are recognised by. */
+export const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
 
 /**
- * `{noted(key, change), treeChanged(change), drain()}`, like `botMailWatch`: `noted` is the object's `onPut` and only remembers which notes
- * changed; `drain` reads them once the write has landed.
+ * `{noted(key, change), treeChanged(change), drain()}`, like `botMailWatch`: `noted` is the object's `onPut` and only
+ * remembers which notes changed; `drain` reads them once the write has landed.
+ *
+ * `reach` answers whether a person may open a path (`commentReach.js`; null is no), a note's owner and a person's
+ * delegate; without it no person is told, only bots.
  *
  * @param {any} sql
- * @param {{rows: any, objects: any, bots: () => any, inbox: () => any, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
+ * @param {{rows: any, objects: any, bots: () => any, pings: any, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string) => string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const pending = new Set();
   let scheduled = false;
@@ -67,6 +78,36 @@ export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer =
     return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
   }
 
+  function toldOf(noteId, key) {
+    const row = all(sql.exec("SELECT names FROM ws_comment_told WHERE note_id = ? AND comment_key = ?", noteId, key))[0];
+    if (row === undefined) return null;
+    try {
+      const names = JSON.parse(row.names);
+      return Array.isArray(names) ? names : [];
+    } catch {
+      return [];
+    }
+  }
+  const keepTold = (noteId, key, names) =>
+    sql.exec(
+      "INSERT INTO ws_comment_told (note_id, comment_key, names) VALUES (?, ?, ?) ON CONFLICT(note_id, comment_key) DO UPDATE SET names = excluded.names",
+      noteId,
+      key,
+      JSON.stringify([...new Set(names)].slice(0, 40)),
+    );
+
+  /** One item kept for `who`; a bot is also told of a mention by its webhook. */
+  function deliver(who, { reason, via }, { noteId, path, thread, key, event }) {
+    const parsed = Date.parse(event.at);
+    const at = Number.isFinite(parsed) ? parsed : now();
+    const wrote = String(event.author ?? "");
+    pings.ping({ who, noteId, thread, commentKey: key, from: wrote.slice(0, 80), at, reason, via });
+    if (isPerson(who)) return;
+    // Who, as the control plane takes a sender (`@seyi`, `Claude`); an agent's longer name as its mail name.
+    const from = WHO.test(wrote) ? wrote : mailJoinName(wrote);
+    if (reason === "mention") tell({ type: "comment", bot: who, area: "", note: path, from, thread, comment: key });
+  }
+
   function check(noteId) {
     const row = rows.byNoteId(noteId);
     if (typeof row?.path !== "string") return;
@@ -76,7 +117,11 @@ export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer =
     if (!text.includes("```comments")) return;
     const said = [];
     for (const thread of parseComments(text).threads) {
-      for (const event of thread.events) if (event.kind === "comment" && typeof event.at === "string") said.push({ thread: thread.id, event });
+      thread.events.forEach((event, index) => {
+        if (typeof event.at !== "string") return;
+        if (event.kind === "comment") said.push({ thread, event, index, key: keyOf(thread.id, event) });
+        else if (event.kind === "resolved") said.push({ thread, event, index, key: `${keyOf(thread.id, event)}|resolved` });
+      });
     }
     if (said.length === 0) return;
     said.sort((a, b) => (a.event.at < b.event.at ? -1 : a.event.at > b.event.at ? 1 : 0));
@@ -88,12 +133,13 @@ export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer =
     } catch {
       toldAtLast = [];
     }
-    const fresh = said.filter(({ thread, event }) => {
+    const isFresh = ({ event, key }) => {
       if (seen === null) return Date.parse(event.at) >= now() - FIRST_SEEN_FRESH_MS;
       if (event.at > seen.last_at) return true;
-      return event.at === seen.last_at && !toldAtLast.includes(keyOf(thread, event));
-    });
-    const atLast = said.filter(({ event }) => event.at === newestAt).map(({ thread, event }) => keyOf(thread, event));
+      return event.at === seen.last_at && !toldAtLast.includes(key);
+    };
+    const freshness = new Map(said.map((item) => [item.key, isFresh(item)]));
+    const atLast = said.filter(({ event }) => event.at === newestAt).map(({ key }) => key);
     if (seen === null || newestAt >= seen.last_at) {
       const keep = seen !== null && newestAt === seen.last_at ? [...new Set([...toldAtLast, ...atLast])] : atLast;
       sql.exec(
@@ -103,21 +149,51 @@ export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer =
         JSON.stringify(keep.slice(-50)),
       );
     }
+    const follows = pings.followsOf(noteId);
+    const sees = (who) => (reach === null ? null : reach.sees(who, row.path));
+    const delegateOf = (who) => (reach === null ? null : reach.delegateOf(who));
+    const route = (fields) => recipientsFor({ ...fields, follows, botOf: botOfTag, sees, delegateOf }).to;
     let told = 0;
-    for (const { thread, event } of fresh) {
-      const author = mailJoinName(String(event.author ?? "").replace(/^@/, ""));
-      for (const tag of commentTags(event.text)) {
-        if (told >= MAX_TOLD_PER_SAVE) return;
-        const bot = botOfTag(tag);
-        if (bot === null || bot === author) continue;
-        const at = Date.parse(event.at);
-        const wrote = String(event.author ?? "");
-        // Who, as the control plane takes a sender (`@seyi`, `Claude`); an agent's longer name as its mail name.
-        const from = WHO.test(wrote) ? wrote : mailJoinName(wrote);
-        inbox()?.add?.({ bot, noteId, note: row.path, kind: "comment", area: null, from: wrote.slice(0, 80), at: Number.isFinite(at) ? at : now(), addressed: "one", thread });
-        tell({ type: "comment", bot, area: "", note: row.path, from, thread });
+    const send = (to, where) => {
+      for (const [who, why] of to) {
+        if (told >= MAX_TOLD_PER_SAVE) return false;
+        deliver(who, why, where);
         told += 1;
       }
+      return true;
+    };
+    for (const item of said.slice(-MAX_COMMENTS_READ)) {
+      const { thread, event, index, key } = item;
+      const fresh = freshness.get(key) === true;
+      const at = Date.parse(event.at) || now();
+      if (event.kind === "resolved") {
+        if (fresh) pings.resolved(noteId, thread.id, at);
+        continue;
+      }
+      const where = { noteId, path: row.path, thread: thread.id, key, event };
+      const tags = commentTags(event.text);
+      const before = toldOf(noteId, key);
+      if (!fresh) {
+        // An old comment tells nobody again; one seen before that now tags somebody new (edited in) tells only them.
+        if (before === null) {
+          keepTold(noteId, key, tags);
+          continue;
+        }
+        const added = tags.filter((tag) => !before.includes(tag));
+        if (added.length === 0) continue;
+        keepTold(noteId, key, [...before, ...added]);
+        if (!send(route({ author: event.author, first: false, tags: added, earlier: [], holders: [], owner: null, thread: thread.id }), where)) return;
+        continue;
+      }
+      keepTold(noteId, key, tags);
+      // Writing in the thread answers the writer's own item there.
+      const self = authorKey(event.author, botOfTag);
+      if (self !== null) pings.answer(self, noteId, thread.id, at);
+      const prior = thread.events.slice(0, index).filter((each) => each.kind === "comment");
+      const earlier = prior.map((each) => authorKey(each.author, botOfTag)).filter((who) => who !== null);
+      const first = prior.length === 0;
+      const owner = first && reach !== null ? reach.owner(row.path) : null;
+      if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, thread: thread.id }), where)) return;
     }
   }
 
@@ -129,7 +205,7 @@ export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer =
       try {
         check(noteId);
       } catch {
-        // Telling a bot never fails a save.
+        // Telling someone never fails a save.
       }
     }
   }
@@ -165,21 +241,28 @@ export function commentTagWatch(sql, { rows, objects, bots, inbox, tell, defer =
   };
 }
 
-/** Words of a tag a check-in shows at most; the bot reads the whole thread in the note. */
-export const TAG_WORDS_SHOWN = 500;
-
 /**
- * The newest comment in `thread` of `text` that tags `bot`, as `{from, at, text}` (its words cut to `TAG_WORDS_SHOWN`),
- * or null. The check-in (`serve.js`) asks this only for a note its reader may read, so the words go no further than a
- * fetch of the note would.
+ * Comment items the bots' queue held before comments had their own (context#183 kept them in `ws_bot_inbox`, kind
+ * `comment`), moved once into `ws_comment_pings` and taken out of the bots' queue, so no tag is listed twice. Marked
+ * done in the pings' own meta; a second run moves nothing.
  */
-export function taggedComment(text, thread, bot) {
-  if (typeof text !== "string" || !text.includes("```comments") || typeof thread !== "string") return null;
-  const found = parseComments(text).threads.find((each) => each.id === thread);
-  if (found === undefined) return null;
-  const name = mailJoinName(bot);
-  const tagging = found.events.filter((event) => event.kind === "comment" && commentTags(event.text).includes(name)).pop();
-  if (tagging === undefined) return null;
-  const words = String(tagging.text ?? "");
-  return { from: String(tagging.author ?? ""), at: tagging.at, text: words.length > TAG_WORDS_SHOWN ? `${words.slice(0, TAG_WORDS_SHOWN)}…` : words };
+export function moveBotCommentItems(sql, pings) {
+  if (pings.getMeta("bot_items_moved") !== null) return 0;
+  let moved = 0;
+  try {
+    const held = all(sql.exec("SELECT * FROM ws_bot_inbox WHERE kind = 'comment'"));
+    for (const row of held) {
+      if (typeof row.note_id === "string" && row.note_id !== "" && typeof row.thread === "string" && row.thread !== "") {
+        if (pings.ping({ who: row.bot, noteId: row.note_id, thread: row.thread, commentKey: `${row.thread}|${row.sender ?? ""}|moved`, from: row.sender ?? null, at: Number(row.at), reason: "mention" })) moved += 1;
+      }
+    }
+    sql.exec("DELETE FROM ws_bot_inbox WHERE kind = 'comment'");
+  } catch {
+    // No bots' queue here yet: nothing to move.
+  }
+  pings.setMeta("bot_items_moved", String(moved));
+  return moved;
 }
+
+/** Words of a comment a list shows at most; the reader opens the whole thread in the note (`commentInbox.js`). */
+export const TAG_WORDS_SHOWN = 500;

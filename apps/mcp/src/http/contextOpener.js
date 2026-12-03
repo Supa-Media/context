@@ -23,7 +23,7 @@
  *    handed to a call that names it.
  */
 
-import { actorFor, contextsFor } from "../context/identity.js";
+import { actorFor, contextsFor, stampedActor } from "../context/identity.js";
 import { attachLinkCalls } from "./routing.js";
 import { sessionForContext } from "../session.js";
 import { attachChangeReporters } from "../controlPlane/changeReporters.js";
@@ -180,7 +180,8 @@ export function attachContextOpener(store, session, { env, controlPlane, origin,
     // is reported with the same keyed actor as one in the caller's own. Not `env` itself: that would also hand this
     // store the caller's routine alarms.
     attachChangeReporters(targetStore, target.workspaceId, controlPlane, { searchEnv: env });
-    targetStore.actor = actorFor(target);
+    // Stamped as the caller's is (`context/identity.js` `stampedActor`): a staging write into another context is staging's too.
+    targetStore.actor = stampedActor(actorFor(target), store.actor?.deployment);
     targetStore.contexts = contextsFor(target);
     // The connection's own listing, wherever orient was addressed.
     targetStore.offeredTools = store.offeredTools;

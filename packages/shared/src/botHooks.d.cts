@@ -12,6 +12,8 @@ export interface HookPayload {
   /** The mail thread the new line is in (`t_8f2`), and its topic; mail only. A `comment` call's comment thread. */
   thread?: string;
   topic?: string;
+  /** A `comment` call's comment key (`<thread>|<author>|<at>`), also its `Idempotency-Key`. */
+  comment_id?: string;
   at?: number;
 }
 
