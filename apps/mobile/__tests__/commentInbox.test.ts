@@ -28,6 +28,8 @@ import {
 import { allGroups, commentGroups } from "../features/console/mailPage/inboxList";
 import { itemThread, withThreadEvent } from "../features/console/mailPage/commentThread";
 import type { Conversation } from "../features/console/mailPage/model";
+import { commentsUrl } from "../features/console/files/comments/commentsRoute";
+import { subscribedTo } from "../features/console/files/comments/useNoteSubscription";
 
 const NOW = Date.parse("2026-12-03T15:00:00.000Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -71,6 +73,20 @@ describe("the gateway's answer", () => {
     expect(read?.counts).toEqual({ total: 7, unread: 1, overdue: 0 });
     expect(commentInboxAnswer({ served: false })).toBeNull();
     expect(commentInboxAnswer(null)).toBeNull();
+  });
+
+  test("reads the gateway's milliseconds as a time", () => {
+    const read = commentInboxAnswer({ served: true, items: [{ noteId: "n1", path: "a.md", thread: "k7f2", at: NOW }] });
+    expect(read?.items[0]?.at).toBe(new Date(NOW).toISOString());
+  });
+
+  test("the door is addressed by the workspace's name, and the bell only says what the door says", () => {
+    expect(commentsUrl("https://gateway.example.test/mcp", "supa")).toBe("https://gateway.example.test/@supa/files/comments");
+    expect(commentsUrl("https://gateway.example.test/mcp", "../x")).toBeNull();
+    expect(commentsUrl("not a url", "supa")).toBeNull();
+    expect(subscribedTo({ served: true, subscriptions: ["a.md"] }, "a.md")).toBe(true);
+    expect(subscribedTo({ served: true, subscriptions: ["a.md"] }, "b.md")).toBe(false);
+    expect(subscribedTo({ served: true, items: [] }, "a.md")).toBeNull();
   });
 });
 

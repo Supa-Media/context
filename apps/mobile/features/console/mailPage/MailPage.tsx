@@ -71,7 +71,7 @@ export function MailPage({
   const appIO = useMailIO(route.workspaceId);
   const io = fixture?.io ?? appIO;
   const faceOf = useBotFaces(conversations, io, route.workspaceId);
-  const appAsk = useCommentsAsk(fixture === undefined ? route.workspaceId : null);
+  const appAsk = useCommentsAsk(fixture === undefined ? route.workspaceId : null, route.slug);
   const ask = fixture === undefined ? appAsk : (fixture.ask ?? null);
   const inbox = useCommentInbox(ask);
   const [tab, setTab] = useState<InboxTab>("all");
@@ -189,7 +189,7 @@ export function MailPage({
           onOpen(path);
         }}
         onAnswered={inbox.markAnswered}
-        onChanged={inbox.refresh}
+        onChanged={inbox.take}
         {...leave}
       />
     ) : null;
@@ -358,6 +358,7 @@ export function MailPage({
   const views = (
     <InboxTabs
       tab={tab}
+      comments={inbox.served}
       unread={unreadCount(inbox.items)}
       onTab={(next) => {
         setTab(next);

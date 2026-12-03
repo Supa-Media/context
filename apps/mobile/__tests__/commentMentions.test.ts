@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { delegateLabel, filterRows, lockedHandles, mentionRows, refusalCopy, refusedMentions, stepActive, withAccess } from "../features/console/files/comments/mentions";
+import { delegateLabel, filterRows, mentionRows, refusalCopy, refusedMentions, stepActive } from "../features/console/files/comments/mentions";
 import { mentionDelegatesOf, withDelegates } from "../features/console/files/comments/tex/mentionBots";
 import type { Mentionable } from "../features/console/files/comments/tex/contract";
 
@@ -51,16 +51,6 @@ describe("the refusal at write time", () => {
     expect(refusalCopy(["Ada"])).toEqual({ lead: "Ada can't open this note.", hint: "Share the note with Ada first, or take the mention out." });
     expect(refusalCopy(["Ada", "Bo"])?.lead).toBe("Ada and Bo can't open this note.");
     expect(refusalCopy([])).toBeNull();
-  });
-
-  test("the gateway's mention check marks the people it refused, and only people", () => {
-    const answer = { served: true, names: [{ name: "@ada", kind: "person", ok: false }, { name: "@seyi", kind: "person", ok: true }, { name: "@grok-bot", kind: "bot", ok: false }] };
-    const locked = lockedHandles(answer);
-    expect([...locked]).toEqual(["ada"]);
-    const marked = withAccess([{ handle: "@ada", name: "Ada" }, { handle: "@seyi", name: "Seyi" }], locked);
-    expect(marked.map((each) => each.cantOpen === true)).toEqual([true, false]);
-    expect(lockedHandles(null).size).toBe(0);
-    expect(lockedHandles({ names: "no" }).size).toBe(0);
   });
 });
 

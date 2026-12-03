@@ -12,12 +12,13 @@ import { INBOX_TABS, type InboxTab } from "./commentInbox";
 import { MAIL_VIEWS, type MailView } from "./model";
 import { makeStyles as makePageStyles } from "./mailPageStyles";
 
-export function InboxTabs({ tab, unread, onTab }: { tab: InboxTab; unread: number; onTab: (tab: InboxTab) => void }) {
+/** `comments` false where the workspace's comments are not served yet: then only All and Mail are drawn. */
+export function InboxTabs({ tab, unread, comments, onTab }: { tab: InboxTab; unread: number; comments: boolean; onTab: (tab: InboxTab) => void }) {
   const styles = useThemedStyles(makePageStyles);
   const own = useThemedStyles(makeStyles);
   return (
     <View style={styles.views} role="tablist">
-      {INBOX_TABS.map((each) => {
+      {INBOX_TABS.filter((each) => comments || each.id === "all" || each.id === "mail").map((each) => {
         const on = tab === each.id;
         const count = each.id === "comments" && unread > 0 ? unread : null;
         return (

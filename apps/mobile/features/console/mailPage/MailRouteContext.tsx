@@ -20,6 +20,8 @@ export interface MailRoute {
   open: boolean;
   /** The workspace whose mail this is. */
   workspaceId: string;
+  /** Its name, which the gateway's `/@<slug>/files/comments` is addressed by; absent until it is known. */
+  slug?: string;
   /** The reader's own `@handle`, whose own messages are never new to them; absent until it is known. */
   me?: string;
   openMail(): void;
@@ -36,6 +38,7 @@ export function routeMail(
   open: boolean,
   workspaceId: string,
   me?: string,
+  slug?: string,
 ): MailRoute {
   const openMail = () =>
     router.setParams({ mail: "1", map: undefined, trash: undefined, settings: undefined, vault: undefined });
@@ -44,6 +47,7 @@ export function routeMail(
     open,
     workspaceId,
     ...(me === undefined ? {} : { me }),
+    ...(slug === undefined ? {} : { slug }),
     openMail,
     openThread: (path: string) => {
       wantThread(path);
@@ -104,6 +108,7 @@ export function mailRouteFacts(
     selectedContextId: string | null;
     files: { selectedPath: string | null };
     viewer: { name: string };
+    contexts?: readonly { id: string; slug: string }[];
   },
   visitor: unknown,
 ): {
@@ -111,8 +116,11 @@ export function mailRouteFacts(
   workspaceId: string | null;
   selectedPath: string | null;
   me?: string;
+  slug?: string;
 } {
+  const slug = data.contexts?.find((each) => each.id === data.selectedContextId)?.slug;
   return {
+    ...(slug === undefined ? {} : { slug }),
     available: !data.demo && visitor === undefined,
     workspaceId: data.selectedContextId,
     selectedPath: data.files.selectedPath,
@@ -142,19 +150,21 @@ export function useConsoleMailRoute(
     workspaceId,
     selectedPath,
     me,
+    slug,
   }: {
     available: boolean;
     workspaceId: string | null;
     selectedPath: string | null;
     me?: string;
+    slug?: string;
   },
 ): MailRoute | undefined {
   const route = useMemo(
     () =>
       available && workspaceId !== null
-        ? routeMail(router, open, workspaceId, me)
+        ? routeMail(router, open, workspaceId, me, slug)
         : undefined,
-    [available, router, open, workspaceId, me],
+    [available, router, open, workspaceId, me, slug],
   );
   const last = useRef(selectedPath);
   const close = route?.closeMail;

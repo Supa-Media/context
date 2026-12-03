@@ -101,12 +101,12 @@ export function BrowsePane({
   const styles = useThemedStyles(makeStyles);
   const files = data.files;
   const copyNoteText = useCopyNoteText(data);
-  // Subscribe to comments, the bell beside Read (`files/comments/useNoteSubscription.ts`).
-  const subscription = useNoteSubscription(data.visitor !== undefined ? null : data.selectedContextId, files.editor.path, files.say);
   // Following a link, and the breadcrumb's `‹ ›`. `null` outside a console
   // layout — the landing page's demo pane — see `ConsoleNavContext`.
   const nav = useConsoleNav();
   const current = selectedContext(data);
+  // Subscribe to comments, the bell beside Read (`files/comments/useNoteSubscription.ts`).
+  const subscription = useNoteSubscription(data.visitor !== undefined ? null : data.selectedContextId, current?.slug, files.editor.path, files.say);
   const contextLabel = atName(current?.slug ?? "your context");
 
   /*

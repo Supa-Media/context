@@ -17,7 +17,7 @@ import { fonts, pointerType, radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { useFieldFont } from "../../design/fieldFont";
 import { OwnerFace } from "../files/folderPage/Glyphs";
-import { answer, follow, type CommentsAsk } from "../files/comments/commentsRoute";
+import { follow, type CommentsAsk } from "../files/comments/commentsRoute";
 import { delegateLabel } from "../files/comments/mentions";
 import { commentKey, docTitle, overdueLine, personName, viaSubscription, type CommentInboxItem } from "./commentInbox";
 import { itemThread, withThreadEvent, type ItemThread } from "./commentThread";
@@ -49,8 +49,8 @@ export function CommentItem({
   wide: boolean;
   onOpenNote: (path: string, thread: string) => void;
   onAnswered: (key: string, resolved: boolean | null) => void;
-  /** Mute or Unsubscribe went through: the list asks again. */
-  onChanged: () => void;
+  /** Mute or Unsubscribe went through: the door's answer, the list as it is now. */
+  onChanged: (answer: unknown) => void;
   onClose?: () => void;
   onBack?: () => void;
 }) {
@@ -94,7 +94,7 @@ export function CommentItem({
     try {
       await io.write(item.path, next.text, ready.etag);
       if (kind === "comment") setDraft("");
-      if (ask !== null) await answer(ask, item.path, item.thread);
+      // The workspace object sees the note saved and marks the item answered; the list says so at once.
       onAnswered(commentKey(item), kind === "comment" ? null : kind === "resolved");
       await load();
     } catch {
@@ -105,7 +105,9 @@ export function CommentItem({
   };
   const followAs = async (mode: "mute" | "unsubscribe") => {
     if (ask === null) return;
-    if (await follow(ask, item.path, mode, mode === "mute" ? item.thread : undefined)) onChanged();
+    const done = await follow(ask, item.path, mode, mode === "mute" ? item.thread : undefined);
+    if (done.ok) onChanged(done.answer);
+    else setProblem("This couldn't be changed just now. Try again.");
   };
 
   const actions = (
@@ -193,7 +195,8 @@ export function CommentItem({
   const context = ready?.thread.context ?? { before: "", words: item.quote, after: "" };
   const quote = (
     <Text style={[styles.quote, !wide && styles.quotePhone]} numberOfLines={1} testID="comment-item-quote">
-      {`“${context.before === "" ? "" : "…"}${context.before}`}
+      {/* The words lead; what came before them in the sentence is the "…", and the line is cut at its end. */}
+      {`“${context.before === "" ? "" : "…"}`}
       <Text style={styles.quoteWords}>{context.words}</Text>
       {`${context.after}”`}
     </Text>

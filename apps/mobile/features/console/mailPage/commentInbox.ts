@@ -62,7 +62,8 @@ export function commentInboxAnswer(body: unknown): { items: CommentInboxItem[]; 
     const noteId = str(item.noteId);
     const path = str(item.path);
     const thread = str(item.thread);
-    const at = str(item.at);
+    // The gateway sends milliseconds; an ISO string reads the same.
+    const at = typeof item.at === "number" && Number.isFinite(item.at) ? new Date(item.at).toISOString() : str(item.at);
     if (noteId === null || path === null || thread === null || at === null) continue;
     const reason = REASONS.find((each) => each === item.reason) ?? "mention";
     out.push({
@@ -130,6 +131,8 @@ export function unreadCount(items: readonly Pick<CommentInboxItem, "unread" | "r
 /** The words for a writer: `@john` → "John", `grok-bot` → "Grok Bot", "Codex" stays. */
 export function personName(author: string): string {
   const bare = author.replace(/^@/, "");
+  // Initials as a handle (`@lk`) read as initials: "LK".
+  if (author.startsWith("@") && bare.length <= 2) return bare.toUpperCase();
   return bare
     .split(/[-_]+/)
     .filter((part) => part !== "")
