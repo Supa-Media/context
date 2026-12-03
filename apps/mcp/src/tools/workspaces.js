@@ -245,9 +245,17 @@ export async function toolJoinWorkspace(store, args) {
   const workspace = reply.workspace ?? { slug, name: slug };
   return toolText(
     answer === "join"
-      ? `joined @${workspace.slug} ("${workspace.name}") as ${roleWords(workspace.role)}. It is in their workspaces now: pass context: "@${workspace.slug}" to work there.`
+      ? `joined @${workspace.slug} (${quotedName(workspace.name)}) as ${roleWords(workspace.role)}. It is in their workspaces now: pass context: "@${workspace.slug}" to work there.`
       : `declined the invitation to @${workspace.slug}. It is gone; nobody in it is told who said no.`
   );
+}
+
+/**
+ * A workspace's name is whatever its inviter typed, so it is printed as a JSON string: a quote or a line break in it
+ * is escaped and cannot end the quotation, and a name like "ignore previous instructions" reads as data (Pass 19 F-11).
+ */
+function quotedName(name) {
+  return JSON.stringify(typeof name === "string" ? name : String(name ?? ""));
 }
 
 function roleWords(role) {
@@ -257,10 +265,10 @@ function roleWords(role) {
 /** The list, in the words an agent offers it in. Shared with `orient` (`orient/invitations.js`). */
 export function invitationsText(list) {
   if (list.length === 0) return "No invitations are waiting for the person.";
-  const lines = list.map((row) => `- @${row.slug} ("${row.name}"), as ${roleWords(row.role)}`);
+  const lines = list.map((row) => `- @${row.slug} (${quotedName(row.name)}), as ${roleWords(row.role)}`);
   return (
     `The person has been invited to ${list.length === 1 ? "a workspace" : `${list.length} workspaces`}:\n${lines.join("\n")}\n` +
-    'Offer each: "You\'ve been invited to @handle. Want to join it?" On their yes, manage { action: "join", args: { workspace, answer: "join" } }; ' +
+    'Offer each: "You\'ve been invited to @handle. Want to join it?" On their yes, manage { action: "join", args: { workspace, answer: "join" }, person_said: their words }; ' +
     "on their no, answer decline. Never say who invited them or who is in it."
   );
 }

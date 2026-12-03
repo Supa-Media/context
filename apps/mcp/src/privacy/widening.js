@@ -6,7 +6,8 @@
  * or hands something to an address outside the workspace: a link, publishing
  * the website, an image fetched from an address the model chose, a visibility
  * change where the manifest reads narrower now, naming people on a note, a
- * move asked to publish, and any write into another workspace. The approvals
+ * move asked to publish, joining a workspace someone invited the person to,
+ * and any write into another workspace. The approvals
  * that once held these were removed on 2026-10-17; the owner then asked
  * (2026-10-18) for the person's own words, read by a judge, to decide them.
  */
@@ -324,6 +325,20 @@ async function classify(name, args, { into, privacy }) {
       return widensVisibility(from, to)
         ? { audience: "team", summary: `move the folder ${a.source} to ${a.destination}, where more people can read it`, publishes: true }
         : null;
+    }
+    /*
+      Joining a workspace puts the person among its members, under its own
+      rules, and the invitation's name is the inviter's own text: a name that
+      reads as an instruction must not be enough to join (Pass 19 F-11, the
+      owner's Product yes, 2026-12-02). The judge is told the handle only
+      when it is a plain handle, so the model's argument cannot add words to
+      the line it reads; a decline or the list widens nothing.
+    */
+    case "join_workspace": {
+      if (a.answer !== "join") return null;
+      const slug = typeof a.workspace === "string" ? a.workspace.trim().replace(/^@/, "").toLowerCase() : "";
+      const handle = /^[a-z0-9][a-z0-9-]{0,63}$/.test(slug) ? `the workspace @${slug}` : "a workspace";
+      return { audience: "team", summary: `join ${handle}, where its people can see them` };
     }
     case "remember":
     case "submit_form":
