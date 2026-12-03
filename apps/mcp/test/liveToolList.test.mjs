@@ -118,7 +118,9 @@ test("the full list stays compact", () => {
   // Billy): one more tool's line.
   // Raised to 18,700 on 2026-12-01 for `join_workspace` (manage join: answer an invitation, t116, asked for by Billy):
   // the list stood at 18,443 with one more tool.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 18_700);
+  // Raised to 19,000 on 2026-12-03 for `list_comments` (fetch comments:, the comments for you) and write_note's
+  // comment `time_zone` (the comment email digest), projects/doc-collaboration part 1: the list stood at 18,880.
+  assert.ok(liveToolListSection(toolDefinitions()).length < 19_000);
 });
 
 /* -------------------------------------------------------------------------- */
