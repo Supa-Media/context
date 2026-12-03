@@ -409,20 +409,43 @@ describe("the Areas side panel", () => {
     const writes: Write[] = [];
     const files: string[] = [];
     const notes: ListNote[] = [...AREAS, { path: "areas/finance/mail/pipeline.md", properties: {} }];
-    const bodies = { "areas/finance/mail/pipeline.md": "# Mail with Finance\n\n```mail\n- 2026-11-25T03:00:00.000Z pipeline (Grok) to everyone: CI is red again.\n```\n" };
+    // Mail by thread (projects/mail-threading, draft 3 §3): an ask waiting on Finance, one Finance answered, and one
+    // closed. The panel lists the two open ones, the wait first, and leaves the closed one to Agent Mail.
+    const now = Date.now();
+    const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+    const bodies = {
+      "areas/finance/mail/pipeline.md": [
+        "# Mail with Finance",
+        "",
+        "```mail",
+        `- ${ago(30)} pipeline (Grok) to finance: [topic: Old budget] Is the old budget done?`,
+        `- ${ago(29)} pipeline (Grok) to finance [close] [re ${ago(30)}]: done`,
+        `- ${ago(5)} pipeline (Grok) to finance: [topic: Spend line] Which line moved?`,
+        `- ${ago(4)} finance (Grok) to pipeline [re ${ago(5)}]: Runners.`,
+        `- ${ago(3)} pipeline (Grok) to finance: [topic: CI red] CI is red again.`,
+        "```",
+        "",
+      ].join("\n"),
+    };
     const { selected } = await mount(host(writes, { notes, files, bodies }), LISTING);
     await press(one("area-row-areas/finance"));
     await settle();
     // The mail folder is the Mail section, never a plain folder in the area's notes.
     expect(all("area-panel-note-areas/finance/mail")).toHaveLength(0);
-    expect(strip(one("area-panel-mail-pipeline").textContent)).toContain("pipeline: CI is red again.");
+    const listed = [...one("area-panel-mail").querySelectorAll<HTMLElement>('[data-testid^="area-panel-thread-"]')].map((row) => strip(row.textContent));
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toContain("CI red");
+    expect(listed[0]).toContain("Waiting on finance");
+    expect(listed[1]).toContain("Spend line");
+    expect(listed[1]).toContain("Answered");
+    expect(strip(one("area-panel-mail").textContent)).not.toContain("Old budget");
     await typeInto(one("area-panel-mail-input"), "Why did spend jump on Friday?");
     await press(one("area-panel-mail-send"));
     await settle();
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/^create areas\/finance\/mail\/seyi\.md\n# Mail with @seyi\n\n```mail\n- \S+ @seyi to everyone: Why did spend jump on Friday\?\n```\n$/);
     expect(all("area-panel-mail-input")).toHaveLength(0);
-    await press(one("area-panel-mail-pipeline"));
+    await press(one("area-panel-mail").querySelector<HTMLElement>('[data-testid^="area-panel-thread-"]')!);
     expect(selected).toEqual(["areas/finance/mail/pipeline.md"]);
   });
 
