@@ -40,6 +40,13 @@ async function homeCode(ctx: QueryCtx, chat: Doc<"textGroups">, pinned: Id<"work
   return "ok";
 }
 
+// The job log is public, so a chat's last-seen time is a bucket, never minutes: a row cannot be tied to a person by when they texted.
+function seenBucket(ms: number): "under_1h" | "under_1d" | "older" {
+  if (ms < 3_600_000) return "under_1h";
+  if (ms < 86_400_000) return "under_1d";
+  return "older";
+}
+
 async function noteHash(groupKey: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(groupKey));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -106,7 +113,7 @@ export const census = internalQuery({
         home: await homeCode(ctx, chat, pinned),
         homeUsers: chat.homeUsers?.length ?? 0,
         boundToAWorkspace: chat.workspaceId !== undefined,
-        minutesSinceSeen: Math.round((now - chat.lastSeenAt) / 60_000),
+        seen: seenBucket(now - chat.lastSeenAt),
         ...(await payer(ctx, chat)),
       });
     }

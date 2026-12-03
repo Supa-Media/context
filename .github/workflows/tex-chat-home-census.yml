@@ -18,7 +18,7 @@ on:
           - production
         default: staging
       recent:
-        description: "How many of the chats seen most lately to describe (0 to 5)."
+        description: "How many of the chats seen most lately to describe (0 to 5); staging only; must be 0 on production."
         required: false
         default: "3"
 
@@ -46,9 +46,11 @@ jobs:
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           RECENT: ${{ inputs.recent }}
+          ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
           case "$RECENT" in [0-5]) ;; *) echo "::error::recent is 0 to 5"; exit 1 ;; esac
+          if [ "$ENVIRONMENT" = "production" ] && [ "$RECENT" != "0" ]; then echo "::error::recent describes single chats' payers; run it on staging only (pass recent 0 on production)"; exit 1; fi
           args=$(jq -cn --argjson n "$RECENT" '{recent:$n}')
           # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
           answer=$(npx convex run functions/texChatHomeCensus:census "$args" 2>/dev/null)

@@ -39,7 +39,7 @@ function reply(text, { thread, author, body, at }) {
 }
 
 test("which @names a comment tags", () => {
-  assert.deepEqual(commentTags("@Grok-Bot can you and @steve-jobs. look? cc dev@supa.media, see @supa/areas/x"), ["grok-bot", "steve-jobs"]);
+  assert.deepEqual(commentTags("@Grok-Bot can you and @steve-jobs. look? cc ada@example.test, see @supa/areas/x"), ["grok-bot", "steve-jobs"]);
   assert.deepEqual(commentTags("(@workhorse) @workhorse"), ["workhorse"]);
   assert.deepEqual(commentTags("no tags here"), []);
 });
