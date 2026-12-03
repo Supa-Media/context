@@ -296,10 +296,13 @@ export function noteWriteToolDefinitions() {
               "add highlights the quoted words and starts a thread; reply, resolve, reopen and delete act on a thread by the id read_note lists. " +
               "An @name in text, or in mention, makes it a comment for that person or bot (fetch comments: lists yours); someone who can't open the note can't be mentioned. " +
               "subscribe / unsubscribe follow a whole note's new threads; mute / unmute one thread (with thread). Replying or resolving answers what waited for you there. " +
+              "read marks your comments on the note (or one thread) read, so the comment email never repeats them. " +
+              "email_on / email_off / email_status: your own comment email in this workspace (off until you turn it on; at most one every 4 hours plus an end-of-day roundup, never 9 PM to 8 AM in time_zone); these need no path. " +
               "On a sheet (.csv) add names a cell: row (from 1, the sheet's first row) or line (the file line read_sheet prints, 2 for the first row), and column; quote and occurrence are for notes. " +
               "The gateway writes the anchor and the log line into the note itself, signed with this connection's name.",
             properties: {
-              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete", "subscribe", "unsubscribe", "mute", "unmute"] },
+              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete", "subscribe", "unsubscribe", "mute", "unmute", "read", "email_on", "email_off", "email_status"] },
+              time_zone: { type: "string", description: "email_on: your IANA time zone, e.g. America/Chicago, for the quiet hours; without it your account's is used." },
               quote: {
                 type: "string",
                 description: "add: the exact words to highlight, as they read in the note (without markup the reader does not see).",
@@ -309,7 +312,7 @@ export function noteWriteToolDefinitions() {
                 minimum: 1,
                 description: "add: which appearance of quote, counting from 1, when it appears more than once.",
               },
-              thread: { type: "string", description: "reply, resolve, reopen, delete, mute, unmute: the thread id, e.g. k7f2." },
+              thread: { type: "string", description: "reply, resolve, reopen, delete, mute, unmute (and optionally read): the thread id, e.g. k7f2." },
               mention: {
                 type: "array",
                 items: { type: "string" },

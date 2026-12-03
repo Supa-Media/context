@@ -69,9 +69,9 @@ export const isPerson = (who) => typeof who === "string" && who.startsWith("@");
 
 /**
  * @param {any} sql
- * @param {{now?: () => number}} deps
+ * @param {{now?: () => number, onPing?: () => void}} deps `onPing` after each item made or made unread again (the email digest re-arms on it).
  */
-export function commentPings(sql, { now = Date.now } = {}) {
+export function commentPings(sql, { now = Date.now, onPing = () => {} } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
 
   function prune(who, at) {
@@ -102,6 +102,7 @@ export function commentPings(sql, { now = Date.now } = {}) {
         typeof via === "string" && via !== "" ? whoKey(via) : null,
       );
       prune(key, now());
+      onPing();
       return true;
     },
     /** `who` answered in this thread at `at` (replied, resolved, or closed it): their item there is answered. */
