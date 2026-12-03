@@ -551,6 +551,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A replay reads the activity feed, and a move line carries its pairs](./app-and-console/live-map-history.md)
 - [Moves between workspaces are read from the control plane, and an agent's move now leaves a row there](./app-and-console/live-map-history.md#moves-between-workspaces-are-read-from-the-control-plane-and-an-agents-move-now-leaves-a-row-there-2026-10-07)
 - [A replay is served from a history index in the context's own database](./app-and-console/live-map-history.md#a-replay-is-served-from-a-history-index-in-the-contexts-own-database-2026-10-09)
+- [A live mock runs on a workers.dev sandbox, handed its page by postMessage](./app-and-console/live-mocks.md)
 
 ## [Meetings](./meetings.md)
 

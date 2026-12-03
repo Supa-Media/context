@@ -505,5 +505,6 @@ test/commentPings.test.mjs
 test/commentInbox.test.mjs
 test/mailThreads.test.mjs
 test/mailThreadsViews.test.mjs
+test/liveMocks.test.mjs
 test/tableEmbeds.test.mjs
 test/texStagingUndo.test.mjs
