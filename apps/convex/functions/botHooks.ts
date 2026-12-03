@@ -472,6 +472,8 @@ export const callBotHook = internalAction({
       answer_in: v.optional(v.string()),
       thread: v.optional(v.string()),
       topic: v.optional(v.string()),
+      /** A comment call's comment key, sent again as `Idempotency-Key` on every attempt of this call. */
+      comment_id: v.optional(v.string()),
     }),
   },
   returns: outcome,
@@ -507,6 +509,9 @@ export const callBotHook = internalAction({
           "x-webhook-timestamp": at,
           "x-webhook-signature-v2": signature,
         };
+        // A comment call names its comment, the same on a retry, so a receiver can drop a second delivery.
+        const commentId = typeof args.payload.comment_id === "string" && args.payload.comment_id !== "" ? args.payload.comment_id : null;
+        if (commentId !== null) headers["idempotency-key"] = `comment:${commentId}`;
         if (header !== null) headers[header.name] = header.value;
         status = await post(url.href, { method: "POST", headers, body });
         if (status !== 0 && status < 500) break;

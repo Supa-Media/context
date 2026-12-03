@@ -1,0 +1,134 @@
+/**
+ * Whether a person may open a note, decided in the workspace object for someone who is not the caller: what a mention
+ * needs (projects/doc-collaboration, part 1: "someone who can't open the note can't be mentioned"). The same
+ * permission check every read here goes through (`canSee` over the held rules), with the person's clearance built the
+ * way their own read would be built:
+ *
+ *   - **A member** (this object decides its members, home `object`): `judgedReader` over the names their row grants
+ *     give them (`accessNamesFor`), `private` only for an owner, as `serve.js` `judgeFor` judges their own reads.
+ *   - **Anyone else**: the names the grant rows give their account, read as a guest, as `grantView.js` judges them.
+ *
+ * Where this object cannot decide (its notes or members not here yet, no rules held, nobody known by that handle) the
+ * answer is `null`, and every caller treats `null` as "may not": a mention is refused, a ping is not queued. A grant to
+ * a group on one note is not counted toward a person here (their group ids are not kept beside their member row), so
+ * such a person is refused rather than let through. It never widens: it can only say no where a read would say yes.
+ *
+ * Also here: a note's owner (its `owner:` front matter, else a personal workspace's own person) and a person's
+ * delegate (their person card's `delegate:`), the two other facts that decide who a comment is for.
+ */
+
+import { canSee, PrivacyOverrides, READS_AS_GUEST } from "../privacy/engine.js";
+import { accessNamesFor } from "../privacy/rowAccess.js";
+import { HOMES } from "./api.js";
+import { ACCESS_HOMES } from "./access.js";
+import { judgedReader } from "./members.js";
+import { handleKey } from "./handleCache.js";
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+
+const { cardMailName, cardOwner } = botFolders;
+
+function parsed(held) {
+  const overrides = new PrivacyOverrides();
+  for (const note of held.notes) overrides.set(note.path, note.visibility);
+  return { rules: held.folders.map((folder) => ({ prefix: folder.prefix, vis: folder.visibility })), overrides };
+}
+
+/**
+ * `sees(userId, path)` → `true`, `false`, or `null` where this object cannot decide.
+ *
+ * @param {{rows: any, members?: any, access?: any}} store
+ */
+export function personSees(store, userId, path, now = Date.now()) {
+  const { rows, members, access } = store;
+  if (typeof userId !== "string" || userId === "" || typeof path !== "string") return null;
+  if (rows?.home?.() !== HOMES.OBJECT || !members || members.home() !== ACCESS_HOMES.OBJECT || !access) return null;
+  const judged = access.judged(now);
+  if (judged === null) return null;
+  const member = members.member(userId);
+  if (member !== null) {
+    const held = rows.rules("member");
+    if (held === null) return null;
+    const names = accessNamesFor({ userId, member: true }, judged);
+    const reader = judgedReader(members, { userId, scope: member.role === "owner" ? "private" : "team", groups: names });
+    if (reader === null) return null;
+    const { rules, overrides } = parsed(held);
+    return canSee(path, reader.scope, rules, overrides, reader.tokens);
+  }
+  const held = rows.rules("guest");
+  if (held === null) return null;
+  const names = accessNamesFor({ userId, emails: [] }, judged);
+  if (names.length === 0) return false;
+  const { rules, overrides } = parsed(held);
+  return canSee(path, "team", rules, overrides, new Set([...names, READS_AS_GUEST]));
+}
+
+/**
+ * The account a handle belongs to, as this object was told: by a signed-in person's own session or the control
+ * plane's answer (`commentPings.js` `learn`), else the handle cache's user entry (`handleCache.js`). Null when unknown.
+ */
+export function userOfHandle(store, pings, handle, now = Date.now()) {
+  const told = pings.userOf(handle);
+  if (told !== null) return told;
+  const cached = typeof store.handles?.get === "function" ? store.handles.get(handleKey(handle) ?? "", now) : null;
+  return cached?.kind === "user" ? cached.id : null;
+}
+
+/** Whether the person `@handle` may open `path`: true, false, or null where it can't be decided (treated as no). */
+export function handleSees(store, pings, handle, path, now = Date.now()) {
+  // A personal workspace's own person opens every note in it.
+  const own = ownerHandle(store);
+  if (own !== null && own === String(handle).replace(/^@/, "").toLowerCase()) return true;
+  const userId = userOfHandle(store, pings, handle, now);
+  return userId === null ? null : personSees(store, userId, path, now);
+}
+
+/** A personal workspace's own handle (`@ada`'s workspace → `ada`), or null for a shared one or one not told yet. */
+export function ownerHandle(store) {
+  const identity = typeof store.members?.getMeta === "function" ? store.members.getMeta("identity") : null;
+  return identity?.kind === "personal" && typeof identity.slug === "string" ? identity.slug.toLowerCase() : null;
+}
+
+const word = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+
+/**
+ * The note's owner as `@handle`: its `owner:` front matter when that names a person, else a personal workspace's own
+ * person; null otherwise (a shared workspace's note with no owner line tells no owner of new threads).
+ */
+export function noteOwner(store, props) {
+  const said = word(props?.owner);
+  if (said !== null && /^@[a-z0-9][a-z0-9._-]{0,63}$/i.test(said)) return said.toLowerCase();
+  const own = ownerHandle(store);
+  return own === null ? null : `@${own}`;
+}
+
+/** A note's front matter, read from its facts, or null. Read here, unfiltered: nothing of it is handed to a reader. */
+export function propsOf(facts, path) {
+  if (typeof facts?.props !== "function") return null;
+  try {
+    const found = facts.props({ paths: [path] }, () => true).props?.[0];
+    if (!found || found.sealed) return null;
+    return JSON.parse(found.props ?? "null")?.properties ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The bot a person's mentions go to first: their person card's `delegate:` (`<areas>/people/<handle>.md`,
+ * `kind: person`), as the mail name that bot's card signs. Null where the person has no card or no delegate.
+ */
+export function delegateOf(bots, facts, areasRoot, handle) {
+  const root = typeof areasRoot === "function" ? areasRoot() : areasRoot;
+  const name = String(handle ?? "").replace(/^@/, "").toLowerCase();
+  if (typeof root !== "string" || root === "" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) return null;
+  const props = propsOf(facts, `${root}/people/${name}.md`);
+  if (props === null || props.kind !== "person") return null;
+  const delegate = word(props.delegate);
+  if (delegate === null || delegate.startsWith("@")) return null;
+  // Only a bot the person owns holds their mentions (its card in `bots/<handle>/` or `belongs_to: "@handle"`): a card
+  // anyone may edit must not send another person's mentions, and the notes they name, to somebody else's bot.
+  const card = typeof bots?.cardOf === "function" ? bots.cardOf(delegate) : null;
+  if (card === null || cardOwner(card) !== `@${name}`) return null;
+  const mail = cardMailName(card);
+  return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
+}

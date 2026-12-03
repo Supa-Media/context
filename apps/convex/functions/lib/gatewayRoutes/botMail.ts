@@ -24,6 +24,15 @@ function threadOf(body: Record<string, unknown>, type: "mail" | "routine"): { th
   return topic !== null && topic.length <= 80 && !/[\u0000-\u001f]/.test(topic) ? { thread, topic } : { thread };
 }
 
+/**
+ * A comment's key (`<thread>|<author>|<at>`, `apps/mcp/src/workspaceStore/commentTags.js`), the webhook call's
+ * idempotency key, when it is well formed; nothing otherwise.
+ */
+function commentIdOf(body: Record<string, unknown>): { comment_id?: string } {
+  const comment = stringField(body, "comment");
+  return comment !== null && comment.length <= 200 && !/[\u0000-\u001f]/.test(comment) ? { comment_id: comment } : {};
+}
+
 export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note. A
   // comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) names any note and its thread, no area.
@@ -44,7 +53,7 @@ export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string,
   const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
     workspaceId: cleared.workspaceId,
     bot,
-    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread } : threadOf(body, type)) },
+    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread, ...commentIdOf(body) } : threadOf(body, type)) },
   });
   return json(result);
 }

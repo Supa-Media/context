@@ -14,9 +14,10 @@ export function createBotMailMethods({ post }) {
      * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; `"comment"` for a comment
      * that tagged the bot, with its `thread`; mail otherwise.
      */
-    async botMail(workspaceId, { bot, area, note, from, type, thread, topic }) {
-      // A comment that tagged the bot (`workspaceStore/commentTags.js`) names its comment thread.
-      if (type === "comment") return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, type, thread }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
+    async botMail(workspaceId, { bot, area, note, from, type, thread, topic, comment }) {
+      // A comment that tagged the bot (`workspaceStore/commentTags.js`) names its comment thread, and the comment's key,
+      // which the webhook call carries as its idempotency key so a retry is recognised as the same comment.
+      if (type === "comment") return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, type, thread, ...(typeof comment === "string" && comment !== "" ? { comment } : {}) }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
       // A mail line's thread and topic ride along (`projects/mail-threading`): a topic is a few words its sender chose.
       const threaded = type !== "routine" && typeof thread === "string" ? { thread, ...(typeof topic === "string" ? { topic } : {}) } : {};
       return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, ...(type === "routine" ? { type } : {}), ...threaded }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });

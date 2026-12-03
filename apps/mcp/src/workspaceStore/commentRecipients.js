@@ -1,0 +1,78 @@
+/**
+ * Who one new comment is for (projects/doc-collaboration, part 1, signed off 2026-12-03). Pure: the watch
+ * (`commentTags.js`) hands it what the note, its follow rows and the bot cards say, and keeps what it answers
+ * (`commentPings.js`).
+ *
+ * In this order, and each holder once, under the first (strongest) reason that reaches them, so someone who is the
+ * note's owner, mentioned and subscribed at once gets one item:
+ *
+ *   1. `mention`: each `@name` the comment tags. A bot by its card's mail name; anyone else as a person. A person whose
+ *      card names a `delegate:` is reached through that bot first (`via` the person), never past it.
+ *   2. `owner`: the note's owner, for a new thread only.
+ *   3. `following`: who commented earlier in this thread, and who already holds an item on it (commenting follows that
+ *      thread, and only that thread).
+ *   4. `subscribed`: who subscribed to the whole note.
+ *
+ * Never its own author, never Tex (it answers `@Tex` in the editor). A person reaches the list only where `sees` says
+ * they may open the note: a mention of someone who may not is left out here, and refused at write time by the gateway.
+ * A muted thread and an unsubscribed note keep everything but a mention away.
+ */
+
+import { isPerson, whoKey } from "./commentPings.js";
+
+/**
+ * @param {{
+ *   author: string, first: boolean, tags: string[], earlier: string[], holders: string[], owner: string | null,
+ *   follows: {subscribed: Set<string>, unsubscribed: Set<string>, muted: Set<string>}, thread: string,
+ *   botOf: (tag: string) => string | null, sees: (handle: string) => boolean | null, delegateOf: (handle: string) => string | null,
+ * }} input
+ * @returns {{to: Map<string, {reason: string, via: string | null}>, refused: string[]}}
+ */
+export function recipientsFor({ author, first, tags, earlier, holders, owner, follows, thread, botOf, sees, delegateOf }) {
+  const self = authorKey(author, botOf);
+  const to = new Map();
+  const refused = [];
+  const quiet = (who) => follows.unsubscribed.has(who) || follows.muted.has(`${who}|${thread}`);
+  const add = (who, reason, via = null) => {
+    if (who === null || who === self || to.has(who)) return;
+    if (reason !== "mention" && quiet(who)) return;
+    if (isPerson(who) && sees(who) !== true) {
+      if (reason === "mention") refused.push(who);
+      return;
+    }
+    to.set(who, { reason, via });
+  };
+  for (const tag of tags) {
+    if (tag === "tex") continue;
+    const bot = botOf(tag);
+    if (bot !== null) {
+      add(bot, "mention");
+      continue;
+    }
+    const person = whoKey(`@${tag}`);
+    if (person === null || person === self) continue;
+    const delegate = delegateOf(person);
+    // Routed through the delegate only where the person may open the note; a delegate never widens who is told.
+    if (delegate !== null && delegate !== self && !to.has(delegate)) {
+      if (sees(person) !== true) {
+        refused.push(person);
+        continue;
+      }
+      to.set(delegate, { reason: "mention", via: person });
+      continue;
+    }
+    add(person, "mention");
+  }
+  if (first && owner !== null) add(whoKey(owner), "owner");
+  for (const who of [...earlier, ...holders]) add(whoKey(who), "following");
+  for (const who of follows.subscribed) add(who, "subscribed");
+  return { to, refused: [...new Set(refused)] };
+}
+
+/** A comment's author as items are kept: `@ada` for a person; a bot's mail name where a card signs it; else null. */
+export function authorKey(author, botOf) {
+  const wrote = String(author ?? "").trim();
+  if (wrote.startsWith("@")) return whoKey(wrote);
+  const mail = whoKey(wrote);
+  return mail !== null && botOf(mail) === mail ? mail : null;
+}
