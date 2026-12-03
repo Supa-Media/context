@@ -8,7 +8,7 @@
  * client types names them. A handle told with its account is kept (`commentPings.js` `learn`), so a mention of that
  * person typed in the app can be judged here later.
  *
- * - `ws.comments.inbox` `{reader, filter?}` → `{served, items, counts}` (`commentInbox.js`).
+ * - `ws.comments.inbox` `{reader, filter?}` → `{served, items, counts, subscriptions}` (`commentInbox.js`); `subscriptions` the paths the reader subscribed to and may open.
  * - `ws.comments.check` `{path, names, resolved?}` → `{served, names: [{name, kind: "person"|"bot"|"tex", ok}]}`:
  *   whether each named person may open the note (`commentReach.js`); `resolved` are the control plane's answers for
  *   handles the gateway had to ask about (`{handle, userId}`), kept so the object knows them next time.
@@ -58,7 +58,7 @@ export function serveComments(store, op, fields, judge) {
     const whos = whosOf(store, fields.reader);
     if (whos.length === 0) return { served: true, items: [], counts: { total: 0, unread: 0, overdue: 0 } };
     const filter = FILTERS.has(fields.filter) ? fields.filter : "all";
-    return { served: true, ...commentInbox(store, pings, whos, (row) => judge.sees(row), { filter }) };
+    return { served: true, ...commentInbox(store, pings, whos, (row) => judge.sees(row), { filter }), subscriptions: subscriptionsOf(store, pings, whos, judge) };
   }
   const path = typeof fields.path === "string" ? fields.path : "";
   const row = path === "" ? null : liveRowByPath(store.sql, path);
@@ -89,6 +89,24 @@ export function serveComments(store, op, fields, judge) {
     return { served: true, found: true, answered };
   }
   return { served: false };
+}
+
+const MAX_SUBSCRIPTIONS = 500;
+
+/**
+ * The paths of the notes `whos` subscribed to as a whole (a Subscribe row with no thread), for the app's bell: only
+ * live notes the reader may open, so a subscription to a note since held back names nothing.
+ */
+function subscriptionsOf(store, pings, whos, judge) {
+  const paths = new Set();
+  for (const who of whos) {
+    for (const follow of pings.followsBy(who)) {
+      if (follow.mode !== "subscribe" || follow.thread !== "" || paths.size >= MAX_SUBSCRIPTIONS) continue;
+      const row = store.rows.byNoteId(follow.noteId);
+      if (row !== null && typeof row?.path === "string" && judge.sees(row)) paths.add(row.path);
+    }
+  }
+  return [...paths].sort();
 }
 
 /** One name of a mention: a bot by its card, Tex, or a person who may or may not open the note. */
