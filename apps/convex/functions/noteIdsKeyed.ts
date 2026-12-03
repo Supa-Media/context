@@ -18,7 +18,7 @@
 
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery, type MutationCtx } from "../_generated/server";
+import { internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { isPlumbing } from "./lib/privacy";
 import { convexNodeTable } from "./lib/nodes/convexTable";
@@ -66,24 +66,27 @@ export const notesFor = internalQuery({
     /** Paths with no live note whose new note would be kept in Tex's Durable Object (`texHome.ts`), with its owner. */
     texHomes: v.array(v.object({ path: v.string(), owner: v.string() })),
   }),
-  handler: async (ctx, { workspaceId, paths }) => {
-    const notes: NoteEntry[] = [];
-    const empty: Array<{ asked: string; path: string }> = [];
-    const moving = await movingRowMoves(ctx.db, workspaceId);
-    for (const asked of [...new Set(paths)]) {
-      // A built-in folder's default name reaches the folder doing that job now (`folderJobs.ts`),
-      // answered under the path asked, which is the one the caller looks it up by.
-      const path = await keyedPathOf(ctx.db, workspaceId, asked, moving);
-      const row = await nodeAt(ctx.db, workspaceId, path);
-      const entry = row === null ? null : entryOf(row);
-      if (entry !== null) notes.push({ ...entry, path: asked });
-      if (entry === null || entry.state === "gone") empty.push({ asked, path });
-    }
-    const homes = await texHomesFor(ctx, workspaceId, empty.map(({ path }) => path));
-    const texHomes = empty.flatMap(({ asked, path }) => (homes.has(path) ? [{ path: asked, owner: homes.get(path)! }] : []));
-    return { keyed: true, notes, texHomes };
-  },
+  handler: async (ctx, { workspaceId, paths }) => await notesForPaths(ctx, workspaceId, paths),
 });
+
+/** `notesFor`'s answer, shared with `/gateway/note-ids/lookup`'s one query (`noteIdsLookup.ts`). */
+export async function notesForPaths(ctx: QueryCtx, workspaceId: Id<"workspaces">, paths: string[]) {
+  const notes: NoteEntry[] = [];
+  const empty: Array<{ asked: string; path: string }> = [];
+  const moving = await movingRowMoves(ctx.db, workspaceId);
+  for (const asked of [...new Set(paths)]) {
+    // A built-in folder's default name reaches the folder doing that job now (`folderJobs.ts`),
+    // answered under the path asked, which is the one the caller looks it up by.
+    const path = await keyedPathOf(ctx.db, workspaceId, asked, moving);
+    const row = await nodeAt(ctx.db, workspaceId, path);
+    const entry = row === null ? null : entryOf(row);
+    if (entry !== null) notes.push({ ...entry, path: asked });
+    if (entry === null || entry.state === "gone") empty.push({ asked, path });
+  }
+  const homes = await texHomesFor(ctx, workspaceId, empty.map(({ path }) => path));
+  const texHomes = empty.flatMap(({ asked, path }) => (homes.has(path) ? [{ path: asked, owner: homes.get(path)! }] : []));
+  return { keyed: true as const, notes, texHomes };
+}
 
 /** Whether another row of the workspace already holds this note id, at any path. */
 async function noteIdHeldElsewhere(ctx: MutationCtx, workspaceId: Id<"workspaces">, noteId: string, path: string): Promise<boolean> {
