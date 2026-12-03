@@ -5,6 +5,7 @@ import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
 import { MailFixture } from "./MailFixture";
+import { CommentCardFixture } from "./CommentCardFixture";
 import { MailPageFixture } from "./MailPageFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
@@ -120,6 +121,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The Mail page beside the rail's Mail button, on long, real-shaped mail. See its own header.
   if (first(params.screen) === "mail-page") return <MailPageFixture />;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
+  // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
+  if (first(params.screen) === "comment-card") return <CommentCardFixture />;
   // The notice band's lines for a move into another workspace. See its own header.
   if (first(params.screen) === "move-notice") return <MoveNoticeFixture at={first(params.at)} />;
   if (first(params.screen) === "meeting-join") return <MeetingJoinFixture view={first(params.at)} />;

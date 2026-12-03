@@ -5,7 +5,7 @@
  * it and for how long; resolved folds to two lines.
  */
 
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, Text as Span, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { space } from "../../design/tokens";
@@ -22,9 +22,10 @@ export function MentionWords({ text, style }: { text: string; style: object }) {
     <>
       {mentionParts(text).map((part, at) =>
         part.mention ? (
-          <Text key={at} style={style}>
+          // A bare span, so the words around it set its size and only colour and weight change.
+          <Span key={at} style={style}>
             {part.text}
-          </Text>
+          </Span>
         ) : (
           part.text
         ),

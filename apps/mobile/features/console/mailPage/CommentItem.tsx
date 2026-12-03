@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text as Span, TextInput, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { fonts, pointerType, radii, space } from "../../design/tokens";
@@ -197,7 +197,7 @@ export function CommentItem({
     <Text style={[styles.quote, !wide && styles.quotePhone]} numberOfLines={1} testID="comment-item-quote">
       {/* The words lead; what came before them in the sentence is the "…", and the line is cut at its end. */}
       {`“${context.before === "" ? "" : "…"}`}
-      <Text style={styles.quoteWords}>{context.words}</Text>
+      <Span style={styles.quoteWords}>{context.words}</Span>
       {`${context.after}”`}
     </Text>
   );
