@@ -17,6 +17,8 @@ import {
   supported as collaborationSupported,
 } from "@context/collaboration";
 import { MAX_NOTE_BYTES, type FileStore } from "./store";
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
+import { inlineMockRefusal } from "@context/shared/src/htmlMocks.cjs";
 import { assertNoNameTwin } from "./nameTwins";
 import { FileOpError, notFound } from "./errors";
 import { requirePath } from "./paths";
@@ -105,6 +107,9 @@ export async function writeFile(
       `A note must be at most ${MAX_NOTE_BYTES} bytes.`,
     );
   }
+  // An inline live mock over 50 KB is refused here as through `write_note`, in the same words (`htmlMocks.cjs`).
+  const mockRefusal = isNotePath(path) ? inlineMockRefusal(options.text) : null;
+  if (mockRefusal !== null) throw new FileOpError("CONTENT_TOO_LARGE", mockRefusal);
 
   const state = await loadPrivacyState(store);
   // Creating a note somewhere a team caller cannot see means creating a note

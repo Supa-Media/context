@@ -19,7 +19,10 @@ into the Markdown-only paths (the note editor, live co-editing, front matter,
 forms), export would hand out `.csv.md` files no spreadsheet opens, and every
 existing sheet would need renaming. The owner preferred one central list.
 
-The list has three kinds. A **note** is `.md`, a **sheet** is `.csv`, and a
+The list has four kinds. A **note** is `.md`, a **sheet** is `.csv`, a **mock**
+is `.html`, a live page a note embeds (added 2026-12-03,
+[live-mocks](./app-and-console/live-mocks.md); it takes its folder's visibility,
+never an override of its own), and a
 **file** is everything else: bytes Context stores and shows but never opens as
 text. `isTextFilePath` is "text Context reads and writes" (listing, search,
 visibility, saving); `isNotePath` is "Markdown on purpose" (forms, pages,

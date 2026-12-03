@@ -9,6 +9,7 @@ import {
 } from "@context/collaboration";
 import { describeDrawing, isDrawingPath, parseDrawing } from "../../../../../packages/drawings/src/excalidraw.js";
 import { drawingEmbedLine } from "../../notes/embeds.js";
+import { mockEmbedLines } from "../../notes/mockStubs.js";
 import { encryptedNoteRefusal, openStoredNote } from "../../notes/sealing.js";
 import { forwardPath, readForwarding } from "../../forwarding.js";
 import { listVisibleNoteKeys } from "../../notes/visibleKeys.js";
@@ -217,13 +218,15 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
     ), { path, text: "", encrypted: false, noteId });
   }
   const actualText = collaboration?.text ?? opened.text;
+  // The live mocks it carries, one line each: never their script (`notes/mockStubs.js`).
+  const mockLines = await mockEmbedLines(view, { text: actualText, notePath: path, scope, rules, overrides });
   return withOpened(toolText(
     `etag: ${collaboration?.etag ?? obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}${marker}${collaborationMarker}` +
       // Said out loud rather than served silently: a caller that arrived on a
       // stale address is holding one somewhere, and the next write must use
       // the path it is being given rather than the one it asked for.
       `${path === requested ? "" : `\nmoved_from: ${requested}`}` +
-      `${drawingEmbedLine(actualText)}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
+      `${drawingEmbedLine(actualText)}${mockLines}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
   ), { path, text: actualText, encrypted: opened.encrypted, noteId });
 }
 
