@@ -76,5 +76,13 @@ export function objectFirstComments(options, { resolveHandles = null } = {}) {
     async answer(who, path, thread = null) {
       return await ask("answer", { reader: who, path, ...(thread ? { thread } : {}) });
     },
+    /** `reader` read `path` in the app (one thread, or every one): `{found, read}`, or null. Email never repeats it. */
+    async read(who, path, thread = null) {
+      return await ask("read", { reader: who, path, ...(thread ? { thread } : {}) });
+    },
+    /** `reader`'s own comment email: `{enabled, timeZone}` given (turned on or off), or as it is; `{ok, enabled, timeZone}`, or null. */
+    async email(who, { enabled, timeZone } = {}) {
+      return await ask("email", { reader: who, ...(typeof enabled === "boolean" ? { enabled } : {}), ...(typeof timeZone === "string" ? { timeZone } : {}) });
+    },
   };
 }

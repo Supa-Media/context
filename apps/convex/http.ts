@@ -93,6 +93,7 @@ import {
 import * as sessions from "./functions/lib/gatewayRoutes/sessions";
 import * as connections from "./functions/lib/gatewayRoutes/connections";
 import { gatewayBotHookHandler, gatewayBotHookTicketHandler, gatewayBotMailHandler } from "./functions/lib/gatewayRoutes/botMail";
+import { gatewayCommentEmailHandler } from "./functions/lib/gatewayRoutes/commentEmail";
 import * as noteMail from "./functions/lib/gatewayRoutes/noteMail";
 import * as credentials from "./functions/lib/gatewayRoutes/credentials";
 import * as privacyRoute from "./functions/lib/gatewayRoutes/privacy";
@@ -831,6 +832,8 @@ http.route({ path: "/gateway/connect/request", method: "POST", handler: gatewayC
 http.route({ path: "/gateway/connect/call", method: "POST", handler: gatewayConnectCall });
 export const gatewayBotMail = gatewayRoute(gatewayBotMailHandler); // a workspace object telling an area's bot mail arrived (`functions/botHooks.ts`)
 http.route({ path: "/gateway/bots/mail", method: "POST", handler: gatewayBotMail });
+export const gatewayCommentEmail = gatewayRoute(gatewayCommentEmailHandler); // a workspace object's comment email digest (`functions/commentEmail.ts`)
+http.route({ path: "/gateway/comments/email", method: "POST", handler: gatewayCommentEmail });
 export const gatewayBotHook = gatewayRoute(gatewayBotHookHandler); // an agent setting, testing or listing a bot's webhook (`manage area`)
 http.route({ path: "/gateway/bots/hook", method: "POST", handler: gatewayBotHook });
 export const gatewayBotHookTicket = gatewayRoute(gatewayBotHookTicketHandler); // a bot spending its one-time webhook command from its shell

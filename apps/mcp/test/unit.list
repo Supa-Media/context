@@ -504,6 +504,7 @@ test/generatedRewriteRace.test.mjs
 test/commentTags.test.mjs
 test/commentPings.test.mjs
 test/commentInbox.test.mjs
+test/commentEmail.test.mjs
 test/mailThreads.test.mjs
 test/mailThreadsViews.test.mjs
 test/liveMocks.test.mjs

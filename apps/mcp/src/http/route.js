@@ -96,6 +96,7 @@ import { handleBenchWorld, isWorldPath } from "../benchWorld/route.js";
 import { setBenchGateway } from "../searchBench/plans.js";
 import { landingResponse } from "./landing.js";
 import { GMAIL_PUSH_PATH, handleGmailPush } from "../gmailPush/receive.js";
+import { EMAIL_LINK_PATH, handleCommentEmailLink } from "./commentEmailLink.js";
 import { HEALTH_PATH, handleHealth } from "./health.js";
 
 // A bench runner object asks its searches through this handler (`searchBench/plans.js`).
@@ -108,6 +109,8 @@ export async function route(request, env, ctx) {
     if (url.pathname === HEALTH_PATH) return handleHealth(request, env);
     // Gmail push's Pub/Sub delivery (`gmailPush/receive.js`): its own OIDC token is the whole authority, so no selector is read.
     if (url.pathname === GMAIL_PUSH_PATH) return await handleGmailPush(request, env, ctx);
+    // A comment email's one-tap footer link (`http/commentEmailLink.js`): its signed token is the whole authority.
+    if (url.pathname === EMAIL_LINK_PATH) return await handleCommentEmailLink(request, env);
     // The control plane's own call to the mover, on the raw path so no workspace selector is ever read off it.
     // It takes no person's token: the gateway secret and a ticket the control plane minted (`moves/mover.js`).
     if (url.pathname === MOVER_PAGE_PATH) return await handleMoverPage(request, env);

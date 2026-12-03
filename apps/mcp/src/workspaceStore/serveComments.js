@@ -14,6 +14,12 @@
  *   handles the gateway had to ask about (`{handle, userId}`), kept so the object knows them next time.
  * - `ws.comments.follow` `{reader, path, mode, thread?}` → `{served, ok}`: `subscribe` | `unsubscribe` | `mute` | `clear`.
  * - `ws.comments.answer` `{reader, path, thread?}` → `{served, answered}`: the reader replied or resolved there.
+ * - `ws.comments.read` `{reader, path, thread?}` → `{served, read}`: the reader read the thread (or the whole note's)
+ *   in the app; the email digest never mails what was read (`commentEmail.js`). It does not answer the item.
+ * - `ws.comments.email` `{reader, enabled?, timeZone?}` → `{served, ok, enabled, timeZone}`: the reader's own email
+ *   digest, turned on or off, or (with neither) as it is. Off for everyone until they turn it on.
+ * - `ws.comments.link` `{token}` → `{served, ok, action}`: a one-tap link from a digest's footer
+ *   (`commentEmailLinks.js`), checked here: `off`, or `mute` on one thread. Judged by its signature, not a reader.
  */
 
 import { HOMES } from "./api.js";
@@ -27,7 +33,9 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 const { cardMailName } = botFolders;
 const { MAX_TAGS } = commentTagsModule;
 
-export const COMMENT_OPS = Object.freeze({ INBOX: "ws.comments.inbox", CHECK: "ws.comments.check", FOLLOW: "ws.comments.follow", ANSWER: "ws.comments.answer" });
+export const COMMENT_OPS = Object.freeze({ INBOX: "ws.comments.inbox", CHECK: "ws.comments.check", FOLLOW: "ws.comments.follow", ANSWER: "ws.comments.answer", READ: "ws.comments.read", EMAIL: "ws.comments.email" });
+/** A digest's one-tap link: no reader, so not judged as a read is (`serve.js` answers it before the judge). */
+export const COMMENT_LINK_OP = "ws.comments.link";
 const OPS = new Set(Object.values(COMMENT_OPS));
 const FILTERS = new Set(["all", "unread", "mentions", "subscribed"]);
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
@@ -60,6 +68,7 @@ export function serveComments(store, op, fields, judge) {
     const filter = FILTERS.has(fields.filter) ? fields.filter : "all";
     return { served: true, ...commentInbox(store, pings, whos, (row) => judge.sees(row), { filter }), subscriptions: subscriptionsOf(store, pings, whos, judge) };
   }
+  if (op === COMMENT_OPS.EMAIL) return emailSetting(store, fields);
   const path = typeof fields.path === "string" ? fields.path : "";
   const row = path === "" ? null : liveRowByPath(store.sql, path);
   // A note the caller may not open answers as one that is not there.
@@ -88,7 +97,50 @@ export function serveComments(store, op, fields, judge) {
     for (const who of whos) answered += pings.answer(who, noteId, thread);
     return { served: true, found: true, answered };
   }
+  if (op === COMMENT_OPS.READ) {
+    const userId = typeof fields.reader?.userId === "string" ? fields.reader.userId : null;
+    if (userId === null || !store.commentEmail) return { served: true, found: true, read: 0 };
+    const thread = typeof fields.thread === "string" && fields.thread !== "" ? fields.thread : null;
+    let read = 0;
+    for (const item of pings.itemsOf(whos)) {
+      if (item.noteId !== noteId || (thread !== null && item.thread !== thread)) continue;
+      store.commentEmail.rows.read(userId, item.noteId, item.thread, item.at);
+      read += 1;
+    }
+    return { served: true, found: true, read };
+  }
   return { served: false };
+}
+
+/** The reader's own email digest: turned on or off, or read back. Only a signed-in person, never a bot. */
+function emailSetting(store, fields) {
+  const userId = typeof fields.reader?.userId === "string" ? fields.reader.userId : null;
+  if (!store.commentEmail || userId === null || !USER_ID.test(userId) || (typeof fields.reader?.bot === "string" && fields.reader.bot !== "")) return { served: true, ok: false };
+  // Learned here too, so the digest finds this person's items by their handle.
+  whosOf(store, fields.reader);
+  const rows = store.commentEmail.rows;
+  if (typeof fields.enabled !== "boolean") {
+    const held = rows.person(userId);
+    return { served: true, ok: true, enabled: held?.enabled === 1, timeZone: held?.tz ?? null };
+  }
+  const set = rows.set(userId, { enabled: fields.enabled, ...(typeof fields.timeZone === "string" ? { timeZone: fields.timeZone } : {}) });
+  if (set === null) return { served: true, ok: false };
+  if (set.enabled) store.commentEmail.arm();
+  return { served: true, ok: true, ...set };
+}
+
+/** A digest's one-tap link, checked by its signature and for this workspace: email off, or one thread muted. */
+export async function serveCommentLink(store, fields) {
+  if (!store.commentEmail || !store.commentPings) return { served: false };
+  const link = await store.commentEmail.verifyLink(fields.token);
+  if (link === null) return { served: true, ok: false };
+  if (link.a === "off") {
+    store.commentEmail.rows.set(link.u, { enabled: false });
+    return { served: true, ok: true, action: "off" };
+  }
+  let ok = false;
+  for (const who of store.commentPings.handlesOf(link.u)) ok = store.commentPings.follow(who, link.n, { thread: link.t, mode: "mute" }) || ok;
+  return { served: true, ok, action: "mute" };
 }
 
 const MAX_SUBSCRIPTIONS = 500;

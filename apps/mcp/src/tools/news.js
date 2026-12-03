@@ -42,6 +42,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-03",
+    text:
+      "write's comment takes `action` email_on, email_off or email_status (no path; email_on takes `time_zone`) for the person's own comment " +
+      "email in this workspace (off until turned on; at most one every 4 hours plus an end-of-day roundup, never 9 PM to 8 AM), " +
+      "and `action` read (with path, optionally `thread`) so the email never repeats comments already read.",
+  },
+  {
+    date: "2026-12-03",
     newTool: true,
     text:
       "fetch `comments:` (args `filter`: all, unread, mentions, subscribed) lists the comments waiting for the person, one line per thread. " +
