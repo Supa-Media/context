@@ -12,6 +12,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { revealSelection } from "./engagement";
 import { selectionTouches } from "./reveal";
+import { INLINE_MOCK_MAX_BYTES, utf8Bytes } from "@context/shared/src/htmlMocks.cjs";
 
 /* --------------------------- rendered previews ---------------------------- */
 
@@ -151,8 +152,16 @@ export function htmlPreviews(state: EditorState, frontEnd = 0): HtmlPreview[] {
         return;
       }
       if (selectionTouches({ from: fence.from, to: fence.to }, selection)) return;
+      /*
+        An unclosed fence is code, never a mock: CommonMark runs it to the end
+        of the note, and drawn it would swallow every heading after it from the
+        moment somebody types the opening line (`htmlMocks.cjs`).
+      */
+      if (fence.getChildren("CodeMark").length < 2) return;
       const html = fenceBody(state.doc, fence);
       if (html.trim() === "") return;
+      // Over the inline limit it stays code: a save of it is refused with the fix (`inlineMockRefusal`).
+      if (utf8Bytes(html) > INLINE_MOCK_MAX_BYTES) return;
       const height = htmlPreviewHeight(fenceInfo(state.doc, fence));
       previews.push(height === undefined ? { from: fence.from, to: fence.to, html } : { from: fence.from, to: fence.to, html, height });
     },

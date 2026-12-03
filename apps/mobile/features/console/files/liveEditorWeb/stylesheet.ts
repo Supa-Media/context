@@ -130,6 +130,9 @@ export function liveEditorCss(colors: Colors): string {
   --lp-hint-wash: ${colors.hintWash};
   --lp-hint-border: ${colors.hintBorder};
   --lp-hint-text: ${colors.hintText};
+  /* A live mock's Live and Still marks (mockFrame/widget.ts), as the native half names them. */
+  --lp-ok: ${colors.okText};
+  --lp-warn: ${colors.warn};
   /* The wash behind a focused control, so focus is a ring rather than one
      pixel of border changing colour. */
   --lp-focus-ring: ${colors.accentDim};

@@ -92,7 +92,16 @@ A mock can still navigate its own frame to another address (no CSP directive
 stops a frame's own navigation). It reaches nothing but its own page, so what
 it can carry out is what the note already holds, but the navigation itself is
 a signal that the note was opened: a read receipt for a note somebody emailed
-in. The app treats a second load of the frame as the mock leaving and swaps it
+in. The app treats any load after the page the shell writes (the shell's own
+load, then the one `document.close` fires) as the mock leaving and swaps it
 for the placeholder, which stops a loop but not the first request.
+A mock that spins (`for (;;) {}`) is caught by the watchdog only where the
+browser runs the frame in a process of its own, as desktop Chrome does for a
+cross-site frame. Where it does not (Safari, and Chrome when it is short of
+memory), the spin blocks the app's page too, until the browser offers to stop
+it; the note itself is never at risk, since nothing is saved from a frame.
 The app's live typing (shared editing) is not a save and is not refused; the
-editor draws an oversized fence as code with the same sentence.
+editor draws an oversized fence as code, and its next whole save is refused.
+The phone's editor (a web view with no origin to name in `frame-ancestors`)
+and pull-request previews (whose build names no sandbox yet) draw a fence as
+the still, script-free preview it always was.
