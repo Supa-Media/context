@@ -77,8 +77,8 @@ export const MOCK_SCRIPT_SOURCE = `function mockScript(parentOrigin, id, protoco
   };
   var last = -1;
   var measure = function () {
-    var root = document.documentElement;
-    var height = Math.ceil(Math.max(root.scrollHeight, document.body ? document.body.scrollHeight : 0));
+    // The page's own box: scrollHeight never drops below the frame, so a mock could grow and never shrink.
+    var height = Math.ceil(document.documentElement.getBoundingClientRect().height);
     if (height !== last) {
       last = height;
       post({ type: prefix + "size", height: height });
@@ -117,7 +117,7 @@ export const SHELL_SCRIPT_SOURCE = `function shellScript(allowed, protocol, pref
     rendered = true;
     var call = "(" + mockScript.toString() + ")(" + [JSON.stringify(event.origin), JSON.stringify(event.data.id), protocol, JSON.stringify(prefix)].join(",") + ")";
     document.open();
-    document.write("<scr" + "ipt>" + call + "</scr" + "ipt>" + event.data.html);
+    document.write("<!doctype html><scr" + "ipt>" + call + "</scr" + "ipt>" + event.data.html);
     document.close();
   });
   window.parent.postMessage({ v: protocol, type: prefix + "ready" }, "*");

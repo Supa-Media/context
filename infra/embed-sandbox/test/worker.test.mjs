@@ -126,8 +126,9 @@ test("the shell renders only its parent's message, from an app origin, in the sc
   assert.equal(written.length, 3);
   assert.equal(written[0], "open");
   assert.ok(written[1].endsWith("<h1>Hi</h1>"));
-  // The heartbeat and size script goes first, posting to the origin that rendered it and no other.
-  assert.match(written[1], /^<script>\(function mockScript[\s\S]*\)\("https:\/\/staging\.context\.lc","m1",1,"context-embed:"\)<\/script>/);
+  // A doctype first, so the page is laid out in standards mode (in quirks mode the page is as tall as its frame and never shrinks);
+  // then the heartbeat and size script, posting to the origin that rendered it and no other.
+  assert.match(written[1], /^<!doctype html><script>\(function mockScript[\s\S]*\)\("https:\/\/staging\.context\.lc","m1",1,"context-embed:"\)<\/script>/);
   // Once: a second render (from a mock that reached its own parent, say) is ignored.
   send({ ...RENDER, html: "<p>again</p>" });
   assert.equal(written.length, 3);
@@ -136,15 +137,16 @@ test("the shell renders only its parent's message, from an app origin, in the sc
 test("the mock's script posts only to the parent origin that rendered it", () => {
   const { written, send } = runShell();
   send(RENDER);
-  const boot = /^<script>([\s\S]*)<\/script>/.exec(written[1])[1];
+  const boot = /^<!doctype html><script>([\s\S]*)<\/script>/.exec(written[1])[1];
   const posts = [];
   const timers = [];
   const window = { parent: { postMessage: (message, target) => posts.push({ message, target }) }, addEventListener() {} };
-  const document = { readyState: "complete", documentElement: { scrollHeight: 321 }, body: { scrollHeight: 300 }, addEventListener() {} };
+  // The page is 321.4px tall in a 620px frame: the size is the page, not the frame it sits in (scrollHeight never drops below the frame).
+  const document = { readyState: "complete", documentElement: { scrollHeight: 620, getBoundingClientRect: () => ({ height: 321.4 }) }, body: { scrollHeight: 620 }, addEventListener() {} };
   vm.runInNewContext(boot, { window, document, setInterval: (fn) => timers.push(fn), Math, Object });
   timers.forEach((fn) => fn());
   assert.ok(posts.length >= 2);
   for (const { target } of posts) assert.equal(target, "https://staging.context.lc");
-  assert.deepEqual(JSON.parse(JSON.stringify(posts.find((post) => post.message.type === "context-embed:size").message)), { v: 1, id: "m1", type: "context-embed:size", height: 321 });
+  assert.deepEqual(JSON.parse(JSON.stringify(posts.find((post) => post.message.type === "context-embed:size").message)), { v: 1, id: "m1", type: "context-embed:size", height: 322 });
   assert.ok(posts.some((post) => post.message.type === "context-embed:beat"));
 });
