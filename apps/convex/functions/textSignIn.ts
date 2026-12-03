@@ -7,6 +7,7 @@ import { hashToken } from "./lib/crypto";
 import { personalWorkspaceOf } from "./textLinks";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
 import { startStatus, textCodeToHolder, type StartStatus } from "./phoneSignIn";
+import { checkCode } from "./phoneCodes";
 
 /**
  * A ten-digit code that signs `userId` in through `phone-verify`, for a page that has just proved `phone` with a texted
@@ -47,11 +48,13 @@ export async function mintPhoneSignInCode(ctx: MutationCtx, userId: Id<"users">,
  *  - Opening it texts a six-digit code to the phone it was texted to, from
  *    Tex's line when that phone texts Tex (`lib/texLineCodes.ts`), under the
  *    sign-in page's own limits (`phoneSignIn.textCodeToHolder`). The page then
- *    asks for that code, and the code signs in through `phone-verify` like any
- *    other, so every refusal there (paused phone sign-in, a phone that changed
- *    hands, five wrong tries, ten minutes) applies.
- *  - Opening hands back nothing that signs in: only the phone, so the page can
- *    say where the code went, and where to go once signed in.
+ *    asks for that code, and the code signs in through `text-sign-in-link`
+ *    (`linkSignIn`), which reads the phone from the link's own row and applies
+ *    every refusal `phone-verify` does (paused phone sign-in, a phone that
+ *    changed hands, five wrong tries, ten minutes).
+ *  - Opening hands back nothing that signs in: only the phone's last four
+ *    digits, so the page can say where the code went, and where to go once
+ *    signed in.
  *  - It is opened once, within a day. The token is 256 bits and only its hash
  *    is kept. The model never sees a link: the texting Worker asks for it and
  *    sends it (Tex's Worker).
@@ -68,6 +71,9 @@ export const SIGN_IN_CODE_TTL_MS = 5 * 60 * 1000;
 export const SIGN_IN_CODE_LENGTH = 10;
 
 const TOKEN_SHAPE = /^[0-9a-f]{64}$/;
+
+/** The provider `auth.ts` registers for the link page's sign-in: the link and the code typed back. */
+export const LINK_SIGN_IN_PROVIDER = "text-sign-in-link";
 
 /**
  * Whether `phone`'s notes are ready and, when they are, a fresh link's row.
@@ -113,13 +119,13 @@ export const readyLink = internalMutation({
   },
 });
 
-type OpenAnswer = { status: "spent"; next?: string } | { status: "open"; phone: string; next: string; sent: StartStatus };
+type OpenAnswer = { status: "spent"; next?: string } | { status: "open"; ending: string; next: string; sent: StartStatus };
 
 const openAnswer = v.union(
   v.object({ status: v.literal("spent"), next: v.optional(v.string()) }),
   v.object({
     status: v.literal("open"),
-    phone: v.string(),
+    ending: v.string(),
     next: v.string(),
     // How texting the code went (`phoneSignIn.start`'s statuses); only `sent` leaves a code to type.
     sent: startStatus,
@@ -140,7 +146,8 @@ export const open = action({
     const opened: { status: "spent"; next?: string } | { status: "open"; phone: string; next: string } =
       await ctx.runMutation(internal.functions.textSignIn.openByHash, { tokenHash: await hashToken(token) });
     if (opened.status !== "open") return opened;
-    return { ...opened, sent: await textCodeToHolder(ctx, opened.phone) };
+    const sent = await textCodeToHolder(ctx, opened.phone);
+    return { status: "open", ending: opened.phone.slice(-4), next: opened.next, sent };
   },
 });
 
@@ -161,6 +168,51 @@ export const openByHash = internalMutation({
     // Opened, and nothing minted: the code that signs in is the six-digit one texted to the phone.
     await ctx.db.patch(row._id, { openedAt: now });
     return { status: "open" as const, phone: row.phone, next: row.next };
+  },
+});
+
+/** A link that was opened and is within its day: the phone its code went to, from the link's own row. */
+export const openedLinkPhone = internalMutation({
+  args: { tokenHash: v.string() },
+  returns: v.union(v.null(), v.object({ phone: v.string(), userId: v.id("users") })),
+  handler: async (ctx, { tokenHash }) => {
+    const row = await ctx.db
+      .query("textSignInLinks")
+      .withIndex("by_token", (q) => q.eq("tokenHash", tokenHash))
+      .first();
+    if (row === null || row.openedAt === undefined || row.expiresAt <= Date.now()) return null;
+    return { phone: row.phone, userId: row.userId };
+  },
+});
+
+/**
+ * The link page's sign-in (Pass 19 F-10): the page holds the link and the code
+ * typed back, never the number. The phone is read from the link's own row, and
+ * the same guess limit, code check and refusals as `phone-verify` apply.
+ */
+export async function linkSignIn(ctx: ActionCtx, token: unknown, code: unknown): Promise<{ userId: Id<"users"> } | null> {
+  if (typeof token !== "string" || !TOKEN_SHAPE.test(token)) return null;
+  if (typeof code !== "string") return null;
+  const digits = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(digits)) return null;
+  const link = await ctx.runMutation(internal.functions.textSignIn.openedLinkPhone, { tokenHash: await hashToken(token) });
+  if (link === null) return null;
+  if (!(await ctx.runMutation(internal.functions.phoneSignIn.spendCheck, { phone: link.phone }))) return null;
+  if ((await checkCode(ctx, link.phone, digits)) !== "approved") return null;
+  const userId = await ctx.runMutation(internal.functions.phoneSignIn.signInUser, { phone: link.phone });
+  // The phone must still be held by the account the link was made for.
+  return userId !== null && userId === link.userId ? { userId } : null;
+}
+
+/** Texts the code again to the link's own phone, for the page's "send again"; the page never holds the number. */
+export const resend = action({
+  args: { token: v.string() },
+  returns: v.object({ status: startStatus }),
+  handler: async (ctx, { token }): Promise<{ status: StartStatus }> => {
+    if (!TOKEN_SHAPE.test(token)) return { status: "failed" };
+    const link = await ctx.runMutation(internal.functions.textSignIn.openedLinkPhone, { tokenHash: await hashToken(token) });
+    if (link === null) return { status: "failed" };
+    return { status: await textCodeToHolder(ctx, link.phone) };
   },
 });
 

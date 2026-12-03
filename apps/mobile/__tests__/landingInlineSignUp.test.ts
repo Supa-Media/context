@@ -49,7 +49,7 @@ jest.mock("convex/react", () => ({
   },
 }));
 jest.mock("@context/convex/_generated/api", () => ({
-  api: { functions: { waitlist: { enter: "enter", describe: "describe" }, phoneSignIn: { start: "start" } } },
+  api: { functions: { waitlist: { enter: "enter", describe: "describe" }, phoneSignIn: { start: "start" }, textSignIn: { resend: "resend" } } },
 }));
 jest.mock("../features/auth/landing", () => ({ landAfterSignIn: jest.fn() }));
 

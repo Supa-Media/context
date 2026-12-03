@@ -21,6 +21,9 @@ import { afterSignIn, codeSentTo, toOrdinarySignIn, type OpenAnswer } from "./si
  * is no use to whoever it was forwarded to (Q14, Sayo and Billy, 2026-11-30;
  * built on Billy's conditions of 2026-12-01).
  *
+ * The page holds the link, never the number: it shows the phone's last four
+ * digits, and signs in and texts again by the link.
+ *
  * Opening happens here, in the page, never on the request for it, so a link
  * preview that fetches the address without running the page spends nothing.
  * A spent link, or one no code could be texted for, falls back to the
@@ -56,18 +59,19 @@ export function SignInLinkScreen() {
       </View>
     );
   }
-  const sentTo = codeSentTo(answer);
-  if (sentTo === null) return <Redirect href={toOrdinarySignIn(answer) as never} />;
-  return <LinkCode answer={answer} sentTo={sentTo} />;
+  if (answer.status !== "open" || token === null || codeSentTo(answer) === null) {
+    return <Redirect href={toOrdinarySignIn(answer) as never} />;
+  }
+  return <LinkCode answer={answer} link={{ token, ending: answer.ending }} />;
 }
 
 /** The code half of the sign-in page, opened on the phone the code went to. */
-function LinkCode({ answer, sentTo }: { answer: OpenAnswer; sentTo: string }) {
+function LinkCode({ answer, link }: { answer: OpenAnswer; link: { token: string; ending: string } }) {
   const colors = useColors();
   const router = useRouter();
   const ordinary = () => router.replace(toOrdinarySignIn(answer) as never);
   const flow = usePhoneSignIn({
-    sentTo,
+    link,
     onSignedIn: () => landAfterSignIn(afterSignIn(answer), (href) => router.replace(href as never)),
     onUnavailable: ordinary,
   });

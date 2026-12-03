@@ -6,12 +6,18 @@ import { afterSignIn, codeSentTo, toOrdinarySignIn } from "../features/signInLin
  * the code texted to the phone, or sends them to the ordinary sign-in.
  */
 describe("a link Tex texted", () => {
-  const open = (sent: string, next = "/console/@ada?settings=integrations") => ({ status: "open" as const, phone: "+15555550100", next, sent });
+  const open = (sent: string, next = "/console/@ada?settings=integrations") => ({ status: "open" as const, ending: "0100", next, sent });
 
   it("asks for the code only when one was texted", () => {
-    expect(codeSentTo(open("sent"))).toBe("+15555550100");
+    expect(codeSentTo(open("sent"))).toBe("the phone ending in 0100");
     for (const sent of ["too_many", "paused", "unavailable", "failed"]) expect(codeSentTo(open(sent))).toBeNull();
     expect(codeSentTo({ status: "spent", next: "/console/@ada" })).toBeNull();
+  });
+
+  it("names the phone by its last four digits only: the link never carries the number", () => {
+    const shown = codeSentTo(open("sent"))!;
+    expect(shown.replace(/\D/g, "")).toBe("0100");
+    expect(shown).not.toContain("5550100");
   });
 
   it("goes where it was made for once the code signs in", () => {
