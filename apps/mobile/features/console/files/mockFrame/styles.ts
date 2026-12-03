@@ -55,7 +55,10 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-mock.is-fullscreen .cm-lp-mock-head { grid-column: 1 / -1; height: 44px; padding: 0 12px 0 16px; background: ${colors.surface2}; cursor: default; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-name { font-size: 12px; color: ${colors.text2}; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-stage { grid-column: 1; grid-row: 2; min-height: 0; }
-.cm-lp-mock.is-fullscreen .cm-lp-mock-body { height: 100% !important; max-height: none; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-body { max-height: none; }
+.cm-lp-mock.is-fullscreen:not(.is-scaled) .cm-lp-mock-body { height: 100% !important; }
+/* Comment on: the frame at its note size, scaled up (fullscreen.ts layout). */
+.cm-lp-mock.is-fullscreen.is-scaled .cm-lp-mock-stage { overflow: hidden; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle { height: 30px; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle:not(.is-on) { border-color: transparent; background: transparent; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle:not(.is-on):hover { background: ${colors.chipFill}; }

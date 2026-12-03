@@ -156,7 +156,7 @@ export class MockFrameWidget extends WidgetType {
     );
     block.prepend(full.backdrop);
     if (this.pinned.embed !== "") {
-      layer = new PinLayer(block, box, this.pinned.embed, this.pinned.canPin, () => EditorView.findFromDOM(block));
+      layer = new PinLayer(block, box, this.pinned.embed, this.pinned.canPin, () => EditorView.findFromDOM(block), () => full.layout());
       stage.append(layer.overlay);
       if (layer.toggle !== null) head.append(layer.toggle);
       box.append(full.panel);

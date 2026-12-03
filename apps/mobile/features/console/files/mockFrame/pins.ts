@@ -80,6 +80,7 @@ export class PinLayer {
   readonly list: HTMLElement;
   private pins: readonly PinView[] = [];
   private on = false;
+  private drawnOn = false;
   private selected: string | null = null;
   private draft: { x: number; y: number } | null = null;
   private current: string | null = null;
@@ -93,6 +94,8 @@ export class PinLayer {
     private readonly embed: string,
     canPin: boolean,
     private readonly view: () => EditorView | null,
+    /** Told when comment mode turns on or off, after the box says so (full screen lays the frame out again). */
+    private readonly onMode: (on: boolean) => void = () => undefined,
   ) {
     this.overlay = el("div", "cm-lp-mock-pins");
     this.overlay.hidden = true;
@@ -193,6 +196,10 @@ export class PinLayer {
 
   private render(): void {
     this.box.classList.toggle("is-commenting", this.on);
+    if (this.on !== this.drawnOn) {
+      this.drawnOn = this.on;
+      this.onMode(this.on);
+    }
     this.overlay.hidden = !this.on;
     this.toggle?.setAttribute("aria-pressed", String(this.on));
     this.toggle?.classList.toggle("is-on", this.on);

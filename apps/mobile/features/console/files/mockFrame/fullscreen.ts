@@ -166,9 +166,15 @@ export class FullScreen {
     this.scroll = { node: scroller, top: scroller?.scrollTop ?? 0, windowY: typeof window.scrollY === "number" ? window.scrollY : 0 };
     // Hold the mock's place in the note, so nothing below it moves while it is out.
     this.block.style.height = `${this.block.getBoundingClientRect().height}px`;
+    // The frame's size in the note: the size pins are placed against (`layout`).
+    const body = this.part("cm-lp-mock-body");
+    const rect = body?.getBoundingClientRect();
+    this.inline = rect !== undefined && rect.width > 0 && rect.height > 0 ? { width: rect.width, height: rect.height, styleHeight: body?.style.height ?? "" } : null;
     this.open = true;
     this.render();
+    this.layout();
     window.addEventListener("keydown", this.onKey, true);
+    window.addEventListener("resize", this.onResize);
     // Focus goes into the dialog itself, so no button wears a ring the reader did not ask for.
     this.box.tabIndex = -1;
     this.box.focus({ preventScroll: true });
@@ -178,6 +184,8 @@ export class FullScreen {
     if (!this.open) return;
     this.open = false;
     window.removeEventListener("keydown", this.onKey, true);
+    window.removeEventListener("resize", this.onResize);
+    this.unscale();
     this.render();
     this.block.style.height = "";
     if (this.scroll.node !== null) this.scroll.node.scrollTop = this.scroll.top;
@@ -194,6 +202,51 @@ export class FullScreen {
 
   destroy(): void {
     window.removeEventListener("keydown", this.onKey, true);
+    window.removeEventListener("resize", this.onResize);
+  }
+
+  /**
+   * Pins are fractions of the frame as it was drawn in the note. A page laid out again at full-screen width moves
+   * what they point at, so while Comment is on the frame keeps its note size and is scaled up to fill the space
+   * (a transform, which reloads nothing). The overlay is sized to the scaled frame, unscaled itself, so pins keep
+   * their size and a click's fraction of the overlay (`pinPoint`) is the same fraction of the page. With Comment
+   * off, the page lays itself out at full width again.
+   */
+  layout(): void {
+    const body = this.part("cm-lp-mock-body");
+    const overlay = this.part("cm-lp-mock-pins");
+    const stage = body?.parentElement ?? null;
+    if (!this.open || !this.commenting() || this.inline === null || body === null || overlay === null || stage === null) {
+      this.unscale();
+      return;
+    }
+    const space = stage.getBoundingClientRect();
+    if (space.width <= 0 || space.height <= 0) return;
+    const { width, height } = this.inline;
+    const scale = Math.min(space.width / width, space.height / height);
+    const left = `${Math.max(0, (space.width - width * scale) / 2)}px`;
+    Object.assign(body.style, { position: "absolute", left, top: "0px", width: `${width}px`, height: `${height}px`, transform: `scale(${scale})`, transformOrigin: "0 0" });
+    Object.assign(overlay.style, { left, top: "0px", right: "auto", bottom: "auto", width: `${width * scale}px`, height: `${height * scale}px` });
+    this.box.classList.add("is-scaled");
+  }
+
+  private inline: { width: number; height: number; styleHeight: string } | null = null;
+  private readonly onResize = (): void => this.layout();
+
+  private part(className: string): HTMLElement | null {
+    return this.box.querySelector<HTMLElement>(`.${className}`);
+  }
+
+  private unscale(): void {
+    if (!this.box.classList.contains("is-scaled")) return;
+    this.box.classList.remove("is-scaled");
+    const body = this.part("cm-lp-mock-body");
+    if (body !== null) {
+      Object.assign(body.style, { position: "", left: "", top: "", width: "", transform: "", transformOrigin: "" });
+      body.style.height = this.inline?.styleHeight ?? "";
+    }
+    const overlay = this.part("cm-lp-mock-pins");
+    if (overlay !== null) Object.assign(overlay.style, { left: "", top: "", right: "", bottom: "", width: "", height: "" });
   }
 
   /** Tab and Shift+Tab stay inside the box while it is out. */
