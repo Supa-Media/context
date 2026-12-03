@@ -155,10 +155,14 @@ export class MockFrameWidget extends WidgetType {
       body.replaceChildren();
       state.textContent = "Still";
       state.dataset.state = "still";
-      const card = element("div", "cm-lp-mock-stopped");
+      // The frame's place, held at its height, with a centred card on it (artboard-mocks, "Hung").
+      const layer = element("div", "cm-lp-mock-stopped");
+      const card = element("div", "cm-lp-mock-stopped-card");
+      layer.append(card);
       card.append(element("span", "cm-lp-mock-stopped-text", words));
-      const reload = element("button", "cm-lp-mock-reload", "Reload");
+      const reload = element("button", "cm-lp-mock-reload");
       reload.type = "button";
+      reload.append(reloadGlyph(), "Reload");
       reload.addEventListener("mousedown", (event) => event.stopPropagation());
       reload.addEventListener("click", (event) => {
         event.preventDefault();
@@ -166,7 +170,7 @@ export class MockFrameWidget extends WidgetType {
         start();
       });
       card.append(reload);
-      body.append(card);
+      body.append(layer);
     };
 
     const run = (html: string): void => {
@@ -305,4 +309,14 @@ export class MockGapWidget extends WidgetType {
   ignoreEvent(): boolean {
     return false;
   }
+}
+
+/** Reload's glyph: a circular arrow, a 24-unit stroke in `currentColor`. */
+function reloadGlyph(): HTMLElement {
+  const wrap = document.createElement("span");
+  wrap.className = "cm-lp-mock-reload-icon";
+  wrap.setAttribute("aria-hidden", "true");
+  wrap.innerHTML =
+    '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+  return wrap;
 }
