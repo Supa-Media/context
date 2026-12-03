@@ -5,7 +5,9 @@
  *
  * One action, `tex_lab_ledger`, one op, `read`: `{ op: "read", owner, chat, options }`. `owner` is `{ person }` (a
  * personal workspace's id, for that person's 1:1) or `{ chat }` (a group chat's 64-hex key); `chat` is the ledger's
- * name for it (`labLedgerChatOf`). The answer is `{ value }`, what the ledger's `read` answered.
+ * name for it (`labLedgerChatOf`). The answer is `{ value }`, what the ledger's `read` answered. Tex's Worker may add
+ * `said` (its standing review yeses) or `shares` (its live dev shares, `[{ key, sharedAt, until }]`), which the
+ * control plane counts for the reach check; `shares`, when sent, is the whole list.
  */
 
 "use strict";

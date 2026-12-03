@@ -212,6 +212,50 @@ describe("the Lab ledger door's reach, asked by the gateway", () => {
     expect(await reach(t, { person: GROUP_SHARED })).toEqual({ status: "refused" });
   });
 
+  test("Tex's live dev shares, when sent, are the whole list: a group shared there needs no team rule, and an ended one reaches nothing", async () => {
+    const { t, kai, samWs, kaiWs } = await sharedWorld();
+    const now = Date.now();
+    const reachShares = async (owner: unknown, shares: unknown) =>
+      (await (await gatewayPost(t, "/gateway/tex/lab-reach", { accessToken: ACCESS_A, owner, said: kept, shares })).json()) as { status: string };
+    const live = [
+      { key: `u:${kai}`, sharedAt: now - 1000, until: now + 60_000 },
+      { key: GROUP_OTHER, sharedAt: now - 1000, until: now + 60_000 },
+    ];
+    expect(await reachShares({ person: kaiWs }, live)).toEqual({ status: "ok" });
+    expect(await reachShares({ chat: GROUP_OTHER }, live)).toEqual({ status: "ok" });
+    // Sam's standing review yes counts for nothing once shares are sent, and neither does a share that ended.
+    expect(await reachShares({ person: samWs }, live)).toEqual({ status: "refused" });
+    expect(await reachShares({ chat: GROUP_SHARED }, live)).toEqual({ status: "refused" });
+    expect(await reachShares({ person: kaiWs }, [{ key: `u:${kai}`, sharedAt: now - 2000, until: now - 1000 }])).toEqual({ status: "refused" });
+    expect(await reachShares({ chat: GROUP_OTHER }, [])).toEqual({ status: "refused" });
+    // The developer's own chats stay theirs; a malformed list is refused whole.
+    expect(await reachShares({ chat: GROUP_MINE }, [])).toEqual({ status: "ok" });
+    for (const bad of [{}, [{ key: GROUP_OTHER, sharedAt: 1 }], [{ key: "../x", sharedAt: 1, until: 2 }], "x"]) expect(await reachShares({ chat: GROUP_OTHER }, bad)).toEqual({ status: "refused" });
+  });
+
+  test("the Lab lists Tex's live dev shares, names a group's people, and lists a developer's own groups for the picker", async () => {
+    const { t, kai } = await sharedWorld();
+    const now = Date.now();
+    const shares = [
+      { key: `u:${kai}`, sharedAt: now - 2000, until: now + 60_000 },
+      { key: GROUP_OTHER, sharedAt: now - 1000, until: now + 60_000 },
+      { key: GROUP_SHARED, sharedAt: now - 3000, until: now - 1 },
+      { key: "f".repeat(64), sharedAt: now - 1000, until: now + 60_000 },
+    ];
+    const listed = (await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, said: kept, shares })).body as { status: string; chats: Array<Record<string, unknown>> };
+    expect(listed.status).toBe("ok");
+    expect(listed.chats.map((c) => [c.key, c.kind, c.people, c.until])).toEqual([
+      [GROUP_OTHER, "group", 2, now + 60_000],
+      [`u:${kai}`, "1:1", 1, now + 60_000],
+    ]);
+    expect(listed.chats[0].sharedBy).toEqual(["samperson", "kaiperson"]);
+    for (const bad of [[{ key: "Bad", sharedAt: 1, until: 2 }], Array(201).fill(shares[0])]) {
+      expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, shares: bad })).body).toEqual({ status: "bad_request" });
+    }
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: ACCESS_A, chats: true })).body).toEqual({ status: "ok", chats: [{ key: GROUP_MINE, name: "Group chat", people: 2 }] });
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: ACCESS_B, chats: true })).body).toEqual({ status: "refused" });
+  });
+
   test("a caller who is not a developer reaches nothing, not even their own", async () => {
     const { t, bobWs } = await sharedWorld();
     expect(await reach(t, { person: bobWs }, ACCESS_B)).toEqual({ status: "refused" });

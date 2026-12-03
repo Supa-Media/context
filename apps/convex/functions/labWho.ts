@@ -5,7 +5,9 @@
  *
  *  - `who`: the person a live grant speaks for, their handle, and whether they develop on Tex;
  *  - `page`: that developer's own Tex page data (`texPage.ts` `pageForUser`), as `tex_dev page` answered;
- *  - `shared`: the chats people shared with the developers (`lib/texLabShared.ts`), as `tex_dev shared` answered;
+ *  - `shared`: the chats people shared with the developers (`lib/texLabShared.ts`), as `tex_dev shared` answered, or,
+ *    when Tex's Worker sends its live dev shares, exactly those (`devSharedChats`);
+ *  - `chats`: a developer's own group chats, for the Lab's test-chat picker;
  *  - `toolStats`: the Lab's Tools tab and `tex_dev tool_stats`, counted from the turn log (`agentTurns`), which stays
  *    here; `tex_stats` is its route's own action (`lib/gatewayRoutes/labWho.ts`), since its spend is a fetch.
  *
@@ -26,7 +28,7 @@ import { getAuthUserId } from "./lib/signedIn";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
 import { handleForUser } from "./lib/identities";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
-import { labReaches, sharedChats } from "./lib/texLabShared";
+import { devSharedChats, labReaches, ownGroupChats, sharedChats } from "./lib/texLabShared";
 import { getMembership } from "./lib/workspaceAuth";
 import { pageForUser } from "./texPage";
 import { toolStatsReport } from "./lib/adminFns/texToolStats";
@@ -88,13 +90,27 @@ export const page = internalQuery({
   },
 });
 
+const shareRows = v.optional(v.array(v.object({ key: v.string(), sharedAt: v.number(), until: v.number() })));
+
 export const shared = internalQuery({
   // `said`: the yeses Tex's Worker keeps (the Tex/Context split; `lib/texLabShared.ts` `sharedChats`). None, none listed.
-  args: { hashedAccessToken: v.string(), said: v.optional(v.array(v.object({ userId: v.string(), sharedAt: v.number() }))) },
+  // `shares`: Tex's live dev shares (`devSharedChats`), which are the whole list when sent.
+  args: { hashedAccessToken: v.string(), said: v.optional(v.array(v.object({ userId: v.string(), sharedAt: v.number() }))), shares: shareRows },
   returns: v.any(),
-  handler: async (ctx, { hashedAccessToken, said }) => {
+  handler: async (ctx, { hashedAccessToken, said, shares }) => {
     const userId = await developer(ctx, hashedAccessToken);
-    return userId === null ? { status: "refused" } : { status: "ok", chats: await sharedChats(ctx, userId, said) };
+    if (userId === null) return { status: "refused" };
+    return { status: "ok", chats: shares !== undefined ? await devSharedChats(ctx, shares) : await sharedChats(ctx, userId, said) };
+  },
+});
+
+/** A developer's own group chats, for the Lab's test-chat picker (`lib/texLabShared.ts` `ownGroupChats`). */
+export const chats = internalQuery({
+  args: { hashedAccessToken: v.string() },
+  returns: v.any(),
+  handler: async (ctx, { hashedAccessToken }) => {
+    const userId = await developer(ctx, hashedAccessToken);
+    return userId === null ? { status: "refused" } : { status: "ok", chats: await ownGroupChats(ctx, userId) };
   },
 });
 
@@ -130,11 +146,12 @@ export const reaches = internalQuery({
     hashedAccessToken: v.string(),
     owner: v.object({ person: v.optional(v.string()), chat: v.optional(v.string()) }),
     said: v.optional(v.array(v.object({ userId: v.string(), sharedAt: v.number() }))),
+    shares: shareRows,
   },
   returns: v.object({ status: v.union(v.literal("ok"), v.literal("refused")) }),
-  handler: async (ctx, { hashedAccessToken, owner, said }) => {
+  handler: async (ctx, { hashedAccessToken, owner, said, shares }) => {
     const userId = await developer(ctx, hashedAccessToken);
-    return { status: userId !== null && (await labReaches(ctx, userId, owner, said)) ? ("ok" as const) : ("refused" as const) };
+    return { status: userId !== null && (await labReaches(ctx, userId, owner, said, shares)) ? ("ok" as const) : ("refused" as const) };
   },
 });
 
