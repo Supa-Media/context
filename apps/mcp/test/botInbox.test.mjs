@@ -409,7 +409,8 @@ test("the workspace object keeps mail for a bot with no webhook and answers ws.b
     assert.equal(answer.previousAt, null);
     assert.equal(typeof (await call("ws.bots.check", { workspaceId: "ws_fake", bot: "Grok Bot", scope: "team", groups: [], audience: "member" })).previousAt, "number");
     assert.deepEqual(answer.items.map((item) => item.note), ["areas/ops/mail/ada.md"]);
-    assert.doesNotMatch(JSON.stringify(answer), /launch code|4471/);
+    // The code as a number of its own: the item's millisecond `at` may hold the same four digits.
+    assert.doesNotMatch(JSON.stringify(answer), /launch code|\b4471\b/);
     const after = await call("ws.bots.state", { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member" });
     assert.equal(after.checks[0].bot, "grok-bot");
     assert.deepEqual(after.inbox, [{ bot: "grok-bot", count: 1, asks: 0, unread: 1 }]);

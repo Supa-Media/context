@@ -69,6 +69,21 @@ jobs:
       - name: Build the drawing editor
         run: node scripts/build-drawing-editor.mjs
 
+      # The live-mock sandbox's address, read from Cloudflare so the account's subdomain is never in the repository
+      # (docs/staging.md). Without it the app draws html-preview fences as still previews, as before.
+      - name: Name the live-mock sandbox
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if origin="$(node scripts/workers-dev-origin.mjs context-embed)"; then
+            echo "::add-mask::$origin"
+            echo "EXPO_PUBLIC_EMBED_SANDBOX_ORIGIN=$origin" >> "$GITHUB_ENV"
+          else
+            echo "::warning::The live-mock sandbox's address could not be read; mocks are still previews in this build."
+          fi
+
       - name: Export web bundle
         working-directory: apps/mobile
         run: npx expo export --platform web

@@ -33,7 +33,7 @@ import { HOMES, isWorkspaceObjectKey } from "./api.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { hasMailBlock, mailReads } from "./mailReads.js";
 import { mailBots } from "./mailBots.js";
-import { prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
+import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
@@ -150,6 +150,11 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
   }
   // The open threads in some mail folders, for an area's view and the org view (`mailThreadsOp.js`).
   if (op === MAIL_OPS.THREADS) {
+    // `every: true` with no prefixes reads every mail folder (the mail data source).
+    if (fields.every === true && fields.prefixes === undefined) {
+      const prefixes = mailFoldersOf(store);
+      return { served: true, ...(prefixes.length === 0 ? { notes: [], truncated: false } : threadsUnder(store, judge, { prefixes, all: fields.all === true, now: now() })) };
+    }
     const problem = prefixesProblem(fields.prefixes);
     if (problem !== null) throw new MailAskRefused(problem);
     return { served: true, ...threadsUnder(store, judge, { prefixes: fields.prefixes, all: fields.all === true, now: now() }) };

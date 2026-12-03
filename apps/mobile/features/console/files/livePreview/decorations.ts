@@ -37,7 +37,8 @@ import { JoinWidget, joinFences } from "./joinBlock";
 import { quietHeadings, revealSelection } from "./engagement";
 import { markSelection, symbolsHidden } from "./symbols";
 import { frontmatterBlock, frontmatterHidden, frontmatterLine, frontmatterRange } from "./frontmatter";
-import { HtmlPreviewWidget, htmlPreviews } from "./htmlPreview";
+import { htmlPreviews } from "./htmlPreview";
+import { drawnMockEmbeds, mockDecorations } from "../mockFrame/decorate";
 import { MermaidWidget, diagramHost, mermaidFences } from "./diagram";
 import { completedTasks, hangingIndents, listGlyphs } from "./lists";
 import { BulletWidget, TaskWidget } from "./listWidgets";
@@ -273,8 +274,11 @@ export function decorationsFor(state: EditorState): DecorationSet {
   const joins = joinFences(state, frontEnd);
   /* A `mermaid` fence, drawn by a sandboxed frame where a host provides one — see `mermaidFences`. */
   const diagrams = mermaidFences(state, frontEnd);
+  /* A `![[name.html]]` line, a live mock in its own file, where a host provides the sandbox. */
+  const mockEmbeds = drawnMockEmbeds(state, frontEnd);
   const insidePreview = (pos: number): boolean =>
     previews.some((preview) => pos >= preview.from && pos < preview.to) ||
+    mockEmbeds.some((embed) => pos >= embed.from && pos < embed.to) ||
     diagrams.some((diagram) => pos >= diagram.from && pos < diagram.to) ||
     forms.some((form) => pos >= form.from && pos < form.to) ||
     lists.some((list) => pos >= list.from && pos < list.to) ||
@@ -373,16 +377,10 @@ export function decorationsFor(state: EditorState): DecorationSet {
   /*
     `block: true` because this stands in for whole lines rather than for a run
     of characters inside one — which is also why `htmlPreviews` refuses a fence
-    that does not start at the margin.
+    that does not start at the margin. Live in the sandbox where a host gives
+    one, a still preview where none does (`mockFrame/decorate.ts`).
   */
-  for (const preview of previews) {
-    hides.push(
-      Decoration.replace({
-        widget: new HtmlPreviewWidget(preview.html, preview.height),
-        block: true,
-      }).range(preview.from, preview.to),
-    );
-  }
+  hides.push(...mockDecorations(state, previews, mockEmbeds));
 
   const diagramFrame = state.facet(diagramHost);
   for (const diagram of diagrams) {

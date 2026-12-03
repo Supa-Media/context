@@ -37,7 +37,8 @@ const isName = (to) => typeof to === "string" && to !== "" && to !== EVERYONE;
 /**
  * Every thread in a note's parsed mail (`parseMail(...).events`), oldest opener first:
  * `{ id, at, from, to, kind: "ask"|"note", topic, excerpt, state: "open"|"waiting"|"answered"|"closed", waitingOn,
- * since, lastAt, replies, closedBy, reason, auto }`. `excerpt` is the opener's first words, for a thread from before
+ * since, lastAt, replies, closedBy, reason, auto, answeredAt }`. `answeredAt` is when an ask was first answered (null
+ * until then), for the time-to-answer metric. `excerpt` is the opener's first words, for a thread from before
  * topics. `now` is a time in milliseconds, for the auto-close.
  */
 function threadsOf(events, now = Date.now()) {
@@ -63,6 +64,7 @@ function threadsOf(events, now = Date.now()) {
         closedBy: null,
         reason: null,
         auto: false,
+        answeredAt: null,
       };
       threads.set(event.thread, thread);
       // A silent line that opens a thread of its own (its opener edited away) is listed, closed, and changes nothing.
@@ -93,6 +95,7 @@ function step(thread, event) {
   const reopened = thread.state === "closed";
   if (reopened) Object.assign(thread, { closedBy: null, reason: null, auto: false });
   const set = (state, waitingOn) => {
+    if (state === "answered" && thread.answeredAt === null) thread.answeredAt = event.at;
     if (thread.state === state && thread.waitingOn === waitingOn && !reopened) return;
     Object.assign(thread, { state, waitingOn, since: event.at });
   };
