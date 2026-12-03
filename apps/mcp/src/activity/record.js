@@ -38,6 +38,9 @@ export async function recordChange(store, action, actorScope, paths, details = {
     entry.actor_user_id = store.actor.userId;
     entry.actor_client_id = store.actor.clientId;
     entry.workspace_id = store.actor.workspaceId;
+    // Which Tex deployment made it, stamped by the door it came through (`http/texMcpDoor.js`): `tex-staging`'s writes
+    // are found and put back by `tex_staging_undo` (`tools/texStagingUndo.js`).
+    if (typeof store.actor.deployment === "string") entry.deployment = store.actor.deployment;
   }
   await keepBookkeeping(store, `${AUDIT_PREFIX}${timestampSlug(new Date(at))}-${id}.json`, entry, { action, paths, details, at });
   markWriter(store, action);
