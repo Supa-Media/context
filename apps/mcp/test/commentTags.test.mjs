@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { commentTags } from "../../../packages/shared/src/commentTags.cjs";
 import { hookPayload } from "../../../packages/shared/src/botHooks.cjs";
-import { commentTagWatch, FIRST_SEEN_FRESH_MS, taggedComment } from "../src/workspaceStore/commentTags.js";
+import { commentTagWatch, FIRST_SEEN_FRESH_MS } from "../src/workspaceStore/commentTags.js";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 
@@ -52,6 +53,8 @@ test("a comment call to a bot's webhook names the note and thread, never the wor
   assert.match(payload.instructions, /action: "comment"/);
   assert.match(payload.instructions, /thread: "k7f2"/);
   assert.equal(Object.keys(payload).includes("text"), false);
+  // A comment call carries its comment's key, the idempotency key a retry repeats.
+  assert.equal(hookPayload({ type: "comment", workspace: "@acme", bot: "grok-bot", from: "@ada", note: "projects/plan.md", thread: "k7f2", comment_id: "k7f2|@ada|2026-12-02T14:00:00Z" }).comment_id, "k7f2|@ada|2026-12-02T14:00:00Z");
 });
 
 const CARDS = new Map([
@@ -62,9 +65,11 @@ const CARDS = new Map([
 function world() {
   const notes = new Map();
   const told = [];
-  const added = [];
   let clock = NOW;
-  const watch = commentTagWatch(durableSqlite().sql, {
+  const { sql } = durableSqlite();
+  const pings = commentPings(sql, { now: () => clock });
+  const added = () => pings.itemsOf(["grok-bot", "muse-shyoh"]);
+  const watch = commentTagWatch(sql, {
     rows: { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null) },
     objects: {
       get: (key) => {
@@ -73,7 +78,7 @@ function world() {
       },
     },
     bots: () => ({ cardOfMail: (mail) => CARDS.get(mail) ?? null }),
-    inbox: () => ({ add: (item) => added.push(item) }),
+    pings,
     tell: (message) => told.push(message),
     defer: () => {},
     now: () => clock,
@@ -90,11 +95,12 @@ test("a tag reaches the bot's check-in and its webhook, once, with the thread", 
   const { told, added, save } = world();
   const first = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@grok-bot can you check this?", at: iso(NOW - 60_000) });
   save("n1", "projects/plan.md", first.text);
-  assert.deepEqual(told, [{ type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id }]);
-  assert.equal(added.length, 1);
-  assert.equal(added[0].kind, "comment");
-  assert.equal(added[0].thread, first.id);
-  assert.equal(added[0].addressed, "one");
+  // The comment's key rides along, so a webhook retry is recognised as the same comment.
+  assert.deepEqual(told, [{ type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id, comment: `${first.id}|@ada|${iso(NOW - 60_000)}` }]);
+  assert.equal(added().length, 1);
+  assert.equal(added()[0].reason, "mention");
+  assert.equal(added()[0].thread, first.id);
+  assert.equal(added()[0].noteId, "n1");
   // Saved again, with an edit elsewhere: nobody is told twice.
   save("n1", "projects/plan.md", first.text.replace("Monday", "Tuesday"));
   assert.equal(told.length, 1);
@@ -133,13 +139,18 @@ test("the check-in shows a tag's words and how to answer in its thread", async (
   assert.match(said, /args: \{ action: "reply", thread: "k7f2", text \}/);
 });
 
-test("taggedComment finds the newest comment in the thread that tags the bot", () => {
-  let { text, id } = commentOn("# Plan\n\nThe launch.\n", { author: "@ada", body: "@grok-bot first", at: "2026-12-02T14:00:00Z" });
-  text = reply(text, { thread: id, author: "@kim", body: "unrelated", at: "2026-12-02T14:01:00Z" });
-  text = reply(text, { thread: id, author: "@kim", body: "@grok-bot second", at: "2026-12-02T14:02:00Z" });
-  assert.deepEqual(taggedComment(text, id, "Grok Bot"), { from: "@kim", at: "2026-12-02T14:02:00Z", text: "@grok-bot second" });
-  assert.equal(taggedComment(text, id, "muse"), null);
-  assert.equal(taggedComment(text, "zzzz", "grok-bot"), null);
+test("a delegate's check-in says whose mention it holds, and when it is overdue", async () => {
+  const store = {
+    objectBots: {
+      check: async () => ({
+        previousAt: NOW - 60_000,
+        items: [{ kind: "comment", note: "projects/plan.md", from: "@kim", at: NOW - 5 * 60 * 60 * 1000, ask: true, thread: "k7f2", text: "@seyi approve?", via: "@seyi", overdue: true }],
+      }),
+    },
+  };
+  const said = (await botCheckAnswer(store, "Grok Bot", null, NOW, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
+  assert.match(said, /mentioned in a comment for @seyi \(you are their delegate\) by @kim/);
+  assert.match(said, /OVERDUE/);
 });
 
 const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@ada\"\n---\n";

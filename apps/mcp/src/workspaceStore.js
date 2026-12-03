@@ -53,7 +53,9 @@ import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
-import { commentTagWatch } from "./workspaceStore/commentTags.js";
+import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
+import { commentPings } from "./workspaceStore/commentPings.js";
+import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 
 const CALL = "x-tex-call";
@@ -242,11 +244,21 @@ export class WorkspaceStore {
       },
     });
     store.botMail = botMail;
+    // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
+    // waited in their mail queue before comments had their own are moved here once.
+    const pings = commentPings(sql);
+    store.commentPings = pings;
+    moveBotCommentItems(sql, pings);
     commentTags = commentTagWatch(sql, {
       rows,
       objects,
       bots: () => routines.bots,
-      inbox: () => routines.inbox,
+      pings,
+      reach: {
+        sees: (who, path) => handleSees(store, pings, who, path),
+        owner: (path) => noteOwner(store, propsOf(store.facts, path)),
+        delegateOf: (who) => delegateOf(routines.bots, store.facts, () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null, who),
+      },
       tell: (message) => void tellBot(message),
     });
     this.store = store;

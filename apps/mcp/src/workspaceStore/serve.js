@@ -42,7 +42,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { taggedComment } from "./commentTags.js";
+import { botCommentItems, isCommentOp, serveComments } from "./serveComments.js";
 
 const CALL = "x-tex-call";
 
@@ -189,18 +189,6 @@ async function settledAnswer(store, answer) {
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
  */
-/** A check-in's `comment` item with the words that tagged `bot` (`commentTags.js`); every other item as it was. */
-function withTagWords(store, item, bot) {
-  if (item?.kind !== "comment" || typeof item.thread !== "string") return item;
-  try {
-    const row = liveRowByPath(store.sql, item.note);
-    const body = row?.storageKey ? store.objects.get(row.storageKey)?.body : null;
-    const found = body ? taggedComment(new TextDecoder().decode(body), item.thread, bot) : null;
-    return found === null ? item : { ...item, text: found.text };
-  } catch {
-    return item;
-  }
-}
 
 function answerFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
@@ -295,6 +283,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // A note's mail, judged as a read is (`mailOps.js`).
     // Binding a connection to its bot reads no note, so it is not judged as a read is: it names no scope (2026-11-26,
     // Dev: "the workspace could not be reached" on every bind, because the read judge refused a call with no scope).
+    // Comments for a reader, a mention check, Subscribe and Mute (`serveComments.js`), judged as a read is.
+    if (isCommentOp(op)) return Response.json(serveComments(store, op, fields, judgeFor(rows, fields, store.members ?? null)));
     if (isMailOp(op)) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND ? null : judgeFor(rows, fields, store.members ?? null);
       return Response.json(await serveMail(store, op, fields, judge));
@@ -313,8 +303,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const judge = judgeFor(rows, fields, store.members ?? null);
       const previousAt = store.areaRoutines.inbox.lastCheck(bot);
       const items = store.areaRoutines.inbox.check(bot, (path) => judge.sees({ path }));
-      // A comment that tagged the bot carries its words, read from the note this reader may read (`commentTags.js`).
-      return Response.json({ served: true, previousAt, items: items.map((item) => withTagWords(store, item, bot)) });
+      // Comments for the bot carry their words, read from notes this reader may read (`serveComments.js`).
+      return Response.json({ served: true, previousAt, items: [...botCommentItems(store, bot, (path) => judge.sees({ path })), ...items] });
     }
     // A bot closes what waits for it in one note without answering there (`botInbox.js` `close`): only a note this
     // reader may read, and only for the bot the gateway found this connection bound as (`tools/notes/mail.js`).
@@ -328,7 +318,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(row.storageKey ?? "")?.[1] ?? null;
       const where = typeof fields.where === "string" ? fields.where : null;
       const reason = typeof fields.reason === "string" ? fields.reason : null;
-      return Response.json({ served: true, ...store.areaRoutines.inbox.close(bot, { noteId, note: row.path }, { where, reason }) });
+      // Its comment items in the note close with it (`commentPings.js`).
+      const comments = noteId === null || !store.commentPings ? 0 : store.commentPings.answer(bot, noteId, null);
+      const closed = store.areaRoutines.inbox.close(bot, { noteId, note: row.path }, { where, reason });
+      return Response.json({ served: true, ...closed, closed: closed.closed + comments });
     }
     // A bot's kudos or critique for another bot (`botFeedback.js`): its evidence a note this reader may read, its giver
     // the bot the gateway found this connection bound as (`tools/notes/mailFeedback.js`), its recipient a bot card here.

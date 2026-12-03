@@ -127,7 +127,11 @@ function hookPayload(input) {
   if (out.type !== "test") {
     out.area = String(input.area ?? "");
     out.note = String(input.note ?? "");
-    if (out.type === "comment") out.thread = String(input.thread ?? "");
+    if (out.type === "comment") {
+      out.thread = String(input.thread ?? "");
+      // The comment's key, also sent as the call's `Idempotency-Key`: a retry names the same comment.
+      if (typeof input.comment_id === "string" && input.comment_id !== "") out.comment_id = input.comment_id;
+    }
     out.answer_in = answerIn({ ...out, answer_in: input.answer_in });
   }
   // The thread the new line is in, and its topic (`projects/mail-threading`, draft 3 §1), so a relay can reply in it.

@@ -184,7 +184,51 @@ does not have is refused whole, with the answer still written. The native iOS
 app does not show cell threads yet. Removing the column means losing every
 cell thread; the test that fails is `apps/mcp/test/cellComments.test.mjs`.
 
+## Every comment reaches someone
+
+Signed off for projects/doc-collaboration, part 1 (2026-12-03). The workspace
+object's watch of saved notes (`apps/mcp/src/workspaceStore/commentTags.js`)
+decides who each new comment is for (`commentRecipients.js`) and keeps one
+"comment for you" item per person (or bot) per thread
+(`commentPings.js`, `ws_comment_pings`), so replies in one thread update one
+item rather than adding one each. In order, each holder once: a person or bot
+the comment `@mentions`; the note's owner (its `owner:` front matter, else a
+personal workspace's own person) on a new thread; who commented earlier in
+that thread or already holds an item on it; who subscribed to the note.
+Someone who is owner, mentioned and subscribed at once gets one item.
+
+- **Privacy.** A person is told only where the object judges they may open
+  the note (`commentReach.js`, `canSee` over their own clearance, built as
+  their own read would be); where it cannot decide, the answer is no. The
+  gateway refuses a mention of someone who may not open the note at write
+  time, naming them. A reader's list reads the quote and comment out of the
+  note at the reader's own clearance, and leaves out an item whose note they
+  can no longer open. Items keep the note id, thread, who and when, never
+  words; a rename keeps the item, and quoted words edited away are marked
+  `textChanged`.
+- **Nothing twice.** Only comments the watch has not seen are news; saving a
+  note unchanged tells nobody. A comment edited to add a mention tells only the
+  person added, once (`ws_comment_told`).
+- **Unread until answered.** An item is unread until its holder replies in the
+  thread, the thread is resolved, or the holder mutes it; listing it never
+  reads it. Mute (one thread) and Unsubscribe (the note) keep everything but a
+  direct mention away.
+- **Delegates.** A mention of a person whose person card
+  (`<areas>/people/<handle>.md`, `kind: person`) names a `delegate:` bot goes to
+  that bot, marked as routed for the person, and never past it; an item the
+  delegate leaves for four hours is overdue on its check-in.
+- Bots' comment items moved out of their mail queue into these items once
+  (`moveBotCommentItems`), so no tag is listed twice. A bot's webhook call for a
+  mention carries the comment's key as `comment_id` and as the
+  `Idempotency-Key` header on every attempt.
+
+Reversing any of these fails `apps/mcp/test/commentPings.test.mjs`.
+
 ## Known limits
+
+- A grant to a group on one note does not yet count toward a person a mention
+  is judged for (their group ids are not kept beside their member row), so
+  such a mention is refused rather than let through.
 
 - On iOS, a reply field inside the note counts as focus in the note, so the
   keyboard bar stays up while someone types a comment there.

@@ -200,6 +200,21 @@ describe("a bot's webhook", () => {
     expect(seen).toHaveLength(1);
   });
 
+  test("a comment call's retry carries the same comment id as its idempotency key", async () => {
+    // projects/doc-collaboration, part 1: webhook retries carry the comment id as the idempotency key.
+    const seen = stubNet(503);
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const comment = "k7f2|@kim|2026-12-03T14:00:00Z";
+    const tag = { workspaceId: supa, bot: "finance", note: "projects/launch/plan.md", from: "@kim", type: "comment", thread: "k7f2", comment };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", tag)).json()).toEqual({ ok: false, status: 503 });
+    expect(seen).toHaveLength(2);
+    for (const call of seen) {
+      expect(call.headers.get("idempotency-key")).toBe(`comment:${comment}`);
+      expect(JSON.parse(call.body).comment_id).toBe(comment);
+    }
+  });
+
   test("a bot that fails is retried once and its status shown; an outsider's test reaches nobody", async () => {
     const seen = stubNet(503);
     const { t, ana, outsider, supa } = await world();
