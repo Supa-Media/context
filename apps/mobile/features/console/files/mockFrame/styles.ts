@@ -13,7 +13,7 @@
 
 import type { Colors } from "../../../design/theme";
 
-export type PinPalette = Pick<Colors, "accent" | "accentDim" | "surface" | "text" | "text2" | "muted" | "line" | "warn" | "warnText" | "warnWash" | "rowSelected">;
+export type PinPalette = Pick<Colors, "accent" | "accentDim" | "surface" | "surface2" | "text" | "text2" | "muted" | "line" | "warn" | "warnText" | "warnWash" | "rowSelected" | "scrim" | "chipFill">;
 
 /** Narrow panes and touch screens: the phone's header, button and copy. */
 const PHONE = "@media (max-width: 459px), (pointer: coarse)";
@@ -23,8 +23,8 @@ export function mockPinStyles(colors: PinPalette, font: string | undefined): str
   return `
 ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-mock-gap { font-family: ${font}; }` : ""}
 .cm-lp-mock-stage { position: relative; }
-.cm-lp-mock-toggle {
-  margin-left: auto;
+.cm-lp-mock-state { margin-right: auto; }
+.cm-lp-mock-toggle, .cm-lp-mock-expand, .cm-lp-mock-close {
   display: inline-flex; align-items: center; gap: 6px;
   height: 26px; padding: 0 9px;
   border: 1px solid ${colors.line}; border-radius: 6px;
@@ -37,7 +37,44 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
   border: 1px solid currentColor; border-radius: 4px; opacity: 0.8;
   font: 600 10px/14px ${font ?? "inherit"}; text-align: center;
 }
+.cm-lp-mock-expand { width: 26px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: ${colors.muted}; }
+.cm-lp-mock-expand:hover { background: ${colors.chipFill}; color: ${colors.text}; }
+.cm-lp-mock-expand[hidden], .cm-lp-mock-close[hidden] { display: none; }
+.cm-lp-mock-count, .cm-lp-mock-panel { display: none; }
 .cm-lp-mock.is-commenting { border-color: ${colors.accent}; }
+.cm-lp-mock-backdrop { position: fixed; inset: 0; z-index: 1000; background: ${colors.scrim}; cursor: zoom-out; }
+.cm-lp-mock-backdrop[hidden] { display: none; }
+/* Full screen (fullscreen.ts): the same box, laid over the note; the list is a side panel while Comment is on. */
+.cm-lp-mock.is-fullscreen {
+  position: fixed; inset: 20px; z-index: 1001;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  border: 1px solid ${colors.line}; border-radius: 16px; background: ${colors.surface};
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3);
+}
+.cm-lp-mock.is-fullscreen.is-commenting { grid-template-columns: minmax(0, 1fr) 300px; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-head { grid-column: 1 / -1; height: 44px; padding: 0 12px 0 16px; background: ${colors.surface2}; cursor: default; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-name { font-size: 12px; color: ${colors.text2}; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-stage { grid-column: 1; grid-row: 2; min-height: 0; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-body { height: 100% !important; max-height: none; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-toggle { height: 30px; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-toggle:not(.is-on) { border-color: transparent; background: transparent; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-toggle:not(.is-on):hover { background: ${colors.chipFill}; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-count { display: inline; color: ${colors.muted}; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-toggle.is-on .cm-lp-mock-count { color: inherit; opacity: 0.75; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-close { position: relative; margin-left: 9px; border-color: transparent; background: transparent; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-close::before { content: ""; position: absolute; left: -5px; top: 4px; bottom: 4px; width: 1px; background: ${colors.line}; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-close:hover { background: ${colors.chipFill}; }
+.cm-lp-mock.is-fullscreen.is-commenting .cm-lp-mock-panel {
+  display: flex; flex-direction: column; grid-column: 2; grid-row: 2; min-height: 0;
+  background: ${colors.surface}; border-left: 1px solid ${colors.line}; ${family}
+}
+.cm-lp-mock-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; flex-shrink: 0; padding: 0 16px; font-size: 13px; font-weight: 600; color: ${colors.text}; }
+.cm-lp-mock-panel-count { color: ${colors.muted}; font-weight: 500; }
+.cm-lp-mock-panel-slot { flex: 1; min-height: 0; overflow: auto; }
+.cm-lp-mock-panel .cm-lp-pin-list { padding: 0 8px 8px; font-size: 12.5px; }
+.cm-lp-mock-panel-foot { flex-shrink: 0; padding: 12px 16px; border-top: 1px solid ${colors.line}; color: ${colors.muted}; font-size: 11.5px; }
+.cm-lp-mock-grab, .cm-lp-mock-panel-tap, .cm-lp-mock-panel-peek, .cm-lp-mock-panel .cm-lp-pin-help { display: none; }
+.cm-lp-mock.is-fullscreen:focus { outline: none; }
 .cm-lp-mock-pins { position: absolute; inset: 0; z-index: 2; cursor: crosshair; box-shadow: inset 0 0 0 2px ${colors.accent}; }
 .cm-lp-mock-pins[hidden] { display: none; }
 .cm-lp-mock-hint {
@@ -82,7 +119,35 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-pin-draft { cursor: default; }
 ${PHONE} {
   .cm-lp-mock-head { height: 42px; }
-  .cm-lp-mock-toggle { height: 34px; padding: 0 12px; font-size: 14px; }
+  .cm-lp-mock-toggle, .cm-lp-mock-expand, .cm-lp-mock-close { height: 34px; padding: 0 12px; font-size: 14px; }
+  .cm-lp-mock-expand { width: 34px; padding: 0; }
+  .cm-lp-mock.is-fullscreen, .cm-lp-mock.is-fullscreen.is-commenting {
+    inset: 0; border: 0; border-radius: 0; background: ${colors.surface2};
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-head { height: 52px; padding: env(safe-area-inset-top, 0) 12px 0 6px; box-sizing: content-box; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-state { display: none; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-name { margin-right: auto; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-close { order: -1; width: 40px; height: 40px; padding: 0; margin: 0; justify-content: center; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-close::before, .cm-lp-mock.is-fullscreen .cm-lp-mock-close .cm-lp-mock-label { display: none; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-close svg { width: 18px; height: 18px; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle { height: 36px; border-radius: 10px; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-stage { background: ${colors.surface}; }
+  .cm-lp-mock.is-fullscreen.is-commenting .cm-lp-mock-panel {
+    grid-column: 1; grid-row: 3; height: 40vh; border-left: 0; border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.12);
+  }
+  .cm-lp-mock.is-fullscreen.is-commenting .cm-lp-mock-panel.is-peek { height: 64px; }
+  .cm-lp-mock-grab {
+    display: block; flex-shrink: 0; width: 68px; height: 20px; margin: 0 auto; padding: 8px 16px;
+    border: 0; background: ${colors.line}; background-clip: content-box; border-radius: 10px; cursor: pointer;
+  }
+  .cm-lp-mock-panel-head { height: auto; padding: 4px 18px 8px; font-size: 15px; }
+  .cm-lp-mock-panel-count, .cm-lp-mock-panel-foot { display: none; }
+  .cm-lp-mock-panel-tap { display: inline; color: ${colors.muted}; font-size: 13px; font-weight: 400; }
+  .cm-lp-mock-panel .cm-lp-pin-list { font-size: 15px; }
+  .cm-lp-mock-panel.is-peek .cm-lp-mock-panel-peek { display: inline; }
+  .cm-lp-mock-panel.is-peek .cm-lp-mock-panel-tap, .cm-lp-mock-panel.is-peek .cm-lp-mock-panel-slot { display: none; }
   .cm-lp-mock-kbd, .cm-lp-pin-help { display: none; }
   .cm-lp-mock-hint-wide { display: none; }
   .cm-lp-mock-hint-narrow { display: inline; }

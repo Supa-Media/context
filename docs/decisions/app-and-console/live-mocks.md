@@ -89,6 +89,26 @@ it may not open and a missing one are refused in the same words. `read_note`
 lists each open pin under its mock's stub, and says "mock changed since" only
 for a mock that reader read.
 
+### Full screen (Dev, 2026-12-03)
+
+The icon-only button right of Comment opens the mock over the dimmed note
+(`mockFrame/fullscreen.ts`): a card inset 20px on a desktop, the whole screen
+on a phone. **The frame is never moved**, because moving an iframe in the DOM
+reloads it, losing whatever the reader had clicked to and starting the
+sandbox handshake again. The mock's own box is restyled to a fixed layer
+instead, so the frame, its `sandbox`, its `src` and every check on its
+messages are the ones it had inline. The box's place in the note is held at
+its height while it is out, and the scroller's position is put back on close.
+The pins' list follows Comment mode, with no panel toggle: hidden while
+Comment is off, a 300px side panel on a desktop and a bottom sheet on a phone
+while it is on. Esc turns Comment off first and closes on the next press;
+Close and the backdrop always close, keeping Comment mode as it was. Only the
+list (which holds no frame) moves into the box. Reversing "never moved" fails
+`apps/mobile/__tests__/livePreview/mockFullscreen.test.ts` ("the same frame,
+never moved"). `position: fixed` is relative to the viewport only while no
+ancestor of the mock has a transform, filter or `contain`; the editor's
+scroller has none today, and adding one would trap the overlay in the note.
+
 ### Size, and what an agent reads
 
 An inline mock over 50 KB is refused at save, through `write_note`, the app's

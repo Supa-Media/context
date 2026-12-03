@@ -106,7 +106,9 @@ describe("comment mode", () => {
   test("in comment mode a click drops a pin on the overlay and goes no further: not to the mock, not to the editor", () => {
     const block = mount(inline([]));
     const toggle = block.querySelector<HTMLButtonElement>(".cm-lp-mock-toggle")!;
-    expect(toggle.textContent).toBe("CommentC");
+    // "Comment" and its key; the count beside it is drawn only full screen (mockFullscreen.test.ts).
+    expect(toggle.querySelector("span")!.textContent).toBe("Comment");
+    expect(toggle.querySelector("kbd")!.textContent).toBe("C");
     click(toggle);
     const overlay = block.querySelector<HTMLElement>(".cm-lp-mock-pins")!;
     expect(overlay.hidden).toBe(false);

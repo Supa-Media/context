@@ -123,7 +123,8 @@ export class PinLayer {
       const button = this.toggle;
       button.type = "button";
       button.setAttribute("aria-pressed", "false");
-      button.append(pinGlyph(), el("span", undefined, "Comment"), el("kbd", "cm-lp-mock-kbd", "C"));
+      // The count is drawn full screen only, where Comment is the one way to the list ("Comment 3").
+      button.append(pinGlyph(), el("span", undefined, "Comment"), el("span", "cm-lp-pin-total cm-lp-mock-count", "0"), el("kbd", "cm-lp-mock-kbd", "C"));
       button.addEventListener("mousedown", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -226,6 +227,9 @@ export class PinLayer {
     for (const pin of this.pins) this.list.append(this.row(pin));
     if (this.draft !== null) this.list.append(this.draftRow(typed));
     this.list.hidden = this.list.childElementCount === 0;
+    // The counts the header and the full-screen panel show.
+    for (const node of this.block.querySelectorAll(".cm-lp-pin-total")) node.textContent = String(this.pins.length);
+    for (const node of this.block.querySelectorAll(".cm-lp-pin-next")) node.textContent = String(this.nextNumber());
     if (hadFocus) this.list.querySelector<HTMLTextAreaElement>(".cm-lp-pin-draft textarea")?.focus({ preventScroll: true });
   }
 
