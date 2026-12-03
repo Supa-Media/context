@@ -409,6 +409,7 @@ test/dataSyncGithubBackfill.test.mjs
 test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
 test/dataSyncUsage.test.mjs
+test/dataSyncMail.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
 test/botFolders.test.mjs
