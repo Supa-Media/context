@@ -204,7 +204,7 @@ function row(face: HTMLElement, name: string, text: Node[], extra: Node[] = []):
   // A delegate's reply names who it stands in for, muted after the bold name: "Billy for Sayo".
   const signed = delegateLabel(name);
   who.append(el("b", undefined, signed.name));
-  if (signed.forWhom !== null) who.append(el("span", "cm-cfor", `for ${signed.forWhom}`));
+  if (signed.forWhom !== null) who.append(el("span", "cm-cmt-for", `for ${signed.forWhom}`));
   const body = el("div", "cm-cbody");
   body.append(...text);
   main.append(who, body, ...extra);

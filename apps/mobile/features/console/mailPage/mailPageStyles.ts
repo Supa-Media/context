@@ -1,7 +1,7 @@
 /** The Agent Mail page's styles, shared by its list, its rows and its tabs (`MailPage.tsx`, `MailRow.tsx`, `CommentRow.tsx`). */
 
 import { StyleSheet } from "react-native";
-import { pointerType, radii, space } from "../../design/tokens";
+import { pointerType, radii, space, touchType } from "../../design/tokens";
 import type { Colors } from "../../design/theme";
 import { MAIL_BAR } from "./MailThread";
 
@@ -17,7 +17,7 @@ export const makeStyles = (colors: Colors) =>
     listHead: { justifyContent: "center", gap: space.x2 },
     emptyHead: { flexDirection: "row", alignItems: "center" },
     head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4 },
-    phoneTitle: { fontSize: 28 },
+    phoneTitle: { fontSize: touchType.title },
     close: { paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
     closeHover: { backgroundColor: colors.chrome },
     muted: { color: colors.muted },

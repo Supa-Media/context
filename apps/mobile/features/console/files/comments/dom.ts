@@ -65,7 +65,7 @@ export function message(author: string, at: string, text: string, deletion?: Del
   // A delegate's reply names who it stands in for, muted, never the uppercase agent tag: "Billy for Sayo".
   const signed = delegateLabel(author);
   who.append(el("b", undefined, signed.name));
-  if (signed.forWhom !== null) who.append(el("span", "cm-cfor", `for ${signed.forWhom}`));
+  if (signed.forWhom !== null) who.append(el("span", "cm-cmt-for", `for ${signed.forWhom}`));
   else if (!isPerson(author)) who.append(el("span", "cm-cmt-tag", "agent"));
   const when = el("span", "cm-cmt-when", whenLabel(at));
   when.title = at;

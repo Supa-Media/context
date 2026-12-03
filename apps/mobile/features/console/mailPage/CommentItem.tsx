@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text as Span, TextInput, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
-import { fonts, pointerType, radii, space } from "../../design/tokens";
+import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { useFieldFont } from "../../design/fieldFont";
 import { OwnerFace } from "../files/folderPage/Glyphs";
@@ -304,20 +304,20 @@ const makeStyles = (colors: Colors) =>
     overdueWord: { color: colors.warnText, fontWeight: "600" },
     phoneHead: { paddingHorizontal: space.x4, paddingTop: space.x2, gap: space.x1 },
     back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, alignSelf: "flex-start" },
-    backWord: { color: colors.accent, fontSize: 16 },
-    phoneTitle: { fontSize: 20, fontWeight: "700", color: colors.text },
-    phoneMeta: { fontSize: 13 },
+    backWord: { color: colors.accent, fontSize: touchType.ui },
+    phoneTitle: { fontSize: touchType.h3, fontWeight: "700", color: colors.text },
+    phoneMeta: { fontSize: pointerType.ui },
     phoneActions: { flexDirection: "row", alignItems: "center", gap: space.x2, marginTop: space.x2, flexWrap: "wrap" },
     scroll: { flex: 1 },
     body: { padding: space.x4, gap: space.x4 },
     bodyPhone: { paddingTop: space.x3 },
-    quote: { fontFamily: fonts.reading, fontSize: 16, lineHeight: 26, color: colors.text2 },
-    quotePhone: { fontSize: 16 },
+    quote: { fontFamily: fonts.reading, fontSize: pointerType.body, lineHeight: 26, color: colors.text2 },
+    quotePhone: { fontSize: touchType.ui },
     quoteWords: { backgroundColor: colors.commentWash },
     message: { flexDirection: "row", gap: space.x3, alignItems: "flex-start" },
     who: { flexDirection: "row", alignItems: "baseline", gap: space.x2, flexWrap: "wrap" },
     whoName: { fontWeight: "700" },
-    words: { fontSize: 13, lineHeight: 21, color: colors.text },
+    words: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
     mention: { color: colors.accentText, fontWeight: "600" },
     problem: { color: colors.critText },
     composer: { flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x4, paddingTop: space.x2 },
@@ -330,5 +330,5 @@ const makeStyles = (colors: Colors) =>
     resolvePhone: { height: 44 },
     reopen: { marginLeft: "auto" },
     resolveWord: { fontWeight: "600", color: colors.text, fontSize: pointerType.ui },
-    resolveWordPhone: { fontSize: 15 },
+    resolveWordPhone: { fontSize: pointerType.lede },
   });

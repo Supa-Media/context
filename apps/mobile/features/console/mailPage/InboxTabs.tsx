@@ -6,7 +6,7 @@
 
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
-import { radii, space } from "../../design/tokens";
+import { pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { INBOX_TABS, type InboxTab } from "./commentInbox";
 import { MAIL_VIEWS, type MailView } from "./model";
@@ -87,7 +87,7 @@ const makeStyles = (colors: Colors) =>
     pill: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingHorizontal: space.x3, paddingVertical: 3, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },
     pillHover: { backgroundColor: colors.chrome },
     pillOn: { backgroundColor: colors.text, borderColor: colors.text },
-    pillWord: { fontSize: 11, fontWeight: "600", color: colors.text2 },
+    pillWord: { fontSize: pointerType.label, fontWeight: "600", color: colors.text2 },
     pillWordOn: { color: colors.surface },
     waitCount: { color: colors.warnText },
   });
