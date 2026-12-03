@@ -25,9 +25,9 @@
  */
 
 import { v } from "convex/values";
-import { internalQuery } from "./_generated/server";
+import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import type { Id } from "./_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import { zoneOf } from "./lib/texCheckIn";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
 
