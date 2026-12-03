@@ -1,25 +1,24 @@
 /**
- * Edit grants and team bases already on a person's Tex folder, counted and taken away (Architect, 2026-11-30:
- * "count any existing edit grants on a tex/ folder (a number only, no names), revoke any you find, and paste the
- * count"; a team base there is an edit share in effect). New ones are refused where a row's access is written
- * (`lib/nodes/setAccess.ts`, `workspaceStore/accessWrite.js`); this is for the ones made before. It also counts, and
- * leaves alone, the personal workspaces with an edit grant on a folder above the Tex folder (`above`), which nothing
- * refuses yet (Architect: report the number).
+ * Edit grants and team bases already on a person's Tex folder, counted (Architect, 2026-11-30: "count any existing edit
+ * grants on a tex/ folder (a number only, no names), revoke any you find, and paste the count"; a team base there is an
+ * edit share in effect). New ones are refused where a row's access is written (`lib/nodes/setAccess.ts`,
+ * `workspaceStore/accessWrite.js`); this is for the ones made before. It also counts, and leaves alone, the personal
+ * workspaces with an edit grant on a folder above the Tex folder (`above`), which nothing refuses yet (Architect: report
+ * the number).
  *
  * Run from the `Tex folder edit grants` workflow, whose log is public: it answers counts and a cursor only, never a
- * workspace, a path or a name. `dryRun` counts and changes nothing. A revoke rewrites the row's list without its edit
- * grants, through `setAccessRow` as the owner, so the change is audited and reaches an object-home workspace's object
- * as any list change does. Read grants on the row are kept.
+ * workspace, a path or a name. The sweep only reads. What it finds is taken away with each workspace's object told
+ * first: edit grants by `texFolderEditRevoke.ts`, team bases by `texFolderTeamNarrow.ts`. A narrowing written here, from
+ * a bare mutation, reached Convex with no mark open in the object, and the object's own later writes carried the old
+ * list back (production, 2026-12-01).
  */
 
 import { v } from "convex/values";
 import { insideTexFolder, texTeamRefused } from "@context/shared/src/texFolderEdit.cjs";
-import type { Doc } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { internalMutation } from "./lib/rowWatch/mutations";
+import type { Doc, Id } from "../_generated/dataModel";
+import { internalQuery, type QueryCtx } from "../_generated/server";
 import { texFolderPath } from "./lib/noteIds/texHome";
 import { located, nodePaths } from "./lib/nodes/paths";
-import { granteeInputOf, setAccessRow, type GranteeInput } from "./lib/nodes/setAccess";
 
 /** Workspaces read per page. */
 const PAGE = 50;
@@ -45,10 +44,42 @@ export async function teamRowsInside(ctx: QueryCtx, workspace: Doc<"workspaces">
 }
 
 /**
+ * The live rows at and beneath the Tex folder that hold edit grants, each with its grants, and whether a row above the
+ * Tex folder holds one. Judged at each row's live path, as `teamRowsInside` is: a row's stored path can name where
+ * another row now lives, and a revoke written at it would land on that other row. A row no path reaches is left out:
+ * nobody reads or writes through it.
+ */
+export async function editRowsInside(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  texFolder: string,
+): Promise<{ inside: Array<{ row: Doc<"nodes">; grants: Doc<"nodeAccess">[] }>; above: boolean }> {
+  const edits = (await ctx.db
+    .query("nodeAccess")
+    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+    .collect()).filter((grant) => grant.role === "edit");
+  if (edits.length === 0) return { inside: [], above: false };
+  const byNode = new Map<Id<"nodes">, Doc<"nodeAccess">[]>();
+  for (const grant of edits) byNode.set(grant.nodeId, [...(byNode.get(grant.nodeId) ?? []), grant]);
+  const paths = await nodePaths(ctx.db, workspaceId);
+  const inside: Array<{ row: Doc<"nodes">; grants: Doc<"nodeAccess">[] }> = [];
+  let above = false;
+  for (const [nodeId, grants] of byNode) {
+    const row = await ctx.db.get(nodeId);
+    if (row === null || row.goneAt !== undefined) continue;
+    const live = await located(ctx.db, row, paths);
+    if (live === null) continue;
+    if (texFolder.toLowerCase().startsWith(`${live.path.toLowerCase()}/`)) above = true;
+    if (insideTexFolder(live.path, texFolder)) inside.push({ row: live, grants });
+  }
+  return { inside, above };
+}
+
+/**
  * One team base, described for a privacy call with no names (Architect, 2026-11-30): where it sits under the Tex folder
  * (a fixed label, never a name a person gave a file or folder, and how deep), whether it is a file or a folder, how many
  * people other than the owner the workspace lets write (editors) or only read (members) through it, and whether it covers
- * `instructions.md` or the history ledger. Only a dry run answers it.
+ * `instructions.md` or the history ledger. The sweep answers it, and only reads.
  */
 export type TeamBaseDetail = { at: string; depth: number; kind: "file" | "folder"; writers: number; readers: number; coversInstructions: boolean; coversLedger: boolean; trace?: TeamBaseTrace };
 
@@ -135,34 +166,25 @@ const teamBaseDetailValidator = v.object({
   ),
 });
 
-export const sweep = internalMutation({
-  // `narrowTeam` sets team bases private; without it they are only counted (Architect, 2026-11-30: narrow them only when
-  // none is anything but the instructions note, else Billy decides first).
-  args: { dryRun: v.boolean(), narrowTeam: v.optional(v.boolean()), cursor: v.optional(v.string()) },
+export const sweep = internalQuery({
+  args: { cursor: v.optional(v.string()) },
   returns: v.object({
-    dryRun: v.boolean(),
     people: v.number(),
     found: v.number(),
-    revoked: v.number(),
-    failed: v.number(),
     teamBases: v.number(),
     /** Of `teamBases`, those on anything but `<tex folder>/instructions.md`. */
     teamOther: v.number(),
-    narrowed: v.number(),
     above: v.number(),
     teamDetail: v.array(teamBaseDetailValidator),
     done: v.boolean(),
     cursor: v.string(),
   }),
-  handler: async (ctx, { dryRun, narrowTeam, cursor }) => {
+  handler: async (ctx, { cursor }) => {
     const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: PAGE });
     let people = 0;
     let found = 0;
-    let revoked = 0;
-    let failed = 0;
     let teamBases = 0;
     let teamOther = 0;
-    let narrowed = 0;
     let above = 0;
     const teamDetail: TeamBaseDetail[] = [];
     for (const workspace of page.page) {
@@ -170,66 +192,20 @@ export const sweep = internalMutation({
       people += 1;
       const texFolder = await texFolderPath(ctx.db, workspace._id);
       if (texFolder === null) continue;
-      // A team base in the Tex folder: set private, the narrower answer.
       for (const row of await teamRowsInside(ctx, workspace, texFolder)) {
         if (!texTeamRefused(row.path, texFolder, row.access?.base)) continue;
         teamBases += 1;
         if (row.path.toLowerCase() !== `${texFolder.toLowerCase()}/instructions.md`) teamOther += 1;
-        if (dryRun) {
-          const members = (await ctx.db
-            .query("workspaceMembers")
-            .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
-            .collect()).filter((m) => m.userId !== workspace.createdBy);
-          teamDetail.push({ ...teamBaseDetail(row, texFolder, members), trace: await teamBaseTrace(ctx, row, Date.now()) });
-        }
-        if (dryRun || narrowTeam !== true) continue;
-        const answer = await setAccessRow(ctx, { workspaceId: workspace._id, path: row.path, base: "private", actor: { userId: workspace.createdBy, role: "owner", clientId: GUARD_CLIENT } });
-        if (answer.ok) narrowed += 1;
-        else failed += 1;
+        const members = (await ctx.db
+          .query("workspaceMembers")
+          .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
+          .collect()).filter((m) => m.userId !== workspace.createdBy);
+        teamDetail.push({ ...teamBaseDetail(row, texFolder, members), trace: await teamBaseTrace(ctx, row, Date.now()) });
       }
-      const edits = (await ctx.db
-        .query("nodeAccess")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id))
-        .collect()).filter((grant) => grant.role === "edit");
-      if (edits.length === 0) continue;
-      const byNode = new Map<string, Doc<"nodeAccess">[]>();
-      for (const grant of edits) byNode.set(grant.nodeId, [...(byNode.get(grant.nodeId) ?? []), grant]);
-      let aboveHere = false;
-      for (const grants of byNode.values()) {
-        const row = await ctx.db.get(grants[0].nodeId);
-        if (row === null || row.goneAt !== undefined) continue;
-        if (texFolder.toLowerCase().startsWith(`${row.path.toLowerCase()}/`)) aboveHere = true;
-        if (!insideTexFolder(row.path, texFolder)) continue;
-        found += grants.length;
-        if (dryRun) continue;
-        const done = await revokeEdits(ctx, workspace, row);
-        if (done) revoked += grants.length;
-        else failed += grants.length;
-      }
-      if (aboveHere) above += 1;
+      const edits = await editRowsInside(ctx, workspace._id, texFolder);
+      for (const { grants } of edits.inside) found += grants.length;
+      if (edits.above) above += 1;
     }
-    return { dryRun, people, found, revoked, failed, teamBases, teamOther, narrowed, above, teamDetail, done: page.isDone, cursor: page.continueCursor };
+    return { people, found, teamBases, teamOther, above, teamDetail, done: page.isDone, cursor: page.continueCursor };
   },
 });
-
-/** The row's own list again, without its edit grants. Shares and derived grants are not the owner's list and stay. */
-async function revokeEdits(ctx: MutationCtx, workspace: Doc<"workspaces">, row: Doc<"nodes">): Promise<boolean> {
-  const held = await ctx.db
-    .query("nodeAccess")
-    .withIndex("by_node", (q) => q.eq("nodeId", row._id))
-    .collect();
-  if (held.some((grant) => grant.role === "edit" && grant.source !== "owner")) return false;
-  const kept = held
-    .filter((grant) => grant.source === "owner" && grant.role !== "edit")
-    .map(granteeInputOf)
-    .filter((grantee): grantee is GranteeInput => grantee !== null);
-  const answer = await setAccessRow(ctx, {
-    workspaceId: workspace._id,
-    path: row.path,
-    // A row holding a list holds a base; were one missing, private is the narrower answer in a personal workspace.
-    base: row.access?.base ?? "private",
-    grantees: kept,
-    actor: { userId: workspace.createdBy, role: "owner", clientId: GUARD_CLIENT },
-  });
-  return answer.ok;
-}
