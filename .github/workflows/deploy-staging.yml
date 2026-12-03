@@ -412,6 +412,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build drawing editor
         run: node scripts/build-drawing-editor.mjs
+      # The live-mock sandbox's address, read from Cloudflare (docs/staging.md); without it, mocks are still previews.
+      - name: Name the live-mock sandbox
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if origin="$(node scripts/workers-dev-origin.mjs context-embed-staging)"; then
+            echo "::add-mask::$origin"
+            echo "EXPO_PUBLIC_EMBED_SANDBOX_ORIGIN=$origin" >> "$GITHUB_ENV"
+          else
+            echo "::warning::The live-mock sandbox's address could not be read; mocks are still previews in this build."
+          fi
       - name: Export staging web
         working-directory: apps/mobile
         run: pnpm exec expo export --platform web --clear
