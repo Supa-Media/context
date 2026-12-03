@@ -119,8 +119,9 @@ const makeStyles = (colors: Colors) =>
     emailOn: { fontSize: pointerType.label, color: colors.text2 },
     box: { width: 14, height: 14, borderRadius: 3, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
     boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-    pills: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingHorizontal: space.x4, paddingTop: space.x3 },
-    pill: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingHorizontal: space.x3, paddingVertical: 3, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },
+    // One row under the tabs, as the artboard draws it: 6px apart, 10px inside, so all five fit a 360px list.
+    pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: space.x4, paddingTop: space.x3 },
+    pill: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingHorizontal: 10, paddingVertical: 3, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },
     pillHover: { backgroundColor: colors.chrome },
     pillOn: { backgroundColor: colors.text, borderColor: colors.text },
     pillWord: { fontSize: pointerType.label, fontWeight: "600", color: colors.text2 },
