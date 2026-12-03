@@ -26,7 +26,10 @@
  * cross-tenant leak waiting for a bad day; do not add one. The one exception,
  * decided by the owner on 2026-11-29, is Tex's own door, for Tex's clients only:
  * the session (never a binding or a credential) a minute per token hash, its
- * attacks tested (`http/texDoorSessions.js`).
+ * attacks tested (`http/texDoorSessions.js`). The second, approved by Sayo on
+ * 2026-12-02 on Architect's conditions, is `/mcp`'s own copy of the same cache:
+ * the session alone, ten seconds per token hash, every client, revocation
+ * tested (`http/mcpSessions.js`). The binding is still opened per request.
  *
  * ## The credential needs the *user's* token, not just ours
  *

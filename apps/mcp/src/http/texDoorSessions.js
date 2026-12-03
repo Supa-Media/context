@@ -17,7 +17,8 @@
  * `session.js` says no cross-request cache, and this is the one exception, kept as narrow as it can be:
  *
  * - **The door only.** `doorControlPlane` wraps the control plane `serveTexMcp` builds and nothing else does; `/mcp`,
- *   `/agent`, the app's routes and the sockets never see this cache.
+ *   `/agent`, the app's routes and the sockets never see this cache. (`/mcp` keeps ten seconds in a copy of its own,
+ *   `mcpSessions.js`, built with `createDoorSessions`; neither copy reads the other.)
  * - **Tex's own clients only** (`TEX_SETUP_CLIENTS`: texted, group, routine, check-in, dream and housekeeping grants,
  *   the grants whose turns run in the Worker). Any other token, the app's console grant included, is resolved on every
  *   call as before.
@@ -67,10 +68,14 @@ export function keptSession(payload) {
   return copyOf({ ...pick(payload, SESSION_FIELDS), workspaces });
 }
 
+/** Whose answers the door keeps: Tex's own clients, with a grant to forget them by. */
+const texClient = (payload) => TEX_SETUP_CLIENTS.has(payload.clientId);
+
 /**
- * One isolate's kept sessions. `now` is the clock (a test's fake), `ttlMs` and `max` the bounds.
+ * One isolate's kept sessions. `now` is the clock (a test's fake), `ttlMs` and `max` the bounds, `admits` whose answers
+ * may be kept (`/mcp`'s own copy, `mcpSessions.js`, admits every client for a shorter window).
  */
-export function createDoorSessions({ now = () => Date.now(), ttlMs = DOOR_SESSION_TTL_MS, max = DOOR_SESSION_MAX } = {}) {
+export function createDoorSessions({ now = () => Date.now(), ttlMs = DOOR_SESSION_TTL_MS, max = DOOR_SESSION_MAX, admits = texClient } = {}) {
   /** token hash → `{ until, grantId, payload }`, in least-recently-used order. */
   const entries = new Map();
 
@@ -95,7 +100,7 @@ export function createDoorSessions({ now = () => Date.now(), ttlMs = DOOR_SESSIO
       if (kept !== null) return copyOf(kept.payload);
       const payload = await resolve();
       if (payload === null || typeof payload !== "object") return payload;
-      if (!TEX_SETUP_CLIENTS.has(payload.clientId) || typeof payload.grantId !== "string") return payload;
+      if (!admits(payload) || typeof payload.grantId !== "string") return payload;
       const expires = typeof payload.expiresAt === "number" ? payload.expiresAt : Infinity;
       const until = Math.min(now() + ttlMs, expires);
       const copy = keptSession(payload);
@@ -155,9 +160,14 @@ export function doorSessionsFor(env) {
   if (sessions === undefined) {
     sessions = createDoorSessions();
     byEnv.set(env, sessions);
-    everyCopy.add(new WeakRef(sessions));
+    forgottenOnRevoke(sessions);
   }
   return sessions;
+}
+
+/** Register a kept-sessions copy so a revoke through this gateway forgets from it too (`/mcp`'s own, `mcpSessions.js`). */
+export function forgottenOnRevoke(sessions) {
+  everyCopy.add(new WeakRef(sessions));
 }
 
 /** Each copy still alive, the dead ones dropped. */

@@ -12,7 +12,7 @@
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery, query, type MutationCtx } from "../_generated/server";
+import { internalQuery, query, type DatabaseReader, type MutationCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { convexNodeTable } from "./lib/nodes/convexTable";
 import { copyIsFresh, idKeyFor, newNoteId } from "./lib/nodes/noteIds";
@@ -108,22 +108,25 @@ export const copiesFor = internalQuery({
       fresh: v.boolean(),
     }),
   ),
-  handler: async (ctx, { workspaceId, paths }) => {
-    const found = [];
-    for (const path of paths) {
-      const row = await nodeAt(ctx.db, workspaceId, path);
-      if (row === null || row.kind !== "file" || row.goneAt !== undefined || row.noteId === undefined) continue;
-      found.push({
-        path,
-        key: idKeyFor(row.noteId, path),
-        etag: row.idCopy?.etag ?? null,
-        keyEtag: row.idCopy?.keyEtag ?? null,
-        fresh: copyIsFresh(row),
-      });
-    }
-    return found;
-  },
+  handler: async (ctx, { workspaceId, paths }) => await copiesForPaths(ctx.db, workspaceId, paths),
 });
+
+/** `copiesFor`'s answer, shared with `/gateway/note-ids/lookup`'s one query (`noteIdsLookup.ts`). */
+export async function copiesForPaths(db: DatabaseReader, workspaceId: Id<"workspaces">, paths: string[]) {
+  const found = [];
+  for (const path of paths) {
+    const row = await nodeAt(db, workspaceId, path);
+    if (row === null || row.kind !== "file" || row.goneAt !== undefined || row.noteId === undefined) continue;
+    found.push({
+      path,
+      key: idKeyFor(row.noteId, path),
+      etag: row.idCopy?.etag ?? null,
+      keyEtag: row.idCopy?.keyEtag ?? null,
+      fresh: copyIsFresh(row),
+    });
+  }
+  return found;
+}
 
 /**
  * The path each note id's live row sits at now, for `/gateway/note-ids/resolve`.

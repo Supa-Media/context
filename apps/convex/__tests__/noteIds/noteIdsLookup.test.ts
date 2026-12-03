@@ -189,3 +189,18 @@ describe("POST /gateway/note-ids/lookup in a keyed workspace", () => {
   });
 
 });
+
+describe("noteIdsLookup.lookup, the route's one query", () => {
+  test("answers exactly what copiesFor and notesFor answered, as two calls", async () => {
+    const { internal } = await import("../../_generated/api");
+    const f = await fixture();
+    await seedCopies(f);
+    const paths = [PLAN, SECRET, PICTURE, STALE, NO_COPY, GONE, ORPHAN, MISSING, PLAN];
+    const seen = [PLAN, PICTURE, STALE, NO_COPY, GONE];
+    const one = await f.t.query(internal.functions.noteIdsLookup.lookup, { workspaceId: f.ws, seen, paths });
+    const copies = await f.t.query(internal.functions.noteIds.copiesFor, { workspaceId: f.ws, paths: seen });
+    const notes = await f.t.query(internal.functions.noteIdsKeyed.notesFor, { workspaceId: f.ws, paths });
+    expect(one).toEqual({ copies, ...notes });
+    expect((await f.t.query(internal.functions.noteIdsLookup.lookup, { workspaceId: f.ws, seen: [], paths })).copies).toEqual([]);
+  });
+});

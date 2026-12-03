@@ -21,6 +21,7 @@ import type * as functions_accountDeletion from "../functions/accountDeletion.js
 import type * as functions_accountSetup from "../functions/accountSetup.js";
 import type * as functions_audit from "../functions/audit.js";
 import type * as functions_billing from "../functions/billing.js";
+import type * as functions_noteIdsLookup from "../functions/noteIdsLookup.js";
 import type * as functions_bindingSiblings from "../functions/bindingSiblings.js";
 import type * as functions_chatHomesPush from "../functions/chatHomesPush.js";
 import type * as functions_texFolderEditGrants from "../functions/texFolderEditGrants.js";
@@ -332,6 +333,7 @@ declare const fullApi: ApiFromModules<{
   "functions/accountSetup": typeof functions_accountSetup;
   "functions/audit": typeof functions_audit;
   "functions/billing": typeof functions_billing;
+  "functions/noteIdsLookup": typeof functions_noteIdsLookup;
   "functions/bindingSiblings": typeof functions_bindingSiblings;
   "functions/chatHomesPush": typeof functions_chatHomesPush;
   "functions/texFolderEditGrants": typeof functions_texFolderEditGrants;
