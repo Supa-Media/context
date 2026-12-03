@@ -21,7 +21,7 @@ export interface CommentInbox {
 
 const NONE: CommentCounts = { total: 0, unread: 0, overdue: 0 };
 
-export function useCommentInbox(ask: CommentsAsk | null): CommentInbox {
+export function useCommentInbox(ask: CommentsAsk | null): CommentInbox & { take(body: unknown): void } {
   const [items, setItems] = useState<readonly CommentInboxItem[]>([]);
   const [counts, setCounts] = useState<CommentCounts>(NONE);
   const [served, setServed] = useState(false);
@@ -29,7 +29,7 @@ export function useCommentInbox(ask: CommentsAsk | null): CommentInbox {
   const refresh = useCallback(() => {
     if (ask === null) return;
     const turn = (asking.current += 1);
-    void ask({ action: "inbox", filter: "all" }).then((body) => {
+    void ask({ filter: "all" }).then((body) => {
       if (turn !== asking.current) return;
       const read = commentInboxAnswer(body);
       setServed(read !== null);
@@ -43,6 +43,14 @@ export function useCommentInbox(ask: CommentsAsk | null): CommentInbox {
     const timer = setInterval(refresh, MAIL_REFRESH_MS);
     return () => clearInterval(timer);
   }, [ask, refresh]);
+  // A Mute or Unsubscribe answers with the list as it is after it.
+  const take = useCallback((body: unknown) => {
+    const read = commentInboxAnswer(body);
+    if (read === null) return;
+    asking.current += 1;
+    setItems(read.items);
+    setCounts(read.counts);
+  }, []);
   const markAnswered = useCallback((key: string, resolved: boolean | null) => {
     setItems((was) => {
       const next = answered(was, key, resolved);
@@ -50,5 +58,5 @@ export function useCommentInbox(ask: CommentsAsk | null): CommentInbox {
       return next;
     });
   }, []);
-  return { items, counts, served, refresh, markAnswered };
+  return { items, counts, served, refresh, markAnswered, take };
 }

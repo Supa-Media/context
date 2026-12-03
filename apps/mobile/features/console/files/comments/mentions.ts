@@ -5,7 +5,8 @@
  *
  * - A person whose card names a `delegate:` is reached through it first: "Goes to Grok Bot first".
  * - A person who can't open the note can't be mentioned: the gateway refuses it at write time, naming them
- *   (`ws.comments.check`), so the list shows it before then and Send stays off while such a mention is in the box.
+ *   (MCP `comment add`). A `Mentionable` marked `cantOpen` is shown so in the list and keeps Send off while it is in
+ *   the box; the app route does not yet say who can't open a note, so nothing marks one there today.
  * - A delegate's reply names who it stands in for: "Billy for Sayo".
  */
 
@@ -88,23 +89,4 @@ export function delegateLabel(author: string): { name: string; forWhom: string |
   if (match === null) return { name: author, forWhom: null };
   const handle = match[2]!;
   return { name: match[1]!, forWhom: handle.charAt(0).toUpperCase() + handle.slice(1) };
-}
-
-/** People who can't open the note, from a mention check's answer (`ws.comments.check` `names`). */
-export function lockedHandles(answer: unknown): Set<string> {
-  const out = new Set<string>();
-  const names = answer && typeof answer === "object" ? (answer as { names?: unknown }).names : null;
-  if (!Array.isArray(names)) return out;
-  for (const each of names) {
-    if (!each || typeof each !== "object") continue;
-    const { name, kind, ok } = each as Record<string, unknown>;
-    if (typeof name === "string" && kind === "person" && ok === false) out.add(name.replace(/^@/, "").toLowerCase());
-  }
-  return out;
-}
-
-/** `people` with each one the check refused marked, so the list and the refusal say it. */
-export function withAccess(people: readonly Mentionable[], locked: ReadonlySet<string>): Mentionable[] {
-  if (locked.size === 0) return [...people];
-  return people.map((each) => (locked.has(each.handle.replace(/^@/, "").toLowerCase()) ? { ...each, cantOpen: true } : each));
 }

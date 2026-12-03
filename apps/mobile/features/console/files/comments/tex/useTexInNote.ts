@@ -17,8 +17,6 @@ import type { GrantRefresh } from "../../../../agent/consoleGrantCache";
 import type { Mentionable, NoteRunRequest, NoteRunRow, TexInNoteHost } from "./contract";
 import type { FolderListSource } from "../../listBlock/model";
 import { useMentionCast, withDelegates } from "./mentionBots";
-import { lockedHandles, withAccess } from "../mentions";
-import { check, type CommentsAsk } from "../commentsRoute";
 import { fetchNoteRuns, noteRunEndpoint, noteRunsEndpoint, runNoteRun, type NoteRunMint } from "./noteRun";
 import type { EditorState } from "../../editor";
 
@@ -67,32 +65,13 @@ export function mentionablesOf(members: readonly { handle?: string; name?: strin
 }
 
 /**
- * A comment's @ menu after Tex: the workspace's people, each with the delegate their card names, then its bots
- * (`mentionBots.ts`); and who among the people can't open the open note, asked of the gateway (`ws.comments.check`)
- * when there is a door to ask, so the menu marks them and a hand-typed mention of them is refused.
+ * A comment's @ menu after Tex: the workspace's people, each with the delegate their card names ("Goes to Grok Bot
+ * first"), then its bots (`mentionBots.ts`). A person marked `cantOpen` is listed last and refused when typed by hand
+ * (`mentionMenu.ts`); the app's comments door does not say who can't open a note yet, so nobody is marked here.
  */
-export function useMentionables(
-  members: readonly { handle?: string; name?: string }[] | undefined,
-  source: FolderListSource | undefined,
-  access: { ask: CommentsAsk | null; path: string | null } = { ask: null, path: null },
-): Mentionable[] {
+export function useMentionables(members: readonly { handle?: string; name?: string }[] | undefined, source: FolderListSource | undefined): Mentionable[] {
   const { bots, delegates } = useMentionCast(source);
-  const people = useMemo(() => withDelegates(mentionablesOf(members), delegates), [members, delegates]);
-  const [locked, setLocked] = useState<ReadonlySet<string>>(() => new Set());
-  const handles = people.map((each) => each.handle).join(" ");
-  const { ask, path } = access;
-  useEffect(() => {
-    setLocked(new Set());
-    if (ask === null || path === null || handles === "") return;
-    let live = true;
-    void check(ask, path, handles.split(" ")).then((answer) => {
-      if (live) setLocked(lockedHandles(answer));
-    });
-    return () => {
-      live = false;
-    };
-  }, [ask, path, handles]);
-  return useMemo(() => [...withAccess(people, locked), ...bots], [people, locked, bots]);
+  return useMemo(() => [...withDelegates(mentionablesOf(members), delegates), ...bots], [members, delegates, bots]);
 }
 
 export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | null; people: Mentionable[] }): TexInNoteState {

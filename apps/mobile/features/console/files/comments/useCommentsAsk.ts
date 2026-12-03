@@ -12,16 +12,16 @@ export function setCommentsAskFixture(ask: CommentsAsk | null): void {
   fixtureAsk = ask;
 }
 
-export function useCommentsAsk(workspaceId: string | null | undefined): CommentsAsk | null {
+export function useCommentsAsk(workspaceId: string | null | undefined, slug: string | null | undefined): CommentsAsk | null {
   // Held in a ref, as the mail page holds it: a new grant function must not make a new door and ask again.
   const latest = useConsoleGrant();
   const grant = useRef(latest);
   grant.current = latest;
   return useMemo(() => {
     if (fixtureAsk !== null) return fixtureAsk;
-    const url = commentsUrl(MCP_ENDPOINT);
+    const url = commentsUrl(MCP_ENDPOINT, slug);
     if (url === null || !workspaceId) return null;
     const id = workspaceId as Id<"workspaces">;
-    return commentsAsk(url, async (refresh) => (await grant.current({ workspaceId: id }, refresh)).accessToken);
-  }, [workspaceId]);
+    return commentsAsk(url, workspaceId, async (refresh) => (await grant.current({ workspaceId: id }, refresh)).accessToken);
+  }, [workspaceId, slug]);
 }
