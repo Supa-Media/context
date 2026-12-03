@@ -7,7 +7,9 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
-import { useThemedStyles, type Colors } from "../../design/theme";
+import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { Icon } from "../../design/components/Icon";
+import type { CommentEmail } from "./useCommentEmail";
 import { INBOX_TABS, type InboxTab } from "./commentInbox";
 import { MAIL_VIEWS, type MailView } from "./model";
 import { makeStyles as makePageStyles } from "./mailPageStyles";
@@ -16,33 +18,60 @@ import { makeStyles as makePageStyles } from "./mailPageStyles";
 export function InboxTabs({ tab, unread, comments, onTab }: { tab: InboxTab; unread: number; comments: boolean; onTab: (tab: InboxTab) => void }) {
   const styles = useThemedStyles(makePageStyles);
   const own = useThemedStyles(makeStyles);
+  const tabs = INBOX_TABS.filter((each) => comments || each.id === "all" || each.id === "mail").map((each) => {
+    const on = tab === each.id;
+    const count = each.id === "comments" && unread > 0 ? unread : null;
+    return (
+      <Pressable
+        key={each.id}
+        role="tab"
+        aria-selected={on}
+        accessibilityLabel={count === null ? each.label : `${each.label}, ${count} unread`}
+        onPress={() => onTab(each.id)}
+        style={[styles.view, on && styles.viewOn]}
+        testID={`mail-tab-${each.id}`}
+      >
+        <Text variant="treeMeta" style={on ? styles.viewWordOn : styles.muted}>
+          {each.label}
+        </Text>
+        {count !== null ? (
+          // An unread comment isn't late: the count is `text2`, never the warn colour.
+          <Text variant="treeMeta" style={on ? styles.viewWordOn : own.count} testID="mail-comments-count">
+            {count}
+          </Text>
+        ) : null}
+      </Pressable>
+    );
+  });
   return (
     <View style={styles.views} role="tablist">
-      {INBOX_TABS.filter((each) => comments || each.id === "all" || each.id === "mail").map((each) => {
-        const on = tab === each.id;
-        const count = each.id === "comments" && unread > 0 ? unread : null;
-        return (
-          <Pressable
-            key={each.id}
-            role="tab"
-            aria-selected={on}
-            accessibilityLabel={count === null ? each.label : `${each.label}, ${count} unread`}
-            onPress={() => onTab(each.id)}
-            style={[styles.view, on && styles.viewOn]}
-            testID={`mail-tab-${each.id}`}
-          >
-            <Text variant="treeMeta" style={on ? styles.viewWordOn : styles.muted}>
-              {each.label}
-            </Text>
-            {count !== null ? (
-              // An unread comment isn't late: the count is `text2`, never the warn colour.
-              <Text variant="treeMeta" style={on ? styles.viewWordOn : own.count} testID="mail-comments-count">
-                {count}
-              </Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {tabs}
+    </View>
+  );
+}
+
+/**
+ * "Email me unread comments": a quiet text toggle at the end of the line under the search, the list's own controls,
+ * drawn once the comments door says where the reader stands. A setting beside the list, quieter than the tabs.
+ */
+export function EmailToggle({ email }: { email: CommentEmail }) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  return (
+    <View style={styles.emailRow}>
+      <Pressable
+        role="switch"
+        aria-checked={email.on}
+        accessibilityLabel="Email me unread comments"
+        onPress={email.toggle}
+        style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.email, hovered && styles.emailHover]}
+        testID="mail-comment-email"
+      >
+        <View style={[styles.box, email.on && styles.boxOn]}>{email.on ? <Icon name="check" size={11} color={colors.surface} /> : null}</View>
+        <Text variant="treeMeta" style={email.on ? styles.emailOn : styles.emailWord}>
+          Email me unread comments
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -83,6 +112,13 @@ export function MailPills({ view, owed, onView }: { view: MailView; owed: number
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     count: { color: colors.text2, fontWeight: "600" },
+    emailRow: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: space.x3 },
+    email: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingVertical: space.x1, paddingHorizontal: space.x1, borderRadius: radii.control },
+    emailHover: { backgroundColor: colors.chrome },
+    emailWord: { fontSize: pointerType.label, color: colors.muted },
+    emailOn: { fontSize: pointerType.label, color: colors.text2 },
+    box: { width: 14, height: 14, borderRadius: 3, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
+    boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
     pills: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, paddingHorizontal: space.x4, paddingTop: space.x3 },
     pill: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingHorizontal: space.x3, paddingVertical: 3, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },
     pillHover: { backgroundColor: colors.chrome },

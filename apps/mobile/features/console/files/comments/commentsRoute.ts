@@ -7,6 +7,8 @@
  * Subscribe, Unsubscribe or Mute when `follow` is given. Answer `{served, items, counts, subscriptions, followed?}`;
  * `served: false` where the workspace's notes are not in their object yet, and the page then draws no comment tabs.
  * Body `{workspaceId, check: {path, names}}` instead: `{served, found, cantOpen, unknown}`, who can't be mentioned.
+ * `read: {path, thread}` says the reader saw a thread; `email: {enabled?, timeZone?}` turns their comment email on or off,
+ * or reads it back, answered as `email: {enabled, timeZone}`.
  *
  * A reply or a resolve needs no call here: the workspace object sees the note saved and marks the reader's item answered.
  */
@@ -34,6 +36,36 @@ export interface CommentsCall {
   readonly follow?: { readonly path: string; readonly mode: FollowMode; readonly thread?: string };
   /** Who of `names` can't be mentioned in the note at `path`; asked on its own, never beside `follow`. */
   readonly check?: { readonly path: string; readonly names: readonly string[] };
+  /** The reader saw these comments (one thread, or the note's): the comment email leaves them out. */
+  readonly read?: { readonly path: string; readonly thread?: string };
+  /** The reader's own comment email here: turned on or off with the device's zone, or with neither, read back. */
+  readonly email?: { readonly enabled?: boolean; readonly timeZone?: string };
+}
+
+/** Whether the door's answer says the comment email is on, or null where it does not say (or could not change it). */
+export function emailOn(answer: unknown): boolean | null {
+  const email = answer !== null && typeof answer === "object" ? (answer as { email?: unknown }).email : undefined;
+  if (email === null || typeof email !== "object") return null;
+  const enabled = (email as { enabled?: unknown }).enabled;
+  return typeof enabled === "boolean" ? enabled : null;
+}
+
+/** The device's IANA zone, for the email's quiet hours, or undefined where the runtime can't say. */
+export function deviceTimeZone(): string | undefined {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === "string" && zone !== "" && zone.length <= 64 ? zone : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const THREAD_ID = /^[a-z0-9]{4,12}$/;
+
+/** Tell the door the reader saw a thread, so the comment email doesn't send it again. Never fails a caller. */
+export function markRead(ask: CommentsAsk, path: string, thread: string): void {
+  if (path === "" || !THREAD_ID.test(thread)) return;
+  void ask({ filter: "mail", read: { path, thread } }).catch(() => null);
 }
 
 /** One call: the body's 200 answer, or null. */

@@ -29,6 +29,7 @@
 import { Facet, Prec, StateEffect, StateField, type ChangeSet, type EditorState, type Extension, type Range, type TransactionSpec } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from "@codemirror/view";
 import { mayDelete } from "./model";
+import { threadShown } from "./threadShown";
 import {
   addThread,
   appendEvent,
@@ -426,6 +427,11 @@ export function comments(host: CommentHost): Extension {
     commentsParsed,
     Prec.high(commentDecorations),
     clickHighlight,
+    // A thread opened in the card or the sheet is a thread read (`threadShown.ts`), so the comment email leaves it out.
+    EditorView.updateListener.of((update) => {
+      const now = update.state.field(commentUi).active;
+      if (now !== null && now !== update.startState.field(commentUi).active) threadShown(now);
+    }),
     // High precedence: CodeMirror's default keymap binds Ctrl-M (off a Mac)
     // to "tab focus mode", which would swallow the comment shortcut.
     Prec.high(keymap.of([
