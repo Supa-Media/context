@@ -58,7 +58,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   prefetchNamedContexts(session, namedContextsIn(body), openOnce);
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
   if (store instanceof Response) {
-    const refused = await recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin }));
+    const refused = await mcp.step("recheck_session", () => recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin })));
     return mcp.done(refused ?? store);
   }
   equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
