@@ -66,10 +66,11 @@ describe("the chat homes census", () => {
     const answer = await w.t.query(internal.functions.texChatHomeCensus.census, { recent: 3 });
     expect(answer.pinWhy).toBe("ok");
     expect(answer.recent).toEqual([
-      expect.objectContaining({ home: "no_words", payer: "sponsor", payerPaused: true, payerPersonal: true }),
-      expect.objectContaining({ home: "no_words", payer: "bound_by", payerPaused: false, payerPersonal: false }),
-      expect.objectContaining({ home: "no_words", payer: "none" }),
+      expect.objectContaining({ home: "no_words", seen: "under_1h", payer: "sponsor", payerPaused: true, payerPersonal: true }),
+      expect.objectContaining({ home: "no_words", seen: "under_1h", payer: "bound_by", payerPaused: false, payerPersonal: false }),
+      expect.objectContaining({ home: "no_words", seen: "under_1h", payer: "none" }),
     ]);
     expect(JSON.stringify(answer)).not.toMatch(/aaaa|bbbb|example|@/);
+    expect(JSON.stringify(answer)).not.toMatch(/minutesSinceSeen/);
   });
 });

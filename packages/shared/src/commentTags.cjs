@@ -3,7 +3,7 @@
 /**
  * The `@names` a note comment tags (Seyi, 2026-12-02: tagging a bot in a comment should reach that bot). A tag is
  * `@` and a name that starts with a letter or digit, after the start of the line or a character that is not part of
- * a word, an `@` or a `/`, and not followed by a `/`, so an email address (`dev@supa.media`) and a path
+ * a word, an `@` or a `/`, and not followed by a `/`, so an email address (`ada@example.test`) and a path
  * (`@supa/areas/…`) tag nobody. Names come
  * back as mail names (`mailJoinName`), each once, in the order they were written: the workspace object matches them
  * against its bot cards (`apps/mcp/src/workspaceStore/commentTags.js`), and a name that is no bot's is a person's.
