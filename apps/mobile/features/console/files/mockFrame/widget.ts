@@ -37,6 +37,7 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, scrollCorrection } from "./bridge";
 import type { MockHost } from "./host";
 import { pageHash, pinsKey, type PinView } from "./pinModel";
+import { FullScreen } from "./fullscreen";
 import { PinLayer } from "./pins";
 
 /** Each drawn mock's pins, by its DOM, so new pins are drawn in place (`updateDOM`). */
@@ -138,14 +139,32 @@ export class MockFrameWidget extends WidgetType {
     block.append(box);
     block.dataset.frame = this.frameKey;
     let layer: PinLayer | null = null;
+    // Full screen restyles this same box; the frame is never moved, so it never reloads (fullscreen.ts).
+    let fullScreenOpen = false;
+    const full = new FullScreen(
+      block,
+      box,
+      (open) => {
+        fullScreenOpen = open;
+        // The pins' list (and its composer) goes with the mock; it holds no frame, so moving it reloads nothing.
+        if (layer !== null) {
+          if (open) full.hold(layer.list);
+          else block.append(layer.list);
+        }
+      },
+      () => layer?.commenting ?? false,
+    );
+    block.prepend(full.backdrop);
     if (this.pinned.embed !== "") {
-      layer = new PinLayer(block, box, this.pinned.embed, this.pinned.canPin, () => EditorView.findFromDOM(block));
+      layer = new PinLayer(block, box, this.pinned.embed, this.pinned.canPin, () => EditorView.findFromDOM(block), () => full.layout());
       stage.append(layer.overlay);
       if (layer.toggle !== null) head.append(layer.toggle);
+      box.append(full.panel);
       block.append(layer.list);
       layer.update(this.pinned.pins);
       layers.set(block, layer);
     }
+    head.append(full.expand, full.close);
 
     let stopped = false;
     let cleanup: (() => void) | null = null;
@@ -208,7 +227,8 @@ export class MockFrameWidget extends WidgetType {
           return;
         }
         lastBeat = Date.now();
-        if (message.type === "size" && this.height === undefined) resize(message.height);
+        // Full screen fills the viewport whatever the page measures; its height in the note is held for its return.
+        if (message.type === "size" && this.height === undefined && !fullScreenOpen) resize(message.height);
       };
       const resize = (height: number): void => {
         const before = body.getBoundingClientRect();
@@ -268,6 +288,7 @@ export class MockFrameWidget extends WidgetType {
       cleanup?.();
       cleanup = null;
       layer?.destroy();
+      full.destroy();
     });
     return block;
   }
@@ -283,7 +304,8 @@ export class MockFrameWidget extends WidgetType {
    * the Comment button and the list under the frame are the widget's own: the editor ignores them.
    */
   ignoreEvent(event: Event): boolean {
-    return event.target instanceof Element && event.target.closest(".cm-lp-mock-pins, .cm-lp-mock-toggle, .cm-lp-pin-list") !== null;
+    // Full screen is a layer of its own: nothing in it, header included, reaches the editor or reveals the source.
+    return event.target instanceof Element && event.target.closest(".cm-lp-mock-pins, .cm-lp-mock-toggle, .cm-lp-pin-list, .cm-lp-mock-expand, .cm-lp-mock-close, .cm-lp-mock-backdrop, .cm-lp-mock-block.is-fullscreen") !== null;
   }
 }
 
