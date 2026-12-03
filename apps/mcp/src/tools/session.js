@@ -304,6 +304,12 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);
   if (params?.name === "tex_web") return (await import("./texWeb.js")).texWebAction(params.arguments, session, door);
   if (params?.name === "tex_control") return (await import("./texControl.js")).texControlAction(store, session, params.arguments, door);
+  // Put back what Tex's staging Worker wrote here since a time, as this session, every write gate met (`texStagingUndo.js`).
+  if (params?.name === "tex_staging_undo") {
+    if (!hasScope(session, SCOPE_WRITE)) return toolError("tex_staging_undo needs write access.");
+    const callTool = (name, args) => callToolForSession({ name, arguments: args }, store, session, { legacy: true });
+    return (await import("./texStagingUndo.js")).texStagingUndo(params.arguments, store, { callTool });
+  }
   if (params?.name !== TEX_ASKS_TOOL) return toolError(`Call ${TEX_ASKS_TOOL} here.`);
   return texAsks(params.arguments, store, session, {
     replay: (approver, record) => callToolForSession({ name: record.tool, arguments: record.args }, store, approver),

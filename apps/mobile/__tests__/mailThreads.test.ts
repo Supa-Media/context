@@ -58,7 +58,7 @@ jest.mock("../features/console/files/useWriteNote", () => ({
 import { parseMail } from "@context/shared/src/mail.cjs";
 import { conversationsOf, type MailNoteRow } from "../features/console/mailPage/model";
 import { gatherMailboxes, mailboxesOf } from "../features/console/mailPage/mailboxes";
-import { threadsOf } from "../features/console/mailPage/threads";
+import { stateWords, threadStates, threadsOf } from "../features/console/mailPage/threads";
 import { mailQueryOf, mailQueryTitle, mailboxNames, suggestedMailboxes } from "../features/console/mailPage/mailQuery";
 import { MailPage } from "../features/console/mailPage/MailPage";
 import type { MailRoute } from "../features/console/mailPage/MailRouteContext";
@@ -107,6 +107,33 @@ describe("threads inside the conversation", () => {
     const answer = mailNotesAnswer({ kind: "mailNotes", complete: true, notes: [{ path: "a.md", count: 2, threads: 1, joined: [], waiting: { at: ROOT, from: "pipeline", to: "everyone" }, last: null }] });
     expect(answer?.notes[0]).toMatchObject({ threads: 1, waiting: { at: ROOT, from: "pipeline", to: "everyone" } });
     expect(mailHitsAnswer({ kind: "mailNotes", notes: [], hits: [{ path: "a.md", at: ROOT, from: "pipeline", replyTo: null, text: "x" }, { path: 5 }] })).toEqual([{ path: "a.md", at: ROOT, from: "pipeline", to: null, replyTo: null, text: "x" }]);
+  });
+});
+
+describe("where each thread stands (projects/mail-threading, draft 3)", () => {
+  const NOW = Date.parse("2026-12-03T06:00:00.000Z");
+  const note = [
+    "```mail",
+    "- 2026-12-02T03:00:00.000Z steve-jobs to workhorse: [topic: Launch date] Can launch move up?",
+    "- 2026-12-03T02:00:00.000Z billy to workhorse: [topic: Splice retry] Retry once.",
+    "- 2026-12-03T03:00:00.000Z workhorse to billy [re 2026-12-03T02:00:00.000Z]: Done, run 42.",
+    "- 2026-12-03T04:00:00.000Z grok-bot to everyone: [topic: Runner ladder] Moved a tier.",
+    "- 2026-12-03T04:30:00.000Z grok-bot to everyone [close] [re 2026-12-03T04:00:00.000Z]: settled",
+    "```",
+  ].join("\n");
+  const states = threadStates([{ path: "a.md", events: parseMail(note).events }], NOW);
+  const of = (at: string) => states.get(`a.md|${at}`)!;
+  const name = (mailName: string) => (mailName === "workhorse" ? "You" : mailName);
+
+  test("an ask waits on its reader with how long, an answered one says so, and a closed one says who closed it", () => {
+    expect(stateWords(of("2026-12-02T03:00:00.000Z"), name, NOW)).toEqual({ words: "Waiting on You · 27 h", tone: "warn" });
+    expect(stateWords(of("2026-12-03T02:00:00.000Z"), name, NOW)).toEqual({ words: "Answered", tone: "ok" });
+    expect(stateWords(of("2026-12-03T04:00:00.000Z"), name, NOW)).toEqual({ words: "Closed by grok-bot · 1 h", tone: "muted" });
+  });
+
+  test("a note to everyone that went quiet for a day closes itself, and says so", () => {
+    const quiet = threadStates([{ path: "a.md", events: parseMail("```mail\n- 2026-12-01T00:00:00.000Z grok-bot to everyone: FYI\n```").events }], NOW);
+    expect(stateWords([...quiet.values()][0]!, name, NOW)).toEqual({ words: "Closed after a quiet day", tone: "muted" });
   });
 });
 

@@ -9,6 +9,7 @@
 
 import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { appendMail, parseMail, type MailEvent } from "@context/shared/src/mail.cjs";
+import { threadsOf, type MailThread } from "@context/shared/src/texShared/mailThreads.cjs";
 import type { ListNote } from "../../listBlock/model";
 import { cardSlug } from "./seat";
 
@@ -59,6 +60,8 @@ export interface Thread {
   readonly refreshedAt?: string | null;
   /** Context's newest setup check in this note (`apps/mcp/src/tools/notes/botBind.js`) and who wrote after it, or null. */
   readonly check?: { readonly at: string; readonly after: readonly string[] } | null;
+  /** Every thread in the note and where it stands (`texShared/mailThreads.cjs`), as of when it was read. */
+  readonly threads?: readonly MailThread[];
 }
 
 /** How Context's setup check starts (`botBind.js` `CHECK_TEXT`). */
@@ -81,8 +84,9 @@ export function checkHealth(check: Thread["check"], names: readonly string[], no
 const REFRESH_STARTS = ["Please refresh your Context setup", "Please check your card here"];
 
 /** How many messages a mail note holds, its newest, and when Refresh last went in it. */
-export function threadOf(text: string): Thread {
-  const messages = parseMail(text).events.filter((event) => event.kind === "mail");
+export function threadOf(text: string, now: number = Date.now()): Thread {
+  const events = parseMail(text).events;
+  const messages = events.filter((event) => event.kind === "mail");
   const refreshes = messages.filter((event) => REFRESH_STARTS.some((start) => (event.text ?? "").startsWith(start)));
   let checkIndex = -1;
   messages.forEach((event, index) => {
@@ -90,5 +94,23 @@ export function threadOf(text: string): Thread {
     if (event.from === "context" && (event.text ?? "").replace(/^\[topic: [^\]\n]*\] /, "").startsWith(CHECK_START)) checkIndex = index;
   });
   const check = checkIndex === -1 ? null : { at: messages[checkIndex]!.at, after: messages.slice(checkIndex + 1).map((event) => event.from) };
-  return { count: messages.length, last: messages[messages.length - 1] ?? null, refreshedAt: refreshes[refreshes.length - 1]?.at ?? null, check };
+  return { count: messages.length, last: messages[messages.length - 1] ?? null, refreshedAt: refreshes[refreshes.length - 1]?.at ?? null, check, threads: threadsOf(events, now) };
+}
+
+/** A thread in an area's mail, with the note it is in. */
+export type AreaThread = MailThread & { readonly path: string };
+
+/**
+ * An area's threads as its view lists them (`apps/mcp/src/orient/mailThreads.js` `areaThreadsSection`, draft 3 §3):
+ * threads waiting on someone, longest wait first; then notes and answered threads, newest first; closed apart, newest
+ * first, for "Show closed".
+ */
+export function areaThreadsOf(notes: ReadonlyMap<string, Thread>): { waiting: AreaThread[]; rest: AreaThread[]; closed: AreaThread[] } {
+  const all = [...notes].flatMap(([path, note]) => (note.threads ?? []).map((thread) => ({ ...thread, path })));
+  const time = (iso: string) => Date.parse(iso) || 0;
+  return {
+    waiting: all.filter((thread) => thread.state === "waiting").sort((a, b) => time(a.since) - time(b.since)),
+    rest: all.filter((thread) => thread.state === "open" || thread.state === "answered").sort((a, b) => time(b.lastAt) - time(a.lastAt)),
+    closed: all.filter((thread) => thread.state === "closed").sort((a, b) => time(b.lastAt) - time(a.lastAt)),
+  };
 }

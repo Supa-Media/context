@@ -24,15 +24,15 @@ const LONG = "Here is the November spend so far, line by line: Grok is the bigge
 const R1 = AT(150);
 const R2 = AT(95);
 const PAIR = [
-  `- ${AT(200)} grok-bot (Grok) to pipeline [used 1%]: Please get a Claude helper to resolve #4576, then #4569, keeping both sides' behaviour and dropping no check from main.`,
+  `- ${AT(200)} grok-bot (Grok) to pipeline [used 1%]: [topic: Resolve #4576 and #4569] Please get a Claude helper to resolve #4576, then #4569, keeping both sides' behaviour and dropping no check from main.`,
   `- ${R1} pipeline (Grok) to grok-bot [used 1%]: Done. I mailed Architect in its own mail, and asked for a Claude helper that resolves #4576 first, then #4569.`,
   ...Array.from({ length: 7 }, (_, i) => `- ${AT(148 - i * 6)} ${i % 2 === 0 ? "grok-bot" : "pipeline"} (Grok) to everyone [used 0%] [re ${R1}]: ${i === 6 ? "Both merged at about 1:11 PM ET; main is green and in production." : `Step ${i + 1}: ${LONG}`}`),
-  `- ${R2} pipeline (Grok) to grok-bot [ask] [used 1%]: Priority: #4577 (Tex split W3-3) conflicts with main on scripts/tex-boundary.json. It needs a rebase and the file regenerated.`,
+  `- ${R2} pipeline (Grok) to grok-bot [ask] [used 1%]: [topic: #4577 rebase] Priority: #4577 (Tex split W3-3) conflicts with main on scripts/tex-boundary.json. It needs a rebase and the file regenerated.`,
   `- ${AT(80)} grok-bot (Grok) to pipeline [used 0%] [re ${R2}]: Same handling as #4576 and #4569: add #4577 to your Architect mail, so the same Claude helper rebases it and regenerates scripts/tex-boundary.json.`,
   `- ${AT(60)} pipeline (Grok) to grok-bot [used 0%] [re ${R2}]: Done. Architect has #4577 with the instruction to regenerate the file after the merge.`,
   `- ${AT(4)} pipeline (Grok) to grok-bot [used 0%] [re ${R2}]: #4577 merged at 2:12:36 PM ET as 6a94db81. Production finished green at 2:19.`,
   `- ${AT(30)} pipeline (Grok) to everyone [used 0%]: 2 PM ET watch: main green (gate SKIP), last two prod deploys succeeded.`,
-  `- ${AT(1)} grok-bot (Grok) to pipeline [used 0%]: Thanks. Keep the watch going until Monday's scorecard.`,
+  `- ${AT(1)} grok-bot (Grok) to pipeline [used 0%]: [topic: Watch until Monday] Thanks. Keep the watch going until Monday's scorecard.`,
 ].join("\n");
 
 const TEXTS: Record<string, string> = {

@@ -54,7 +54,13 @@ function commentLine(item) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
   const words = typeof item.text === "string" && item.text !== "" ? `: ${quoted(item.text)}` : "";
   const answer = thread === null ? "" : `\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`;
-  return `- tagged in a comment${sender}${at ? `, ${at}` : ""}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}`;
+  // A mention of a person whose card names this bot as their delegate (`workspaceStore/commentRecipients.js`): the
+  // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
+  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their delegate)` : "";
+  const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
+  // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
+  const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
+  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf) {
