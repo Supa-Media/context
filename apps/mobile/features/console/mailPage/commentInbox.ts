@@ -190,6 +190,31 @@ export function answered(items: readonly CommentInboxItem[], key: string, resolv
   );
 }
 
+/** A comment's words as plain parts and `@mention` parts, the way the margin draws them (`popoverDom.ts` `bodyNodes`). */
+export function mentionParts(text: string): { text: string; mention: boolean }[] {
+  const out: { text: string; mention: boolean }[] = [];
+  const pattern = /(^|[^\w@])(@[a-z0-9_][\w-]*)/gi;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    const start = match.index + match[1]!.length;
+    if (start > last) out.push({ text: text.slice(last, start), mention: false });
+    out.push({ text: match[2]!, mention: true });
+    last = start + match[2]!.length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), mention: false });
+  return out;
+}
+
+/** Whether a search's words are in a comment, its quote, who wrote it or its doc's name; `from:name` matches the writer. */
+export function matchesQuery(item: CommentInboxItem, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (q === "") return true;
+  const from = /^from:(\S+)/.exec(q);
+  if (from !== null) return item.from.replace(/^@/, "").toLowerCase().startsWith(from[1]!.replace(/^@/, ""));
+  return [item.text, item.quote, item.from, docTitle(item.path)].some((words) => words.toLowerCase().includes(q));
+}
+
 /** A day's heading for the All tab: "Today" or "Earlier". */
 export function dayGroupOf(at: string, now: number = Date.now()): "Today" | "Earlier" {
   const time = Date.parse(at);

@@ -1,3 +1,4 @@
+import { useNoteSubscription } from "../files/comments/useNoteSubscription";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isDrawingPath } from "@context/drawings";
 import { View } from "react-native";
@@ -100,6 +101,8 @@ export function BrowsePane({
   const styles = useThemedStyles(makeStyles);
   const files = data.files;
   const copyNoteText = useCopyNoteText(data);
+  // Subscribe to comments, the bell beside Read (`files/comments/useNoteSubscription.ts`).
+  const subscription = useNoteSubscription(data.visitor !== undefined ? null : data.selectedContextId, files.editor.path, files.say);
   // Following a link, and the breadcrumb's `‹ ›`. `null` outside a console
   // layout — the landing page's demo pane — see `ConsoleNavContext`.
   const nav = useConsoleNav();
@@ -476,6 +479,7 @@ export function BrowsePane({
           presence={presence}
           summary={summary}
           you={data.viewer?.name ?? null}
+          subscription={subscription}
         />
       ) : null}
 
