@@ -11,7 +11,7 @@ import comments from "../../../packages/shared/src/comments.cjs";
 import { commentTagWatch, moveBotCommentItems } from "../src/workspaceStore/commentTags.js";
 import { commentPings, DELEGATE_OVERDUE_MS } from "../src/workspaceStore/commentPings.js";
 import { commentInbox } from "../src/workspaceStore/commentInbox.js";
-import { personSees } from "../src/workspaceStore/commentReach.js";
+import { delegateOf, personSees } from "../src/workspaceStore/commentReach.js";
 
 let DatabaseSync = null;
 try {
@@ -230,6 +230,18 @@ test("context#183's bot comment items move into comment items once, never listed
   assert.equal(inbox("grok-bot").items.length, 1);
   const left = sql.exec("SELECT kind FROM ws_bot_inbox").toArray().map((row) => row.kind);
   assert.deepEqual(left, ["mail"]);
+});
+
+test("a delegate is only a bot the person owns", () => {
+  const facts = {
+    props: ({ paths }) => ({
+      props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: path.endsWith("/seyi.md") ? { kind: "person", holder: "@seyi", delegate: "Grok Bot" } : { kind: "person", holder: "@kim", delegate: "Grok Bot" } }) })),
+    }),
+  };
+  const bots = { cardOf: (name) => (name === "Grok Bot" ? { slug: "grok-bot", path: "bots/seyi/grok-bot/about.md", ownerFolder: "seyi", props: { holder: "Grok Bot" } } : null) };
+  assert.equal(delegateOf(bots, facts, "areas", "@seyi"), "grok-bot");
+  // Anyone can write @kim's card; it can't send @kim's mentions to Seyi's bot.
+  assert.equal(delegateOf(bots, facts, "areas", "@kim"), null);
 });
 
 test("personSees judges a member by their own rows and fails closed where the object can't decide", () => {

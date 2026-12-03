@@ -58,7 +58,9 @@ function commentLine(item) {
   // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
   const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their delegate)` : "";
   const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
-  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}`;
+  // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
+  const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
+  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf) {

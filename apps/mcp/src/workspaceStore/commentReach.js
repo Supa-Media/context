@@ -23,6 +23,9 @@ import { HOMES } from "./api.js";
 import { ACCESS_HOMES } from "./access.js";
 import { judgedReader } from "./members.js";
 import { handleKey } from "./handleCache.js";
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+
+const { cardMailName, cardOwner } = botFolders;
 
 function parsed(held) {
   const overrides = new PrivacyOverrides();
@@ -122,6 +125,10 @@ export function delegateOf(bots, facts, areasRoot, handle) {
   if (props === null || props.kind !== "person") return null;
   const delegate = word(props.delegate);
   if (delegate === null || delegate.startsWith("@")) return null;
-  const mail = typeof bots?.mailOf === "function" ? bots.mailOf(delegate) : null;
+  // Only a bot the person owns holds their mentions (its card in `bots/<handle>/` or `belongs_to: "@handle"`): a card
+  // anyone may edit must not send another person's mentions, and the notes they name, to somebody else's bot.
+  const card = typeof bots?.cardOf === "function" ? bots.cardOf(delegate) : null;
+  if (card === null || cardOwner(card) !== `@${name}`) return null;
+  const mail = cardMailName(card);
   return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
 }

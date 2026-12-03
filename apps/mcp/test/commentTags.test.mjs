@@ -151,6 +151,7 @@ test("a delegate's check-in says whose mention it holds, and when it is overdue"
   const said = (await botCheckAnswer(store, "Grok Bot", null, NOW, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
   assert.match(said, /mentioned in a comment for @seyi \(you are their delegate\) by @kim/);
   assert.match(said, /OVERDUE/);
+  assert.match(said, /answer it yourself only when you are highly confident of what @seyi would say/);
 });
 
 const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@ada\"\n---\n";
