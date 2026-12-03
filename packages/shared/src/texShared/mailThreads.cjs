@@ -17,7 +17,7 @@
  *   never is: it shows as the longest wait instead.
  *
  * - At launch, old mail is sorted (Dev2, 2026-12-03: "categorize old messages and rethread them, or archive them"): an
- *   ask with no topic, opened before `THREADS_LAUNCH_AT` and quiet for `ARCHIVE_QUIET_MS`, is **closed as archived**
+ *   ask with no topic, opened before `THREADS_LAUNCH_AT` and quiet for a day (`ARCHIVE_QUIET_MS`, as notes close themselves), is **closed as archived**
  *   (`archived: true`); one that moved more recently is carried over and keeps waiting as a thread. The note's lines
  *   are never changed: this is a reading, so the whole history stays in the note.
  *
@@ -37,7 +37,7 @@ const AUTO_CLOSE_MS = 24 * 60 * 60 * 1000;
 /** When threads launched: an untitled ask opened before this is old mail, sorted by `archiveOld`. */
 const THREADS_LAUNCH_AT = "2026-12-03T15:47:00.000Z";
 /** How long an old untitled ask must have been quiet to be archived rather than carried over. */
-const ARCHIVE_QUIET_MS = 3 * 24 * 60 * 60 * 1000;
+const ARCHIVE_QUIET_MS = 24 * 60 * 60 * 1000;
 /** How many open threads a refusal names, newest first, before "N more" (Hermes, 2026-12-02). */
 const REFUSAL_LIST = 5;
 
@@ -126,14 +126,14 @@ function autoClose(thread, now) {
   Object.assign(thread, { state: "closed", waitingOn: null, since: new Date(quietSince + AUTO_CLOSE_MS).toISOString(), auto: true, closedBy: null, reason: "no new message for 24 hours" });
 }
 
-/** An untitled ask from before threads, quiet for `ARCHIVE_QUIET_MS`: closed as archived. */
+/** An untitled ask from before threads, quiet for `ARCHIVE_QUIET_MS`: closed as archived. (3 days left 2,200 open at 9:14 AM ET Dec 3.) */
 function archiveOld(thread, now) {
   if (thread.kind !== "ask" || thread.state !== "waiting" || thread.topic) return;
   const opened = Date.parse(thread.at);
   const quietSince = Date.parse(thread.lastAt);
   if (!Number.isFinite(opened) || !Number.isFinite(quietSince) || !Number.isFinite(now)) return;
   if (opened >= Date.parse(THREADS_LAUNCH_AT) || now - quietSince < ARCHIVE_QUIET_MS) return;
-  Object.assign(thread, { state: "closed", waitingOn: null, since: new Date(quietSince + ARCHIVE_QUIET_MS).toISOString(), auto: true, closedBy: null, reason: "archived: an untitled ask from before threads, quiet 3 days", archived: true });
+  Object.assign(thread, { state: "closed", waitingOn: null, since: new Date(quietSince + ARCHIVE_QUIET_MS).toISOString(), auto: true, closedBy: null, reason: "archived: an untitled ask from before threads, quiet a day", archived: true });
 }
 
 const later = (a, b) => (Date.parse(b) > Date.parse(a) ? b : a);
