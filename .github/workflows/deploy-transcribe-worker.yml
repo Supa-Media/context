@@ -114,7 +114,7 @@ env:
 jobs:
   test:
     name: Test transcribe worker
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -143,7 +143,7 @@ jobs:
   deploy:
     name: Deploy + verify context-transcribe
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
     timeout-minutes: 20
     steps:

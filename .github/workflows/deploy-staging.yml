@@ -50,7 +50,7 @@ jobs:
 
   plan:
     name: Choose what to deploy
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -80,7 +80,7 @@ jobs:
     name: Deploy Convex
     needs: plan
     if: ${{ needs.plan.outputs.convex == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
@@ -198,7 +198,7 @@ jobs:
     name: Test ${{ matrix.worker.name }}
     needs: plan
     if: ${{ needs.plan.outputs.any_worker == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -227,7 +227,7 @@ jobs:
     name: Test router
     needs: plan
     if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -250,7 +250,7 @@ jobs:
     name: Deploy ${{ matrix.worker.name }}
     needs: [plan, convex]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.any_worker == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 15
     strategy:
@@ -387,7 +387,7 @@ jobs:
     name: Export web
     needs: plan
     if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
@@ -424,7 +424,7 @@ jobs:
     name: Deploy router with web assets
     needs: [plan, convex, web-build, router-test]
     if: ${{ !cancelled() && !failure() && (needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 15
     env:
@@ -464,7 +464,7 @@ jobs:
     name: Build OTA bundle
     needs: plan
     if: ${{ needs.plan.outputs.app == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
@@ -504,7 +504,7 @@ jobs:
     name: Publish OTA
     needs: [plan, convex, workers, ota-bundle]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.app == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
@@ -542,7 +542,7 @@ jobs:
     name: Verify live staging
     needs: [plan, convex, worker-tests, workers, router, ota]
     if: ${{ !cancelled() && !failure() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 15
     env:

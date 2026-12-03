@@ -52,7 +52,7 @@ concurrency:
 jobs:
   changes:
     name: Detect machine runner changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
@@ -118,7 +118,7 @@ jobs:
     name: End to end (a VM as a mail-only device)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -156,7 +156,7 @@ jobs:
     name: Machine runner
     needs: [changes, test, e2e]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Report the result
@@ -184,7 +184,7 @@ jobs:
     name: required gate (machine-runner)
     if: ${{ always() }}
     needs: [changes, test, e2e, machine-runner]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v5

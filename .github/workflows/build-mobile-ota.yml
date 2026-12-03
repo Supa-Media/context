@@ -40,7 +40,7 @@ jobs:
   bundle:
     name: Export OTA bundle
     if: ${{ inputs.phase == 'bundle' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
     env:
       # Inlined into the OTA JS bundle at export time.

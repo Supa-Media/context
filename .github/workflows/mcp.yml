@@ -88,7 +88,7 @@ concurrency:
 jobs:
   test:
     name: Test Gateway
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -175,7 +175,7 @@ jobs:
   # check that says whether every slice passed.
   unit:
     name: Test Gateway units (${{ matrix.shard }}/3)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -225,7 +225,7 @@ jobs:
     name: Test Gateway units
     needs: unit
     if: ${{ always() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Every slice passed
@@ -248,7 +248,7 @@ jobs:
     # its own package's scope. `!cancelled()` keeps one red suite from
     # skipping the ones after it, so every suite still reports.
     name: Test package cores
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -439,7 +439,7 @@ jobs:
 
   desktop:
     name: Test Desktop
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -498,7 +498,7 @@ jobs:
 
   no-nul-bytes:
     name: Source stays diffable
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -752,7 +752,7 @@ jobs:
     name: required gate (mcp)
     if: ${{ always() }}
     needs: [test, unit, units, packages, desktop, no-nul-bytes]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v5

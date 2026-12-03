@@ -30,7 +30,7 @@ concurrency:
 jobs:
   guards:
     name: Fast repository guards
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5

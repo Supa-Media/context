@@ -63,7 +63,7 @@ jobs:
     name: Delete preview resources
     # A deleted tag is not a branch, and has no preview.
     if: ${{ github.event_name != 'delete' || github.event.ref_type == 'branch' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 30
     env:

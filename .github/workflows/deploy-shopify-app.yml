@@ -33,7 +33,7 @@ permissions:
 jobs:
   deploy:
     name: Release the app configuration
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5

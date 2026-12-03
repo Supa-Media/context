@@ -31,7 +31,7 @@ permissions:
 jobs:
   rerun:
     name: Re-run the guards when the Follows line changed
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     if: github.event.changes.body != null && github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -50,7 +50,7 @@ jobs:
 
   public-values:
     name: The edited title and body hold no value that must never be public
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     if: github.event.changes.body != null || github.event.changes.title != null
     permissions:

@@ -66,7 +66,7 @@ permissions:
 jobs:
   validate:
     name: Require a green CI run on main
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: read
@@ -173,7 +173,7 @@ jobs:
     name: Start OTA publish
     needs: [validate, convex, gateway, email, transcribe, egress, mobile-bundle]
     if: ${{ !cancelled() && !failure() && needs.validate.outputs.ota == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     permissions:
       actions: write
       contents: read
@@ -207,7 +207,7 @@ jobs:
     name: Start the site check
     needs: [validate, convex, gateway, router]
     if: ${{ !cancelled() && !failure() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     permissions:
       actions: write
       contents: read
