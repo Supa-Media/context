@@ -568,7 +568,7 @@ nothing, key only in the header, batches of 100).
 
 Context-wide activity, the app's own vitals, bug reports and outbound
 connector call outcomes, in owners-only sheets of the one workspace the
-gateway's config names, checked every run: [usage-source](./data-and-metrics/usage-source.md). Tex onboarding's events and life rungs ride in the same source: [onboarding-funnel](./data-and-metrics/onboarding-funnel.md).
+gateway's config names, checked every run: [usage-source](./data-and-metrics/usage-source.md). Tex onboarding's events and life rungs ride in the same source: [onboarding-funnel](./data-and-metrics/onboarding-funnel.md). A workspace's own agent mail is a built-in source of its own, owners only, with no words in its rows: [mail-source](./data-and-metrics/mail-source.md).
 
 ## A source's sheet can live anywhere
 

@@ -22,6 +22,8 @@ export interface MailThread {
   reason: string | null;
   /** Closed by itself after 24 quiet hours. */
   auto: boolean;
+  /** When an ask was first answered; null until then. */
+  answeredAt: string | null;
 }
 
 export declare const AUTO_CLOSE_MS: number;
