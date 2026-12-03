@@ -83,6 +83,17 @@ describe("the note actions sheet", () => {
     expect(ids(noteActionItems({ entry: { ...note(), kind: "folder" }, canEdit: true, canShare: true, visitor: false }))).not.toContain("copyText");
   });
 
+  test("Subscribe to comments is the bell's row, once the door says where the reader stands, never on a sheet or for a visitor", () => {
+    const row = (over: Partial<Parameters<typeof noteActionItems>[0]>) =>
+      noteActionItems({ entry: note(), canEdit: true, canShare: true, visitor: false, ...over }).find((item) => item.id === "subscribe")?.label;
+    expect(row({})).toBeUndefined();
+    expect(row({ subscribed: false })).toBe("Subscribe to comments");
+    expect(row({ subscribed: true })).toBe("Subscribed to comments");
+    expect(row({ subscribed: false, visitor: true })).toBeUndefined();
+    expect(row({ subscribed: false, entry: note({ path: "data/plan.csv", name: "plan.csv" }) })).toBeUndefined();
+    expect(row({ subscribed: false, entry: note({ kind: "folder" }) })).toBeUndefined();
+  });
+
   test("a read-only note — privacy.md — offers no Share and nothing that writes", () => {
     const items = noteActionItems({
       entry: note({ path: "privacy.md", name: "privacy.md", readOnly: true }),

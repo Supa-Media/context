@@ -228,6 +228,7 @@ describe("the page", () => {
     expect(all("mail-row-areas/growth/mail/seyi.md")).toHaveLength(1);
     expect(all("mail-row-products/search/speed-plan.md")).toHaveLength(1);
     expect(strip(one("mail-thread").textContent)).toContain("Growth");
+    await press(one("mail-tab-mail"));
     await press(one("mail-view-notes"));
     expect(all("mail-row-areas/growth/mail/seyi.md")).toHaveLength(0);
     expect(all("mail-row-products/search/speed-plan.md")).toHaveLength(1);

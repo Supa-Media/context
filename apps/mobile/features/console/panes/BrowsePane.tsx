@@ -1,3 +1,4 @@
+import { useNoteSubscription } from "../files/comments/useNoteSubscription";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isDrawingPath } from "@context/drawings";
 import { View } from "react-native";
@@ -104,6 +105,8 @@ export function BrowsePane({
   // layout — the landing page's demo pane — see `ConsoleNavContext`.
   const nav = useConsoleNav();
   const current = selectedContext(data);
+  // Subscribe to comments, the bell beside Read (`files/comments/useNoteSubscription.ts`).
+  const subscription = useNoteSubscription(data.visitor !== undefined ? null : data.selectedContextId, current?.slug, files.editor.path, files.say);
   const contextLabel = atName(current?.slug ?? "your context");
 
   /*
@@ -476,6 +479,7 @@ export function BrowsePane({
           presence={presence}
           summary={summary}
           you={data.viewer?.name ?? null}
+          subscription={subscription}
         />
       ) : null}
 

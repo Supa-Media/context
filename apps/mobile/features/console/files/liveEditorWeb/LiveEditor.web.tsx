@@ -73,6 +73,7 @@ import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
+import { takeWantedThread } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
 
 export function LiveEditor({
@@ -544,6 +545,14 @@ export function LiveEditor({
     // back into the note before this one. See `replaceDocument`.
     replaceDocument(current, value);
   }, [value]);
+
+  // A thread asked for from Agent Mail's "Open in note" opens once this note holds it (`comments/wantedThread.ts`).
+  useEffect(() => {
+    const current = view.current;
+    if (current === null) return;
+    const thread = takeWantedThread(notePath, (id) => current.state.doc.toString().includes(`<!--c:${id}-->`));
+    if (thread !== null) current.dispatch({ effects: setActiveThread.of(thread) });
+  }, [notePath, value]);
 
   useEffect(() => {
     const current = view.current;

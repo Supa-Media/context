@@ -1,5 +1,6 @@
 import { livePreviewStyles } from "../livePreview";
 import { commentStyles } from "../comments/styles";
+import { mockPinStyles } from "../mockFrame/styles";
 import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
@@ -130,6 +131,9 @@ export function liveEditorCss(colors: Colors): string {
   --lp-hint-wash: ${colors.hintWash};
   --lp-hint-border: ${colors.hintBorder};
   --lp-hint-text: ${colors.hintText};
+  /* A live mock's Live and Still marks (mockFrame/widget.ts), as the native half names them. */
+  --lp-ok: ${colors.okText};
+  --lp-warn: ${colors.warn};
   /* The wash behind a focused control, so focus is a ring rather than one
      pixel of border changing colour. */
   --lp-focus-ring: ${colors.accentDim};
@@ -307,6 +311,7 @@ export function liveEditorCss(colors: Colors): string {
 .cm-lp-root .cm-lp-property-slot { padding: 2px 0 12px; cursor: default; }
 ${livePreviewStyles}
 ${commentStyles(colors, fonts.body)}
+${mockPinStyles(colors, fonts.body)}
 ${popoverStyles(colors, fonts.body)}
 ${texInNoteStyles({ text: colors.text, ground: colors.ground, ins: `color-mix(in srgb, ${colors.ok} 18%, ${colors.ground})`, del: `color-mix(in srgb, ${colors.crit} 15%, ${colors.ground})`, crit: colors.crit })}
 ${mailStyles(colors, fonts.body)}

@@ -49,7 +49,7 @@ test("an inline mock is one header line: name, size, title and visible text, nev
   const store = storeWith({ "projects/app.md": note });
   const answer = readText(await toolReadNote(store, "team", rules, overrides, "projects/app.md"));
   const head = header(answer);
-  assert.match(head, /^mock: inline #1 \(line 3\), [\d.]+ (KB|B), title "Sign up", text "Create account Email & password"$/m);
+  assert.match(head, /^mock: inline #1 \(line 3, pins name it inline:1\), [\d.]+ (KB|B), title "Sign up", text "Create account Email & password"$/m);
   assert.ok(!head.includes("fetch("), "no script in the stub");
   assert.ok(!head.includes(".x{"), "no style in the stub");
   // The body is still the note, byte for byte, so a client that edits and writes it back keeps the mock.

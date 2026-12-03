@@ -323,6 +323,19 @@ export function noteWriteToolDefinitions() {
               row: { type: "integer", minimum: 1, description: "add on a sheet (.csv): the row to comment on, counted from 1 (the sheet's first row is 1). Pass row or line, not both." },
               line: { type: "integer", minimum: 2, description: "add on a sheet (.csv): the file line read_sheet prints for the row (2 is the first row). Pass row or line, not both." },
               column: { type: "string", description: "add on a sheet (.csv): the column the comment is on, by its name as read_sheet lists it." },
+              pin: {
+                type: "object",
+                description:
+                  "add on a live mock instead of on words: { embed, x, y }. embed is the mock's name as read_note lists it (name.html, or inline:N); " +
+                  "x and y are where on the frame, as fractions from 0 (left, top) to 1 (right, bottom). The gateway records which version of the mock it was.",
+                properties: {
+                  embed: { type: "string" },
+                  x: { type: "number", minimum: 0, maximum: 1 },
+                  y: { type: "number", minimum: 0, maximum: 1 },
+                },
+                required: ["embed", "x", "y"],
+                additionalProperties: false,
+              },
             },
             required: ["action"],
             additionalProperties: false,

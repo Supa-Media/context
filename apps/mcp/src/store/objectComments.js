@@ -38,10 +38,15 @@ export function objectFirstComments(options, { resolveHandles = null } = {}) {
     }
   };
   return {
-    /** `{items, counts}` for `reader`, or null. `filter`: all | unread | mentions | subscribed. */
+    /**
+     * `{items, counts, subscriptions}` for `reader`, or null. `filter`: all | unread | mentions | subscribed.
+     * `subscriptions`: the paths of the notes `reader` subscribed to and may open.
+     */
     async inbox(who, filter = "all") {
       const answer = await ask("inbox", { reader: who, filter });
-      return answer === null ? null : { items: Array.isArray(answer.items) ? answer.items : [], counts: answer.counts ?? { total: 0, unread: 0, overdue: 0 } };
+      if (answer === null) return null;
+      const subscriptions = Array.isArray(answer.subscriptions) ? answer.subscriptions.filter((path) => typeof path === "string") : [];
+      return { items: Array.isArray(answer.items) ? answer.items : [], counts: answer.counts ?? { total: 0, unread: 0, overdue: 0 }, subscriptions };
     },
     /**
      * Whether each named person may open the note at `path`: `{found, names: [{name, kind, ok}]}`, or null. A person

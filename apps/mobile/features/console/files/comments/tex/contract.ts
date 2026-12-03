@@ -82,6 +82,12 @@ export interface Mentionable {
   handle: string;
   /** What the menu shows. */
   name: string;
+  /** A bot (listed after the people), or a person; a person when absent. */
+  kind?: "person" | "bot";
+  /** The delegate their card names, in words ("Grok Bot"): a mention of them goes there first. */
+  delegate?: string;
+  /** They can't open this note, so they can't be mentioned in it: the comments door's check says so (`useMentionAccess.ts`). */
+  cantOpen?: boolean;
 }
 
 /**
