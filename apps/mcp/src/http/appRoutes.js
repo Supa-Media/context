@@ -18,6 +18,7 @@ import { MAIL_RUN_PATH, handleMailRun } from "./mailRunDoor.js";
 import { CARD_PATHS, handleCards } from "./cards.js";
 import { DATA_SYNC_PATH, handleDataSync } from "../data/sync/route.js";
 import { AREA_ROUTINES_PATH, handleAreaRoutines } from "./areaRoutinesRoute.js";
+import { COMMENTS_PATH, handleComments } from "./commentsRoute.js";
 
 /** Each takes `(request, store, session, path, env)`. */
 export const APP_ROUTES = new Map([
@@ -34,4 +35,6 @@ export const APP_ROUTES = new Map([
   [DATA_SYNC_PATH, handleDataSync],
   // An area's routines and its bots' week, the console's client, at the session's clearance (`areaRoutinesRoute.js`): POST.
   [AREA_ROUTINES_PATH, handleAreaRoutines],
+  // The comments for the session's person, for the mail page, the console's client (`commentsRoute.js`): POST.
+  [COMMENTS_PATH, handleComments],
 ]);

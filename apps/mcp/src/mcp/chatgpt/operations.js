@@ -6,7 +6,7 @@ function add(name, target, source, options = {}) {
   entries.push({ name, target, source, ...options });
 }
 
-for (const name of ["orient", "scope_info", "list_notes", "read_note", "read_notes", "evaluate_lists", "list_meetings", "read_calendar", "read_meeting", "list_channel_days", "read_channel_day", "list_contacts", "read_contact", "read_image", "render_page", "read_file", "read_sheet", "list_plugins", "related_notes", "read_activity", "list_changes", "list_links", "search_email", "read_email", "search_texts", "list_texts", "read_texts", "read_google_chat"]) add(name, name, `read.${name}`);
+for (const name of ["orient", "scope_info", "list_notes", "read_note", "read_notes", "evaluate_lists", "list_meetings", "read_calendar", "read_meeting", "list_channel_days", "read_channel_day", "list_contacts", "read_contact", "read_image", "render_page", "read_file", "read_sheet", "list_plugins", "related_notes", "read_activity", "list_changes", "list_comments", "list_links", "search_email", "read_email", "search_texts", "list_texts", "read_texts", "read_google_chat"]) add(name, name, `read.${name}`);
 entries[0].description = "Read the selected Context workspace's front page, recent updates, folder map, access and saved conventions for a user-requested task about their Context data. Use about for the available tools or a specific guide, and since for changes after an earlier orientation.";
 add("get_profile", null, "read.profile", { custom: "profile" });
 add("list_workspaces", null, "read.workspaces", { custom: "workspaces" });

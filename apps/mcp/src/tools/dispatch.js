@@ -74,6 +74,7 @@ import { toolSearchDated } from "./searchDates.js";
 import { toolRelatedNotes } from "./related.js";
 import { toolOrient, toolScopeInfo } from "../orient/tool.js";
 import { toolReadActivity } from "../activity/readActivity.js";
+import { toolListComments } from "./commentsList.js";
 import { toolReadImage } from "./readImage.js";
 import { toolRenderPage } from "./renderPage.js";
 import { toolReadFile } from "./readFile.js";
@@ -317,6 +318,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolListChanges(store, scope, rules, overrides, args.limit, { reads: args.reads === true });
     case "read_activity":
       return toolReadActivity(store, scope, rules, overrides, args);
+    case "list_comments":
+      return toolListComments(store, args);
     case "migrate_storage_layout":
       if (toolExistenceMasked(name, scope)) return toolError(`unknown tool: ${name}`);
       return toolMigrateStorageLayout(store, scope, args);
