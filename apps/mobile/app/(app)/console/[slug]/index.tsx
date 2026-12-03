@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { View } from "react-native";
+import { commentFromQuery, wantThreadIn } from "../../../../features/console/files/comments/wantedThread";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useNoteRoom } from "../../../../features/console/presence/useNoteRoom";
 import { roomPathOf } from "../../../../features/console/files/noteEditor/trashed";
@@ -75,8 +77,19 @@ export default function ContextBrowseRoute() {
   const data = useConsoleData();
   const router = useRouter();
   const slug = useContextSlug(data);
-  const params = useLocalSearchParams<{ note?: string | string[] }>();
+  const params = useLocalSearchParams<{ note?: string | string[]; comment?: string | string[] }>();
   const note = noteFromQuery(params.note);
+  /*
+    A comment email's link, `?note=<path>&comment=<thread>`: the note opens at that thread's highlight with the
+    thread open (`files/comments/wantedThread.ts`). Taken once, then dropped from the address, so a later note
+    is pushed as usual and a reload doesn't open the thread again.
+  */
+  const comment = commentFromQuery(params.comment);
+  useEffect(() => {
+    if (note === null || comment === null) return;
+    wantThreadIn(note, comment);
+    router.setParams({ comment: undefined });
+  }, [note, comment, router]);
   const viewedContext = selectedContext(data);
   /*
     The same `?note=` value, read again for its other half: `noteHref`'s
@@ -108,9 +121,10 @@ export default function ContextBrowseRoute() {
       exists to avoid. Read as "every key except these two" rather than by
       naming `settings`: this route is where a console query parameter lands,
       and the next one added would otherwise be dropped silently by a rule that
-      had never heard of it.
+      had never heard of it. `comment` is the one exception: it is taken
+      once, above, and a push that drops it is what should happen.
     */
-    useNoteUrl(slug, Object.keys(params).every((key) => key === "note" || key === "slug")),
+    useNoteUrl(slug, Object.keys(params).every((key) => key === "note" || key === "slug" || key === "comment")),
   );
   useRememberPlace(placeFor(data.contexts, slug, note));
 

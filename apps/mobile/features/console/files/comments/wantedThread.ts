@@ -6,6 +6,14 @@
 
 let wanted: { path: string; thread: string } | null = null;
 
+const THREAD_ID = /^[a-z0-9]{4,12}$/;
+
+/** A `?comment=` value, as a comment email links a thread (`/console/@<slug>?note=<path>&comment=<thread>`), or null. */
+export function commentFromQuery(value: string | string[] | undefined): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return typeof raw === "string" && THREAD_ID.test(raw) ? raw : null;
+}
+
 export function wantThreadIn(path: string, thread: string): void {
   wanted = { path, thread };
 }

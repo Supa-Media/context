@@ -84,7 +84,9 @@ function items() {
 export function commentInboxAsk(): CommentsAsk {
   const list = items();
   const subscriptions = new Set(["projects/doc-collaboration/about.md", "plans/q1-roadmap.md"]);
-  return async ({ filter = "all", follow, check }) => {
+  // The reader's comment email: `?email=on` on the fixture's address starts it on, for the screenshot of that state.
+  let email = typeof window !== "undefined" && new URLSearchParams(window.location?.search ?? "").get("email") === "on";
+  return async ({ filter = "all", follow, check, read, email: asked }) => {
     // Ada isn't in the workspace's notes: the check names her, as the gateway would.
     if (check !== undefined) return { served: true, found: true, cantOpen: check.names.filter((name) => name.replace(/^@/, "").toLowerCase() === "ada"), unknown: [] };
     let followed: boolean | undefined;
@@ -94,8 +96,10 @@ export function commentInboxAsk(): CommentsAsk {
       if (follow.mode === "mute") for (const each of list) if (each.path === follow.path && each.thread === follow.thread) Object.assign(each, { unread: false, overdue: false });
       followed = true;
     }
+    if (asked?.enabled !== undefined) email = asked.enabled;
+    const said = asked === undefined ? {} : { email: { enabled: email, timeZone: asked.timeZone ?? null } };
     const counts = { total: list.length, unread: list.filter((each) => each.unread && !each.resolved).length, overdue: list.filter((each) => each.overdue).length };
     // `subscriptions`: the notes the reader subscribed to, which the bell reads.
-    return { served: true, items: filter === "mail" ? [] : list.map((each) => ({ ...each, at: Date.parse(each.at) })), counts, subscriptions: [...subscriptions], ...(followed === undefined ? {} : { followed }) };
+    return { served: true, items: filter === "mail" ? [] : list.map((each) => ({ ...each, at: Date.parse(each.at) })), counts, subscriptions: [...subscriptions], ...(followed === undefined ? {} : { followed }), ...said, ...(read === undefined ? {} : { read: 1 }) };
   };
 }

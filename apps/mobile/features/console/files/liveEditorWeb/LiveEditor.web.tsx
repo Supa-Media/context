@@ -41,7 +41,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Compartment } from "@codemirror/state";
 import type { PluginSuggestRef } from "../pluginSuggest";
 import type { PluginPreviewRef } from "../pluginPreview";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { Menu } from "../../../design/components/Menu";
 import { isApplePlatform } from "../../../design/applePlatform";
 import { editorMenuItems, type EditorMenuId } from "../editorMenu";
@@ -551,7 +551,9 @@ export function LiveEditor({
     const current = view.current;
     if (current === null) return;
     const thread = takeWantedThread(notePath, (id) => current.state.doc.toString().includes(`<!--c:${id}-->`));
-    if (thread !== null) current.dispatch({ effects: setActiveThread.of(thread) });
+    // Opened at the thread: its highlight scrolled to the middle of the pane, the thread's card or sheet open on it.
+    const at = thread === null ? -1 : current.state.doc.toString().indexOf(`<!--c:${thread}-->`);
+    if (thread !== null) current.dispatch({ effects: [setActiveThread.of(thread), ...(at >= 0 ? [EditorView.scrollIntoView(at, { y: "center" })] : [])] });
   }, [notePath, value]);
 
   useEffect(() => {

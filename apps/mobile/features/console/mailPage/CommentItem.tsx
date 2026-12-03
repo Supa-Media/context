@@ -17,7 +17,7 @@ import { fonts, pointerType, radii, space, touchType } from "../../design/tokens
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { useFieldFont } from "../../design/fieldFont";
 import { OwnerFace } from "../files/folderPage/Glyphs";
-import { follow, type CommentsAsk } from "../files/comments/commentsRoute";
+import { follow, markRead, type CommentsAsk } from "../files/comments/commentsRoute";
 import { delegateLabel } from "../files/comments/mentions";
 import { commentKey, docTitle, overdueLine, personName, viaSubscription, type CommentInboxItem } from "./commentInbox";
 import { itemThread, withThreadEvent, type ItemThread } from "./commentThread";
@@ -76,6 +76,12 @@ export function CommentItem({
     setProblem(null);
     void load();
   }, [load]);
+
+  // The thread shown is the thread read: the comment email leaves it out (`commentsRoute.ts` `markRead`).
+  const shown = read.status === "ready";
+  useEffect(() => {
+    if (shown && ask !== null) markRead(ask, item.path, item.thread);
+  }, [shown, ask, item.path, item.thread]);
 
   const name = personName(item.from);
   const ready = read.status === "ready" ? read : null;
