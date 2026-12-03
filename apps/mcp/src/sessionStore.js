@@ -16,6 +16,7 @@ import { workspaceClient } from "./workspaceStore/api.js";
 import { objectFirstFacts, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
 import { objectFirstMail } from "./store/objectMail.js";
 import { objectFirstBots } from "./store/objectBots.js";
+import { objectFirstComments } from "./store/objectComments.js";
 import { openedFromObject } from "./store/objectBinding.js";
 import { StorageUnavailable, managedEncryptionForStore, storeForBinding } from "./store/factory.js";
 import { treeNoteCount } from "./tree/names.js";
@@ -385,6 +386,13 @@ async function openSessionStore(session, env, controlPlane) {
   // An area's routines and its bots' week, kept in its object (`store/objectBots.js`), for orient and the app.
   Object.defineProperty(store, "objectBots", {
     value: objectFirstBots(objectReading),
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
+  // Comments for the reader, a mention check, Subscribe and Mute, kept in its object (`store/objectComments.js`).
+  Object.defineProperty(store, "objectComments", {
+    value: objectFirstComments(objectReading, { resolveHandles: typeof controlAuthority?.resolveHandles === "function" ? controlAuthority.resolveHandles.bind(controlAuthority) : null }),
     enumerable: false,
     writable: false,
     configurable: true,

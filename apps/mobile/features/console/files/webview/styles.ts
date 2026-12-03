@@ -74,6 +74,13 @@ export function guestStyles(): string {
   --lp-ok: #2F7A4B;
   --lp-accent: #444444;
   --lp-agent: #555555;
+  /* An embedded CSV and the long-table tip. */
+  --lp-soft: #666666;
+  --lp-accent-text: #444444;
+  --lp-chrome-muted: #888888;
+  --lp-hint-wash: rgba(0,0,0,0.03);
+  --lp-hint-border: rgba(0,0,0,0.12);
+  --lp-hint-text: #444444;
 
   /* The type scale. See themeVars for the two sets of values. */
   --lp-size: 16px;

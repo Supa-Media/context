@@ -224,6 +224,17 @@ Someone who is owner, mentioned and subscribed at once gets one item.
 
 Reversing any of these fails `apps/mcp/test/commentPings.test.mjs`.
 
+**Agent-first, same counts.** An agent lists its person's items with
+`fetch { id: "comments:" }` (`list_comments`, args `filter`: all, unread,
+mentions, subscribed); the app's mail page posts to `/files/comments`
+(`apps/mcp/src/http/commentsRoute.js`, filter all, mail, comments,
+subscribed); orient adds a "Comments for you" line. All three read the same
+object answer, so the counts match. `write { action: "comment" }` takes
+`mention: [names]` with add and reply (each tagged in the comment's words, so
+the note shows who was asked) and `subscribe`, `unsubscribe`, `mute` and
+`unmute` (with `thread`); a reply or resolve through it answers the
+connection's own item. Test: `apps/mcp/test/commentInbox.test.mjs`.
+
 ## Known limits
 
 - A grant to a group on one note does not yet count toward a person a mention

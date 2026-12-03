@@ -380,9 +380,16 @@ export type ToGuest =
   /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists
-   * crossed the bridge. Desired state, resent on `ready`.
+   * crossed the bridge. Desired state, resent on `ready`. `readable` says
+   * the host answers `sheet-load`, for an embedded CSV; absent, as an older
+   * host sends it, the embed stays as its text.
    */
-  | { v: number; type: "lists"; available: boolean; editable: boolean }
+  | { v: number; type: "lists"; available: boolean; editable: boolean; readable?: boolean }
+  /**
+   * One embedded CSV's text, answering `sheet-load`; `null` when there is no
+   * such file this viewer may read. `encrypted` when the file is an envelope.
+   */
+  | { v: number; type: "sheet-loaded"; token: string; text: string | null; encrypted?: boolean }
   /** The notes under one list's folder, answering `list-load`; `null` when there are none to read. */
   | { v: number; type: "list-loaded"; token: string; source: WireListSource | null }
   /** The workspace's notes may have changed: every list reloads. */
@@ -546,6 +553,12 @@ export type ToHost =
    */
   | { v: number; type: "list-set"; token: string; path: string; key: string; value: string | null }
   /**
+   * The text of one CSV this note embeds (`csvEmbed/`). The host reads only a
+   * `.csv` path, through the same source as a list, which holds only what
+   * this viewer's clearance may see.
+   */
+  | { v: number; type: "sheet-load"; token: string; path: string }
+  /**
    * Ask the host for the bytes behind an image this note embeds.
    *
    * A request/reply pair like `form-submit`, with a token for the same reason: a
@@ -647,6 +660,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "list-loaded",
   "lists-changed",
   "list-set-result",
+  "sheet-loaded",
 ] as const);
 
 export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
@@ -675,6 +689,7 @@ export const TO_HOST_TYPES: ReadonlySet<ToHost["type"]> = new Set([
   "image-store",
   "list-load",
   "list-set",
+  "sheet-load",
 ] as const);
 
 /**
