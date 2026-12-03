@@ -275,6 +275,8 @@ export function MailThread({
     const legacy = owed.get(key);
     if (legacy !== undefined) return { words: { words: legacy, tone: "warn" as const }, dim: false };
     if (thread === undefined || (thread.kind === "note" && (thread.state !== "closed" || thread.auto))) return null;
+    // A line from before threads (no topic, nobody replied) says nothing about where it stands.
+    if (thread.topic === null && thread.replies === 0 && thread.state !== "closed") return null;
     return { words: stateWords(thread, (name) => sideName(name, me)), dim: thread.state === "closed" && !thread.auto };
   };
   // Who is in this mail: the names that joined, else whoever wrote; the bot first, the reader last.
