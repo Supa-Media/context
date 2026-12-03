@@ -172,6 +172,24 @@ describe("the turn log", () => {
     expect(row.trace).toEqual([{ kind: "model", ok: true, ms: 900 }, { kind: "model", ok: true, ms: 800 }]);
   });
 
+  // Tex's Worker adds trace kinds of its own (`turnExamples.js` "examples", `turn.js` "retry"): refusing one lost
+  // every turn's row from 2026-12-02, and with it activity.csv's texted column.
+  test("a trace kind the turn log does not keep is skipped, and the turn is still kept", async () => {
+    const t = setupTest();
+    const { workspaceId, accessToken } = await texter(t);
+    const trace = [
+      { kind: "examples", found: true, n: 3, ok: true, ms: 40, fellBack: false },
+      { kind: "model", ok: true, ms: 900 },
+      { kind: "retry", status: 529, ok: false, ms: 20 },
+      { kind: "model", ok: true, ms: 800 },
+    ];
+    expect((await report(t, accessToken, { trace, kind: "one" })).recorded).toBe(true);
+    const [row] = await turns(t, workspaceId);
+    expect(row.trace).toEqual([{ kind: "model", ok: true, ms: 900 }, { kind: "model", ok: true, ms: 800 }]);
+    expect(row.client).toBe("texts");
+    expect(row.kind).toBe("one");
+  });
+
   test("a router's pick, a fallback, a retried round and one cut off at the output cap are kept with their status, and a provider's words are not", async () => {
     const t = setupTest();
     const { workspaceId, accessToken } = await texter(t);
