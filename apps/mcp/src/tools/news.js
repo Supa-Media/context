@@ -41,6 +41,14 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-03",
+    newTool: true,
+    text:
+      "fetch `comments:` (args `filter`: all, unread, mentions, subscribed) lists the comments waiting for the person, one line per thread. " +
+      "write's comment takes `mention: [names]` with add and reply (someone who can't open the note is refused by name), " +
+      "and `action` subscribe, unsubscribe (the whole note), mute and unmute (with `thread`).",
+  },
+  {
     date: "2026-12-02",
     text:
       "orient takes `all: true` with an area: its Mail threads section then lists closed threads and quiet notes too. " +
@@ -613,7 +621,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "d894b1cd";
+export const TOOL_SHAPE = "1a97b18c";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
