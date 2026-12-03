@@ -19,6 +19,9 @@
 import { commentInbox } from "./commentInbox.js";
 import { localTime, planFor, zoneOrNull } from "./commentEmail.js";
 import { emailLinkUrl, signEmailLink } from "./commentEmailLinks.js";
+import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
+
+const { withoutTextExtension } = fileKinds;
 
 /** Items one email lists at most; the rest are counted. */
 export const MAX_EMAILED = 40;
@@ -26,7 +29,7 @@ const WORDS = 240;
 
 const titleOf = (path) => {
   const base = String(path).split("/").pop() ?? String(path);
-  return base.replace(/\.md$/i, "") || base;
+  return withoutTextExtension(base) || base;
 };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const oneLine = (words) => {
