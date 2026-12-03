@@ -137,6 +137,9 @@ jobs:
           # Absent is a working state: `functions/formNotify.ts` falls back to
           # forms@context.lc, which has to be a domain Resend will send for.
           FORM_NOTIFY_EMAIL_FROM: ${{ vars.FORM_NOTIFY_EMAIL_FROM || secrets.FORM_NOTIFY_EMAIL_FROM }}
+          # The comment email digest's own sender (`gatewayRoutes/commentEmail.ts`).
+          # Absent is a working state: it then goes from the account mail sender.
+          COMMENT_EMAIL_FROM: ${{ vars.COMMENT_EMAIL_FROM || secrets.COMMENT_EMAIL_FROM }}
           APP_ORIGIN: ${{ vars.APP_ORIGIN || secrets.APP_ORIGIN }}
           EMAIL_WORKER_SECRET: ${{ secrets.EMAIL_WORKER_SECRET }}
           # Opens only /agent-texts/*, for the Worker people text (Tex's, deployed from Supa-Media/tex).
@@ -303,7 +306,7 @@ jobs:
         run: |
           CONVEX_URL="$EXPO_PUBLIC_CONVEX_URL" node scripts/convex-env-sync.mjs \
             GATEWAY_SECRET ADMIN_EMAILS AUTH_EMAIL_FROM \
-            FORM_NOTIFY_EMAIL_FROM \
+            FORM_NOTIFY_EMAIL_FROM COMMENT_EMAIL_FROM \
             STORAGE_SECRET_ENCRYPTION_KEY STORAGE_SECRET_ENCRYPTION_KEY_ID \
             STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS \
             STORAGE_SECRET_ENCRYPTION_KEY_PREVIOUS_ID \
