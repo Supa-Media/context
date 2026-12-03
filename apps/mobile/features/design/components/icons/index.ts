@@ -7,6 +7,7 @@ import { statusIcons } from "./status";
 import { brandIcons } from "./brand";
 import { emojiIcons, feedbackIcons, syncIcons } from "./sync";
 import { remoteIcons } from "./remote";
+import { bellIcons } from "./bell";
 
 export { ICON_NAMES, type IconName } from "./names";
 export type { DrawFn } from "./primitives";
@@ -31,4 +32,5 @@ export const drawIcon: Record<IconName, DrawFn> = {
   ...feedbackIcons,
   ...emojiIcons,
   ...remoteIcons,
+  ...bellIcons,
 };

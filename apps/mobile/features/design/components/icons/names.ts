@@ -218,6 +218,15 @@ export const ICON_NAMES = [
    */
   "eye",
   /**
+   * Subscribe to comments, beside Read in the note's icon row: a bell. On, it
+   * is `bellOn`, the same bell filled, in `accent` on an `accentDim` square:
+   * a swap in that row means a mode changed. `bellOff` is Agent Mail's Mute,
+   * which silences one thread (projects/doc-collaboration, part 1).
+   */
+  "bell",
+  "bellOn",
+  "bellOff",
+  /**
    * Its other half: the same control while the note is already in reading
    * mode, so the glyph names the act rather than the state.
    *
