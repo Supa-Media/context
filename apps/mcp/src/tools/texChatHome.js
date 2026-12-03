@@ -37,7 +37,7 @@
 import { CONVERSATIONS_FILE, CONVERSATIONS_VIEW_MARKER, HISTORY_FILE, HISTORY_VIEW_MARKER } from "../../../../packages/shared/src/texContract/texStoreNames.cjs";
 import { PINNED_CONTEXT_NAME } from "../../../../packages/shared/src/texContract/pinnedContext.cjs";
 import { splitTexKey } from "../../../../packages/shared/src/texContract/texKeys.cjs";
-import { actorFor } from "../context/identity.js";
+import { actorFor, stampedActor } from "../context/identity.js";
 import { toolError } from "./results.js";
 import { readChatRecord, writeChatRecord } from "./texChatRecord.js";
 import { chatMail } from "./texChatMail.js";
@@ -62,7 +62,8 @@ async function openHome(store) {
     const session = opened?.session;
     if (!opened?.store) return { shut: "no_store" };
     if (typeof session?.chatHome !== "string") return { shut: "no_folder" };
-    opened.store.actor = actorFor(session);
+    // The chat home's writes carry the caller's deployment stamp too (`context/identity.js` `stampedActor`).
+    opened.store.actor = stampedActor(actorFor(session), store.actor?.deployment);
     return { session, store: opened.store, folder: session.chatHome };
   } catch (error) {
     return { shut: `open_failed:${String(error?.name ?? "error").slice(0, 40)}` };
