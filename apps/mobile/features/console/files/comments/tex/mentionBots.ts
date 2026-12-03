@@ -14,6 +14,7 @@
 
 import { useEffect, useState } from "react";
 import { botShownName, cardMailName } from "@context/shared/src/botFolders.cjs";
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
 import { cachedFolder, readFolder } from "../../folderPage/pageCache";
 import { botCardsIn, botsFolder, cardSlug, legacyBotsFolder, peopleFolder } from "../../folderPage/areas/seat";
@@ -44,12 +45,12 @@ export function mentionDelegatesOf(root: string, notes: readonly ListNote[], bot
   const people = `${peopleFolder(root)}/`;
   const out = new Map<string, string>();
   for (const note of notes) {
-    if (!note.path.startsWith(people) || note.path.slice(people.length).includes("/")) continue;
+    if (!note.path.startsWith(people) || note.path.slice(people.length).includes("/") || !isNotePath(note.path)) continue;
     const kind = word(note.properties.kind);
     if (kind !== "" && kind !== "person") continue;
     const delegate = word(note.properties.delegate).replace(/^@/, "");
     if (delegate === "") continue;
-    const handle = cardSlug(note.path.slice(people.length).replace(/\.md$/i, ""));
+    const handle = cardSlug(withoutTextExtension(note.path.slice(people.length)));
     const bot = bots.find((each) => cardSlug(each.handle) === cardSlug(delegate));
     out.set(handle, bot?.name ?? delegate);
   }
