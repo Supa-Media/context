@@ -116,7 +116,8 @@ test("an owner arms it, and both sheets fill from the workspace's own mail", { s
   assert.deepEqual(sheet.columns.map((column) => column.name), MAIL_SHEETS.threads.columns.map((column) => column.name));
   const byKind = sheet.rows.map((row) => [row.threaded, row.state, row.replies, row.answered === "" ? "" : "answered", row.waited]).sort();
   // The object judges quiet threads by its own clock, so the answered one has closed itself by now.
-  assert.deepEqual(byKind, [["0", "waiting", "0", "", "60"], ["1", "closed", "1", "answered", ""]]);
+  // The untitled ask is from before threads and long quiet, so it reads archived (closed).
+  assert.deepEqual(byKind, [["0", "closed", "0", "", ""], ["1", "closed", "1", "answered", ""]]);
   const senders = await w.mail.sheet("senders");
   assert.deepEqual(senders.rows.map((row) => [row.sender, row.would_refuse]), [["workhorse", "1"]]);
   const text = (await (await w.alice.bucket.get(`files/${w.mail.ids.threads}.csv`)).text());

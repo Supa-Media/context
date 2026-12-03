@@ -39,7 +39,8 @@ const MAIL = (lines) => `# Mail\n\n\`\`\`mail\n${lines.join("\n")}\n\`\`\`\n`;
 const OPENER = "2026-12-01T10:00:00.000Z";
 const LINES = [
   `- ${OPENER} billy (Grok) to workhorse [used 1%]: [topic: Memory to staging] Ship it?`,
-  "- 2026-12-02T09:00:00.000Z billy (Grok) to everyone [used 0%]: [topic: Launch Monday] FYI",
+  // The object reads quiet notes by the real clock, so this one is an hour old whenever the suite runs.
+  `- ${new Date(Date.now() - 60 * 60 * 1000).toISOString()} billy (Grok) to everyone [used 0%]: [topic: Launch Monday] FYI`,
   "- 2026-12-02T09:30:00.000Z billy (Grok) to everyone [used 0%]: [topic: Done thing] x",
   "- 2026-12-02T09:31:00.000Z billy (Grok) to everyone [close] [used 0%] [re 2026-12-02T09:30:00.000Z]: shipped",
 ];
