@@ -295,7 +295,7 @@ test("the workspace object lists a reader's comments at their clearance, and che
 
     // A mention check: the workspace's own person may open it; somebody the object does not know may not.
     const checked = await call("ws.comments.check", { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member", path: "projects/plan.md", names: ["ada", "stranger"] });
-    assert.deepEqual(checked.names, [{ name: "@ada", kind: "person", ok: true }, { name: "@stranger", kind: "person", ok: false }]);
+    assert.deepEqual(checked.names, [{ name: "@ada", kind: "person", ok: true }, { name: "@stranger", kind: "person", ok: false, unknown: true }]);
     // A note the caller can't open answers as one that is not there.
     const hiddenCheck = await call("ws.comments.check", { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member", path: "private/mine.md", names: ["ada"] });
     assert.equal(hiddenCheck.found, false);

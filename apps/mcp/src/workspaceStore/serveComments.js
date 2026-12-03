@@ -98,7 +98,9 @@ function checkName(store, pings, raw, path) {
   const card = store.areaRoutines?.bots?.cardOfMail?.(name) ?? null;
   const mail = card === null ? null : cardMailName(card);
   if (typeof mail === "string" && mail !== "") return { name: `@${name}`, kind: "bot", ok: true };
-  return { name: `@${name}`, kind: "person", ok: handleSees(store, pings, `@${name}`, path) === true };
+  const sees = handleSees(store, pings, `@${name}`, path);
+  // `unknown`: nobody this object knows by that handle, or a person it cannot judge here; refused all the same.
+  return { name: `@${name}`, kind: "person", ok: sees === true, ...(sees === null ? { unknown: true } : {}) };
 }
 
 /**
