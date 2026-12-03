@@ -1,0 +1,115 @@
+/**
+ * STAGING TEX REACHES ITS ONE PERSONA AND NOTHING ELSE (Billy's condition, 2026-12-03; `src/http/stagingPersona.js`).
+ *
+ * Every entrypoint Tex's staging Worker binds on production Context refuses any person but the staff test persona
+ * `TEX_STAGING_PERSONA` names, and refuses everyone while it is unset. These are the negative checks the switch plan
+ * runs live (@supa projects/tex-staging-rethink/about.md), held here first.
+ *
+ * Sabotage record (2026-12-03; each applied, the named test seen failing, reverted):
+ * 1. The door's persona check removed from `serveTexMcp`: "the staging door refuses another person…" fails.
+ * 2. `isStagingPersonaSession` not checking the other workspaces a session reaches: "a persona that reaches another
+ *    workspace…" fails.
+ * 3. `TexTextsStaging` not checking the ask's workspace: "TexTextsStaging opens no session…" fails.
+ */
+
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+import { GatewayStaging, TexMcpStaging, TexTextsStaging } from "../src/index.js";
+import { serveTexMcp, TEX_MCP_ACTION_PATH } from "../src/http/texMcpDoor.js";
+import { isStagingPersonaSession, stagingPersonaOf } from "../src/http/stagingPersona.js";
+import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
+import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
+
+const PERSONA_TOKEN = `cat_staging_persona_${"8".repeat(22)}`;
+const OTHER_TOKEN = `cat_staging_other_${"9".repeat(24)}`;
+const S3_ENDPOINT = "https://s3.example-staging-persona.test";
+const PERSONA = "user_staging_persona ws_staging_persona";
+
+let restoreS3;
+let restoreControlPlane;
+before(async () => {
+  const s3 = createS3Backend(S3_ENDPOINT);
+  restoreS3 = s3.install();
+  const controlPlane = createControlPlaneStub();
+  restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  for (const [workspaceId, slug, bucket] of [["ws_staging_persona", "stagingpersona", "staging-persona"], ["ws_staging_other", "stagingother", "staging-other"]]) {
+    controlPlane.addWorkspace(workspaceId, slug, {
+      provider: "s3",
+      endpoint: S3_ENDPOINT,
+      region: "auto",
+      bucket,
+      accessKeyId: "AKIAEXAMPLEEXAMPLESP",
+      secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLESP",
+      forcePathStyle: true,
+      capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true, serverSideCopy: "same-store" },
+      status: "active",
+    });
+    s3.bucketFor(bucket).set("index.md", { body: "# Synthetic", etag: "p0" });
+  }
+  await controlPlane.addGrant({ workspaceId: "ws_staging_persona", role: "owner", userId: "user_staging_persona", accessToken: PERSONA_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
+  await controlPlane.addGrant({ workspaceId: "ws_staging_other", role: "owner", userId: "user_staging_other", accessToken: OTHER_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
+});
+after(() => {
+  restoreControlPlane?.();
+  restoreS3?.();
+});
+
+const baseEnv = () => ({ CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET });
+const ctx = { waitUntil() {}, passThroughOnException() {} };
+const actionRequest = (token) =>
+  new Request(`https://context-mcp.binding${TEX_MCP_ACTION_PATH}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "tex_state", arguments: {} } }),
+  });
+
+test("the persona setting names one user and one workspace, or nobody", () => {
+  assert.deepEqual(stagingPersonaOf({ TEX_STAGING_PERSONA: PERSONA }), { userId: "user_staging_persona", workspaceId: "ws_staging_persona" });
+  for (const value of [undefined, "", "user_only", "a b c", "a/b c", 7]) assert.equal(stagingPersonaOf({ TEX_STAGING_PERSONA: value }), null, String(value));
+});
+
+test("the staging door refuses another person, and everyone while the persona is unset; it answers the persona", async () => {
+  const ran = [];
+  const tools = { call: async () => ({ content: [] }), action: async (_params, store) => (ran.push(store.actor.userId), { content: [] }), list: async () => [] };
+  const withPersona = { ...baseEnv(), TEX_STAGING_PERSONA: PERSONA };
+  assert.equal((await serveTexMcp(actionRequest(OTHER_TOKEN), withPersona, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 403);
+  assert.equal((await serveTexMcp(actionRequest(PERSONA_TOKEN), baseEnv(), ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 403);
+  assert.equal((await serveTexMcp(actionRequest(PERSONA_TOKEN), withPersona, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 200);
+  assert.deepEqual(ran, ["user_staging_persona"], "only the persona's call ran");
+  // Production's door is not narrowed: another person's call runs there as before.
+  assert.equal((await serveTexMcp(actionRequest(OTHER_TOKEN), withPersona, ctx, { tools })).status, 200);
+  // The entrypoint itself, with no persona set, refuses.
+  assert.equal((await TexMcpStaging.fetch(actionRequest(PERSONA_TOKEN), baseEnv(), ctx)).status, 403);
+});
+
+test("a persona that reaches another workspace, or acts in another, is not the persona", () => {
+  const env = { TEX_STAGING_PERSONA: PERSONA };
+  const own = { actorUserId: "user_staging_persona", workspaceId: "ws_staging_persona", workspaces: [{ workspaceId: "ws_staging_persona" }] };
+  assert.equal(isStagingPersonaSession(own, env), true);
+  assert.equal(isStagingPersonaSession({ ...own, workspaces: [...own.workspaces, { workspaceId: "ws_staging_other" }] }, env), false);
+  assert.equal(isStagingPersonaSession({ ...own, workspaceId: "ws_staging_other" }, env), false);
+  assert.equal(isStagingPersonaSession({ ...own, actorUserId: "user_staging_other" }, env), false);
+});
+
+test("TexTextsStaging opens no session for another person's workspace, and hears no voice message", async () => {
+  const env = { ...baseEnv(), TEX_STAGING_PERSONA: PERSONA };
+  const ask = (personalWorkspaceId, path = "/texts/session") =>
+    new Request(`https://context-mcp.binding${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: "+12025550123", personalWorkspaceId }) });
+  assert.equal((await TexTextsStaging.fetch(ask("ws_staging_other"), env, ctx)).status, 403);
+  assert.equal((await TexTextsStaging.fetch(ask("ws_staging_persona"), baseEnv(), ctx)).status, 403, "unset refuses everyone");
+  assert.equal((await TexTextsStaging.fetch(ask("ws_staging_persona", "/texts/hear"), env, ctx)).status, 403);
+  // The persona's own ask reaches the session opener (which answers unlinked here: no person object in the test env).
+  assert.notEqual((await TexTextsStaging.fetch(ask("ws_staging_persona"), env, ctx)).status, 403);
+});
+
+test("GatewayStaging refuses a request with no token, another person's token, and every token while unset", async () => {
+  const env = { ...baseEnv(), TEX_STAGING_PERSONA: PERSONA };
+  const get = (token) => new Request("https://context-mcp.binding/agent", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  assert.equal((await GatewayStaging.fetch(get(null), env, ctx)).status, 403);
+  assert.equal((await GatewayStaging.fetch(get(OTHER_TOKEN), env, ctx)).status, 403);
+  assert.equal((await GatewayStaging.fetch(get(PERSONA_TOKEN), baseEnv(), ctx)).status, 403);
+  assert.notEqual((await GatewayStaging.fetch(get(PERSONA_TOKEN), env, ctx)).status, 403, "the persona's own request reaches the gateway");
+});

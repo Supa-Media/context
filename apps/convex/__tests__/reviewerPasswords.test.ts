@@ -388,8 +388,8 @@ describe("the directory reviewers' password never leaves 1Password", () => {
       .join("\n");
     // No sealing, no key input, no upload: nothing derived from the password has anywhere to go.
     expect(workflow).not.toMatch(/public_key|PUBLIC_KEY|seal|upload-artifact|GITHUB_STEP_SUMMARY|GITHUB_OUTPUT|GITHUB_ENV|set -x|add-mask/);
-    const vault = workflow.slice(workflow.indexOf("- name: Set directory-review's password from 1Password"), workflow.indexOf("- name: Set or revoke"));
-    expect(vault).toContain("if: inputs.account == 'directory-review@supa.media' && inputs.action == 'set'");
+    const vault = workflow.slice(workflow.indexOf("- name: Set directory-review's or tex-live's password from 1Password"), workflow.indexOf("- name: Set or revoke"));
+    expect(vault).toContain("if: (inputs.account == 'directory-review@supa.media' || inputs.account == 'tex-live@context.invalid') && inputs.action == 'set'");
     expect(vault).toContain("OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}");
     expect(vault).toMatch(/password=\$\(op read "op:\/\/Context\/[a-z0-9]{26}\/password"\)/);
     expect(vault).toMatch(/answer=\$\(npx convex run functions\/reviewerPasswords:setFromVault "\$args" 2>\/dev\/null\)/);

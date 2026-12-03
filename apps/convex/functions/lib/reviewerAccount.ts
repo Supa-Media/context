@@ -1,6 +1,6 @@
 import type { Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, YC_REVIEW_EMAIL } from "./reviewerPassword";
+import { CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, TEX_LIVE_EMAIL, YC_REVIEW_EMAIL } from "./reviewerPassword";
 
 
 /**
@@ -94,7 +94,7 @@ async function emailOf(ctx: QueryCtx, userId: Id<"users">): Promise<string | und
 export async function isReservedReviewer(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
   const email = await emailOf(ctx, userId);
   return (
-    email === REVIEWER_EMAIL || email === GOOGLE_REVIEW_EMAIL || email === DIRECTORY_REVIEW_EMAIL || email === YC_REVIEW_EMAIL
+    email === REVIEWER_EMAIL || email === GOOGLE_REVIEW_EMAIL || email === DIRECTORY_REVIEW_EMAIL || email === YC_REVIEW_EMAIL || email === TEX_LIVE_EMAIL
   );
 }
 
@@ -105,7 +105,7 @@ export async function isReservedReviewer(ctx: QueryCtx, userId: Id<"users">): Pr
  */
 export async function mayHoldGoogleConnection(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
   const email = await emailOf(ctx, userId);
-  return email !== REVIEWER_EMAIL && email !== DIRECTORY_REVIEW_EMAIL && email !== YC_REVIEW_EMAIL;
+  return email !== REVIEWER_EMAIL && email !== DIRECTORY_REVIEW_EMAIL && email !== YC_REVIEW_EMAIL && email !== TEX_LIVE_EMAIL;
 }
 
 /**

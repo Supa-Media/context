@@ -58,7 +58,8 @@ import { callOf, mcpEntry } from "../mcp/mcpEntryPoint.js";
 import { callTexAction, callToolForSession } from "../tools/session.js";
 import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
-import { actorFor, contextsFor, stampedActor } from "../context/identity.js";
+import { actorFor, contextsFor, stampedActor, TEX_STAGING_DEPLOYMENT } from "../context/identity.js";
+import { isStagingPersonaSession, STAGING_REFUSED } from "./stagingPersona.js";
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
@@ -144,6 +145,8 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   const controlPlane = doorControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), env, sessions);
   const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane));
   if (session instanceof Response) return mcp.done(session);
+  // Staging's door answers its one persona alone (`stagingPersona.js`), before anything is opened for the call.
+  if (deployment === TEX_STAGING_DEPLOYMENT && !isStagingPersonaSession(session, workerEnv)) return mcp.done(STAGING_REFUSED());
   mcp.workspace = session.workspaceId;
   mcp.client = session.actorClientName;
   if (!hasScope(session, SCOPE_READ)) return mcp.done(refusal(403, "forbidden"));

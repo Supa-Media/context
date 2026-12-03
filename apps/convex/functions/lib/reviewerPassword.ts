@@ -63,10 +63,19 @@ export const CONNECTOR_REVIEW_EMAIL = "connector-review@supa.media";
  * staff-set password, under the same controls as the others.
  */
 export const DIRECTORY_REVIEW_EMAIL = "directory-review@supa.media";
+/**
+ * Tex Live's one staff test persona on production Context (Billy and Steve Jobs, 2026-12-03): staff-owned, synthetic
+ * data only, and the one person Tex's staging Worker reaches there (`stagingPersona.ts`). Tex Live signs in to it
+ * unattended, so it takes a staff-set password under the same controls as the review accounts, kept in the 1Password
+ * Context vault and the Tex repository's staging environment, never printed. It is held to its own workspace like them
+ * (`reviewerAccount.ts`, `isReservedReviewer`). Its address is on a reserved domain that receives no mail and matches
+ * no workspace's email domain: the account is reached only by its password.
+ */
+export const TEX_LIVE_EMAIL = "tex-live@context.invalid";
 export const REVIEWER_PASSWORD_PROVIDER_ID = "reviewer-password";
 
 /** The accounts a staff-set password may open. Every other address is refused before anything is read. */
-export const PASSWORD_ACCOUNTS: ReadonlyArray<string> = [YC_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL];
+export const PASSWORD_ACCOUNTS: ReadonlyArray<string> = [YC_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, TEX_LIVE_EMAIL];
 
 export const REVIEWER_PASSWORD_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_REVIEWER_PASSWORD_MISSES = 10;

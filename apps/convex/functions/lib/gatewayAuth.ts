@@ -215,6 +215,17 @@ export async function requestIsFromEmailWorker(
   return await requestCarriesSecret(request, EMAIL_WORKER_SECRET_ENV_VAR, env);
 }
 
+/**
+ * Is this request carrying Tex's staging Worker's own secret? Never the production texting Worker's, and the routes it
+ * opens answer only for one test persona (`stagingPersona.ts`).
+ */
+export async function requestIsFromStagingAgentWorker(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): Promise<boolean> {
+  return await requestCarriesSecret(request, "STAGING_AGENT_WORKER_SECRET", env);
+}
+
 /** Is this request carrying the texting assistant's secret? */
 export async function requestIsFromAgentWorker(
   request: Request,

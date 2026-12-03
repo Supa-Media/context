@@ -6,6 +6,7 @@ import { internalAction } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import {
   DIRECTORY_REVIEW_EMAIL,
+  TEX_LIVE_EMAIL,
   MAX_REVIEWER_PASSWORD_MISSES,
   REVIEWER_PASSWORD_LENGTH,
   REVIEWER_PASSWORD_LIFETIME_MS,
@@ -67,6 +68,11 @@ async function store(ctx: MutationCtx, email: string, password: string): Promise
 }
 
 /** What a password kept in 1Password must look like: `check` compares exactly 20 characters. */
+/**
+ * The accounts whose password is kept in 1Password (vault Context) and never leaves it: the directory reviewers'
+ * (Billy, 2026-11-30) and Tex Live's staff test persona (Billy, 2026-12-03).
+ */
+const VAULT_ACCOUNTS: ReadonlySet<string> = new Set([DIRECTORY_REVIEW_EMAIL, TEX_LIVE_EMAIL]);
 const VAULT_PASSWORD = new RegExp(`^[A-Za-z0-9]{${REVIEWER_PASSWORD_LENGTH}}$`);
 
 export const set = internalMutation({
@@ -77,7 +83,7 @@ export const set = internalMutation({
     if (email === null) throw new Error("passwords are set only for the review accounts");
     // `set` answers with the password. The directory reviewers' password never leaves
     // 1Password in any form (Billy, 2026-11-30), so it is set only by `setFromVault`.
-    if (email === DIRECTORY_REVIEW_EMAIL) throw new Error("directory-review's password is kept in 1Password; set it with setFromVault.");
+    if (VAULT_ACCOUNTS.has(email)) throw new Error(`${email}'s password is kept in 1Password; set it with setFromVault.`);
     const password = newReviewerPassword();
     const expiresAt = await store(ctx, email, password);
     return { email, password, expiresAt };
@@ -96,7 +102,7 @@ export const setFromVault = internalMutation({
   returns: v.object({ expiresAt: v.number() }),
   handler: async (ctx, args) => {
     const email = passwordAccount(args.email);
-    if (email !== DIRECTORY_REVIEW_EMAIL) throw new Error("only directory-review's password is kept in 1Password");
+    if (email === null || !VAULT_ACCOUNTS.has(email)) throw new Error("only directory-review's and tex-live's passwords are kept in 1Password");
     if (!VAULT_PASSWORD.test(args.password)) throw new Error(`the 1Password item must hold ${REVIEWER_PASSWORD_LENGTH} letters and digits`);
     return { expiresAt: await store(ctx, email, args.password) };
   },
@@ -108,8 +114,8 @@ export const mailToTeam = internalAction({
   handler: async (ctx, args): Promise<{ mailed: boolean; expiresAt: number }> => {
     // The directory reviewers' password never goes into mail (Billy, 2026-11-30): it is
     // kept in 1Password and set from there (`setFromVault`).
-    if (passwordAccount(args.email) === DIRECTORY_REVIEW_EMAIL) {
-      throw new Error("directory-review's password is never mailed; it is kept in 1Password (setFromVault).");
+    if (VAULT_ACCOUNTS.has(passwordAccount(args.email) ?? "")) {
+      throw new Error("this password is never mailed; it is kept in 1Password (setFromVault).");
     }
     const to = teamInbox();
     if (to === null) throw new Error("SIGNUP_ALERTS_EMAIL names no team inbox; nowhere to send the password.");
