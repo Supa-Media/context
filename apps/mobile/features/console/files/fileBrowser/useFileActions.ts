@@ -8,7 +8,7 @@
  * earlier one arrives in `deps`, and is the same value the code closed over
  * before.
  */
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAction, useConvex, useMutation } from "convex/react";
 import { useWriteNote } from "../useWriteNote";
 import { api } from "@context/convex/_generated/api";
@@ -24,6 +24,7 @@ import { MCP_ENDPOINT } from "../../placeholderData";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
+import { setMockReader } from "../mockFrame/host";
 
 type FileActionsDeps = { options: FileBrowserOptions; folderIcons: FolderIconsValues };
 
@@ -89,6 +90,18 @@ export function useFileActions(deps: FileActionsDeps) {
     }
     return await now.readNoteAction(args);
   }, []);
+  /*
+    A `![[name.html]]` live mock is read the way any note this reader may open is read: by this signed-in read, in
+    the app. Only its text reaches the sandbox frame, never the session (`mockFrame/host.ts`). A refusal or a missing
+    file is `null`, and the editor shows the named gap.
+  */
+  useEffect(() => {
+    if (workspaceId === null) return undefined;
+    return setMockReader(async (path) => {
+      const note = await readNote({ workspaceId, path }).catch(() => null);
+      return note !== null && typeof note.text === "string" && note.encrypted !== true ? note.text : null;
+    });
+  }, [readNote, workspaceId]);
   /*
     The bar asks the gateway first, the same search an AI client runs (`search/gatewaySearch.ts`), and the
     control plane's `searchContext` only when no answer came back from it (the search revamp, 2026-11-04).

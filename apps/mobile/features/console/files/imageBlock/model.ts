@@ -17,6 +17,7 @@ import {
 import { syntaxTree } from "@codemirror/language";
 
 import { parseImageLine, type ImageLine } from "../imageLine";
+import { mockEmbedName } from "../mockFrame/embedName";
 
 /** What the editor needs from its host to draw and to store an image. */
 export interface ImageHostContext {
@@ -119,6 +120,8 @@ export function imageRows(state: EditorState, frontEnd = 0): ImageRow[] {
     const line = state.doc.lineAt(pos);
     pos = line.to + 1;
     if (!line.text.includes("![")) continue;
+    // A line that is one `![[name.html]]` is a live mock, never a broken picture (`mockFrame/embeds.ts`).
+    if (mockEmbedName(line.text) !== null) continue;
     const parsed = parseImageLine(line.text);
     if (parsed === null) continue;
     if (inCode(state, line.from + 1)) continue;

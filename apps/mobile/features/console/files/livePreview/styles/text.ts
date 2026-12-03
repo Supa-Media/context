@@ -186,6 +186,71 @@ export const textStyles = `
   color: var(--lp-content);
 }
 .cm-lp-diagram-note { color: var(--lp-muted); font-size: 0.85em; padding-top: 4px; }
+/*
+  A LIVE MOCK (mockFrame/widget.ts): the html-preview look, one hairline box,
+  with a header outside the frame that names it and says whether it is Live.
+  The header is where a click reaches the editor and brings the source back;
+  the body is the mock's, and takes its own clicks. Its height is set by the
+  widget before anything loads, and the clip is on the box so nothing the
+  page's CSS does can draw over the console.
+*/
+.cm-lp-mock-block { padding: 0.5em 0; }
+.cm-lp-mock {
+  overflow: hidden;
+  border: 1px solid var(--lp-line);
+  border-radius: 10px;
+  background: var(--lp-raised);
+}
+.cm-lp-mock-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--lp-line);
+  font-family: var(--lp-body);
+  font-size: 12px;
+  color: var(--lp-muted);
+  cursor: text;
+}
+.cm-lp-mock-name { font-family: var(--lp-mono); font-size: 11.5px; color: var(--lp-muted); }
+.cm-lp-mock-state { display: inline-flex; align-items: center; gap: 5px; }
+.cm-lp-mock-state::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--lp-ok); }
+.cm-lp-mock-state[data-state="still"]::before { background: var(--lp-warn); }
+.cm-lp-mock-body { position: relative; max-height: 80vh; background: var(--lp-bg); }
+.cm-lp-mock-frame { display: block; width: 100%; height: 100%; border: 0; }
+.cm-lp-mock-stopped {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--lp-raised);
+  color: var(--lp-content);
+  font-family: var(--lp-body);
+  font-size: 13px;
+}
+.cm-lp-mock-reload {
+  font: inherit;
+  font-weight: 600;
+  padding: 4px 10px;
+  border: 1px solid var(--lp-line-strong);
+  border-radius: 6px;
+  background: var(--lp-bg);
+  color: var(--lp-heading);
+  cursor: pointer;
+}
+.cm-lp-mock-loading { padding: 12px; color: var(--lp-muted); font-family: var(--lp-body); font-size: 12px; }
+.cm-lp-mock-gap {
+  padding: 10px 12px;
+  border: 1px dashed var(--lp-line-strong);
+  border-radius: 10px;
+  color: var(--lp-muted);
+  font-family: var(--lp-body);
+  font-size: 13px;
+}
+.cm-lp-mock-gap-name { font-family: var(--lp-mono); }
 .cm-lp-quote { color: var(--lp-muted); font-style: italic; }
 /*
   A CALLOUT — an Obsidian blockquote that opens with [!type] — drawn as a

@@ -36,6 +36,7 @@ import { texInNoteExtension } from "../comments/tex/noteRun";
 import { texRelaySend } from "../comments/tex/peerRuns";
 import { commentSheet } from "../comments/sheet";
 import { DIAGRAM_FRAME_PATH } from "../livePreview/diagram";
+import { configuredSandboxOrigin, readMockFile, type MockHost } from "../mockFrame/host";
 import { spelling } from "../spelling/extension";
 import { getSpelling } from "../spelling/store";
 import { followShowMarkdown } from "./showMarkdown";
@@ -178,6 +179,8 @@ export function mountEditor({
         emoji,
         // Mermaid fences, drawn by the frame page this origin serves beside the drawing editor.
         diagrams: { frameUrl: DIAGRAM_FRAME_PATH },
+        // Live mocks, on the sandbox Worker this build names; none named, a still preview (`mockFrame/host.ts`).
+        ...mockOption(links),
         showMarkdown: getSpelling().showMarkdown,
         ...(onImageProblem === undefined ? {} : { reportImage: onImageProblem }),
         /*
@@ -372,4 +375,10 @@ export function mountEditor({
     created.destroy();
     view.current = null;
   };
+}
+
+/** The live-mock host for this note, or nothing when the build names no sandbox (`mockFrame/host.ts`). */
+function mockOption(links: { current: NoteLinkContext }): { mocks?: MockHost } {
+  const origin = configuredSandboxOrigin();
+  return origin === null ? {} : { mocks: { origin, notePath: () => links.current.path, read: readMockFile } };
 }

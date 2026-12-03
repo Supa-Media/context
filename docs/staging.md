@@ -75,7 +75,7 @@ account's free `*.workers.dev` address and never on a `context.lc` route. It
 deploys from the staging Worker matrix and from `deploy-embed-sandbox.yml` in
 production, holds no binding or secret, and differs between the two only in
 `FRAME_ANCESTORS`, the app origins allowed to frame it (staging adds every
-preview and `localhost`). Previews frame staging's copy. The web build learns
+preview and `localhost`). Staging's copy is the one previews will frame; a preview's web build does not name it yet, so a mock there is the still preview. The web build learns
 its address from Cloudflare at build time
 (`scripts/workers-dev-origin.mjs`), so the account's subdomain is never written
 into the repository
