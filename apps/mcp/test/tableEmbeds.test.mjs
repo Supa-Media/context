@@ -20,7 +20,7 @@
  *     → "a private embed is a gap…" and "a missing embed is the same gap…"
  *       fail (the private cell is quoted).
  *  2. `csvPreview`'s slice to `CSV_EMBED_ROWS` dropped (every row inlined)
- *     → "the stub is in the header…" fails (row 21 is quoted).
+ *     → "the stub is in the header…" fails (the twenty-first row is quoted).
  */
 
 import assert from "node:assert/strict";

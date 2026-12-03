@@ -103,12 +103,13 @@ describe("every state object is still a single object", () => {
 });
 
 describe("the stylesheet is still one sheet, in its original order", () => {
-  test("the heading ladder opens it and the project-list rules close it", () => {
+  test("the heading ladder opens it and the embedded-CSV rules close it", () => {
     const css = facade.livePreviewStyles;
     expect(css.startsWith("\n.cm-lp-h1, .cm-lp-h2, .cm-lp-h3, .cm-lp-h4, .cm-lp-h5, .cm-lp-h6 {\n")).toBe(
       true,
     );
-    expect(css.endsWith("  .cm-lp-list-menu-new { height: 40px; font-size: 16px; }\n}\n")).toBe(true);
+    // `csvEmbed/styles.ts`, appended after the project-list rules.
+    expect(css.endsWith(".cm-lp-table-tip code {\n  font-family: var(--lp-mono);\n  font-size: 0.95em;\n  white-space: nowrap;\n}\n")).toBe(true);
   });
 
   test("the slices are joined without a seam", () => {
@@ -122,12 +123,13 @@ describe("the stylesheet is still one sheet, in its original order", () => {
       [".cm-lp-form-hint { font-size: 0.85em; margin-top: 6px; }\n/*", "IMAGES IN A NOTE"],
       ["  outline: 2px solid var(--lp-link);\n  outline-offset: 2px;\n}\n/*", "A FOLDER LIST"],
       ["  .cm-lp-list-value:not(:last-child) { display: none; }\n}\n/*", "PROJECTS AND GROUPS"],
+      ["  .cm-lp-list-menu-new { height: 40px; font-size: 16px; }\n}\n", ".cm-lp-csv {"],
     ] as const) {
       const at = css.indexOf(before);
       expect(at).toBeGreaterThan(-1);
       expect(css.slice(at + before.length, at + before.length + 40)).toContain(after);
     }
-    const order = [".cm-lp-h1 {", ".cm-lp-frontmatter {", ".cm-lp-grid {", ".cm-lp-form {", ".cm-lp-images {", ".cm-lp-list {", ".cm-lp-list-group {"];
+    const order = [".cm-lp-h1 {", ".cm-lp-frontmatter {", ".cm-lp-grid {", ".cm-lp-form {", ".cm-lp-images {", ".cm-lp-list {", ".cm-lp-list-group {", ".cm-lp-csv {"];
     const positions = order.map((selector) => css.indexOf(selector));
     expect(positions.every((position) => position > -1)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
