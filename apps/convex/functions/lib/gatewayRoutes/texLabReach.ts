@@ -7,14 +7,15 @@
  * Every refusal is the same bytes: a dead token, a caller who is not a developer, an owner that does not exist and one
  * that is not theirs to read. The owner is only ever `{ person }` or `{ chat }`, each a bounded string. `said` is the
  * yeses Tex's Worker keeps (`[{ userId, sharedAt }]`, read by `saidOf`), counted instead of Convex's table since the
- * Tex/Context split (2026-11-30); anything else in the body is not read, and nothing is logged.
+ * Tex/Context split (2026-11-30); `shares`, Tex's live dev shares (`sharesOf`), replace them when sent. Anything else
+ * in the body is not read, and nothing is logged.
  */
 
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { json, stringField } from "../gatewayAuth";
-import { saidOf } from "./labWho";
+import { saidOf, sharesOf } from "./labWho";
 
 const REFUSED = { status: "refused" } as const;
 const OWNER_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -36,9 +37,10 @@ export async function gatewayTexLabReachHandler(ctx: ActionCtx, body: Record<str
   const accessToken = stringField(body, "accessToken");
   const owner = labOwnerOf(body.owner);
   const said = saidOf(body.said);
-  if (accessToken === null || owner === null || said === "bad") return json(REFUSED);
+  const shares = sharesOf(body.shares);
+  if (accessToken === null || owner === null || said === "bad" || shares === "bad") return json(REFUSED);
   try {
-    return json(await ctx.runQuery(internal.functions.labWho.reaches, { hashedAccessToken: await hashToken(accessToken), owner, ...(said !== null ? { said } : {}) }));
+    return json(await ctx.runQuery(internal.functions.labWho.reaches, { hashedAccessToken: await hashToken(accessToken), owner, ...(said !== null ? { said } : {}), ...(shares !== null ? { shares } : {}) }));
   } catch {
     return json(REFUSED);
   }

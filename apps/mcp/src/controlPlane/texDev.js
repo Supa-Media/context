@@ -24,7 +24,8 @@ export function createTexDevMethods({ post }) {
     /**
      * Whether the Lab page shows the developer `accessToken` belongs to the chat history `owner` names (`{ person }` or
      * `{ chat }`), for the read-only Lab ledger door (`tools/texLabLedger.js`). Only `{ status: "ok" }` is a yes; a
-     * refusal or a failure is no. `said`: the yeses Tex's Worker keeps, passed on for the control plane to count.
+     * refusal or a failure is no. `said`: the yeses Tex's Worker keeps, passed on for the control plane to count; `shares`:
+     * its live dev shares, which replace them when sent.
      */
     /** Whether `accessToken` is a Tex developer's (`/gateway/tex/lab-developer`), for the search bench door. A failure is no. */
     async texLabDeveloper(accessToken) {
@@ -35,9 +36,9 @@ export function createTexDevMethods({ post }) {
       }
     },
 
-    async texLabReach(accessToken, owner, said) {
+    async texLabReach(accessToken, owner, said, shares) {
       try {
-        const parsed = await post("/gateway/tex/lab-reach", { accessToken, owner, ...(Array.isArray(said) ? { said } : {}) });
+        const parsed = await post("/gateway/tex/lab-reach", { accessToken, owner, ...(Array.isArray(said) ? { said } : {}), ...(Array.isArray(shares) ? { shares } : {}) });
         return parsed?.status === "ok";
       } catch {
         return false;

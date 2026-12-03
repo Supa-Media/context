@@ -40,8 +40,8 @@ function door({ allowed = [MINE, SHARED, GROUP], reach = null } = {}) {
     opened,
     writes,
     controlPlane: {
-      async texLabReach(token, owner, said) {
-        asked.push(said === undefined ? { token, owner } : { token, owner, said });
+      async texLabReach(token, owner, said, shares) {
+        asked.push({ token, owner, ...(said !== undefined ? { said } : {}), ...(shares !== undefined ? { shares } : {}) });
         if (reach) return reach(token, owner);
         return token === TOKEN && yes.has(key(owner));
       },
@@ -125,6 +125,17 @@ test("Tex's own yeses are passed on to the reach check, and anything but a list 
   assert.deepEqual(d.asked, [{ token: TOKEN, owner: SHARED, said }]);
   const bad = door();
   assert.equal((await texLabLedgerAction(read(SHARED, "texts", { said: "u1" }), { accessToken: TOKEN }, bad)).isError, true);
+  assert.deepEqual(bad.asked, []);
+});
+
+test("Tex's live dev shares are passed on to the reach check, and anything but a list is refused before it", async () => {
+  const d = door();
+  const shares = [{ key: "u:u1", sharedAt: 2, until: 3 }];
+  const result = await texLabLedgerAction(read(SHARED, "texts", { shares }), { accessToken: TOKEN }, d);
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(d.asked, [{ token: TOKEN, owner: SHARED, shares }]);
+  const bad = door();
+  assert.equal((await texLabLedgerAction(read(SHARED, "texts", { shares: "u1" }), { accessToken: TOKEN }, bad)).isError, true);
   assert.deepEqual(bad.asked, []);
 });
 
