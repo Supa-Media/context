@@ -225,15 +225,26 @@ export const textStyles = `
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
   background: var(--lp-raised);
   color: var(--lp-content);
   font-family: var(--lp-body);
   font-size: 13px;
 }
+.cm-lp-mock-stopped-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  background: var(--lp-bg);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
+}
 .cm-lp-mock-reload {
   font: inherit;
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 4px 10px;
   border: 1px solid var(--lp-line-strong);
   border-radius: 6px;

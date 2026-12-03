@@ -238,6 +238,10 @@ describe("the frame", () => {
     expect(block.textContent).toContain("This mock stopped responding");
     expect(block.querySelector(".cm-lp-mock-state")!.textContent).toBe("Still");
     expect(block.querySelector<HTMLElement>(".cm-lp-mock-body")!.style.height).toBe(height);
+    // The words and Reload sit together in one centred card, Reload with its glyph (artboard-mocks, "Hung").
+    const card = block.querySelector(".cm-lp-mock-stopped > .cm-lp-mock-stopped-card")!;
+    expect(card.textContent).toBe("This mock stopped respondingReload");
+    expect(card.querySelector(".cm-lp-mock-reload svg")).not.toBeNull();
     block.querySelector<HTMLButtonElement>(".cm-lp-mock-reload")!.click();
     expect(frame()).not.toBeNull();
   });

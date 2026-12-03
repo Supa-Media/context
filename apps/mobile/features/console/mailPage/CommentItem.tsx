@@ -119,16 +119,16 @@ export function CommentItem({
   const actions = (
     <>
       {ask !== null ? (
-        <Pressable onPress={() => void followAs("mute")} accessibilityRole="button" accessibilityLabel="Mute this thread" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, hovered && styles.hover]} testID="comment-mute">
-          <Icon name="bellOff" size={wide ? 14 : 15} color={colors.text2} />
-          <Text variant="treeMeta" style={styles.quietWord}>
+        <Pressable onPress={() => void followAs("mute")} accessibilityRole="button" accessibilityLabel="Mute this thread" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, !wide && styles.touch, hovered && styles.hover]} testID="comment-mute">
+          <Icon name="bellOff" size={wide ? 14 : 18} color={colors.text2} />
+          <Text variant="treeMeta" style={[styles.quietWord, !wide && styles.touchWord]}>
             Mute
           </Text>
         </Pressable>
       ) : null}
       {ask !== null && viaSubscription(item) ? (
-        <Pressable onPress={() => void followAs("unsubscribe")} accessibilityRole="button" accessibilityLabel="Unsubscribe from this doc" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, hovered && styles.hover]} testID="comment-unsubscribe">
-          <Text variant="treeMeta" style={styles.quietWord}>
+        <Pressable onPress={() => void followAs("unsubscribe")} accessibilityRole="button" accessibilityLabel="Unsubscribe from this doc" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.quiet, !wide && styles.touch, hovered && styles.hover]} testID="comment-unsubscribe">
+          <Text variant="treeMeta" style={[styles.quietWord, !wide && styles.touchWord]}>
             Unsubscribe
           </Text>
         </Pressable>
@@ -136,8 +136,8 @@ export function CommentItem({
     </>
   );
   const openNote = (
-    <Pressable onPress={() => onOpenNote(item.path, item.thread)} accessibilityRole="link" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.openNote, hovered && styles.hover]} testID="comment-open-note">
-      <Text variant="treeMeta" style={styles.openWord}>
+    <Pressable onPress={() => onOpenNote(item.path, item.thread)} accessibilityRole="link" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.openNote, !wide && styles.touch, hovered && styles.hover]} testID="comment-open-note">
+      <Text variant="treeMeta" style={[styles.openWord, !wide && styles.touchWord]}>
         Open in note
       </Text>
     </Pressable>
@@ -305,6 +305,9 @@ const makeStyles = (colors: Colors) =>
     quietWord: { color: colors.text2 },
     openNote: { paddingVertical: space.x1, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
     openWord: { color: colors.text },
+    // A phone's action row is touch-sized: 44px rows and 16px words (ui-spec, global rules).
+    touch: { minHeight: 44, justifyContent: "center", borderRadius: radii.control },
+    touchWord: { fontSize: touchType.ui },
     overdue: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: space.x2, paddingVertical: 2, borderRadius: radii.pill, backgroundColor: colors.warnWash, flexShrink: 0 },
     dot: { width: 6, height: 6, borderRadius: 3 },
     overdueWord: { color: colors.warnText, fontWeight: "600" },
