@@ -18,6 +18,7 @@ import { attachContextOpener, namedContextsIn, onceEach, peekBody, prefetchNamed
 import { hasScope, SCOPE_READ, SessionRefusal, StorageUnavailable, storeForSession } from "../session.js";
 import { json } from "./responses.js";
 import { createControlPlane } from "../controlPlane.js";
+import { mcpControlPlane, recheckKeptSession } from "./mcpSessions.js";
 import { decorateRequestStore } from "./requestStore.js";
 import { attachLinkCalls } from "./routing.js";
 import { handleMcp } from "../mcp/handlers.js";
@@ -33,7 +34,9 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   mcp.colo = request.cf?.colo;
   // Every workspace object call this request makes, timed as `obj:<op>` beside the control plane's `cp:` routes.
   const env = mcp.watchObjects(workerEnv);
-  const controlPlane = createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") });
+  // A token's session is kept ten seconds per isolate (`mcpSessions.js`), keyed on the deployment's own env; the binding
+  // and every other control plane call are asked every time.
+  const controlPlane = mcpControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), workerEnv);
   const session = await mcp.step("session", () => sessionOrRefusal(request, { slug, controlPlane, origin }));
   if (session instanceof Response) {
     const directoryPath = new URL(request.url).pathname.match(/\/mcp\/chatgpt(?:\/v2)?$/)?.[0];
@@ -54,7 +57,10 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   const openOnce = onceEach((target) => openOtherContext(mcp, target, env, controlPlane));
   prefetchNamedContexts(session, namedContextsIn(body), openOnce);
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
-  if (store instanceof Response) return mcp.done(store);
+  if (store instanceof Response) {
+    const refused = await recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin }));
+    return mcp.done(refused ?? store);
+  }
   equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
   const response = await mcp.step("answer", () => handleMcp(request, store, session));
   return mcp.done(response);

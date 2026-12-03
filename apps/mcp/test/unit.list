@@ -470,6 +470,7 @@ test/meetingSummarySetup.test.mjs
 test/gmailPush.test.mjs
 test/shopifySheetReads.test.mjs
 test/texDoorSessions.test.mjs
+test/mcpSessions.test.mjs
 test/texTurnSave.test.mjs
 test/texModelReadOnly.test.mjs
 test/texMcpCreated.test.mjs

@@ -1,5 +1,6 @@
 import { check, controlPlane, env, accessTokenFor, worker } from "./harness.mjs";
 import { isRetiredTokenPath, pathTokenRoute, presentedToken } from "../src/http/presentedToken.js";
+import { forgetDoorToken } from "../src/http/texDoorSessions.js";
 
 /**
  * The token-in-URL fallback is retired (docs/decisions/gateway-protocol/token-transport.md).
@@ -56,6 +57,9 @@ export async function runTokenTransportChecks() {
   const evil = await call(`/t/${token}/mcp`, { Origin: "https://evil.example" });
   check("a token in the URL from any origin gets the same refusal", evil.status === 410 && evil.sessionCalls.length === 0);
 
+  // An earlier check's `/mcp` request may have left this token's session kept ten seconds (`http/mcpSessions.js`);
+  // forgotten first, so this request asks the control plane and what it sends can be read.
+  await forgetDoorToken(token);
   const viaHeader = await call("/mcp", { Authorization: `Bearer ${token}` });
   check("a header token still works", viaHeader.status === 200);
   check(
