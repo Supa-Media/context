@@ -24,9 +24,13 @@ export interface MailThread {
   auto: boolean;
   /** When an ask was first answered; null until then. */
   answeredAt: string | null;
+  /** Closed at launch as old mail: an untitled ask from before threads, quiet 3 days. */
+  archived?: boolean;
 }
 
 export declare const AUTO_CLOSE_MS: number;
+export declare const ARCHIVE_QUIET_MS: number;
+export declare const THREADS_LAUNCH_AT: string;
 export declare const REFUSAL_LIST: number;
 export declare function threadsOf(events: readonly MailEvent[], now?: number): MailThread[];
 export declare function titleOf(thread: MailThread): string;
