@@ -24,7 +24,7 @@ export interface MailThread {
   auto: boolean;
   /** When an ask was first answered; null until then. */
   answeredAt: string | null;
-  /** Closed at launch as old mail: an untitled ask from before threads, quiet 3 days. */
+  /** Closed at launch as old mail: an untitled ask from before threads, quiet a day. */
   archived?: boolean;
 }
 

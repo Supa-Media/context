@@ -328,14 +328,14 @@ test("Context's setup check is one thread: opened with its topic, a later check 
   assert.equal(answeredCheck(body, ["grok-bot"], T0 + 10 * 60 * 1000), at(6), "the answer counts after the newest check, topic or not");
 });
 
-test("at launch an untitled ask quiet 3 days is archived; a recent one is carried over; a titled one is left", () => {
+test("at launch an untitled ask quiet a day is archived; a recent one is carried over; a titled one is left", () => {
   const before = Date.parse(threads.THREADS_LAUNCH_AT) - 10 * 24 * HOUR;
   const iso = (ms) => new Date(ms).toISOString();
   const now = Date.parse(threads.THREADS_LAUNCH_AT) + HOUR;
   const events = note(
     { at: iso(before), from: "billy", to: "workhorse", text: "Old untitled ask" },
     { at: iso(before + HOUR), from: "pablo", to: "workhorse", text: "[topic: Titled] Old titled ask" },
-    { at: iso(now - 2 * 24 * HOUR), from: "grok-bot", to: "workhorse", text: "Recent untitled ask" },
+    { at: iso(now - 12 * HOUR), from: "grok-bot", to: "workhorse", text: "Recent untitled ask" },
   );
   const [old, titled, recent] = threads.threadsOf(events, now);
   assert.deepEqual([old.state, old.archived, old.auto], ["closed", true, true]);
