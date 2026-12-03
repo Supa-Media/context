@@ -10,6 +10,8 @@ import { densityFor } from "../app/frame";
 import { LOGOS } from "./BotsPageFixture";
 import { openAsk, parseMail } from "@context/shared/src/mail.cjs";
 import { mailQueryOf } from "../console/mailPage/mailQuery";
+import { wantThread } from "../console/mailPage/MailRouteContext";
+import { COMMENT_NOTES, commentInboxAsk } from "./commentInboxFixture";
 
 /**
  * `screen=mail-page`: the Mail page beside the right rail's Mail button, on notes shaped like a busy shared
@@ -102,7 +104,11 @@ function searchOf(q: string) {
 export function MailPageFixture() {
   const colors = useColors();
   const compact = densityFor(useWindowDimensions().width) === "compact";
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => {
+    // A wide page opens on the artboard's comment for the reader; a phone starts on the list.
+    if (!compact) wantThread("comment:n-doc|k7f2");
+    return true;
+  });
   const route = useMemo<MailRoute>(
     () => ({ open, workspaceId: "ws-fixture", me: "@seyi", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
     [open],
@@ -111,14 +117,16 @@ export function MailPageFixture() {
     () => ({
       load: async () => ({ notes: Object.keys(TEXTS).map(rowOf), complete: true }),
       io: {
-        read: async (path: string) => ({ text: TEXTS[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false }),
+        read: async (path: string) => ({ text: TEXTS[path] ?? COMMENT_NOTES[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false }),
         picture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
         reads: async (path: string) => READS[path] ?? [],
         search: async (q: string) => searchOf(q),
         write: async (path: string, text: string) => {
-          TEXTS[path] = text;
+          if (COMMENT_NOTES[path] !== undefined) COMMENT_NOTES[path] = text;
+          else TEXTS[path] = text;
         },
       },
+      ask: commentInboxAsk(),
     }),
     [],
   );

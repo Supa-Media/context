@@ -21,16 +21,39 @@ const NAME = /^@?[a-z0-9][a-z0-9_.-]{0,39}$/i;
 
 /** Who this connection reads and follows as: its person, and the bot it is bound as for this path, if any. */
 export async function commentReader(store, path = null) {
-  let bot = null;
-  if (!store.actor?.helper) {
-    try {
-      const speaking = botFor(await boundBotsOf(store), { path });
-      bot = typeof speaking.bot?.bot === "string" ? speaking.bot.bot : null;
-    } catch {
-      bot = null;
-    }
+  return readerOf(store.actor, (await speakingBot(store, path))?.bot ?? null);
+}
+
+/** The bot this connection is bound as for `path`: `{bot, name}`, or null. */
+async function speakingBot(store, path) {
+  if (store.actor?.helper) return null;
+  try {
+    const speaking = botFor(await boundBotsOf(store), { path });
+    return typeof speaking.bot?.bot === "string" ? { bot: speaking.bot.bot, name: typeof speaking.bot.name === "string" ? speaking.bot.name : speaking.bot.bot } : null;
+  } catch {
+    return null;
   }
-  return readerOf(store.actor, bot);
+}
+
+/**
+ * Who a delegate's reply is signed as (projects/doc-collaboration, part 1): `"<bot's name> for @person"` when this
+ * connection is bound as a bot that holds an item in this thread for a person (`via`), so the margin and Agent Mail
+ * read "Grok Bot for Seyi" (`apps/mobile/.../comments/mentions.ts` `delegateLabel`). Null otherwise: the reply is
+ * signed as any other agent's. The person is the object's word for whom the item was routed, never an argument.
+ */
+export async function delegateAuthor(store, path, thread, sanitize) {
+  if (typeof store.objectComments?.inbox !== "function" || typeof thread !== "string") return null;
+  const bot = await speakingBot(store, path);
+  if (bot === null) return null;
+  try {
+    const answer = await store.objectComments.inbox(readerOf(store.actor, bot.bot), "all");
+    const held = answer?.items.find((item) => item.path === path && item.thread === thread && typeof item.via === "string" && /^@[a-z0-9][a-z0-9_.-]*$/i.test(item.via));
+    if (held === undefined) return null;
+    const name = String(bot.name).replace(/^[@\s]+/, "").trim();
+    return name === "" ? null : `${sanitize(name)} for ${held.via}`;
+  } catch {
+    return null;
+  }
 }
 
 /**

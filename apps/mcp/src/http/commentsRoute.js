@@ -10,9 +10,13 @@
  * - `follow: {path, mode, thread?}`: Subscribe (`subscribe`), Unsubscribe (`unsubscribe`), Mute (`mute`, with
  *   `thread`) or clear (`clear`) first, as `write { action: "comment", args: { action: "subscribe" | ... } }` does.
  *
- * Answer: `{served: true, items, counts: {total, unread, overdue}, followed?}`, or `{served: false}` where the
- * workspace's notes are not in their object yet. Each item: `{noteId, path, thread, quote, text, from, at, reason,
- * unread, overdue, via, textChanged, resolved, bot?}` (`workspaceStore/commentInbox.js`).
+ * - `check: {path, names}` instead (no `follow`): who of `names` can't be mentioned in the note, as the app's @ list
+ *   and Send say before a comment is written: `{served, found, cantOpen, unknown}` (`mentionCheck` below).
+ *
+ * Answer: `{served: true, items, counts: {total, unread, overdue}, subscriptions, followed?}`, or `{served: false}`
+ * where the workspace's notes are not in their object yet. `subscriptions`: the paths of the notes the caller
+ * subscribed to, for the note's bell. Each item: `{noteId, path, thread, quote, text, from, at, reason, unread,
+ * overdue, via, textChanged, resolved, bot?}` (`workspaceStore/commentInbox.js`).
  *
  * - **The Context app only** (`context_console`): an agent reads the same through `fetch { id: "comments:" }`.
  * - **The session's own workspace only**, checked before anything is asked of an object.
@@ -22,6 +26,7 @@
 import { json } from "./responses.js";
 import { actorFor } from "../context/identity.js";
 import { readerOf } from "../store/objectComments.js";
+import commentTagsModule from "../../../../packages/shared/src/commentTags.cjs";
 
 export const COMMENTS_PATH = "/files/comments";
 
@@ -30,6 +35,8 @@ const CONSOLE_CLIENT_ID = "context_console";
 const MAX_BODY_BYTES = 2048;
 const FILTERS = { all: "all", comments: "all", subscribed: "subscribed", mail: "all" };
 const MODES = new Set(["subscribe", "unsubscribe", "mute", "clear"]);
+const { MAX_TAGS } = commentTagsModule;
+const NAME = /^@?[a-z0-9][a-z0-9_.-]{0,39}$/i;
 
 async function readBody(request) {
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -37,7 +44,12 @@ async function readBody(request) {
   try {
     const body = JSON.parse(new TextDecoder().decode(bytes));
     if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
-    if (Object.keys(body).some((key) => !["workspaceId", "filter", "follow"].includes(key))) return null;
+    if (Object.keys(body).some((key) => !["workspaceId", "filter", "follow", "check"].includes(key))) return null;
+    if (body.check !== undefined) {
+      const { path, names } = body.check ?? {};
+      if (body.follow !== undefined || typeof path !== "string" || path === "" || path.length > 1024) return null;
+      if (!Array.isArray(names) || names.length === 0 || names.length > MAX_TAGS || !names.every((name) => typeof name === "string" && NAME.test(name))) return null;
+    }
     if (body.filter !== undefined && !Object.hasOwn(FILTERS, body.filter)) return null;
     if (body.follow !== undefined) {
       const { path, mode, thread } = body.follow ?? {};
@@ -59,6 +71,7 @@ export async function handleComments(request, store, session) {
   // Checked before anything is read: a call filed under one workspace never reaches another's object.
   if (body.workspaceId !== session.workspaceId) return json({ error: "wrong_workspace" }, 409);
   if (typeof store?.objectComments?.inbox !== "function") return json({ served: false });
+  if (body.check !== undefined) return json(await mentionCheck(store, body.check.path, body.check.names));
   const reader = readerOf(actorFor(session));
   if (reader.handle === undefined) return json({ served: true, items: [], counts: { total: 0, unread: 0, overdue: 0 } });
   let followed;
@@ -70,5 +83,25 @@ export async function handleComments(request, store, session) {
   const filter = body.filter ?? "all";
   const answer = await store.objectComments.inbox(reader, FILTERS[filter]);
   if (answer === null) return json({ served: false });
-  return json({ served: true, items: filter === "mail" ? [] : answer.items, counts: answer.counts, ...(followed === undefined ? {} : { followed }) });
+  return json({ served: true, items: filter === "mail" ? [] : answer.items, counts: answer.counts, subscriptions: answer.subscriptions ?? [], ...(followed === undefined ? {} : { followed }) });
+}
+
+/**
+ * Who of `names` can't be mentioned in the note at `path`, judged as `write { action: "comment" }` judges a mention
+ * (`tools/notes/commentPeople.js` `refusedMention`): `cantOpen` may not open it, `unknown` nobody this workspace can
+ * confirm may, and the app refuses both. Asked at the session's own clearance, so a note the caller can't open answers
+ * as one that is not there (`found: false`), with nobody named.
+ */
+async function mentionCheck(store, path, names) {
+  if (typeof store.objectComments.check !== "function") return { served: false };
+  const answer = await store.objectComments.check(path, names);
+  if (answer === null) return { served: false };
+  if (answer.found !== true) return { served: true, found: false, cantOpen: [], unknown: [] };
+  const people = (Array.isArray(answer.names) ? answer.names : []).filter((each) => each?.kind === "person" && each.ok !== true);
+  return {
+    served: true,
+    found: true,
+    cantOpen: people.filter((each) => each.unknown !== true).map((each) => each.name),
+    unknown: people.filter((each) => each.unknown === true).map((each) => each.name),
+  };
 }

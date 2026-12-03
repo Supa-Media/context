@@ -83,6 +83,7 @@ export function FrameIconButton({
   onPress,
   round = false,
   grouped = false,
+  on = false,
   testID,
 }: {
   label: string;
@@ -113,6 +114,12 @@ export function FrameIconButton({
    * the capsule around it is only what a reader sees.
    */
   grouped?: boolean;
+  /**
+   * A mode that is on, drawn in `accent` on an `accentDim` square: only for a control whose glyph also swaps with it,
+   * so the fill never says something the glyph contradicts. Today that is Subscribe to comments, whose bell fills when
+   * on (projects/doc-collaboration, part 1); the read toggle still says its state with the eye and the pencil.
+   */
+  on?: boolean;
   testID?: string;
 }) {
   const colors = useColors();
@@ -125,6 +132,7 @@ export function FrameIconButton({
       onHoverOut={() => setHovered(false)}
       role="button"
       accessibilityLabel={label}
+      aria-pressed={on ? true : undefined}
       testID={testID}
       style={({ pressed }) => [
         styles.iconButton,
@@ -137,9 +145,10 @@ export function FrameIconButton({
         // a narrowed desktop browser, which is a real surface here.
         hovered && (round ? styles.iconButtonPressed : styles.iconButtonHover),
         (round || grouped) && pressed && styles.iconButtonPressed,
+        on && { backgroundColor: colors.accentDim },
       ]}
     >
-      <Icon name={icon} size={round || grouped ? 20 : 17} color={colors.text2} />
+      <Icon name={icon} size={round || grouped ? 20 : 17} color={on ? colors.accent : colors.text2} />
     </Pressable>
   );
 }

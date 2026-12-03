@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import comments from "../../../packages/shared/src/comments.cjs";
 import { objectFirstComments } from "../src/store/objectComments.js";
-import { refusedMention, withMentions, followComments, answeredComment } from "../src/tools/notes/commentPeople.js";
+import { refusedMention, withMentions, followComments, answeredComment, delegateAuthor } from "../src/tools/notes/commentPeople.js";
 import { toolListComments, commentsOrientSection } from "../src/tools/commentsList.js";
 import { handleComments } from "../src/http/commentsRoute.js";
 import { translateFetch } from "../src/tools/v2/searchFetch.js";
@@ -113,6 +113,76 @@ test("fetch comments: and the app's /files/comments give the same counts", { ski
   assert.equal(agent.status, 403);
   const other = await handleComments(new Request("https://gateway.example.test/x", { method: "POST", body: JSON.stringify({ workspaceId: "ws_other" }) }), store, session);
   assert.equal(other.status, 409);
+});
+
+const SECRET_ID = "0199a000-0000-7000-8000-0000000000e2";
+const appSession = { actorClientId: "context_console", workspaceId: "ws_fake", actorUserId: "u_ada", workspaces: [{ kind: "personal", role: "owner", slug: "ada" }] };
+const ask = async (store, body) =>
+  await (await handleComments(new Request("https://gateway.example.test/@ada/files/comments", { method: "POST", body: JSON.stringify({ workspaceId: "ws_fake", ...body }) }), store, appSession)).json();
+
+/** A note the team-scope session can't open: written private, outside the team folder. */
+async function withSecret(call) {
+  const secret = start("# Salaries\n\nThe launch budget.\n", { author: "@ada", body: "owner only", at: new Date().toISOString() });
+  await call("ws.create", { path: "vault/salaries.md", noteId: SECRET_ID, key: `notes/${SECRET_ID}.md`, text: secret.text, tier: "private", at: 6 });
+  return secret.id;
+}
+
+test("the app's answer names the notes the caller subscribed to, and only ones they may open", { skip }, async () => {
+  const { store, call } = await world();
+  assert.deepEqual((await ask(store, {})).subscriptions, []);
+  assert.equal((await ask(store, { follow: { path: "projects/plan.md", mode: "subscribe" } })).followed, true);
+  assert.deepEqual((await ask(store, {})).subscriptions, ["projects/plan.md"]);
+  // Subscribed to a note at a wider clearance than this session's: the session's answer never names it.
+  await withSecret(call);
+  const wide = await call("ws.comments.follow", { reader: { handle: "@ada", userId: "u_ada" }, path: "vault/salaries.md", mode: "subscribe", scope: "private", audience: "member", userId: "u_ada" });
+  assert.equal(wide.ok, true);
+  assert.deepEqual((await ask(store, {})).subscriptions, ["projects/plan.md"]);
+  assert.equal((await ask(store, { follow: { path: "projects/plan.md", mode: "unsubscribe" } })).followed, true);
+  assert.deepEqual((await ask(store, {})).subscriptions, []);
+});
+
+test("the app's mention check names who can't be mentioned, and says nothing about a note the caller can't open", { skip }, async () => {
+  const { store, asked, call } = await world();
+  const open = await ask(store, { check: { path: "projects/plan.md", names: ["@stranger", "ada", "tex"] } });
+  assert.deepEqual(open, { served: true, found: true, cantOpen: [], unknown: ["@stranger"] });
+  assert.deepEqual(asked, ["@stranger"]);
+  await withSecret(call);
+  asked.length = 0;
+  const hidden = await ask(store, { check: { path: "vault/salaries.md", names: ["@stranger", "@ada"] } });
+  const missing = await ask(store, { check: { path: "vault/nothing-here.md", names: ["@stranger", "@ada"] } });
+  // A note the session can't open reads exactly as one that isn't there, and nobody is looked up for it.
+  assert.deepEqual(hidden, { served: true, found: false, cantOpen: [], unknown: [] });
+  assert.deepEqual(hidden, missing);
+  assert.deepEqual(asked, []);
+  // A check is a question on its own: no follow beside it, and only names.
+  for (const check of [{ path: "projects/plan.md", names: [] }, { path: "projects/plan.md", names: ["not a name!"] }, { path: "", names: ["kim"] }]) {
+    const refused = await handleComments(new Request("https://gateway.example.test/x", { method: "POST", body: JSON.stringify({ workspaceId: "ws_fake", check }) }), store, appSession);
+    assert.equal(refused.status, 400, JSON.stringify(check));
+  }
+  const both = await handleComments(
+    new Request("https://gateway.example.test/x", { method: "POST", body: JSON.stringify({ workspaceId: "ws_fake", check: { path: "projects/plan.md", names: ["kim"] }, follow: { path: "projects/plan.md", mode: "subscribe" } }) }),
+    store,
+    appSession,
+  );
+  assert.equal(both.status, 400);
+});
+
+test("a bound bot's reply where it holds a person's item is signed '<bot> for @person'", async () => {
+  const items = [{ path: "projects/plan.md", thread: "k7f2", via: "@seyi" }, { path: "projects/plan.md", thread: "q1b3", via: null }];
+  const asked = [];
+  const store = (bots) => ({
+    actor: { name: "@seyi", userId: "u_seyi", grantId: `grant-${bots.length}`, client: "Cursor" },
+    objectReading: { client: { mail: { bound: async () => ({ served: true, bots }) } }, home: "object", behind: false, scope: "team", names: [], workspaceId: "ws_fake", userId: "u_seyi" },
+    objectComments: { inbox: async (reader) => (asked.push(reader), { items, counts: {}, subscriptions: [] }) },
+  });
+  const bound = store([{ bot: "grok-bot", name: "Grok Bot" }]);
+  assert.equal(await delegateAuthor(bound, "projects/plan.md", "k7f2", comments.sanitizeAuthor), "Grok Bot for @seyi");
+  // The object is asked as the bot, from the binding, never from an argument.
+  assert.equal(asked[0].bot, "grok-bot");
+  // No person's item in that thread, another note, or no binding: signed as any agent.
+  assert.equal(await delegateAuthor(bound, "projects/plan.md", "q1b3", comments.sanitizeAuthor), null);
+  assert.equal(await delegateAuthor(bound, "projects/other.md", "k7f2", comments.sanitizeAuthor), null);
+  assert.equal(await delegateAuthor(store([]), "projects/plan.md", "k7f2", comments.sanitizeAuthor), null);
 });
 
 test("replying answers the item; Mute and Subscribe go through the comment action", { skip }, async () => {

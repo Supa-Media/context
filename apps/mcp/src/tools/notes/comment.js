@@ -37,7 +37,7 @@ import { toolReadNote } from "./read.js";
 import { toolCommentSheet } from "./sheetComment.js";
 import { toolWriteNote } from "./write.js";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
-import { answeredComment, followComments, FOLLOW_ACTIONS, refusedMention, withMentions } from "./commentPeople.js";
+import { answeredComment, delegateAuthor, followComments, FOLLOW_ACTIONS, refusedMention, withMentions } from "./commentPeople.js";
 
 const { addThread, appendEvent, applyChanges, deleteComment, parseComments, sanitizeAuthor } = comments;
 
@@ -140,6 +140,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
   const mentioned = typeof request.text === "string" ? withMentions(request.text, request.mention) : { text: request.text };
   if (mentioned.error) return toolError(mentioned.error);
   const body = mentioned.text;
+  let replyAuthor = author;
   // One retry: a comment is an insertion, so a note that changed under it is
   // simply read again and the same insertion made against the new text.
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -158,6 +159,8 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
       const refused = await refusedMention(store, path, body);
       if (refused !== null) return refused;
     }
+    // A bound bot replying where it holds a person's item signs as "<bot> for @person".
+    if (attempt === 0 && request.action === "reply") replyAuthor = (await delegateAuthor(store, path, request.thread, sanitizeAuthor)) ?? author;
 
     let outcome;
     let quote;
@@ -194,7 +197,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
       outcome = appendEvent(text, {
         thread: request.thread,
         kind: request.action === "reply" ? "comment" : request.action === "resolve" ? "resolved" : "reopened",
-        author,
+        author: request.action === "reply" ? replyAuthor : author,
         body,
       });
     }
@@ -219,7 +222,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
         ? `comment: started thread ${outcome.id} on ${JSON.stringify(quote)} as ${author}`
         : request.action === "delete"
           ? `comment: deleted ${removedThread ? "thread" : "your latest comment in thread"} ${request.thread}`
-          : `comment: ${request.action === "reply" ? "replied to" : request.action === "resolve" ? "resolved" : "reopened"} thread ${request.thread} as ${author}`;
+          : `comment: ${request.action === "reply" ? "replied to" : request.action === "resolve" ? "resolved" : "reopened"} thread ${request.thread} as ${request.action === "reply" ? replyAuthor : author}`;
     return toolText(`${written.content[0].text}\n${done}`);
   }
   return toolError("conflict: note kept changing while the comment was being added; try again");

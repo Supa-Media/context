@@ -52,6 +52,8 @@ import {
   sendComment,
 } from "./extension";
 import { button, carryOver, composer, el, message, report } from "./dom";
+import { sheetMentions } from "./mentionMenu";
+import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
 
 export type SheetPlacement = "viewport" | "inline";
@@ -191,6 +193,15 @@ class Sheet implements PluginValue {
     });
   }
 
+  /** The margin's @ list and refusal on this box: the same people, at the touch size (`mentionMenu.ts`). */
+  private mentions(root: HTMLElement, box: HTMLTextAreaElement) {
+    const host = this.view.state.facet(texInNoteHost);
+    const mentions = sheetMentions(box, host ? host.people() : [], host !== null);
+    root.prepend(mentions.menu);
+    root.append(mentions.line);
+    return mentions;
+  }
+
   private fill(body: HTMLElement, content: Content, editable: boolean, signIn: boolean) {
     body.append(el("div", "cm-cmt-grab"));
     const head = el("div", "cm-cmt-sheet-head");
@@ -205,14 +216,15 @@ class Sheet implements PluginValue {
     body.append(head);
 
     if (content.kind === "draft") {
-      const { root } = composer("Add a comment…", (text) => sendComment(this.view, null, text), () => this.close());
+      const { root, input: box } = composer("Add a comment…", (text) => sendComment(this.view, null, text), () => this.close());
+      const mentions = this.mentions(root, box);
       const actions = el("div", "cm-cmt-actions");
       actions.append(
         button("Cancel", "cm-cmt-link", () => this.close()),
         button("Comment", "cm-cmt-primary", () => {
           const input = body.querySelector("textarea");
           const text = input?.value.trim() ?? "";
-          if (!text) return input?.focus();
+          if (!text || mentions.blocked()) return input?.focus();
           report(body, sendComment(this.view, null, text));
         }),
       );
@@ -240,14 +252,15 @@ class Sheet implements PluginValue {
       return;
     }
     if (editable) {
-      const { root } = composer("Reply…", (text) => sendComment(this.view, thread.id, text), () => this.close());
+      const { root, input: box } = composer("Reply…", (text) => sendComment(this.view, thread.id, text), () => this.close());
+      const mentions = this.mentions(root, box);
       const actions = el("div", "cm-cmt-actions");
       actions.append(
         button("Resolve", "cm-cmt-resolve", () => report(body, addToThread(this.view, thread.id, "resolved"))),
         button("Reply", "cm-cmt-primary", () => {
           const input = body.querySelector("textarea");
           const text = input?.value.trim() ?? "";
-          if (!text) return input?.focus();
+          if (!text || mentions.blocked()) return input?.focus();
           const error = sendComment(this.view, thread.id, text);
           if (error === null && input) input.value = "";
           report(body, error);

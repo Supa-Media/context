@@ -16,7 +16,9 @@ import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import type { GrantRefresh } from "../../../../agent/consoleGrantCache";
 import type { Mentionable, NoteRunRequest, NoteRunRow, TexInNoteHost } from "./contract";
 import type { FolderListSource } from "../../listBlock/model";
-import { useMentionBots } from "./mentionBots";
+import { useMentionCast, withDelegates } from "./mentionBots";
+import { useCommentsAsk } from "../useCommentsAsk";
+import { useMentionAccess } from "../useMentionAccess";
 import { fetchNoteRuns, noteRunEndpoint, noteRunsEndpoint, runNoteRun, type NoteRunMint } from "./noteRun";
 import type { EditorState } from "../../editor";
 
@@ -64,10 +66,20 @@ export function mentionablesOf(members: readonly { handle?: string; name?: strin
   return (members ?? []).flatMap((member) => (member.handle ? [{ handle: `@${member.handle}`, name: member.name ?? member.handle }] : []));
 }
 
-/** A comment's @ menu after Tex: the workspace's people, then its bots (`mentionBots.ts`). */
-export function useMentionables(members: readonly { handle?: string; name?: string }[] | undefined, source: FolderListSource | undefined): Mentionable[] {
-  const bots = useMentionBots(source);
-  return useMemo(() => [...mentionablesOf(members), ...bots], [members, bots]);
+/**
+ * A comment's @ menu after Tex: the workspace's people, each with the delegate their card names ("Goes to Grok Bot
+ * first"), then its bots (`mentionBots.ts`). A person marked `cantOpen` is listed last and refused when typed by hand
+ * (`mentionMenu.ts`): with `access`, the open note's, who that is is asked of the comments door (`useMentionAccess.ts`).
+ */
+export function useMentionables(
+  members: readonly { handle?: string; name?: string }[] | undefined,
+  source: FolderListSource | undefined,
+  access?: { workspaceId: string | null | undefined; slug: string | null | undefined; path: string | null },
+): Mentionable[] {
+  const { bots, delegates } = useMentionCast(source);
+  const cast = useMemo(() => [...withDelegates(mentionablesOf(members), delegates), ...bots], [members, delegates, bots]);
+  const ask = useCommentsAsk(access?.workspaceId, access?.slug);
+  return useMentionAccess(cast, ask, access?.path ?? null);
 }
 
 export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | null; people: Mentionable[] }): TexInNoteState {

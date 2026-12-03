@@ -151,8 +151,8 @@ export function BrowseDocument({
   */
   const people = data.members?.members;
   const memberNames = useMemo(() => (people ?? []).map((member) => member.name ?? "").filter((name) => name !== ""), [people]);
-  // Tex in this note: the person's own Tex and the open note's log; its @ menu the people, then the bots (`comments/tex/`).
-  const texInNote = useTexInNote({ tex: texChatTarget(data), note: noteRefOf(current?.id, files.editor), people: useMentionables(people, folderLists) });
+  // Tex in this note: the person's own Tex and the open note's log; its @ menu the people (who can't open it marked), then the bots (`comments/tex/`).
+  const texInNote = useTexInNote({ tex: texChatTarget(data), note: noteRefOf(current?.id, files.editor), people: useMentionables(people, folderLists, { workspaceId: data.visitor !== undefined ? null : data.selectedContextId, slug: current?.slug, path: files.editor.path }) });
   // Adding, nesting and moving a project's tasks, through the console's own writes (undefined for who may not write).
   const tasks = useTaskHost(files, local === undefined ? current?.id : undefined, folderLists, setFolderDialog);
   // The one editor, lent to a folder page's side peek: the note typed in there is the editor's note, in its room.

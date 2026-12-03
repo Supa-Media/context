@@ -2,6 +2,7 @@ import { isMarkdown, restoreTargetFor } from "../files/paths";
 import { chipsFit } from "../files/noteEditor/chips/chipModel";
 import type { MenuItem } from "../files/menuItem";
 import type { FileEntry } from "../files/types";
+import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
 /**
  * The phone's note actions: what the top bar's ••• offers about the open note.
@@ -29,7 +30,7 @@ import type { FileEntry } from "../files/types";
  * visitor's edits stay in their tab, so they may rename and move there, and
  * copy the page's link; they have no workspace to share into and no archive.
  */
-export type NoteActionId = "read" | "pageText" | "share" | "rename" | "moveTo" | "addProperty" | "copyText" | "copyLink" | "archive" | "restore";
+export type NoteActionId = "read" | "pageText" | "share" | "rename" | "moveTo" | "addProperty" | "copyText" | "subscribe" | "copyLink" | "archive" | "restore";
 
 export interface NoteActionContext {
   /** The note or folder that is open. */
@@ -51,6 +52,11 @@ export interface NoteActionContext {
    * of reading mode and Add property, which a page has no use for.
    */
   pageAsText?: boolean;
+  /**
+   * Whether the reader is subscribed to the note's comments (projects/doc-collaboration, part 1), the bell of the
+   * wide head's icon row; absent, and no row, until the comments door says where they stand.
+   */
+  subscribed?: boolean;
 }
 
 export function noteActionItems({
@@ -60,6 +66,7 @@ export function noteActionItems({
   visitor,
   reading,
   pageAsText,
+  subscribed,
 }: NoteActionContext): MenuItem<NoteActionId>[] {
   const writable = canEdit && !entry.readOnly;
   const archived = restoreTargetFor(entry.path) !== null;
@@ -106,6 +113,10 @@ export function noteActionItems({
   */
   if (!visitor && entry.kind === "file") {
     items.push({ id: "copyText", label: "Copy text", testID: "note-action-copy-text" });
+  }
+  // Subscribe to comments: the bell's row, for any note the reader opens, never a sheet or an archived note.
+  if (!visitor && subscribed !== undefined && entry.kind === "file" && !archived && !isSheetPath(entry.path)) {
+    items.push({ id: "subscribe", label: subscribed ? "Subscribed to comments" : "Subscribe to comments", testID: "note-action-subscribe" });
   }
   if (visitor || canShare) {
     items.push({ id: "copyLink", label: "Copy link", testID: "note-action-copy-link" });

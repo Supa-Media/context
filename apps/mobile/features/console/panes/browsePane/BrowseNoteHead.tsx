@@ -19,6 +19,7 @@ import { makeStyles } from "./styles";
 import { InTrashPill, RestoreButton, trashedViewOf } from "../../files/noteEditor/trashed";
 import { castPreviewButton, paceWriter, scenePageReader, scriptWriter, soundStorage, soundsWriter } from "./castPreviewButton";
 import type { FolderListingState } from "./useFolderListing";
+import type { NoteSubscription } from "../../files/comments/useNoteSubscription";
 
 /**
  * The pointer layout's header over the open note or folder: the breadcrumb,
@@ -37,6 +38,7 @@ export function BrowseNoteHead({
   presence,
   summary,
   you = null,
+  subscription = null,
 }: {
   files: FileBrowser;
   selected: NonNullable<ReturnType<typeof entryAt>>;
@@ -55,6 +57,8 @@ export function BrowseNoteHead({
   summary?: MeetingSummary;
   /** This person's name, so the pile shows their own face even alone. */
   you?: string | null;
+  /** Subscribe to comments on the open note (`useNoteSubscription`), or null where the gateway doesn't say. */
+  subscription?: NoteSubscription | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   // The open note in the trash: "In trash" by the path, Restore in Share's place.
@@ -248,6 +252,24 @@ export function BrowseNoteHead({
           label={reading ? "Edit this note" : "Read this note"}
           onPress={() => setReadMode(!reading)}
           testID="browse-read"
+        />
+      ) : null}
+      {/*
+        Subscribe to comments, between Read and Copy text (projects/doc-collaboration, part 1): any note, with
+        threads or without, so it is there before a doc has comments; never a sheet or a trashed note. The bell
+        fills, in accent, when on: a swap in this row means a mode changed.
+      */}
+      {subscription !== null &&
+      selected.kind === "file" &&
+      trashed === undefined &&
+      !isSheetPath(selected.path) &&
+      files.editor.path === selected.path ? (
+        <FrameIconButton
+          icon={subscription.on ? "bellOn" : "bell"}
+          label={subscription.on ? "Subscribed to comments" : "Subscribe to comments"}
+          on={subscription.on}
+          onPress={subscription.toggle}
+          testID="browse-subscribe"
         />
       ) : null}
       {/*
