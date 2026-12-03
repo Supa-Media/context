@@ -123,6 +123,13 @@ export function liveEditorCss(colors: Colors): string {
   --lp-line: ${colors.line};
   --lp-line-strong: ${colors.lineStrong};
   --lp-raised: ${colors.surface2};
+  /* An embedded CSV and the long-table tip (csvEmbed/styles.ts), per the doc-collaboration ui-spec. */
+  --lp-soft: ${colors.muted};
+  --lp-accent-text: ${colors.accentText};
+  --lp-chrome-muted: ${colors.chromeMuted};
+  --lp-hint-wash: ${colors.hintWash};
+  --lp-hint-border: ${colors.hintBorder};
+  --lp-hint-text: ${colors.hintText};
   /* The wash behind a focused control, so focus is a ring rather than one
      pixel of border changing colour. */
   --lp-focus-ring: ${colors.accentDim};

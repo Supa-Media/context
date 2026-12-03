@@ -35,6 +35,7 @@ import { toolReadNote } from "./read.js";
 import { toolCommentSheet } from "./sheetComment.js";
 import { toolWriteNote } from "./write.js";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
+import { answeredComment, followComments, FOLLOW_ACTIONS, refusedMention, withMentions } from "./commentPeople.js";
 
 const { addThread, appendEvent, applyChanges, deleteComment, parseComments, sanitizeAuthor } = comments;
 
@@ -118,7 +119,8 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
   // visibility change beside its comment should be told none happened.
   const extra = ["images", "share", "share_short", "visibility", "confirm_team_publish"].find((key) => args[key] !== undefined);
   if (extra) return toolError(`${extra} cannot be combined with comment; comment first, then write_note again for that`);
-  if (!ACTIONS.has(request.action)) return toolError("comment.action must be add, reply, resolve, reopen or delete");
+  if (!ACTIONS.has(request.action) && !FOLLOW_ACTIONS.has(request.action)) return toolError("comment.action must be add, reply, resolve, reopen, delete, subscribe, unsubscribe, mute or unmute");
+  if (request.mention !== undefined && request.action !== "add" && request.action !== "reply") return toolError("comment.mention goes with add or reply");
   if (typeof request.text === "string" && request.text.length > 5000) {
     return toolError("comment.text is too long; keep a comment under 5000 characters");
   }
@@ -132,6 +134,10 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
   if (cellArg) return toolError(`${cellArg} is for a sheet's cell. Pass quote instead on a note, then try again.`);
 
   const author = commentAuthor(store.actor);
+  // A mention is the words `@name` in the comment: tagged here so the note shows who was asked.
+  const mentioned = typeof request.text === "string" ? withMentions(request.text, request.mention) : { text: request.text };
+  if (mentioned.error) return toolError(mentioned.error);
+  const body = mentioned.text;
   // One retry: a comment is an insertion, so a note that changed under it is
   // simply read again and the same insertion made against the new text.
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -143,6 +149,13 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     }
     const path = parsed.fields.path;
     const text = parsed.body;
+    // Following a note or muting a thread writes nothing in it (`commentPeople.js`).
+    if (FOLLOW_ACTIONS.has(request.action)) return await followComments(store, path, request);
+    // Someone who may not open the note can't be mentioned in it: refused before anything is written, naming them.
+    if (attempt === 0 && typeof body === "string" && (request.action === "add" || request.action === "reply")) {
+      const refused = await refusedMention(store, path, body);
+      if (refused !== null) return refused;
+    }
 
     let outcome;
     let quote;
@@ -162,7 +175,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
         quote: request.quote,
         occurrence: request.occurrence,
         author,
-        body: request.text,
+        body,
       });
       quote = typeof request.quote === "string" ? request.quote : "";
     } else {
@@ -173,7 +186,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
         thread: request.thread,
         kind: request.action === "reply" ? "comment" : request.action === "resolve" ? "resolved" : "reopened",
         author,
-        body: request.text,
+        body,
       });
     }
     if (outcome.error) return toolError(outcome.error);
@@ -188,6 +201,8 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
     if (request.action === "reply" || request.action === "add" || request.action === "resolve") await answeredTag(store, path);
+    // A reply or resolve answers what waited for this connection's person in that thread (`commentPeople.js`).
+    if (request.action === "reply" || request.action === "resolve") await answeredComment(store, path, request.thread);
     const done =
       request.action === "add"
         ? `comment: started thread ${outcome.id} on ${JSON.stringify(quote)} as ${author}`

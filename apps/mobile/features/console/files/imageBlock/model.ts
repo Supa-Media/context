@@ -16,6 +16,7 @@ import {
 } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 
+import { isSheetPath } from "../../../../../mcp/src/sheets/csv.js";
 import { parseImageLine, type ImageLine } from "../imageLine";
 
 /** What the editor needs from its host to draw and to store an image. */
@@ -121,6 +122,8 @@ export function imageRows(state: EditorState, frontEnd = 0): ImageRow[] {
     if (!line.text.includes("![")) continue;
     const parsed = parseImageLine(line.text);
     if (parsed === null) continue;
+    // A CSV is a table, never a picture (`csvEmbed/model.ts`): a line naming one is not an image row.
+    if (parsed.images.some((image) => isSheetPath(image.target.split("#")[0]))) continue;
     if (inCode(state, line.from + 1)) continue;
     rows.push({ from: line.from, to: line.to, text: line.text, line: parsed });
     if (line.to >= state.doc.length) break;

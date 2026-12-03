@@ -20,7 +20,8 @@ name: Deploy to Production
 #             │          ├─ transcribe ──────┤
 #             │          └─ egress ──────────┤
 #             ├─ mobile-bundle (export) ─────┴─ start OTA publish
-#             └─ sentry
+#             ├─ sentry
+#             └─ embed (the live-mock sandbox)
 #
 # Why each edge exists:
 # - The Workers deploy after Convex, because new Worker code may call control
@@ -78,6 +79,7 @@ jobs:
       transcribe: ${{ steps.plan.outputs.transcribe }}
       egress: ${{ steps.plan.outputs.egress }}
       sentry: ${{ steps.plan.outputs.sentry }}
+      embed: ${{ steps.plan.outputs.embed }}
       web: ${{ steps.plan.outputs.web }}
       router: ${{ steps.plan.outputs.router }}
       ota: ${{ steps.plan.outputs.ota }}
@@ -147,6 +149,13 @@ jobs:
     uses: ./.github/workflows/deploy-sentry-worker.yml
     secrets: inherit
 
+  # The live-mock sandbox. The router waits on it, so an app that frames it never goes out before it is there.
+  embed:
+    needs: validate
+    if: ${{ needs.validate.outputs.embed == 'true' }}
+    uses: ./.github/workflows/deploy-embed-sandbox.yml
+    secrets: inherit
+
   web:
     needs: validate
     if: ${{ !cancelled() && !failure() && needs.validate.outputs.web == 'true' }}
@@ -154,7 +163,7 @@ jobs:
     secrets: inherit
 
   router:
-    needs: [validate, convex, gateway, email, transcribe, egress, web]
+    needs: [validate, convex, gateway, email, transcribe, egress, embed, web]
     if: ${{ !cancelled() && !failure() && needs.validate.outputs.router == 'true' }}
     uses: ./.github/workflows/deploy-router.yml
     secrets: inherit

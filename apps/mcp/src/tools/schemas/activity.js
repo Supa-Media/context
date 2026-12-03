@@ -63,5 +63,23 @@ export function activityToolDefinitions() {
       },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
+    {
+      name: "list_comments",
+      title: "List comments for you",
+      description:
+        "List the comments for you in this workspace: each thread where someone mentioned you, started a thread on a " +
+        "note you own, replied in a thread you commented in, or wrote on a note you subscribed to. One line per thread, " +
+        "newest first: the note's id and its path now, the quoted words, the comment, who and when, and whether it is " +
+        "unread. An item stays unread until you reply in the thread or it is resolved; listing it never reads it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          filter: { type: "string", enum: ["all", "unread", "mentions", "subscribed"], description: "Default all." },
+          limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 30" },
+        },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
   ];
 }

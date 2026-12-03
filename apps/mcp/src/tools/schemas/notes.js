@@ -294,10 +294,12 @@ export function noteWriteToolDefinitions() {
             description:
               "Comment on this note instead of rewriting it; pass this without content. " +
               "add highlights the quoted words and starts a thread; reply, resolve, reopen and delete act on a thread by the id read_note lists. " +
+              "An @name in text, or in mention, makes it a comment for that person or bot (fetch comments: lists yours); someone who can't open the note can't be mentioned. " +
+              "subscribe / unsubscribe follow a whole note's new threads; mute / unmute one thread (with thread). Replying or resolving answers what waited for you there. " +
               "On a sheet (.csv) add names a cell: row (from 1, the sheet's first row) or line (the file line read_sheet prints, 2 for the first row), and column; quote and occurrence are for notes. " +
               "The gateway writes the anchor and the log line into the note itself, signed with this connection's name.",
             properties: {
-              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete"] },
+              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete", "subscribe", "unsubscribe", "mute", "unmute"] },
               quote: {
                 type: "string",
                 description: "add: the exact words to highlight, as they read in the note (without markup the reader does not see).",
@@ -307,7 +309,13 @@ export function noteWriteToolDefinitions() {
                 minimum: 1,
                 description: "add: which appearance of quote, counting from 1, when it appears more than once.",
               },
-              thread: { type: "string", description: "reply, resolve, reopen, delete: the thread id, e.g. k7f2." },
+              thread: { type: "string", description: "reply, resolve, reopen, delete, mute, unmute: the thread id, e.g. k7f2." },
+              mention: {
+                type: "array",
+                items: { type: "string" },
+                maxItems: 10,
+                description: "add and reply: people or bots to ask, by @handle or bot name; each is tagged in the comment's words.",
+              },
               text: { type: "string", description: "add and reply: what you are saying, up to 5000 characters." },
               row: { type: "integer", minimum: 1, description: "add on a sheet (.csv): the row to comment on, counted from 1 (the sheet's first row is 1). Pass row or line, not both." },
               line: { type: "integer", minimum: 2, description: "add on a sheet (.csv): the file line read_sheet prints for the row (2 is the first row). Pass row or line, not both." },

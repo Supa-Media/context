@@ -69,6 +69,18 @@ Workers, a gateway-job queue, Durable Objects and transcription rate limits.
 Cloudflare deployment credentials and the EAS project can be shared because
 resource names and update channels select distinct targets.
 
+Live mocks in notes run on their own Worker, `context-embed-staging` on
+staging and `context-embed` in production (`infra/embed-sandbox`), on the
+account's free `*.workers.dev` address and never on a `context.lc` route. It
+deploys from the staging Worker matrix and from `deploy-embed-sandbox.yml` in
+production, holds no binding or secret, and differs between the two only in
+`FRAME_ANCESTORS`, the app origins allowed to frame it (staging adds every
+preview and `localhost`). Previews frame staging's copy. The web build learns
+its address from Cloudflare at build time
+(`scripts/workers-dev-origin.mjs`), so the account's subdomain is never written
+into the repository
+([live-mocks](./decisions/app-and-console/live-mocks.md)).
+
 The web deployment uses the EAS `staging` alias, never `--prod`. Native builds
 select the GitHub environment matching their EAS profile, and the staging
 profile sets the staging MCP endpoint and sharing origin. Creating a native

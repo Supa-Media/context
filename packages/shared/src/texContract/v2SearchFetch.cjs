@@ -169,6 +169,8 @@ const KEYWORDS = {
   "contacts:": { name: "list_contacts", action: "contacts", copy: ["limit"] },
   "activity:": { name: "read_activity", action: "activity", copy: ["limit"] },
   "changes:": { name: "list_changes", action: "changes", copy: ["limit", "reads"] },
+  // The comments for this connection's person (`apps/mcp/src/tools/commentsList.js`): args { filter, limit }.
+  "comments:": { name: "list_comments", action: "comments", copy: ["filter", "limit"] },
   "links:": { name: "list_links", action: "links", copy: [] },
   "vault:": { name: "vault_list", action: "vault", copy: [] },
   "plugins:": { name: "list_plugins", action: "plugins", copy: [] },

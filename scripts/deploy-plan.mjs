@@ -122,6 +122,8 @@ export const TARGETS = {
       transcribe: { packages: ["@context/transcribe-worker"], worker: "infra/transcribe-worker" },
       egress: { packages: ["@context/egress-service"], worker: "infra/egress-service" },
       email: { packages: ["@context/email-worker"], worker: "infra/email-worker" },
+      // Live mocks' sandbox (infra/embed-sandbox): previews frame this staging copy, so it is staging's alone.
+      embed: { packages: ["@context/embed-sandbox"], worker: "infra/embed-sandbox" },
       // The gateway's job deploys its screenshot Worker first (a service
       // binding needs its target), so either changing deploys both.
       mcp: { packages: ["@context/mcp", "@context/site-shots"], worker: "apps/mcp", files: [WORKER_SECRETS] },
@@ -155,7 +157,8 @@ export const TARGETS = {
     // The preview's own scripts decide what a preview is allowed to deploy, so
     // a change to any of them deploys every component.
     fanOut: [...SHARED_FAN_OUT, workflow("deploy-preview"), workflow("preview-build"), ...PREVIEW_SCRIPTS],
-    ignored: [...SHARED_IGNORED, "infra/sentry-worker/**"],
+    // A preview frames staging's live-mock sandbox; it deploys none of its own.
+    ignored: [...SHARED_IGNORED, "infra/sentry-worker/**", "infra/embed-sandbox/**"],
   },
   production: {
     title: "Production",
@@ -167,6 +170,7 @@ export const TARGETS = {
       transcribe: { packages: ["@context/transcribe-worker"], files: [workflow("deploy-transcribe-worker")] },
       egress: { packages: ["@context/egress-service"], files: [workflow("deploy-egress-service")] },
       sentry: { packages: ["@context/sentry-worker"], files: [workflow("deploy-sentry-worker")] },
+      embed: { packages: ["@context/embed-sandbox"], files: [workflow("deploy-embed-sandbox")] },
       // The router publishes the web export as one Worker version. Either
       // half changing must rebuild and deploy both halves of that version.
       web: {

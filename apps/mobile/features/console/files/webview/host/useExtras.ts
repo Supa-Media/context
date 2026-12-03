@@ -21,6 +21,7 @@ export function listSink(current: () => FolderLists): Required<ExtrasSink> {
     },
     onSetListProperty: (path, key, value) =>
       current()?.setProperty?.(path, key, value) ?? Promise.resolve("This list can’t be changed here."),
+    onReadSheet: async (path) => (await current()?.readBody?.(path)) ?? null,
   };
 }
 
@@ -43,8 +44,9 @@ export function useExtras(
   }, [bridge, commenter, commentModerator]);
   const listsAvailable = folderLists !== undefined && canOpenNotes;
   const listsEditable = folderLists?.setProperty !== undefined;
+  const sheetsReadable = folderLists?.readBody !== undefined;
   useEffect(() => {
-    bridge.setLists(listsAvailable, listsEditable);
+    bridge.setLists(listsAvailable, listsEditable, sheetsReadable);
     return folderLists?.subscribe?.(() => bridge.listsChanged());
-  }, [bridge, folderLists, listsAvailable, listsEditable]);
+  }, [bridge, folderLists, listsAvailable, listsEditable, sheetsReadable]);
 }
