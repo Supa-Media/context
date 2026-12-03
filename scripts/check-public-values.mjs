@@ -11,6 +11,13 @@
  *
  *   node scripts/check-public-values.mjs              check against the held counts
  *   node scripts/check-public-values.mjs --update     write the counts down (refused if any would rise)
+ *
+ * **Run `--update` in the change that lowers a count.** A held number above the truth is slack, and slack is where
+ * the next real value lands without this check making a sound: it compares `found <= held`, so while a sweep's
+ * removals sit unheld, that many new values pass. Measured on 2026-12-03: the email rule held 349 against 311 found,
+ * and a real address had just sat in a public file for eleven hours and merged green. The check already notices
+ * ("N rule(s) went down") and says only that; making it refuse is a decision for the owner, so until then the
+ * discipline is this line.
  *   node scripts/check-public-values.mjs --self-test  each rule fires on a planted value and spares its fakes
  *   node scripts/check-public-values.mjs --text <file|-> [--text <file>...]
  *                                                     scan text that is not a file in the tree yet (a brief, a draft
