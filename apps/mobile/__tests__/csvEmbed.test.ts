@@ -177,7 +177,7 @@ describe("the drawn table", () => {
     expect(dom.querySelectorAll(".cm-lp-csv-open")).toHaveLength(1);
   });
 
-  test("the cut reads as a cut: row 20 fades when the file has more, and figures are right-aligned", async () => {
+  test("the cut reads as a cut: the last row shown fades when the file has more, and figures are right-aligned", async () => {
     const dom = draw(hostWith());
     await flush();
     const rows = dom.querySelectorAll("tbody tr");
