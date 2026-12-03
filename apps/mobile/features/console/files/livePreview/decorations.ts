@@ -52,7 +52,7 @@ import { tableGrids, tableLines } from "./tableModel";
 import { TableGridWidget } from "./tableWidget";
 import { csvEmbedRows } from "../csvEmbed/model";
 import { CsvEmbedWidget } from "../csvEmbed/widget";
-import { TableTipWidget, wantsTableTip } from "../csvEmbed/tip";
+import { TableTipWidget, tableTipKey, wantsTableTip } from "../csvEmbed/tip";
 
 const hideMark = Decoration.replace({});
 
@@ -465,8 +465,9 @@ export function decorationsFor(state: EditorState): DecorationSet {
       }).range(grid.from, grid.to),
     );
     // A long one gets the "move it to a CSV" tip under it, in the editor only — see `wantsTableTip`.
-    if (wantsTableTip(grid.rows.length, !state.readOnly)) {
-      hides.push(Decoration.widget({ widget: new TableTipWidget(), block: true, side: 1 }).range(grid.to));
+    const tipKey = tableTipKey(grid.source);
+    if (wantsTableTip(grid.rows.length, !state.readOnly, tipKey)) {
+      hides.push(Decoration.widget({ widget: new TableTipWidget(grid.rows.length, tipKey), block: true, side: 1 }).range(grid.to));
     }
   }
 

@@ -1,14 +1,18 @@
 /**
- * The drawn table: the first rows of an embedded CSV, in the note.
+ * The drawn table: the first rows of an embedded CSV, in the note, drawn as
+ * the doc-collaboration ui-spec draws the sheet grid read-only (section 3,
+ * "CSV embeds"): a 32px header strip with each column's type glyph, 34px rows
+ * on hairlines in a rounded frame, and one caption under it naming the file
+ * and the count, holding the only link, "Open full table ↗".
  *
  * Built for a phone first (390px wide): the rows never wrap, so the table is
  * exactly as tall as its row count says (`csvEmbedHeight`) and that height is
  * held before the file arrives, so the note under it does not jump. A table
- * wider than the measure scrolls sideways inside its own box, never the page,
- * and its first column stays pinned while it does, so a row keeps its name.
+ * wider than the measure scrolls sideways inside its own frame, never the
+ * page, and its first column stays pinned, casting a shadow once scrolled.
  *
- * Never every row: `CSV_EMBED_ROWS` at most, and "Open full table" opens the
- * file in the sheet view, which is where a table is edited.
+ * Never every row: `CSV_EMBED_ROWS` at most, the last one faded when the file
+ * has more, and "Open full table" opens the file in the sheet view.
  *
  * A file that is not there, or that this reader cannot open, is a named gap
  * ("Embed not found: data/x.csv"), never an empty box.
@@ -18,7 +22,18 @@ import { WidgetType, type EditorView } from "@codemirror/view";
 
 import { csvPreview } from "../../../../../../packages/shared/src/csvEmbeds.cjs";
 import type { ListHostRef } from "../listBlock/model";
-import { CSV_EMBED_ROWS, CSV_LAYOUT, csvEmbedHeight, csvGapText, type CsvEmbedRow, type CsvGap } from "./model";
+import { TYPE_GLYPH, type ColumnType } from "../sheet/sheetModel";
+import {
+  CSV_EMBED_ROWS,
+  CSV_LAYOUT,
+  csvCount,
+  csvEmbedHeight,
+  csvGapText,
+  isNumericColumn,
+  type CsvEmbedRow,
+  type CsvGap,
+} from "./model";
+import { icon } from "./icons";
 
 /**
  * Rows last shown per file, so a table drawn again (a note reopened, the
@@ -68,7 +83,7 @@ export class CsvEmbedWidget extends WidgetType {
   /*
     Two elements: the root carries the spacing as padding, because CodeMirror
     measures a block widget without its margins (`blockWidgetMargins.test.ts`),
-    and the bordered box inside it carries the reserved height.
+    and the box inside it (frame and caption) carries the reserved height.
   */
   toDOM(view: EditorView): HTMLElement {
     const root = el("div", "cm-lp-csv");
@@ -97,25 +112,30 @@ export class CsvEmbedWidget extends WidgetType {
     return root;
   }
 
-  /* A press on the button or inside the scroller is the table's; anywhere else places the caret, and the line shows its Markdown. */
+  /* A press on the link or inside the scroller is the table's; anywhere else places the caret, and the line shows its Markdown. */
   ignoreEvent(event: Event): boolean {
     const target = event.target as Element | null;
     return target?.closest?.(".cm-lp-csv-open, .cm-lp-csv-scroll") != null;
   }
 
+  /** The named gap: a dashed box, a broken-file glyph, and the words with the path in mono. */
   private drawGap(box: HTMLElement, kind: CsvGap): void {
     box.replaceChildren();
     box.className = "cm-lp-csv-box cm-lp-csv-gap";
     box.style.height = "";
     box.setAttribute("role", "note");
-    box.textContent = csvGapText(kind, this.row.target);
+    const words = csvGapText(kind, this.row.target);
+    const at = words.indexOf(this.row.target);
+    const text = el("span", "cm-lp-csv-gap-text", words.slice(0, at));
+    text.append(el("span", "cm-lp-csv-mono", this.row.target), words.slice(at + this.row.target.length));
+    box.append(icon("gap"), text);
   }
 
   private drawTable(box: HTMLElement, path: string, text: string): void {
     const preview = csvPreview(text, CSV_EMBED_ROWS);
     if (preview.problem !== null) {
       this.drawGap(box, "unreadable");
-      box.append(this.openButton(path));
+      box.append(this.openLink(path));
       return;
     }
     if (preview.columns.length === 0) return this.drawGap(box, "empty");
@@ -124,44 +144,57 @@ export class CsvEmbedWidget extends WidgetType {
     box.className = "cm-lp-csv-box";
     box.style.height = `${csvEmbedHeight(preview.rows.length)}px`;
 
-    const caption = el("div", "cm-lp-csv-cap");
-    caption.append(el("span", "cm-lp-csv-name", path.slice(path.lastIndexOf("/") + 1)));
-    caption.append(el("span", "cm-lp-csv-count", `${preview.rowCount} row${preview.rowCount === 1 ? "" : "s"}`));
-    box.append(caption);
+    const cut = preview.rows.length < preview.rowCount;
+    const numeric = preview.columns.map((_, index) =>
+      isNumericColumn(preview.types[index] ?? "text", preview.rows.map((cells) => cells[index] ?? "")),
+    );
 
+    const frame = el("div", "cm-lp-csv-grid");
     const scroll = el("div", "cm-lp-csv-scroll");
     const table = el("table", "cm-lp-csv-table");
     const head = el("tr", "");
-    for (const name of preview.columns) {
-      const cell = el("th", "", name);
+    preview.columns.forEach((name, index) => {
+      const cell = el("th", numeric[index] ? "cm-lp-csv-n" : "");
+      const glyph = TYPE_GLYPH[(preview.types[index] ?? "text") as ColumnType] ?? TYPE_GLYPH.text;
+      cell.append(el("span", "cm-lp-csv-glyph", glyph), name);
       cell.title = name;
       head.append(cell);
-    }
+    });
     const thead = el("thead", "");
     thead.append(head);
     const tbody = el("tbody", "");
-    for (const cells of preview.rows) {
-      const tr = el("tr", "");
-      for (const value of cells) {
-        const cell = el("td", "", value);
+    preview.rows.forEach((cells, rowIndex) => {
+      const tr = el("tr", cut && rowIndex === preview.rows.length - 1 ? "cm-lp-csv-fade" : "");
+      cells.forEach((value, index) => {
+        const cell = el("td", numeric[index] ? "cm-lp-csv-n" : "", value);
         if (value.length > 24) cell.title = value;
         tr.append(cell);
-      }
+      });
       tbody.append(tr);
-    }
+    });
     table.append(thead, tbody);
     scroll.append(table);
-    box.append(scroll);
+    // The pinned column casts its shadow only once something has passed under it.
+    scroll.addEventListener("scroll", () => frame.classList.toggle("cm-lp-csv-scrolled", scroll.scrollLeft > 0), { passive: true });
+    frame.append(scroll);
 
-    const foot = el("div", "cm-lp-csv-foot");
-    const shown = preview.rows.length < preview.rowCount ? `First ${preview.rows.length} of ${preview.rowCount} rows` : "";
-    foot.append(el("span", "cm-lp-csv-more", shown), this.openButton(path));
-    box.append(foot);
+    const caption = el("div", "cm-lp-csv-cap");
+    const count = csvCount(preview.rows.length, preview.rowCount);
+    caption.append(
+      icon("table"),
+      el("span", "cm-lp-csv-path", path),
+      el("span", "cm-lp-csv-count cm-lp-csv-wide", `· ${count.wide}`),
+      el("span", "cm-lp-csv-count cm-lp-csv-narrow", `· ${count.narrow}`),
+      this.openLink(path),
+    );
+    box.append(frame, caption);
   }
 
-  private openButton(path: string): HTMLButtonElement {
+  /** "Open full table ↗": the caption's only link, to the file's sheet view. */
+  private openLink(path: string): HTMLButtonElement {
     const button = el("button", "cm-lp-csv-open", "Open full table");
     button.type = "button";
+    button.append(icon("arrow"));
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", (event) => {
       event.preventDefault();

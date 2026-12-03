@@ -109,7 +109,7 @@ describe("the stylesheet is still one sheet, in its original order", () => {
       true,
     );
     // `csvEmbed/styles.ts`, appended after the project-list rules.
-    expect(css.endsWith(".cm-lp-table-tip code {\n  font-family: var(--lp-mono);\n  font-size: 0.95em;\n  white-space: nowrap;\n}\n")).toBe(true);
+    expect(css.endsWith(".cm-lp-table-tip-x:hover { background: var(--lp-hint-wash); }\n")).toBe(true);
   });
 
   test("the slices are joined without a seam", () => {

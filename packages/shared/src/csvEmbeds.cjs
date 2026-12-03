@@ -58,18 +58,21 @@ function csvEmbedPath(target, fromPath) {
 /**
  * The first `limit` rows of a CSV, as plain strings, and how many rows it has.
  *
- * Columns are named as the sheet names them (`amount:usd` is `amount`), and a
+ * Columns are named as the sheet names them (`amount:usd` is `amount`, with
+ * its type in `types`), and a
  * sheet's cell-comments column is left out, as the sheet view leaves it out.
  * `problem` is set, and nothing else is, when the file is too large to read.
  */
 function csvPreview(text, limit = CSV_EMBED_ROWS) {
   const sheet = parseSheet(text);
   if (sheet.tooLarge) {
-    return { columns: [], rows: [], rowCount: 0, problem: sheet.errors[0]?.message ?? "too large to preview" };
+    return { columns: [], types: [], rows: [], rowCount: 0, problem: sheet.errors[0]?.message ?? "too large to preview" };
   }
-  const columns = sheet.columns.filter((column) => !isCommentsColumn(column)).map((column) => column.name);
+  const shown = sheet.columns.filter((column) => !isCommentsColumn(column));
+  const columns = shown.map((column) => column.name);
+  const types = shown.map((column) => column.type);
   const rows = sheet.rows.slice(0, Math.max(0, limit)).map((row) => columns.map((name) => cellText(row[name])));
-  return { columns, rows, rowCount: sheet.rows.length, problem: null };
+  return { columns, types, rows, rowCount: sheet.rows.length, problem: null };
 }
 
 module.exports = { CSV_EMBED_ROWS, LONG_TABLE_ROWS, csvEmbedPath, csvPreview };

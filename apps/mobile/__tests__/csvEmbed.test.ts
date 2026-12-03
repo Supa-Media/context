@@ -161,13 +161,40 @@ describe("the drawn table", () => {
   test("shows the header and the first 20 rows, never every row", async () => {
     const dom = draw(hostWith());
     await flush();
-    expect([...dom.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["name", "amount"]);
+    // Each header carries its column's type glyph, as the sheet grid's does.
+    expect([...dom.querySelectorAll("th")].map((cell) => cell.textContent)).toEqual(["Aaname", "$amount"]);
     const rows = dom.querySelectorAll("tbody tr");
     expect(rows).toHaveLength(20);
     expect(rows[19].textContent).toBe("item-2020");
     expect(dom.textContent).not.toContain("item-21");
-    expect(dom.querySelector(".cm-lp-csv-count")?.textContent).toBe("30 rows");
-    expect(dom.querySelector(".cm-lp-csv-more")?.textContent).toBe("First 20 of 30 rows");
+    // One caption, under the frame: the path, the count, and the only link.
+    const caption = dom.querySelector(".cm-lp-csv-cap");
+    expect(dom.lastElementChild).toBe(caption);
+    expect(caption?.querySelector(".cm-lp-csv-path")?.textContent).toBe("data/budget.csv");
+    expect(caption?.querySelector(".cm-lp-csv-wide")?.textContent).toBe("· showing 20 of 30 rows");
+    expect(caption?.querySelector(".cm-lp-csv-narrow")?.textContent).toBe("· 20 of 30");
+    expect(caption?.querySelector(".cm-lp-csv-open")?.textContent).toBe("Open full table");
+    expect(dom.querySelectorAll(".cm-lp-csv-open")).toHaveLength(1);
+  });
+
+  test("the cut reads as a cut: row 20 fades when the file has more, and figures are right-aligned", async () => {
+    const dom = draw(hostWith());
+    await flush();
+    const rows = dom.querySelectorAll("tbody tr");
+    expect(rows[19].classList.contains("cm-lp-csv-fade")).toBe(true);
+    expect(rows[18].classList.contains("cm-lp-csv-fade")).toBe(false);
+    const [name, amount] = [...rows[0].querySelectorAll("td")];
+    expect(name.classList.contains("cm-lp-csv-n")).toBe(false);
+    expect(amount.classList.contains("cm-lp-csv-n")).toBe(true);
+  });
+
+  test("a short file says only its row count, and fades nothing", async () => {
+    const dom = draw(hostWith({ readBody: async () => ({ text: "plan,seats\nFree,1\nTeam,10\n", encrypted: false }) }));
+    await flush();
+    expect(dom.querySelector(".cm-lp-csv-wide")?.textContent).toBe("· 2 rows");
+    expect(dom.querySelector(".cm-lp-csv-fade")).toBeNull();
+    // An untyped column of figures is right-aligned too.
+    expect(dom.querySelector("tbody td:last-child")?.classList.contains("cm-lp-csv-n")).toBe(true);
   });
 
   test("Open full table opens the file", async () => {
@@ -211,7 +238,21 @@ describe("the tip on a long Markdown table", () => {
     expect(widgets(stateFor(table(30), { readOnly: true })).some((widget) => widget instanceof TableTipWidget)).toBe(false);
   });
 
-  test("the tip names the embed to write", () => {
-    expect(new TableTipWidget().toDOM().textContent).toContain("![[data/name.csv]]");
+  test("the tip says how many rows, in the spec's words, with a dismiss", () => {
+    const view = new EditorView({ state: stateFor(table(14)) });
+    const dom = new TableTipWidget(14, "| a | b |").toDOM(view);
+    expect(dom.textContent).toBe("14 rows. Move this to a CSV and embed it.");
+    expect(dom.querySelector("button")?.getAttribute("aria-label")).toBe("Dismiss");
+  });
+
+  test("dismissing it hides it for that table, and not for another", () => {
+    const view = new EditorView({ state: stateFor(table(14)) });
+    const tip = () => widgets(view.state).find((widget) => widget instanceof TableTipWidget);
+    expect(tip()).toBeDefined();
+    const dom = (tip() as TableTipWidget).toDOM(view);
+    (dom.querySelector("button") as HTMLButtonElement).click();
+    expect(tip()).toBeUndefined();
+    const other = `| c | d |\n| --- | --- |\n${Array.from({ length: 12 }, () => "| 1 | 2 |").join("\n")}\n`;
+    expect(widgets(stateFor(other)).some((widget) => widget instanceof TableTipWidget)).toBe(true);
   });
 });

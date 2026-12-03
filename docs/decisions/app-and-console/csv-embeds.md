@@ -7,8 +7,11 @@ own, rather than as a long Markdown table. Part of the doc-collaboration spec,
 "Tables that look right".
 
 - **In the app's editor the line is drawn as the table's first 20 rows**
-  (`apps/mobile/features/console/files/csvEmbed/`), with "Open full table",
-  which opens the file in the sheet view. Never every row inline. The rows
+  (`apps/mobile/features/console/files/csvEmbed/`), drawn as the
+  doc-collaboration ui-spec draws the sheet grid read-only: type glyphs in
+  the header, 34px rows, figures right-aligned, the last row faded when cut,
+  and one caption under the frame (`data/x.csv · showing 20 of N rows`, and
+  `Open full table ↗`, which opens the file in the sheet view). Never every row inline. The rows
   never wrap, so the box is exactly as tall as its row count and holds that
   height before the file arrives: the note under it does not jump. At 390px
   the table scrolls sideways inside its own box, never the page, with the
@@ -34,8 +37,10 @@ own, rather than as a long Markdown table. Part of the doc-collaboration spec,
   `./x.csv` and `../x.csv` are relative to the note, a bare `x.csv` is looked
   for beside the note, and a target that climbs out of the workspace names
   nothing.
-- **A Markdown table over 10 rows gets a tip in the app's editor** — move it
-  to a CSV and embed it — for a person who can edit the note. It is never a
+- **A Markdown table over 10 rows gets a tip in the app's editor**,
+  `<N> rows. Move this to a CSV and embed it.` in the hint blue with a ×
+  that hides it for that table this session, for a person who can edit the
+  note. It is never a
   warning on save: the gateway accepts a long table like any Markdown, and
   Markdown tables work unchanged.
 - **Download as folders already carries the CSV**: the archive's note list is

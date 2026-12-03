@@ -84,16 +84,40 @@ export function csvEmbedRows(state: EditorState, frontEnd = 0): CsvEmbedRow[] {
 
 /* ------------------------------ reserved height ----------------------------- */
 
-/** The fixed parts of a drawn table, in px. Rows never wrap, so a table's height is known from its row count. */
-export const CSV_LAYOUT = { caption: 36, head: 33, row: 32, foot: 40, spacing: 12 } as const;
+/**
+ * The fixed parts of a drawn table, in px, as the ui-spec draws the sheet
+ * grid: a 32px header, 34px rows, and the caption under the frame. Rows never
+ * wrap, so a table's height is known from its row count.
+ */
+export const CSV_LAYOUT = { head: 32, row: 34, caption: 27, spacing: 12 } as const;
 
 /**
- * The height a table takes for `rows` rows shown, so the box can be that tall
- * before the file arrives and the note under it does not jump when it does.
+ * The height a table takes for `rows` rows shown, frame and caption, so the
+ * box can be that tall before the file arrives and the note under it does not
+ * jump when it does.
  */
 export function csvEmbedHeight(rows: number): number {
-  // + 2 for the box's border, top and bottom.
-  return CSV_LAYOUT.caption + CSV_LAYOUT.head + rows * CSV_LAYOUT.row + CSV_LAYOUT.foot + 2;
+  // + 2 for the frame's border, top and bottom.
+  return CSV_LAYOUT.head + rows * CSV_LAYOUT.row + 2 + CSV_LAYOUT.caption;
+}
+
+/** The caption's count: `N rows`, or `showing 20 of N rows` when cut (`20 of N` where narrow). */
+export function csvCount(shown: number, total: number): { wide: string; narrow: string } {
+  const all = `${total.toLocaleString("en-US")} row${total === 1 ? "" : "s"}`;
+  if (shown >= total) return { wide: all, narrow: all };
+  return { wide: `showing ${shown} of ${all}`, narrow: `${shown} of ${total.toLocaleString("en-US")}` };
+}
+
+/**
+ * Is this column drawn right-aligned? A `number` or `usd` column, or an
+ * untyped one whose every filled cell shown is a number, so a plain CSV's
+ * figures line up as a typed sheet's do.
+ */
+export function isNumericColumn(type: string, values: readonly string[]): boolean {
+  if (type === "number" || type === "usd") return true;
+  if (type !== "text") return false;
+  const filled = values.filter((value) => value.trim() !== "");
+  return filled.length > 0 && filled.every((value) => /^[-+]?[$€£]?\s?[\d,]*\.?\d+%?$/.test(value.trim()));
 }
 
 /** Why a table is drawn as a gap rather than as its rows. */
