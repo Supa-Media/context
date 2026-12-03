@@ -74,6 +74,7 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
   background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: 10px;
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
 }
+.cm-mention[hidden] { display: none; }
 .cm-mopt {
   display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 7px;
   font-size: 12.5px; color: ${colors.text}; text-align: left;

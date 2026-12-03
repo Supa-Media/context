@@ -160,3 +160,64 @@ function mirrorNodes(value: string, people: readonly Mentionable[], any: boolean
   nodes.push(document.createTextNode(value.slice(last)));
   return nodes;
 }
+
+/**
+ * The same list and refusal on the phone sheet's reply box (`sheet.ts`), a textarea: the list opens above the box on
+ * `@`, the arrow keys and Enter pick from it, and the refusal line sits under it. A textarea wraps, so there is no
+ * underline mirror; the line names who can't open the note. `blocked()` answers whether Send should stay off.
+ */
+export function sheetMentions(
+  input: HTMLTextAreaElement,
+  people: readonly Mentionable[],
+  tex: boolean,
+): { menu: HTMLElement; line: HTMLElement; blocked(): boolean } {
+  const mentions = mentionMenu(people, tex, (name) => pick(name));
+  const line = el("div", "cm-cmt-problem cm-refusal");
+  line.setAttribute("role", "status");
+  line.hidden = true;
+  let refused = false;
+  const sync = () => {
+    const value = input.value;
+    const caret = input.selectionStart ?? value.length;
+    mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
+    const copy = refusalCopy(refusedMentions(value, people));
+    refused = copy !== null;
+    line.replaceChildren();
+    line.hidden = copy === null;
+    if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
+  };
+  const pick = (name: string) => {
+    const value = input.value;
+    const caret = input.selectionStart ?? value.length;
+    const before = value.slice(0, caret).replace(/@\w*$/, `@${name} `);
+    input.value = before + value.slice(caret);
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(before.length, before.length);
+    sync();
+  };
+  input.addEventListener("input", sync);
+  input.addEventListener("click", sync);
+  // Captured, so a pick runs before the box's own Enter sends, and a refused mention never sends.
+  input.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.isComposing) return;
+      const vertical = event.key === "ArrowDown" || event.key === "ArrowUp";
+      const choosing = (event.key === "Enter" || event.key === "Tab") && mentions.active() !== null;
+      if (mentions.open && vertical) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        mentions.move(event.key === "ArrowDown" ? 1 : -1);
+      } else if (mentions.open && choosing) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        pick(mentions.active()!);
+      } else if (event.key === "Enter" && !event.shiftKey && refused) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
+  return { menu: mentions.menu, line, blocked: () => refused };
+}
