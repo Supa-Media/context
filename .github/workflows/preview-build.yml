@@ -41,7 +41,7 @@ permissions:
 jobs:
   build:
     name: Build the branch with no secrets
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read

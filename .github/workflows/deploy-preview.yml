@@ -52,7 +52,7 @@ jobs:
     name: Find the pull request and choose what to deploy
     # Only a successful build of a branch of this repository, pushed or dispatched here.
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     environment: preview
     permissions:
@@ -178,7 +178,7 @@ jobs:
     name: Deploy preview ${{ needs.resolve.outputs.pr }}
     needs: resolve
     if: ${{ needs.resolve.outputs.has_pr == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 15
     permissions:

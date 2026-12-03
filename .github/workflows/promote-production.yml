@@ -32,7 +32,7 @@ jobs:
   promote:
     name: Start Deploy to Production
     if: ${{ vars.AUTO_DEPLOY_PRODUCTION != 'off' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.name == 'CI' && github.event.workflow_run.event == 'push' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     # The script waits up to 15 minutes for a GitHub API rate limit to reset.
     timeout-minutes: 20
     steps:

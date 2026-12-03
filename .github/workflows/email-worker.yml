@@ -48,7 +48,7 @@ concurrency:
 jobs:
   test:
     name: Test Email Worker
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -171,7 +171,7 @@ jobs:
     name: required gate (email-worker)
     if: ${{ always() }}
     needs: [test]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v5

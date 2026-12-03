@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   issue:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 10
     steps:
