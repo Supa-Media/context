@@ -27,6 +27,8 @@
  */
 
 import comments from "../../../../../packages/shared/src/comments.cjs";
+import htmlMocks from "../../../../../packages/shared/src/htmlMocks.cjs";
+import mockPins from "../../../../../packages/shared/src/mockPins.cjs";
 import { isDrawingPath } from "../../../../../packages/drawings/src/excalidraw.js";
 import { toolError, toolText } from "../results.js";
 import { normalizePath } from "../../notes/paths.js";
@@ -156,6 +158,13 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
       if (index === -1) return toolError(`thread ${request.thread} has no comment by ${author}; only your own comments can be deleted, so leave it`);
       removedThread = index === 0;
       outcome = deleteComment(text, { thread: request.thread, index, expect: { at: said[index].at, author } });
+    } else if (request.action === "add" && request.pin !== undefined) {
+      if (typeof request.text !== "string") return toolError("comment.text is required to add a comment");
+      if (request.quote !== undefined || request.occurrence !== undefined) return toolError("pass quote or pin, not both: a pin is on a mock, a quote is on the note's words");
+      const placed = await pinOnMock(store, scope, rules, overrides, { text, path, pin: request.pin, author, body: request.text });
+      if (placed.refused) return placed.refused;
+      outcome = placed.outcome;
+      quote = placed.embed;
     } else if (request.action === "add") {
       if (typeof request.text !== "string") return toolError("comment.text is required to add a comment");
       outcome = addThread(text, {
@@ -189,7 +198,9 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     if (written?.isError) return written;
     if (request.action === "reply" || request.action === "add" || request.action === "resolve") await answeredTag(store, path);
     const done =
-      request.action === "add"
+      request.action === "add" && request.pin !== undefined
+        ? `comment: pinned thread ${outcome.id} on mock ${JSON.stringify(quote)} as ${author}`
+        : request.action === "add"
         ? `comment: started thread ${outcome.id} on ${JSON.stringify(quote)} as ${author}`
         : request.action === "delete"
           ? `comment: deleted ${removedThread ? "thread" : "your latest comment in thread"} ${request.thread}`
@@ -197,6 +208,38 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     return toolText(`${written.content[0].text}\n${done}`);
   }
   return toolError("conflict: note kept changing while the comment was being added; try again");
+}
+
+/**
+ * A pinned comment on one of the note's live mocks (`packages/shared/src/mockPins.cjs`): `pin` is `{ embed, x, y }`,
+ * with `embed` the `![[name.html]]` name or `inline:N`, and x, y fractions of the frame.
+ *
+ * The mock's hash is the gateway's to compute, from the mock as this connection reads it, so a pin always records
+ * the page it was made on. A file embed is read through `toolReadNote`, the same check a person's app makes; a file
+ * this connection may not open, or one that is not there, is refused in one sentence for both, so a pin is no
+ * oracle for a file held back. Returns `{ outcome, embed }` or `{ refused }`.
+ */
+async function pinOnMock(store, scope, rules, overrides, { text, path, pin, author, body }) {
+  if (!pin || typeof pin !== "object" || Array.isArray(pin)) return { refused: toolError("comment.pin is { embed, x, y }: the mock's name and where on it, as fractions of the frame") };
+  const embed = mockPins.pinEmbedName(pin.embed);
+  if (embed === null) return { refused: toolError("pin.embed names the mock: its file name as the note embeds it (name.html), or inline:N for the note's Nth html-preview block; read_note lists both") };
+  let html = null;
+  const inline = /^inline:(\d+)$/.exec(embed);
+  if (inline) {
+    const fence = htmlMocks.htmlFences(text).find((one) => one.closed && one.index === Number(inline[1]));
+    if (!fence) return { refused: toolError(`this note has no html-preview block ${inline[1]}; read_note lists its mocks`) };
+    html = fence.body;
+  } else {
+    if (!htmlMocks.htmlEmbeds(text).some((one) => one.name === embed)) return { refused: toolError(`this note does not embed ${embed}; pin a mock the note shows (read_note lists them)`) };
+    const target = htmlMocks.embedPath(path, embed);
+    const read = target === null ? null : await toolReadNote(store, scope, rules, overrides, target);
+    const parsed = read && !read.isError ? parseRead(read) : null;
+    if (parsed === null) return { refused: toolError(`embed not read: ${embed}. Pin only a mock you can open.`) };
+    html = parsed.body;
+  }
+  const outcome = mockPins.addPin(text, { embed, x: pin.x, y: pin.y, hash: mockPins.mockHash(html), author, body });
+  if (outcome.error) return { refused: toolError(outcome.error) };
+  return { outcome, embed };
 }
 
 /**

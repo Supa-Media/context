@@ -15,6 +15,7 @@ import { canSee } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { probeWithLegacyFallback } from "./storage.js";
 import mocks from "../../../../packages/shared/src/htmlMocks.cjs";
+import pins from "../../../../packages/shared/src/mockPins.cjs";
 
 /** The most embeds one read looks up; past it, each is named as not read. */
 export const MOCK_EMBEDS_READ_MAX = 10;
@@ -27,6 +28,21 @@ const quoted = (text) => JSON.stringify(text);
 function described(html) {
   const { title, text } = mocks.describeHtml(html);
   return `${title ? `, title ${quoted(title)}` : ""}${text ? `, text ${quoted(text)}` : ", no visible text"}`;
+}
+
+/**
+ * The pinned comments on one mock (`mockPins.cjs`), one indented line each under its stub. `html` is the mock as
+ * this reader read it, or null when it was not read: then no pin says whether the mock changed, so the line is no
+ * oracle for a file held back. The comments themselves are the note's own text, which the reader already has.
+ */
+function pinLines(text, embed, html) {
+  const current = typeof html === "string" ? pins.mockHash(html) : null;
+  return pins.pinsOn(text, embed).map((pin) => {
+    const first = pin.thread.events.find((event) => event.kind === "comment");
+    const said = first ? ` by ${first.author}: ${quoted(first.text.length > 140 ? `${first.text.slice(0, 140)}…` : first.text)}` : "";
+    const changed = current !== null && current !== pin.hash ? "; mock changed since" : "";
+    return `\n  pin ${pin.number} (thread ${pin.thread.id}, ${pin.thread.status}) at x ${pin.x}, y ${pin.y}${said}${changed}`;
+  }).join("");
 }
 
 async function present(view, path) {
@@ -45,25 +61,27 @@ export async function mockEmbedLines(view, { text, notePath, scope, rules, overr
   const lines = [];
   for (const fence of mocks.htmlFences(text)) {
     if (!fence.closed) continue;
-    lines.push(`mock: inline #${fence.index} (line ${fence.line}), ${kb(fence.bytes)}${described(fence.body)}`);
+    const embed = `inline:${fence.index}`;
+    lines.push(`mock: inline #${fence.index} (line ${fence.line}, pins name it ${embed}), ${kb(fence.bytes)}${described(fence.body)}${pinLines(text, embed, fence.body)}`);
   }
   const embeds = mocks.htmlEmbeds(text);
   const looked = await Promise.all(
     embeds.slice(0, MOCK_EMBEDS_READ_MAX).map(async ({ name }) => {
+      const gap = `embed not read: ${name}${pinLines(text, name, null)}`;
       const path = mocks.embedPath(notePath, name);
-      if (path === null) return `embed not read: ${name}`;
+      if (path === null) return gap;
       const seen = canSee(path, scope, rules, overrides);
       const there = await present(view, path);
-      if (!seen || !there) return `embed not read: ${name}`;
+      if (!seen || !there) return gap;
       const object = await getWithLegacyFallback(view, path).catch(() => null);
-      if (!object) return `embed not read: ${name}`;
+      if (!object) return gap;
       const size = Number.isFinite(object.size) ? object.size : null;
-      if (size !== null && size > DESCRIBE_MAX_BYTES) return `mock: ${name} (${path}), ${kb(size)}; read it whole with read_note`;
+      if (size !== null && size > DESCRIBE_MAX_BYTES) return `mock: ${name} (${path}), ${kb(size)}; read it whole with read_note${pinLines(text, name, null)}`;
       const html = await object.text();
-      return `mock: ${name} (${path}), ${kb(mocks.utf8Bytes(html))}${described(html)}; read it whole with read_note`;
+      return `mock: ${name} (${path}), ${kb(mocks.utf8Bytes(html))}${described(html)}; read it whole with read_note${pinLines(text, name, html)}`;
     }),
   );
   lines.push(...looked);
-  for (const { name } of embeds.slice(MOCK_EMBEDS_READ_MAX)) lines.push(`embed not read: ${name}`);
+  for (const { name } of embeds.slice(MOCK_EMBEDS_READ_MAX)) lines.push(`embed not read: ${name}${pinLines(text, name, null)}`);
   return lines.length ? `\n${lines.join("\n")}` : "";
 }
