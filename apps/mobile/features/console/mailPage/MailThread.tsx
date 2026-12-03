@@ -13,7 +13,6 @@
  * a bot by its own logo from its card, and links the note; it never shows the file's path.
  */
 
-import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { ConvexError } from "convex/values";
 import { appendMail, openAsk, parseMail, type MailEvent } from "@context/shared/src/mail.cjs";
 import { areaAboutPaths, isReadOnly, mayPost, postersFromAbouts, postersWords } from "@context/shared/src/memoMail.cjs";
@@ -21,18 +20,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import type { FaceOf } from "./useBotFaces";
 import { readByWords, receiptsFor, type MailRead, type Receipt } from "./receipts";
 import { cardSlug } from "../files/folderPage/areas/seat";
+import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { clockLabel, isMe, messageLines, placeOf, sideName, waitedFor, waitingOnOf, type Conversation } from "./model";
 import { agoLabel } from "../files/mail/model";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { MailComposer } from "./MailComposer";
 import { MailMessage, RepliesLink } from "./MailMessage";
 import { ThreadPanel } from "./ThreadPanel";
-import { messageKey, threadsOf } from "./threads";
+import { messageKey, stateWords, threadStates, threadsOf } from "./threads";
+import { ThreadState } from "./ThreadState";
 
 export { appWords } from "./MailMessage";
 
@@ -170,7 +171,6 @@ export function MailThread({
   combined?: { readonly chats: number; readonly sourceTitle: (path: string) => string; readonly onSource: (path: string) => void };
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [read, setRead] = useState<Read>({ status: "reading" });
   const path = conversation.path;
   const paths = useMemo(() => conversation.paths ?? [conversation.path], [conversation.paths, conversation.path]);
@@ -252,12 +252,17 @@ export function MailThread({
     (name: string) => [...all].reverse().find((event) => event.from === name)?.app ?? conversation.apps?.[name] ?? null,
     [all, conversation.apps],
   );
-  // Each note's ask still owed an answer, and who owes it (the artboards, 2026-11-28).
+  // Where each thread stands, by its opener (`threads.ts` `threadStates`): an ask says whom it waits on and for how long,
+  // or that it was answered; a thread someone closed is dimmed and says so. A note to everyone that closed itself after
+  // a quiet day says nothing, so mail from before threads reads as it did.
+  const states = useMemo(() => threadStates(notesRead), [notesRead]);
+  // A note's ask to everyone from before threads, still owed by the area or the bot the note is for (`mail.cjs`
+  // `openAsk`, the artboards of 2026-11-28): said the old way, since a line to everyone waits on nobody by name.
   const owed = useMemo(() => {
     const out = new Map<string, string>();
     for (const note of notesRead) {
       const ask = openAsk(note.events);
-      if (ask === null) continue;
+      if (ask === null || ask.to !== "everyone") continue;
       const slug = withoutTextExtension(note.path.slice(note.path.lastIndexOf("/") + 1));
       const sender = conversation.joined.find((name) => cardSlug(name) === slug) ?? slug;
       const on = waitingOnOf(ask, placeOf(note.path, areasFolderNow()), sender, me);
@@ -265,6 +270,13 @@ export function MailThread({
     }
     return out;
   }, [notesRead, conversation.joined, me]);
+  const shownState = (key: string) => {
+    const thread = states.get(key);
+    const legacy = owed.get(key);
+    if (legacy !== undefined) return { words: { words: legacy, tone: "warn" as const }, dim: false };
+    if (thread === undefined || (thread.kind === "note" && (thread.state !== "closed" || thread.auto))) return null;
+    return { words: stateWords(thread, (name) => sideName(name, me)), dim: thread.state === "closed" && !thread.auto };
+  };
   // Who is in this mail: the names that joined, else whoever wrote; the bot first, the reader last.
   const people = useMemo(() => {
     const names = conversation.joined.length > 0 ? [...conversation.joined] : [...new Set(all.map((event) => event.from))];
@@ -449,9 +461,9 @@ export function MailThread({
           // In a combined history a line says which conversation it is in whenever that changes.
           const source = combined !== undefined && (header || lines[at - 1]?.event.path !== event.path) ? event.path : null;
           const replies = threaded.replies.get(key);
-          const waiting = owed.get(key);
+          const state = shownState(key);
           return (
-            <View key={key} onLayout={(layout: LayoutChangeEvent) => placed.current.set(key, layout.nativeEvent.layout.y)}>
+            <View key={key} style={state?.dim ? styles.closed : undefined} onLayout={(layout: LayoutChangeEvent) => placed.current.set(key, layout.nativeEvent.layout.y)}>
               <MailMessage
                 message={event}
                 header={header}
@@ -472,12 +484,9 @@ export function MailThread({
                 {replies !== undefined ? (
                   <RepliesLink replies={replies} open={openRoot === key} faceOf={faceOf} onPress={() => setOpenRoot(openRoot === key ? null : key)} />
                 ) : null}
-                {waiting !== undefined ? (
-                  <View style={styles.owed} testID="mail-waiting">
-                    <View style={[styles.owedDot, { backgroundColor: colors.warn }]} />
-                    <Text variant="treeMeta" style={styles.owedWord}>
-                      {waiting}
-                    </Text>
+                {state !== null ? (
+                  <View style={styles.owed}>
+                    <ThreadState state={state.words} testID={state.words.tone === "warn" ? "mail-waiting" : "mail-thread-state"} />
                   </View>
                 ) : null}
               </MailMessage>
@@ -518,10 +527,9 @@ const makeStyles = (colors: Colors) =>
       gap: space.x1,
       marginTop: space.x1,
     },
-    owedDot: { width: 6, height: 6, borderRadius: 3 },
+    closed: { opacity: 0.55 },
     source: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: space.x2, paddingVertical: 1, borderRadius: radii.pill, backgroundColor: colors.accentDim },
     sourceWord: { color: colors.accentText, fontWeight: "600" },
-    owedWord: { color: colors.warnText },
     thread: { flex: 1, minHeight: 0, minWidth: 0 },
     split: { flex: 1, flexDirection: "row", minHeight: 0 },
     head: {
