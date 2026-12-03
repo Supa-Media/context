@@ -204,8 +204,12 @@ export async function labReaches(ctx: QueryCtx, callerId: Id<"users">, owner: La
   if (person !== null && (await personalWorkspaceOf(ctx, callerId)) === person) return true;
   if (chat !== null) {
     if (!GROUP_KEY.test(chat)) return false;
-    const mine = (await ctx.db.query("textGroups").take(CHAT_SCAN)).some((group) => group.groupKey === chat && (group.homeUsers ?? []).includes(callerId));
-    if (mine) return true;
+    // A group the developer is in holds other people's words: once Tex sends its dev shares, it is read only while
+    // shared, on every member's yes, like any other group (Steve Jobs, 2026-12-02). Their own 1:1 above stays theirs.
+    if (shares === undefined) {
+      const mine = (await ctx.db.query("textGroups").take(CHAT_SCAN)).some((group) => group.groupKey === chat && (group.homeUsers ?? []).includes(callerId));
+      if (mine) return true;
+    }
   }
   // Tex's live dev shares, when it sent them, are the whole list (`devSharedChats`).
   const shared = shares !== undefined ? await devSharedChats(ctx, shares) : await sharedChats(ctx, callerId, said);

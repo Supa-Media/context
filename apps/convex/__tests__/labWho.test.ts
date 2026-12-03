@@ -213,7 +213,7 @@ describe("the Lab ledger door's reach, asked by the gateway", () => {
   });
 
   test("Tex's live dev shares, when sent, are the whole list: a group shared there needs no team rule, and an ended one reaches nothing", async () => {
-    const { t, kai, samWs, kaiWs } = await sharedWorld();
+    const { t, kai, aliceWs, samWs, kaiWs } = await sharedWorld();
     const now = Date.now();
     const reachShares = async (owner: unknown, shares: unknown) =>
       (await (await gatewayPost(t, "/gateway/tex/lab-reach", { accessToken: ACCESS_A, owner, said: kept, shares })).json()) as { status: string };
@@ -228,8 +228,12 @@ describe("the Lab ledger door's reach, asked by the gateway", () => {
     expect(await reachShares({ chat: GROUP_SHARED }, live)).toEqual({ status: "refused" });
     expect(await reachShares({ person: kaiWs }, [{ key: `u:${kai}`, sharedAt: now - 2000, until: now - 1000 }])).toEqual({ status: "refused" });
     expect(await reachShares({ chat: GROUP_OTHER }, [])).toEqual({ status: "refused" });
-    // The developer's own chats stay theirs; a malformed list is refused whole.
-    expect(await reachShares({ chat: GROUP_MINE }, [])).toEqual({ status: "ok" });
+    // The developer's own 1:1 stays theirs; a group they are in is read only while shared, like any other (Steve Jobs,
+    // 2026-12-02). Sabotage: keep the own-group shortcut when shares are sent and the refused line fails.
+    expect(await reachShares({ person: aliceWs }, [])).toEqual({ status: "ok" });
+    expect(await reachShares({ chat: GROUP_MINE }, [])).toEqual({ status: "refused" });
+    expect(await reachShares({ chat: GROUP_MINE }, [{ key: GROUP_MINE, sharedAt: now - 1000, until: now + 60_000 }])).toEqual({ status: "ok" });
+    // A malformed list is refused whole.
     for (const bad of [{}, [{ key: GROUP_OTHER, sharedAt: 1 }], [{ key: "../x", sharedAt: 1, until: 2 }], "x"]) expect(await reachShares({ chat: GROUP_OTHER }, bad)).toEqual({ status: "refused" });
   });
 
