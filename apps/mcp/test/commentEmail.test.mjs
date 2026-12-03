@@ -1,16 +1,16 @@
 // The comment email digest (projects/doc-collaboration, part 1d): opt-in, at most one email per 4 hours plus an
 // end-of-day roundup, nothing 9 PM to 8 AM in the person's zone, only unread items, never what was read, never a quote
-// from a note the person can no longer open, and signed one-tap links. The clock rules run against `planFor`; the rest
+// from a note the person can no longer open, and signed one-tap links. The clock rules run against `emailDue`; the rest
 // against a real workspace object (`WorkspaceStore`) with the control plane's send stood in. Fake values only.
 //
-// Sabotage: drop the `isQuiet` branch in `planFor` → "quiet hours" fails; drop `person.last_sent + EMAIL_GAP_MS` →
+// Sabotage: drop the `isQuiet` branch in `emailDue` → "quiet hours" fails; drop `person.last_sent + EMAIL_GAP_MS` →
 // "the cap" fails; skip `item.at <= marks.readTo` in `commentEmailRun.js` → "read in the app" fails; pass `() => true`
 // as `sees` in `unreadFor` → "a note the person can no longer open" fails; skip the `w` check in `verifyLink` →
 // "a link signed for another workspace" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import comments from "../../../packages/shared/src/comments.cjs";
-import { EMAIL_GAP_MS, planFor, localTime, QUIET_UNTIL, ROUNDUP_MINUTE } from "../src/workspaceStore/commentEmail.js";
+import { EMAIL_GAP_MS, emailDue, localTime, QUIET_UNTIL, ROUNDUP_MINUTE } from "../src/workspaceStore/commentEmail.js";
 import { emailSubject } from "../src/workspaceStore/commentEmailRun.js";
 import { commentEmailFor } from "../src/workspaceStore/commentEmailWire.js";
 import { readEmailLink, signEmailLink } from "../src/workspaceStore/commentEmailLinks.js";
@@ -37,46 +37,46 @@ const on = { enabled: true, tz: ZONE, last_sent: null, roundup_day: null, retry_
 
 test("opt-in off sends nothing, and never wakes for it", () => {
   const unread = [{ at: at(9), mailed: false }];
-  assert.deepEqual(planFor({ ...on, enabled: false }, unread, at(13)), { send: null, wake: null });
-  assert.deepEqual(planFor(null, unread, at(13)), { send: null, wake: null });
-  assert.equal(planFor(on, unread, at(13)).send, "digest");
+  assert.deepEqual(emailDue({ ...on, enabled: false }, unread, at(13)), { send: null, wake: null });
+  assert.deepEqual(emailDue(null, unread, at(13)), { send: null, wake: null });
+  assert.equal(emailDue(on, unread, at(13)).send, "digest");
 });
 
 test("the cap: at most one email per 4 hours, the next owed when the gap ends", () => {
   const sentAt = at(10);
-  const plan = planFor({ ...on, last_sent: sentAt }, [{ at: at(11), mailed: false }], at(12));
-  assert.equal(plan.send, null);
-  assert.equal(plan.wake, sentAt + EMAIL_GAP_MS);
-  assert.equal(planFor({ ...on, last_sent: sentAt }, [{ at: at(11), mailed: false }], sentAt + EMAIL_GAP_MS).send, "digest");
+  const due = emailDue({ ...on, last_sent: sentAt }, [{ at: at(11), mailed: false }], at(12));
+  assert.equal(due.send, null);
+  assert.equal(due.wake, sentAt + EMAIL_GAP_MS);
+  assert.equal(emailDue({ ...on, last_sent: sentAt }, [{ at: at(11), mailed: false }], sentAt + EMAIL_GAP_MS).send, "digest");
   // Nothing new since the last email: nothing to send, whatever the gap.
-  assert.equal(planFor({ ...on, last_sent: at(6) }, [{ at: at(5), mailed: true }], at(12)).send, null);
+  assert.equal(emailDue({ ...on, last_sent: at(6) }, [{ at: at(5), mailed: true }], at(12)).send, null);
 });
 
 test("quiet hours: nothing from 9 PM to 8 AM local, held for the morning", () => {
   const unread = [{ at: at(21, 30), mailed: false }];
-  const night = planFor(on, unread, at(22));
+  const night = emailDue(on, unread, at(22));
   assert.equal(night.send, null);
   assert.equal(night.wake, at(8, 0, 11));
   assert.deepEqual(localTime(night.wake, ZONE), { day: "2026-06-11", minute: QUIET_UNTIL });
-  assert.equal(planFor(on, unread, at(7, 59, 11)).send, null);
-  assert.equal(planFor(on, unread, at(8, 0, 11)).send, "digest");
+  assert.equal(emailDue(on, unread, at(7, 59, 11)).send, null);
+  assert.equal(emailDue(on, unread, at(8, 0, 11)).send, "digest");
   // A cap that ends inside quiet hours waits for the morning too (the day's roundup already went).
-  const late = planFor({ ...on, last_sent: at(19), roundup_day: "2026-06-10" }, [{ at: at(19, 30), mailed: false }], at(20));
+  const late = emailDue({ ...on, last_sent: at(19), roundup_day: "2026-06-10" }, [{ at: at(19, 30), mailed: false }], at(20));
   assert.equal(late.wake, at(8, 0, 11));
   // The same moment is daytime in another zone: the person's own zone decides.
-  assert.equal(planFor({ ...on, tz: "Asia/Tokyo" }, unread, at(22)).send, "digest");
+  assert.equal(emailDue({ ...on, tz: "Asia/Tokyo" }, unread, at(22)).send, "digest");
 });
 
 test("the roundup: once at the end of the day, past the cap, for the day's still-unread items", () => {
   const mailedToday = [{ at: at(17), mailed: true }];
-  const before = planFor({ ...on, last_sent: at(18) }, mailedToday, at(19));
+  const before = emailDue({ ...on, last_sent: at(18) }, mailedToday, at(19));
   assert.equal(before.send, null);
   assert.deepEqual(localTime(before.wake, ZONE), { day: "2026-06-10", minute: ROUNDUP_MINUTE });
-  assert.equal(planFor({ ...on, last_sent: at(18) }, mailedToday, at(20, 30)).send, "roundup");
+  assert.equal(emailDue({ ...on, last_sent: at(18) }, mailedToday, at(20, 30)).send, "roundup");
   // Once a day: after it went, nothing until tomorrow.
-  assert.equal(planFor({ ...on, last_sent: at(20, 30), roundup_day: "2026-06-10" }, mailedToday, at(20, 45)).send, null);
+  assert.equal(emailDue({ ...on, last_sent: at(20, 30), roundup_day: "2026-06-10" }, mailedToday, at(20, 45)).send, null);
   // Nothing unread from today, no roundup.
-  assert.equal(planFor({ ...on, last_sent: at(18) }, [{ at: at(9, 0, 9), mailed: true }], at(20, 40)).send, null);
+  assert.equal(emailDue({ ...on, last_sent: at(18) }, [{ at: at(9, 0, 9), mailed: true }], at(20, 40)).send, null);
 });
 
 test("the subject is stable: N comments on a note, or on M notes", () => {
