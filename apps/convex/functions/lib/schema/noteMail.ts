@@ -47,7 +47,9 @@ export const noteMailTables = {
     .index("by_workspace_path_name", ["workspaceId", "path", "name"])
     .index("by_machine", ["machineId"])
     // A job's own mailboxes, so a job part on a computer joins every note under its job's one name (`joinMailbox`).
-    .index("by_job", ["jobId"]),
+    .index("by_job", ["jobId"])
+    // A bot's joins under its mail name across a workspace, handed to its new login when it is set up again (`handOverBotJoins`).
+    .index("by_workspace_name", ["workspaceId", "name"]),
 
   /**
    * Tex in mail (`functions/noteMail.ts` `askTexMail`, `docs/decisions/note-mail.md`): a line sent to Tex on a note

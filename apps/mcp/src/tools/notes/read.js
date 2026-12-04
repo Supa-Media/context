@@ -344,7 +344,7 @@ function mailLine(text) {
   const { events } = mail.parseMail(text);
   const sent = events.filter((event) => event.kind === "mail");
   if (!events.length) return "";
-  const joined = [...new Set(events.filter((event) => event.kind === "joined").map((event) => event.from))];
+  const joined = mail.joinedNames(events);
   return (
     `\nmail: ${sent.length} message${sent.length === 1 ? "" : "s"}` +
     `${joined.length ? ` between ${joined.join(", ")}` : ""}; ` +

@@ -516,3 +516,4 @@ test/commentBotIdentity.test.mjs
 test/formRowsWake.test.mjs
 test/bugRouting.test.mjs
 test/bugRoutes.test.mjs
+test/mailJoinRelease.test.mjs

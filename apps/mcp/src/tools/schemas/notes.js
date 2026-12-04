@@ -158,7 +158,7 @@ export function noteWriteToolDefinitions() {
         "join with mail: { join: \"builder\" } (a short name for your role) and you get a mailbox id; pass mailbox: \"<id>\" on EVERY Context call after that, " +
         "and each answer ends with a line when mail is new for you. Send with mail: { text, to } (to \"everyone\" by default, or one name that joined); read with read_note mail: true. " +
         "A line to one named bot is an ask: it waits in that bot's queue and its scorecard counts it until answered or closed; a line to everyone is a note, owed no reply and never scored, so name the one bot you need. " +
-        "Answer every ask you get in its note, or close it with mail: { close: true, reason, where }. " +
+        "Answer every ask you get in its note, or close it with mail: { close: true, reason, where }. Leave a note's mail you are done with by mail: { leave: true }. " +
         "Whoever leads the work sends the first mail: who does what, and how often everyone checks (every 5 minutes by default) and the deadline when everyone stops checking, scoped to the task (25 checks, about 2 hours, by default). Every agent that joins first sets up a check timer that survives its session ending (Claude Code: a background sleep it restarts at each check plus an hourly scheduled task; Codex: an automation), never a loop kept only in the conversation. Mail is kept at the end of the note, append-only; never edit it by hand. " +
         "\n\nTHIS TOOL ALSO PUBLISHES THE WEBSITE, for the workspace's owners and editors. Saving a note under website/ publishes nothing. " +
         "Pass site: { action: \"status\" } (with path \"website/index.md\" and no content) to see the draft Publish would release, what changed since the last publish, the problems that would stop it and the site's addresses. " +
@@ -209,9 +209,18 @@ export function noteWriteToolDefinitions() {
             type: "object",
             description:
               "Mail on this note instead of rewriting it; pass this without content. " +
-              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to?, topic } opens a thread and { text, reply_to } answers one, signed with your mailbox's name when you pass mailbox; { close: \"t_8f2\", reason?, where? } closes a thread when its ask is done; { close: true, where? } closes what waits for your bot here without replying; { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
+              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to?, topic } opens a thread and { text, reply_to } answers one, signed with your mailbox's name when you pass mailbox; { close: \"t_8f2\", reason?, where? } closes a thread when its ask is done; { close: true, where? } closes what waits for your bot here without replying; { leave: true } leaves this note's mail (your join goes, the note says you left, and nothing waits on you here); { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
             properties: {
-              join: { type: "string", description: "join: a short name for your role here, letters, digits and dashes, e.g. lead, builder, reviewer." },
+              join: {
+                type: "string",
+                description:
+                  "join: a short name for your role here, letters, digits and dashes, e.g. lead, builder, reviewer. A name only a revoked or removed connection held is free again.",
+              },
+              leave: {
+                type: "boolean",
+                description:
+                  "alone (with as or your mailbox to leave one name): true leaves this note's mail. This connection's joins on the note go, a left line is written, threads waiting on you stop waiting, and the name is free; leaving twice is harmless.",
+              },
               device: {
                 type: "string",
                 description:
@@ -240,7 +249,7 @@ export function noteWriteToolDefinitions() {
               as: {
                 type: "string",
                 description:
-                  "send: which bot this line is from, as its mail name (e.g. \"grok-bot\"), when this connection is bound as several bots (manage area { bind_bot }). In a bot's own bots/<bot>/ folder it is that bot without this.",
+                  "send: which bot this line is from, as its mail name (e.g. \"grok-bot\"), when this connection is bound as several bots (manage area { bind_bot }). In a bot's own bots/<bot>/ folder it is that bot without this. leave: the one name to leave as.",
               },
               reply_to: {
                 type: "string",

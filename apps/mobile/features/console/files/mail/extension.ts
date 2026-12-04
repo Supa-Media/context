@@ -172,15 +172,15 @@ class MailWidget extends WidgetType {
 }
 
 function entry(event: MailEvent): HTMLElement {
-  const row = el("div", `cm-mail-entry${event.kind === "joined" ? " cm-mail-joined" : ""}`);
+  const row = el("div", `cm-mail-entry${event.kind !== "mail" ? " cm-mail-joined" : ""}`);
   const face = avatar(event.from);
   face.setAttribute("aria-hidden", "true");
   const main = el("div", "cm-mail-main");
   const who = el("div", "cm-mail-who");
   who.append(el("span", "cm-mail-from", event.from));
   if (event.app) who.append(el("span", "cm-mail-app", ` · ${event.app}`));
-  if (event.kind === "joined") {
-    who.append(el("span", "cm-mail-app", " joined"));
+  if (event.kind === "joined" || event.kind === "left") {
+    who.append(el("span", "cm-mail-app", ` ${event.kind}`));
   } else {
     who.append(el("span", "cm-mail-app", " to "), el("span", "cm-mail-target", event.to ?? ""));
   }

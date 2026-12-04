@@ -3,7 +3,7 @@
  * the DOM so they can be tested on their own.
  */
 
-import { EVERYONE, type MailEvent } from "@context/shared/src/mail.cjs";
+import { EVERYONE, joinedNames, type MailEvent } from "@context/shared/src/mail.cjs";
 
 /** "4 min ago", "2 h ago", "yesterday", or a date. */
 export function agoLabel(at: string, now: number = Date.now()): string {
@@ -46,8 +46,8 @@ export function foldedSummary(events: MailEvent[], now: number = Date.now()): st
   return `Mail · ${messages.length} · last from ${last.from} ${agoLabel(last.at, now)}`;
 }
 
-/** Who a message from this box can go to: everyone, then each name that joined. */
+/** Who a message from this box can go to: everyone, then each name in the note's mail now (joined, not left since). */
 export function recipients(events: MailEvent[]): string[] {
-  const names = events.filter((event) => event.kind === "joined").map((event) => event.from);
+  const names = joinedNames(events);
   return [EVERYONE, ...new Set(names.filter((name) => !name.startsWith("@")))];
 }

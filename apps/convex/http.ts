@@ -313,6 +313,8 @@ export const gatewaySession = gatewayRoute(sessions.gatewaySessionHandler);
 export const gatewayToolsListed = gatewayRoute(sessions.gatewayToolsListedHandler);
 export const gatewayMailJoin = gatewayRoute(noteMail.gatewayMailJoinHandler);
 export const gatewayMailGet = gatewayRoute(noteMail.gatewayMailGetHandler);
+export const gatewayMailLeave = gatewayRoute(noteMail.gatewayMailLeaveHandler);
+export const gatewayMailHandOver = gatewayRoute(noteMail.gatewayMailHandOverHandler);
 export const gatewayMailRead = gatewayRoute(noteMail.gatewayMailReadHandler);
 export const gatewayMailJobs = gatewayRoute(noteMail.gatewayMailJobsHandler);
 export const gatewayMailTex = gatewayRoute(noteMail.gatewayMailTexHandler);
@@ -323,9 +325,7 @@ export const gatewayMailChat = gatewayRoute(noteMail.gatewayMailChatHandler);
 /* 1b. POST /gateway/sessions/by-grant — resolve live relay grant metadata    */
 /* -------------------------------------------------------------------------- */
 
-export const gatewaySessionsByGrant = gatewayRoute(
-  sessions.gatewaySessionsByGrantHandler,
-);
+export const gatewaySessionsByGrant = gatewayRoute(sessions.gatewaySessionsByGrantHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2. POST /gateway/binding — fetch a workspace's storage binding            */
@@ -347,9 +347,7 @@ export const gatewayAgentTurn = gatewayRoute(agentTurns.gatewayAgentTurnHandler)
 /* 2b. POST /gateway/search-index/progress — the backfill reporting in        */
 /* -------------------------------------------------------------------------- */
 
-export const gatewaySearchIndexProgress = gatewayRoute(
-  signals.gatewaySearchIndexProgressHandler,
-);
+export const gatewaySearchIndexProgress = gatewayRoute(signals.gatewaySearchIndexProgressHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2b-bis. POST /gateway/activity — a context changed                        */
@@ -393,9 +391,7 @@ export const gatewayRoutines = gatewayRoute(routines.gatewayRoutinesHandler);
 /* 2b-bis. POST /gateway/forms/notify — a form took an answer                */
 /* -------------------------------------------------------------------------- */
 
-export const gatewayFormsNotify = gatewayRoute(
-  signals.gatewayFormsNotifyHandler,
-);
+export const gatewayFormsNotify = gatewayRoute(signals.gatewayFormsNotifyHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2c. POST /gateway/jobs/create — mint queued gateway work                  */
@@ -784,6 +780,8 @@ http.route({ path: "/gateway/grants/revoke", method: "POST", handler: gatewayGra
 http.route({ path: "/gateway/grants/tools-listed", method: "POST", handler: gatewayToolsListed });
 http.route({ path: "/gateway/mail/join", method: "POST", handler: gatewayMailJoin });
 http.route({ path: "/gateway/mail/get", method: "POST", handler: gatewayMailGet });
+http.route({ path: "/gateway/mail/leave", method: "POST", handler: gatewayMailLeave });
+http.route({ path: "/gateway/mail/hand-over", method: "POST", handler: gatewayMailHandOver });
 http.route({ path: "/gateway/mail/read", method: "POST", handler: gatewayMailRead });
 http.route({ path: "/gateway/mail/jobs", method: "POST", handler: gatewayMailJobs });
 http.route({ path: "/gateway/mail/tex", method: "POST", handler: gatewayMailTex });
