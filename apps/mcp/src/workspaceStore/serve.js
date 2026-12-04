@@ -345,7 +345,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     }
     // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
     if (op === "ws.form.saved" || op === "ws.form.own") {
-      if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) {
+        // A code and nothing else, so a sheet saved where no wake can run is told apart from one never handed over.
+        if (op === "ws.form.saved") console.log(JSON.stringify({ event: "form_rows_wake", outcome: store.formRows === undefined ? "not_watched" : "not_home", rows: 0, batched: false }));
+        return Response.json({ served: false });
+      }
       return Response.json(op === "ws.form.saved" ? store.formRows.saved(fields) : store.formRows.own(fields));
     }
     // Bug report routing's plan and hand-back (`workspaceStore/bugRoutes.js`): only on a workspace whose notes live here.

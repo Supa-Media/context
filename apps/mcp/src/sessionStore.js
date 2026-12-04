@@ -332,6 +332,9 @@ async function openSessionStore(session, env, controlPlane) {
   // For the agent tools' listing (`http/routing.js` `treeManifest`, `store/objectManifest.js`). Non-enumerable: it holds
   // the object's client, which nothing that spreads or logs a store should carry.
   Object.defineProperty(store, "objectReading", { value: objectReading, enumerable: false, writable: false, configurable: true });
+  // The Worker env, for the tool layer's flag and gate reads off the store (`tools/session.js`: form wakes, the Lab gate).
+  // Non-enumerable: it holds the deployment's secrets, which nothing that spreads or logs a store should carry.
+  attachEnv(store, env);
   // The owner's zone the binding answer carried (`controlPlane/session.js` `bindingAnswerOf`): a zone, null, or
   // `undefined` where it said nothing, and then `store.ownerTimeZone` asks `/gateway/time-zone` (`http/routing.js`).
   Object.defineProperty(store, "boundOwnerTimeZone", { value: opened.ownerTimeZone, enumerable: false, writable: false, configurable: true });
@@ -575,6 +578,11 @@ function idLayoutHooks(layout, session, controlPlane) {
   };
 }
 
+/** `store.env`, out of sight and fixed: the env the store was opened with (`openSessionStore`, `storeForOpenedBinding`). */
+function attachEnv(store, env) {
+  Object.defineProperty(store, "env", { value: env, enumerable: false, writable: false, configurable: true });
+}
+
 export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
   const binding = opened?.binding;
   if (binding === null) throw new StorageUnavailable("not bound");
@@ -586,6 +594,7 @@ export function storeForOpenedBinding(opened, expectedWorkspaceId, env) {
 
   const store = storeForBinding(binding, env, { managedEncryption: managedEncryptionForStore(opened, binding), texStore: gatewayTexStore(env), workspaceStore: (workspaceId) => workspaceClient(env, workspaceId) });
   store.provider = typeof binding.provider === "string" ? binding.provider : null;
+  attachEnv(store, env);
   attachSearchIndexes(store, { searchIndex: opened?.searchIndex, meaningIndex: opened?.meaningIndex, meaningOn: opened?.meaningOn }, env?.AI);
   Object.defineProperty(store, "encryptionKey", {
     value: readEncryptionKey(opened?.encryptionKey),

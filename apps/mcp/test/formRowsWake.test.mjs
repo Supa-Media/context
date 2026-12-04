@@ -566,3 +566,37 @@ test("a hand-over that never settles is given up after FORM_HANDOVER_TIMEOUT_MS;
   assert.equal(handed, 1, "the sheet was handed over once");
   assert.ok(files.get(CSV).includes("r-00000001"), "the bytes landed");
 });
+
+/**
+ * The live wiring (`tools/session.js`): the gateway hands `formWatchedStore` the env the store carries, never one the
+ * test passes. Run 47408645562 (staging, 2026-12-04) saved a form's rows and logged no `form_rows_wake` at all: the
+ * session's store had no `env`, so the flag read as off and nothing was handed over. `sessionStore.js` now attaches
+ * the Worker env to the store it opens; `objectBinding.test.mjs` holds that attach. Sabotage: dropping the attach from
+ * `openSessionStore` or `storeForOpenedBinding` fails that test; this one holds the call-site pattern.
+ */
+test("the gateway's call site reads the flag off the store, so a store without env never wakes and one with it does", { skip }, async () => {
+  const told = [];
+  const client = { saved: async (call) => (told.push(call.path), { served: true, watched: true }) };
+  const session = { actorClientId: "claude", workspaceId: WORKSPACE, workspaceKind: "personal" };
+  // `tools/session.js`'s own expression, with no `store` above the target.
+  const watchedLikeTheGateway = (targetStore, store = null) =>
+    formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session, tool: "write_note", client });
+
+  const bare = memoryStore(new Map([[CSV, HEADER]]));
+  assert.equal(bare.env, undefined);
+  assert.equal(watchedLikeTheGateway(bare), bare, "a store with no env is handed back as it is");
+  await watchedLikeTheGateway(bare).put(CSV, HEADER + row("r-00000001"));
+  assert.equal(told.length, 0, "no env on the store, no hand-over: the staging failure");
+
+  const wired = memoryStore(new Map([[CSV, HEADER]]));
+  Object.defineProperty(wired, "env", { value: { CONTEXT_FORMS_WAKE: "on" }, enumerable: false, writable: false, configurable: true });
+  assert.ok(!Object.keys(wired).includes("env"), "the env is never one of the store's own listed keys");
+  await watchedLikeTheGateway(wired).put(CSV, HEADER + row("r-00000002"));
+  assert.deepEqual(told, [CSV], "the store's own env turns the hand-over on");
+
+  // The flag off on the store's env hands nothing over, wired or not.
+  const off = memoryStore(new Map([[CSV, HEADER]]));
+  Object.defineProperty(off, "env", { value: { CONTEXT_FORMS_WAKE: "off" }, enumerable: false });
+  await watchedLikeTheGateway(off).put(CSV, HEADER + row("r-00000003"));
+  assert.deepEqual(told, [CSV]);
+});

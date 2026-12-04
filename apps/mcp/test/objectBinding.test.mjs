@@ -547,3 +547,60 @@ test("a control-plane open is not held up by keeping its answer, and the answer 
   assert.equal(second.source, "object", "the answer was kept for the next request");
   assert.equal(w.calls.binding, 1);
 });
+
+/**
+ * The Worker env rides on the store a session opens, out of sight (`sessionStore.js`): `tools/session.js` reads the
+ * form-wake flag and the Lab gate off `store.env`, and before this the live store had none, so form wakes never ran
+ * (run 47408645562). Non-enumerable, so nothing that spreads, lists or logs a store carries the env's secrets.
+ * Sabotage: removing the attach from `openSessionStore` or `storeForOpenedBinding` fails this test.
+ */
+test("a session's store and an opened binding's store carry the Worker env, never enumerable or writable", { skip }, async () => {
+  const { storeForSession, storeForOpenedBinding } = await import("../src/session.js");
+  const w = await world();
+  for (const name of ["noteIdLookup", "noteIdWrote", "noteIdAdopt", "noteIdRemoved"]) w.controlPlane[name] = async () => null;
+  w.controlPlane.extra = { binding: { ...answerFor(w.workspaceId).binding, endpoint: "https://r2.example.test", region: "auto" } };
+  const opened = await storeForSession(w.session, w.env, w.controlPlane);
+  opened.backupBehind.defer = () => {};
+  const bound = storeForOpenedBinding(answerFor(w.workspaceId, w.controlPlane.extra), w.workspaceId, w.env);
+  for (const [label, store] of [["storeForSession", opened], ["storeForOpenedBinding", bound]]) {
+    assert.equal(store.env, w.env, `${label}: the env it was opened with`);
+    const own = Object.getOwnPropertyDescriptor(store, "env");
+    assert.ok(own, `${label}: the env is the store's own property`);
+    assert.equal(own.enumerable, false, `${label}: never enumerable`);
+    assert.equal(own.writable, false, `${label}: never writable`);
+    assert.ok(!Object.keys(store).includes("env"));
+    assert.ok(!JSON.stringify({ ...store }).includes(SECRET), `${label}: a spread store carries no secret`);
+  }
+});
+
+/**
+ * A sheet handed over where no wake can run says so in a code (`workspaceStore/serve.js`), so a staging run that saved
+ * a form's rows and saw no wake can tell "never handed over" from "this workspace is not on its object". The line
+ * carries the outcome and nothing of the sheet: no path, no id, no row. Sabotage: removing the line fails this test.
+ */
+test("a sheet handed to an object that cannot watch it logs a code and nothing of the sheet", { skip }, async () => {
+  const w = await world();
+  const logs = [];
+  const real = console.log;
+  console.log = (line) => logs.push(String(line));
+  try {
+    const row = "r-00000001,@dan,2026-12-04T10:00Z,Zanzibar-unique-answer-7731\n";
+    const call = { path: "forms/volunteers.csv", etag: "m1", text: `Id,By,At:date,name\n${row}`, own: false, workspaceKind: "personal" };
+    // The object holds the notes but has no form watcher in this world.
+    assert.equal((await w.client.form.saved(call)).served, false);
+    // A workspace whose notes are not on its object yet, watcher or not.
+    const object = w.ns.get(w.ns.idFromName(`workspace:${w.workspaceId}`));
+    object.store.formRows = { saved: () => ({ served: true }), own: () => ({ served: true }) };
+    await w.client.setHome("bucket");
+    assert.equal((await w.client.form.saved(call)).served, false);
+    // Tex's mark is not a sheet save and logs nothing.
+    await w.client.form.own({ path: call.path, etag: "m1" });
+  } finally {
+    console.log = real;
+  }
+  const wakes = logs.filter((line) => line.includes("form_rows_wake")).map((line) => JSON.parse(line));
+  assert.deepEqual(wakes.map((line) => line.outcome), ["not_watched", "not_home"]);
+  for (const line of logs.filter((l) => l.includes("form_rows_wake"))) {
+    assert.ok(!/volunteers|Zanzibar|r-0000|ws_one|m1/.test(line), "a code, never the sheet, its rows or the workspace");
+  }
+});
