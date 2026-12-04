@@ -72,6 +72,32 @@ export function capRefusal(spent: SpendState, balanceUsd: number | null, balance
   return null;
 }
 
+/** A warn level: the share of an effective cap that spend has reached. Warn-only; `capRefusal` is the only refusal. */
+export type CapWarnLevel = 50 | 75;
+export const CAP_WARN_LEVELS: readonly CapWarnLevel[] = Object.freeze([50, 75]);
+
+/** Whole micro-dollars, so a sum of session costs that lands on $1.50 compares as $1.50. */
+function micros(usd: number): number {
+  return Math.round(usd * 1_000_000);
+}
+
+/**
+ * The highest warn level each period's spend has reached, at 50% and 75% of
+ * the effective caps (with dayUsd 3 and monthUsd 30: $1.50 and $2.25 a day,
+ * $15 and $22.50 a month). Reaching a level exactly counts. Spend that
+ * cannot be read warns nothing here: `capRefusal` already refuses it. This
+ * never refuses anything.
+ */
+export function capWarnings(spent: SpendState, caps: BrowserUseCaps): { day: CapWarnLevel | null; month: CapWarnLevel | null } {
+  const level = (usd: number, cap: number): CapWarnLevel | null => {
+    if (!Number.isFinite(usd) || !Number.isFinite(cap) || cap <= 0) return null;
+    let reached: CapWarnLevel | null = null;
+    for (const at of CAP_WARN_LEVELS) if (micros(usd) >= micros((cap * at) / 100)) reached = at;
+    return reached;
+  };
+  return { day: level(spent.dayUsd, caps.dayUsd), month: level(spent.monthUsd, caps.monthUsd) };
+}
+
 /** A URL's host, and only the host. A path or query can carry a search or an email. */
 export function hostFromUrl(url: unknown): string {
   if (typeof url !== "string") return "";

@@ -6,6 +6,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { BrowseLedger, type OwnedSession } from "./browserUseLedger";
+import type { BrowserUseCaps } from "./browserUsePolicy";
 
 export class BrowserUseLedger extends DurableObject {
   private book = new BrowseLedger(this.ctx.storage);
@@ -14,8 +15,8 @@ export class BrowserUseLedger extends DurableObject {
     return await this.book.spent();
   }
 
-  async addSpend(usd: number) {
-    return await this.ctx.blockConcurrencyWhile(() => this.book.addSpend(usd));
+  async addSpend(usd: number, caps?: BrowserUseCaps) {
+    return await this.ctx.blockConcurrencyWhile(() => this.book.addSpend(usd, caps));
   }
 
   async record(row: unknown) {
