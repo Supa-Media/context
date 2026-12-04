@@ -187,6 +187,11 @@ async function bindCard(store, scope, rules, overrides, raw, field) {
   const drop = folderHolder !== null && folderHolder.path !== card.path && !isSpeaker(store, cardOwner(folderHolder)) ? [folderMail] : [];
   const answer = await bindBot(store, { bot, name: holder, drop });
   if (answer.ok !== true) return { refused: toolError(`not bound: ${answer.error}. Fix that, then try again.`) };
+  // The joins its earlier card left under this mail name (the card moved to this person's folder, or the old one was
+  // archived) are this login's now, so it joins those notes again as itself (Grok Bot, 2026-12-04): only those held by
+  // connections bound here as this bot (`answer.logins`) or dead ones. Only from the card's own person's login: an
+  // owner binding someone else's bot takes nobody's joins (`handOverBotJoins`).
+  const handedOver = isSpeaker(store, cardOwner(card.cards?.find((each) => each.path === card.path) ?? { props: card.props })) ? await handOverJoins(store, bot, answer.logins ?? []) : 0;
   // Its webhook moves with its mail name, or is dropped where the new name has one, so mail to the name it leaves
   // (another owner's bot's now) never reaches it (Poke, 2026-11-29). Best effort: setup_bot can be run again.
   const left = [...new Set([...(renamed ? [renamed.from] : []), ...drop])].filter((name) => name !== bot);
@@ -195,18 +200,29 @@ async function bindCard(store, scope, rules, overrides, raw, field) {
   }
   // A card in a folder (`bots/<bot>/about.md`) has its mail beside it; an old one-note card has none, so no check.
   const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
-  if (folder === null) return { holder, bot, card, renamed, checkPath: null, failed: null };
+  if (folder === null) return { holder, bot, card, renamed, handedOver, checkPath: null, failed: null };
   const checkPath = `${folder}/mail/context.md`;
   // setup_bot asks again only when no answer from the bot counts yet; bind_bot always sends a fresh check.
   const names = field === "setup_bot" ? [...new Set([bot, mail.mailName?.(holder) ?? holder.toLowerCase()])] : null;
   const { failed, answered = null } = await mailCheck(store, scope, rules, overrides, checkPath, holder, names);
-  return { holder, bot, card, renamed, checkPath, failed, answered };
+  return { holder, bot, card, renamed, handedOver, checkPath, failed, answered };
 }
 
-const boundLine = ({ holder, bot, renamed }) =>
+/**
+ * How many joins under `bot` this login took over from its earlier logins, `logins` (the connections the workspace's
+ * object has bound as that bot), and from dead connections (`functions/noteMail.ts` `handOverBotJoins`); 0 when none.
+ */
+async function handOverJoins(store, bot, logins) {
+  if (typeof store.mail?.handOver !== "function") return 0;
+  const answer = await store.mail.handOver(bot, logins).catch(() => null);
+  return Number.isInteger(answer?.moved) && answer.moved > 0 ? answer.moved : 0;
+}
+
+const boundLine = ({ holder, bot, renamed, handedOver = 0 }) =>
   [
     `- ${holder}: this connection is now ${holder} here (as well as any bot it was already); what it writes in ${holder}'s folder is signed ${holder}, and elsewhere it passes as: "${bot}" when it is several bots (on mail, and on comment: { as }; its comments and activity lines carry ${holder}'s name and picture, not the app's).`,
     ...(renamed ? [["- mail_name:", renamed.to, `(was ${renamed.from},`, `${renamed.other})`].join(" ")] : []),
+    ...(handedOver > 0 ? [`- mail: took over ${handedOver} ${handedOver === 1 ? "join" : "joins"} your earlier card left as "${bot}"; join those notes again with mail { join: "${bot}" } for their mailbox ids.`] : []),
   ].join("\n");
 
 export async function toolBindBot(store, scope, rules, overrides, raw) {

@@ -68,6 +68,8 @@ test_webhook answers the status your receiver gave. 2xx: it works. 401 or 403: C
 
 Your mail is one note per sender. Join a note once with write { action: "mail", path, args: { join: "<your mail name>" } } and keep the mailbox it gives you in your memory beside your mail name, passing it on every call. Your check-in or webhook names every note with something new, so a lost mailbox loses no mail.
 
+Leave a note's mail you are done with: write { action: "mail", path, args: { leave: true } }. Your join goes, the note says you left, and asks waiting on you there stop waiting. A join held by a revoked or removed connection no longer blocks your name. When your card moves (another person's bots/ folder, or your old card archived) and keeps its mail name, run manage area { setup_bot } (or bind_bot) from your new login: it takes over the joins your earlier card left under that name, so you join those notes again as yourself.
+
 ${botMailRulesText()}
 
 ## Pictures

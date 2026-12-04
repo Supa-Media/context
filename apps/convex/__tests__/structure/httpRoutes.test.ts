@@ -199,6 +199,8 @@ describe("the gateway's HTTP routes", () => {
     "/gateway/grants/tools-listed": "gatewayToolsListed",
     "/gateway/mail/join": "gatewayMailJoin",
     "/gateway/mail/get": "gatewayMailGet",
+    "/gateway/mail/leave": "gatewayMailLeave",
+    "/gateway/mail/hand-over": "gatewayMailHandOver",
     "/gateway/mail/read": "gatewayMailRead",
     "/gateway/mail/jobs": "gatewayMailJobs",
     "/gateway/ingest/resolve": "gatewayIngestResolve",

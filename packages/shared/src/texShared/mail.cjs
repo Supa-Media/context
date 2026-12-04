@@ -81,7 +81,7 @@ const TOPIC_RE = /^\[topic: ([^\]\n]{1,80})\](?: |$)/;
 /** The longest topic, in characters. */
 const MAX_TOPIC = 80;
 const LINE_RE = new RegExp(
-  `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined)|to (${NAME})(?: \\[(ask|interrupt|ack|close|topic)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
+  `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined|left)|to (${NAME})(?: \\[(ask|interrupt|ack|close|topic)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
 );
 /** The most a `[used N%]` tag says: a bot's whole week. */
 const MAX_USED = 100;
@@ -100,9 +100,11 @@ function findMailBlock(text) {
 }
 
 /**
- * Every entry, oldest first: `{ at, from, app, kind: "joined" | "mail", to,
+ * Every entry, oldest first: `{ at, from, app, kind: "joined" | "left" | "mail", to,
  * mailKind, text, start, end }`, where `mailKind` is `"note" | "ask" |
- * "interrupt"` on a mail and null on a join. Lines the parser does not
+ * "interrupt"` on a mail and null on a join or a leave. A `left` line is written when
+ * an agent leaves the note's mail (`write { action: "mail", args: { leave: true } }`);
+ * a parser from before it skips the line, as it skips any line it does not know. Lines the parser does not
  * recognise are skipped: people may edit the file by hand.
  */
 function parseMail(text) {
@@ -127,7 +129,7 @@ function parseMail(text) {
         at: match[1],
         from: match[2],
         app: match[3] ?? null,
-        kind: match[4] ? "joined" : "mail",
+        kind: match[4] ?? "mail",
         to: match[4] ? null : match[5],
         mailKind: match[4] ? null : match[6] ?? "note",
         used: match[4] || match[7] === undefined || Number(match[7]) > MAX_USED ? null : Number(match[7]),
@@ -284,8 +286,8 @@ function appendMail(text, entry) {
   const app = entry?.app ? appName(entry.app) : null;
   const who = app ? `${from} (${app})` : from;
   let line;
-  if (entry?.kind === "joined") {
-    line = `- ${at} ${who} joined`;
+  if (entry?.kind === "joined" || entry?.kind === "left") {
+    line = `- ${at} ${who} ${entry.kind}`;
   } else {
     const to = entry?.to ?? EVERYONE;
     if (!NAME_RE.test(to)) return { error: `mail.to must be "${EVERYONE}" or a name that joined` };
@@ -380,10 +382,24 @@ function newFor(events, name, since) {
   );
 }
 
+/**
+ * The names in the note's mail now: everyone whose newest join or leave line is a join, in the order they first joined.
+ * A name that left and joined again is in; one that left is out (Grok Bot, 2026-12-04: a left join stops counting).
+ */
+function joinedNames(events) {
+  const last = new Map();
+  for (const event of Array.isArray(events) ? events : []) {
+    if (event?.kind === "joined" || event?.kind === "left") last.set(event.from, event.kind);
+  }
+  const order = [];
+  for (const event of Array.isArray(events) ? events : []) if (event?.kind === "joined" && !order.includes(event.from)) order.push(event.from);
+  return order.filter((name) => last.get(name) === "joined");
+}
+
 /** One entry as an agent reads it. */
 function describeEntry(event) {
   const who = event.app ? `${event.from} (${event.app})` : event.from;
-  if (event.kind === "joined") return `- ${event.at} ${who} joined`;
+  if (event.kind === "joined" || event.kind === "left") return `- ${event.at} ${who} ${event.kind}`;
   const body = event.text.split("\n").join(`\n${CONTINUATION}`);
   const tag = TAGGED_KINDS.includes(event.mailKind) ? ` [${event.mailKind}]` : "";
   const used = typeof event.used === "number" ? ` [used ${event.used}%]` : "";
@@ -430,6 +446,11 @@ function askDepth(events, from) {
 function openAsk(events) {
   const open = [];
   for (const event of events) {
+    // An ask to a name that left the note's mail waits on nobody any more.
+    if (event.kind === "left") {
+      for (let index = open.length - 1; index >= 0; index -= 1) if (open[index].to === event.from) open.splice(index, 1);
+      continue;
+    }
     if (event.kind !== "mail" || SILENT_KINDS.includes(event.mailKind)) continue;
     for (let index = open.length - 1; index >= 0; index -= 1) {
       const ask = open[index];
@@ -443,6 +464,7 @@ function openAsk(events) {
 
 module.exports = {
   openAsk,
+  joinedNames,
   SILENT_KINDS,
   MAX_TOPIC,
   threadIdOf,

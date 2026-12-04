@@ -101,7 +101,10 @@ export function botFor(bots, { path = null, named = null } = {}) {
   return { error: `this connection is bound here as several bots (${list}), so say which one this is: pass as: "<bot>" with the mail` };
 }
 
-/** Binds this store's own connection as `bot` here. `{ok: true}` or `{error}`, in words a person can act on. */
+/**
+ * Binds this store's own connection as `bot` here. `{ok: true, logins}` (the other connections bound as `bot`, its
+ * earlier logins) or `{error}`, in words a person can act on.
+ */
 export async function bindBot(store, { bot, name, drop = [] }) {
   const client = mailClientOf(store);
   const grantId = grantOf(store);
@@ -113,7 +116,8 @@ export async function bindBot(store, { bot, name, drop = [] }) {
   if (answer.ok !== true) return { error: typeof answer.error === "string" ? answer.error : "no answer" };
   // Asked again next time, so the answer holds every bot this connection is, the new one with them.
   asked.delete(store.actor);
-  return { ok: true };
+  const logins = Array.isArray(answer.logins) ? answer.logins.filter((each) => typeof each === "string" && each !== "").slice(0, 20) : [];
+  return { ok: true, logins };
 }
 
 /** A seat's name in mail: its folder's last part, as a mail name (`areas/operations` → "operations"). */

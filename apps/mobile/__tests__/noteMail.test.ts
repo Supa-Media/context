@@ -60,6 +60,12 @@ group("the folded line", () => {
   test("a message can go to everyone or anybody who joined", () => {
     expect(recipients(events)).toEqual(["everyone", "lead", "builder"]);
   });
+
+  test("a name that left the note's mail is no longer one to write to", () => {
+    const left = parseMail("# x\n\n```mail\n- 2026-10-15T18:00:00.000Z lead (Claude) joined\n- 2026-10-15T18:05:00.000Z lead (Claude) left\n```\n").events;
+    expect(left.map((event) => event.kind)).toEqual(["joined", "left"]);
+    expect(recipients(left)).toEqual(["everyone"]);
+  });
 });
 
 group("the editor", () => {

@@ -367,3 +367,37 @@ big threads that should be just memo-like and we dont want people responding."
 `apps/mcp/test/mailMemo.test.mjs`, `apps/mcp/test/memoInObject.test.mjs`, `apps/mcp/test/noteWriteRoute.test.mjs` ("a line saved into a memo…"),
 `apps/convex/__tests__/fileOps/memoMail.test.ts`, and the app's `__tests__/mailPage.test.ts` and
 `__tests__/gatewayNoteWrite.test.ts`.
+
+## A join can be released: leave, hand-over, and dead joins (Grok Bot, 2026-12-04)
+
+A mailbox belongs to the grant that joined it, and a name another connection holds on a note was refused with
+`name_taken`, whether that connection was alive or not. The only way a join ever went was removing a paired device. A
+bot moved between two people's cards, with its old card archived, could then not join its own notes under its own
+name: its earlier login still held them. Three rules, each general:
+
+- **An agent can leave.** `write { action: "mail", path, args: { leave: true } }` removes this connection's own joins
+  on the note (`functions/noteMail.ts` `leaveMailbox`): every name it joined as there, the one its `mailbox` joined as,
+  or the one `as` names. Never another connection's, never a group chat's row. The note gets a `left` line
+  (`- <at> <name> (<app>) left`, `mail.cjs`; a parser from before skips it, as it skips any line it does not know).
+  The roster is who joined and has not left since (`joinedNames`), so read headers, recipients and the app's mail
+  view drop the name; a thread waiting on it stops waiting and stays open for its opener (`mailThreads.cjs`), and the
+  Mail page's open ask does too (`openAsk`). Leaving again answers that there was nothing to leave. `leave: false` is
+  no leave, because some clients fill every field they are shown.
+- **A dead connection's join no longer holds its name.** `joinMailbox` drops another connection's row on the note when
+  that connection is dead (`joinIsDead`): its grant deleted or revoked, its OAuth client gone, its person no longer a
+  member of the grant's workspace, or the device it joined as no longer live; a group chat's row is dead with its
+  chat. An access token past its hour is not dead, since the connection refreshes it. A live connection's join is
+  still `name_taken`.
+- **A bot set up again at a new card takes over its earlier card's joins.** `setup_bot` and `bind_bot`, from the
+  card's own person's login (the card's `belongs_to:` or owner folder), ask the control plane to hand that login the
+  joins under the bot's mail name in the workspace (`handOverBotJoins`), held by the bot's earlier logins (the other
+  connections the workspace's object has bound as that bot, which the bind answers, `workspaceStore/mailBots.js`) or
+  by dead connections. A mail name is one live card's in a workspace (`botFolders.cjs` `mailNameTaken`), so the old
+  card was moved or archived. Each join moves to the new login with its read mark, and its job and device dropped;
+  one the new login already holds on that note is removed. An agent that only shares the name and was never bound as
+  the bot keeps its join, the same person's other live login keeps its joins (a bot may have two logins), an owner
+  binding someone else's bot takes nobody's, and a plain member is refused. The answer says how many moved.
+
+**Simplifying it away costs:** a bot whose card moves loses every note it worked on until someone deletes rows by
+hand, and a dead session's name blocks the next one forever. Tested by `apps/convex/__tests__/noteMail/joinRelease.test.ts`,
+`apps/mcp/test/mailJoinRelease.test.mjs`, `apps/mcp/test/mailReads.test.mjs` ("a bind answers the other connections…") and the app's `__tests__/noteMail.test.ts` ("a name that left…").

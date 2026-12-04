@@ -11,8 +11,9 @@ export interface MailEvent {
   from: string;
   /** The app an agent wrote from, or null for a person. */
   app: string | null;
-  kind: "joined" | "mail";
-  /** `everyone` or a joined name; null for a join. */
+  /** `left`: the name left the note's mail (`write { action: "mail", args: { leave: true } }`). */
+  kind: "joined" | "left" | "mail";
+  /** `everyone` or a joined name; null for a join or a leave. */
   to: string | null;
   /** `note` when untagged; null for a join. */
   mailKind: MailKind | null;
@@ -48,11 +49,13 @@ export declare function appWithOwner(raw: unknown, owner: unknown): string | nul
 export declare function splitApp(signed: unknown): { app: string | null; owner: string | null };
 export declare function appendMail(
   text: string,
-  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null },
+  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "left" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null },
 ): { changes: CommentChange[]; error?: undefined } | { error: string; changes?: undefined };
 export declare function stripMail(text: string): string;
 export declare function newFor(events: MailEvent[], name: string, since: string | null): MailEvent[];
 export declare function describeEntry(event: MailEvent): string;
+/** The names in the note's mail now: whose newest join or leave line is a join. */
+export declare function joinedNames(events: readonly MailEvent[]): string[];
 export declare function pairCount(
   events: MailEvent[],
   from: string,

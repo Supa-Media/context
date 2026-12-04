@@ -72,6 +72,9 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       workspaceId: session.workspaceId,
       join: (path, name, jobId, machineId) => controlPlane.joinMailbox(session.accessToken, session.workspaceId, path, name, jobId, machineId),
       get: (mailboxId) => controlPlane.getMailbox(session.accessToken, mailboxId),
+      leave: (path, name) => controlPlane.leaveMailbox(session.accessToken, session.workspaceId, path, name),
+      // A bot bound at its new card takes over its earlier card's joins under its mail name (`tools/notes/botBind.js`).
+      handOver: (name, fromGrants) => controlPlane.handOverBotJoins(session.accessToken, session.workspaceId, name, fromGrants),
       read: (mailboxId, readThrough) => controlPlane.markMailRead(session.accessToken, mailboxId, readThrough),
       deliver: (line) =>
         deliverMail(env, {

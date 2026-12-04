@@ -5,6 +5,11 @@
  *    `{ mailbox }`, `{ error: "name_taken" | "refused" }`, or `{ error: "own_name", name }` when a job part joins
  *    under a name that is not its job's own.
  *  - `POST /gateway/mail/get` `{ accessToken, mailboxId }` → `{ mailbox | null }`.
+ *  - `POST /gateway/mail/leave` `{ accessToken, workspaceId, path, name? }` → `{ left: [names] }` or
+ *    `{ error: "refused" }`: this connection's own joins on the note removed (`leaveMailbox`).
+ *  - `POST /gateway/mail/hand-over` `{ accessToken, workspaceId, name, fromGrants? }` → `{ moved }` or
+ *    `{ error: "refused" }`: a bot set up again at a new card takes over the joins its earlier logins (`fromGrants`, as
+ *    the workspace's object has them bound) or dead connections left under its mail name (`handOverBotJoins`).
  *  - `POST /gateway/mail/read` `{ accessToken, mailboxId, readThrough }` → `{ ok }`.
  *  - `POST /gateway/mail/jobs` `{ accessToken, workspaceId, path }` →
  *    `{ mailboxes: [{ mailboxId, name, jobId | machineId and machineWorkspaceId, own }] }`.
@@ -19,7 +24,7 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
-import { json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { json, randomOpaqueToken, stringArrayField, stringField } from "../gatewayAuth";
 
 export async function gatewayMailJoinHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const accessToken = stringField(body, "accessToken");
@@ -49,6 +54,37 @@ export async function gatewayMailJoinHandler(ctx: ActionCtx, body: Record<string
   }
   if (answer.ok) return json({ mailbox: answer.mailbox });
   return json(answer.error === "own_name" ? { error: answer.error, name: answer.name } : { error: answer.error });
+}
+
+export async function gatewayMailLeaveHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const accessToken = stringField(body, "accessToken");
+  const workspaceId = stringField(body, "workspaceId");
+  const path = stringField(body, "path");
+  const name = body.name === undefined ? undefined : stringField(body, "name");
+  if (accessToken === null || workspaceId === null || path === null || name === null) return json({ error: "refused" });
+  const answer = await ctx.runMutation(internal.functions.noteMail.leaveMailbox, {
+    hashedAccessToken: await hashToken(accessToken),
+    workspaceId,
+    path,
+    ...(name !== undefined ? { name } : {}),
+  });
+  return json(answer.ok ? { left: answer.left } : { error: "refused" });
+}
+
+export async function gatewayMailHandOverHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const accessToken = stringField(body, "accessToken");
+  const workspaceId = stringField(body, "workspaceId");
+  const name = stringField(body, "name");
+  // The bot's other logins, as the workspace's object has them bound; absent is none.
+  const fromGrants = body.fromGrants === undefined ? [] : stringArrayField(body, "fromGrants");
+  if (accessToken === null || workspaceId === null || name === null || fromGrants === null || fromGrants.length > 50) return json({ error: "refused" });
+  const answer = await ctx.runMutation(internal.functions.noteMail.handOverBotJoins, {
+    hashedAccessToken: await hashToken(accessToken),
+    workspaceId,
+    name,
+    fromGrants,
+  });
+  return json(answer.ok ? { moved: answer.moved } : { error: "refused" });
 }
 
 export async function gatewayMailGetHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {

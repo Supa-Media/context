@@ -23,6 +23,23 @@ export function createMailMethods({ post }) {
       });
     },
 
+    /**
+     * Leave a note's mail: this token's grant's own joins on the note removed, all of them or only `name`'s
+     * (`functions/noteMail.ts` `leaveMailbox`). `{ left: [names] }` (empty when nothing was joined) or `{ error }`.
+     */
+    async leaveMailbox(accessToken, workspaceId, path, name) {
+      return await post("/gateway/mail/leave", { accessToken, workspaceId, path, ...(typeof name === "string" ? { name } : {}) });
+    },
+
+    /**
+     * A bot bound at its new card takes over the joins its earlier card left under its mail name in this workspace:
+     * those held by `fromGrants` (its other logins, as the workspace's object has them bound) or by dead connections
+     * (`functions/noteMail.ts` `handOverBotJoins`). `{ moved }` or `{ error: "refused" }`.
+     */
+    async handOverBotJoins(accessToken, workspaceId, name, fromGrants = []) {
+      return await post("/gateway/mail/hand-over", { accessToken, workspaceId, name, fromGrants: Array.isArray(fromGrants) ? fromGrants : [] });
+    },
+
     /** The mailbox this token's grant joined, or null. */
     async getMailbox(accessToken, mailboxId) {
       const answer = await post("/gateway/mail/get", { accessToken, mailboxId });

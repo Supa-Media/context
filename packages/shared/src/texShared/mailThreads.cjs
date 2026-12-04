@@ -53,6 +53,14 @@ const isName = (to) => typeof to === "string" && to !== "" && to !== EVERYONE;
 function threadsOf(events, now = Date.now()) {
   const threads = new Map();
   for (const event of Array.isArray(events) ? events : []) {
+    // A name that left the note's mail is waited on no longer: its threads stay open, for their opener to close or send
+    // on, and stop counting as waiting in every check-in and roster (Grok Bot, 2026-12-04).
+    if (event?.kind === "left") {
+      for (const thread of threads.values()) {
+        if (thread.state === "waiting" && thread.waitingOn === event.from) Object.assign(thread, { state: "open", waitingOn: null, since: event.at });
+      }
+      continue;
+    }
     if (event?.kind !== "mail" || typeof event.thread !== "string") continue;
     let thread = threads.get(event.thread);
     if (thread === undefined) {
