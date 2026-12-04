@@ -34,6 +34,9 @@ import { capRefusal, effectiveCaps, hostFromSteps, type BrowseOutcome, type Bloc
 import { PROFILE_GONE, browserUseConfigured, createBrowser, creditBalanceUsd, disableBrowserProxy, sessionSpend, stopBrowser, type BrowserUseKey, type BrowserUseSession } from "./browserUse";
 import { ledgerStub, safeRecord, type LedgerEnv, type OwnedSession } from "./browserUseLedger";
 
+/** What `createBrowser` throws that may leave this Worker: its own fixed words, a status and a plain reason code. */
+const CREATE_FAILURE = /^browser-use (?:\d{3}(?: [a-z][a-z_]{1,59})?|gave no session|call refused)$/;
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -359,8 +362,11 @@ async function runOnBrowserUse(
       ...(result.jar ? { jar: result.jar } : {}),
       ...(profileGone ? { profileGone: true } : {}),
     });
-  } catch {
-    return json({ provider: "browser-use", session: created?.id, fallbackRefused: false, error: "the browser could not do that" }, created ? 502 : 503);
+  } catch (error) {
+    // A browser that never started says why, in this Worker's own words (`createBrowser`): the vendor's status and
+    // its reason code, so the gateway's log (tex `tex_browser_use_refused`) can tell a spend limit from a busy account.
+    const why = !created && error instanceof Error && CREATE_FAILURE.test(error.message) ? error.message : "the browser could not do that";
+    return json({ provider: "browser-use", session: created?.id, fallbackRefused: false, error: why }, created ? 502 : 503);
   } finally {
     // A session this call created is stopped unless it was kept for the next
     // step. A reused session stays up for its own idle stop.

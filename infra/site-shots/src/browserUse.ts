@@ -76,12 +76,23 @@ export async function createBrowser(env: BrowserUseKey, minutes: number, owner: 
   const profileId = profile !== null && ID.test(profile) ? profile : null;
   const response = await call(env, "POST", "/api/v4/browsers", { timeout, metadata: { owner }, ...(profileId !== null ? { profileId } : {}) }, fetcher);
   if (response.status === 404 && profileId !== null) throw new Error(PROFILE_GONE);
-  if (!response.ok) throw new Error(`browser-use ${response.status}`);
+  if (!response.ok) throw new Error(`browser-use ${response.status}${await vendorReason(response)}`);
   const body = (await response.json().catch(() => null)) as { id?: unknown; cdpUrl?: unknown } | null;
   const id = typeof body?.id === "string" && ID.test(body.id) ? body.id : "";
   const cdpUrl = typeof body?.cdpUrl === "string" && /^wss:\/\//.test(body.cdpUrl) ? body.cdpUrl : "";
   if (!id || !cdpUrl) throw new Error("browser-use gave no session");
   return { id, cdpUrl };
+}
+
+/**
+ * The vendor's documented reason code on a refused create (402: `insufficient_credits` or
+ * `api_key_monthly_spend_limit_reached`), as " <code>", or "". Only a plain code is kept: never its message, which
+ * may name the key or the account.
+ */
+async function vendorReason(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { reason?: unknown; detail?: { reason?: unknown } } | null;
+  const reason = body?.detail?.reason ?? body?.reason;
+  return typeof reason === "string" && /^[a-z][a-z_]{1,59}$/.test(reason) ? ` ${reason}` : "";
 }
 
 /**
