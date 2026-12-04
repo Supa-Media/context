@@ -29,6 +29,22 @@ const FORM_ANSWER_TOOLS = new Set(["submit_form", "update_submission", "retract_
 
 const WRAPPED = new WeakMap();
 
+/**
+ * How long a sheet save waits for the workspace object to take the hand-over. The bytes have already landed by then,
+ * so a hung object is one lost wake, never a stalled tool call.
+ */
+export const FORM_HANDOVER_TIMEOUT_MS = 2000;
+
+/** `promise`, or a rejection once `ms` pass without it settling; the timer never outlives the race. */
+async function withinTimeout(promise, ms) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("form hand-over timed out")), ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const isFormAnswerTool = (name) => FORM_ANSWER_TOOLS.has(name);
 
 /** Whether form wakes are on for this deployment. */
@@ -63,9 +79,9 @@ export function formWatchedStore(store, { env, session, tool, client = null }) {
     if (text === null || isEncryptedNote(text)) return put;
     try {
       object ??= workspaceClient(env, workspaceId)?.form ?? null;
-      await object?.saved({ path: sheet, etag: put.etag ?? null, text, own, workspaceKind });
+      if (object) await withinTimeout(object.saved({ path: sheet, etag: put.etag ?? null, text, own, workspaceKind }), FORM_HANDOVER_TIMEOUT_MS);
     } catch {
-      // The save landed; a lost hand-over is a lost wake, never a failed write.
+      // The save landed; a lost or timed-out hand-over is a lost wake, never a failed or stalled write.
     }
     return put;
   };

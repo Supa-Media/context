@@ -1,0 +1,65 @@
+# Forms A3 live against staging: an answer submitted to a form through the
+# gateway wakes the owner's Tex (docs/decisions/forms/form-wakes.md).
+#
+# Runs scripts/staging-form-wake-live.mjs in two steps, so each secret sits on
+# one step alone:
+#   run   signs in as the seeded alpha persona (docs/staging.md) on
+#         its personal workspace, writes a form named for this run, its answers
+#         sheet forms/<name>/<name>.csv and a playbook with mode: none, writes a
+#         .csv no form names, submits one fake answer through the gateway,
+#         waits out the 2-minute window, then archives everything it made,
+#         revokes its grant and signs out, whatever happened.
+#   logs  reads Workers Observability for context-mcp-staging and
+#         context-agent-staging over the run's window, keeping only event,
+#         outcome, rows, batched, reason and why as codes, and passes only when
+#         the gateway logged one form_rows_wake outcome=sent rows=1, Tex logged
+#         form_rows_in outcome=queued, and the unnamed sheet woke nothing.
+# It prints step names, timings and pass or fail: never a path, id, row value,
+# sign-in code or token.
+#
+# Manual, from main only: the job and its secrets run only for a dispatch of
+# main. Staging only: the staging environment, and the script refuses any
+# other APP_ENV or endpoint. It changes no flag; CONTEXT_FORMS_WAKE stays as
+# each deployment sets it.
+name: Form wake live (staging)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: form-wake-live-staging
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: A form answer wakes Tex on staging
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Submit one fake answer to a run-named form as the alpha persona
+        # The deploy key is on this step alone: it issues alpha's sign-in code
+        # inside the script (scripts/staging-sign-in-code.mjs), never printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: node scripts/staging-form-wake-live.mjs run
+      - name: Judge what staging's gateway and Tex logged
+        # Read-only use of the staging account's token, on this step alone.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/staging-form-wake-live.mjs logs

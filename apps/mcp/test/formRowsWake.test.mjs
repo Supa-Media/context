@@ -508,3 +508,36 @@ test("ws.form.saved and ws.form.own reach the watcher through the workspace obje
   await watch.runDue();
   assert.deepEqual(calls.map((call) => call.body.rows), [["r-00000001"]]);
 });
+
+/* ------------------- a hung workspace object never stalls the save ------------------- */
+
+test("a hand-over that never settles is given up after FORM_HANDOVER_TIMEOUT_MS; the save returns unchanged", async () => {
+  const { FORM_HANDOVER_TIMEOUT_MS } = await import("../src/forms/wakeFeed.js");
+  const env = { CONTEXT_FORMS_WAKE: "on" };
+  const session = { actorClientId: "claude", workspaceId: WORKSPACE, workspaceKind: "personal" };
+  let handed = 0;
+  // A workspace object that takes the call and never answers.
+  const hung = { saved: () => ((handed += 1), new Promise(() => {})) };
+  const files = new Map([[CSV, HEADER]]);
+  const store = memoryStore(files);
+  const expected = { etag: "m-next" };
+  const inner = store.put;
+  store.put = async (...args) => (await inner(...args), expected);
+  const watched = formWatchedStore(store, { env, session, tool: "write_note", client: hung });
+  const started = Date.now();
+  // The budget: the timeout plus a small grace, never the tens of seconds a hung object would hold the call for.
+  const budget = (FORM_HANDOVER_TIMEOUT_MS ?? 2000) + 1500;
+  let timer;
+  const put = await Promise.race([
+    watched.put(CSV, HEADER + row("r-00000001")),
+    new Promise((resolve) => (timer = setTimeout(() => resolve("stalled"), budget))),
+  ]);
+  clearTimeout(timer);
+  assert.notEqual(put, "stalled", "a hung hand-over stalled the save");
+  assert.equal(typeof FORM_HANDOVER_TIMEOUT_MS, "number");
+  assert.ok(FORM_HANDOVER_TIMEOUT_MS > 0 && FORM_HANDOVER_TIMEOUT_MS <= 2000, "a short bound, about two seconds");
+  assert.ok(Date.now() - started < budget);
+  assert.equal(put, expected, "the save's own result comes back unchanged");
+  assert.equal(handed, 1, "the sheet was handed over once");
+  assert.ok(files.get(CSV).includes("r-00000001"), "the bytes landed");
+});
