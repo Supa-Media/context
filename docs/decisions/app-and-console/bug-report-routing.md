@@ -39,8 +39,8 @@ bot's own mailbox, with a due date, a nudge and an escalation, and it never drop
 - **Scope.** Only in the workspace the usage source runs in (one workspace, named in gateway config, whose sheets are
   owners only), and only to bots whose cards are in that workspace. Nothing is read or sent across workspaces, and no
   access is widened: the ask names a path the holder already reaches or does not.
-- **Behind a flag.** `CONTEXT_BUG_ROUTING = "on"`, set for staging and previews first, then production once its tests
-  and Bug Basher's gate were green. Off, the sync hands nothing over and the object writes nothing.
+- **Behind a flag.** `CONTEXT_BUG_ROUTING = "on"`, set for staging and previews first (#252), then production once its
+  tests and Bug Basher's gate were green. Off, the sync hands nothing over and the object writes nothing.
 
 **What a "simplification" would cost.** Putting the report's words in the ask leaks a person's report to every reader
 of a bot's mailbox. Sending to the area's mail note brings back the silent drop. Caching the holder sends asks to
