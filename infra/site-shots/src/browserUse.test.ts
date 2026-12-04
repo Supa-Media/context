@@ -415,6 +415,11 @@ describe("the block log", () => {
       { at: 4, kind: "job", provider: "browserbase", host: "shop.example", outcome: "ok", durationMs: 500, fallback: { ran: false } },
     ];
     expect(summarizeBrowseLog(rows)).toMatchObject({ jobs: 2, blocks: 1, byReason: { "403": 1 }, fallbacks: 1, vendorRefused: 1, fallbackCostUsd: 0.012, byProxy: { managed: 0, direct: 1 } });
+    // Job rows by the browser that answered, and how many tried the other browser: a staging run proves its job stayed on Browser Use.
+    expect(summarizeBrowseLog(rows)).toMatchObject({ jobsByProvider: { cloudflare: 0, browserbase: 2, "browser-use": 0 }, jobFallbacks: 1 });
+    const onBrowserUse = summarizeBrowseLog([{ at: 6, kind: "job", provider: "browser-use", host: "en.wikipedia.org", outcome: "ok", durationMs: 900, fallback: { ran: false } }]);
+    expect(onBrowserUse).toMatchObject({ jobs: 1, jobsByProvider: { cloudflare: 0, browserbase: 0, "browser-use": 1 }, jobFallbacks: 0, fallbacks: 0 });
+    expect(summarizeBrowseLog([])).toMatchObject({ jobsByProvider: { cloudflare: 0, browserbase: 0, "browser-use": 0 }, jobFallbacks: 0 });
     const after = summarizeBrowseLog([...rows, { at: 5, kind: "call", provider: "browserbase", host: "wwws.airfrance.com", outcome: "site_blocked", reason: "403", durationMs: 200 }]);
     expect(after.blocks).toBe(2);
     expect(after.byReason["403"]).toBe(2);

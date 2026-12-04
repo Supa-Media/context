@@ -197,6 +197,10 @@ export interface BrowseLogSummary {
   fallbackCostUsd: number;
   /** Browser Use sessions by the proxy setting that produced the logged result. */
   byProxy: { managed: number; direct: number };
+  /** Job rows by the browser that produced the answer. */
+  jobsByProvider: Record<BrowseLogRow["provider"], number>;
+  /** Job rows on which the gateway tried the other browser after a site block. */
+  jobFallbacks: number;
 }
 
 /**
@@ -214,9 +218,13 @@ export function summarizeBrowseLog(rows: readonly BrowseLogRow[]): BrowseLogSumm
   let vendorRefused = 0;
   let fallbackCostUsd = 0;
   const byProxy = { managed: 0, direct: 0 };
+  const jobsByProvider: BrowseLogSummary["jobsByProvider"] = { cloudflare: 0, browserbase: 0, "browser-use": 0 };
+  let jobFallbacks = 0;
   for (const row of rows) {
     if (row.kind === "job") {
       jobs += 1;
+      jobsByProvider[row.provider] += 1;
+      if (row.fallback?.ran === true) jobFallbacks += 1;
       const reason = row.outcome === "site_blocked" ? (row.reason ?? row.trigger) : row.trigger;
       if (row.outcome === "site_blocked" || row.trigger) {
         blocks += 1;
@@ -244,5 +252,7 @@ export function summarizeBrowseLog(rows: readonly BrowseLogRow[]): BrowseLogSumm
     vendorRefused,
     fallbackCostUsd: Math.round(fallbackCostUsd * 1_000_000) / 1_000_000,
     byProxy,
+    jobsByProvider,
+    jobFallbacks,
   };
 }
