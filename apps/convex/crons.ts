@@ -24,8 +24,10 @@
 
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
+import { paceForPreview } from "./functions/lib/previewCrons";
 
-const crons = cronJobs();
+// On a per-branch preview every job below runs at most hourly (`functions/lib/previewCrons.ts`).
+const crons = paceForPreview(cronJobs());
 
 /**
  * Sweep spent and abandoned authorization requests.
