@@ -141,7 +141,7 @@ test("a bot's folder regrouped under its owner in the object keeps its mail, rou
 
     // (a) A new line in the moved mail note tells the bot, at the note's new path, and its check-in finds it there.
     w.told.length = 0;
-    await w.writeMail("bots/ada/speed/mail/ada.md", { from: "@ada", text: "Still there?", at: new Date().toISOString() });
+    await w.writeMail("bots/ada/speed/mail/ada.md", { from: "@ada", to: "speed", text: "Still there?", at: new Date().toISOString() });
     assert.deepEqual(
       w.told.map(({ bot, area, note, from }) => ({ bot, area, note, from })),
       [{ bot: "speed", area: "bots/ada/speed", note: "bots/ada/speed/mail/ada.md", from: "@ada" }],

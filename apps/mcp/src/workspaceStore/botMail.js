@@ -191,15 +191,19 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     }
     // Any writer's line answers what waited for it here, wherever the note sits (a reply in another seat's mail).
     if (writer !== bot) routines?.inbox?.clear(writer, { noteId, note: row.path }, at);
+    // A close line drops the asks waiting in its thread, by the bot or anyone (`botInbox.js` `closeThread`).
+    if (newest.mailKind === "close") routines?.inbox?.closeThread?.({ noteId, note: row.path }, newest.thread, at);
     // An ack, a close or a new topic wakes nobody and is nobody's to answer (draft 3 §1): it only cleared the writer's.
     if (SILENT_KINDS.includes(newest.mailKind)) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
     // bot's own folder is mail to that bot, not a seat: only its correspondents' seats are kept there.
     if (folderBot === null || writer !== bot) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
+    // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
+    const helper = helperOfNote(row.path) !== null;
     // The other end of the conversation hears it too: the seat that asked, as whoever holds it now (Dev, 2026-11-28).
     for (const other of route.recipients(noteId, lines, { from: writer, to: newest.to }, bot)) {
-      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed });
-      if (ask) until.keep({ bot: other, noteId, note: row.path, text: newest.text, at });
+      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed, thread: newest.thread });
+      if (ask && !helper) until.keep({ bot: other, noteId, note: row.path, text: newest.text, at });
       tell({ bot: other, area, note: row.path, from: newest.from, ...threadOf(newest) });
     }
     if (bot === null || writer === bot) return;
@@ -208,8 +212,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const found = routines?.budget(area) ?? null;
     if (found !== null && routines.spent(found)) return;
     // Kept for a bot that checks in, whether or not a webhook takes it; never the message.
-    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed });
-    if (ask) until.keep({ bot, noteId, note: row.path, text: newest.text, at });
+    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed, thread: newest.thread });
+    if (ask && !helper) until.keep({ bot, noteId, note: row.path, text: newest.text, at });
     tell({ bot, area, note: row.path, from: newest.from, ...threadOf(newest) });
   }
 
