@@ -16,8 +16,8 @@ const SIZES = [16, 20, 28] as const;
 
 const PENS: readonly { pen: MailGlyphPen; label: string }[] = [
   { pen: 1, label: "Pen 1 · list weight" },
-  { pen: 2, label: "Pen 2 · fine" },
-  { pen: 3, label: "Pen 3 · brush grain (recommended)" },
+  { pen: 2, label: "Pen 2 · fine (recommended)" },
+  { pen: 3, label: "Pen 3 · brush grain" },
 ];
 
 const KINDS: readonly { kind: MailGlyphKind; word: string }[] = [

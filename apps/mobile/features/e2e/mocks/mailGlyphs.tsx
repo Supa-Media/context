@@ -53,13 +53,14 @@ const DRAWINGS: Readonly<Record<MailGlyphKind, readonly Stroke[]>> = {
     [[48, 60], [88, 18]],
   ],
   // The envelope, with a clock at its lower right: a face and two hands.
+  // The envelope drawn smaller, top left, so the mark at its corner stands clear of it instead of sitting on its line.
   waiting: [
-    ...envelope(8, 20, 78, 70),
-    circle(72, 72, 17, -100, 375, 14),
-    [[72, 64], [72, 72], [79, 76]],
+    ...envelope(6, 14, 68, 58),
+    circle(76, 74, 18, -100, 375, 14),
+    [[76, 64], [76, 75], [85, 80]],
   ],
-  // The envelope, with a check at its lower right.
-  answered: [...envelope(8, 20, 78, 70), [[60, 74], [69, 83], [86, 64]]],
+  // The envelope, with a check at its lower right, clear of the envelope.
+  answered: [...envelope(6, 14, 68, 58), [[58, 76], [71, 89], [94, 62]]],
 };
 
 /** The ink one drawing is stroked with at one size and pen (`inkFor`, as `JobIcon` takes it). */

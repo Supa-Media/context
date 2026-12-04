@@ -3,7 +3,7 @@
  *
  * - **A · Face leads**: the owner's face, the title, the existing `ThreadState` (dot and "from · state"), the age.
  * - **B · State pill**: a smaller face, the title, "from · age" under it, and the state as a `Pill` at the right.
- * - **C · Drawn status**: a hand-drawn status glyph (`mocks/mailGlyphs.tsx`, pen 3) carries the state, no dot.
+ * - **C · Drawn status**: a hand-drawn status glyph (`mocks/mailGlyphs.tsx`, pen 2) carries the state, no dot.
  *
  * Unread is the same in every option: the title is the `rowTitle` variant (600 weight) and there is no dot. One green
  * means answered, and nothing else. Nothing here reaches a gateway; the threads are fixed.
@@ -67,7 +67,7 @@ function RowLead({ option, sample }: { option: Option; sample: Sample }) {
   if (option === "face") return <OwnerFace face={sample.face} size={20} />;
   if (option === "pill") return <OwnerFace face={sample.face} size={16} />;
   const ink = sample.state.tone === "warn" ? colors.warn : sample.state.tone === "ok" ? colors.ok : colors.muted;
-  return <MailGlyph kind={sample.glyph} size={20} ink={ink} pen={3} />;
+  return <MailGlyph kind={sample.glyph} size={20} ink={ink} pen={2} />;
 }
 
 function RowBody({ option, sample }: { option: Option; sample: Sample }) {
