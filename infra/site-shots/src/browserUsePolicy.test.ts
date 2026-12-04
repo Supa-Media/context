@@ -50,7 +50,7 @@ function vendor() {
     const url = String(input);
     const method = init?.method ?? "GET";
     if (url.endsWith("/api/v2/billing/account")) return Response.json({ totalCreditsBalanceUsd: 10 });
-    if (method === "POST" && url.endsWith("/api/v4/browsers")) return Response.json({ id: SESSION, cdpUrl: `wss://cdp.example/${SESSION}` }, { status: 201 });
+    if (method === "POST" && url.endsWith("/api/v4/browsers")) return Response.json({ id: SESSION, cdpUrl: `wss://s1.cdp.browser-use.com/${SESSION}` }, { status: 201 });
     if (method === "GET") return Response.json({ id: SESSION, status: "stopped", browserCost: "0.010000", proxyCost: "0.002000", proxyUsedMb: "1" });
     if (method === "PATCH") return Response.json({ ok: true });
     return new Response("missing", { status: 404 });
@@ -225,7 +225,7 @@ describe("warnings on the route and in /browse/blocks", () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const period = nyPeriod(new Date());
     const book = new BrowseLedger(kv({ spend: { day: period.day, dayUsd: 2.245, month: period.month, monthUsd: 2.245 } }));
-    const ended = await endBrowserUseSession(envFor(book), { id: SESSION, cdpUrl: "wss://cdp.example/x", host: "shop.example", started: Date.now(), outcome: "ok", charged: false, caps: LIVE }, vendor());
+    const ended = await endBrowserUseSession(envFor(book), { id: SESSION, cdpUrl: "wss://s1.cdp.browser-use.com/x", host: "shop.example", started: Date.now(), outcome: "ok", charged: false, caps: LIVE }, vendor());
     expect(ended).toBe(true);
     expect((await book.warnings()).map((row) => [row.period, row.level])).toEqual([
       ["day", 50],

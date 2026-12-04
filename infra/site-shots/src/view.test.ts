@@ -78,7 +78,7 @@ function fakeApi({ running = [] as Array<Record<string, unknown>> } = {}) {
 const MINE = { id: "mine", connectUrl: "wss://connect.example/mine", userMetadata: { owner: OWNER } };
 const THEIRS = { id: "theirs", connectUrl: "wss://connect.example/theirs", userMetadata: { owner: OTHER } };
 const USE_SESSION = "11111111-1111-1111-1111-111111111111";
-const USE_CDP = `wss://cdp.example/${USE_SESSION}`;
+const USE_CDP = `wss://s1.cdp.browser-use.com/${USE_SESSION}`;
 
 function ledgerEnv(book: BrowseLedger) {
   return {
@@ -334,7 +334,7 @@ describe("viewOnBrowserbase", () => {
     const book = new BrowseLedger(ledgerKv());
     await book.remember(OWNER, {
       id: USE_SESSION,
-      cdpUrl: "wss://cdp.example/browser-use",
+      cdpUrl: "wss://s1.cdp.browser-use.com/browser-use",
       host: "wwws.airfrance.com",
       started: Date.now(),
       outcome: "error",
@@ -352,7 +352,7 @@ describe("viewOnBrowserbase", () => {
     const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
     expect(response.status).toBe(200);
     expect(api.connected).toEqual(["https://connect.example/mine"]);
-    expect(api.connected.join(" ")).not.toContain("cdp.example");
+    expect(api.connected.join(" ")).not.toContain("s1.cdp.browser-use.com");
     expect(await book.recall(OWNER)).toBeNull();
     expect(api.calls.some((entry) => entry.method === "PATCH" && entry.url.includes(USE_SESSION))).toBe(true);
   });
@@ -361,7 +361,7 @@ describe("viewOnBrowserbase", () => {
     const book = new BrowseLedger(ledgerKv());
     await book.remember(OWNER, {
       id: USE_SESSION,
-      cdpUrl: "wss://cdp.example/browser-use",
+      cdpUrl: "wss://s1.cdp.browser-use.com/browser-use",
       host: "wwws.airfrance.com",
       started: Date.now(),
       outcome: "ok",
@@ -378,7 +378,7 @@ describe("viewOnBrowserbase", () => {
     };
     const response = await viewOnBrowserbase(env, "/view/frame", { owner: OWNER }, api.fetcher);
     expect(response.status).toBe(200);
-    expect(api.connected).toEqual(["https://cdp.example/browser-use"]);
+    expect(api.connected).toEqual(["https://s1.cdp.browser-use.com/browser-use"]);
     expect(await book.recall(OWNER)).not.toBeNull();
   });
 
