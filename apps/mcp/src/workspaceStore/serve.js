@@ -343,6 +343,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (path === "" || !judge.sees({ path })) return Response.json({ served: true, outcome: null });
       return Response.json({ served: true, ...store.areaRoutines.runNow(path) });
     }
+    // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
+    if (op === "ws.form.saved" || op === "ws.form.own") {
+      if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      return Response.json(op === "ws.form.saved" ? store.formRows.saved(fields) : store.formRows.own(fields));
+    }
     switch (op) {
       case "ws.read": {
         const behind = await waitForMarks(store.marks ?? null);
