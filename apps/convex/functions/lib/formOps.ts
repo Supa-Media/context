@@ -44,7 +44,7 @@
  */
 
 import {
-  emptyResponsesFile,
+  emptyResponsesFile, isResponsesFilePath,
   newResponseId,
   parseFormBlocks,
   parseResponsesFile,
@@ -272,7 +272,7 @@ async function resolveForm(
 
   const config = chosen.config;
   const responsesPath = normalizePath(config.responses);
-  if (responsesPath === null || !responsesPath.endsWith(".md") || responsesPath === path) {
+  if (responsesPath === null || !isResponsesFilePath(responsesPath) || responsesPath === path) {
     throw refuse("FORM_INVALID", "This form names a response file that cannot be written.");
   }
   return { config, responsesPath };
@@ -328,7 +328,7 @@ export async function runFormAction(
     }
 
     const applied = applyAction(config, parsed.responses, options.actor, options.action);
-    const rendered = renderResponsesFile(config, applied.responses) as string;
+    const rendered = renderResponsesFile(config, applied.responses, parsed) as string;
     const put = await store.put(responsesPath, rendered, {
       onlyIf: { etagMatches: object.etag },
     });
@@ -416,7 +416,7 @@ export async function readResponseForNotification(
     cannot be reached is not one either — so the property is stated here
     instead of being enforced twice, where it is enforced once and tested.
   */
-  if (!responsesPath.endsWith(".md") || isPlumbing(responsesPath)) return null;
+  if (!isResponsesFilePath(responsesPath) || isPlumbing(responsesPath)) return null;
 
   const state = await loadPrivacyState(store);
   if (!canSee(responsesPath, clearance.scope, state.rules, state.overrides, clearance.names)) {
@@ -713,7 +713,7 @@ export async function ensureFormResponseFiles(
     const responsesPath = normalizePath(config.responses);
     if (
       responsesPath === null ||
-      !responsesPath.endsWith(".md") ||
+      !isResponsesFilePath(responsesPath) ||
       isPlumbing(responsesPath) ||
       responsesPath === options.notePath
     ) {

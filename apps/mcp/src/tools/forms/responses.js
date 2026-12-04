@@ -32,6 +32,7 @@ import { recordChange } from "../../activity/record.js";
 import { replaceText as replaceCollaborationText } from "@context/collaboration";
 import { toolError, toolText } from "../results.js";
 import { writesOneRule } from "../../privacy/state.js";
+import { isResponsesFilePath } from "../../forms/csvResponses.js";
 
 /**
  * May this connection's own write reach the file a form collects into?
@@ -119,7 +120,7 @@ async function resolveForm(store, scope, rules, overrides, args) {
 
   const config = chosen.config;
   const responses = normalizePath(config.responses);
-  if (!responses || !responses.endsWith(".md") || isPlumbing(responses) || !writesOneRule(responses)) {
+  if (!responses || !isResponsesFilePath(responses) || isPlumbing(responses) || !writesOneRule(responses)) {
     return { refusal: toolError("this form names a response file that cannot be written; tell an editor of the form to fix its responses path") };
   }
   if (responses === path) {
@@ -183,7 +184,7 @@ export async function mutateFormResponses(store, scope, rules, overrides, args, 
     const applied = mutate(current.responses, { config, actor });
     if (applied.refusal) return applied.refusal;
 
-    const rendered = renderResponsesFile(config, applied.responses);
+    const rendered = renderResponsesFile(config, applied.responses, current.sheet);
     let body = rendered;
     if (isEncryptedNote(current.stored)) {
       const sealed = await sealNoteContent(store, rendered, current.stored);
@@ -277,7 +278,7 @@ export async function ensureFormResponseFiles(store, scope, rules, overrides, bl
     const responsesPath = normalizePath(block.config.responses);
     if (
       !responsesPath ||
-      !responsesPath.endsWith(".md") ||
+      !isResponsesFilePath(responsesPath) ||
       isPlumbing(responsesPath) ||
       !writesOneRule(responsesPath) ||
       responsesPath === notePath

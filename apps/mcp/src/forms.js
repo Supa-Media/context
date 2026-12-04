@@ -57,4 +57,5 @@ export {
   unescapeBlock,
 } from "./forms/render.js";
 export { parseResponsesFile } from "./forms/parseResponses.js";
+export { isResponsesFilePath } from "./forms/csvResponses.js";
 export { renderFormBlock } from "./forms/renderBlock.js";

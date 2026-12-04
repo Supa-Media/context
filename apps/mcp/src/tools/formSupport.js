@@ -106,6 +106,8 @@ export async function readFormResponses(store, config, responsesPath) {
     etag: collaboration?.etag ?? object.etag,
     stored,
     responses: parsed.responses,
+    // A `.csv` answers file's columns, so the rewrite keeps a person's own ones.
+    ...(parsed.columns ? { sheet: { columns: parsed.columns } } : {}),
     ...(collaboration ? { collaboration } : {}),
   };
 }

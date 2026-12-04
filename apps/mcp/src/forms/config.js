@@ -1,3 +1,4 @@
+import { isResponsesFilePath } from "./csvResponses.js";
 import {
   FORM_ID_RE,
   LAYOUTS,
@@ -26,7 +27,9 @@ export function normalizeConfig(raw, fieldMaps) {
 
   const responses = raw.get("responses");
   if (typeof responses !== "string" || !responses) return { error: '"responses" is required' };
-  if (!responses.endsWith(".md")) return { error: '"responses" must be a path ending in .md' };
+  if (!isResponsesFilePath(responses)) {
+    return { error: '"responses" must be a path ending in .csv (a sheet of answers) or .md' };
+  }
 
   const layout = raw.get("layout");
   if (typeof layout !== "string" || !layout) {
