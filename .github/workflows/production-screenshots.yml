@@ -1,0 +1,68 @@
+name: Production screenshots
+
+# Screenshots context.lc's public pages signed out, at 390, 1440 and 1920 and in
+# light and dark, so the design seat can re-check a UI defect and the daily UI
+# diff audit can see what shipped (Steve Jobs for Urkel, 2026-12-04). Nothing is
+# signed in and no secret is read: the pictures are this run's artifact. See
+# packages/sandbox/src/production-screenshots.mjs.
+on:
+  workflow_dispatch:
+    inputs:
+      shots:
+        description: "Paths with optional steps, ';'-separated (see screenshots.mjs). Empty: home, pricing, connect and login."
+        type: string
+        default: ""
+      schemes:
+        description: "light, dark, or both"
+        type: choice
+        options: ["light,dark", "light", "dark"]
+        default: "light,dark"
+  # Before the 6 PM ET UI diff audit reads it.
+  schedule:
+    - cron: "37 21 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-screenshots
+  cancel-in-progress: true
+
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - run: pnpm install --frozen-lockfile
+
+      # Playwright 1.56 does not know the runner's newer Ubuntu, so it is told to fetch the 24.04 build
+      # (as Preview screenshots does); the runner's Chrome is the fallback.
+      - name: Take the pictures
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+          SHOTS: ${{ inputs.shots }}
+          SCHEMES: ${{ inputs.schemes || 'light,dark' }}
+          OUT_DIR: screenshots
+        run: |
+          set -euo pipefail
+          pnpm --dir apps/mobile exec playwright install chromium || echo "Playwright's Chromium did not install; the runner's Chrome is used."
+          node packages/sandbox/src/production-screenshots.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: production-screenshots
+          path: screenshots/
+          retention-days: 14
+          if-no-files-found: warn
