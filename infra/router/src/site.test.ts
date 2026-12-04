@@ -56,11 +56,14 @@ const NO_PAGE = { title: null, description: null, siteName: null, cardVersion: n
 let calls: { url: string; body: string | null }[];
 let controlPlaneDown: boolean;
 let upstreamSetsCookie: boolean;
+/** The `Cookie` header the app upstream was handed, or null when it was handed none. */
+let upstreamCookie: string | null;
 
 beforeEach(() => {
   calls = [];
   controlPlaneDown = false;
   upstreamSetsCookie = false;
+  upstreamCookie = null;
   vi.stubGlobal(
     "fetch",
     async (input: Request | string, init?: RequestInit) => {
@@ -98,10 +101,12 @@ beforeEach(() => {
           ? new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { "Content-Type": "image/png" } })
           : new Response(null, { status: 404 });
       }
-      if (request.url.startsWith(ENV.EXPO_ORIGIN))
+      if (request.url.startsWith(ENV.EXPO_ORIGIN)) {
+        upstreamCookie = request.headers.get("Cookie");
         return new Response(`spa:${new URL(request.url).pathname}`, {
           headers: upstreamSetsCookie ? { "Set-Cookie": "session=from-upstream; Domain=ctxlc.site; Path=/" } : {},
         });
+      }
       throw new Error(`unexpected fetch ${request.url}`);
     },
   );
@@ -448,6 +453,19 @@ describe("the sites domain", () => {
     for (const path of ["/", "/writing/hello", "/robots.txt", "/api/auth/signin"]) {
       const response = await get(`https://globex.ctxlc.site${path}`);
       expect([path, response.headers.get("Set-Cookie")]).toEqual([path, null]);
+    }
+  });
+
+  it("never passes the visitor's cookie on, whichever site asked", async () => {
+    // The other direction of the same rule. Nothing on a site reads a cookie, and the domain is off
+    // the Public Suffix List, so a cookie one workspace's site set for ctxlc.site is sent by the
+    // browser to every other workspace's site; on a custom domain it is whatever else that domain
+    // sets. Neither is ours to carry upstream. `analyticsIngest.ts` and `devSignIn.ts` strip the
+    // inbound header for the same reason.
+    for (const host of ["https://globex.ctxlc.site", "https://docs.acme-test.com"]) {
+      upstreamCookie = null;
+      await get(`${host}/writing/hello`, { headers: { Cookie: "planted=by-another-site" } });
+      expect([host, upstreamCookie]).toEqual([host, null]);
     }
   });
 
