@@ -6,12 +6,13 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BOT_MAIL_RULES, CHECK_ANSWER_LINE, botMailRulesText } from "../src/orient/botMailRules.js";
+import { BOT_MAIL_RULES, CHECK_ANSWER_LINE, LEAVE_CALL, botMailRulesText } from "../src/orient/botMailRules.js";
 import { botGuideAnswer } from "../src/orient/botGuide.js";
 import { MAX_REASON } from "../src/workspaceStore/botEvents.js";
 import { MAX_FEEDBACK_REASON, FEEDBACK_ZONE } from "../src/workspaceStore/botFeedback.js";
 import { isRequest } from "../src/workspaceStore/botScorecard.js";
 import { noteWriteToolDefinitions } from "../src/tools/schemas/notes.js";
+import { areaToolDefinitions } from "../src/tools/schemas/areas.js";
 
 test("the rules carry the code's own limits and zone", () => {
   const text = botMailRulesText();
@@ -39,4 +40,13 @@ test("the write tool's mail args teach asks, close and kudos", () => {
   assert.match(mail.to.description, /ask/);
   assert.match(mail.reason.description, new RegExp(`at most ${MAX_REASON} characters`));
   assert.match(mail.kudos.description, /per New York day/);
+});
+
+test("the rules and the bot descriptors teach leaving and the hand-over (#263)", () => {
+  assert.ok(BOT_MAIL_RULES.some((line) => line.includes(LEAVE_CALL)));
+  assert.match(LEAVE_CALL, /leave: true/);
+  assert.match(botGuideAnswer("bots"), /revoked, removed or archived connection is free again/);
+  const props = areaToolDefinitions()[0].inputSchema.properties;
+  assert.match(props.bind_bot.description, /takes over the joins your earlier card left/);
+  assert.match(props.setup_bot.description, /takes over the joins your earlier card left/);
 });

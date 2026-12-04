@@ -75,12 +75,12 @@ export function areaToolDefinitions() {
           bind_bot: {
             type: "string",
             description:
-              "Your own bot name, said from your main chat: this connection is that bot here from now on, so what it writes is signed by the bot, and Context mails you a check to answer within 5 minutes. Needs no area.",
+              "Your own bot name, said from your main chat: this connection is that bot here from now on, so what it writes is signed by the bot, and Context mails you a check to answer within 5 minutes. When your card moved or the old one is archived and your mail name is kept, this takes over the joins your earlier card left under that name, so you can join those notes again. Needs no area.",
           },
           setup_bot: {
             type: "string",
             description:
-              "Your own bot name, said from your main chat: your whole Context setup in one call. It binds this connection as that bot (as bind_bot does), mails you the check, and answers with every step left, filled in for you: answer the check, what to remember, your webhook routine and your picture. Do them in order. Needs no area; pass nothing else with it.",
+              "Your own bot name, said from your main chat: your whole Context setup in one call. It binds this connection as that bot (as bind_bot does), mails you the check, and answers with every step left, filled in for you: answer the check, what to remember, your webhook routine and your picture. Do them in order. Like bind_bot, it takes over the joins your earlier card left under your mail name when the card moved or the old one is archived. Needs no area; pass nothing else with it.",
           },
           start_helper: {
             type: "object",
