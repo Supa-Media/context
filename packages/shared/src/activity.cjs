@@ -113,7 +113,7 @@ const MAX_ENTRY_PATHS = 5;
 const MAX_SUMMARY_LENGTH = 140;
 
 const { KINDS, SUBSTANCE, isEntryTime } = require("./activityVocabulary.cjs");
-const { CONSOLE_CLIENT_NAME, actorLabel, clientOf } = require("./activityActors.cjs");
+const { CONSOLE_CLIENT_NAME, actorLabel, botOf, clientOf } = require("./activityActors.cjs");
 const { decodeMoves, mergeMoves, movePairsOf } = require("./activityMoves.cjs");
 const { unseenCount, unseenPaths, visibleEntries } = require("./activityReading.cjs");
 
@@ -251,6 +251,8 @@ function entryFor(input) {
     vis: meta.team_visible === true ? "team" : "private",
     by: actor && typeof actor.name === "string" ? actor.name : null,
     via: actor ? clientOf(actor.client) : null,
+    // The bot this connection is bound as, by its short name, when the gateway names one (`activity/record.js`).
+    ...(botOf(input.bot) ? { bot: botOf(input.bot) } : {}),
     note: normalizeSummary(meta.summary),
     ...(moves.length ? { moves } : {}),
   };
@@ -321,6 +323,7 @@ function mergeable(existing, entry, windowMs) {
   if (!sameWork) return false;
   if ((existing.by || null) !== (entry.by || null)) return false;
   if (clientOf(existing.via) !== clientOf(entry.via)) return false;
+  if (botOf(existing.bot) !== botOf(entry.bot)) return false;
   const gap = Date.parse(entry.at) - Date.parse(existing.at);
   if (!Number.isFinite(gap) || gap < 0 || gap > windowMs) return false;
   if (existing.paths.includes(entry.paths[0])) return true;
@@ -523,6 +526,7 @@ function decodeEntry(raw) {
       vis: value.vis === "team" ? "team" : "private",
       by: typeof value.by === "string" ? value.by : null,
       via: clientOf(value.via),
+      ...(botOf(value.bot) ? { bot: botOf(value.bot) } : {}),
       note: typeof value.note === "string" ? value.note : null,
       ...(moves.length ? { moves } : {}),
     };

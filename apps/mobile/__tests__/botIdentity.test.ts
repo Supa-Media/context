@@ -1,0 +1,133 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * A bot is drawn by its own name and picture wherever a surface says who did something (Seyi, 2026-12-03: "bots aren't
+ * commenting as their identity and instead commenting as their models ... i need pictures and names"): the comment
+ * cards, the activity sentence, the folder header's faces and the note's last-change line. The gateway signs a bot's
+ * comments and activity lines with the bot's own short name (`apps/mcp/test/commentBotIdentity.test.mjs`); these are the
+ * readings of that name.
+ *
+ * ## Sabotage record
+ *
+ *   `avatar` always drawing the robot                              → "a comment signed with a bot's name wears its logo"
+ *   `actorOf` ignoring `entry.bot`                                 → "the folder header names the bot"
+ *   `whoSaid` ignoring `entry.bot`                                 → "the note's last-change line names the bot"
+ *   `botKey` keeping the `·` suffix                                → "a card's long name finds the bot"
+ */
+
+import { afterEach, describe, expect, test } from "@jest/globals";
+import { botFaceMap, botIdentityFor, botInitial, clearBots, setBotFaceMap, setBots, setBotSrc } from "../features/console/faces/botIdentity";
+import { avatar, message } from "../features/console/files/comments/dom";
+import { folderActivity } from "../features/console/home/folderHead";
+import { lastChangeOf } from "../features/console/activity/lastChange";
+import { rowText, type ActivityEntry } from "../features/console/activity/activity";
+
+afterEach(() => clearBots());
+
+const LOGO = "data:image/png;base64,AAAA";
+
+function directory() {
+  setBots([
+    { name: "Steve Jobs", keys: ["Steve Jobs", "steve-jobs", "steve-jobs-seyi"] },
+    { name: "Billy", keys: ["Billy", "billy"] },
+  ]);
+  setBotSrc("billy", LOGO);
+}
+
+describe("the directory", () => {
+  test("a name finds its bot by any word the bot answers to, and a card's long name finds the bot", () => {
+    directory();
+    expect(botIdentityFor("Steve Jobs")?.name).toBe("Steve Jobs");
+    expect(botIdentityFor("steve-jobs-seyi")?.name).toBe("Steve Jobs");
+    expect(botIdentityFor(" BILLY ")?.src).toBe(LOGO);
+    expect(botIdentityFor("Billy · Reviewer")?.name).toBe("Billy");
+  });
+
+  test("an app's name, a person and nobody are not bots", () => {
+    directory();
+    expect(botIdentityFor("Cursor")).toBeUndefined();
+    expect(botIdentityFor("Claude")).toBeUndefined();
+    expect(botIdentityFor(null)).toBeUndefined();
+  });
+
+  test("a logo read later is kept when the cards are read again", () => {
+    directory();
+    setBots([{ name: "Billy", keys: ["Billy", "billy"] }]);
+    expect(botIdentityFor("billy")?.src).toBe(LOGO);
+  });
+
+  test("the web view is handed the same directory", () => {
+    directory();
+    const wire = JSON.parse(JSON.stringify(botFaceMap()));
+    clearBots();
+    expect(botIdentityFor("billy")).toBeUndefined();
+    setBotFaceMap(wire);
+    expect(botIdentityFor("billy")).toEqual({ name: "Billy", src: LOGO });
+    expect(botIdentityFor("steve-jobs")).toEqual({ name: "Steve Jobs", src: null });
+  });
+
+  test("a bot with no logo has an initial, not a robot", () => {
+    expect(botInitial("Steve Jobs")).toBe("S");
+    expect(botInitial("")).toBe("?");
+  });
+});
+
+describe("a comment's author", () => {
+  test("a comment signed with a bot's name wears its logo", () => {
+    directory();
+    const node = avatar("Billy");
+    expect(node.className).toContain("cm-cmt-av-bot");
+    expect(node.querySelector("img")?.getAttribute("src")).toBe(LOGO);
+  });
+
+  test("a bot with no logo yet wears its initial, and a delegate's reply is still the bot's", () => {
+    directory();
+    expect(avatar("Steve Jobs").textContent).toBe("S");
+    expect(avatar("Billy for @sayo").querySelector("img")?.getAttribute("src")).toBe(LOGO);
+  });
+
+  test("an app's name is still the robot, and a person is still a face", () => {
+    directory();
+    expect(avatar("Cursor").className).toContain("cm-cmt-av-agent");
+    expect(avatar("@seyi").className).not.toContain("cm-cmt-av-bot");
+  });
+
+  test("a bot's name is not tagged 'agent'; an app's is", () => {
+    directory();
+    expect(message("Billy", "2026-12-04T04:00:00.000Z", "hi").querySelector(".cm-cmt-tag")).toBeNull();
+    expect(message("Cursor", "2026-12-04T04:00:00.000Z", "hi").querySelector(".cm-cmt-tag")?.textContent).toBe("agent");
+  });
+});
+
+const NOW = Date.UTC(2026, 11, 4, 5);
+const entry = (overrides: Partial<ActivityEntry>): ActivityEntry => ({
+  at: new Date(NOW - 14 * 60_000).toISOString(),
+  kind: "revised",
+  paths: ["areas/billy/about.md"],
+  n: 1,
+  vis: "team",
+  by: "@shyoh",
+  via: "Cursor",
+  note: null,
+  ...overrides,
+});
+
+describe("activity lines", () => {
+  test("the sentence names the bot, not '@shyoh's Cursor'", () => {
+    expect(rowText(entry({})).title).toMatch(/^@shyoh's Cursor revised/);
+    expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy revised/);
+  });
+
+  test("the folder header names the bot, and counts it once beside the app's own line", () => {
+    const view = folderActivity([entry({ bot: "Billy" }), entry({ bot: "Billy" }), entry({ bot: "Steve Jobs" }), entry({})], "areas", NOW);
+    expect(view.latest?.actor).toMatchObject({ name: "Billy", bot: "Billy", agent: true });
+    expect(view.actors.map((actor) => actor.name)).toEqual(["Billy", "Steve Jobs", "Cursor"]);
+  });
+
+  test("the note's last-change line names the bot", () => {
+    expect(lastChangeOf([entry({ bot: "Billy" })], "areas/billy/about.md", "@shyoh", NOW)?.text).toMatch(/^Billy changed this/);
+    expect(lastChangeOf([entry({})], "areas/billy/about.md", "@shyoh", NOW)?.text).toMatch(/^Cursor changed this/);
+  });
+});

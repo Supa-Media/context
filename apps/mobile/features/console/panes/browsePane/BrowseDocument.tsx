@@ -34,6 +34,7 @@ import { useTaskHost } from "./useTaskHost";
 import { folderCounts } from "../../home/folderHead";
 import { phoneRows } from "../../home/folderRows";
 import { PhoneFolderButtons, PhoneFolderHead } from "../../home/PhoneFolderHead";
+import { useBotDirectory } from "../../faces/useBotDirectory";
 import { PhoneHome } from "../../home/PhoneHome";
 import { folderTagTarget } from "../../home/folderTags";
 import { showTagOnHome } from "../../home/homeTag";
@@ -151,6 +152,8 @@ export function BrowseDocument({
   */
   const people = data.members?.members;
   const memberNames = useMemo(() => (people ?? []).map((member) => member.name ?? "").filter((name) => name !== ""), [people]);
+  // The workspace's bots and their logos, so a comment, an activity line or a face in the pile names the bot (`faces/botIdentity.ts`).
+  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId);
   // Tex in this note: the person's own Tex and the open note's log; its @ menu the people (who can't open it marked), then the bots (`comments/tex/`).
   const texInNote = useTexInNote({ tex: texChatTarget(data), note: noteRefOf(current?.id, files.editor), people: useMentionables(people, folderLists, { workspaceId: data.visitor !== undefined ? null : data.selectedContextId, slug: current?.slug, path: files.editor.path }) });
   // Adding, nesting and moving a project's tasks, through the console's own writes (undefined for who may not write).

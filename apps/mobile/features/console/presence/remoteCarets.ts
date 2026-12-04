@@ -55,7 +55,8 @@ import { StateEffect, StateField, RangeSetBuilder } from "@codemirror/state";
 import type { EditorState, Extension } from "@codemirror/state";
 import { clampToDocument, type PresenceMember } from "./protocol";
 import { cursorOffset } from "./sync";
-import { faceNode, robotNode } from "../faces/faceDom";
+import { botNode, faceNode, robotNode } from "../faces/faceDom";
+import { botIdentityFor } from "../faces/botIdentity";
 import { agentName } from "./agentName";
 import type * as Y from "yjs";
 import { darkColors } from "../../design/tokens";
@@ -120,8 +121,12 @@ class CaretWidget extends WidgetType {
       // a person's face, its owner's included (Dev2, 2026-09-28). The owner is
       // still in the flag's title and in the pile's list. Never initials.
       const { agent } = agentName(this.name);
+      // A login bound as a bot is named as that bot, so it wears the bot's logo, not the robot.
+      const bot = this.agent ? botIdentityFor(this.name) : undefined;
       const face = this.agent
-        ? robotNode("cm-presence-owner")
+        ? bot !== undefined
+          ? botNode(bot, "cm-presence-owner")
+          : robotNode("cm-presence-owner")
         : this.name.startsWith("@")
           ? faceNode(this.name, "cm-presence-owner")
           : null;

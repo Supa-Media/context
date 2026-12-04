@@ -378,6 +378,12 @@ export type ToGuest =
    */
   | { v: number; type: "commenter"; author: string | null; moderator?: boolean }
   /**
+   * The workspace's bots, each word one answers to with its name and logo (`faces/botIdentity.ts` `botFaceMap`), so a
+   * comment signed with a bot's name is drawn with the bot's picture. Desired state, resent on `ready`; absent, as an
+   * older host sends it, every bot is drawn as an agent.
+   */
+  | { v: number; type: "bots"; faces: Record<string, { name: string; src: string | null }> }
+  /**
    * Whether this surface can read notes for a ```list block. `false` leaves
    * every list as its source, which is what the guest did before lists
    * crossed the bridge. Desired state, resent on `ready`. `readable` says
@@ -656,6 +662,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "image-loaded",
   "image-stored",
   "commenter",
+  "bots",
   "lists",
   "list-loaded",
   "lists-changed",

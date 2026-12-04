@@ -511,3 +511,4 @@ test/mailThreadsViews.test.mjs
 test/liveMocks.test.mjs
 test/tableEmbeds.test.mjs
 test/texStagingUndo.test.mjs
+test/commentBotIdentity.test.mjs

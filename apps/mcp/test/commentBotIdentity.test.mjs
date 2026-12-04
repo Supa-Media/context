@@ -1,0 +1,99 @@
+/**
+ * A bot's comments and activity lines carry the bot's own name, never the app it connects through (Seyi, 2026-12-03:
+ * "bots aren't commenting as their identity and instead commenting as their models ... i need pictures and names").
+ * `commentSigner` (`tools/notes/comment.js`) picks the name a comment is signed with; `activity.cjs` carries the bot on
+ * the activity line, which is what the folder header, the activity list and the note's last-change line say.
+ *
+ * Sabotage: `commentSigner` returning the client name fails the first four; dropping `bot` from `entryFor` fails the
+ * activity checks; letting `mergeable` ignore the bot fails the merge check.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { commentSigner } from "../src/tools/notes/comment.js";
+import activity from "../../../packages/shared/src/activity.cjs";
+
+const { actorLabel, applyEntry, describeEntry, entryFor } = activity;
+
+function storeOf(bots, actor = {}) {
+  return {
+    actor: { workspaceId: "w1", grantId: "g1", clientId: "cursor", client: "Cursor", name: "@shyoh", userId: "u1", ...actor },
+    objectReading: {
+      client: { mail: { bound: async () => ({ served: true, bots }) } },
+      home: "object",
+      behind: false,
+      scope: "team",
+      names: [],
+      workspaceId: "w1",
+      userId: "u1",
+    },
+  };
+}
+
+test("a login bound as one bot signs its comment as that bot, not as the app", async () => {
+  const signed = await commentSigner(storeOf([{ bot: "steve-jobs", name: "Steve Jobs" }]), "projects/forms-and-tables/about.md", { action: "add" });
+  assert.equal(signed.author, "Steve Jobs");
+  assert.equal(signed.client, "Cursor");
+});
+
+test("a long card name signs as its short name, as the activity line shows it", async () => {
+  const signed = await commentSigner(storeOf([{ bot: "pablo", name: "Pablo · Social Strategist" }]), "todo.md", { action: "reply" });
+  assert.equal(signed.author, "Pablo");
+});
+
+test("as picks among the bots a connection is bound as, and a name it is not bound as is refused", async () => {
+  const bots = [{ bot: "beth", name: "Beth" }, { bot: "dorothy", name: "Dorothy" }];
+  assert.equal((await commentSigner(storeOf(bots), "todo.md", { action: "add", as: "dorothy" })).author, "Dorothy");
+  assert.equal((await commentSigner(storeOf(bots), "todo.md", { action: "add", as: "Beth" })).author, "Beth");
+  const wrong = await commentSigner(storeOf(bots), "todo.md", { action: "add", as: "grok-bot" });
+  assert.match(wrong.error, /bound here as beth, dorothy, not "grok-bot"/);
+  const none = await commentSigner(storeOf(bots), "todo.md", { action: "add" });
+  assert.match(none.error, /say which one/);
+  // In a bot's own folder it is that bot without `as`.
+  assert.equal((await commentSigner(storeOf(bots), "bots/dorothy/notes.md", { action: "add" })).author, "Dorothy");
+});
+
+test("as is read from the call when the comment does not carry it, and must be a mail name", async () => {
+  const bots = [{ bot: "beth", name: "Beth" }, { bot: "dorothy", name: "Dorothy" }];
+  assert.equal((await commentSigner(storeOf(bots), "todo.md", { action: "add" }, { as: "beth" })).author, "Beth");
+  assert.match((await commentSigner(storeOf(bots), "todo.md", { action: "add", as: "@@@" })).error, /mail name/);
+});
+
+test("a connection bound as no bot keeps the app's name, and says why when it asked for a bot", async () => {
+  const plain = await commentSigner(storeOf([]), "todo.md", { action: "add" });
+  assert.deepEqual([plain.author, plain.hint ?? null], ["Cursor", null]);
+  const asked = await commentSigner(storeOf([]), "todo.md", { action: "add", as: "grok-bot" });
+  assert.equal(asked.author, "Cursor");
+  assert.match(asked.hint, /isn't bound as a bot here/);
+  assert.match(asked.hint, /bind_bot/);
+});
+
+test("a helper keeps its client's name: it is not the bot", async () => {
+  const signed = await commentSigner(storeOf([{ bot: "grok-bot", name: "Grok Bot" }], { helper: { mail: "claude-via-grok-bot-a3f1" } }), "todo.md", { action: "add" });
+  assert.equal(signed.author, "Cursor");
+});
+
+const change = { action: "update_note", paths: ["areas/billy/about.md"], details: { content_bytes: 900, previous_bytes: 100, team_visible: true } };
+const actor = { name: "@shyoh", client: "Cursor" };
+
+test("an activity line made by a bound login names the bot, not '@shyoh's Cursor'", () => {
+  const plain = entryFor({ ...change, actor, at: "2026-12-04T04:00:00.000Z" });
+  assert.equal(actorLabel(plain), "@shyoh's Cursor");
+  const bot = entryFor({ ...change, actor, bot: "Billy", at: "2026-12-04T04:00:00.000Z" });
+  assert.equal(bot.bot, "Billy");
+  assert.equal(actorLabel(bot), "Billy");
+  assert.match(describeEntry(bot), /^Billy revised /);
+  // Still an agent's line, never a person's own hand: `via` is kept.
+  assert.equal(bot.via, "Cursor");
+});
+
+test("one bot's saves merge, and a bot's line never merges with its app's", () => {
+  const at = (minutes) => new Date(Date.parse("2026-12-04T04:00:00.000Z") + minutes * 60_000).toISOString();
+  const first = applyEntry([], entryFor({ ...change, actor, bot: "Billy", at: at(0) }));
+  // A repeat save of the same note by the same bot inside the window is one line.
+  const merged = applyEntry(first, entryFor({ ...change, actor, bot: "Billy", at: at(20) }));
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].bot, "Billy");
+  const other = applyEntry(first, entryFor({ ...change, actor, at: at(21) }));
+  assert.equal(other.length, 2);
+  assert.deepEqual(other.map((entry) => actorLabel(entry)), ["@shyoh's Cursor", "Billy"]);
+});

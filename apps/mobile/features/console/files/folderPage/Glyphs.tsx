@@ -29,6 +29,7 @@ import { toneColor } from "./StatusPill";
 import { priorityWord, type Priority } from "./taskProps";
 import { PersonFace } from "../../faces/PersonFace";
 import { readPicture, shownPicture, type FacePicture } from "../../faces/botPictures";
+import { BotAvatar } from "../../faces/BotAvatar";
 import { ClaudeFace } from "../../faces/ClaudeFace";
 import { HelperFace } from "../../faces/HelperFace";
 import { ContextFace } from "../../faces/ContextFace";
@@ -73,6 +74,8 @@ export type Face =
   | { readonly kind: "claude"; readonly owner: string | null }
   /** Context itself, sending its own mail (setup checks): its app icon's mark (`faces/ContextFace.tsx`). */
   | { readonly kind: "context" }
+  /** A bot this workspace's cards name, known by the name a line was signed with: its own logo, or its initial (`faces/BotAvatar.tsx`). */
+  | { readonly kind: "bot"; readonly name: string; readonly src: string | null }
   /** A bot's helper, "Claude via Grok Bot": the helper's mark with its bot's face at the corner (`faces/HelperFace.tsx`). */
   | { readonly kind: "helper"; readonly helper: string; readonly via: Face }
   | { readonly kind: "nobody" };
@@ -126,6 +129,7 @@ export function OwnerFace({ face, size = 24 }: { face: Face; size?: number }) {
   const colors = useColors();
   const { src: logo, waiting } = usePicture(face.kind === "agent" ? face.picture : undefined);
   const box = { width: size, height: size };
+  if (face.kind === "bot") return <BotAvatar bot={{ name: face.name, src: face.src }} size={size} />;
   if (face.kind === "claude") return <ClaudeFace owner={face.owner} size={size} />;
   if (face.kind === "context") return <ContextFace size={size} />;
   if (face.kind === "helper") return <HelperFace helper={face.helper} via={face.via} size={size} />;

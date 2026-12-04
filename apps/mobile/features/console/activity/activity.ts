@@ -42,6 +42,8 @@ export interface ActivityEntry {
   vis: "team" | "private";
   by: string | null;
   via: string | null;
+  /** The bot a login bound as one made this change as, by its short name; absent on a line with none. */
+  bot?: string;
   note: string | null;
   /** A move's `[from, to]` pairs, as `activity.cjs` records them; absent for anything else. */
   moves?: [string, string][];

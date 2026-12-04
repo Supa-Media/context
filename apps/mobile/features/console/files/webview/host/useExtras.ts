@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import type { LiveEditorProps } from "../../liveEditorWeb/contract";
 import type { HostBridge } from "./bridge";
+import { botFaceMap, subscribeBots } from "../../../faces/botIdentity";
 import { wireListSource, type ExtrasSink } from "./extras";
 
 type FolderLists = LiveEditorProps["folderLists"];
@@ -42,6 +43,11 @@ export function useExtras(
   useEffect(() => {
     bridge.setCommenter(commenter ?? null, commentModerator);
   }, [bridge, commenter, commentModerator]);
+  // The workspace's bots and their logos, for the comment cards drawn in the web view.
+  useEffect(() => {
+    bridge.setBots(botFaceMap());
+    return subscribeBots(() => bridge.setBots(botFaceMap()));
+  }, [bridge]);
   const listsAvailable = folderLists !== undefined && canOpenNotes;
   const listsEditable = folderLists?.setProperty !== undefined;
   const sheetsReadable = folderLists?.readBody !== undefined;

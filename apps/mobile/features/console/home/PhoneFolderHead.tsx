@@ -6,6 +6,7 @@ import { radii, space } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import type { ActivityEntry } from "../activity/activity";
 import { FaceView } from "../faces/PersonFace";
+import { BotAvatar, useBotIdentity } from "../faces/BotAvatar";
 import { useFace } from "../faces/useFace";
 import { countLabel } from "./homeModel";
 import { folderActivity, type FolderActor } from "./folderHead";
@@ -158,9 +159,14 @@ function ActorFace({ actor, first }: { actor: FolderActor; first: boolean }) {
   const colors = useColors();
   // An agent is a robot, never its owner's face (Dev2, 2026-09-28).
   const face = useFace(actor.agent ? null : actor.name);
+  // A bot is its own name and logo (Seyi, 2026-12-03: "i need pictures and names"), not the app's robot.
+  const bot = useBotIdentity(actor.bot);
+  const named = actor.bot === undefined ? undefined : (bot ?? { name: actor.bot, src: null });
   return (
-    <View aria-hidden style={[styles.face, first ? null : styles.faceOverlap, actor.agent ? styles.agent : null]}>
-      {actor.agent ? (
+    <View aria-hidden style={[styles.face, first ? null : styles.faceOverlap, actor.agent && named === undefined ? styles.agent : null]}>
+      {named !== undefined ? (
+        <BotAvatar bot={named} size={FACE} />
+      ) : actor.agent ? (
         <Icon name="robot" size={Math.round(FACE * 0.6)} color={colors.ink} />
       ) : (
         <FaceView face={face} name={actor.name} size={FACE} />

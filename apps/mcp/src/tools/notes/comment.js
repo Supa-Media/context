@@ -15,10 +15,17 @@
  *
  * Two things are decided here and not by the caller:
  *
- *  - **Who wrote it.** The author is the connection's client name ("Claude",
- *    "Codex"), exactly as the presence caret names it, and it is never an
- *    argument. An agent cannot post as a person. People commenting in the app
- *    are written as their `@handle`, which is how a reader tells the two apart.
+ *  - **Who wrote it.** A connection bound as a bot (`manage area { bind_bot }`)
+ *    signs as that bot's own name ("Steve Jobs", "Grok Bot"), the identity its
+ *    mail uses; `comment.as` names which bot when the connection is bound as
+ *    several, and in a bot's own folder it is that bot without it. Any other
+ *    connection signs with its client name ("Claude", "Codex"), exactly as the
+ *    presence caret names it. Either way the name is the gateway's word, never
+ *    free text: `as` only picks among the bots this connection is bound as, so an
+ *    agent cannot post as a person or as a bot it is not. People commenting in
+ *    the app are written as their `@handle`, which is how a reader tells the two
+ *    apart (Seyi, 2026-12-03: "bots aren't commenting as their identity and
+ *    instead commenting as their models ... i need pictures and names").
  *  - **Everything else about the write.** The new text goes through
  *    `toolWriteNote` unchanged, so visibility, encryption, collaboration merge,
  *    the activity line and the presence broadcast are the same as any edit.
@@ -27,6 +34,8 @@
  */
 
 import comments from "../../../../../packages/shared/src/comments.cjs";
+import mail from "../../../../../packages/shared/src/mail.cjs";
+import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
 import htmlMocks from "../../../../../packages/shared/src/htmlMocks.cjs";
 import mockPins from "../../../../../packages/shared/src/mockPins.cjs";
 import { isDrawingPath } from "../../../../../packages/drawings/src/excalidraw.js";
@@ -41,6 +50,8 @@ import { answeredComment, delegateAuthor, followComments, FOLLOW_ACTIONS, refuse
 import { commentEmailSetting, EMAIL_ACTIONS, readCommentsMark } from "./commentEmail.js";
 
 const { addThread, appendEvent, applyChanges, deleteComment, parseComments, sanitizeAuthor } = comments;
+const { mailName } = mail;
+const { botShortName } = areaRoutines;
 
 const ACTIONS = new Set(["add", "reply", "resolve", "reopen", "delete"]);
 
@@ -49,6 +60,32 @@ export function commentAuthor(actor) {
   if (actor?.client) return agentName(actor.client);
   if (actor?.name) return agentName(`${actor.name}'s agent`);
   return "An agent";
+}
+
+/**
+ * Who signs this write: `{ author, client }`, or `{ error }`. A connection bound as a bot signs as the bot's name (the
+ * `name` it was bound with, the same word a delegate's reply is signed with: `delegateAuthor`); `client` is the name
+ * it signed with before, so a bot can still take back an old comment of its own. A helper, and a connection bound as
+ * no bot, keep the client name; if such a connection passed `as`, the answer says nothing was bound, so the agent
+ * learns why it is not signed as the bot. Which bot: `as`, else the bot whose folder the note is in, else its one bot
+ * (`botFor`, as mail does it).
+ */
+export async function commentSigner(store, path, request, args = {}) {
+  const client = commentAuthor(store.actor);
+  const asked = request?.as ?? args?.as;
+  if (asked !== undefined && !mailName(asked)) return { error: `comment.as is the bot this comment is from, as a mail name such as "grok-bot"; pass that, then comment again` };
+  if (store.actor?.helper) return { author: client, client };
+  const bots = await boundBotsOf(store).catch(() => []);
+  const speaking = botFor(bots, { path, named: asked === undefined ? null : mailName(asked) });
+  if (speaking.error) return { error: `refused: ${speaking.error}, then comment again` };
+  if (speaking.bot === undefined) {
+    const hint = asked === undefined ? null : `this connection isn't bound as a bot here, so this is signed ${client}. If you are ${asked}, run manage area { bind_bot: "<your name>" } from your main chat, then comment again`;
+    return { author: client, client, hint };
+  }
+  // The short name the activity line and the live caret show (`Pablo · Social Strategist` → `Pablo`).
+  const full = String(speaking.bot.name ?? "").replace(/^[@\s]+/, "").trim();
+  const name = full === "" ? "" : (botShortName(full) ?? full);
+  return name === "" ? { author: client, client } : { author: sanitizeAuthor(name), client };
 }
 
 /**
@@ -139,7 +176,11 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
   const cellArg = ["row", "line", "column"].find((key) => request[key] !== undefined);
   if (cellArg) return toolError(`${cellArg} is for a sheet's cell. Pass quote instead on a note, then try again.`);
 
-  const author = commentAuthor(store.actor);
+  // Only a write is signed; reading, following and muting name nobody.
+  const signs = ACTIONS.has(request.action);
+  const signer = signs ? await commentSigner(store, target, request, args) : { author: commentAuthor(store.actor), client: commentAuthor(store.actor) };
+  if (signer.error) return toolError(signer.error);
+  const author = signer.author;
   // A mention is the words `@name` in the comment: tagged here so the note shows who was asked.
   const mentioned = typeof request.text === "string" ? withMentions(request.text, request.mention) : { text: request.text };
   if (mentioned.error) return toolError(mentioned.error);
@@ -175,10 +216,12 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
       const thread = parseComments(text).threads.find((t) => t.id === request.thread);
       if (!thread) return toolError(`there is no comment thread "${request.thread}" on this note; read_note lists each thread's id, so read it and pass one`);
       const said = thread.events.filter((event) => event.kind === "comment");
-      const index = said.map((event) => event.author).lastIndexOf(author);
+      const own = said.map((event) => event.author);
+      // The latest of this bot's comments; one signed with the client's name before it was bound is its own too.
+      const index = Math.max(own.lastIndexOf(author), own.lastIndexOf(signer.client));
       if (index === -1) return toolError(`thread ${request.thread} has no comment by ${author}; only your own comments can be deleted, so leave it`);
       removedThread = index === 0;
-      outcome = deleteComment(text, { thread: request.thread, index, expect: { at: said[index].at, author } });
+      outcome = deleteComment(text, { thread: request.thread, index, expect: { at: said[index].at, author: own[index] } });
     } else if (request.action === "add" && request.pin !== undefined) {
       if (typeof request.text !== "string") return toolError("comment.text is required to add a comment");
       if (request.quote !== undefined || request.occurrence !== undefined) return toolError("pass quote or pin, not both: a pin is on a mock, a quote is on the note's words");
@@ -217,7 +260,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
-    if (request.action === "reply" || request.action === "add" || request.action === "resolve") await answeredTag(store, path);
+    if (request.action === "reply" || request.action === "add" || request.action === "resolve") await answeredTag(store, path, request.as ?? args.as);
     // A reply or resolve answers what waited for this connection's person in that thread (`commentPeople.js`).
     if (request.action === "reply" || request.action === "resolve") await answeredComment(store, path, request.thread);
     const done =
@@ -228,7 +271,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
         : request.action === "delete"
           ? `comment: deleted ${removedThread ? "thread" : "your latest comment in thread"} ${request.thread}`
           : `comment: ${request.action === "reply" ? "replied to" : request.action === "resolve" ? "resolved" : "reopened"} thread ${request.thread} as ${request.action === "reply" ? replyAuthor : author}`;
-    return toolText(`${written.content[0].text}\n${done}`);
+    return toolText(`${written.content[0].text}\n${done}${signer.hint ? `\n${signer.hint}` : ""}`);
   }
   return toolError("conflict: note kept changing while the comment was being added; try again");
 }
@@ -269,10 +312,10 @@ async function pinOnMock(store, scope, rules, overrides, { text, path, pin, auth
  * A bot that comments in a note has answered the comment that tagged it there (`workspaceStore/commentTags.js`): what
  * waited for it in this note leaves its queue. Only a connection bound as a bot, and never a reason to fail the comment.
  */
-async function answeredTag(store, path) {
+async function answeredTag(store, path, asked) {
   if (typeof store?.objectBots?.close !== "function" || store.actor?.helper) return;
   try {
-    const speaking = botFor(await boundBotsOf(store), { path });
+    const speaking = botFor(await boundBotsOf(store), { path, named: asked === undefined ? null : mailName(asked) || null });
     const bot = speaking.bot?.bot;
     if (typeof bot === "string" && bot !== "") await store.objectBots.close(bot, path, { where: path, reason: "answered in the comment thread" });
   } catch {

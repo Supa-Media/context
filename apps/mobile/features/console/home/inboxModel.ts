@@ -40,6 +40,8 @@ export interface InboxActivity {
   kind: string;
   by: string | null;
   via: string | null;
+  /** The bot a login bound as one made it as, by its short name. */
+  bot?: string;
   paths?: readonly string[];
   moves?: readonly (readonly [string, string])[];
 }
@@ -282,7 +284,7 @@ export function buildInbox({
       if (note === undefined || seen.has(to)) continue;
       seen.add(to);
       // The app's own moves are a person's hand, not a client (`clientOf`).
-      const who = clientOf(entry.via) ?? (entry.by === null ? "someone" : isMe(entry.by) ? "you" : entry.by);
+      const who = (entry.bot === undefined || entry.bot === "" ? null : entry.bot) ?? clientOf(entry.via) ?? (entry.by === null ? "someone" : isMe(entry.by) ? "you" : entry.by);
       filed.push({ path: to, title: note.title, place: placeOf(to), who, at });
     }
   }

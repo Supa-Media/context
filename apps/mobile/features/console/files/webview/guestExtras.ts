@@ -28,6 +28,7 @@ import type { EditorView } from "@codemirror/view";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
 import { commentSheet } from "../comments/sheet";
+import { setBotFaceMap } from "../../faces/botIdentity";
 import { listHost, type ListHostRef, type ListNote, type ListSource, type PropertyValue } from "../listBlock/model";
 import type { NoteLinkRef } from "../noteLinks";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
@@ -113,6 +114,11 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           author = typeof message.author === "string" && message.author.startsWith("@") ? message.author : null;
           moderator = author !== null && message.moderator === true;
           // Nothing in the document changed, but who may comment did.
+          view.dispatch({});
+          return true;
+        case "bots":
+          // Who a comment's author is, drawn with the bot's logo: the comment cards read this directory (`comments/dom.ts`).
+          setBotFaceMap(message.faces ?? {});
           view.dispatch({});
           return true;
         case "lists": {

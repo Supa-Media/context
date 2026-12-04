@@ -34,6 +34,11 @@ function clientOf(via) {
   return via === LEGACY_TEXTS_CLIENT_NAME ? TEXTS_CLIENT_NAME : via;
 }
 
+/** The bot a line names: its short name, or null for a line with none (every line before bots were named). */
+function botOf(bot) {
+  return typeof bot === "string" && bot.trim() !== "" ? bot.trim().slice(0, 80) : null;
+}
+
 /**
  * Who a line is about, in the possessive form the meeting asked for.
  *
@@ -42,6 +47,10 @@ function clientOf(via) {
  * at the context — "oh, Shyoh's Claude did this".
  */
 function actorLabel(entry) {
+  // A login bound as a bot signs as the bot, by its own name: "Billy revised billy", never "@shyoh's Cursor" (Seyi,
+  // 2026-12-03: "bots aren't commenting as their identity and instead commenting as their models").
+  const bot = botOf(entry.bot);
+  if (bot) return bot;
   const by = entry.by || null;
   const via = clientOf(entry.via);
   if (by && via) return `${by}'s ${via}`;
@@ -50,4 +59,4 @@ function actorLabel(entry) {
   return "Someone";
 }
 
-module.exports = { CONSOLE_CLIENT_NAME, actorLabel, clientOf };
+module.exports = { CONSOLE_CLIENT_NAME, actorLabel, botOf, clientOf };
