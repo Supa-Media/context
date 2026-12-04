@@ -29,6 +29,8 @@ import { createControlPlane } from "../../controlPlane.js";
 import { usagePersonId, usagePersonKeyOf } from "../../usage/person.js";
 import { frontMatterFields } from "./about.js";
 import { mergeSynced } from "./keep.js";
+import { routeBugReports } from "./bugRouting.js";
+import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
 import { sourceFolderOf } from "./run.js";
 import { ownerReader } from "./runApp.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
@@ -510,6 +512,14 @@ export async function runUsageSource(deps) {
     if (merged.text === text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
     if (wrote !== null) return wrote.result;
+  }
+  // Bug reports routed to their holders' mailboxes, once the sheets are written (`bugRouting.js`); off unless the flag is on.
+  if (bugRoutingOn(env) && present.includes("bugs")) {
+    try {
+      await routeBugReports({ env, client, store, workspaceId, armedBy: source.armedBy, reader, sheetPath: pathOf.bugs, sheetKey: rowOf.bugs.key, area: String(frontMatterFields(about.text).bug_area ?? "").trim() || null, now });
+    } catch {
+      // routeBugReports does not throw; this keeps the sync's own answer whatever it does.
+    }
   }
   if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.

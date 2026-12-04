@@ -59,6 +59,7 @@ import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/com
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
+import { bugRoutes } from "./workspaceStore/bugRoutes.js";
 
 const CALL = "x-tex-call";
 /** How long a person-object write that failed waits before it is sent again. */
@@ -249,6 +250,8 @@ export class WorkspaceStore {
       },
     });
     store.botMail = botMail;
+    // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
+    store.bugRoutes = bugRoutes(sql, { env: this.env, facts: store.facts, bots: routines.bots, rows, objects, areasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null });
     formRows = formRowsWatch(sql, { rows, objects, env: this.env, arm: () => this.tex().arm() });
     store.formRows = formRows;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that

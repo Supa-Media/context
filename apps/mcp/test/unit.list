@@ -513,3 +513,5 @@ test/tableEmbeds.test.mjs
 test/texStagingUndo.test.mjs
 test/commentBotIdentity.test.mjs
 test/formRowsWake.test.mjs
+test/bugRouting.test.mjs
+test/bugRoutes.test.mjs

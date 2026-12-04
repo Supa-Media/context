@@ -164,6 +164,8 @@ export function workspaceClient(env, workspaceId) {
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
     },
+    // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
+    bugs: { route: async (body) => await ask("ws.bugs.route", body), failed: async (body) => await ask("ws.bugs.failed", body) },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {
       saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
