@@ -1,4 +1,5 @@
 import { RESPONSE_ID_RE, SECTION_HEADER_RE } from "./grammar.js";
+import { isCsvResponses, parseCsvResponses } from "./csvResponses.js";
 import { MARKER_RE, columnsFor, unescapeCell, unescapeBlock } from "./render.js";
 
 /* -------------------------------- parsing -------------------------------- */
@@ -13,6 +14,7 @@ import { MARKER_RE, columnsFor, unescapeCell, unescapeBlock } from "./render.js"
  */
 export function parseResponsesFile(text, config) {
   if (typeof text !== "string") return { error: "the response file is unreadable" };
+  if (isCsvResponses(config)) return parseCsvResponses(text, config);
   const lines = text.split("\n");
   const marker = MARKER_RE.exec((lines[0] || "").trim());
   if (!marker) return { error: "that file is not a form response file" };

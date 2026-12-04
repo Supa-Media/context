@@ -10,6 +10,7 @@ import {
 import { effectiveVisibility } from "../../privacy/engine.js";
 import { mayCollectResponsesAt, mutateFormResponses } from "./responses.js";
 import {
+  isResponsesFilePath,
   newResponseId,
   parseFormBlocks,
   renderFormBlock,
@@ -62,8 +63,8 @@ export async function toolCreateForm(store, scope, rules, overrides, args) {
   }
   const stem = path.slice(0, -3);
   const responses = normalizePath(args.responses || `${stem}-responses.md`);
-  if (!responses || !responses.endsWith(".md")) {
-    return toolError("responses must be a note path ending in .md; pass a full path like forms/rsvp-responses.md");
+  if (!responses || !isResponsesFilePath(responses)) {
+    return toolError("responses must be a path ending in .csv or .md; pass a full path like forms/rsvp/rsvp.csv");
   }
   if (responses === path) {
     return toolError(

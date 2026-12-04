@@ -256,6 +256,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A form on a share page draws itself, and is the page's one write
 - Asking for a link publishes the form, and a refused mint says why
 - What is deliberately not built
+- [A form's answers may be a sheet](./forms/answers-sheet.md) (2026-12-04)
 
 ## [Folder lists](./folder-lists.md)
 
