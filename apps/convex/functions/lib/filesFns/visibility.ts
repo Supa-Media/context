@@ -18,6 +18,7 @@ import type { OperationResult } from "./operationTypes";
 import { visibilityValidator } from "./validators";
 import { isPlumbing, type Visibility } from "../privacy";
 import { takesExactOverride } from "@context/shared/src/fileKinds.cjs";
+import { isSheetPath } from "@context/shared/src/sheetCsv.cjs";
 
 /**
  * Resolve the name an owner typed to the one an access row may hold.
@@ -356,4 +357,21 @@ export async function setDirectoryVisibilityHandler(
     details: { visibility: result.visibility },
   });
   return result;
+}
+
+/**
+ * A form's new answers sheet (`.csv`) is the owners' alone, whatever its folder says (Steve Jobs, 2026-12-04, option
+ * a; `docs/decisions/forms/answers-sheet.md`). Called with the response files a console save just created
+ * (`ensureFormResponseFiles`): each sheet among them gets a private row of its own. Only ever narrows, so the editor
+ * whose save created it needs no owner role for it. A failure is raised, never swallowed: a sheet left at its
+ * folder's tier is the leak this exists to stop.
+ */
+export async function narrowNewAnswersSheets(
+  ctx: ActionCtx,
+  args: { workspaceId: Id<"workspaces">; actorUserId: Id<"users">; paths: readonly string[] },
+): Promise<void> {
+  for (const path of args.paths) {
+    if (!isSheetPath(path)) continue;
+    await rowsChange(ctx, { workspaceId: args.workspaceId, actorUserId: args.actorUserId, path, kind: "note", tier: "private" });
+  }
 }

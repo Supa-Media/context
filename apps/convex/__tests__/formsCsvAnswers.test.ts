@@ -7,6 +7,9 @@
  */
 
 import { describe, expect, test } from "vitest";
+import { compileWebsiteRoutes } from "@context/shared";
+import { api } from "../_generated/api";
+import { asUser } from "./fixtures.helpers";
 import { FORM_BLOCK, RESPONSES, bodyOf, fixture, rewriteForm, submit } from "./keyedFixture.forms.helpers";
 
 describe("answers kept as a sheet (forms cut A2)", () => {
@@ -26,5 +29,24 @@ describe("answers kept as a sheet (forms cut A2)", () => {
     expect(lines[1]).toContain("@alan");
     expect(lines[1]).toContain("'=HYPERLINK");
     expect(lines[2]).toContain("@linus");
+  });
+
+  // Steve Jobs, 2026-12-04 (option a): a new answers sheet is the owners' alone, though its folder is the team's.
+  test("the new sheet is private: a member cannot open it, an owner can, and submitting still lands", async () => {
+    const f = await fixture();
+    await rewriteForm(f, FORM_BLOCK.replace(`responses: ${RESPONSES}`, `responses: ${SHEET}`));
+    const read = (who: typeof f.owner) =>
+      asUser(f.t, who).action(api.functions.files.readNote, { workspaceId: f.workspaceId, path: SHEET });
+    await expect(read(f.member)).rejects.toThrow();
+    await expect(read(f.owner)).resolves.toMatchObject({ path: SHEET });
+    await submit(f, f.member, { summary: "Search is slow" });
+    expect((await bodyOf(f, SHEET))?.trimEnd().split("\n")).toHaveLength(2);
+  });
+
+  // A site serves pages (`.md`) only: an answers sheet put in `website/` is never an address, and being private it
+  // is outside every publication's clearance besides (the test above).
+  test("a site never serves an answers sheet", () => {
+    const compiled = compileWebsiteRoutes(["website/index.md", "website/signup/signup.csv", "website/signup.csv"], { code: true });
+    expect(compiled.routes.map((route) => route.objectKey)).toEqual(["website/index.md"]);
   });
 });

@@ -7,7 +7,7 @@
  * sheet. Old `.md` answer files are untouched by this and keep their own checks.
  */
 
-import { call, EDITOR_TOKEN, MEMBER_TOKEN, pairs, parseFormBlocks, parseResponsesFile, renderResponsesFile } from "./fixtures.mjs";
+import { call, EDITOR_TOKEN, MEMBER_TOKEN, OWNER_TOKEN, pairs, parseFormBlocks, parseResponsesFile, renderResponsesFile } from "./fixtures.mjs";
 import { emptyResponsesFile } from "../../src/forms.js";
 import { escapeSheetValue, unescapeSheetValue } from "../../src/forms/csvResponses.js";
 import { parseSheet } from "../../src/sheets/csv.js";
@@ -137,6 +137,15 @@ export async function runFormCsvAnswersChecks(check, harness) {
     "...and the empty sheet is created for them",
     /response file created: 3-resources\/serve\/serve\.csv/.test(wrote.text) &&
       bucket.text("3-resources/serve/serve.csv") === "Id,By,At:date,name,phone,notes,Votes\n"
+  );
+  // Steve Jobs, 2026-12-04 (option a): a new answers sheet is the owners' alone, though its folder is the team's.
+  check(
+    "csv answers: the new sheet is private, so a member cannot read it",
+    (await call(env, MEMBER_TOKEN, "read_note", { path: "3-resources/serve/serve.csv" })).text === "not found"
+  );
+  check(
+    "...while an owner can",
+    !(await call(env, OWNER_TOKEN, "read_note", { path: "3-resources/serve/serve.csv" })).isError
   );
 
   const submitted = await call(env, MEMBER_TOKEN, "submit_form", {
