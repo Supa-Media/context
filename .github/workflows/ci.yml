@@ -229,6 +229,7 @@ jobs:
           - 'apps/mcp/src/lists/**'
           - 'apps/mcp/src/sheets/**'
           - 'apps/mcp/src/live/**'
+          - 'apps/mcp/src/mail/**'
           - 'apps/mcp/src/mcp/**'
           - 'apps/mcp/src/moves/**'
           - 'apps/mcp/src/notes/**'
@@ -266,6 +267,7 @@ jobs:
           - 'apps/mcp/src/tools/moves/queuedFolder.js'
           - 'apps/mcp/src/tools/moves/references.js'
           - 'apps/mcp/src/tools/pathAddress.js'
+          - 'apps/mcp/src/tools/notes/botCards.js'
           - 'apps/mcp/src/tools/notes/namedAlike.js'
           - 'apps/mcp/src/tools/notes/write.js'
           - 'apps/mcp/src/tools/readImage.js'
@@ -788,6 +790,7 @@ jobs:
             apps/mcp/src/lists/**
             apps/mcp/src/sheets/**
             apps/mcp/src/live/**
+            apps/mcp/src/mail/**
             apps/mcp/src/mcp/**
             apps/mcp/src/moves/**
             apps/mcp/src/notes/**
@@ -826,6 +829,7 @@ jobs:
             apps/mcp/src/tools/moves/queuedFolder.js
             apps/mcp/src/tools/moves/references.js
             apps/mcp/src/tools/pathAddress.js
+            apps/mcp/src/tools/notes/botCards.js
             apps/mcp/src/tools/notes/namedAlike.js
             apps/mcp/src/tools/notes/write.js
             apps/mcp/src/tools/readImage.js
