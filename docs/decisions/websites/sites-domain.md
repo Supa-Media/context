@@ -5,9 +5,12 @@ _Decided by the owner, 2026-10-02 (the domain picked 2026-10-03)._
 A workspace's website is served at three addresses: `context.lc/@handle`,
 `<handle>.ctxlc.site`, and the owner's custom domain if they connected one.
 The sites domain exists so that a site can one day run its own code without
-sharing an origin with `context.lc`, where people are signed in. It is on the
-Public Suffix List, so every `<handle>.ctxlc.site` is its own site to a
-browser: one cannot read another's cookies or storage.
+sharing an origin with `context.lc`, where people are signed in. Each
+`<handle>.ctxlc.site` is its own origin, so one cannot read another's storage.
+The domain is **not** on the Public Suffix List (checked 2026-12-04; see "Site
+scripts run sealed" below), so to a browser every site is the same *site* for
+cookies: the router therefore sets and passes on no cookie there
+(`siteWorker.ts`, tested in `infra/router/src/site.test.ts`).
 
 What it serves is decided exactly as `/@handle` is, and by the same code:
 
