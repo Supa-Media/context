@@ -98,6 +98,7 @@ import type * as functions_folderSort from "../functions/folderSort.js";
 import type * as functions_folders from "../functions/folders.js";
 import type * as functions_forms from "../functions/forms.js";
 import type * as functions_formNotify from "../functions/formNotify.js";
+import type * as functions_collectCapAlert from "../functions/collectCapAlert.js";
 import type * as functions_foundingPremium from "../functions/foundingPremium.js";
 import type * as functions_gatewayHandles from "../functions/gatewayHandles.js";
 import type * as functions_gatewayWorkspaces from "../functions/gatewayWorkspaces.js";
@@ -422,6 +423,7 @@ declare const fullApi: ApiFromModules<{
   "functions/folders": typeof functions_folders;
   "functions/forms": typeof functions_forms;
   "functions/formNotify": typeof functions_formNotify;
+  "functions/collectCapAlert": typeof functions_collectCapAlert;
   "functions/foundingPremium": typeof functions_foundingPremium;
   "functions/gatewayHandles": typeof functions_gatewayHandles;
   "functions/gatewayWorkspaces": typeof functions_gatewayWorkspaces;
