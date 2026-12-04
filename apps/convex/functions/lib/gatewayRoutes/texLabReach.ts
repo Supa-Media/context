@@ -63,3 +63,19 @@ export async function gatewayTexLabDeveloperHandler(ctx: ActionCtx, body: Record
     return json(REFUSED);
   }
 }
+
+/**
+ * `POST /gateway/tex/lab-all-chats` `{ accessToken }` → `{ status: "ok", owners, cut }` | `{ status: "refused" }`:
+ * every Tex chat's ledger owner (`labWho.allChats`), for the gateway's counts-only door (`tools/texLabCounts.js`),
+ * which reads each one and answers numbers only. Developers only; a dead token, a caller who is not a developer, a
+ * body without a token and a failure are the same refusal, and nothing is logged.
+ */
+export async function gatewayTexLabAllChatsHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const accessToken = stringField(body, "accessToken");
+  if (accessToken === null) return json(REFUSED);
+  try {
+    return json(await ctx.runQuery(internal.functions.labWho.allChats, { hashedAccessToken: await hashToken(accessToken) }));
+  } catch {
+    return json(REFUSED);
+  }
+}

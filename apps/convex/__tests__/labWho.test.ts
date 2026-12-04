@@ -23,13 +23,18 @@
  *
  * (2026-12-01) Whose line a connection is (`/agent-texts/own-line`, `ownLine`), for `manage tex_line`:
  *   `ownLine` taking the oldest link                1 failed ("any person gets their own newest number ...")
+ *
+ * (2026-12-04) Every chat's ledger owner, for the gateway's counts door (`/gateway/tex/lab-all-chats`, `allChats`):
+ *   `allChats` skipping the developer check         2 failed ("a member of the pinned context ... refused, with no owners",
+ *                                                   "a context_* client grant of a staff developer is refused ...")
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { api } from "../_generated/api";
-import { ACCESS_A, ACCESS_B, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
+import type { Id } from "../_generated/dataModel";
+import { ACCESS_A, ACCESS_B, seedConnectedClient, token, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
 
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
 const STAFF = "staff@example.invalid";
@@ -314,5 +319,54 @@ describe("any connection finds its own Tex line", () => {
     expect((await post(t, "/agent-texts/own-line", { accessToken: ACCESS_B, userId: alice })).body).toEqual({ status: "not_found" });
     expect((await post(t, "/agent-texts/own-line", { accessToken: "cat_not_a_real_token_0000000000" })).body).toEqual({ status: "refused" });
     expect((await post(t, "/agent-texts/own-line", {})).body).toEqual({ status: "bad_request" });
+  });
+});
+
+describe("the gateway's counts door lists every chat's ledger owner, for a developer", () => {
+  const GROUP_OLD = "1".repeat(64);
+  const GROUP_NEW = "2".repeat(64);
+
+  /** `POST /gateway/tex/lab-all-chats` `body`, through the gateway's secret. */
+  const listAll = async (t: T, body: unknown) => (await (await gatewayPost(t, "/gateway/tex/lab-all-chats", body)).json()) as Record<string, unknown>;
+
+  /** Two group chats and two linked numbers, so an unfiltered answer would show every owner. */
+  async function seedChats(t: T, alice: Id<"users">, bob: Id<"users">) {
+    await t.run(async (ctx) => {
+      await ctx.db.insert("textGroups", { groupKey: GROUP_OLD, lastSeenAt: 10, homeUsers: [alice] });
+      await ctx.db.insert("textGroups", { groupKey: GROUP_NEW, lastSeenAt: 30, homeUsers: [alice, bob] });
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: "+15555550121", linkedAt: 20 });
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550122", linkedAt: 5 });
+    });
+  }
+
+  test("a developer gets every group chat and every linked person's personal workspace, newest first", async () => {
+    const { t, alice, bob, aliceWs, bobWs } = await world();
+    await seedChats(t, alice, bob);
+    expect(await listAll(t, { accessToken: ACCESS_A })).toEqual({
+      status: "ok",
+      owners: [{ chat: GROUP_NEW }, { person: aliceWs }, { chat: GROUP_OLD }, { person: bobWs }],
+      cut: false,
+    });
+  });
+
+  test("a member of the pinned context who is not staff, a dead token and a body with no token are all refused, with no owners", async () => {
+    const { t, alice, bob } = await world();
+    await seedChats(t, alice, bob);
+    for (const body of [{ accessToken: ACCESS_B }, { accessToken: "cat_not_a_real_token_0000000000" }, {}]) {
+      const answer = await listAll(t, body);
+      expect(answer).toEqual({ status: "refused" });
+      expect(answer).not.toHaveProperty("owners");
+    }
+  });
+
+  test("a context_* client grant of a staff developer is refused, while that developer's own AI client is not", async () => {
+    const { t, alice, bob, aliceWs } = await world();
+    await seedChats(t, alice, bob);
+    const CONTEXT_TOKEN = token("alice_context_client");
+    await seedConnectedClient(t, { workspaceId: aliceWs, userId: alice, clientId: "context_tex_fixture", accessToken: CONTEXT_TOKEN });
+    const refused = await listAll(t, { accessToken: CONTEXT_TOKEN });
+    expect(refused).toEqual({ status: "refused" });
+    expect(refused).not.toHaveProperty("owners");
+    expect((await listAll(t, { accessToken: ACCESS_A })).status).toBe("ok");
   });
 });

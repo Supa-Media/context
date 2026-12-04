@@ -6,7 +6,7 @@
  */
 
 import { gatewayTexChatHomeHandler } from "./texChatHome";
-import { gatewayTexLabDeveloperHandler, gatewayTexLabReachHandler } from "./texLabReach";
+import { gatewayTexLabAllChatsHandler, gatewayTexLabDeveloperHandler, gatewayTexLabReachHandler } from "./texLabReach";
 import { gatewayTexPageGuestsHandler, gatewayTexPageHandler, gatewayTexPageSettingsHandler } from "./texPage";
 import { gatewayTexCommandHandler as texCommandHandler } from "./texCommand";
 import { internal } from "../../../_generated/api";
@@ -70,6 +70,7 @@ export const TEX_ROUTES = [
   ["/gateway/tex/chat-home", gatewayTexChatHomeHandler],
   ["/gateway/tex/lab-reach", gatewayTexLabReachHandler],
   ["/gateway/tex/lab-developer", gatewayTexLabDeveloperHandler],
+  ["/gateway/tex/lab-all-chats", gatewayTexLabAllChatsHandler],
 ] as const;
 
 /** `POST /agent-texts/group/name` `{ line, groupId, name }` → `{ ok }`: the chat's name for its home in the app (`textGroupNames.ts`). */
