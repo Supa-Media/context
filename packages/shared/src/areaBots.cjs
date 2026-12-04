@@ -18,7 +18,7 @@ const { helperStep } = require("./botHelpers.cjs");
 const { mailJoinName } = require("./mailJoinName.cjs");
 const { mailOnlyText, routinesText } = require("./areaRoutines.cjs");
 const { pictureStep, promptWhere, relayMemory, relayStep } = require("./botRelay.cjs");
-const { BOT_APPS, appOf, reachOf, relays } = require("./botApps.cjs");
+const { BOT_APPS, appKey, appOf, reachOf, relays } = require("./botApps.cjs");
 
 /** The kinds of bot a card can say it is: the apps `botApps.cjs` knows. */
 const BOT_KINDS = Object.freeze(Object.keys(BOT_APPS));
@@ -36,16 +36,18 @@ const MODE_MEANINGS = Object.freeze({
 });
 const MODE_ORDER = Object.freeze(["Visionary", "Manager", "Doer"]);
 
-/** `grok` → "Grok bot"; any other word as it is, or "" for none. */
+/** `grok` → "Grok bot", `claude` → "Claude Project"; any other type as its card writes it, or "" for none. */
 function botLabel(kind) {
-  const word = typeof kind === "string" ? kind.trim().toLowerCase() : "";
-  return BOT_APPS[word]?.label ?? (word === "" ? "" : word);
+  return appOf(kind)?.label ?? (typeof kind === "string" ? kind.trim() : "");
 }
 
-/** A card's `bot:` word, if it is one we know; "" otherwise. */
+/**
+ * A card's `bot:` type: an app we know as its key, any other words kept as written (an open type), "" for none.
+ * Never dropped: the card is saved back with this value, so dropping an unknown type erased it.
+ */
 function botKind(raw) {
-  const word = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  return BOT_KINDS.includes(word) ? word : "";
+  const word = typeof raw === "string" ? raw.trim() : "";
+  return appKey(word) ?? word;
 }
 
 /** A card's `reach:` word; with none, its app's way (`botApps.cjs`), else checking its own mail. */

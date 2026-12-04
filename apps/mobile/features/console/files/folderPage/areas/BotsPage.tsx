@@ -214,7 +214,7 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${botLabel(bot.card.bot || "grok")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
+      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
@@ -224,7 +224,7 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
           {bot.shown}
         </Text>
         <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-          {`${botLabel(bot.card.bot || "grok")} · ${where}`}
+          {`${(botLabel(bot.card.bot) || "Bot")} · ${where}`}
         </Text>
         {/* "2 helpers working": the sessions it started for deep work, when any is live (`botHelpers.ts`). */}
         {helpers === null ? null : (

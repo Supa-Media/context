@@ -275,7 +275,7 @@ test("orient about bots is one setup guide for any bot, with the webhook's exact
   const key = "ctxbot_" + "a".repeat(64);
   const { createHmac } = await import("node:crypto");
   assert.equal(await signHook(key, "1700000000", "{}"), createHmac("sha256", key).update("1700000000.{}").digest("hex"));
-  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct"]) assert.ok(out.includes(app), app);
+  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct", "## Hermes bot", "## Claude Project", "## Antigravity thread"]) assert.ok(out.includes(app), app);
   assert.match(out, /401 or 403: Context reached your receiver and it refused the call/);
   // Sandboxes' curl turns a picture's bytes into text (2026-11-29): the guide sends bots to the Node helper instead.
   assert.match(out, /node scripts\/context-image-upload\.mjs meta <file>/);
@@ -287,7 +287,9 @@ test("orient about bots is one setup guide for any bot, with the webhook's exact
   assert.match(poke, /poke\.com\/api\/v1\/inbound\/api-message/);
   assert.match(poke, /No relay routine and no schedule/);
   assert.doesNotMatch(poke, /## Grok bot/);
-  assert.match(text(await toolOrient(store(), "team", RULES, OVERRIDES, { about: "bots hermes" })), /no guide of its own for "hermes"[\s\S]*# Setting up a bot/);
+  // Hermes has its own section since 2026-12-04 (Dev2: "make one for Hermes Bots, Claude Projects, Antigravity Threads").
+  assert.match(text(await toolOrient(store(), "team", RULES, OVERRIDES, { about: "bots hermes" })), /^## Hermes bot \(bot: hermes\)/);
+  assert.match(text(await toolOrient(store(), "team", RULES, OVERRIDES, { about: "bots codex" })), /no guide of its own for "codex"[\s\S]*# Setting up a bot/);
 });
 
 test("orient { area, all: true } through the tool call lists closed threads too", async () => {

@@ -152,7 +152,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
             {bot.name}
           </Text>
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
-            {`${botLabel(bot.card.bot || "grok")}${bot.whose ? ` · ${bot.whose}'s` : ""}`}
+            {`${(botLabel(bot.card.bot) || "Bot")}${bot.whose ? ` · ${bot.whose}'s` : ""}`}
           </Text>
         </View>
         <Pressable onPress={onClose} accessibilityLabel="Close" style={styles.iconButton} testID="bot-panel-close">

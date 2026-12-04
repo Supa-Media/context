@@ -64,10 +64,13 @@ export function usePeopleList(search: OwnerSearch | undefined, asking: boolean):
 }
 
 /**
- * "+ Add a bot…", typed where it is drawn: the app it runs in (`botApps.cjs`: Grok, Muse, Instinct), whose bot it is,
+ * "+ Add a bot…", typed where it is drawn: the app it runs in (`botApps.cjs`, or Other, typed: an open type), whose bot it is,
  * from the workspace's people, and its name. Adding writes the name to the agents list, the bot's card, and the
  * area's owner line, in that order. The card says its app, and is reached its app's way until someone changes it.
  */
+/** The "Other" choice: the card's type is whatever is typed beside it. */
+const OTHER_APP = "other";
+
 export function AddBotForm({
   people,
   label,
@@ -80,6 +83,7 @@ export function AddBotForm({
   onCancel: () => void;
 }) {
   const [app, setApp] = useState<string>(BOT_KINDS[0] ?? "grok");
+  const [other, setOther] = useState("");
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [name, setName] = useState("");
@@ -92,8 +96,10 @@ export function AddBotForm({
     const named = agentName(name);
     if ("problem" in named) return setProblem(named.problem);
     if (whose.trim() === "") return setProblem("Say whose bot it is.");
+    const type = app === OTHER_APP ? other.trim() : app;
+    if (type === "") return setProblem("Say what app it runs in.");
     setBusy(true);
-    const why = await onAdd(named.name, whose, app);
+    const why = await onAdd(named.name, whose, type);
     setBusy(false);
     setProblem(why);
   };
@@ -109,8 +115,25 @@ export function AddBotForm({
               <Text variant="treeMeta" style={app === kind ? styles.primaryWord : styles.value}>{appOf(kind)?.label.replace(/ bot$/, "") ?? kind}</Text>
             </Pressable>
           ))}
+          <Pressable role="radio" aria-checked={app === OTHER_APP} onPress={() => setApp(OTHER_APP)} style={[styles.app, app === OTHER_APP && styles.appOn]} testID="area-panel-add-bot-app-other">
+            <Text variant="treeMeta" style={app === OTHER_APP ? styles.primaryWord : styles.value}>Other</Text>
+          </Pressable>
         </View>
       </View>
+      {app === OTHER_APP ? (
+        <View style={styles.row}>
+          <Text variant="tree" style={styles.key}>Type</Text>
+          <TextInput
+            value={other}
+            onChangeText={setOther}
+            accessibilityLabel="The app it runs in"
+            placeholder="e.g. Codex thread"
+            placeholderTextColor={colors.muted}
+            style={[styles.input, fieldFont]}
+            testID="area-panel-add-bot-app-other-name"
+          />
+        </View>
+      ) : null}
       <Text variant="treeMeta" style={styles.muted} testID="area-panel-add-bot-why">{appOf(app)?.why ?? ""}</Text>
       <View style={styles.row}>
         <Text variant="tree" style={styles.key}>Whose</Text>
