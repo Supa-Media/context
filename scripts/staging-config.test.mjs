@@ -144,3 +144,10 @@ test('staging connects Google through the agent client, and never switches AI on
   }
   assert.ok(!backendKeys.includes('GOOGLE_AGENT_CLIENT_ACTIVE'));
 });
+
+test('staging passes the Turnstile pair on, so a public form can take a stranger\'s answer there', () => {
+  const workflow = read('.github/workflows/deploy-staging.yml');
+  assert.ok(backendKeys.includes('TURNSTILE_SECRET_KEY'));
+  assert.ok(reads(workflow, 'TURNSTILE_SECRET_KEY'));
+  assert.ok(reads(workflow, 'EXPO_PUBLIC_TURNSTILE_SITE_KEY'));
+});
