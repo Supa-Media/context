@@ -11,7 +11,7 @@ import {
   noteFromQuery,
 } from "../../../../features/console/nav";
 import {
-  DEFAULT_SETTINGS_SECTION,
+  SETTINGS_HOME,
   type SettingsSectionKey,
 } from "../../../../features/console/settings/sections";
 import { placeFor } from "../../../../features/console/lastPlace";
@@ -202,7 +202,7 @@ export default function ContextBrowseRoute() {
     slug === null
       ? undefined
       : (section?: SettingsSectionKey) =>
-          router.setParams({ settings: section ?? DEFAULT_SETTINGS_SECTION });
+          router.setParams({ settings: section ?? SETTINGS_HOME });
 
   /*
     The guided Claude/ChatGPT setup, drawn by the console layout from

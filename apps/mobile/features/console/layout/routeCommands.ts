@@ -6,6 +6,7 @@ import {
   useOptionalLocalSearchParams,
 } from "../../app/useOptionalLocalSearchParams";
 import { resolveContextRoute, settingsFromQuery, type ConsoleRoute } from "../nav";
+import { settingsHomeFromQuery } from "../settings/sections";
 import { formerHandleRedirect } from "../formerHandles";
 import { trashFromQuery } from "../trash/TrashRouteContext";
 import { vaultFromQuery } from "../vault/route";
@@ -42,6 +43,8 @@ export function useConsoleParams() {
     mail?: string | string[];
   }>();
   const openSettingsSection = settingsFromQuery(settingsParams.settings);
+  // Opened plainly (`?settings=home`): the list, with the default section behind it.
+  const openSettingsHome = settingsHomeFromQuery(settingsParams.settings);
   /*
     Where Stripe put them. `?checkout=done` says the payment page handed the
     browser back — which is a different fact from "the plan is active", because
@@ -66,7 +69,7 @@ export function useConsoleParams() {
   const mailOpen = mailFromQuery(settingsParams.mail);
   // Tex: the rail's tab, or a phone's Tex page (`aside/texAsk.ts`).
   const texOpen = texFromQuery(settingsParams.tex);
-  return { quickParams, openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
+  return { quickParams, openSettingsSection, openSettingsHome, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
 }
 
 /**

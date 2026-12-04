@@ -1,8 +1,4 @@
-import {
-  DEFAULT_SETTINGS_SECTION,
-  isSettingsSection,
-  type SettingsSectionKey,
-} from "./settings/sections";
+import { DEFAULT_SETTINGS_SECTION, SETTINGS_HOME, isSettingsSection, type SettingsSectionKey } from "./settings/sections";
 import { inviteHref } from "../auth/redirect";
 
 /**
@@ -380,7 +376,7 @@ export function searchFromQuery(params: {
  * `settingsFromQuery` reads it back fail-closed.
  */
 export function settingsHref(slug: string, section?: SettingsSectionKey): string {
-  const key = section ?? DEFAULT_SETTINGS_SECTION;
+  const key = section ?? SETTINGS_HOME; // none named: a plain open, the home
   return `${browseHref(slug)}?settings=${encodeURIComponent(key)}`;
 }
 
@@ -467,6 +463,7 @@ export function settingsFromQuery(
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (isSettingsSection(trimmed)) return trimmed;
+  if (trimmed === SETTINGS_HOME) return DEFAULT_SETTINGS_SECTION; // the home, General behind it
   return RENAMED_SETTINGS_SECTIONS[trimmed] ?? null;
 }
 

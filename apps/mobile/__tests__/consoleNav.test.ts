@@ -157,8 +157,9 @@ describe("the route table", () => {
     // so a settings *route* covers Browse instead of overlaying it, and
     // closing it had to guess whether to return to the context root or to
     // whatever note was open. As a parameter there is nothing to guess.
+    // No section named is a plain open: the home (S-B3).
     expect(settingsHref("public-worship")).toBe(
-      "/console/@public-worship?settings=workspace",
+      "/console/@public-worship?settings=home",
     );
     expect(settingsHref("public-worship", "integrations")).toBe(
       "/console/@public-worship?settings=integrations",
@@ -179,6 +180,8 @@ describe("the route table", () => {
     // have — and an empty value closes, because closing is what produces it.
     expect(settingsFromQuery("integrations")).toBe("integrations");
     expect(settingsFromQuery(DEFAULT_SETTINGS_SECTION)).toBe(DEFAULT_SETTINGS_SECTION);
+    // A plain open keeps the default section behind the home.
+    expect(settingsFromQuery("home")).toBe(DEFAULT_SETTINGS_SECTION);
     // Empty is *closed*, not the default: closing sets the parameter to
     // `undefined`, and a router that serialises that as a bare `?settings=`
     // would otherwise re-open the panel the press was trying to dismiss.

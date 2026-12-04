@@ -47,7 +47,7 @@ import {
  * for which context you are in — both unchanged.
  */
 export default function ConsoleLayout() {
-  const { quickParams, openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen } = useConsoleParams();
+  const { quickParams, openSettingsSection, openSettingsHome, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen } = useConsoleParams();
   // The audit trail is drawn only in Settings' Activity section, so it is
   // subscribed only while the URL has that section open.
   const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity" });
@@ -68,7 +68,7 @@ export default function ConsoleLayout() {
       data={data}
       route={route}
       router={router}
-      params={{ openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen }}
+      params={{ openSettingsSection, openSettingsHome, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen }}
     >
       <Slot />
     </ConsoleFrame>

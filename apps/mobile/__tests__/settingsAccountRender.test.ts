@@ -185,12 +185,12 @@ describe("the account's own settings have a home", () => {
     expect(signedOut).toBe(1);
   });
 
-  test("with nothing pending there is no invitations row to press", () => {
+  test("with nothing pending there is no invitations row, but a link to it still opens it", () => {
     /*
       The row used to sit there reading "None" — a badge people learn to skip
-      past on the way to the rows that change. Absent instead, and a URL that
-      names it falls back the same way a section this context does not have
-      already does.
+      past on the way to the rows that change. Absent instead. A URL that names
+      it opens its own page, which says so, rather than General (Urkel's
+      settings audit S-B3, 2026-12-04).
     */
     const data: ConsoleData = { ...demoData(), deleteAccount: async () => {}, invitations: [] };
     mount(() =>
@@ -203,8 +203,7 @@ describe("the account's own settings have a home", () => {
     );
     const body = document.body;
     expect(body.querySelector('[data-testid="settings-section-invitations"]')).toBeNull();
-    // Fell back to the default section rather than opening an empty panel.
-    expect(body.textContent ?? "").not.toContain("Nothing pending");
+    expect(body.textContent ?? "").toContain("Nothing pending");
   });
 
   test("an invitation is a live row, and answering it navigates", () => {

@@ -580,14 +580,33 @@ export const DEFAULT_SETTINGS_SECTION: SettingsSectionKey = "workspace";
 export const DEFAULT_ACCOUNT_SETTINGS_SECTION: SettingsSectionKey = "profile";
 
 /**
- * Whether Settings was opened plainly rather than sent to one page.
+ * The `?settings=` value for Settings opened plainly rather than sent to one
+ * page: the gear, the account menu, the switcher's Settings…
  *
- * The gear and the account menu open at one of the two defaults; every other
- * way in (the storage chip, an upsell, the beta notice) names its page. A
- * phone opens the plain way on the list, like every phone's Settings.
+ * It used to be the two defaults themselves, `workspace` and `profile`, read
+ * back as "open on the list". That made a link naming Profile or General open
+ * the home instead of the page it named (Urkel's settings audit S-B3,
+ * 2026-12-04). A plain open now says so in its own word, and every section
+ * key opens its own panel.
  */
-export function opensOnSettingsList(section: SettingsSectionKey): boolean {
-  return section === DEFAULT_SETTINGS_SECTION || section === DEFAULT_ACCOUNT_SETTINGS_SECTION;
+export const SETTINGS_HOME = "home";
+
+/** Whether `?settings=` asked for the home rather than one page. */
+export function settingsHomeFromQuery(value: string | string[] | undefined): boolean {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return typeof raw === "string" && raw.trim() === SETTINGS_HOME;
+}
+
+/**
+ * Whether a section's page opens from a link that names it even while its row
+ * is absent. A `pendingOnly` row hides only because "None" is noise on the
+ * list; its page has an empty state that says so.
+ */
+export function opensWhileEmpty(key: SettingsSectionKey): boolean {
+  return SETTINGS_SECTIONS.some((entry) => {
+    const section: SettingsSectionSpec = entry;
+    return section.key === key && section.pendingOnly === true;
+  });
 }
 
 /**
