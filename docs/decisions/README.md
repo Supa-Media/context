@@ -792,6 +792,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A list every branch adds to is one entry per line, merged by union
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
+- Auto-merge turns itself on when a pull request is ready
 
 ## [Routines](./routines.md)
 

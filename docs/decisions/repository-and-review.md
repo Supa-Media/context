@@ -376,6 +376,29 @@ an exact workflow text by rule B2, failing closed on any API error, with a
 sign-off tied to one SHA and carried across an update from main only when the
 change's patch-id is unchanged. Bring it back as a decision here first.
 
+## Auto-merge turns itself on when a pull request is ready
+
+A pull request into main that opens ready, or is marked ready, gets auto-merge
+from `.github/workflows/auto-merge-on-ready.yml` (Bug Basher as DevOps lead,
+2026-12-04; Speed's ask t_vr0k, Grok Bot's t_iqb7). Before it, green pull
+requests waited 20 to 45 minutes for an agent to remember the call.
+
+It leaves a pull request alone when it is a draft, from a fork, jewunetie's,
+labelled `hold…` (written `hold:<bot>:<YYYY-MM-DD>`: who clears it, and when
+it lapses), or when anyone switched auto-merge off on it before. That last
+event is how a person says "not yet", and the workflow never overrides it.
+Removing the hold label turns auto-merge on.
+
+It enables auto-merge with `GH_ADMIN_TOKEN`, because a merge made by
+`github.token` starts no workflow, so staging would not deploy. That token
+must never reach branch code (`packages/sandbox/src/trust.mjs`), so the
+sweep runs only main's copy: on `workflow_run` after the secretless
+`ready-signal.yml` (opened, pushed, marked ready, unlabelled), and on a
+15-minute schedule as a backstop. It checks nothing out, and each run sweeps
+every open pull request into main. A draft is
+never marked ready for its author: a draft means "not finished", even when it
+is green.
+
 ## Required checks fail closed on a skip
 
 Patrick, 2026-11-30. GitHub counts a skipped required check as passing, and

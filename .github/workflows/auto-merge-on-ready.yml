@@ -1,0 +1,57 @@
+# Turns auto-merge on for every pull request into main that is ready and not held, so a finished pull request never
+# waits for someone to remember the call (Speed's ask t_vr0k and Grok Bot's t_iqb7, Dec 4: green pull requests sat
+# 20 to 45 minutes before anyone pressed it). CLAUDE.md already says every agent pull request runs
+# `gh pr merge --auto --squash` once it is ready; this makes that true when an agent forgets.
+#
+# Held means any of: a draft; a label starting with `hold` (written `hold:<bot>:<YYYY-MM-DD>`, naming who clears it
+# and when it lapses); jewunetie's pull requests; a branch from a fork; or auto-merge switched off on it before (an
+# `auto_merge_disabled` event, which is how a person says "not yet"). A draft is never marked ready for its author.
+#
+# It holds GH_ADMIN_TOKEN (a merge made by github.token starts no workflow, so staging would never deploy), so it
+# never runs on a branch (packages/sandbox/src/trust.mjs: keys never meet branch code). workflow_run and schedule
+# run main's copy of this file, and it checks nothing out: it reads pull request metadata and calls the API. It
+# wakes when Ready signal finishes (a pull request opened, pushed, marked ready or unlabelled), and every 15
+# minutes in case GitHub drops one. Each run sweeps every open pull request into main.
+
+name: Auto-merge when ready
+
+on:
+  workflow_run:
+    workflows: ["Ready signal"]
+    types: [completed]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: auto-merge-on-ready
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Turn on auto-merge where it is missing
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sweep open pull requests into main
+        env:
+          GH_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::no GH_ADMIN_TOKEN; auto-merge left to authors"; exit 0; fi
+          # Ready, same-repo, not jewunetie's, no auto-merge yet, no hold label.
+          prs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]
+            | select(.draft == false and .auto_merge == null)
+            | select(.head.repo.full_name == .base.repo.full_name)
+            | select(.user.login != "jewunetie")
+            | select([.labels[].name | select(startswith("hold"))] | length == 0)
+            | .number')
+          for pr in $prs; do
+            disabled=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/timeline?per_page=100" --jq '[.[] | select(.event == "auto_merge_disabled")] | length')
+            if [ "$disabled" != "0" ]; then echo "#$pr: auto-merge was switched off before; left alone."; continue; fi
+            if gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash; then echo "#$pr: auto-merge on"; else echo "::warning::#$pr: could not turn auto-merge on"; fi
+          done
+          echo "Swept: ${prs:-none}"
