@@ -59,4 +59,10 @@ function actorLabel(entry) {
   return "Someone";
 }
 
-module.exports = { CONSOLE_CLIENT_NAME, actorLabel, botOf, clientOf };
+/** `{ bot }` for an entry whose line names a bot, else nothing: the field is absent on every line from before bots were named. */
+function botField(bot) {
+  const name = botOf(bot);
+  return name ? { bot: name } : {};
+}
+
+module.exports = { CONSOLE_CLIENT_NAME, actorLabel, botField, botOf, clientOf };

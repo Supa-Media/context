@@ -35,7 +35,7 @@ export function directoryOf(root: string, notes: readonly ListNote[], scheme: "l
     const dark = scheme === "dark" ? word(card.props?.["avatar-dark"]) : "";
     out.push({
       name,
-      keys: [name, botShownName(cards, card), mail, word(card.slug), word(card.folder).split("/").pop() ?? ""].filter((each) => botKey(each) !== ""),
+      keys: [name, botShownName(cards, card), mail, word(card.slug)].filter((each) => botKey(each) !== ""),
       path: card.path,
       leaf: dark !== "" ? dark : word(card.props?.avatar),
     });
