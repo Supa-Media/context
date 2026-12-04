@@ -46,9 +46,12 @@ import { toolReadNote } from "./read.js";
 import { toolCommentSheet } from "./sheetComment.js";
 import { toolWriteNote } from "./write.js";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
+import { botCards, speakersOf } from "./botCards.js";
+import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { answeredComment, delegateAuthor, followComments, FOLLOW_ACTIONS, refusedMention, withMentions } from "./commentPeople.js";
 import { commentEmailSetting, EMAIL_ACTIONS, readCommentsMark } from "./commentEmail.js";
 
+const { cardName, cardOwner, findBotCard, handleOf } = botFolders;
 const { addThread, appendEvent, applyChanges, deleteComment, parseComments, sanitizeAuthor } = comments;
 const { mailName } = mail;
 const { botShortName } = areaRoutines;
@@ -60,6 +63,21 @@ export function commentAuthor(actor) {
   if (actor?.client) return agentName(actor.client);
   if (actor?.name) return agentName(`${actor.name}'s agent`);
   return "An agent";
+}
+
+/** The short name of the bot card `asked` names among the connection's own person's bots, or null. */
+async function ownBotCard(store, asked) {
+  try {
+    const cards = await botCards(store);
+    const found = findBotCard(cards, mailName(asked), { speaker: speakersOf(store) });
+    if (!found?.card) return null;
+    const mine = new Set(speakersOf(store).map((handle) => handleOf(handle)));
+    if (!mine.has(cardOwner(found.card))) return null;
+    const full = String(cardName(found.card) ?? "").replace(/^[@\s]+/, "").trim();
+    return full === "" ? null : (botShortName(full) ?? full);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -79,6 +97,10 @@ export async function commentSigner(store, path, request, args = {}) {
   const speaking = botFor(bots, { path, named: asked === undefined ? null : mailName(asked) });
   if (speaking.error) return { error: `refused: ${speaking.error}, then comment again` };
   if (speaking.bot === undefined) {
+    // Not bound here, but `as` names a bot card of the connection's own person: the connection is that person's, so it
+    // may sign as their bot (an unbound `grok-bot` resolving a thread reads "Grok Bot", not "Cursor").
+    const own = asked === undefined ? null : await ownBotCard(store, asked);
+    if (own !== null) return { author: sanitizeAuthor(own), client };
     const hint = asked === undefined ? null : `this connection isn't bound as a bot here, so this is signed ${client}. If you are ${asked}, run manage area { bind_bot: "<your name>" } from your main chat, then comment again`;
     return { author: client, client, hint };
   }

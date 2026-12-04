@@ -67,6 +67,25 @@ test("a connection bound as no bot keeps the app's name, and says why when it as
   assert.match(asked.hint, /bind_bot/);
 });
 
+test("an unbound login that says `as` a bot of its own person's signs as that bot, and not as another person's", async () => {
+  const cards = {
+    "bots/shyoh/grok-bot/about.md": { bot: "grok-bot", holder: "Grok Bot", belongs_to: "@shyoh" },
+    "bots/other/zed/about.md": { bot: "zed", holder: "Zed", belongs_to: "@other" },
+  };
+  const store = storeOf([]);
+  store.treeEntries = async () => Object.keys(cards).map((key) => ({ key }));
+  store.treeFacts = async ({ ask, paths }) =>
+    ask === "jobs"
+      ? { served: true, jobs: { areas: "areas" }, roots: ["areas", "bots"] }
+      : { served: true, props: paths.filter((path) => cards[path]).map((path) => ({ path, props: JSON.stringify({ properties: cards[path] }) })) };
+  const mine = await commentSigner(store, "projects/context-plugins/about.md", { action: "resolve", as: "grok-bot" });
+  assert.equal(mine.author, "Grok Bot");
+  assert.equal(mine.client, "Cursor");
+  const theirs = await commentSigner(store, "projects/context-plugins/about.md", { action: "resolve", as: "zed" });
+  assert.equal(theirs.author, "Cursor");
+  assert.match(theirs.hint, /bind_bot/);
+});
+
 test("a helper keeps its client's name: it is not the bot", async () => {
   const signed = await commentSigner(storeOf([{ bot: "grok-bot", name: "Grok Bot" }], { helper: { mail: "claude-via-grok-bot-a3f1" } }), "todo.md", { action: "add" });
   assert.equal(signed.author, "Cursor");

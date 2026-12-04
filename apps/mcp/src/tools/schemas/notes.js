@@ -306,7 +306,7 @@ export function noteWriteToolDefinitions() {
               as: {
                 type: "string",
                 description:
-                  "add, reply, resolve, reopen, delete: which bot this comment is from, as its mail name (e.g. \"grok-bot\"), the same as mail's as. Needed only when this connection is bound as several bots (manage area { bind_bot }) and the note is not in one bot's own bots/<bot>/ folder; otherwise your one bot is used without it. A name this connection is not bound as is refused.",
+                  "add, reply, resolve, reopen, delete: which bot this comment is from, as its mail name (e.g. \"grok-bot\"), the same as mail's as. Needed only when this connection is bound as several bots (manage area { bind_bot }) and the note is not in one bot's own bots/<bot>/ folder; otherwise your one bot is used without it. Pass it always: a connection bound as no bot still signs as your own bot of that name (one of your bots/ cards); without it the app's name is signed. Where this connection is bound as bots, a name it is not bound as is refused.",
               },
               time_zone: { type: "string", description: "email_on: your IANA time zone, e.g. America/Chicago, for the quiet hours; without it your account's is used." },
               quote: {
