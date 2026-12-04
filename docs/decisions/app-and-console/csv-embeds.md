@@ -73,9 +73,16 @@ A fenced block tagged `csv` is a table in the note, not code (owner, Seyi,
   puts the caret on the fence.
 - **`read_note` and the file are unchanged**: the body stays byte-identical, and
   a fence needs no stub because its rows are already in the body.
-- **Markdown tables are not drawn with this grid yet.** They keep their own
-  widget (`livePreview/tableWidget.ts`); moving them onto `csvGrid` is a
-  separate change, left for the forms Cut A work.
+- **An old Markdown table takes the CSV view's look and stays editable**
+  (forms cut A1, Steve Jobs 2026-12-04, option 1). It is still the grid in
+  `livePreview/tableWidget.ts`, typed into cell by cell and reshaped by its
+  handles, because cell editing that people use is not traded for a closer
+  match. From the CSV view it takes the frame, 34px rows, figures
+  right-aligned in a column of figures (what the delimiter row says still
+  wins), the first column pinned, and a caption `table · N rows` with
+  `Copy CSV`, which copies the table as CSV. Every row is shown: a Markdown
+  table is never cut. The file is never rewritten
+  (`livePreview/tableCsvView.ts`; `__tests__/tableCsvView.test.ts`).
 
 Simplifying this away costs: a `csv` fence back to plain code (the report that
 started it), a long paste drawn as a long page, or a table with no way to the
