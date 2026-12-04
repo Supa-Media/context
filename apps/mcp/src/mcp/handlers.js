@@ -191,7 +191,7 @@ async function handleModernMcp(request, msg, store, session) {
       case "tools/call": {
         const raw = await invokeTool(params, store, session);
         phaseResult(store, raw);
-        return modernResultResponse(id, withOutcome(params?.name, raw));
+        return modernResultResponse(id, withOutcome(params?.name, raw, params?.arguments));
       }
       default:
         // On this transport an unknown method is `404`, not `200` with an error
@@ -265,7 +265,7 @@ async function handleRpc(msg, store, session) {
         if (isNotification) return null;
         const raw = await invokeTool(params, store, session);
         phaseResult(store, raw);
-        return rpcResult(id, withOutcome(params?.name, raw));
+        return rpcResult(id, withOutcome(params?.name, raw, params?.arguments));
       }
       default:
         return isNotification ? null : jsonRpcErrorObj(id, -32601, `method not found: ${method}`);
