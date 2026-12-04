@@ -200,5 +200,8 @@ export async function siteResponse(
   const response = await respond(decision, request, env, ctx);
   const headers = new Headers(response.headers);
   headers.set("X-Robots-Tag", NO_INDEX);
+  // A site holds no session, and ctxlc.site is off the Public Suffix List: a cookie the
+  // app's upstream set here would reach every other workspace's site. Never pass one on.
+  headers.delete("Set-Cookie");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
