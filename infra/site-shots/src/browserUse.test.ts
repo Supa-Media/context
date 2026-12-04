@@ -169,6 +169,46 @@ describe("the vendor client", () => {
   });
 });
 
+describe("a browser Browser Use would not start", () => {
+  const refusing = (status: number, body: unknown) => {
+    const base = vendor();
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST" && String(input).endsWith("/api/v4/browsers")) return Response.json(body, { status });
+      return await base.fetcher(input, init);
+    }) as typeof fetch;
+  };
+
+  it("says the vendor's status and its documented reason code, and nothing else it sent", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, { detail: { reason: "api_key_monthly_spend_limit_reached", message: "key bu_live_secret over its limit" } }), driveOk);
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toMatchObject({ provider: "browser-use", fallbackRefused: false, error: "browser-use 402 api_key_monthly_spend_limit_reached" });
+    expect(JSON.stringify(body)).not.toContain("secret");
+  });
+
+  it("says a concurrency limit by its status alone when no reason code comes", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(429, { detail: "Too many concurrent active sessions. Please wait" }), driveOk);
+    expect(await response.json()).toMatchObject({ error: "browser-use 429" });
+  });
+
+  it("drops a reason that is not a plain code", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, { reason: "Owner a1b2 has https://x.example/secret" }), driveOk);
+    expect(await response.json()).toMatchObject({ error: "browser-use 402" });
+  });
+
+  it("says a browser that came with no CDP url", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(201, { id: SESSION, status: "active", cdpUrl: null }), driveOk);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "browser-use gave no session" });
+  });
+
+  it("keeps the old words for a page that threw, after the browser started", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, vendor().fetcher, driveThrows);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: "the browser could not do that" });
+  });
+});
+
 describe("a saved Browser Use profile", () => {
   const PROFILE = "0f8b2c1e-5d4a-4b7e-9c3f-1a2b3c4d5e6f";
   const jar = { v: 1, cookies: [], storage: [] };
