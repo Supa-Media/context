@@ -33,6 +33,8 @@ export { TEX_LAB_COUNTS_ACTION };
 export const REFUSED = "Counts across every chat are for Tex's developers.";
 /** The longest window one call counts. */
 export const MAX_WINDOW_MS = 31 * 86_400_000;
+/** The shortest. See `texLabCountsAction`. */
+export const MIN_WINDOW_MS = 3_600_000;
 /** Entries one chat's read takes; a busier window is cut and says so. */
 export const MAX_ENTRIES_PER_CHAT = 20_000;
 const PAGE = 5_000;
@@ -143,7 +145,16 @@ export async function texLabCountsAction(args, session, door = {}) {
   const a = isObject(args) ? args : {};
   const since = a.since;
   const until = a.until;
-  if (!Number.isFinite(since) || !Number.isFinite(until) || since >= until || until - since > MAX_WINDOW_MS) return toolError(`${TEX_LAB_COUNTS_ACTION} takes since and until (ms), at most 31 days apart.`);
+  /*
+    The window has a floor as well as a ceiling. `waits` is each reply's own wait and each name's `ms` each run's own
+    time, not a statistic over them, so a window of a second over every chat answers when a person was texting rather
+    than anything about many — and these are chats no developer was shown one at a time (`tex_lab_ledger` asks
+    `/gateway/tex/lab-reach` per chat; this door asks only whether the caller is a developer). An hour of aggregate
+    volume is what an operator has anyway; a second of it is a fact about somebody.
+  */
+  if (!Number.isFinite(since) || !Number.isFinite(until) || since >= until || until - since > MAX_WINDOW_MS || until - since < MIN_WINDOW_MS) {
+    return toolError(`${TEX_LAB_COUNTS_ACTION} takes since and until (ms), at least an hour and at most 31 days apart.`);
+  }
   const nodes = namesOf(a.nodes);
   const steps = namesOf(a.steps ?? []);
   if (nodes === null || steps === null) return toolError(`${TEX_LAB_COUNTS_ACTION} takes nodes and steps as lists of step names.`);

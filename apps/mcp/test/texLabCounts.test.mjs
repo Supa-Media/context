@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { callTexAction, callToolForSession } from "../src/tools/session.js";
-import { MAX_WINDOW_MS, REFUSED, TEX_LAB_COUNTS_ACTION, texLabCountsAction } from "../src/tools/texLabCounts.js";
+import { MAX_WINDOW_MS, MIN_WINDOW_MS, REFUSED, TEX_LAB_COUNTS_ACTION, texLabCountsAction } from "../src/tools/texLabCounts.js";
 import { createTexDevMethods } from "../src/controlPlane/texDev.js";
 import { texLedger } from "../src/texStore/ledger.js";
 import { durableSql } from "./texStoreFixture.mjs";
@@ -198,6 +198,10 @@ test("a bad window or name list is refused before the control plane is asked", a
     args({ since: undefined }),
     args({ until: T_START - 2000 }),
     args({ until: T_START + MAX_WINDOW_MS + 1 }),
+    // A window narrower than the floor: `waits` is each reply's own wait, so a one-second window over every chat
+    // would answer when a person was texting rather than a statistic about many (`MIN_WINDOW_MS`).
+    args({ since: T_START, until: T_START + 1000 }),
+    args({ since: T_START, until: T_START + MIN_WINDOW_MS - 1 }),
     args({ nodes: undefined }),
     args({ nodes: ["front", "has space"] }),
     args({ nodes: ["other"] }),
@@ -239,4 +243,14 @@ test("the control plane method answers owners only on ok, null for a refusal, ga
   assert.equal(await plane({ status: "ok" }).texLabAllChats(TOKEN), null);
   assert.equal(await plane(null).texLabAllChats(TOKEN), null);
   assert.equal(await plane(() => { throw new Error("down"); }).texLabAllChats(TOKEN), null);
+});
+
+// The floor is a gate, not a shape: a window at it answers exactly as a wider one does.
+test("a window exactly at the floor is counted, and the floor is an hour", async () => {
+  assert.equal(MIN_WINDOW_MS, 3_600_000);
+  const d = door();
+  const result = await texLabCountsAction(args({ since: T_START, until: T_START + MIN_WINDOW_MS }), session, d);
+  assert.equal(result.isError, undefined);
+  assert.equal(result.structuredContent.value.chats, 2);
+  assert.deepEqual(d.asked, [TOKEN]);
 });
