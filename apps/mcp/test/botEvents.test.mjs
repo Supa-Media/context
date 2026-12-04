@@ -116,31 +116,33 @@ test("a log made before addressed was kept gains the columns and keeps its rows"
 
 test("an interrupt that reaches a bot is an ask in its queue and its log", { skip }, () => {
   const w = world();
-  w.save("k1", KIM, withMail("", { from: "@kim", to: "everyone", text: "Stop and read this.", mailKind: "interrupt", at: "2026-11-25T12:00:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: "Stop and read this.", mailKind: "interrupt", at: "2026-11-25T12:00:00.000Z" }));
   assert.equal(w.routines.inbox.check("Grok Bot")[0].ask, true);
   assert.deepEqual(w.events(), [{ event: "asked", mailKind: "ask" }]);
 });
 
 test("the bot's read is logged once per arrival, and its answer is logged as answered", { skip }, () => {
   const w = world();
-  w.save("k1", KIM, withMail("", { from: "@kim", text: "Hi", at: "2026-11-25T12:00:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: "Hi", at: "2026-11-25T12:00:00.000Z" }));
   w.at("2026-11-25T12:02:00.000Z");
   w.routines.inbox.read("Grok Bot", { noteId: "k1", note: KIM });
   w.routines.inbox.read("Grok Bot", { noteId: "k1", note: KIM });
   // Someone else's read of the note is not the bot's.
   w.routines.inbox.read("muse", { noteId: "k1", note: KIM });
   w.at("2026-11-25T12:03:00.000Z");
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", text: "Still there?", at: "2026-11-25T12:03:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "Still there?", at: "2026-11-25T12:03:00.000Z" }));
   w.at("2026-11-25T12:04:00.000Z");
   w.routines.inbox.read("Grok Bot", { noteId: "k1", note: KIM });
   w.at("2026-11-25T12:05:00.000Z");
   w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Yes.", used: 1, at: "2026-11-25T12:05:00.000Z" }));
+  // The two lines are sent to Grok Bot by name, so each row is owed and its ask flag is 1: its reads and answer log as
+  // asks, as they always did for a line to one named bot (`botInbox.js` `add`). The asked lines keep the sender's tag.
   assert.deepEqual(w.events(), [
     { event: "asked", mailKind: "note" },
-    { event: "read", mailKind: "note" },
+    { event: "read", mailKind: "ask" },
     { event: "asked", mailKind: "note" },
-    { event: "read", mailKind: "note" },
-    { event: "answered", mailKind: "note" },
+    { event: "read", mailKind: "ask" },
+    { event: "answered", mailKind: "ask" },
   ]);
   assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
   // An answer with nothing waiting logs nothing.
@@ -151,7 +153,7 @@ test("the bot's read is logged once per arrival, and its answer is logged as ans
 
 test("a won't-reply close empties the bot's queue, logs who and where, and closes nothing twice", { skip }, () => {
   const w = world();
-  w.save("k1", KIM, withMail("", { from: "@kim", text: "Thanks!", at: "2026-11-25T12:00:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: "Thanks!", at: "2026-11-25T12:00:00.000Z" }));
   assert.deepEqual(w.routines.inbox.close("Grok Bot", { noteId: "k1", note: KIM }, { where: "projects/x/plan.md", reason: "no reply needed" }), { closed: 1 });
   assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
   assert.deepEqual(w.routines.inbox.close("Grok Bot", { noteId: "k1", note: KIM }), { closed: 0 });
@@ -161,7 +163,7 @@ test("a won't-reply close empties the bot's queue, logs who and where, and close
   assert.equal(closed[0].where, "projects/x/plan.md");
   assert.equal(closed[0].reason, "no reply needed");
   // Another bot closes none of Grok Bot's items.
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", text: "One more.", at: "2026-11-25T12:01:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "One more.", at: "2026-11-25T12:01:00.000Z" }));
   assert.deepEqual(w.routines.inbox.close("muse", { noteId: "k1", note: KIM }), { closed: 0 });
   assert.equal(w.routines.inbox.check("Grok Bot").length, 1);
 });
@@ -169,7 +171,7 @@ test("a won't-reply close empties the bot's queue, logs who and where, and close
 test("an ask closed by the finished work it linked is logged as closed by work, naming that note", { skip }, () => {
   const w = world();
   w.save("t1", TASK, "---\nstatus: doing\n---\nShip it.\n");
-  w.save("k1", KIM, withMail("", { from: "@kim", text: `Please finish [[${TASK.replace(/\.md$/, "")}]]`, mailKind: "ask", at: "2026-11-25T12:00:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: `Please finish [[${TASK.replace(/\.md$/, "")}]]`, mailKind: "ask", at: "2026-11-25T12:00:00.000Z" }));
   assert.equal(w.routines.inbox.check("Grok Bot").length, 1);
   w.props.set(TASK, { status: "done" });
   w.at("2026-11-25T13:00:00.000Z");
@@ -258,7 +260,7 @@ async function objectWorld() {
     }
   };
   const create = async (path, id, tier) => {
-    const { changes } = mail.appendMail("", { from: "@ada", text: SECRET_WORDS, at: new Date().toISOString() });
+    const { changes } = mail.appendMail("", { from: "@ada", to: "grok-bot", text: SECRET_WORDS, at: new Date().toISOString() });
     const body = changes.reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to), "");
     await call("ws.create", { workspaceId: "ws_fake", path, noteId: id, key: `notes/${id}.md`, text: body, tier, at: 5 });
     await settle();
@@ -278,14 +280,14 @@ test("through the object: a bound bot's read marks its mail read, and a close le
     const events = () => w.store.areaRoutines.inbox.events.of("grok-bot").map((each) => each.event);
     assert.deepEqual(events(), ["asked"]);
     const inbox = async (who) => (await w.call("ws.bots.state", who)).inbox;
-    assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 0, unread: 1 }]);
+    assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
     // A read whose client only calls itself Grok Bot marks nothing.
     await w.call("ws.mail.read", { ...TEAM, path: "areas/ops/mail/ada.md", reader: "ai:u1:c1", by: "ai", clientName: "Grok Bot" });
     assert.deepEqual(events(), ["asked"]);
     // The bound bot's read does.
     await w.call("ws.mail.read", { ...TEAM, path: "areas/ops/mail/ada.md", reader: "ai:u1:c1", by: "ai", clientName: "Grok Bot", bot: "grok-bot" });
     assert.deepEqual(events(), ["asked", "read"]);
-    assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 0, unread: 0 }], "read, still unreplied");
+    assert.deepEqual(await inbox(TEAM), [{ bot: "grok-bot", count: 1, asks: 1, unread: 0 }], "read, still unreplied");
     const closed = await w.call("ws.bots.close", { ...TEAM, bot: "grok-bot", path: "areas/ops/mail/ada.md", where: "https://github.example.test/pr/1" });
     assert.deepEqual(closed, { served: true, closed: 1 });
     assert.deepEqual(events(), ["asked", "read", "closed"]);
@@ -317,7 +319,8 @@ test("through the object: a reader who can't see the note closes nothing, and le
     assert.deepEqual((await w.call("ws.bots.state", { ...TEAM, scorecards: true })).scorecards, []);
     const [card] = (await w.call("ws.bots.state", { ...OWNER, scorecards: true })).scorecards;
     assert.equal(card.bot, "grok-bot");
-    assert.deepEqual({ requests: card.windows[0].requests, notes: card.windows[0].notes }, { requests: 0, notes: 1 });
+    // The line is to Grok Bot by name, so it is a request the card counts (Billy's rule), not a note to everyone.
+    assert.deepEqual({ requests: card.windows[0].requests, notes: card.windows[0].notes }, { requests: 1, notes: 0 });
     assert.doesNotMatch(JSON.stringify(card), /launch code|4471|areas\/secret/);
   } finally {
     globalThis.fetch = realFetch;
@@ -388,4 +391,13 @@ test("through the object: feedback is kept against evidence the giver can read, 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// Seyi, 2026-12-04: a close line in a thread, by the bot or anyone, drops what waited there, logged as `by: "thread"`.
+test("a close closed by its thread is an event the log keeps (by: thread)", { skip }, () => {
+  const { sql } = durableSqlite();
+  const log = botEvents(sql, { now: () => 1000 });
+  assert.equal(log.record({ bot: "grok-bot", event: "closed", noteKey: "k", note: "a.md", mailKind: "ask", by: "thread", at: 2 }), true);
+  assert.equal(log.record({ bot: "grok-bot", event: "closed", noteKey: "k", note: "a.md", mailKind: "ask", by: "someone", at: 2 }), false);
+  assert.deepEqual(log.of("grok-bot").map((each) => each.by), ["thread"]);
 });

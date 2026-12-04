@@ -16,7 +16,11 @@
  * request whose item the queue dropped unanswered (two weeks, or past its cap) is neither answered nor still open.
  *
  * Days are New York days, as the routines' are. Each event is counted only where the reader may read its note.
+ *
+ * What still waits is the queue's own rule, `isOwedAsk` (`botInbox.js`), the same one counts and check-ins read.
  */
+
+import { isOwedAsk } from "./botInbox.js";
 
 /** The windows each card reports, in days. */
 export const SCORECARD_WINDOWS = Object.freeze([1, 7, 30]);
@@ -133,8 +137,8 @@ export function botScorecards(sql, { sees = () => true, at = Date.now(), zone = 
     events.push({ event: row.event, noteKey: row.note_key, mailKind: row.mail_kind ?? null, addressed: row.addressed ?? null, at: Number(row.at) });
     byBot.set(row.bot, events);
   }
-  // What still waits in each queue: a request with no answer is open only while its item is there.
-  const queued = new Set(all(sql.exec("SELECT bot, note_key, note FROM ws_bot_inbox")).filter((row) => visible(row.note)).map((row) => `${row.bot}\n${row.note_key}`));
+  // What still waits in each queue: a request with no answer is open only while its item is still owed (`isOwedAsk`).
+  const queued = new Set(all(sql.exec("SELECT * FROM ws_bot_inbox")).filter((row) => visible(row.note) && isOwedAsk(row)).map((row) => `${row.bot}\n${row.note_key}`));
   const dayKeys = [];
   for (let back = longest - 1; back >= 0; back -= 1) {
     const day = dayIn(at - back * DAY_MS, zone);

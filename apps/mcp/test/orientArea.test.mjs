@@ -258,7 +258,7 @@ test("orient about roster says when each bot last checked in and what waits for 
   });
   const served = { week: "2026-11-23", routines: [], usage: [], checks: [{ bot: "finance", at: Date.parse("2026-11-28T01:20:00Z") }], inbox: [{ bot: "finance", count: 2 }] };
   const out = text(await toolOrient(withState(served), "team", RULES, OVERRIDES, { about: "roster" }));
-  assert.match(out, /- Finance \(@seyi's\)[^\n]* — last check-in 2026-11-28T01:20:00Z; 2 waiting in its inbox/);
+  assert.match(out, /- Finance \(@seyi's\)[^\n]* — last check-in 2026-11-28T01:20:00Z; 2 asks waiting for its answer/);
   assert.match(out, /- Pipeline \(@kim's\)[^\n]* — never checked in/);
   // Where the object did not answer, nothing is said about check-ins rather than "never".
   const unserved = text(await toolOrient(withState(null), "team", RULES, OVERRIDES, { about: "roster" }));

@@ -34,10 +34,11 @@ const SCHEMA = [
 
 export const BOT_EVENTS = Object.freeze(["asked", "read", "answered", "closed"]);
 export const MAIL_KINDS = Object.freeze(["note", "ask", "routine"]);
-/** Who closed an item: the bot itself (won't reply), or finished work an ask linked. */
-export const CLOSED_BY = Object.freeze(["bot", "work"]);
-/** Raw events older than this go; the daily counts stay. A year and a month, so a year's trend has its events. */
+/** Who closed an item: the bot itself (won't reply), finished work an ask linked, or a close line in its thread. */
+export const CLOSED_BY = Object.freeze(["bot", "work", "thread"]);
+/** Whom a line was addressed to: one named bot, or everyone. */
 export const ADDRESSED = Object.freeze(["one", "everyone"]);
+/** Raw events older than this go; the daily counts stay. A year and a month, so a year's trend has its events. */
 export const BOT_EVENTS_KEPT_MS = 400 * 24 * 60 * 60 * 1000;
 /** The most events one read hands back. */
 export const MAX_EVENTS = 500;
