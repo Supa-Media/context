@@ -193,3 +193,19 @@ test("a row move names the path it went to, not the word before the colon", () =
   assert.deepEqual(outcomeOf("manage", ok("moved: a.md → b.md")), { applied: true, path: "b.md" });
   assert.deepEqual(outcomeOf("manage", ok("archived: a.md → 4-archive/a.md\nvisibility: team")), { applied: true, path: "4-archive/a.md", visibility: "team" });
 });
+
+// Bug report CONTEXT-LC-MOBILE-65 (Dec 2): a move_folder dry run answered `applied: true` though nothing moved.
+test("a dry run never says it applied", () => {
+  const ok = (text) => ({ content: [{ type: "text", text }] });
+  const preview = ok("would move folder: 1-projects/x/ → 2-areas/x/ (3 objects)");
+  assert.deepEqual(outcomeOf("manage", preview, { action: "move_folder", args: { from: "1-projects/x/", to: "2-areas/x/", dry_run: true } }), {
+    applied: false,
+    dry_run: true,
+  });
+  assert.deepEqual(outcomeOf("move_folder", preview, { source: "1-projects/x/", destination: "2-areas/x/", dry_run: true }), {
+    applied: false,
+    dry_run: true,
+  });
+  // The same call for real still applies.
+  assert.equal(outcomeOf("manage", ok("moved folder: 1-projects/x/ → 2-areas/x/ (3 objects)"), { action: "move_folder", args: {} }).applied, true);
+});
