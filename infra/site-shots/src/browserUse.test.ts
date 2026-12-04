@@ -211,7 +211,7 @@ describe("a browser Browser Use would not start", () => {
   });
 
   it("names the shape of a CDP url it cannot use, never the url", async () => {
-    for (const [cdpUrl, shape] of [["https://cdp.vendor.example/s3cr3t", "cdp_https"], ["ws://cdp.vendor.example/s3cr3t", "cdp_ws"], ["cdp.vendor.example/s3cr3t", "cdp_other"]] as const) {
+    for (const [cdpUrl, shape] of [["http://cdp.vendor.example/s3cr3t", "cdp_other"], ["ws://cdp.vendor.example/s3cr3t", "cdp_ws"], ["cdp.vendor.example/s3cr3t", "cdp_other"]] as const) {
       const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(201, { id: SESSION, cdpUrl }), driveOk);
       const body = await response.json();
       expect(body).toMatchObject({ error: `browser-use gave no session ${shape}` });
@@ -228,6 +228,46 @@ describe("a browser Browser Use would not start", () => {
     const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, vendor().fetcher, driveThrows);
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ error: "the browser could not do that" });
+  });
+});
+
+describe("a CDP url Browser Use answers as https (v4)", () => {
+  const BASE = "https://cdp.vendor.example/s/abc";
+  const api = (version: (url: string) => Response) => {
+    const seen: string[] = [];
+    const base = vendor();
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.endsWith("/api/v4/browsers")) return Response.json({ id: SESSION, status: "active", cdpUrl: BASE }, { status: 201 });
+      if (url.startsWith("https://cdp.vendor.example/")) return (seen.push(url), version(url));
+      return await base.fetcher(input, init);
+    }) as typeof fetch;
+    return { fetcher, seen };
+  };
+
+  it("drives the browser at the DevTools endpoint its /json/version names", async () => {
+    const vendorApi = api(() => Response.json({ webSocketDebuggerUrl: "wss://cdp.vendor.example/devtools/browser/xyz" }));
+    const session = await createBrowser({ BROWSER_USE_API_KEY: "bu_test_key" }, 15, OWNER, vendorApi.fetcher);
+    expect(session).toEqual({ id: SESSION, cdpUrl: "wss://cdp.vendor.example/devtools/browser/xyz" });
+    expect(vendorApi.seen).toEqual([`${BASE}/json/version`]);
+  });
+
+  it("uses the url itself as the socket when /json/version does not answer", async () => {
+    const session = await createBrowser({ BROWSER_USE_API_KEY: "bu_test_key" }, 15, OWNER, api(() => new Response("no", { status: 404 })).fetcher);
+    expect(session).toEqual({ id: SESSION, cdpUrl: "wss://cdp.vendor.example/s/abc" });
+  });
+
+  it("never follows a DevTools endpoint on another host, or one that is not wss", async () => {
+    for (const elsewhere of ["wss://attacker.example/devtools/browser/xyz", "ws://cdp.vendor.example/devtools/browser/xyz", "ws://127.0.0.1:9222/devtools/browser/xyz"]) {
+      const session = await createBrowser({ BROWSER_USE_API_KEY: "bu_test_key" }, 15, OWNER, api(() => Response.json({ webSocketDebuggerUrl: elsewhere })).fetcher);
+      expect(session.cdpUrl).toBe("wss://cdp.vendor.example/s/abc");
+    }
+  });
+
+  it("starts a browse on Browser Use, no longer 503", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, api(() => new Response("no", { status: 404 })).fetcher, driveOk);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ provider: "browser-use", session: SESSION });
   });
 });
 
