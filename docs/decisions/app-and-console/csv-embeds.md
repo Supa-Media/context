@@ -50,3 +50,33 @@ Simplifying this away costs: drawing every row (a 5,000-row file in a note),
 quoting a private CSV through a shared note, or a missing file drawn as an
 empty box. `apps/mobile/__tests__/csvEmbed.test.ts` and
 `apps/mcp/test/tableEmbeds.test.mjs` fail if any of those come back.
+
+## A ```csv fence in a note is drawn as the same table (2026-12-03)
+
+A fenced block tagged `csv` is a table in the note, not code (owner, Seyi,
+2026-12-03: "fix this asap"; forms Cut A, A1).
+
+- **It is drawn with the embed's grid** (`csvGrid` in `csvEmbed/widget.ts`,
+  the fence's own widget in `csvEmbed/fenceWidget.ts`): header with type
+  glyphs, 34px rows, figures right-aligned, first column pinned, at most 20
+  rows with the last faded, and a caption `csv · N rows` (`showing 20 of N rows`
+  when cut). The rows are the note's own text, so nothing is read from a host
+  and every surface that draws the editor draws the table.
+- **Which fences count** (`csvEmbed/fence.ts`): closed, tagged `csv` in any
+  case, outside the frontmatter, with something in them. An unclosed fence is
+  somebody still typing and stays text; an empty one stays code; one inside a
+  longer fence is that fence's text. A body over the sheet row cap is drawn as
+  the code it is.
+- **The raw text is one press away**: the caret on the fence gives the Markdown
+  back (the reveal rule a `list` fence follows), and the caption has
+  `Copy CSV`, which copies exactly the fence's body, and `Show source`, which
+  puts the caret on the fence.
+- **`read_note` and the file are unchanged**: the body stays byte-identical, and
+  a fence needs no stub because its rows are already in the body.
+- **Markdown tables are not drawn with this grid yet.** They keep their own
+  widget (`livePreview/tableWidget.ts`); moving them onto `csvGrid` is a
+  separate change, left for the forms Cut A work.
+
+Simplifying this away costs: a `csv` fence back to plain code (the report that
+started it), a long paste drawn as a long page, or a table with no way to the
+raw text. `apps/mobile/__tests__/csvFence.test.ts` fails if any come back.

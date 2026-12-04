@@ -159,6 +159,17 @@ export const csvEmbedStyles = `
   cursor: pointer;
 }
 .cm-lp-csv-open:hover { text-decoration: underline; }
+.cm-lp-csv-copy { margin-left: auto; }
+.cm-lp-csv-copy + .cm-lp-csv-open { margin-left: 12px; }
+.cm-lp-csv-raw {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  font-family: var(--lp-mono);
+  font-size: 12px;
+  color: var(--lp-muted);
+}
 .cm-lp-csv-gap {
   width: 100%;
   flex-direction: row;
