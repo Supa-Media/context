@@ -45,11 +45,11 @@ import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
 import { SettingsOverlay } from "../features/console/settings/SettingsOverlay";
 import type { ConsoleData } from "../features/console/types";
 import {
-  DEFAULT_ACCOUNT_SETTINGS_SECTION,
-  DEFAULT_SETTINGS_SECTION,
-  opensOnSettingsList,
+  settingsHomeFromQuery,
+  settingsSectionLabel,
   type SettingsSectionKey,
 } from "../features/console/settings/sections";
+import { settingsFromQuery } from "../features/console/nav";
 
 const roots: (() => void)[] = [];
 afterEach(() => {
@@ -120,11 +120,12 @@ describe("a phone opens Settings on its list", () => {
   });
 
   test("the gear and the account menu are the plain way in; a named page is not", () => {
-    expect(opensOnSettingsList(DEFAULT_SETTINGS_SECTION)).toBe(true);
-    expect(opensOnSettingsList(DEFAULT_ACCOUNT_SETTINGS_SECTION)).toBe(true);
-    expect(opensOnSettingsList("storage")).toBe(false);
-    expect(opensOnSettingsList("premium")).toBe(false);
-    expect(opensOnSettingsList("feedback")).toBe(false);
+    // `?settings=home` is the plain way in. A section's own key opens that
+    // section, General and Profile included (S-B3: Profile used to open the home).
+    expect(settingsHomeFromQuery("home")).toBe(true);
+    for (const key of ["workspace", "profile", "storage", "premium", "feedback", "", undefined]) {
+      expect(settingsHomeFromQuery(key)).toBe(false);
+    }
   });
 });
 
@@ -163,5 +164,39 @@ describe("the one-page home (Dev2, 2026-11-12)", () => {
       (host.querySelector('[data-testid="settings-action-sharing"]') as HTMLElement).click();
     });
     expect(chosen[0]).toBe("sharing");
+  });
+});
+
+/*
+  Urkel's routing table (settings audit S-B3, 2026-12-04), on the demo console:
+  a personal workspace with nothing for sale and no plugins in use. Each key
+  opens its own page; one absent by the owner's decision opens General under
+  General's own heading. (Plugins is in use on the demo, so it is listed here.)
+  SABOTAGE: read `profile` as a plain open again, or drop `opensWhileEmpty`
+  from the overlay, and the matching row fails.
+*/
+describe("each ?settings= key opens its own page", () => {
+  const table: [string, string][] = [
+    ["home", "home"],
+    ["profile", "profile"],
+    ["workspace", "workspace"],
+    ["invitations", "invitations"],
+    ["storage", "storage"],
+    ["feedback", "feedback"],
+    // Absent by the owner's decision that Context is free (2026-10-20): General, under its own heading.
+    ["premium", "workspace"],
+  ];
+  test.each(table)("?settings=%s opens %s", (key, page) => {
+    const section = settingsFromQuery(key);
+    if (section === null) throw new Error(`?settings=${key} closed settings`);
+    const host = overlay(section, { startOnList: settingsHomeFromQuery(key) });
+    const listed = host.querySelector('[data-testid="settings-sections"]') !== null;
+    if (page === "home") {
+      expect(listed).toBe(true);
+      return;
+    }
+    expect(listed).toBe(false);
+    const headings = [...host.querySelectorAll('[role="heading"]')].map((h) => h.textContent);
+    expect(headings).toContain(settingsSectionLabel(page as SettingsSectionKey));
   });
 });

@@ -73,7 +73,6 @@
     }
   ],
   "reviewed": {
-    "apps/mobile/features/console/ConsoleFrame.tsx": "The console's one frame, which turns each query-param page into a route and provides it, at the 700-line review threshold before this change; it grew by two lines only (an import and one hook call) to route the Mail page (?mail=1, mailPage/MailRouteContext.tsx) beside the map and Trash, with the facts it needs gathered in mailRouteFacts.",
     "apps/mobile/features/console/files/sheet/SheetView.tsx": "The sheet's one view, which holds the grid's selection, editing, keys and undo, at 691 lines before this change; it grew to wire comments on a cell (Dev, 2026-11-27): the props, one hook call and the comment layer, with the threads and keys in useCellComments.ts and the UI in CellComments.web.tsx.",
     "apps/mcp/src/tools/session.js": "The one path from a client's tool call to a tool, at the 700-line review threshold before this change; it grew by four lines only (an import and one call) to answer Tex's own machine tools there, for Tex's texting clients only, with the work in machines/texTools.js, on the way to Tex reaching Context only over MCP.",
     "apps/mcp/wrangler.toml": "The gateway Worker's one deploy config: production, staging and preview each list every binding, so a new Analytics Engine dataset adds a block to all three (the Nudge's tex_nudges, 2026-11-24). Splitting it would split one Worker's bindings across files wrangler reads as one.",

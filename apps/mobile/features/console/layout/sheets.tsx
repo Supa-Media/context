@@ -14,7 +14,6 @@ import { AgentSetupOverlay } from "../../agentSetup/AgentSetupOverlay";
 import type { SetupAgent } from "../../agentSetup/guides";
 
 import { SettingsOverlay } from "../settings/SettingsOverlay";
-import { opensOnSettingsList } from "../settings/sections";
 import { selectedContext, type ConsoleData } from "../types";
 import type { ConsoleRouter } from "./types";
 
@@ -138,6 +137,7 @@ export function consoleSyncSheet({
 
 export function consoleSettings({
   openSettingsSection,
+  openSettingsHome,
   data,
   checkoutReturn,
   router,
@@ -145,6 +145,8 @@ export function consoleSettings({
   requestSignOutEverywhere,
 }: {
   openSettingsSection: ReturnType<typeof settingsFromQuery>;
+  /** `?settings=home`: opened plainly, so it starts on the list (`SETTINGS_HOME`). */
+  openSettingsHome: boolean;
   data: ConsoleData;
   checkoutReturn: ReturnType<typeof checkoutOutcomeFrom>;
   router: ConsoleRouter;
@@ -178,7 +180,7 @@ export function consoleSettings({
           panel that has anything to say about the gap.
         */
         returned={checkoutReturn}
-        startOnList={opensOnSettingsList(openSettingsSection)}
+        startOnList={openSettingsHome}
         onSelect={(next) => router.setParams({ settings: next })}
         /*
           A context switch inside settings is a navigation, because the
@@ -186,7 +188,7 @@ export function consoleSettings({
           state — the same `settingsHref` the storage chip pushes, carrying
           the open section so switching does not also change the subject.
         */
-        onSwitchContext={(slug) => router.push(settingsHref(slug, openSettingsSection))}
+        onSwitchContext={(slug) => router.push(settingsHref(slug, openSettingsHome ? undefined : openSettingsSection))}
         onSignOut={requestSignOut}
         onSignOutEverywhere={requestSignOutEverywhere}
         onOpenInvitation={(token) => router.push(inviteHref(token))}

@@ -3,7 +3,7 @@ import { StagingPill } from "../../app/StagingNotice";
 import { ConsoleLiveMeeting } from "../ConsoleLiveMeeting";
 import { TierChip } from "../ConsoleShell";
 import { settingsHref } from "../nav";
-import { DEFAULT_SETTINGS_SECTION } from "../settings/sections";
+import { SETTINGS_HOME } from "../settings/sections";
 import type { ConsoleContext, ConsoleData } from "../types";
 import { NoteLimitChip, StorageChip } from "./chrome";
 import type { ConsoleRouter } from "./types";
@@ -159,7 +159,7 @@ export function consoleTopTrailing({
                   context whose binding this chip is stating.
                 */
                 insideContext
-                ? () => router.setParams({ settings: DEFAULT_SETTINGS_SECTION })
+                ? () => router.setParams({ settings: SETTINGS_HOME })
                 : () => router.push(settingsHref(current.slug))
           }
         />

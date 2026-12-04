@@ -38,10 +38,7 @@ import { NavBandProvider } from "./NavBand";
 import { VoiceHostProvider } from "../voice/VoiceHost";
 import { hrefFor, sameRoute, type ConsoleRoute, type settingsFromQuery } from "./nav";
 import { useNavWithTags } from "./useNavWithTags";
-import {
-  DEFAULT_ACCOUNT_SETTINGS_SECTION,
-  DEFAULT_SETTINGS_SECTION,
-} from "./settings/sections";
+import { SETTINGS_HOME } from "./settings/sections";
 import { selectedContext, type ConsoleData, type VisitorActions } from "./types";
 import { useReadMode } from "./files/readMode";
 import { MEETINGS_ROUTE, type MeetingsPanelAsk } from "../meetings/route";
@@ -125,6 +122,8 @@ export function ConsoleFrame({
   /** The query the console acts on — `useConsoleParams` on a real route. */
   params: {
     openSettingsSection: ReturnType<typeof settingsFromQuery>;
+    /** `?settings=home`: Settings opened plainly, so it starts on the list. */
+    openSettingsHome?: boolean;
     checkoutReturn: CheckoutOutcome | null;
     connectAgent: SetupAgent | null;
     /** `?map=1`: the live map is open over Browse. */
@@ -415,8 +414,7 @@ export function ConsoleFrame({
     onNewWorkspace: data.demo ? undefined : () => router.push(NEW_WORKSPACE_ROUTE),
     onOpenSettings: () => {
       router.setParams({
-        settings:
-          route.kind === "context" ? DEFAULT_SETTINGS_SECTION : DEFAULT_ACCOUNT_SETTINGS_SECTION,
+        settings: SETTINGS_HOME,
       });
     },
     /*
@@ -609,7 +607,7 @@ export function ConsoleFrame({
 
         {/* An account's own surfaces, and a visitor has no account. */}
         {visitor === undefined
-          ? consoleSettings({ openSettingsSection, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
+          ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
           : null}
 
         {visitor === undefined ? consoleAgentSetup({ connectAgent, data, router }) : null}

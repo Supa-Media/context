@@ -412,7 +412,8 @@ describe("the storage pill on every other binding", () => {
     const app = mountConsole({ storage: null });
     expect(app.text()).toContain("no bucket connected");
     app.press(app.find("storage-pill"));
-    expect(mockParamsSet).toEqual([{ settings: "workspace" }]);
+    // The same plain open as the gear: the home (`SETTINGS_HOME`).
+    expect(mockParamsSet).toEqual([{ settings: "home" }]);
     app.unmount();
   });
 });
