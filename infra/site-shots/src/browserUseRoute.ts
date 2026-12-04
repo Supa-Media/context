@@ -126,7 +126,7 @@ export async function endBrowserUseSession(env: BrowserUseEnv, session: OwnedSes
   if (cost.estimated) console.log(JSON.stringify({ event: "site_shots_browser_use_cost_estimated", usd }));
   const stub = ledgerStub(env);
   try {
-    if (usd > 0) await stub?.addSpend(usd);
+    if (usd > 0) await stub?.addSpend(usd, session.caps);
   } catch {
     console.log(JSON.stringify({ event: "site_shots_browser_use_spend_failed" }));
   }
@@ -339,6 +339,7 @@ async function runOnBrowserUse(
       proxy,
       cleared: hadCleared(reused) || classified.outcome === "ok",
       charged: false,
+      caps,
     };
     if (keep && stub) {
       await stub.remember(owner, owned);
@@ -364,7 +365,7 @@ async function runOnBrowserUse(
     // A session this call created is stopped unless it was kept for the next
     // step. A reused session stays up for its own idle stop.
     if (created && createdNew && !remembered) {
-      const owned: OwnedSession = settled ?? { id: created.id, cdpUrl: created.cdpUrl, host, started, outcome: "error", proxy, charged: false };
+      const owned: OwnedSession = settled ?? { id: created.id, cdpUrl: created.cdpUrl, host, started, outcome: "error", proxy, charged: false, caps };
       const ended = await endBrowserUseSession(env, owned, fetcher, typeof balance === "number" ? balance : null);
       if (!ended && stub) await stub.remember(owner, owned).catch(() => undefined);
     }
