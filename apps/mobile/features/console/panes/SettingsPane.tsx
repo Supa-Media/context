@@ -400,6 +400,23 @@ export function SettingsPane({
         Name and picture.
       </PanelHead>
       <OverviewPanel data={data} onSelect={onSelect} />
+      {/*
+        Taking a copy is its own row, not an action of the Delete group (Urkel's
+        settings audit S-B7, 2026-12-04): beside Delete it read as the group's
+        action, and where deletion is refused it was the group's only button.
+        Drawn whether or not deletion is offered: the exit is never gated
+        (non-negotiable #1).
+      */}
+      {data.demo ? null : (
+        <Row style={styles.under}>
+          <Button
+            label="Download everything"
+            accessibilityLabel="Download every note in this workspace, as a .zip"
+            onPress={() => downloadEverything(data)}
+            testID="workspace-download-all"
+          />
+        </Row>
+      )}
       {data.advanced.deletion === undefined || data.demo ? null : (
         <>
           <Text variant="eyebrow" style={styles.danger}>
@@ -408,7 +425,6 @@ export function SettingsPane({
           <DeleteWorkspaceCard
             deletion={data.advanced.deletion}
             people={data.members.loading ? undefined : data.members.members.length}
-            onDownload={() => downloadEverything(data)}
           />
         </>
       )}

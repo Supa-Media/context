@@ -45,6 +45,8 @@ jest.mock("convex/react", () => ({
   useConvex: () => undefined,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
 }));
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { DeleteWorkspaceCard } from "../features/console/settings/DeleteWorkspaceCard";
@@ -118,7 +120,7 @@ describe("what the card says before anything is typed", () => {
 });
 
 describe("closed, the card is one line", () => {
-  test("a copy first, Download everything beside Delete…, and Delete… opens the rest", () => {
+  function render(deletion: WorkspaceDeletion): HTMLElement {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -126,22 +128,16 @@ describe("closed, the card is one line", () => {
       act(() => root.unmount());
       container.remove();
     });
-    let downloads = 0;
-    act(() =>
-      root.render(
-        createElement(DeleteWorkspaceCard, {
-          deletion: deletable,
-          people: 3,
-          onDownload: () => {
-            downloads += 1;
-          },
-        }),
-      ),
-    );
+    act(() => root.render(createElement(DeleteWorkspaceCard, { deletion, people: 3 })));
+    return container;
+  }
+
+  test("a copy first, Delete… its only action, and Delete… opens the rest", () => {
+    const container = render(deletable);
     expect(container.textContent ?? "").toContain("Download a copy first. This can't be undone.");
-    // Download is drawn whether or not the delete is open: the exit is never gated.
-    act(() => (container.querySelector('[data-testid="workspace-download-all"]') as HTMLElement).click());
-    expect(downloads).toBe(1);
+    // S-B7: Download everything is its own row above the group, never this group's action.
+    expect(container.querySelector('[data-testid="workspace-download-all"]')).toBeNull();
+    expect(container.textContent ?? "").not.toContain("Download everything");
     expect(container.querySelector('[data-testid="delete-workspace-confirm"]')).toBeNull();
     expect(container.querySelector('[data-testid="delete-workspace"]')).toBeNull();
     act(() => (container.querySelector('[data-testid="delete-workspace-open"]') as HTMLElement).click());
@@ -149,16 +145,18 @@ describe("closed, the card is one line", () => {
     expect(container.textContent ?? "").toContain("Removes it for all 3 people.");
   });
 
-  test("no download is drawn when there is nothing to download to", () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
-    roots.push(() => {
-      act(() => root.unmount());
-      container.remove();
-    });
-    act(() => root.render(createElement(DeleteWorkspaceCard, { deletion: deletable, people: 3 })));
-    expect(container.querySelector('[data-testid="workspace-download-all"]')).toBeNull();
+  test("refused, the group says why and offers no button at all", () => {
+    const container = render({ ...deletable, blocked: "Only an owner can delete this workspace." });
+    expect(container.textContent ?? "").toContain("Only an owner can delete this workspace.");
+    expect(container.querySelectorAll('[role="button"], button')).toHaveLength(0);
+  });
+
+  test("General draws Download everything as its own row, before the Delete group", () => {
+    const pane = readFileSync(join(__dirname, "../features/console/panes/SettingsPane.tsx"), "utf8");
+    const download = pane.indexOf('testID="workspace-download-all"');
+    const deleteGroup = pane.indexOf("Delete workspace\n");
+    expect(download).toBeGreaterThan(-1);
+    expect(deleteGroup).toBeGreaterThan(download);
   });
 });
 
