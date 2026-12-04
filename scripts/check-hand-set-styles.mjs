@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+/**
+ * Standardized UI step 1 (Dec 4, 2026): screens set sizes, colours, corners and
+ * shadows by hand beside the named tokens in apps/mobile/features/design/tokens.
+ * A font size, a hex colour, a corner radius or a shadow written inline on a
+ * screen is a value the tokens cannot change, so a redesign has to find it by
+ * hand. This check stops the count growing while step 2's codemod moves the
+ * screens onto the tokens. A new value goes in the tokens, never inline.
+ *
+ * The rule: in source under apps/mobile/features and apps/mobile/app (not tests,
+ * generated files or the token folder itself), a code line counts each of four
+ * kinds:
+ *
+ *   type     `fontSize:` followed by a numeric literal
+ *   colour   a hex colour literal inside a string, or rgb( / rgba( inside a string
+ *   radius   a `...Radius...:` key with a non-zero numeric literal, or a CSS
+ *            `border-radius:` with a non-zero px value
+ *   shadow   `boxShadow:`, `shadowColor:` or `textShadow:` with a string literal,
+ *            or a CSS `box-shadow:` inside a string whose value is not `none`
+ *
+ * No file may count more than scripts/hand-set-styles-baseline.json allows for
+ * any kind; a file not in it allows zero. A file that counts fewer passes, and
+ * `--update` writes the lower counts back so the baseline only shrinks. The first
+ * `--update`, with no baseline file yet, writes the initial one.
+ *
+ *   node scripts/check-hand-set-styles.mjs
+ *   node scripts/check-hand-set-styles.mjs --update
+ *   node scripts/check-hand-set-styles.mjs --self-test
+ */
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const BASELINE = join(ROOT, "scripts/hand-set-styles-baseline.json");
+const ROOTS = ["apps/mobile/features", "apps/mobile/app"];
+const TOKEN_DIR = "apps/mobile/features/design/tokens/";
+const TOKEN_FILE = "apps/mobile/features/design/tokens.ts";
+const SOURCE = /\.(?:ts|tsx|js)$/;
+const SKIP_DIR = new Set(["node_modules", "dist", "build", ".expo", ".wrangler", "test", "tests", "__tests__", "e2e", "_generated"]);
+const SKIP_FILE = /\.(?:test|spec|shots)\.|\.generated\.|\.d\.ts$/;
+const KINDS = ["type", "colour", "radius", "shadow"];
+
+const HEX = "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])";
+/** A quoted hex literal, or a hex after a space or colon inside a string that opened earlier on the line. */
+const HEX_IN_STRING = new RegExp(`(["'\`])${HEX}\\1|["'\`][^"'\`\\n]*?[\\s:]${HEX}`, "g");
+/** rgb( or rgba( after a quote opened earlier on the line. */
+const RGB_IN_STRING = /["'`][^"'`\n]*\brgba?\(/g;
+const FONT_SIZE = /\bfontSize:\s*\d/g;
+const RADIUS_KEY = /\b\w*Radius\w*\s*:\s*(\d+(?:\.\d+)?)\b/g;
+const CSS_RADIUS = /border(?:-[a-z]+)*-radius\s*:\s*(\d+(?:\.\d+)?)px/g;
+const SHADOW_KEY = /\b(?:boxShadow|shadowColor|textShadow)\s*:\s*["'`]/g;
+const CSS_SHADOW = /["'`][^"'`\n]*box-shadow\s*:\s*(?!none\b)[^\s"'`]/g;
+
+/** Code lines, so a comment explaining a check is not one. */
+export function codeLines(text) {
+  return text.split("\n").filter((line) => {
+    const t = line.trim();
+    return !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*");
+  });
+}
+
+function matchCount(line, pattern) {
+  return (line.match(pattern) ?? []).length;
+}
+
+function nonZeroCount(line, pattern) {
+  let count = 0;
+  for (const match of line.matchAll(pattern)) if (Number(match[1]) !== 0) count += 1;
+  return count;
+}
+
+/** The four counts for one line of code. */
+export function countLine(line) {
+  return {
+    type: matchCount(line, FONT_SIZE),
+    colour: matchCount(line, HEX_IN_STRING) + matchCount(line, RGB_IN_STRING),
+    radius: nonZeroCount(line, RADIUS_KEY) + nonZeroCount(line, CSS_RADIUS),
+    shadow: matchCount(line, SHADOW_KEY) + matchCount(line, CSS_SHADOW),
+  };
+}
+
+/** The four counts for a file's text, with zero kinds left out. */
+export function countFile(text) {
+  const total = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
+  for (const line of codeLines(text)) {
+    const counts = countLine(line);
+    for (const kind of KINDS) total[kind] += counts[kind];
+  }
+  return Object.fromEntries(KINDS.filter((kind) => total[kind] > 0).map((kind) => [kind, total[kind]]));
+}
+
+function walk(dir, out = []) {
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of entries) {
+    const full = join(dir, name);
+    const stat = statSync(full);
+    if (stat.isDirectory()) {
+      if (!SKIP_DIR.has(name) && !name.startsWith(".")) walk(full, out);
+    } else if (SOURCE.test(name) && !SKIP_FILE.test(name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+/** Every counted file and its counts, keyed by repository path, sorted. */
+export function survey() {
+  const counts = {};
+  for (const root of ROOTS) {
+    for (const file of walk(join(ROOT, root))) {
+      const path = relative(ROOT, file).split("\\").join("/");
+      if (path.startsWith(TOKEN_DIR) || path === TOKEN_FILE) continue;
+      const count = countFile(readFileSync(file, "utf8"));
+      if (Object.keys(count).length > 0) counts[path] = count;
+    }
+  }
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** The file-and-kind pairs over their allowance, and the ones now under it. */
+export function compare(counts, baseline) {
+  const over = [];
+  const under = [];
+  for (const [path, kinds] of Object.entries(counts)) {
+    for (const kind of KINDS) {
+      const count = kinds[kind] ?? 0;
+      const allowed = baseline[path]?.[kind] ?? 0;
+      if (count > allowed) over.push({ path, kind, count, allowed });
+    }
+  }
+  for (const [path, kinds] of Object.entries(baseline)) {
+    for (const kind of KINDS) {
+      const count = counts[path]?.[kind] ?? 0;
+      const allowed = kinds[kind] ?? 0;
+      if (count < allowed) under.push({ path, kind, count, allowed });
+    }
+  }
+  return { over, under };
+}
+
+/** Totals per kind across every file. */
+export function totals(counts) {
+  const sum = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
+  for (const kinds of Object.values(counts)) for (const kind of KINDS) sum[kind] += kinds[kind] ?? 0;
+  return sum;
+}
+
+function selfTest() {
+  const typeHits = ["  fontSize: 14,", "style={{ fontSize: 12.5 }}", "fontSize:16"];
+  const typeMisses = ["  fontSize: type.ui,", "fontSize: size(14)", "// fontSize: 14", "  fontSize: 0.5 * scale"];
+  for (const line of typeHits) if (countLine(line).type !== 1) throw new Error(`self-test: type should count ${line}`);
+  for (const line of typeMisses.slice(0, 2)) if (countLine(line).type !== 0) throw new Error(`self-test: type should not count ${line}`);
+  if (countFile("// fontSize: 14\n * fontSize: 15\n").type !== undefined) throw new Error("self-test: comment lines are not code");
+  if (countLine("  fontSize: 0.5 * scale").type !== 1) throw new Error("self-test: a literal start is counted");
+
+  const colourHits = [
+    'const c = "#abc";',
+    "const c = '#AABBCC';",
+    "const c = `#aabbccdd`;",
+    'const c = "#abcd";',
+    'border: "1px solid #123456";',
+    "shadow: 'color: #fff'",
+    'const c = "rgba(0, 0, 0, 0.5)";',
+  ];
+  const colourMisses = [
+    "const c = colors.ink;",
+    "const c = '#abcde';",
+    "const c = tokens.hover;",
+  ];
+  for (const line of colourHits) if (countLine(line).colour < 1) throw new Error(`self-test: colour should count ${line}`);
+  for (const line of colourMisses) if (countLine(line).colour !== 0) throw new Error(`self-test: colour should not count ${line}`);
+
+  const radiusHits = ["  borderRadius: 14,", "borderTopLeftRadius: 8,", "  cardRadius: 12.5,", "border-radius: 8px;"];
+  const radiusMisses = ["  borderRadius: 0,", "  borderRadius: radii.card,", "  border-radius: 0px;", "  borderWidth: 2,"];
+  for (const line of radiusHits) if (countLine(line).radius !== 1) throw new Error(`self-test: radius should count ${line}`);
+  for (const line of radiusMisses) if (countLine(line).radius !== 0) throw new Error(`self-test: radius should not count ${line}`);
+
+  const shadowHits = ['  boxShadow: "0 1px 2px #000",', "  shadowColor: '#000',", "  textShadow: `0 0 2px red`,", '  css: "box-shadow: 0 1px 2px red;",'];
+  const shadowMisses = ["  boxShadow: shadows.card,", "  shadowOpacity: 0.2,", '  css: "box-shadow: none;",', "  textShadow: tokens.glow,"];
+  for (const line of shadowHits) if (countLine(line).shadow !== 1) throw new Error(`self-test: shadow should count ${line}`);
+  for (const line of shadowMisses) if (countLine(line).shadow !== 0) throw new Error(`self-test: shadow should not count ${line}`);
+
+  const { over, under } = compare(
+    { "a.tsx": { type: 2, colour: 1 }, "new.tsx": { radius: 1 } },
+    { "a.tsx": { type: 2, colour: 3 }, "old.tsx": { shadow: 3 } },
+  );
+  if (over.length !== 1 || over[0].path !== "new.tsx" || over[0].kind !== "radius" || over[0].allowed !== 0) {
+    throw new Error("self-test: a file not in the baseline allows none");
+  }
+  if (under.length !== 2) throw new Error("self-test: a count that went down is under its allowance");
+  if (compare({ "a.tsx": { type: 3 } }, { "a.tsx": { type: 2 } }).over.length !== 1) throw new Error("self-test: a higher count is over");
+  const sample = { "a.tsx": { colour: 2, shadow: 1 }, "b.ts": { radius: 4 } };
+  if (JSON.stringify(JSON.parse(formatBaseline(sample))) !== JSON.stringify(sample)) throw new Error("self-test: the baseline reads back as written");
+  console.log("check-hand-set-styles self-test passed");
+}
+
+/** One line per file, as scripts/file-kinds-baseline.json keeps it, so the review threshold on file length holds. */
+export function formatBaseline(counts) {
+  const lines = Object.entries(counts).map(([path, kinds]) => `  ${JSON.stringify(path)}: ${JSON.stringify(kinds)}`);
+  return lines.length === 0 ? "{}\n" : `{\n${lines.join(",\n")}\n}\n`;
+}
+
+function summary(counts, baseline) {
+  const sum = totals(counts);
+  return KINDS.map((kind) => `${kind} ${sum[kind]}`).join(", ");
+}
+
+function main() {
+  const args = new Set(process.argv.slice(2));
+  if (args.has("--self-test")) return selfTest();
+  const counts = survey();
+  const initial = !existsSync(BASELINE);
+  const baseline = initial ? {} : JSON.parse(readFileSync(BASELINE, "utf8"));
+  const { over, under } = compare(counts, baseline);
+  if (args.has("--update")) {
+    if (!initial && over.length > 0) {
+      for (const { path, kind, count, allowed } of over) console.error(`${path}: ${kind} ${count}, ${allowed} allowed`);
+      console.error("--update only lowers the baseline. Move the value into apps/mobile/features/design/tokens instead of adding it inline.");
+      process.exit(1);
+    }
+    writeFileSync(BASELINE, formatBaseline(counts));
+    console.log(`hand-set styles baseline: ${summary(counts)} in ${Object.keys(counts).length} files`);
+    return;
+  }
+  if (over.length > 0) {
+    for (const { path, kind, count, allowed } of over) {
+      console.error(`${path}: ${kind} ${count}, ${allowed} allowed.`);
+    }
+    console.error(
+      "A value set by hand on a screen belongs in apps/mobile/features/design/tokens (docs: scripts/check-hand-set-styles.mjs). Use a named token instead.",
+    );
+    process.exit(1);
+  }
+  console.log(`hand-set styles: ${summary(counts)} (baseline holds)`);
+  if (under.length > 0) console.log(`${under.length} allowances are above the count now: node scripts/check-hand-set-styles.mjs --update lowers them`);
+}
+
+main();
