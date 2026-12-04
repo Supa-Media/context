@@ -155,16 +155,38 @@ function plain(status: number, body: string, contentType: string, cacheControl =
   });
 }
 
+/**
+ * The request with the visitor's `Cookie` header taken off, which is what every
+ * path below is handed.
+ *
+ * Nothing on a site reads a cookie, and the domain is off the Public Suffix List
+ * (`docs/decisions/websites/sites-domain.md`), so a cookie one workspace's site
+ * set for `ctxlc.site` is sent by the browser to every other workspace's site;
+ * on a custom domain it is whatever else that domain sets, which is the owner's
+ * and not ours to carry. So it is dropped here rather than at each upstream:
+ * only one path forwards the visitor's headers today (`respond`), and a path
+ * added later gets the same answer. `analyticsIngest.ts` and `devSignIn.ts`
+ * strip the inbound header for the same reason, and `Set-Cookie` is dropped on
+ * the way back below.
+ */
+function withoutCookie(request: Request): Request {
+  if (request.headers.get("Cookie") === null) return request;
+  const sealed = new Request(request);
+  sealed.headers.delete("Cookie");
+  return sealed;
+}
+
 export async function siteResponse(
-  request: Request,
+  incoming: Request,
   url: URL,
   env: Env,
   ctx: ExecutionContext,
   respond: Respond,
 ): Promise<Response> {
-  if (request.method !== "GET" && request.method !== "HEAD") {
+  if (incoming.method !== "GET" && incoming.method !== "HEAD") {
     return plain(405, "Method not allowed\n", "text/plain; charset=utf-8");
   }
+  const request = withoutCookie(incoming);
   const hostname = url.hostname.toLowerCase();
   // The page runtime's static files, on any sites-domain label and before any
   // lookup: no workspace is involved (`pageFrame.ts`).
