@@ -224,6 +224,23 @@ capture note and revokes the grant it made, so repeated runs leave the persona
 as the seed left it. It needs no secret, only the staging environment's
 `STAGING_CONVEX_DEPLOYMENT` variable.
 
+## A form answer waking Tex, live
+
+**Actions → Form wake live (staging)** runs `scripts/staging-form-wake-live.mjs`
+from `main` only (forms cut A3, `docs/decisions/forms/form-wakes.md`). The alpha
+persona signs in on its personal workspace through the CLI's OAuth login,
+writes a form named for the run with its answers at `forms/<name>/<name>.csv`
+and a playbook with `mode: none`, writes a `.csv` no form names, and submits
+one fake answer through the gateway. After the 2-minute window it reads
+Workers Observability for `context-mcp-staging` and `context-agent-staging`,
+keeping only `event`, `outcome`, `rows`, `batched`, `reason` and `why` as
+codes, and passes only when the gateway logged one `form_rows_wake
+outcome=sent rows=1`, Tex logged `form_rows_in outcome=queued`, and the
+unnamed sheet woke nothing. `form_rows_in outcome=no_chat` means the persona
+has no Tex chat on staging. Everything it made is archived and its grant
+revoked, whatever happened. The deploy key sits on the run step alone and the
+Cloudflare token on the log step alone.
+
 ## A new number texting Tex, live
 
 **Actions → Text sign-up live (staging)** runs
