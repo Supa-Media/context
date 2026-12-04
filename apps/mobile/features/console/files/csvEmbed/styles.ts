@@ -220,4 +220,29 @@ export const csvEmbedStyles = `
 }
 .cm-lp-table-tip-x .cm-lp-csv-icon { width: 12px; height: 12px; }
 .cm-lp-table-tip-x:hover { background: var(--lp-hint-wash); }
+/*
+  An old Markdown table in the CSV view's look (forms cut A1, option 1): still the editable grid, framed as the CSV
+  grid is, with 34px rows, the first column pinned on an opaque fill, and the caption under it. After the table
+  rules in the cascade on purpose, so these win over the hairline-only reader grid.
+*/
+.cm-lp-grid-csv .cm-lp-grid-frame {
+  border: 1px solid var(--lp-line);
+  border-radius: 10px;
+  background: var(--lp-bg);
+}
+.cm-lp-grid-csv .cm-lp-grid-table { font-size: 13px; }
+.cm-lp-grid-csv .cm-lp-grid-table th,
+.cm-lp-grid-csv .cm-lp-grid-table td {
+  height: 34px;
+  padding: 0 8px;
+  vertical-align: middle;
+}
+.cm-lp-grid-csv .cm-lp-grid-table [data-lp-column="0"] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--lp-bg);
+}
+.cm-lp-grid-csv .cm-lp-grid-table td[data-lp-column="0"] { font-weight: 600; }
+.cm-lp-grid-cap { height: auto; padding: 6px 2px 0; }
 `;
