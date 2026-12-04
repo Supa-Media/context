@@ -63,7 +63,8 @@ a reply removes only its lines.
 - The delete names the comment the viewer saw (its time and author), so a
   thread that changed under them refuses instead of removing another line.
 - Agents delete with `write_note` `comment: { action: "delete", thread }`,
-  which takes back the latest comment signed with the connection's own name in
+  which takes back the latest comment signed with the connection's own name (its
+  bot's name, or the app's for a comment written before it was bound) in
   that thread, and the thread when that comment started it. An agent never
   deletes anyone else's comment.
 
@@ -77,9 +78,20 @@ Dev2 asked for no new tool (2026-09-27), so agents use the tools they already
 have. `read_note` gains a `comments:` header line listing open threads, and
 `write_note` gains a `comment` argument (add by quoting the words, then reply,
 resolve or reopen). The gateway places the anchor and writes the log line.
-The author is the connection's client name, and there is no argument for it,
-so an agent cannot post as a person. People are written as their `@handle`,
-and that `@` is how the console tells a person from an agent. Commenting
+The author is the gateway's word, never free text. A connection bound as a bot
+(`manage area { bind_bot }`) signs as that bot's own short name ("Steve Jobs",
+"Billy"), the identity its mail uses, and the app draws that bot's own logo
+beside it (`faces/botIdentity.ts`); `comment.as` names which bot when the
+connection is bound as several, exactly as mail's `as` does, and a name it is
+not bound as is refused. Any other connection signs with its client name
+("Claude", "Codex"). An agent therefore cannot post as a person or as a bot it
+is not. People are written as their `@handle`, and that `@` is how the console
+tells a person from an agent. Seyi, 2026-12-03: "bots aren't commenting as
+their identity and instead commenting as their models ... i need pictures and
+names." The same rule signs `activity.md` lines (`bot` beside `by` and `via`),
+so the folder header, the activity list and a note's last-change line say
+"Billy revised billy", not "@shyoh's Cursor revised billy". Comments and lines
+written before this keep the name they were signed with. Commenting
 goes through `toolWriteNote`, so it needs the same write access as editing.
 
 ## Comments are never published

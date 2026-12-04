@@ -12,9 +12,11 @@
 import commentTagsModule from "../../../../../packages/shared/src/commentTags.cjs";
 import { toolError, toolText } from "../results.js";
 import { readerOf } from "../../store/objectComments.js";
+import areaRoutines from "../../../../../packages/shared/src/areaRoutines.cjs";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 
 const { commentTags, MAX_TAGS } = commentTagsModule;
+const { botShortName } = areaRoutines;
 
 export const FOLLOW_ACTIONS = new Set(["subscribe", "unsubscribe", "mute", "unmute"]);
 const NAME = /^@?[a-z0-9][a-z0-9_.-]{0,39}$/i;
@@ -49,7 +51,8 @@ export async function delegateAuthor(store, path, thread, sanitize) {
     const answer = await store.objectComments.inbox(readerOf(store.actor, bot.bot), "all");
     const held = answer?.items.find((item) => item.path === path && item.thread === thread && typeof item.via === "string" && /^@[a-z0-9][a-z0-9_.-]*$/i.test(item.via));
     if (held === undefined) return null;
-    const name = String(bot.name).replace(/^[@\s]+/, "").trim();
+    const full = String(bot.name).replace(/^[@\s]+/, "").trim();
+    const name = full === "" ? "" : (botShortName(full) ?? full);
     return name === "" ? null : `${sanitize(name)} for ${held.via}`;
   } catch {
     return null;

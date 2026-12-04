@@ -10,6 +10,7 @@
  */
 
 import { isSheetPath } from "../../../../../../mcp/src/sheets/csv.js";
+import type { BotFaceMap } from "../../../faces/botIdentity";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost, type WireListSource } from "../protocol";
 
 export interface ExtrasSink {
@@ -24,6 +25,8 @@ export interface ExtrasSink {
 export interface HostExtras {
   /** Who signs comments, and whether they may delete anybody's (a workspace owner) rather than only their own. */
   setCommenter: (author: string | null, moderator?: boolean) => void;
+  /** The workspace's bots, with their logos, for the comment cards (`bots` message). */
+  setBots: (faces: BotFaceMap) => void;
   /** `readable`: an embedded CSV can be read here (`sheet-load`). */
   setLists: (available: boolean, editable: boolean, readable?: boolean) => void;
   listsChanged: () => void;
@@ -77,6 +80,8 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
     handed to one page of the editor is not still writable from the next.
   */
   const listed = new Set<string>();
+  let bots: BotFaceMap = {};
+  const botsMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "bots", faces: bots });
   const commenter = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "commenter", author, moderator });
   const listing = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "lists", ...lists });
 
@@ -86,6 +91,10 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       author = next;
       moderator = owner;
       post(commenter());
+    },
+    setBots: (faces) => {
+      bots = faces;
+      post(botsMessage());
     },
     setLists: (available, editable, readable = false) => {
       const next = { available, editable: available && editable, readable: available && readable };
@@ -101,6 +110,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       // A `ready` is a fresh page: whatever lists it draws, it loads again.
       listed.clear();
       send(commenter());
+      send(botsMessage());
       send(listing());
     },
     receive: (message, reply) => {

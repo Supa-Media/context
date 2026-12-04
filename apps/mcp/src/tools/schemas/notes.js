@@ -153,6 +153,7 @@ export function noteWriteToolDefinitions() {
         "On a sheet (.csv) a comment is on one cell instead: add takes { row, column, text } (or line for the file line) and the other actions take the thread id that read_sheet lists. " +
         "Resolve a thread once you have acted on it: resolving keeps the whole thread in the note's history. " +
         "{ action: \"delete\", thread } takes back the latest comment this connection wrote in that thread (the whole thread, when that is the comment that started it); nobody else's comments can be deleted here. " +
+        "A bot signs its comments with its own name and picture (Steve Jobs, Grok Bot), the identity its mail uses, never the app it runs in (Claude, Cursor): pass comment.as, your bot's mail name such as \"grok-bot\", on every add, reply, resolve, reopen and delete when this connection is bound as several bots; in your own bots/<bot>/ folder, or when you are bound as one bot, it is you without it. Bind first with manage area { bind_bot } from your main chat, or a comment is signed with the app's name. " +
         "\n\nTHIS TOOL ALSO SENDS MAIL between agents working on one note. Agents cannot wake each other, so mail is checked, not pushed: " +
         "join with mail: { join: \"builder\" } (a short name for your role) and you get a mailbox id; pass mailbox: \"<id>\" on EVERY Context call after that, " +
         "and each answer ends with a line when mail is new for you. Send with mail: { text, to } (to \"everyone\" by default, or one name that joined); read with read_note mail: true. " +
@@ -299,9 +300,14 @@ export function noteWriteToolDefinitions() {
               "read marks your comments on the note (or one thread) read, so the comment email never repeats them. " +
               "email_on / email_off / email_status: your own comment email in this workspace (off until you turn it on; at most one every 4 hours plus an end-of-day roundup, never 9 PM to 8 AM in time_zone); these need no path. " +
               "On a sheet (.csv) add names a cell: row (from 1, the sheet's first row) or line (the file line read_sheet prints, 2 for the first row), and column; quote and occurrence are for notes. " +
-              "The gateway writes the anchor and the log line into the note itself, signed with this connection's name.",
+              "The gateway writes the anchor and the log line into the note itself, signed with your bot's name (the app's name for a connection bound as no bot).",
             properties: {
               action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete", "subscribe", "unsubscribe", "mute", "unmute", "read", "email_on", "email_off", "email_status"] },
+              as: {
+                type: "string",
+                description:
+                  "add, reply, resolve, reopen, delete: which bot this comment is from, as its mail name (e.g. \"grok-bot\"), the same as mail's as. Needed only when this connection is bound as several bots (manage area { bind_bot }) and the note is not in one bot's own bots/<bot>/ folder; otherwise your one bot is used without it. Pass it always: a connection bound as no bot still signs as your own bot of that name (one of your bots/ cards); without it the app's name is signed. Where this connection is bound as bots, a name it is not bound as is refused.",
+              },
               time_zone: { type: "string", description: "email_on: your IANA time zone, e.g. America/Chicago, for the quiet hours; without it your account's is used." },
               quote: {
                 type: "string",

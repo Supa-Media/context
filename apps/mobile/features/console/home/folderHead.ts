@@ -19,6 +19,8 @@ export interface FolderActor {
   name: string | null;
   /** An agent is drawn as a robot, never as its owner's face (Dev2, 2026-09-28). */
   agent: boolean;
+  /** A login bound as a bot is that bot: its own name and picture, not the app's (`activity.bot`). */
+  bot?: string;
 }
 
 export interface FolderLatest {
@@ -40,6 +42,7 @@ const isPlumbing = (path: string) => path.split("/").some((segment) => segment.s
 
 function actorOf(entry: ActivityEntry): FolderActor {
   const via = clientOf(entry.via);
+  if (typeof entry.bot === "string" && entry.bot !== "") return { key: `bot:${entry.bot.toLowerCase()}`, name: entry.bot, agent: true, bot: entry.bot };
   if (via) return { key: `agent:${entry.by ?? ""}:${via}`, name: via, agent: true };
   return { key: `person:${entry.by ?? ""}`, name: entry.by, agent: false };
 }

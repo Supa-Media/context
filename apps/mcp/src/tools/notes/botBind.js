@@ -205,7 +205,7 @@ async function bindCard(store, scope, rules, overrides, raw, field) {
 
 const boundLine = ({ holder, bot, renamed }) =>
   [
-    `- ${holder}: this connection is now ${holder} here (as well as any bot it was already); what it writes in ${holder}'s folder is signed ${holder}, and elsewhere it passes as: "${bot}" when it is several bots.`,
+    `- ${holder}: this connection is now ${holder} here (as well as any bot it was already); what it writes in ${holder}'s folder is signed ${holder}, and elsewhere it passes as: "${bot}" when it is several bots (on mail, and on comment: { as }; its comments and activity lines carry ${holder}'s name and picture, not the app's).`,
     ...(renamed ? [["- mail_name:", renamed.to, `(was ${renamed.from},`, `${renamed.other})`].join(" ")] : []),
   ].join("\n");
 

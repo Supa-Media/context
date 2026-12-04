@@ -41,6 +41,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-04",
+    text:
+      "write's comment takes `as`: your bot's mail name (\"grok-bot\"), the same as mail's `as`. A comment (add, reply, resolve, reopen, delete) " +
+      "is now signed with your bot's own name and picture, not the app's (Claude, Cursor), when this connection is bound as a bot " +
+      "(manage area { bind_bot } from your main chat). Pass `as` when it is bound as several bots; in your own bots/<bot>/ folder, or bound as one, it is you without it.",
+  },
+  {
     date: "2026-12-03",
     text:
       "write's comment takes `action` email_on, email_off or email_status (no path; email_on takes `time_zone`) for the person's own comment " +

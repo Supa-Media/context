@@ -1,3 +1,4 @@
+import { useBotDirectory } from "../faces/useBotDirectory";
 import { useThreadReads } from "../files/comments/useThreadReads";
 import { useNoteSubscription } from "../files/comments/useNoteSubscription";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -230,6 +231,8 @@ export function BrowsePane({
     takeSelect,
     holdSelect,
   } = useFolderListing({ files, contextLabel, settled, current, data, onShare: files.canShare ? setSharing : undefined });
+  // The workspace's bots and their logos, so a comment, an activity line or a face in the pile names the bot (`faces/botIdentity.ts`).
+  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId);
   /*
     A folder page is drawn from three reads besides its listing (`pageCache`):
     until they land the page on screen stays, and the press that chose the

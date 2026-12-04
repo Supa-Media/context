@@ -33,6 +33,7 @@ function whenSaid(at: number, now: number): string {
 
 /** Who to name: the AI by its own name when it is the reader's, else whose it is. */
 function whoSaid(entry: ActivityEntry, me: string | null): string {
+  if (typeof entry.bot === "string" && entry.bot !== "") return entry.bot;
   const via = clientOf(entry.via);
   if (via !== null && me !== null && entry.by === me) return via;
   return actorLabel(entry);
