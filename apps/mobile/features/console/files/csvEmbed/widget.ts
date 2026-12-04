@@ -48,7 +48,7 @@ function remember(path: string, rows: number): void {
   shownRows.set(path, rows);
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -144,40 +144,7 @@ export class CsvEmbedWidget extends WidgetType {
     box.className = "cm-lp-csv-box";
     box.style.height = `${csvEmbedHeight(preview.rows.length)}px`;
 
-    const cut = preview.rows.length < preview.rowCount;
-    const numeric = preview.columns.map((_, index) =>
-      isNumericColumn(preview.types[index] ?? "text", preview.rows.map((cells) => cells[index] ?? "")),
-    );
-
-    const frame = el("div", "cm-lp-csv-grid");
-    const scroll = el("div", "cm-lp-csv-scroll");
-    const table = el("table", "cm-lp-csv-table");
-    const head = el("tr", "");
-    preview.columns.forEach((name, index) => {
-      // Headings sit left over every column, as the sheet grid's do; only the figures under them align right.
-      const cell = el("th", "");
-      const glyph = TYPE_GLYPH[(preview.types[index] ?? "text") as ColumnType] ?? TYPE_GLYPH.text;
-      cell.append(el("span", "cm-lp-csv-glyph", glyph), name);
-      cell.title = name;
-      head.append(cell);
-    });
-    const thead = el("thead", "");
-    thead.append(head);
-    const tbody = el("tbody", "");
-    preview.rows.forEach((cells, rowIndex) => {
-      const tr = el("tr", cut && rowIndex === preview.rows.length - 1 ? "cm-lp-csv-fade" : "");
-      cells.forEach((value, index) => {
-        const cell = el("td", numeric[index] ? "cm-lp-csv-n" : "", cellText((preview.types[index] ?? "text") as ColumnType, value));
-        if (value.length > 24) cell.title = value;
-        tr.append(cell);
-      });
-      tbody.append(tr);
-    });
-    table.append(thead, tbody);
-    scroll.append(table);
-    // The pinned column casts its shadow only once something has passed under it.
-    scroll.addEventListener("scroll", () => frame.classList.toggle("cm-lp-csv-scrolled", scroll.scrollLeft > 0), { passive: true });
-    frame.append(scroll);
+    const frame = csvGrid(preview);
 
     const caption = el("div", "cm-lp-csv-cap");
     const count = csvCount(preview.rows.length, preview.rowCount);
@@ -203,6 +170,53 @@ export class CsvEmbedWidget extends WidgetType {
     });
     return button;
   }
+}
+
+/** What `csvPreview` returns for a readable table. */
+export type CsvPreview = ReturnType<typeof csvPreview>;
+
+/**
+ * The drawn grid for a preview: header strip with type glyphs, the rows, the
+ * last one faded when the table is cut, the first column pinned. Shared by an
+ * embedded file (`CsvEmbedWidget`) and a ```csv fence (`./fenceWidget.ts`), so
+ * both are one table to the eye.
+ */
+export function csvGrid(preview: CsvPreview): HTMLElement {
+  const cut = preview.rows.length < preview.rowCount;
+  const numeric = preview.columns.map((_, index) =>
+    isNumericColumn(preview.types[index] ?? "text", preview.rows.map((cells) => cells[index] ?? "")),
+  );
+
+  const frame = el("div", "cm-lp-csv-grid");
+  const scroll = el("div", "cm-lp-csv-scroll");
+  const table = el("table", "cm-lp-csv-table");
+  const head = el("tr", "");
+  preview.columns.forEach((name, index) => {
+    // Headings sit left over every column, as the sheet grid's do; only the figures under them align right.
+    const cell = el("th", "");
+    const glyph = TYPE_GLYPH[(preview.types[index] ?? "text") as ColumnType] ?? TYPE_GLYPH.text;
+    cell.append(el("span", "cm-lp-csv-glyph", glyph), name);
+    cell.title = name;
+    head.append(cell);
+  });
+  const thead = el("thead", "");
+  thead.append(head);
+  const tbody = el("tbody", "");
+  preview.rows.forEach((cells, rowIndex) => {
+    const tr = el("tr", cut && rowIndex === preview.rows.length - 1 ? "cm-lp-csv-fade" : "");
+    cells.forEach((value, index) => {
+      const cell = el("td", numeric[index] ? "cm-lp-csv-n" : "", cellText((preview.types[index] ?? "text") as ColumnType, value));
+      if (value.length > 24) cell.title = value;
+      tr.append(cell);
+    });
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  scroll.append(table);
+  // The pinned column casts its shadow only once something has passed under it.
+  scroll.addEventListener("scroll", () => frame.classList.toggle("cm-lp-csv-scrolled", scroll.scrollLeft > 0), { passive: true });
+  frame.append(scroll);
+  return frame;
 }
 
 /** A cell as the sheet grid shows it: figures formatted for their type (`$12`), a checkbox as a box, ticked or not. */

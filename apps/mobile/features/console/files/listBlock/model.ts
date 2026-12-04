@@ -282,7 +282,7 @@ export interface ListFence {
   readonly error: string | null;
 }
 
-function fenceTag(doc: EditorState["doc"], fence: SyntaxNode): string | null {
+export function fenceTag(doc: EditorState["doc"], fence: SyntaxNode): string | null {
   const info = fence.getChild("CodeInfo");
   if (info === null) return null;
   const first = doc.sliceString(info.from, info.to).trim().split(/\s+/)[0];
