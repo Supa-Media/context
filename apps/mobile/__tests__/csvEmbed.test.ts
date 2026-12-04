@@ -151,11 +151,22 @@ describe("the drawn table", () => {
     return root.querySelector(".cm-lp-csv-box") as HTMLElement;
   }
 
-  test("reserves the height of 20 rows before the file arrives, then is exactly as tall as its rows", async () => {
+  test("reserves the height of 20 rows before the file arrives, then holds its rows' height as a floor, so a long cell can wrap", async () => {
     const dom = draw(hostWith());
     expect(dom.style.height).toBe(`${csvEmbedHeight(CSV_EMBED_ROWS)}px`);
     await flush();
-    expect(dom.style.height).toBe(`${csvEmbedHeight(20)}px`);
+    expect(dom.style.height).toBe("");
+    expect(dom.style.minHeight).toBe(`${csvEmbedHeight(20)}px`);
+  });
+
+  test("a long cell keeps all of its text on the page, with no hover title standing in for it", async () => {
+    const long = "fetch not found x22; Google sign-in and calendar not connected x7, asked again and again";
+    const dom = draw(hostWith({ readBody: async () => ({ text: `cause,evidence\nC,"${long}"\n`, encrypted: false }) }));
+    await flush();
+    const cell = dom.querySelector("tbody td:last-child") as HTMLElement;
+    expect(cell.textContent).toBe(long);
+    expect(cell.querySelector(".cm-lp-csv-cell")?.textContent).toBe(long);
+    expect(dom.querySelector("[title]")).toBeNull();
   });
 
   test("shows the header and the first 20 rows, never every row", async () => {

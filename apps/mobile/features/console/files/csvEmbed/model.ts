@@ -86,8 +86,9 @@ export function csvEmbedRows(state: EditorState, frontEnd = 0): CsvEmbedRow[] {
 
 /**
  * The fixed parts of a drawn table, in px, as the ui-spec draws the sheet
- * grid: a 32px header, 34px rows, and the caption under the frame. Rows never
- * wrap, so a table's height is known from its row count.
+ * grid: a 32px header, 34px rows, and the caption under the frame. A row with
+ * a long cell wraps and grows, so this is the height of a table whose cells
+ * each fit on one line: the floor a drawn table holds, never a cap.
  */
 export const CSV_LAYOUT = { head: 32, row: 34, caption: 27, spacing: 12 } as const;
 
