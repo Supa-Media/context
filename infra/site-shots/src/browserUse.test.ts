@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { IdleTimer, type IdleNamespace, type IdleStorage } from "./idle";
 import { BrowseLedger } from "./browserUseLedger";
 import { browseOnBrowserUse, type Drive, type DriveResult } from "./browserUseRoute";
-import { VERSION_BODY_MAX, browserUseAllowed, createBrowser, estimatedSessionUsd, sessionSpend } from "./browserUse";
+import { VENDOR_REASONS, VERSION_BODY_MAX, browserUseAllowed, createBrowser, estimatedSessionUsd, sessionSpend } from "./browserUse";
 import { BROWSER_USE_CEILING, browseLogRow, capRefusal, effectiveCaps, nyPeriod, summarizeBrowseLog, type BrowseLogRow } from "./browserUsePolicy";
 import { documentForbidden, digestLogs } from "./sessionLogs";
 
@@ -210,6 +210,22 @@ describe("a browser Browser Use would not start", () => {
     expect(await response.json()).toMatchObject({ error: "browser-use gave no session cdp_null" });
     // A browser the vendor started and we could not use is stopped, not left to bill until its timeout.
     expect(stops).toEqual([JSON.stringify({ action: "stop" })]);
+  });
+
+  it("keeps each reason code the vendor documents", async () => {
+    for (const reason of VENDOR_REASONS) {
+      const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, { reason, detail: "words" }), driveOk);
+      expect(await response.json()).toMatchObject({ error: `browser-use 402 ${reason}` });
+    }
+  });
+
+  it("never says a snake_case token the vendor does not document, at the top or in detail", async () => {
+    for (const body of [{ reason: "owner_jane_doe" }, { detail: { reason: "account_acme_widgets" } }, { reason: "insufficient_credits_for_jane" }, { reason: "Insufficient_credits" }]) {
+      const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, body), driveOk);
+      const json = await response.json();
+      expect(json).toMatchObject({ error: "browser-use 402" });
+      expect(JSON.stringify(json)).not.toMatch(/jane|acme|owner_|Insufficient/);
+    }
   });
 
   const stopsOn = (status: number, body: unknown) => {

@@ -187,14 +187,27 @@ function cdpShape(value: unknown): string {
 }
 
 /**
- * The vendor's documented reason code on a refused create (402: `insufficient_credits` or
- * `api_key_monthly_spend_limit_reached`), as " <code>", or "". Only a plain code is kept: never its message, which
- * may name the key or the account.
+ * The reason codes Browser Use documents on a refused create: `PaymentRequiredReason` in its v4 OpenAPI spec
+ * (docs.browser-use.com/cloud/openapi/v4.json, read 2026-12-04), the 402 body's `reason`. Its other refusals (403,
+ * 404, 422, 429, 503) carry prose only, so they are said by their status alone.
+ */
+export const VENDOR_REASONS = [
+  "insufficient_credits",
+  "profile_limit_reached",
+  "api_key_monthly_spend_limit_reached",
+  "payment_failed",
+  "cost_limit_reached",
+  "wallet_insufficient_balance",
+] as const;
+
+/**
+ * The vendor's documented reason code on a refused create, as " <code>", or "". Only a code in `VENDOR_REASONS` is
+ * kept: never its message, which may name the key or the account, and never another token, however code-like.
  */
 async function vendorReason(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { reason?: unknown; detail?: { reason?: unknown } } | null;
   const reason = body?.detail?.reason ?? body?.reason;
-  return typeof reason === "string" && /^[a-z][a-z_]{1,59}$/.test(reason) ? ` ${reason}` : "";
+  return typeof reason === "string" && (VENDOR_REASONS as readonly string[]).includes(reason) ? ` ${reason}` : "";
 }
 
 /**
