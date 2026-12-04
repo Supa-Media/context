@@ -34,9 +34,28 @@ function clientOf(via) {
   return via === LEGACY_TEXTS_CLIENT_NAME ? TEXTS_CLIENT_NAME : via;
 }
 
-/** The bot a line names: its short name, or null for a line with none (every line before bots were named). */
+/**
+ * The bot a line names: its short name on one line, or null for a line with none (every line before bots were
+ * named).
+ *
+ * Flattened the way `normalizeSummary` flattens a note's summary, and for the same reason: a bot's name is its
+ * card's `holder:`, which is note content, and the front matter reader understands `\n` inside a quoted value. The
+ * name is drawn straight into `- **HH:MM** <who> revised …`, next to the machine copy of the entry, so a name over
+ * two lines would put whatever the card's writer chose into the file as a line of its own. Every other place a
+ * display name reaches a line already does this: `appName` for a mail line, `sanitizeAuthor` for a comment,
+ * `normalizeClientName` where a stranger's client name arrives. Applied on the way in and on the way out
+ * (`botField`), so a file written before this reads back as one line too.
+ */
 function botOf(bot) {
-  return typeof bot === "string" && bot.trim() !== "" ? bot.trim().slice(0, 80) : null;
+  if (typeof bot !== "string") return null;
+  const name = bot
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ")
+    .replace(/[<>`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80)
+    .trim();
+  return name === "" ? null : name;
 }
 
 /**
