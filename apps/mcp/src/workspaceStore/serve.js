@@ -348,6 +348,11 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       return Response.json(op === "ws.form.saved" ? store.formRows.saved(fields) : store.formRows.own(fields));
     }
+    // Bug report routing's plan and hand-back (`workspaceStore/bugRoutes.js`): only on a workspace whose notes live here.
+    if (op === "ws.bugs.route" || op === "ws.bugs.failed") {
+      if (store.bugRoutes === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      return Response.json(op === "ws.bugs.route" ? store.bugRoutes.plan(fields) : store.bugRoutes.failed(fields));
+    }
     switch (op) {
       case "ws.read": {
         const behind = await waitForMarks(store.marks ?? null);

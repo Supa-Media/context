@@ -546,6 +546,9 @@ SEARCH_SUBREQUEST_BUDGET = "600"
 # Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
 # previews only; production leaves it unset, so it is off there.
 CONTEXT_FORMS_WAKE = "on"
+# Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`). Staging and
+# previews only; production leaves it unset, so it is off there.
+CONTEXT_BUG_ROUTING = "on"
 
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
@@ -687,6 +690,9 @@ SEARCH_TEST_SET_RUNS = "off"
 # Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
 # previews only; production leaves it unset, so it is off there.
 CONTEXT_FORMS_WAKE = "on"
+# Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`). Staging and
+# previews only; production leaves it unset, so it is off there.
+CONTEXT_BUG_ROUTING = "on"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
