@@ -164,6 +164,11 @@ export function workspaceClient(env, workspaceId) {
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
     },
+    // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
+    form: {
+      saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
+      own: async ({ path, etag }) => await ask("ws.form.own", { path, etag }),
+    },
     facts: async (request) => await ask("ws.facts", request),
     orientSurvey: async (request) => await ask("ws.orient.survey", request),
     factRows: async (request) => await ask("ws.facts.rows", request),

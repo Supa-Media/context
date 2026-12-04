@@ -58,6 +58,7 @@ import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
+import { formRowsWatch } from "./workspaceStore/formRows.js";
 
 const CALL = "x-tex-call";
 /** How long a person-object write that failed waits before it is sent again. */
@@ -103,7 +104,7 @@ export class WorkspaceStore {
       // An owed member write waits its retry, whatever Tex arms the one alarm for.
       // So does an index build with changes still waiting (`workspaceStore/indexBuild.js`): the earlier of the two.
       const otherWake = () => {
-        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.commentEmail?.wake() ?? null];
+        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
         const set = times.filter((at) => typeof at === "number");
         return set.length === 0 ? null : Math.min(...set);
       };
@@ -122,12 +123,15 @@ export class WorkspaceStore {
     let commentTags = null;
     // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
     let routines = null;
+    // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
+    let formRows = null;
     const objects = texObjects(sql, {
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
         routines?.noted(key, change);
+        formRows?.noted(key, change);
       },
     });
     const rows = workspaceRows(sql);
@@ -245,6 +249,8 @@ export class WorkspaceStore {
       },
     });
     store.botMail = botMail;
+    formRows = formRowsWatch(sql, { rows, objects, env: this.env, arm: () => this.tex().arm() });
+    store.formRows = formRows;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
     // waited in their mail queue before comments had their own are moved here once.
     // A new item re-arms the alarm for the email digest of whoever turned it on (`workspaceStore/commentEmailRun.js`).
@@ -357,6 +363,12 @@ export class WorkspaceStore {
     }
     // The comment email digest that is owed now (`workspaceStore/commentEmailRun.js`); a failure waits its retry.
     await store.commentEmail.runDue();
+    // A form's rows that are due, sent to the owner's Tex (`workspaceStore/formRows.js`); a failure is a code, never a row.
+    try {
+      await store.formRows.runDue();
+    } catch (error) {
+      console.log(JSON.stringify({ event: "form_rows_failed", reason: String(error?.name ?? "Error") }));
+    }
     // The search indexes, after Tex's routines, so a build never holds a routine back.
     if (store.indexBuild.wake() !== null && store.indexBuild.wake() <= Date.now()) await store.indexBuild.run();
     tex.arm();

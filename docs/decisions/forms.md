@@ -698,3 +698,8 @@ reach an uncleared caller would make link creation an existence oracle.
 ## A form's answers may be a sheet
 
 A `responses:` line may name a `.csv` (forms cut A2, 2026-12-04): see [forms/answers-sheet.md](./forms/answers-sheet.md).
+
+## Form wakes (A3)
+
+Rows added or changed in a form's answer sheet wake the owner's Tex with one turn naming the row ids (forms cut A3,
+2026-12-04): see [forms/form-wakes.md](./forms/form-wakes.md).

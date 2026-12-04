@@ -543,6 +543,9 @@ PUBLIC_ORIGIN = "https://mcp-staging.context.lc"
 ALLOWED_ORIGINS = "https://staging.context.lc https://tex-staging.context.lc"
 APP_ORIGIN = "https://staging.context.lc"
 SEARCH_SUBREQUEST_BUDGET = "600"
+# Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
+# previews only; production leaves it unset, so it is off there.
+CONTEXT_FORMS_WAKE = "on"
 
 [[env.staging.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
@@ -681,6 +684,9 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
+# Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
+# previews only; production leaves it unset, so it is off there.
+CONTEXT_FORMS_WAKE = "on"
 
 [[env.preview.durable_objects.bindings]]
 name = "PRESENCE_ROOM"
