@@ -80,8 +80,22 @@ export async function createBrowser(env: BrowserUseKey, minutes: number, owner: 
   const body = (await response.json().catch(() => null)) as { id?: unknown; cdpUrl?: unknown } | null;
   const id = typeof body?.id === "string" && ID.test(body.id) ? body.id : "";
   const cdpUrl = typeof body?.cdpUrl === "string" && /^wss:\/\//.test(body.cdpUrl) ? body.cdpUrl : "";
-  if (!id || !cdpUrl) throw new Error("browser-use gave no session");
+  if (!id) throw new Error("browser-use gave no session no_id");
+  if (!cdpUrl) {
+    // The vendor started a browser we cannot drive: stop it, or it bills until its timeout.
+    await stopBrowser(env, id, fetcher).catch(() => undefined);
+    throw new Error(`browser-use gave no session ${cdpShape(body?.cdpUrl)}`);
+  }
   return { id, cdpUrl };
+}
+
+/** The form of a CDP url this Worker could not use, never the url itself (it can open the browser). */
+function cdpShape(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "cdp_null";
+  if (typeof value !== "string") return "cdp_other";
+  if (/^https:\/\//.test(value)) return "cdp_https";
+  if (/^wss?:\/\//.test(value)) return "cdp_ws";
+  return "cdp_other";
 }
 
 /**

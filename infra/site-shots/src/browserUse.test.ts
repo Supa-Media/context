@@ -196,10 +196,32 @@ describe("a browser Browser Use would not start", () => {
     expect(await response.json()).toMatchObject({ error: "browser-use 402" });
   });
 
-  it("says a browser that came with no CDP url", async () => {
-    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(201, { id: SESSION, status: "active", cdpUrl: null }), driveOk);
+  it("says a browser that came with no CDP url, and stops it", async () => {
+    const stops: string[] = [];
+    const base = refusing(201, { id: SESSION, status: "active", cdpUrl: null });
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH" && String(input).endsWith(`/api/v4/browsers/${SESSION}`)) stops.push(String(init.body));
+      return await base(input, init);
+    }) as typeof fetch;
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, fetcher, driveOk);
     expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ error: "browser-use gave no session" });
+    expect(await response.json()).toMatchObject({ error: "browser-use gave no session cdp_null" });
+    // A browser the vendor started and we could not use is stopped, not left to bill until its timeout.
+    expect(stops).toEqual([JSON.stringify({ action: "stop" })]);
+  });
+
+  it("names the shape of a CDP url it cannot use, never the url", async () => {
+    for (const [cdpUrl, shape] of [["https://cdp.vendor.example/s3cr3t", "cdp_https"], ["ws://cdp.vendor.example/s3cr3t", "cdp_ws"], ["cdp.vendor.example/s3cr3t", "cdp_other"]] as const) {
+      const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(201, { id: SESSION, cdpUrl }), driveOk);
+      const body = await response.json();
+      expect(body).toMatchObject({ error: `browser-use gave no session ${shape}` });
+      expect(JSON.stringify(body)).not.toContain("s3cr3t");
+    }
+  });
+
+  it("says an id it cannot use", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(201, { id: "../x", cdpUrl: "wss://cdp.example/x" }), driveOk);
+    expect(await response.json()).toMatchObject({ error: "browser-use gave no session no_id" });
   });
 
   it("keeps the old words for a page that threw, after the browser started", async () => {
