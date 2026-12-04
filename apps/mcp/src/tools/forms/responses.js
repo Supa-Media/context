@@ -32,7 +32,8 @@ import { recordChange } from "../../activity/record.js";
 import { replaceText as replaceCollaborationText } from "@context/collaboration";
 import { toolError, toolText } from "../results.js";
 import { writesOneRule } from "../../privacy/state.js";
-import { isResponsesFilePath } from "../../forms/csvResponses.js";
+import { isCsvResponses, isResponsesFilePath } from "../../forms/csvResponses.js";
+import { persistExactVisibility } from "../../privacy/state.js";
 
 /**
  * May this connection's own write reach the file a form collects into?
@@ -306,17 +307,26 @@ export async function ensureFormResponseFiles(store, scope, rules, overrides, bl
     // `get` above and this `put` is small and is still a gap: two editors
     // saving the same form at once, or a submission landing in between, would
     // otherwise have the later empty file erase the earlier responses.
-    const put = await store.put(
-      responsesPath,
-      emptyResponsesFile(block.config),
-      store?.capabilities?.conditionalCreate ? { onlyIf: { absent: true } } : undefined
-    );
+    //
+    // A new answers sheet (`.csv`) is the owners' alone, whatever its folder says (Steve Jobs, 2026-12-04, option a:
+    // `docs/decisions/forms/answers-sheet.md`). Narrowed before the bytes land, as `toolWriteNote` narrows a new
+    // private note, so no member ever reads it at the folder's tier first. Submitting stays the drop-box it is for
+    // any response file a caller cannot read (`mutateFormResponses`).
+    const ownersOnly = isCsvResponses(block.config);
+    if (ownersOnly && store.rowAccess?.inherits?.(responsesPath, "private") !== true) {
+      await persistExactVisibility(store, responsesPath, "private", rules);
+    }
+    const put = await store.put(responsesPath, emptyResponsesFile(block.config), {
+      ...(store?.capabilities?.conditionalCreate ? { onlyIf: { absent: true } } : {}),
+      // The new sheet's tier, so the workspace object may adopt its row as private (`store/objectLookup.js` adopt).
+      ...(ownersOnly ? { tier: "private" } : {}),
+    });
     if (!put) continue;
     created.push(responsesPath);
     await recordChange(store, "create_note", scope, [responsesPath], {
       form_id: block.config.id,
       etag: put.etag,
-      team_visible: visibilityOf(responsesPath, rules) === "team",
+      team_visible: !ownersOnly && visibilityOf(responsesPath, rules) === "team",
     });
   }
   return { created, occupied };
