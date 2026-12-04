@@ -79,7 +79,7 @@ export async function createBrowser(env: BrowserUseKey, minutes: number, owner: 
   if (!response.ok) throw new Error(`browser-use ${response.status}${await vendorReason(response)}`);
   const body = (await response.json().catch(() => null)) as { id?: unknown; cdpUrl?: unknown } | null;
   const id = typeof body?.id === "string" && ID.test(body.id) ? body.id : "";
-  const cdpUrl = typeof body?.cdpUrl === "string" && /^wss:\/\//.test(body.cdpUrl) ? body.cdpUrl : "";
+  const cdpUrl = await socketUrl(body?.cdpUrl, fetcher);
   if (!id) throw new Error("browser-use gave no session no_id");
   if (!cdpUrl) {
     // The vendor started a browser we cannot drive: stop it, or it bills until its timeout.
@@ -87,6 +87,34 @@ export async function createBrowser(env: BrowserUseKey, minutes: number, owner: 
     throw new Error(`browser-use gave no session ${cdpShape(body?.cdpUrl)}`);
   }
   return { id, cdpUrl };
+}
+
+/**
+ * The WebSocket this Worker drives the browser over, from the CDP url the vendor answered, or "". A `wss://` url is
+ * used as it is. API v4 answers `https://` (staging, 2026-12-04: every create refused as `cdp_https`): its
+ * `/json/version` names the DevTools endpoint, trusted only on the same host and only as `wss://`; without one, the
+ * url itself is the socket (`connectCdp` asks it over https with an Upgrade).
+ */
+async function socketUrl(value: unknown, fetcher: typeof fetch): Promise<string> {
+  if (typeof value !== "string") return "";
+  if (/^wss:\/\//.test(value)) return value;
+  if (!/^https:\/\//.test(value)) return "";
+  let base: URL;
+  try {
+    base = new URL(value);
+  } catch {
+    return "";
+  }
+  const asSocket = `wss://${base.host}${base.pathname}${base.search}`;
+  try {
+    const version = await fetcher(`${value.replace(/\/+$/, "")}/json/version`, { signal: AbortSignal.timeout(10_000) });
+    if (!version.ok) return asSocket;
+    const named = ((await version.json().catch(() => null)) as { webSocketDebuggerUrl?: unknown } | null)?.webSocketDebuggerUrl;
+    if (typeof named !== "string" || !/^wss:\/\//.test(named)) return asSocket;
+    return new URL(named).host === base.host ? named : asSocket;
+  } catch {
+    return asSocket;
+  }
 }
 
 /** The form of a CDP url this Worker could not use, never the url itself (it can open the browser). */
