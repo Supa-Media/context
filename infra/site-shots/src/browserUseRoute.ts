@@ -31,11 +31,11 @@ import { LEASE_MS, RUN_LEASE_MS, claimLease, holderOf, releaseLease } from "./le
 import { OWNER_TAG, PROFILE_ID } from "./browserbase";
 import { proxyConnectFailure } from "./pageLoad";
 import { capRefusal, effectiveCaps, hostFromSteps, type BrowseOutcome, type BlockReason } from "./browserUsePolicy";
-import { PROFILE_GONE, browserUseConfigured, createBrowser, creditBalanceUsd, disableBrowserProxy, sessionSpend, stopBrowser, type BrowserUseKey, type BrowserUseSession } from "./browserUse";
+import { PROFILE_GONE, VENDOR_REASONS, browserUseConfigured, createBrowser, creditBalanceUsd, disableBrowserProxy, sessionSpend, stopBrowser, type BrowserUseKey, type BrowserUseSession } from "./browserUse";
 import { ledgerStub, safeRecord, type LedgerEnv, type OwnedSession } from "./browserUseLedger";
 
-/** What `createBrowser` throws that may leave this Worker: its own fixed words, a status and a plain reason code. */
-const CREATE_FAILURE = /^browser-use (?:\d{3}(?: [a-z][a-z_]{1,59})?|gave no session (?:no_id|cdp_null|cdp_host|cdp_ws|cdp_other)|call refused)$/;
+/** What `createBrowser` throws that may leave this Worker: its own fixed words, a status and a documented reason code (`VENDOR_REASONS`). */
+const CREATE_FAILURE = new RegExp(`^browser-use (?:\\d{3}(?: (?:${VENDOR_REASONS.join("|")}))?|gave no session (?:no_id|cdp_null|cdp_host|cdp_ws|cdp_other)|call refused)$`);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
