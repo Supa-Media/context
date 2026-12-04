@@ -39,6 +39,36 @@
  * taking one because the key was missing.
  */
 
+import { SITES_DOMAIN } from "@context/shared";
+
+/**
+ * The action the collect form's widget is rendered with (`HumanCheck.web.tsx`).
+ * A token solved for any other action, or on any other page, is not this form's.
+ */
+export const CHALLENGE_ACTION = "collect";
+
+/**
+ * Whether Cloudflare says the token was solved on one of our pages: the app's
+ * own host (`APP_ORIGIN`, context.lc by default, as billing reads it) or a
+ * subdomain of it, or a workspace's site on the sites domain. Cloudflare's own
+ * guidance is to check hostname and action, not only `success`: a token solved
+ * on another site that uses the same widget, or for another action, is refused.
+ */
+export function challengeHostAllowed(
+  hostname: unknown,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (typeof hostname !== "string" || hostname.length === 0) return false;
+  const host = hostname.toLowerCase();
+  let appHost: string;
+  try {
+    appHost = new URL(env.APP_ORIGIN ?? "https://context.lc").hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return host === appHost || host.endsWith(`.${appHost}`) || host.endsWith(`.${SITES_DOMAIN}`);
+}
+
 /** Where Cloudflare verifies a widget token. */
 const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
@@ -126,11 +156,12 @@ export async function verifyHumanChallenge(
     return "unavailable";
   }
 
-  // `success` and nothing else. The response also carries hostname, action and
-  // error codes; none of them are read, because each is a second thing that
-  // could be wrong and the answer to "was there a human" is one boolean.
-  const success = (parsed as { success?: unknown } | null)?.success;
-  return success === true ? "verified" : "failed";
+  // `success`, and where and for what it was solved (`challengeHostAllowed`,
+  // `CHALLENGE_ACTION`). Error codes are not read: they only say why it failed.
+  const answer = (parsed ?? {}) as { success?: unknown; hostname?: unknown; action?: unknown };
+  if (answer.success !== true) return "failed";
+  if (!challengeHostAllowed(answer.hostname, env)) return "failed";
+  return answer.action === CHALLENGE_ACTION ? "verified" : "failed";
 }
 
 /** What a visitor is told, per outcome. One sentence, and never why. */
