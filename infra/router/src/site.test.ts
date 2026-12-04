@@ -55,10 +55,12 @@ const NO_PAGE = { title: null, description: null, siteName: null, cardVersion: n
 
 let calls: { url: string; body: string | null }[];
 let controlPlaneDown: boolean;
+let upstreamSetsCookie: boolean;
 
 beforeEach(() => {
   calls = [];
   controlPlaneDown = false;
+  upstreamSetsCookie = false;
   vi.stubGlobal(
     "fetch",
     async (input: Request | string, init?: RequestInit) => {
@@ -97,7 +99,9 @@ beforeEach(() => {
           : new Response(null, { status: 404 });
       }
       if (request.url.startsWith(ENV.EXPO_ORIGIN))
-        return new Response(`spa:${new URL(request.url).pathname}`);
+        return new Response(`spa:${new URL(request.url).pathname}`, {
+          headers: upstreamSetsCookie ? { "Set-Cookie": "session=from-upstream; Domain=ctxlc.site; Path=/" } : {},
+        });
       throw new Error(`unexpected fetch ${request.url}`);
     },
   );
@@ -435,6 +439,16 @@ describe("the sites domain", () => {
       expect([path, response.status]).toEqual([path, 404]);
     }
     expect(upstreamPaths()).toEqual([]);
+  });
+
+  it("never sets a cookie there, even when the app upstream answers with one", async () => {
+    // The domain is off the Public Suffix List (docs/decisions/websites/sites-domain.md), so a
+    // cookie one site set for ctxlc.site would reach every other site; and a site holds no session.
+    upstreamSetsCookie = true;
+    for (const path of ["/", "/writing/hello", "/robots.txt", "/api/auth/signin"]) {
+      const response = await get(`https://globex.ctxlc.site${path}`);
+      expect([path, response.headers.get("Set-Cookie")]).toEqual([path, null]);
+    }
   });
 
   it("a name nobody holds is the same 404 as anything else", async () => {
