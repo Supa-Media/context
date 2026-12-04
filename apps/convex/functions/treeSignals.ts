@@ -1,8 +1,9 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery, query, type MutationCtx } from "../_generated/server";
+import { internalQuery, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import { callerId, resolveFileAccess } from "./files";
+import { callerId, resolveFileRole } from "./files";
+import { namesFor } from "./lib/filesFns/access";
 import { audiencesOf, isAudience } from "./lib/treeAudiences";
 
 /**
@@ -86,35 +87,47 @@ export async function stampTreeAudiences(
  * error into the render, so a membership revoked while the console is open
  * would take the page down, and the walk the console makes next is where a
  * refusal is shown. `null` says nothing a stranger could use.
+ *
+ * The role first, and the names only for a caller who reads by them. That is
+ * `resolveFileAccess` taken apart in its own order, so the same doors refuse
+ * the same callers; but at private clearance `audiencesOf` answers
+ * `["private"]` whatever names it is handed, so an owner's names (groups,
+ * handles, access rows, addresses) were read on every refresh and thrown away.
+ * They are not read for an owner now; a team reader's are read as before
+ * (`__tests__/treeSignalReads.test.ts` holds both, against the handler as it
+ * was).
  */
 export const treeSignal = query({
   args: { workspaceId: v.id("workspaces") },
   returns: v.union(v.number(), v.null()),
-  handler: async (ctx, args): Promise<number | null> => {
-    let access: Awaited<ReturnType<typeof resolveFileAccess>>;
-    try {
-      access = await resolveFileAccess(ctx, {
-        actorUserId: await callerId(ctx),
-        workspaceId: args.workspaceId,
-        minimum: "member",
-      });
-    } catch {
-      return null;
-    }
-    const { scope, grantedNames } = access;
-    let newest: number | null = null;
-    for (const audience of audiencesOf(scope, grantedNames)) {
-      const row = await ctx.db
-        .query("treeSignals")
-        .withIndex("by_workspace_audience", (q) =>
-          q.eq("workspaceId", args.workspaceId).eq("audience", audience),
-        )
-        .unique();
-      if (row !== null && (newest === null || row.at > newest)) newest = row.at;
-    }
-    return newest;
-  },
+  handler: async (ctx, args): Promise<number | null> => await newestTreeSignal(ctx, args.workspaceId),
 });
+
+/** `treeSignal`'s body, for a test that hands it a counting reader. */
+export async function newestTreeSignal(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<number | null> {
+  let audiences: string[];
+  try {
+    const caller = { actorUserId: await callerId(ctx), workspaceId };
+    const { scope, admission } = await resolveFileRole(ctx, { ...caller, minimum: "member" });
+    audiences =
+      scope === "private"
+        ? audiencesOf("private", [])
+        : audiencesOf(scope, await namesFor(ctx, caller, admission));
+  } catch {
+    return null;
+  }
+  let newest: number | null = null;
+  for (const audience of audiences) {
+    const row = await ctx.db
+      .query("treeSignals")
+      .withIndex("by_workspace_audience", (q) =>
+        q.eq("workspaceId", workspaceId).eq("audience", audience),
+      )
+      .unique();
+    if (row !== null && (newest === null || row.at > newest)) newest = row.at;
+  }
+  return newest;
+}
 
 /**
  * Whether a workspace exists, for the gateway's tree touch: a route that
