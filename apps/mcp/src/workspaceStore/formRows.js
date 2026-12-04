@@ -30,6 +30,7 @@
  */
 
 import { parseFormBlocks } from "../forms/parseBlock.js";
+import { RESPONSE_ID_RE } from "../forms/grammar.js";
 import { parseSheet } from "../sheets/csv.js";
 import { normalizePath } from "../notes/paths.js";
 import { etagHex } from "../texStore/sha256.js";
@@ -218,7 +219,15 @@ export function formRowsWatch(sql, { rows, objects, env, arm = () => {}, defer =
     const atColumn = sheet.columns.find((column) => column.name.toLowerCase() === "at") ?? null;
     const current = new Map();
     sheet.rows.forEach((row, index) => {
-      const id = idColumn === null ? String(index + 1) : String(row[idColumn.name] ?? "").trim();
+      /*
+        A row's id is one the gateway wrote (`RESPONSE_ID_RE`, what `newResponseId` makes and what
+        `parseCsvResponses` holds a row to), else the row's 1-based number, as a sheet with no Id column is named.
+        An `Id` cell is a cell like any other: whoever may write the sheet chooses its text, and this message
+        carries "ids, never values" (`docs/decisions/forms/form-wakes.md`) — both into Tex's turn and into what
+        this object keeps.
+      */
+      const cell = idColumn === null ? "" : String(row[idColumn.name] ?? "").trim();
+      const id = RESPONSE_ID_RE.test(cell) ? cell : String(index + 1);
       if (id === "" || id.length > MAX_ID) return;
       const stamped = atColumn === null ? NaN : Date.parse(String(row[atColumn.name] ?? ""));
       current.set(id, { hash: rowHash(sheet.columns, row), stamped });
