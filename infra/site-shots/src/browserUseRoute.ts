@@ -35,7 +35,7 @@ import { PROFILE_GONE, browserUseConfigured, createBrowser, creditBalanceUsd, di
 import { ledgerStub, safeRecord, type LedgerEnv, type OwnedSession } from "./browserUseLedger";
 
 /** What `createBrowser` throws that may leave this Worker: its own fixed words, a status and a plain reason code. */
-const CREATE_FAILURE = /^browser-use (?:\d{3}(?: [a-z][a-z_]{1,59})?|gave no session|call refused)$/;
+const CREATE_FAILURE = /^browser-use (?:\d{3}(?: [a-z][a-z_]{1,59})?|gave no session (?:no_id|cdp_null|cdp_https|cdp_ws|cdp_other)|call refused)$/;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
