@@ -1,6 +1,7 @@
 /** Types for `areaBots.cjs`; see that file for the reasons. */
 
-export type BotKind = "grok" | "muse" | "instinct";
+/** An app `botApps.cjs` knows. A card's `bot:` may also be an open type of its own words. */
+export type BotKind = "grok" | "poke" | "muse" | "instinct" | "hermes" | "claude" | "antigravity";
 export type ReachKind = "webhook" | "mail";
 export type ModeName = "Visionary" | "Manager" | "Doer";
 
@@ -10,7 +11,7 @@ export declare const MODE_MEANINGS: Readonly<Record<ModeName, string>>;
 export declare const MODE_ORDER: readonly ModeName[];
 export declare function botLabel(kind: unknown): string;
 export declare function mailJoinName(bot: unknown): string;
-export declare function botKind(raw: unknown): BotKind | "";
+export declare function botKind(raw: unknown): string;
 export declare function reachKind(raw: unknown, kind?: unknown): ReachKind;
 /** "direct" for a webhook that is the bot's own chat (Poke): no relay routine and no timer. */
 export declare function textReach(raw: unknown, kind?: unknown): ReachKind | "direct";

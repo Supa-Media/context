@@ -10,6 +10,7 @@ import { describe, expect, test } from "@jest/globals";
 import { botMailNote, botsOf, conversationsOf, mailOfBot, routinesOfBot, withHooks } from "../features/console/files/folderPage/areas/bots";
 import { capWords, threadPathsFor } from "../features/console/files/folderPage/areas/BotsPage";
 import type { ListNote } from "../features/console/files/listBlock/model";
+import { botLabel } from "@context/shared/src/areaBots.cjs";
 
 const note = (path: string, properties: Record<string, string | readonly string[]> = {}): ListNote => ({ path, properties, updatedAt: 1_000 });
 
@@ -65,6 +66,20 @@ describe("bots", () => {
     expect(card("grok")).toBe("webhook");
     expect(card("muse")).toBe("mail");
     expect(card("instinct")).toBe("mail");
+  });
+
+  // Dev2, 2026-12-04: "the bot types for these are not accurate, please make one for Hermes Bots, Claude Projects,
+  // Antigravity Threads, and in general just allow an open type"; "weird that everything falls back to grokbot".
+  test("a card's type is shown as its app's label, or as written when it is an open type, and never falls back to Grok", () => {
+    const shown = (bot: string) => {
+      const card = botsOf("areas", [{ path: "bots/x/about.md", properties: { holder: "X", kind: "agent", bot } }], "@seyi")[0]!.card;
+      return { kind: card.bot, label: botLabel(card.bot) };
+    };
+    expect(shown("hermes")).toEqual({ kind: "hermes", label: "Hermes bot" });
+    expect(shown("claude")).toEqual({ kind: "claude", label: "Claude Project" });
+    expect(shown("Antigravity thread")).toEqual({ kind: "antigravity", label: "Antigravity thread" });
+    expect(shown("Codex thread")).toEqual({ kind: "Codex thread", label: "Codex thread" });
+    expect(shown("")).toEqual({ kind: "", label: "" });
   });
 
   test("its mail, its own folder's note, and the routines of the areas it holds", () => {

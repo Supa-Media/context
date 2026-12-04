@@ -31,12 +31,25 @@ const BOT_APPS = Object.freeze({
   }),
   muse: Object.freeze({ label: "Muse", reach: "mail", relay: true, picture: "ask", why: "Muse checks in every 5 minutes: a webhook is hard to keep running there." }),
   instinct: Object.freeze({ label: "Instinct", reach: "mail", relay: true, picture: "ask", why: "Instinct checks in every 5 minutes: a webhook is hard to keep running there." }),
+  hermes: Object.freeze({ label: "Hermes bot", reach: "mail", relay: true, picture: "ask", why: "Hermes checks in on its own schedule: it runs routines and long jobs, so it reads its mail when one runs." }),
+  claude: Object.freeze({ label: "Claude Project", reach: "mail", relay: true, picture: "ask", why: "A Claude Project checks in from a scheduled task in its pinned thread: Claude has no webhook to wake it." }),
+  antigravity: Object.freeze({ label: "Antigravity thread", reach: "mail", relay: true, picture: "ask", why: "An Antigravity thread checks in on a schedule: it has no webhook to wake it." }),
 });
+
+/**
+ * The app a card's `bot:` names: its key ("claude") or its label ("Claude Project"), in any case. Any other words
+ * are a type of the card's own (Dev2, 2026-12-04: "in general just allow an open type"), shown as written.
+ */
+function appKey(kind) {
+  const word = typeof kind === "string" ? kind.trim().toLowerCase() : "";
+  if (Object.prototype.hasOwnProperty.call(BOT_APPS, word)) return word;
+  return Object.keys(BOT_APPS).find((key) => BOT_APPS[key].label.toLowerCase() === word) ?? null;
+}
 
 /** The app a card's `bot:` word names, or null for one not listed. */
 function appOf(kind) {
-  const word = typeof kind === "string" ? kind.trim().toLowerCase() : "";
-  return Object.prototype.hasOwnProperty.call(BOT_APPS, word) ? BOT_APPS[word] : null;
+  const key = appKey(kind);
+  return key === null ? null : BOT_APPS[key];
 }
 
 /** How a bot reaches Context: its card's `reach:` when it says one, else its app's way, else checking in. */
@@ -68,4 +81,4 @@ function checkInSteps({ holder, kind, workspace }) {
   ];
 }
 
-module.exports = { BOT_APPS, appOf, reachOf, relays, checkInSteps };
+module.exports = { BOT_APPS, appKey, appOf, reachOf, relays, checkInSteps };
