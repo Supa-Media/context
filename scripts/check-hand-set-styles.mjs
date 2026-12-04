@@ -42,15 +42,20 @@ const SKIP_FILE = /\.(?:test|spec|shots)\.|\.generated\.|\.d\.ts$/;
 const KINDS = ["type", "colour", "radius", "shadow"];
 
 const HEX = "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])";
-/** A quoted hex literal, or a hex after a space or colon inside a string that opened earlier on the line. */
-const HEX_IN_STRING = new RegExp(`(["'\`])${HEX}\\1|["'\`][^"'\`\\n]*?[\\s:]${HEX}`, "g");
-/** rgb( or rgba( after a quote opened earlier on the line. */
-const RGB_IN_STRING = /["'`][^"'`\n]*\brgba?\(/g;
-const FONT_SIZE = /\bfontSize:\s*\d/g;
+/**
+ * A hex colour after a quote, a space, a colon or a bracket: a JS string, or a
+ * declaration inside a CSS template that spans many lines (so a quote opened on
+ * an earlier line is not required).
+ */
+const HEX_IN_STRING = new RegExp(`(?<=["'\`\\s:(,])${HEX}`, "g");
+/** rgb( or rgba( in a string or a CSS declaration. */
+const RGB_IN_STRING = /(?<=["'`\s:(,])rgba?\(/g;
+/** A numeric fontSize in a style object, or a CSS font-size in a template. */
+const FONT_SIZE = /\bfontSize:\s*\d|\bfont-size\s*:\s*\d/g;
 const RADIUS_KEY = /\b\w*Radius\w*\s*:\s*(\d+(?:\.\d+)?)\b/g;
 const CSS_RADIUS = /border(?:-[a-z]+)*-radius\s*:\s*(\d+(?:\.\d+)?)px/g;
 const SHADOW_KEY = /\b(?:boxShadow|shadowColor|textShadow)\s*:\s*["'`]/g;
-const CSS_SHADOW = /["'`][^"'`\n]*box-shadow\s*:\s*(?!none\b)[^\s"'`]/g;
+const CSS_SHADOW = /\b(?:box|text)-shadow\s*:\s*(?!none\b)[^\s"'`;]/g;
 
 /** Code lines, so a comment explaining a check is not one. */
 export function codeLines(text) {
@@ -152,7 +157,7 @@ export function totals(counts) {
 }
 
 function selfTest() {
-  const typeHits = ["  fontSize: 14,", "style={{ fontSize: 12.5 }}", "fontSize:16"];
+  const typeHits = ["  fontSize: 14,", "style={{ fontSize: 12.5 }}", "fontSize:16", "  font-size: 13px;"];
   const typeMisses = ["  fontSize: type.ui,", "fontSize: size(14)", "// fontSize: 14", "  fontSize: 0.5 * scale"];
   for (const line of typeHits) if (countLine(line).type !== 1) throw new Error(`self-test: type should count ${line}`);
   for (const line of typeMisses.slice(0, 2)) if (countLine(line).type !== 0) throw new Error(`self-test: type should not count ${line}`);
@@ -173,6 +178,8 @@ function selfTest() {
     "const c = '#abcde';",
     "const c = tokens.hover;",
   ];
+  // A declaration inside a CSS template that opened lines earlier.
+  colourHits.push("  color: #1a1714;", "  background: rgba(0,0,0,0.4);");
   for (const line of colourHits) if (countLine(line).colour < 1) throw new Error(`self-test: colour should count ${line}`);
   for (const line of colourMisses) if (countLine(line).colour !== 0) throw new Error(`self-test: colour should not count ${line}`);
 
@@ -181,7 +188,7 @@ function selfTest() {
   for (const line of radiusHits) if (countLine(line).radius !== 1) throw new Error(`self-test: radius should count ${line}`);
   for (const line of radiusMisses) if (countLine(line).radius !== 0) throw new Error(`self-test: radius should not count ${line}`);
 
-  const shadowHits = ['  boxShadow: "0 1px 2px #000",', "  shadowColor: '#000',", "  textShadow: `0 0 2px red`,", '  css: "box-shadow: 0 1px 2px red;",'];
+  const shadowHits = ['  boxShadow: "0 1px 2px #000",', "  shadowColor: '#000',", "  textShadow: `0 0 2px red`,", '  css: "box-shadow: 0 1px 2px red;",', "  box-shadow: 0 6px 20px -6px black;"];
   const shadowMisses = ["  boxShadow: shadows.card,", "  shadowOpacity: 0.2,", '  css: "box-shadow: none;",', "  textShadow: tokens.glow,"];
   for (const line of shadowHits) if (countLine(line).shadow !== 1) throw new Error(`self-test: shadow should count ${line}`);
   for (const line of shadowMisses) if (countLine(line).shadow !== 0) throw new Error(`self-test: shadow should not count ${line}`);
