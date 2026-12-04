@@ -49,17 +49,10 @@ import { densityFor } from "../../app/frame";
 export function DeleteWorkspaceCard({
   deletion,
   people,
-  onDownload,
 }: {
   deletion: WorkspaceDeletion;
   /** How many people are in it, for the body; absent while loading. */
   people?: number;
-  /**
-   * The download of everything, beside Delete. Absent in the demo, where
-   * there is no bucket to download from. Non-negotiable #1: the exit is never
-   * gated, so it is drawn whether or not the delete is available.
-   */
-  onDownload?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -68,37 +61,26 @@ export function DeleteWorkspaceCard({
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<KeyExportFailure | null>(null);
   /*
-    On a phone the buttons go under the words, not beside them: beside them,
-    "Download everything" squeezed the sentence into a narrow column and the
-    icon floated halfway down it.
+    On a phone the button goes under the words, not beside them. Download
+    everything is not here: it is its own row above this group (S-B7), so
+    a refused deletion leaves this group with no button rather than a
+    download posing as its action.
   */
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const ready = deletionConfirmed(typed, deletion.slug);
   const who =
     people === undefined || people < 2 ? "Removes it" : `Removes it for all ${people} people`;
 
-  const actions = (
-    <>
-      {onDownload === undefined ? null : (
-        <Button
-          variant="mini"
-          label="Download everything"
-          accessibilityLabel="Download every note in this workspace, as a .zip"
-          onPress={onDownload}
-          testID="workspace-download-all"
-        />
-      )}
-      {deletion.blocked === null && !open ? (
-        <Button
-          label="Delete…"
-          accessibilityLabel={`Delete the workspace @${deletion.slug}…`}
-          variant="danger"
-          onPress={() => setOpen(true)}
-          testID="delete-workspace-open"
-        />
-      ) : null}
-    </>
-  );
+  const actions =
+    deletion.blocked === null && !open ? (
+      <Button
+        label="Delete…"
+        accessibilityLabel={`Delete the workspace @${deletion.slug}…`}
+        variant="danger"
+        onPress={() => setOpen(true)}
+        testID="delete-workspace-open"
+      />
+    ) : null;
 
   /*
     One line that says to take a copy first, then the buttons. The long
@@ -133,7 +115,7 @@ export function DeleteWorkspaceCard({
         </View>
         {compact ? null : actions}
       </View>
-      {compact && (onDownload !== undefined || (deletion.blocked === null && !open)) ? (
+      {compact && actions !== null ? (
         <View style={styles.actions}>{actions}</View>
       ) : null}
       {deletion.blocked === null && open ? (
