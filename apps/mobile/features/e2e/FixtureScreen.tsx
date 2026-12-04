@@ -8,6 +8,8 @@ import { MailFixture } from "./MailFixture";
 import { CommentCardFixture } from "./CommentCardFixture";
 import { MailPageFixture } from "./MailPageFixture";
 import { AreaMailFixture } from "./AreaMailFixture";
+import { ComponentsThreadRowFixture } from "./ComponentsThreadRowFixture";
+import { ComponentsMailIconsFixture } from "./ComponentsMailIconsFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
 import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
@@ -122,6 +124,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // The Mail page beside the rail's Mail button, on long, real-shaped mail. See its own header.
   if (first(params.screen) === "mail-page") return <MailPageFixture />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture />;
+  // Thread row options A, B and C, and the mail drawings in three pens, for a design review. See their own headers.
+  if (first(params.screen) === "components-thread-row") return <ComponentsThreadRowFixture />;
+  if (first(params.screen) === "components-mail-icons") return <ComponentsMailIconsFixture />;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
   if (first(params.screen) === "comment-card") return <CommentCardFixture />;
