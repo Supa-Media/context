@@ -138,6 +138,10 @@ jobs:
       PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
       STRIPE_PRICE_ID: ${{ secrets.STRIPE_PRICE_ID }}
       STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+      # The human check on public collect links. Absent refuses every
+      # stranger's submit (lib/turnstile.ts), so staging could not test a
+      # public form until this was passed on.
+      TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
       MANAGED_R2_ACCOUNT_ID: ${{ secrets.MANAGED_R2_ACCOUNT_ID }}
       # Staging uses its own SaaS zone and provisioning credential; never
       # point these at production's registry or wildcard router.
@@ -396,6 +400,7 @@ jobs:
     env:
       APP_ENV: staging
       EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
       # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
       EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
       EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
@@ -486,6 +491,7 @@ jobs:
     env:
       APP_ENV: staging
       EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
       # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
       EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
       EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
@@ -526,6 +532,7 @@ jobs:
     env:
       APP_ENV: staging
       EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
       # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
       EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
       EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
