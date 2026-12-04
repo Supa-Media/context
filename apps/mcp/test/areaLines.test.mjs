@@ -9,7 +9,7 @@
  *
  * Following the line on any rename under the folder failed "moving one note out of an area does not move the area".
  * Dropping the front-note candidates from `rewriteReferences` failed "a move's rewrite reads the projects' front
- * notes".
+ * notes". Dropping `followWorksIn` from `withAreaLine` failed "a move's rewrite follows a bot card's works_in".
  */
 
 import assert from "node:assert/strict";
@@ -84,4 +84,46 @@ test("a move's rewrite reads the projects' front notes, though no link fact name
   const result = await rewriteReferences(store, "private", state.rules, state.overrides, renames, options);
   assert.equal(result.notes, 1);
   assert.match(await (await raw.get("projects/website/about.md")).text(), /^area: areas\/money$/m);
+});
+
+// Bug report, Dec 2: after a move_folder of an area, bot cards' works_in still named the old folder.
+test("a bot card's works_in follows its areas' move, caps, quotes and other entries kept", async () => {
+  const { followWorksIn } = await import("../src/moves/areaLines.js");
+  const renames = folderMove("areas/finance", "areas/money", ["about.md", "payroll/about.md"]);
+  const card = "---\nholder: Finance\nworks_in:\n  - \"areas/finance · 20%\"\n  - areas/finance/payroll\n  - areas/devops · 5%\n---\n\n# Finance\n";
+  const followed = followWorksIn(card, renames);
+  assert.equal(followed.text, "---\nholder: Finance\nworks_in:\n  - \"areas/money · 20%\"\n  - areas/money/payroll\n  - areas/devops · 5%\n---\n\n# Finance\n");
+  assert.equal(followed.changed, 2);
+  assert.equal(followWorksIn("---\nworks_in: [areas/finance, \"areas/devops\"]\n---\n", renames).text, "---\nworks_in: [areas/money, \"areas/devops\"]\n---\n");
+  assert.equal(followWorksIn("---\nworks_in: []\n---\n", renames), null);
+  // Moving one note out of the area is not moving the area.
+  assert.equal(followWorksIn(card, new Map([["areas/finance/budget.md", "archive/budget.md"]])), null);
+  // Never pointed where the card's readers could not go.
+  assert.equal(followWorksIn(card, renames, () => false), null);
+});
+
+test("a move's rewrite follows a bot card's works_in, though no link fact names it", async () => {
+  const raw = memoryBucket();
+  await raw.put("privacy.md", "");
+  await raw.put("areas/money/about.md", "# Finance\n");
+  await raw.put("bots/x/about.md", "---\nholder: Finance\nworks_in:\n  - areas/finance · 20%\n---\n\n# Finance\n");
+  const store = Object.create(new R2Store(raw));
+  Object.defineProperty(store, "treeManifest", {
+    value: async () => ({
+      served: true,
+      entries: [{ path: "areas/finance/about.md" }, { path: "bots/x/about.md" }],
+      cursor: null,
+    }),
+    enumerable: false,
+  });
+  Object.defineProperty(store, "treeFacts", {
+    value: async () => ({ served: true, candidates: { pointing: [], unparsed: [] } }),
+    enumerable: false,
+  });
+  const renames = new Map([["areas/finance/about.md", "areas/money/about.md"]]);
+  const options = await referenceCandidates(store, renames);
+  const state = await loadPrivacyState(store);
+  const result = await rewriteReferences(store, "private", state.rules, state.overrides, renames, options);
+  assert.equal(result.notes, 1);
+  assert.match(await (await raw.get("bots/x/about.md")).text(), /^  - areas\/money · 20%$/m);
 });
