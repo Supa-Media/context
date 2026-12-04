@@ -180,6 +180,14 @@ jobs:
           node scripts/check-file-kinds.mjs --self-test
           node scripts/check-file-kinds.mjs
 
+      # Standardized UI step 1: a font size, colour, corner or shadow set by hand on a screen is a value the named
+      # tokens (apps/mobile/features/design/tokens) cannot change. The baseline only shrinks while step 2 moves screens
+      # onto the tokens; a new value goes in the tokens.
+      - name: No new hand-set style values outside the design tokens
+        run: |
+          node scripts/check-hand-set-styles.mjs --self-test
+          node scripts/check-hand-set-styles.mjs
+
       # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
       #
       # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does

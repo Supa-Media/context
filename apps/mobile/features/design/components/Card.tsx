@@ -7,12 +7,10 @@ import { useThemedStyles, type Colors } from "../theme";
 /**
  * `.card` — surface-2, hairline border, 12px radius, 17/18 padding.
  *
- * The radius is 18 on a phone, which is the argument written on `radii.sheet`
- * rather than a taste: a 12pt corner is drawn small because on a pointer layout
- * a card nests inside a panel inside a column and three corners have to fit
- * within 40pt of height. On a phone a card *is* the screen, with nothing around
- * it and nothing inside it but rows, and a tight corner on a full-width card is
- * the detail that reads as a desktop window rather than as a grouped list.
+ * The compact card takes `radii.sheet`, the outer 16 of the one nesting family
+ * (Dec 4, 2026, Radius A) that desktop and phone now share. The default card
+ * takes `radii.card`, the container 10. A compact card is the widest thing on
+ * its screen, so it takes the outer corner.
  */
 export function Card({
   children,
