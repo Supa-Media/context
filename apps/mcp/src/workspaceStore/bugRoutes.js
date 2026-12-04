@@ -19,6 +19,9 @@
  */
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { botOfArea } from "./botMail.js";
+import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
+
+const { isNotePath } = fileKinds;
 
 export const BUG_NUDGE_MS = 36 * 60 * 60 * 1000;
 export const BUG_DUE_MS = 48 * 60 * 60 * 1000;
@@ -148,7 +151,7 @@ export function bugRoutes(sql, deps) {
     const paths = rows
       .filesUnder(`${prefix}/tex-bugs/`)
       .map((row) => row.path)
-      .filter((path) => typeof path === "string" && path.endsWith(".md"));
+      .filter((path) => typeof path === "string" && isNotePath(path));
     if (paths.length === 0) return [];
     return (facts.props({ paths }, () => true).props ?? [])
       .filter((each) => !each.sealed)
