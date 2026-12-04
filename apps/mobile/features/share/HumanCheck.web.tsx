@@ -47,6 +47,7 @@ interface Turnstile {
     element: HTMLElement,
     options: {
       sitekey: string;
+      action?: string;
       callback: (token: string) => void;
       "expired-callback": () => void;
       "error-callback": () => void;
@@ -118,6 +119,8 @@ export function HumanCheck({
       }
       widgetId = turnstile.render(element, {
         sitekey: SITE_KEY,
+        // The server accepts only this action (apps/convex/functions/lib/turnstile.ts CHALLENGE_ACTION).
+        action: "collect",
         callback: (token) => onToken(token),
         // A token that timed out is no token. Reported rather than kept, so
         // the Send button goes back to being unavailable instead of sending

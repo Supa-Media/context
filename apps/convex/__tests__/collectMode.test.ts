@@ -136,7 +136,7 @@ function stubFetch(backend: MemoryS3, challenge: Fixture["challenge"]) {
     if (url.startsWith("https://challenges.cloudflare.com/")) {
       challenge.calls += 1;
       if (challenge.verdict === "down") throw new Error("network");
-      return new Response(JSON.stringify({ success: challenge.verdict === "pass" }), {
+      return new Response(JSON.stringify({ success: challenge.verdict === "pass", hostname: new URL(process.env.APP_ORIGIN ?? "https://context.lc").hostname, action: "collect" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
