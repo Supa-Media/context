@@ -75,9 +75,71 @@ export function followAreaLine(text, renames, allow = () => true) {
   return { text: text.slice(0, start) + replaced + text.slice(start + whole.length), changed: 1 };
 }
 
-/** A link rewrite's result (`rewriteLinks`) with the `area:` line followed on top; null when neither changed. */
+const WORKS_IN_KEY = /^works_in[ \t]*:[ \t]*(.*)$/m;
+const LIST_ITEM = /^([ \t]*-[ \t]*)(["']?)([^"'\r\n]*?)\2([ \t]*(?:#.*)?)$/;
+
+/** One `works_in` entry (`areas/finance` or `areas/finance · 20%`) pointed at where its area went, or null. */
+function followedEntry(entry, renames, allow) {
+  const at = entry.indexOf(" · ");
+  const area = (at === -1 ? entry : entry.slice(0, at)).trim().replace(/^\/+|\/+$/g, "");
+  if (area === "") return null;
+  const moved = folderMovedTo(area, renames);
+  if (moved === null || !allow(moved.note)) return null;
+  return moved.folder + (at === -1 ? "" : entry.slice(at));
+}
+
+/**
+ * `text` with a bot card's `works_in` entries pointed at where their areas went, or null when none moved (a
+ * bug report, Dec 2: after a move_folder of an area, the bots' cards still named the old folder, so orient stopped
+ * listing the area as theirs). The list is written as the card writes it (`tools/notes/setArea.js`): one `- ` line per
+ * area, `"<area> · 20%"` with a cap; an inline `[a, b]` is followed too. Each entry follows its own area, the same rule
+ * and the same privacy check as the `area:` line.
+ *
+ * @param {string} text
+ * @param {ReadonlyMap<string, string>} renames
+ * @param {(destination: string) => boolean} [allow]
+ * @returns {{ text: string, changed: number } | null}
+ */
+export function followWorksIn(text, renames, allow = () => true) {
+  if (typeof text !== "string" || renames.size === 0) return null;
+  const block = FRONT_MATTER.exec(text);
+  if (block === null) return null;
+  const key = WORKS_IN_KEY.exec(block[1]);
+  if (key === null) return null;
+  const lines = block[1].split("\n");
+  const keyLine = block[1].slice(0, key.index).split("\n").length - 1;
+  let changed = 0;
+  const inline = key[1].trim();
+  if (inline.startsWith("[") && inline.endsWith("]")) {
+    const items = inline.slice(1, -1).split(",").map((item) => {
+      const match = /^(\s*)(["']?)(.*?)\2(\s*)$/.exec(item);
+      const next = match ? followedEntry(match[3], renames, allow) : null;
+      if (next === null) return item;
+      changed += 1;
+      return `${match[1]}${match[2]}${next}${match[2]}${match[4]}`;
+    });
+    if (changed > 0) lines[keyLine] = lines[keyLine].replace(inline, `[${items.join(",")}]`);
+  } else if (inline === "") {
+    for (let at = keyLine + 1; at < lines.length; at += 1) {
+      const item = LIST_ITEM.exec(lines[at].replace(/\r$/, ""));
+      if (item === null) break;
+      const next = followedEntry(item[3], renames, allow);
+      if (next === null) continue;
+      const cr = lines[at].endsWith("\r") ? "\r" : "";
+      lines[at] = `${item[1]}${item[2]}${next}${item[2]}${item[4]}${cr}`;
+      changed += 1;
+    }
+  }
+  if (changed === 0) return null;
+  const start = block.index + block[0].indexOf(block[1]);
+  return { text: text.slice(0, start) + lines.join("\n") + text.slice(start + block[1].length), changed };
+}
+
+/** A link rewrite's result (`rewriteLinks`) with the `area:` line and a card's `works_in` followed on top; null when none changed. */
 export function withAreaLine(rewritten, text, renames, allow) {
   const area = followAreaLine(rewritten?.text ?? text, renames, allow);
-  if (area === null) return rewritten;
-  return { ...(rewritten ?? {}), text: area.text, changed: (rewritten?.changed ?? 0) + area.changed };
+  const afterArea = area?.text ?? rewritten?.text ?? text;
+  const works = followWorksIn(afterArea, renames, allow);
+  if (area === null && works === null) return rewritten;
+  return { ...(rewritten ?? {}), text: works?.text ?? afterArea, changed: (rewritten?.changed ?? 0) + (area?.changed ?? 0) + (works?.changed ?? 0) };
 }
