@@ -73,7 +73,7 @@ export class CsvFenceWidget extends WidgetType {
       box.append(this.sourceLink(view));
       return root;
     }
-    box.style.height = `${csvEmbedHeight(preview.rows.length)}px`;
+    box.style.minHeight = `${csvEmbedHeight(preview.rows.length)}px`;
     const caption = el("div", "cm-lp-csv-cap");
     const count = csvCount(preview.rows.length, preview.rowCount);
     caption.append(

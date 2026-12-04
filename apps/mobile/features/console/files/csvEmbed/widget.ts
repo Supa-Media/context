@@ -5,9 +5,11 @@
  * on hairlines in a rounded frame, and one caption under it naming the file
  * and the count, holding the only link, "Open full table ↗".
  *
- * Built for a phone first (390px wide): the rows never wrap, so the table is
- * exactly as tall as its row count says (`csvEmbedHeight`) and that height is
- * held before the file arrives, so the note under it does not jump. A table
+ * Built for a phone first (390px wide): every cell shows all of its text,
+ * wrapping inside a column capped at a readable width, so nothing hides behind
+ * an ellipsis or a hover that a phone does not have. A one-line row is 34px,
+ * and `csvEmbedHeight` is held before the file arrives as the table's floor, so
+ * a table of short cells does not move the note under it. A table
  * wider than the measure scrolls sideways inside its own frame, never the
  * page, and its first column stays pinned, casting a shadow once scrolled.
  *
@@ -123,6 +125,7 @@ export class CsvEmbedWidget extends WidgetType {
     box.replaceChildren();
     box.className = "cm-lp-csv-box cm-lp-csv-gap";
     box.style.height = "";
+    box.style.minHeight = "";
     box.setAttribute("role", "note");
     const words = csvGapText(kind, this.row.target);
     const at = words.indexOf(this.row.target);
@@ -142,7 +145,9 @@ export class CsvEmbedWidget extends WidgetType {
     remember(path, preview.rows.length);
     box.replaceChildren();
     box.className = "cm-lp-csv-box";
-    box.style.height = `${csvEmbedHeight(preview.rows.length)}px`;
+    // A floor, not a height: a long cell wraps, so the drawn table can be taller than its row count says.
+    box.style.height = "";
+    box.style.minHeight = `${csvEmbedHeight(preview.rows.length)}px`;
 
     const frame = csvGrid(preview);
 
@@ -195,8 +200,9 @@ export function csvGrid(preview: CsvPreview): HTMLElement {
     // Headings sit left over every column, as the sheet grid's do; only the figures under them align right.
     const cell = el("th", "");
     const glyph = TYPE_GLYPH[(preview.types[index] ?? "text") as ColumnType] ?? TYPE_GLYPH.text;
-    cell.append(el("span", "cm-lp-csv-glyph", glyph), name);
-    cell.title = name;
+    const words = el("div", "cm-lp-csv-cell");
+    words.append(el("span", "cm-lp-csv-glyph", glyph), name);
+    cell.append(words);
     head.append(cell);
   });
   const thead = el("thead", "");
@@ -205,8 +211,9 @@ export function csvGrid(preview: CsvPreview): HTMLElement {
   preview.rows.forEach((cells, rowIndex) => {
     const tr = el("tr", cut && rowIndex === preview.rows.length - 1 ? "cm-lp-csv-fade" : "");
     cells.forEach((value, index) => {
-      const cell = el("td", numeric[index] ? "cm-lp-csv-n" : "", cellText((preview.types[index] ?? "text") as ColumnType, value));
-      if (value.length > 24) cell.title = value;
+      // Every word is on the page: the cell wraps inside its column's width rather than ending in "…" behind a hover.
+      const cell = el("td", numeric[index] ? "cm-lp-csv-n" : "");
+      cell.append(el("div", "cm-lp-csv-cell", cellText((preview.types[index] ?? "text") as ColumnType, value)));
       tr.append(cell);
     });
     tbody.append(tr);

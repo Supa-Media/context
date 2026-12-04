@@ -3,9 +3,17 @@
  * doc-collaboration ui-spec draws them (section 3, "CSV embeds") from the
  * design tokens: no hex here, every colour an `--lp-*` the editor declares.
  *
- * The heights are `CSV_LAYOUT`'s (`./model.ts`): a 32px header, 34px rows that
- * never wrap and a 27px caption, so the box the widget reserves before the
- * file arrives is the box the table fills. Change one and change the other.
+ * The heights are `CSV_LAYOUT`'s (`./model.ts`): a 32px header, 34px rows and
+ * a 27px caption, so the box the widget reserves before the file arrives is
+ * the box a table of one-line cells fills. Change one and change the other.
+ *
+ * Every cell shows all of its text. A cell's words sit in `.cm-lp-csv-cell`,
+ * a block capped at 320px (240px on a phone, 140px for the pinned column
+ * there), and wrap inside it, so a long cell makes its row taller rather than
+ * ending in "…" behind a hover title that spilled off-screen and that a phone
+ * never had (Design/UI defect E-B1, Dec 4 2026). The cap is on an inner block
+ * rather than on the cell because a table cell's own max-width is undefined
+ * in CSS and Firefox ignores it.
  *
  * Only the table scrolls sideways. The root is held to the measure with
  * `contain: inline-size`: without it the table's own width is the root's
@@ -62,26 +70,30 @@ export const csvEmbedStyles = `
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
-  line-height: 1;
+  line-height: 18px;
   color: var(--lp-heading);
   font-variant-numeric: tabular-nums;
 }
 .cm-lp-csv-table th, .cm-lp-csv-table td {
   box-sizing: border-box;
+  /* A cell's height is its floor: one line of 18px in 8px above and below is the 34px row, and wrapped words grow it. */
   height: 34px;
   min-width: 128px;
-  max-width: 260px;
-  padding: 0 8px;
+  padding: 8px;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  vertical-align: top;
   border-right: 1px solid var(--lp-line);
   border-bottom: 1px solid var(--lp-line);
   background: var(--lp-bg);
 }
+.cm-lp-csv-cell {
+  max-width: 320px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cm-lp-csv-table th {
   height: 32px;
+  padding: 7px 8px;
   font-weight: 500;
   color: var(--lp-muted);
   background: var(--lp-raised);
@@ -141,8 +153,16 @@ export const csvEmbedStyles = `
   .cm-lp-csv-narrow { display: inline; }
   .cm-lp-csv-cap { font-size: 13px; }
   .cm-lp-csv-cap .cm-lp-csv-icon-table { display: none; }
-  .cm-lp-csv-table th, .cm-lp-csv-table td { min-width: 112px; font-size: 14px; }
+  .cm-lp-csv-table { line-height: 20px; }
+  .cm-lp-csv-table th, .cm-lp-csv-table td { min-width: 112px; font-size: 14px; padding-top: 7px; padding-bottom: 7px; }
+  .cm-lp-csv-table th { padding-top: 6px; padding-bottom: 6px; }
   .cm-lp-csv-table th:first-child, .cm-lp-csv-table td:first-child { min-width: 120px; }
+  /*
+    On a phone each column takes its words' width up to the cap, and the table scrolls sideways under the pinned
+    column, rather than squeezing every column into 390px and stacking a long cell one word to a line.
+  */
+  .cm-lp-csv-cell { width: max-content; max-width: 240px; }
+  .cm-lp-csv-table th:first-child .cm-lp-csv-cell, .cm-lp-csv-table td:first-child .cm-lp-csv-cell { max-width: 140px; }
 }
 .cm-lp-csv-open {
   margin-left: auto;
