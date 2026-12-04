@@ -36,6 +36,19 @@ export function createTexDevMethods({ post }) {
       }
     },
 
+    /**
+     * Every Tex chat's ledger owner, for a developer (`/gateway/tex/lab-all-chats`), for the counts-only door
+     * (`tools/texLabCounts.js`): `{ owners, cut }`, or null for a refusal or a failure. The owners never leave the gateway.
+     */
+    async texLabAllChats(accessToken) {
+      try {
+        const parsed = await post("/gateway/tex/lab-all-chats", { accessToken });
+        return parsed?.status === "ok" && Array.isArray(parsed.owners) ? { owners: parsed.owners, cut: parsed.cut === true } : null;
+      } catch {
+        return null;
+      }
+    },
+
     async texLabReach(accessToken, owner, said, shares) {
       try {
         const parsed = await post("/gateway/tex/lab-reach", { accessToken, owner, ...(Array.isArray(said) ? { said } : {}), ...(Array.isArray(shares) ? { shares } : {}) });

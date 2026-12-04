@@ -9,7 +9,9 @@
  *    when Tex's Worker sends its live dev shares, exactly those (`devSharedChats`);
  *  - `chats`: a developer's own group chats, for the Lab's test-chat picker;
  *  - `toolStats`: the Lab's Tools tab and `tex_dev tool_stats`, counted from the turn log (`agentTurns`), which stays
- *    here; `tex_stats` is its route's own action (`lib/gatewayRoutes/labWho.ts`), since its spend is a fetch.
+ *    here; `tex_stats` is its route's own action (`lib/gatewayRoutes/labWho.ts`), since its spend is a fetch;
+ *  - `allChats`: every Tex chat's ledger owner, for the gateway's counts-only door (`tex_lab_counts`, `tex_dev
+ *    node_stats { all: true }`): asked by the gateway only, never answered to Tex's Worker.
  *
  * A developer is a live grant of an AI client of their own (never one of Context's `context_*` clients, which include
  * Tex's), whose person owns or edits the pinned context and is staff, the Lab's own door before it moved.
@@ -152,6 +154,41 @@ export const reaches = internalQuery({
   handler: async (ctx, { hashedAccessToken, owner, said, shares }) => {
     const userId = await developer(ctx, hashedAccessToken);
     return { status: userId !== null && (await labReaches(ctx, userId, owner, said, shares)) ? ("ok" as const) : ("refused" as const) };
+  },
+});
+
+/** The most chats `allChats` lists, newest first; `cut` says more were left out. */
+export const MAX_ALL_CHATS = 200;
+
+/**
+ * Every Tex chat's ledger owner, for a developer (Sayo through Billy, 2026-12-04: "Yes to staff counts-only stats
+ * across all chats"): each linked person's 1:1 (`{ person }`, their personal workspace) and each group chat Tex is in
+ * (`{ chat }`, its key), newest first (a group by its last message, a 1:1 by its newest link), at most
+ * `MAX_ALL_CHATS`. Only the gateway's counts door asks (`/gateway/tex/lab-all-chats`), and it never answers an owner
+ * on: what leaves it is counts (`apps/mcp/src/tools/texLabCounts.js`). `refused` for anyone not a developer.
+ */
+export const allChats = internalQuery({
+  args: { hashedAccessToken: v.string() },
+  returns: v.any(),
+  handler: async (ctx, { hashedAccessToken }) => {
+    const userId = await developer(ctx, hashedAccessToken);
+    if (userId === null) return { status: "refused" };
+    const found: Array<{ at: number; group?: string; person?: Id<"users"> }> = [];
+    for await (const group of ctx.db.query("textGroups")) found.push({ at: group.lastSeenAt, group: group.groupKey });
+    const newestLink = new Map<Id<"users">, number>();
+    for await (const link of ctx.db.query("phoneLinks")) newestLink.set(link.userId, Math.max(newestLink.get(link.userId) ?? 0, link.linkedAt));
+    for (const [person, at] of newestLink) found.push({ at, person });
+    found.sort((a, b) => b.at - a.at);
+    // A 1:1's ledger is named by the person's own workspace, looked up only for the chats kept.
+    const owners: Array<{ person: string } | { chat: string }> = [];
+    for (const f of found.slice(0, MAX_ALL_CHATS)) {
+      if (f.group !== undefined) owners.push({ chat: f.group });
+      else if (f.person !== undefined) {
+        const workspaceId = await personalWorkspaceOf(ctx, f.person);
+        if (workspaceId !== null) owners.push({ person: workspaceId });
+      }
+    }
+    return { status: "ok", owners, cut: found.length > MAX_ALL_CHATS };
   },
 });
 
