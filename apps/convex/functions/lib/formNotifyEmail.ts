@@ -281,3 +281,27 @@ export function renderFormDigest(
 
   return { subject, html, text };
 }
+
+/**
+ * A collect link has taken 80% of the answers it was set up for (forms cut
+ * A2b). Counts and the form's path only: never an answer, because this mail
+ * goes to the link's creator whatever the answers file's privacy says.
+ */
+export function renderCollectNearCap(
+  facts: { workspaceName: string; workspaceSlug: string; notePath: string; taken: number; cap: number },
+  env: Record<string, string | undefined> = process.env,
+): RenderedEmail {
+  const context = sanitizeHeaderText(facts.workspaceName);
+  const subject = sanitizeHeaderText(`Your form in ${context} has taken ${facts.taken} of ${facts.cap} answers`);
+  const link = responsesUrlFor(facts.workspaceSlug, facts.notePath, env);
+  const sentence =
+    `The public link to ${facts.notePath} has taken ${facts.taken} of the ${facts.cap} answers it was set up ` +
+    "for. When it reaches the cap it stops taking answers. If that is more than you expected, check the answers " +
+    "for spam; if you need more room, make a new link with a higher cap.";
+  const text = [sentence, "", ...(link === null ? [] : [`Open the form: ${link}`])].join("\n");
+  const html = [
+    `<p>${escapeHtml(sentence)}</p>`,
+    ...(link === null ? [] : [`<p><a href="${escapeHtml(link)}">Open the form</a></p>`]),
+  ].join("\n");
+  return { subject, html, text };
+}

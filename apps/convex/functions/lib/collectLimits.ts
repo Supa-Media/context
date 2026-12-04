@@ -33,6 +33,18 @@ export const DEFAULT_COLLECT_CAP = 500;
 export const MAX_COLLECT_CAP = 10_000;
 
 /**
+ * The share of a link's cap at which its creator is told, once (forms cut A2b,
+ * asked by Grok Bot for Seyi, 2026-12-04): a cap filled by a flood is then
+ * never silent.
+ */
+export const NEAR_CAP_SHARE = 0.8;
+
+/** Whether `taken` answers have reached the alert point of a `cap`. */
+export function reachesNearCap(taken: number, cap: number): boolean {
+  return taken >= Math.ceil(cap * NEAR_CAP_SHARE);
+}
+
+/**
  * A cap as a row may hold it, or `null` for "not a number I will store".
  *
  * `null` means the caller said nothing usable and the default stands — never

@@ -350,6 +350,12 @@ export const shareTables = {
      * anything unrecoverable.
      */
     collectCount: v.optional(v.number()),
+    /**
+     * When this link's answers first reached 80% of its cap, and its creator
+     * was told (`collectCapAlert.ts`, forms cut A2b). Set once, in the same
+     * transaction as the slot that crossed it, so the alert goes out once.
+     */
+    collectNearCapAt: v.optional(v.number()),
     createdAt: v.number(),
     revokedAt: v.optional(v.number()),
   })

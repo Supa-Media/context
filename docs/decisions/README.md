@@ -257,6 +257,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Asking for a link publishes the form, and a refused mint says why
 - What is deliberately not built
 - [A form's answers may be a sheet](./forms/answers-sheet.md) (2026-12-04)
+- [A collect link nearing its cap tells its creator, once](./forms/collect-cap-alert.md) (2026-12-04)
 
 ## [Folder lists](./folder-lists.md)
 
