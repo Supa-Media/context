@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DialogActions } from "../../design/components/Dialog";
 import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { WORKSPACE_ICON_EMOJI, isSingleEmoji } from "@context/shared";
 import { densityFor } from "../../app/frame";
@@ -305,7 +306,7 @@ export function FolderIconDialog({
           ))
         )}
       </ScrollView>
-      <View style={styles.actions}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onClose} disabled={busy} />
         {host?.openAdd === undefined ? null : (
           <Button
@@ -325,7 +326,7 @@ export function FolderIconDialog({
             testID="folder-icon-remove"
           />
         )}
-      </View>
+      </DialogActions>
       {error === null ? null : (
         <Text variant="rowSub" style={styles.error} testID="folder-icon-error">
           {error}
@@ -427,7 +428,6 @@ const makeStyles = (colors: Colors) =>
     pick: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     pickLabel: { color: colors.muted },
     waiting: { color: colors.muted },
-    actions: { flexDirection: "row", gap: space.x2, flexWrap: "wrap", marginTop: space.x2 },
     error: { color: colors.crit },
   });
 

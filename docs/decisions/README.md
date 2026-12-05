@@ -482,6 +482,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - An action row is primary first, and the way out sits beside it
 - What arrives in the flow eases in, and one curve serves the whole console
 - The app's type comes from our own origin, and the enforced policy defines what has no fallback (2026-10-29)
+- One Button in three sizes and three kinds, and one Dialog that is a sheet on a phone (2026-12-05)
 - Two name fields for a shared workspace, one for a personal one
 - The layout presets are business-shaped, and PARA is not the default
 - A new workspace is asked for its image

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DialogActions } from "../../design/components/Dialog";
 import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button, PressRow } from "../../design/components/Button";
@@ -114,10 +115,10 @@ export function NewFolderForm({
       <Text variant="meta" style={styles.label}>
         {`Who can see it: the same people who can see ${where}. Change it later in Share.`}
       </Text>
-      <View style={styles.actions}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onCancel} />
         <Button label="Create" variant="dialogPrimary" disabled={!ready} onPress={() => onCreate(place, name.trim())} />
-      </View>
+      </DialogActions>
     </Shell>
   );
 }
@@ -162,5 +163,4 @@ const makeStyles = (colors: Colors) =>
     placeHover: { backgroundColor: colors.surface3 },
     placeName: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text, flexShrink: 0, maxWidth: "45%" },
     trail: { flex: 1, textAlign: "right" },
-    actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   });

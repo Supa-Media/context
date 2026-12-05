@@ -5,6 +5,7 @@
  * moves, then the server gives the job (`builtInFolders.setJob`).
  */
 
+import { DialogActions } from "../../design/components/Dialog";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -104,10 +105,10 @@ export function FolderJobDialog({
             Use {name} as your {picked.label} folder? Nothing moves: Context starts filing here
             {picked.now === null ? "." : `, and ${pathCrumbs(picked.now)} keeps everything in it as an ordinary folder.`}
           </Text>
-          <View style={styles.actions}>
-            <Button label={`Use as ${picked.label}`} variant="dialogPrimary" disabled={busy} onPress={() => void use()} testID="folder-job-confirm" />
+          <DialogActions>
             <Button label="Back" variant="dialog" disabled={busy} onPress={() => setChosen(null)} />
-          </View>
+            <Button label={`Use as ${picked.label}`} variant="dialogPrimary" disabled={busy} onPress={() => void use()} testID="folder-job-confirm" />
+          </DialogActions>
         </>
       )}
       {problem !== null && answer !== null ? <Text variant="error">{problem}</Text> : null}
@@ -126,6 +127,5 @@ const makeStyles = (colors: Colors) =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
     },
-    actions: { flexDirection: "row", gap: space.x2, flexWrap: "wrap" },
     flex: { flex: 1, minWidth: 0 },
   });

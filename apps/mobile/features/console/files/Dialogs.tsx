@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DialogActions } from "../../design/components/Dialog";
 import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button, PressRow } from "../../design/components/Button";
@@ -165,9 +166,9 @@ export function CreatePrompt({
           </PressRow>
         ))}
       </View>
-      <View style={styles.actions}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onCancel} />
-      </View>
+      </DialogActions>
     </Shell>
   );
 }
@@ -256,7 +257,7 @@ export function NamePrompt({
         }}
       />
       {problem ? <Text variant="error">{problem}</Text> : null}
-      <View style={styles.actions}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onCancel} />
         <Button
           label={confirmLabel}
@@ -264,7 +265,7 @@ export function NamePrompt({
           disabled={!ready}
           onPress={() => onConfirm(value.trim())}
         />
-      </View>
+      </DialogActions>
     </Shell>
   );
 }
@@ -455,7 +456,7 @@ export function MovePicker({
               })}
             </ScrollView>
           )}
-          <View style={styles.actions}>
+          <DialogActions>
             <Button label="Cancel" variant="dialog" onPress={onCancel} />
             <Button
               label={elsewhere === null ? "Move here" : `Move to ${elsewhere.label}`}
@@ -465,7 +466,7 @@ export function MovePicker({
               disabled={chosen === null || (context === null && chosen === currentFolder)}
               onPress={() => onConfirm(chosen!, context)}
             />
-          </View>
+          </DialogActions>
         </>
       )}
     </Shell>
@@ -486,14 +487,13 @@ export function Confirm({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const styles = useThemedStyles(makeStyles);
   return (
     <Shell title={title} onClose={onCancel}>
       <Text variant="paneSub">{body}</Text>
-      <View style={styles.actions}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onCancel} />
         <Button label={confirmLabel} variant="dialogPrimary" onPress={onConfirm} />
-      </View>
+      </DialogActions>
     </Shell>
   );
 }
@@ -524,7 +524,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
    * axes. `dialogActionSize.test.ts` measures all three dialogs rather than
    * the one that got noticed.
    */
-  actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   /**
    * The row of contexts a move can go to.
    *

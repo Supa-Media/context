@@ -515,3 +515,33 @@ and nothing is suppressed:
   render their CSS in `<style>` elements, text no fixed hash can cover; it is
   never removed to quiet a scanner.
 
+
+### One Button in three sizes and three kinds, and one Dialog that is a sheet on a phone (2026-12-05)
+
+Standardized UI step 3 (`projects/standardized-ui`, signed off by Seyi and
+Sayo on 2026-12-04). Urkel's component audit found 41 local buttons at eight
+heights between 26 and 44, and 35 dialogs with corners at 10, 14, 16, 18 and
+22, because there was no single look to point to.
+
+- **`Button`** takes `size` (`sm` 28 for toolbars and rows, `md` 36 for
+  dialogs and forms, `lg` 44 for a phone) and `kind` (`primary`, `quiet`,
+  `icon`), with `tone="danger"` for a primary that cannot be undone. The
+  corner follows Input: 6 at 28 and 36, `radii.control` (10) at 44. Primary
+  is the inverse fill, because the accent is "here, active, yours"; the
+  landing hero (`white`, `accent`) and the consent pair (`decision`) stay
+  outside the three by three. The older `mini`, `danger` and `dialog*` names
+  draw the same boxes (mini is quiet small; the dialog trio is quiet /
+  primary / primary danger at the dialog's size).
+- **`Dialog`** (`features/design/components/Dialog.tsx`) is a centred card on
+  desktop (460 wide, the outer 16 corner, a hairline edge, shadow level 2 —
+  `window` — over the `scrim` token, title at the h3 role) and a sheet below
+  `layout.narrowBreakpoint` (full width on the bottom edge, top corners 16,
+  no grabber because it cannot be dragged). `DialogActions` sizes its
+  buttons: 36 at the card's trailing edge, 44 and an equal share of the row
+  on a sheet, stacked when there are three or more. An anchored dialog stays
+  a popover (shadow level 1). `DialogShell`'s `Shell` is a thin wrapper.
+
+What a "simplification" would cost: a dialog that picks its own corner or a
+button that picks its own height is the audit's Broken grade coming back one
+screen at a time. `__tests__/sharedDialogButtons.test.ts` holds the sizes,
+corners and the sheet; `dialogActionSize.test.ts` holds the pair rule.

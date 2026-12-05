@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DialogActions } from "../../design/components/Dialog";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
@@ -114,7 +115,7 @@ export function AddFolderSheet({
         <Text variant="paneSub" testID="business-body">
           A business usually gets its own workspace, with its own folders and people. Your personal one stays yours.
         </Text>
-        <View style={styles.actions}>
+        <DialogActions>
           {onStartBusiness === undefined ? null : (
             <Button
               label="Start a business workspace"
@@ -137,7 +138,7 @@ export function AddFolderSheet({
             disabled={busy}
             testID="business-add-here"
           />
-        </View>
+        </DialogActions>
         {error === null ? null : (
           <Text variant="rowSub" style={styles.error} testID="add-folder-error">
             {error}
@@ -192,9 +193,9 @@ export function AddFolderSheet({
           {error}
         </Text>
       )}
-      <View style={styles.actions}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onClose} disabled={busy} />
-      </View>
+      </DialogActions>
     </Shell>
   );
 }
@@ -215,5 +216,4 @@ const makeStyles = (colors: Colors) =>
     ownLabel: { color: colors.text2 },
     pressed: { opacity: 0.6 },
     error: { color: colors.crit },
-    actions: { flexDirection: "row", gap: space.x2, flexWrap: "wrap", marginTop: space.x2 },
   });
