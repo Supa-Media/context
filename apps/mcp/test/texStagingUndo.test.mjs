@@ -24,6 +24,8 @@ import { recordChange } from "../src/activity/record.js";
 import { callTool } from "../src/tools/dispatch.js";
 import { texStagingUndo } from "../src/tools/texStagingUndo.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { loadPrivacyState } from "../src/privacy/state.js";
+import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { AUDIT_PREFIX } from "../../../packages/shared/src/storageLayout.cjs";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
@@ -142,11 +144,11 @@ async function storeWith(notes) {
   return withPrivacyAuthority(withServedTree(raw), { rules: RULES });
 }
 
-async function writeAs(store, actor, path, content) {
+async function writeAs(store, actor, path, content, scope = "team") {
   store.actor = actor;
-  const read = await callTool("read_note", { path }, store, "team");
+  const read = await callTool("read_note", { path }, store, scope);
   const etag = read.isError ? undefined : /^etag: (\S+)$/m.exec(text(read))?.[1];
-  const written = await callTool("write_note", { path, content, replace: "whole", ...(etag ? { expected_etag: etag } : {}) }, store, "team");
+  const written = await callTool("write_note", { path, content, replace: "whole", ...(etag ? { expected_etag: etag } : {}) }, store, scope);
   assert.notEqual(written.isError, true, text(written));
   await tick();
 }
@@ -224,4 +226,32 @@ test("tex_staging_undo refuses a time it cannot read, one in the future and one 
   assert.equal((await call("yesterday")).isError, true);
   assert.equal((await call(new Date(Date.now() + 60_000).toISOString())).isError, true);
   assert.equal((await call(new Date(Date.now() - 31 * 24 * 60 * 60_000).toISOString())).isError, true);
+});
+
+test("at team scope, tex_staging_undo names and restores only the writes this session may see", async () => {
+  const store = await storeWith({});
+  await writeAs(store, PERSON, "projects/plan.md", "# Plan\n\n- the person's own line\n");
+  await writeAs(store, PERSON, "vault/secret.md", "# Secret\n\n- the person's private line\n", "private");
+  const since = new Date().toISOString();
+  await tick();
+  await writeAs(store, STAGING, "projects/plan.md", "# Plan\n\n- staging wiped it\n");
+  await writeAs(store, STAGING, "vault/secret.md", "# Secret\n\n- staging wiped the private note\n", "private");
+
+  store.actor = PERSON;
+  const { rules, overrides } = await loadPrivacyState(store);
+  const callTeam = (name, args) => callTool(name, args, store, "team");
+  const result = await texStagingUndo({ since }, store, { callTool: callTeam, privacy: { scope: "team", rules, overrides } });
+  assert.notEqual(result.isError, true, text(result));
+  const said = text(result);
+  assert.doesNotMatch(said, /secret/i, "a private path is named to no team session");
+  assert.match(said, /1 audit records not shown at this access level\./);
+  assert.equal(await bodyNow(store, "projects/plan.md"), "# Plan\n\n- the person's own line\n", "the team note is still put back");
+
+  // Not restored: the private note's staged write is still there, read at the scope that may see it.
+  const privateRead = await callTool("read_note", { path: "vault/secret.md" }, store, "private");
+  assert.match(text(privateRead), /staging wiped the private note/);
+
+  // With no privacy passed, the default is team scope with no rules: only the records a team session may see.
+  const bare = text(await texStagingUndo({ since }, store, { callTool: callTeam }));
+  assert.doesNotMatch(bare, /secret/i);
 });

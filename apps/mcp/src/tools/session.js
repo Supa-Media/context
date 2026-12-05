@@ -310,7 +310,11 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_staging_undo") {
     if (!hasScope(session, SCOPE_WRITE)) return toolError("tex_staging_undo needs write access.");
     const callTool = (name, args) => callToolForSession({ name, arguments: args }, store, session, { legacy: true });
-    return (await import("./texStagingUndo.js")).texStagingUndo(params.arguments, store, { callTool });
+    // The records this session may name, judged as `list_changes` judges them (`dispatch.js` `runTool`).
+    const privacy = await loadPrivacyState(store);
+    if (privacy.error) return toolError("privacy manifest invalid; access failed closed without exposing content");
+    const { rules, overrides } = privacy;
+    return (await import("./texStagingUndo.js")).texStagingUndo(params.arguments, store, { callTool, privacy: { scope: session.scope, rules, overrides } });
   }
   if (params?.name !== TEX_ASKS_TOOL) return toolError(`Call ${TEX_ASKS_TOOL} here.`);
   return texAsks(params.arguments, store, session, {
