@@ -90,7 +90,11 @@ breaking one, stop and say so rather than working around it.
    Geocoding API and Maps Static API, and a Tex-owned transcribe Worker
    using the existing Cloudflare Workers AI Whisper models, with a Tex-only
    Bearer secret. Tex meters its own voice-message transcription
-   ([gateway-keys](./docs/decisions/texting-assistant/gateway-keys.md#tex-holds-its-own-search-maps-and-transcription-secrets-2026-11-29)). See
+   ([gateway-keys](./docs/decisions/texting-assistant/gateway-keys.md#tex-holds-its-own-search-maps-and-transcription-secrets-2026-11-29)).
+   Owner exception (Seyi, 2026-12-04): that Worker may also hold a Tex-owned
+   `TINYFISH_API_KEY` (free Hobby plan), set the same way, for its web
+   search chain, which Tex meters and caps itself
+   ([gateway-keys](./docs/decisions/texting-assistant/gateway-keys.md#texs-worker-may-hold-a-tinyfish-search-key-2026-12-04)). See
    [storage-and-credentials](./docs/decisions/storage-and-credentials.md).
 2. **Tenancy is object-level and bucket-level, never prefix-level.** One
    workspace has one workspace object, named `workspace:<workspaceId>` from
