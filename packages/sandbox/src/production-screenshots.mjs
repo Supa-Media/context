@@ -19,7 +19,8 @@
  *
  * After the pictures, the page is watched for OVERLAP_FRAMES samples, half a
  * second apart: any demo flag or comment card over words is logged as an
- * `overlap:` line and that moment is kept as `<shot>-OVERLAP.png`
+ * `overlap:` line and that moment is kept as `<shot>-OVERLAP.png` (and, with
+ * LOG_PICTURES, printed into the log too)
  * (overlap-check.mjs; the bar for defects B2 and B3). LOG_PICTURES=1 also
  * prints each viewport picture into the log as a small JPEG in base64, for a
  * reader who can fetch the log but not the artifact (the design seat's runner);
@@ -73,7 +74,7 @@ export function logPicture(log, file, bytes) {
 }
 
 /** Watches the page for flags and cards over words; returns how many samples had one, and the first one's words. */
-async function watchOverlaps(tab, frames, file, out) {
+async function watchOverlaps(tab, frames, file, out, log, pictures) {
   let hit = 0;
   let first = null;
   for (let i = 0; i < frames; i += 1) {
@@ -83,6 +84,11 @@ async function watchOverlaps(tab, frames, file, out) {
       if (first === null) {
         first = overlaps.slice(0, 3);
         await tab.screenshot({ path: join(out, `${file}-OVERLAP.png`) }).catch(() => {});
+        // The moment itself, for a reader who cannot open the artifact: the shot above was taken before it.
+        if (pictures) {
+          const bytes = await tab.screenshot({ type: "jpeg", quality: 45, scale: "css" }).catch(() => null);
+          if (bytes) logPicture(log, `${file}-OVERLAP`, bytes);
+        }
       }
     }
     if (i < frames - 1) await tab.waitForTimeout(OVERLAP_EVERY_MS);
@@ -143,7 +149,7 @@ export async function main(env = process.env, { log = console.log, launch } = {}
             log(`shot ${file}`);
             if (pictures) logPicture(log, file, await tab.screenshot({ type: "jpeg", quality: 45, scale: "css" }));
             if (overlapFrames > 0) {
-              const { hit, first } = await watchOverlaps(tab, overlapFrames, file, out);
+              const { hit, first } = await watchOverlaps(tab, overlapFrames, file, out, log, pictures);
               const words = first === null ? "" : `: ${first.map((o) => `${o.kind} over "${o.text}" (${o.width}x${o.height}px)`).join("; ")}`;
               log(`overlap ${file}: ${hit} of ${overlapFrames} sample(s)${words}`);
               if (hit > 0) overlaps.push(`${file}: ${hit} of ${overlapFrames}`);
