@@ -11,9 +11,15 @@ test("boxes that only touch do not overlap", () => {
 
 test("a flag over a heading is found; one beside it, or grazing it, is not", () => {
   const texts = [{ text: "Pricing", rect: box(20, 20, 200, 30) }];
-  assert.deepEqual(findOverlaps([{ kind: "flag", rect: box(30, 25, 40, 20) }], texts), [{ kind: "flag", text: "Pricing", area: 800 }]);
+  assert.deepEqual(findOverlaps([{ kind: "flag", rect: box(30, 25, 40, 20) }], texts), [{ kind: "flag", text: "Pricing", width: 40, height: 20, area: 800 }]);
   assert.deepEqual(findOverlaps([{ kind: "flag", rect: box(30, 60, 40, 20) }], texts), []);
   assert.deepEqual(findOverlaps([{ kind: "flag", rect: box(218, 20, 40, 2) }], texts), []);
+});
+
+test("a flag flush after a heading's last letter only touches it: two pixels across is not an overlap, three is", () => {
+  const texts = [{ text: "free, you cheapo", rect: box(427, 125, 249, 40) }];
+  assert.deepEqual(findOverlaps([{ kind: "flag", rect: box(674, 121, 68, 18) }], texts), []);
+  assert.equal(findOverlaps([{ kind: "flag", rect: box(673, 121, 68, 18) }], texts).length, 1);
 });
 
 test("a zoomed frame's boxes are moved into the page's coordinates", () => {
@@ -41,5 +47,5 @@ test("a card in the page over words inside a zoomed iframe counts, and words out
     },
   };
   const page = { frames: () => [main, inner], mainFrame: () => main };
-  assert.deepEqual(await overlapsNow(page), [{ kind: "phone comment card", text: "inside", area: 480 }]);
+  assert.deepEqual(await overlapsNow(page), [{ kind: "phone comment card", text: "inside", width: 60, height: 8, area: 480 }]);
 });

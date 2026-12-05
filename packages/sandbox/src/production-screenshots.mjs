@@ -144,7 +144,7 @@ export async function main(env = process.env, { log = console.log, launch } = {}
             if (pictures) logPicture(log, file, await tab.screenshot({ type: "jpeg", quality: 45, scale: "css" }));
             if (overlapFrames > 0) {
               const { hit, first } = await watchOverlaps(tab, overlapFrames, file, out);
-              const words = first === null ? "" : `: ${first.map((o) => `${o.kind} over "${o.text}"`).join("; ")}`;
+              const words = first === null ? "" : `: ${first.map((o) => `${o.kind} over "${o.text}" (${o.width}x${o.height}px)`).join("; ")}`;
               log(`overlap ${file}: ${hit} of ${overlapFrames} sample(s)${words}`);
               if (hit > 0) overlaps.push(`${file}: ${hit} of ${overlapFrames}`);
             }
