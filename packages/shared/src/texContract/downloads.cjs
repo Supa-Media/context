@@ -57,6 +57,24 @@ function expired(id, now) {
   return now - Number(m[1]) > (m[2] === "l" ? LONG_KEEP_MS : SHORT_KEEP_MS);
 }
 
+/**
+ * Whether `data` is base64: one or more of `A-Z a-z 0-9 + /`, then any `=`.
+ * A loop, not a regex: `/^[A-Za-z0-9+/]+=*$/` over a 4 MB string overflowed
+ * the stack on CI's runners (a RangeError that the caller swallowed, so a
+ * downloaded PDF was never kept).
+ */
+function isBase64(data) {
+  let i = 0;
+  for (; i < data.length; i += 1) {
+    const c = data.charCodeAt(i);
+    const ok = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 43 || c === 47;
+    if (!ok) break;
+  }
+  if (i === 0) return false;
+  for (; i < data.length; i += 1) if (data.charCodeAt(i) !== 61) return false;
+  return true;
+}
+
 function sizeOf(data) {
   return Math.floor((data.length * 3) / 4) - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
 }
@@ -68,7 +86,7 @@ function sizeOf(data) {
 async function keepDownload(store, file, { now = Date.now() } = {}) {
   if (typeof store?.put !== "function") return { error: "files can't be kept here; tell the person, and link the page instead" };
   const data = typeof file?.data === "string" ? file.data : "";
-  if (!data || !/^[A-Za-z0-9+/]+=*$/.test(data)) return { error: "the browser gave back no file; open the page again and retry the download step" };
+  if (!data || !isBase64(data)) return { error: "the browser gave back no file; open the page again and retry the download step" };
   const size = sizeOf(data);
   if (size > MAX_DOWNLOAD_BYTES) return { error: "that file is over the 10 MB a file can be; link it instead of attaching it" };
   const name = downloadName(file.name);
