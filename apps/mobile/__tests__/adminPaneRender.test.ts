@@ -550,6 +550,9 @@ describe("the tabs separate the errands", () => {
     expect(has(container, "admin-tokens")).toBe(true);
     expect(has(container, "admin-tokens-per-call")).toBe(true);
     expect(has(container, "admin-tokens-agent-claude")).toBe(true);
+    // The counts are estimates, and the panel says so (Billy for Sayo, 2026-12-05).
+    expect(container.textContent).toContain("Tokens into Context (estimated)");
+    expect(container.textContent).toContain("Tokens out of Context (estimated)");
     expect(has(container, "admin-metric-mcp.tool_call")).toBe(true);
     expect(has(container, "admin-metric-mcp.calls.claude")).toBe(false);
     expect(has(container, "admin-metric-mcp.response_tokens.claude")).toBe(false);

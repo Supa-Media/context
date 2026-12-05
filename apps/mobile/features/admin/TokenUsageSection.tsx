@@ -35,9 +35,10 @@ export function TokenUsageSection({ days }: { days: number }) {
 
   const { totals, previous } = report;
   const average = perCall(totals.out, totals.calls);
+  // Counts are estimates, 4 bytes per token, from 2026-12-05 (`token-usage.md`): said wherever a person reads them.
   const tiles = [
-    { key: "in", label: "Tokens into Context", value: totals.in, change: changeBetween(totals.in, previous?.in ?? null), lowerIsGood: false },
-    { key: "out", label: "Tokens out of Context", value: totals.out, change: changeBetween(totals.out, previous?.out ?? null), lowerIsGood: false },
+    { key: "in", label: "Tokens into Context (estimated)", value: totals.in, change: changeBetween(totals.in, previous?.in ?? null), lowerIsGood: false },
+    { key: "out", label: "Tokens out of Context (estimated)", value: totals.out, change: changeBetween(totals.out, previous?.out ?? null), lowerIsGood: false },
     {
       key: "per-call",
       label: "Tokens returned per tool call",
