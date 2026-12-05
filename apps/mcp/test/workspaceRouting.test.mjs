@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
 import { texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
-import { withWorkspaceRouting } from "../src/store/workspaceRouting.js";
+import { PRUNE_LISTED, PRUNE_PER_SAVE, withWorkspaceRouting } from "../src/store/workspaceRouting.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 
@@ -292,4 +292,30 @@ test("two deferred puts of one key: the bucket's backup ends with the second val
   await Promise.all(offered);
   assert.equal(await (await bucket.get(KEY)).text(), "second", "an older backup write landed last");
   assert.equal(await (await routed.get(KEY)).text(), "second");
+});
+
+// The prune runs behind every save of a document. Walking every older version each time kept a busy note's save
+// alive in its isolate long after the answer (gateway memory kills, 2026-12-05): one save removes a bounded few.
+test("object: one save prunes a bounded few older versions, from one bounded listing; later saves take the rest", { skip }, async () => {
+  const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
+  const listed = [];
+  const list = object.list.bind(object);
+  object.list = async (options) => { listed.push(options); return await list(options); };
+  let heads = 0;
+  const head = bucket.head.bind(bucket);
+  bucket.head = async (key) => { heads += 1; return await head(key); };
+  const old = Array.from({ length: 50 }, (_, i) => `r-${String(i).padStart(3, "0")}`);
+  for (const revision of old) await routed.put(revisionKey(revision), `v ${revision}`, { onlyIf: { absent: true } });
+  const left = async () => (await object.list({ prefix: `.context/collaboration/v1/revisions/${DOC}/` })).objects.length;
+  listed.length = 0;
+  heads = 0;
+  await routed.put(stateKey, JSON.stringify({ revision: "r-049" }));
+  assert.equal(listed.length, 1, "one listing per save");
+  assert.equal(listed[0].limit, PRUNE_LISTED);
+  assert.ok(heads <= PRUNE_PER_SAVE * 2, `bucket checks ${heads}`);
+  assert.equal(await left(), 50 - PRUNE_PER_SAVE);
+  await routed.put(stateKey, JSON.stringify({ revision: "r-049" }));
+  await routed.put(stateKey, JSON.stringify({ revision: "r-049" }));
+  assert.equal(await left(), 1, "later saves remove the rest, and the named version stays");
+  for (const revision of old) assert.equal(await (await bucket.get(revisionKey(revision))).text(), `v ${revision}`);
 });

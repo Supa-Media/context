@@ -15,10 +15,16 @@ import { afterWordSearch } from "../wordsFirst.js";
 
 /** Build calls one search sends behind its response, each at most `BUILD_PASSAGES` passages, one after another. */
 export const MEANING_BUILD_CALLS = 8;
+/**
+ * Build calls a save sends behind its response: one. Eight kept every save alive in its isolate while the object
+ * embedded, long after the answer, so a busy note's saves were the calls in flight when an isolate died (gateway
+ * memory kills, 2026-12-05). The next save or search carries the catch-up on.
+ */
+export const WRITE_MEANING_BUILD_CALLS = 1;
 
 /** Catch the object's meaning index up behind a response, a call at a time, until nothing is waiting. Never throws. */
-async function buildBehind(object) {
-  for (let call = 0; call < MEANING_BUILD_CALLS; call += 1) {
+async function buildBehind(object, calls) {
+  for (let call = 0; call < calls; call += 1) {
     let answer;
     try {
       answer = await object.meaningBuild();
@@ -41,11 +47,11 @@ const BUILDS_DEFERRED = new WeakSet();
  *
  * @returns {Promise<void>} the loop's promise where one was deferred, otherwise one already resolved
  */
-export function meaningBuildBehind(store) {
+export function meaningBuildBehind(store, { calls = MEANING_BUILD_CALLS } = {}) {
   const object = store?.objectMeaning ?? null;
   if (object === null || typeof object.meaningBuild !== "function") return Promise.resolve();
   if (typeof store.defer !== "function" || BUILDS_DEFERRED.has(store)) return Promise.resolve();
-  const loop = buildBehind(object);
+  const loop = buildBehind(object, calls);
   try {
     store.defer(loop);
   } catch {

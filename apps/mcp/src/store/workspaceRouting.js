@@ -50,6 +50,16 @@ const coversRevisions = (prefix) => typeof prefix === "string" && (REVISIONS.sta
  * or one an older writer made before the document that names it (`commitSnapshot`), may still be in flight.
  */
 export const REVISION_GRACE_MS = 10 * 60 * 1000;
+/**
+ * Older saved versions one save removes from the object at most, from one listing page. The prune runs behind every
+ * save of a document; walking every version each time (up to 100 pages, a bucket check and a delete for each) kept a
+ * busy note's write alive in its isolate long after the answer, holding all of it (gateway memory kills,
+ * 2026-12-05). What is left is removed by the next saves, a few at a time; nothing is lost by waiting.
+ */
+export const PRUNE_PER_SAVE = 20;
+/** Versions one save lists, and bucket checks it makes, at most: an unmirrored version is checked again by later saves. */
+export const PRUNE_LISTED = 200;
+const PRUNE_CHECKS = PRUNE_PER_SAVE * 2;
 
 
 /**
@@ -114,10 +124,12 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     if (named.size === 0) return;
     const prefix = `${REVISIONS}${documentId}/`;
     const before = now() - REVISION_GRACE_MS;
-    let cursor;
-    for (let pages = 0; pages < 100; pages += 1) {
-      const page = await object.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
+    let removed = 0;
+    let checked = 0;
+    {
+      const page = await object.list({ prefix, limit: PRUNE_LISTED });
       for (const entry of page?.objects ?? []) {
+        if (removed >= PRUNE_PER_SAVE || checked >= PRUNE_CHECKS) break;
         const revision = entry.key.slice(prefix.length).replace(/\.json$/, "");
         const uploaded = new Date(entry.uploaded ?? 0).getTime();
         if (named.has(revision) || !Number.isFinite(uploaded) || uploaded >= before) continue;
@@ -125,14 +137,14 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         // write, so the object can hold the only copy of a version; deleting that one would lose customer-owned
         // editing history, and no parity side could see the gap afterwards (walking the bucket skips older
         // revisions, and walking the object no longer finds the key).
+        checked += 1;
         if ((await store.head(entry.key)) === null) {
           log("workspace_revision_unmirrored", { workspaceId, key: entry.key });
           continue;
         }
         await object.delete(entry.key);
+        removed += 1;
       }
-      if (!page?.truncated || !page.cursor) break;
-      cursor = page.cursor;
     }
   };
 

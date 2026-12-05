@@ -250,13 +250,15 @@ function objectHomed(answer = () => ({ served: true, waiting: 0 })) {
 
 const SAVED = { path: "1-projects/hiring.md", content: "# Hiring\n\nWe are recruiting two engineers.", version: "v2", visibility: "team" };
 
-test("a save catches the object's meaning index up behind the response, looping while something waits", async () => {
-  const { store, object, deferred } = objectHomed((call) => ({ served: true, waiting: call < 2 ? 4 : 0 }));
+// One call, not a loop: a save's loop kept it alive in its isolate while the object embedded (gateway memory kills,
+// 2026-12-05). The next save or search carries the catch-up on.
+test("a save catches the object's meaning index up behind the response, one build call however much waits", async () => {
+  const { store, object, deferred } = objectHomed(() => ({ served: true, waiting: 4 }));
   const outcome = await projectWrittenNoteAfterResponse(store, SAVED);
   assert.equal(outcome, "off", "neither search derivative is on, so the save itself projects nothing");
   assert.equal(deferred.length, 1, "the build is handed to store.defer, which is what keeps it behind the response");
   await Promise.all(deferred);
-  assert.equal(object.calls, 2);
+  assert.equal(object.calls, 1);
 });
 
 test("a move and a change followed in catch the object's meaning index up behind the response", async () => {
