@@ -18,6 +18,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "../features/design/components/Button";
 import { Dialog, DialogActions } from "../features/design/components/Dialog";
 import { radii } from "../features/design/tokens";
+import { PlacePicker } from "../features/console/files/PlacePicker";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -126,6 +127,30 @@ describe("Dialog", () => {
     );
     expect(css(box("Copy")).height).toBe("28px");
     expect(css(box("Move here")).height).toBe("44px");
+  });
+
+  test("a place picker's Cancel in a sheet is the quiet half of the action row, not a link", () => {
+    mount(
+      createElement(Dialog, {
+        title: "Move Privacy",
+        onClose: () => {},
+        sheet: true,
+        children: createElement(PlacePicker, {
+          folders: ["legal"],
+          rootLabel: "@context",
+          initial: "",
+          here: "legal",
+          backLabel: "Cancel",
+          onBack: () => {},
+          confirmLabel: (name: string) => `Move to ${name}`,
+          onPick: () => {},
+        }),
+      }),
+    );
+    const cancel = document.querySelectorAll("[aria-label='Cancel'][role='button']");
+    expect(cancel).toHaveLength(1);
+    expect(css(cancel[0] as HTMLElement).height).toBe("44px");
+    expect(css(box("Move to @context")).height).toBe("44px");
   });
 
   test("a closable dialog's × is the small icon button", () => {

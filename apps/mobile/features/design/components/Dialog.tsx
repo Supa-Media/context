@@ -118,8 +118,16 @@ export function Dialog({
 /** The safe-area insets, or none where the library's context is stubbed away. */
 const INSETS = SafeAreaInsetsContext ?? createContext<{ bottom: number } | null>(null);
 
-/** Whether the dialog around is drawn as a sheet; `DialogActions` reads it. */
-const SheetContext = createContext(false);
+/**
+ * Whether the dialog around is drawn as a sheet; `DialogActions` reads it.
+ * `null` outside any dialog.
+ */
+const SheetContext = createContext<boolean | null>(null);
+
+/** Whether this is drawn inside a `Dialog`, for a part shared with screens that are not. */
+export function useInDialog(): boolean {
+  return useContext(SheetContext) !== null;
+}
 
 /**
  * A dialog's action row: Quiet then Primary, the same size, so saying no is as
@@ -128,7 +136,7 @@ const SheetContext = createContext(false);
  */
 export function DialogActions({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(makeStyles);
-  const sheet = useContext(SheetContext);
+  const sheet = useContext(SheetContext) === true;
   // Three or more on a sheet stack full width: an equal share of 350pt is too
   // narrow for "Use default (Tex)".
   const stacked = sheet && Children.toArray(children).length > 2;
