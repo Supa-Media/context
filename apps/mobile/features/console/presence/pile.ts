@@ -11,6 +11,7 @@
 import type { Presence } from "./presenceContract";
 import type { PresenceMember } from "./protocol";
 import { cursorOffset } from "./sync";
+import { agentShownName } from "../faces/botIdentity";
 import { MARKER_RE } from "@context/shared/src/comments.cjs";
 
 /**
@@ -31,10 +32,31 @@ export function presenceShown(presence: Pick<Presence, "phase" | "summary">): bo
 export function presenceLabel(presence: Pick<Presence, "phase" | "members" | "summary" | "demo">): string {
   if (presence.phase === "reconnecting") return "Reconnecting";
   if (presence.members.length === 0) return presence.summary;
-  const names = presence.members.slice(0, 2).map((member) => member.name).join(", ");
+  const names = presence.members.slice(0, 2).map(memberName).join(", ");
   const extra = presence.members.length > 2 ? ` +${presence.members.length - 2}` : "";
-  const count = presence.members.length === 1 ? "1 other here" : `${presence.members.length} others here`;
-  return `${names}${extra} · ${count}${presence.demo === true ? " · demo" : ""}`;
+  return `${names}${extra} · ${hereCount(presence.members)} here${presence.demo === true ? " · demo" : ""}`;
+}
+
+/**
+ * A member as the pile names it: a person by their name, an agent as its bot or "@seyi (unbound)", never as the
+ * person whose grant it is on (Seyi, 2026-12-05).
+ */
+export function memberName(member: Pick<PresenceMember, "name" | "isAgent">): string {
+  return member.isAgent ? agentShownName(member.name) : member.name;
+}
+
+/**
+ * Who else is here, people and agents counted apart: "2 others", "1 agent", "1 other, 2 agents". An agent is never
+ * counted as a person, nor a person as an agent.
+ */
+export function hereCount(members: readonly Pick<PresenceMember, "isAgent">[]): string {
+  const agents = members.filter((member) => member.isAgent).length;
+  const people = members.length - agents;
+  const parts = [
+    people === 0 ? null : people === 1 ? "1 other" : `${people} others`,
+    agents === 0 ? null : agents === 1 ? "1 agent" : `${agents} agents`,
+  ].filter((part) => part !== null);
+  return parts.join(", ");
 }
 
 /**
@@ -64,8 +86,7 @@ export function pileGeometry(compact: boolean): { face: number; overlap: number;
 
 /** The heading over the list: how many, not who, since the rows say who. */
 export function presenceListTitle(presence: Pick<Presence, "members">): string {
-  const count = presence.members.length;
-  return count === 1 ? "1 other here now" : `${count} others here now`;
+  return `${hereCount(presence.members)} here now`;
 }
 
 /**

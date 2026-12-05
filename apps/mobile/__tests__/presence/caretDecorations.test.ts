@@ -115,11 +115,12 @@ describe("the caret decorations", () => {
       if (spec.widget) flag = spec.widget.toDOM().querySelector(".cm-presence-label");
       cursor.next();
     }
-    // An older gateway's "@jon's Claude" is @jon, by @jon's face: the app's name is never drawn, nor a robot
-    // (Seyi, 2026-12-03, replacing Dev2's robot of 2026-09-28).
+    // An older gateway's "@jon's Claude" is @jon's agent, unbound, by @jon's face faded in the mark: the app's name
+    // is never drawn, nor a robot, nor @jon as if he were typing (Seyi, 2026-12-03 and 2026-12-05).
     expect(flag?.querySelector(".cm-presence-owner svg")).toBeNull();
     expect(flag?.querySelector(".cm-presence-owner img")).not.toBeNull();
-    expect(flag?.textContent).toBe("@jon");
-    expect(flag?.title).toBe("@jon");
+    expect(flag?.querySelector('.cm-presence-owner[data-unbound="true"]')).not.toBeNull();
+    expect(flag?.textContent).toBe("@jon (unbound)");
+    expect(flag?.title).toBe("@jon (unbound)");
   });
 });

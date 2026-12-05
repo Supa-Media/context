@@ -21,6 +21,7 @@
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import { toolError, toolText } from "../results.js";
+import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
@@ -149,7 +150,15 @@ export async function toolMailNote(store, scope, rules, overrides, args) {
   if (result?.isError) return result;
   // Only the facts: the note it was kept in and the seat that names it (the bot's prompt says why, `areaBots.cjs`).
   const where = ["mail: kept in", seatNote.path, `(seat: ${seatNote.seat})`].join(" ");
-  return toolText(`${result.content[0].text}\n${where}`);
+  return withActivityHint(toolText(`${result.content[0].text}\n${where}`), activityHintOf(result));
+}
+
+/**
+ * `result` marked with the mail name its line was signed as, so the agents-active row and its caret show the bot that
+ * sent it, never the person whose grant carried it (`live/activityBot.js` `as`; Seyi, 2026-12-05).
+ */
+function signedAs(result, from) {
+  return typeof from === "string" && from !== "" && result && !result.isError ? withActivityHint(result, { as: from }) : result;
 }
 
 async function mailNoteAt(store, scope, rules, overrides, args) {
@@ -281,7 +290,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       joined = answer.mailbox;
       // Joined and not left since: a name that left and joins again gets a new joined line.
       const already = members(events).includes(name);
-      if (already) return toolText(joinedText(path, joined, events, true, store.mailTurn?.job, device));
+      if (already) return signedAs(toolText(joinedText(path, joined, events, true, store.mailTurn?.job, device)), name);
       const joinedBot = bots.find((each) => each.bot === name);
       if (joinedBot !== undefined) app = botAppFor(joinedBot, store.actor);
       entry = { kind: "joined", from: name, app };
@@ -347,12 +356,12 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
           : joining
             ? `joined this note's mail as ${entry.from}`
             : `sent mail to ${entry.to}`,
-    }, { mailOwn: true, memoWho: memoWho(store, { bots, speaking: speakingBot }) });
+    }, { mailOwn: true, memoWho: memoWho(store, { bots, speaking: speakingBot }), as: entry.from });
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
     if (ledger !== null) await recordFiled(store, { path, from: entry.from, outcome: ledger });
-    if (joined) return toolText(`${written.content[0].text}\n${joinedText(path, joined, events, false, store.mailTurn?.job, device)}`);
+    if (joined) return signedAs(toolText(`${written.content[0].text}\n${joinedText(path, joined, events, false, store.mailTurn?.job, device)}`), entry.from);
     // A person's own Tex that sends here without joining keeps a mailbox all the same, so a reply to it wakes their Tex
     // in mail (`mail/deliver.js`). Nothing is written to the note for it; a name another connection holds stays theirs.
     if (!joined && !sentFrom && entry.from === "tex" && store.actor?.clientId === TEXTS_CLIENT_ID && !store.mailTurn?.job && typeof store.mail?.join === "function") {
@@ -367,8 +376,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
     const delivered = typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
     const sent = `${written.content[0].text}\nmail: sent${mailKind === "note" ? "" : ` (${mailKind})`} to ${entry.to} as ${entry.from} (${app})` + (delivered.length ? `; delivered at once to ${delivered.join(", ")}` : "");
-    if (wait > 0) return toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`);
-    return toolText(sent);
+    if (wait > 0) return signedAs(toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`), entry.from);
+    return signedAs(toolText(sent), entry.from);
   }
   return toolError("conflict: note kept changing while the mail was being sent; try again");
 }
@@ -417,12 +426,12 @@ async function toolLeaveMail(store, scope, rules, overrides, args) {
       wrote = true;
     }
     if (!wrote) break;
-    const written = await toolWriteNote(store, scope, rules, overrides, { path, content: text, expected_etag: current.fields.etag, summary: `left this note's mail as ${answer.left.join(", ")}` }, { mailOwn: true });
+    const written = await toolWriteNote(store, scope, rules, overrides, { path, content: text, expected_etag: current.fields.etag, summary: `left this note's mail as ${answer.left.join(", ")}` }, { mailOwn: true, ...(answer.left.length === 1 ? { as: answer.left[0] } : {}) });
     if (written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "") && attempt === 0) continue;
     if (written?.isError) return toolText(`mail: left ${path} as ${answer.left.join(", ")}; the note's left line was not written (${written.content?.[0]?.text ?? "refused"}), so its roster may still list you`);
     break;
   }
-  return toolText(`mail: left ${path} as ${answer.left.join(", ")}. Nothing here reaches you now, and stop passing that mailbox. Join again with mail { join } to come back`);
+  return signedAs(toolText(`mail: left ${path} as ${answer.left.join(", ")}. Nothing here reaches you now, and stop passing that mailbox. Join again with mail { join } to come back`), answer.left.length === 1 ? answer.left[0] : null);
 }
 
 /**

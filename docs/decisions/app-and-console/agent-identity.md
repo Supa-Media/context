@@ -20,14 +20,34 @@ The gateway decides, in one place (`apps/mcp/src/live/activityBot.js`):
    else's), and only where the call says so: the mailbox it joined under that
    bot's mail name, or a note inside that bot's own folder. It asks the tree
    for cards only then, so a plain save waits on nothing.
-3. Otherwise it is **the person**: "@seyi", drawn with their own face.
+3. Otherwise it is **unbound**: still an agent on that person's grant, sent
+   with `unbound: true` and drawn "@seyi (unbound)", their face faded inside a
+   dashed ring. Never the person's plain face or bare handle, which is how a
+   person is drawn (Seyi, 2026-12-05: "I'm not an agent").
+
+Mail goes first. A mail send, join, reply, close or leave signed as a bot
+(`as`, or the mailbox it joined as) is that bot's work in the agents-active
+log, the note's caret, `activity.md` and the audit trail: the mail tool hands
+the name it signed with over (`as`, `tools/notes/mail.js`), and
+`activityBot` puts it before the path and mailbox rules (Seyi, 2026-12-05:
+"@seyi revised …/mail/workhorse.md - sent mail to finance" for a line signed
+"workhorse").
+
+An MCP answer on a call that will show unbound tells the agent how to be
+itself (`live/identityHint.js`): a connection bound as several bots that named
+none, or bound as none by a person who keeps bots here, is asked to pass its
+mailbox on every call or have its owner run `manage area { bind_bot }`.
+
+People and agents are counted apart everywhere: the bar ("2 ppl, 3 agents
+active"), a note's pile ("1 other, 2 agents here"). Only the console's own
+client is a person; an MCP connection is always an agent.
 
 The activity answer carries the bot's mail name (`bot`) beside its name and
 colour. The console draws its picture from the bot directory
 (`faces/botIdentity.ts`), which reads each card's logo through the card, so a
 viewer who cannot read a card is never told its path. A bot the directory has
 not read is its initial on a tile. An older gateway's "@jon's Claude" is drawn
-as @jon.
+as "@jon (unbound)".
 
 `activity.md` keeps the app in each line's machine copy (`via`), so lines
 still merge by hand and the audit still knows the client; the sentence a person
@@ -75,7 +95,12 @@ a person's own Cursor session as their Finance bot; binding the login is how a
 bot that shares a connector is named everywhere (bind it as each bot; `as` or
 its mailbox says which).
 
+Drawing an unbound agent as its person again is the bug the owner reported a
+third time (2026-12-05).
+
 Tests: `apps/mcp/test/agentActivityBots.test.mjs`,
+`apps/mcp/test/peopleVsAgents.test.mjs`,
+`apps/mobile/__tests__/peopleVsAgents.test.ts`,
 `apps/mcp/test/presence/roomKeysAndFrames.test.mjs`,
 `apps/mobile/__tests__/agentListBotIdentity.test.ts`,
 `apps/mcp/test/commentBotIdentity.test.mjs`,

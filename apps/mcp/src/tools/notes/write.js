@@ -617,7 +617,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         ? { summary: args.summary }
         : {}),
       ...(options.record?.details ?? {}),
-    }),
+    }, { as: options.as ?? null }),
   );
   await projectWrittenNoteAfterResponse(store, {
     path,
@@ -629,7 +629,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // in their editor as it lands rather than as a conflict later.
   // A bot's login is named as its bot (`live/activityBot.js`), worked out behind the response; the console is a person.
   const byConsole = isConsoleActor(store.actor);
-  const caretActor = (byConsole ? presenceActor(store.actor) : writerActor(store, { path, mailbox: args?.mailbox ?? null })).catch(() => null);
+  const caretActor = (byConsole ? presenceActor(store.actor) : writerActor(store, { path, mailbox: args?.mailbox ?? null, as: options.as ?? null })).catch(() => null);
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {

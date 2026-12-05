@@ -130,19 +130,32 @@ export function botInitial(name: string): string {
 /**
  * Who an agent's activity is drawn as (Seyi, 2026-12-03: every surface shows a bot's own name and picture, never the app
  * it runs in, never a generic robot or a colour square): the bot its key or its name is in this workspace; a bot the
- * gateway named that this directory has not read yet, by its initial; else the person the connection is for, by their
- * own face. An older gateway's "@jon's Claude" is @jon: the app's name is never drawn.
+ * gateway named that this directory has not read yet, by its initial; else **unbound**: the person whose grant it is
+ * on, by their face with the unbound mark and the words "@seyi (unbound)". An unbound agent is never drawn as the
+ * person themselves (Seyi, 2026-12-05: "I'm not an agent"). An older gateway's "@jon's Claude" is @jon, unbound: the
+ * app's name is never drawn.
  */
-export type AgentShown = { readonly kind: "bot"; readonly bot: BotIdentity } | { readonly kind: "person"; readonly name: string };
+export type AgentShown =
+  | { readonly kind: "bot"; readonly bot: BotIdentity }
+  | { readonly kind: "unbound"; readonly person: string; readonly name: string };
 
 const POSSESSIVE = /^(@[A-Za-z0-9][A-Za-z0-9_.-]*)['’]s .+$/;
+const UNBOUND = " (unbound)";
+
+/** "@seyi (unbound)": the words an agent on a person's grant, bound as no bot it could be shown as, is called by. */
+export function unboundName(person: string): string {
+  return person.endsWith(UNBOUND) ? person : `${person}${UNBOUND}`;
+}
 
 export function agentShown(name: string, bot?: string | null): AgentShown {
   const said = name.trim();
   const found = botIdentityFor(bot) ?? botIdentityFor(said);
   if (found !== undefined) return { kind: "bot", bot: { name: said !== "" && !isAppName(said) ? said : found.name, src: found.src } };
   if (typeof bot === "string" && bot.trim() !== "") return { kind: "bot", bot: { name: said !== "" && !isAppName(said) ? said : bot, src: null } };
-  if (said.startsWith("@")) return { kind: "person", name: POSSESSIVE.exec(said)?.[1] ?? said };
+  if (said.startsWith("@")) {
+    const person = (POSSESSIVE.exec(said)?.[1] ?? said).replace(/ \(unbound\)$/, "");
+    return { kind: "unbound", person, name: unboundName(person) };
+  }
   return { kind: "bot", bot: { name: shownAgentName(said), src: null } };
 }
 
@@ -169,8 +182,8 @@ export function shownAgentName(name: string): string {
   return POSSESSIVE.exec(said)?.[1] ?? "An agent";
 }
 
-/** The words an agent is called by beside its face: the bot's name, or its person's handle, never the app's. */
+/** The words an agent is called by beside its face: the bot's name, or "@seyi (unbound)", never the app's. */
 export function agentShownName(name: string, bot?: string | null): string {
   const shown = agentShown(name, bot);
-  return shown.kind === "person" ? shown.name : shown.bot.name;
+  return shown.kind === "unbound" ? shown.name : shown.bot.name;
 }

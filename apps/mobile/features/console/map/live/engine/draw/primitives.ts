@@ -74,7 +74,8 @@ export function circle(ctx: Ctx, x: number, y: number, r: number): void {
  * with a ground-coloured ring. An agent is who it is, never the app it runs
  * in (Seyi, 2026-12-03 and 2026-12-05; `faces/botIdentity.ts` `agentShown`):
  * a bot is its own logo on a rounded tile, or its initial on one until the
- * logo is read; an unbound connection is its person's own face. The texting
+ * logo is read; an unbound connection is its person's face, faded in a
+ * dashed ring, never the person's own plain face (Seyi, 2026-12-05). The texting
  * assistant is a round teal badge with a bubble. Never a robot, and never a
  * tint chosen by which AI it is.
  */
@@ -82,7 +83,7 @@ export function drawFace(ctx: Ctx, who: Who, x: number, y: number, scale: number
   const C = style.palette;
   if (who.kind === "agent" && agentPaint(who.name, C.agent).shape !== "bubble") {
     const shown = agentShown(who.name, who.bot);
-    if (shown.kind === "person") return drawFace(ctx, { id: who.id, kind: "person", name: shown.name }, x, y, scale, style);
+    if (shown.kind === "unbound") return drawUnbound(ctx, { id: who.id, kind: "person", name: shown.person }, x, y, scale, style);
     return drawBot(ctx, who, shown.bot.name, x, y, scale, style);
   }
   ctx.save();
@@ -319,4 +320,24 @@ export function drawCard(
     ctx.textAlign = "right";
     fillText(ctx, "NEW", x + w - 10, y + 20);
   }
+}
+
+/**
+ * An agent no bot says it is: its person's face, faded, in a dashed ring, so the map never draws an agent as the
+ * person whose grant it is on (Seyi, 2026-12-05: "I'm not an agent"; `faces/AgentIdentityFace.tsx` `UnboundFace`).
+ */
+function drawUnbound(ctx: Ctx, person: Who, x: number, y: number, scale: number, style: Style): void {
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  drawFace(ctx, person, x, y, scale, style);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.setLineDash([3, 2]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = style.palette.dim;
+  circle(ctx, 0, 0, FACE_R + 2);
+  ctx.stroke();
+  ctx.restore();
 }

@@ -13,7 +13,9 @@ import { FaceView } from "../faces/PersonFace";
 import { useFace } from "../faces/useFace";
 import { BotAvatar, useBotIdentity } from "../faces/BotAvatar";
 import { agentShown } from "../faces/botIdentity";
+import { UnboundFace } from "../faces/AgentIdentityFace";
 import {
+  memberName,
   memberWhere,
   pileFaces,
   pileGeometry,
@@ -92,7 +94,8 @@ export function PresencePile({
   const sized = sizeStyle(geometry);
   const items: MenuItem<string>[] = people.map((member) => ({
     id: member.id,
-    label: member.name,
+    // An agent is named as its bot, or "@seyi (unbound)": never as the person whose grant it is on.
+    label: memberName(member),
     // Read when the list opens, not on every caret move: the pile itself
     // shows no positions, so there is nothing to keep fresh while it is shut.
     detail: memberWhere(member, presence.shared),
@@ -175,7 +178,7 @@ function Face({
   useBotIdentity(null);
   const shown = member.isAgent ? agentShown(member.name) : null;
   const bot = shown?.kind === "bot" ? shown.bot : undefined;
-  const face = useFace(shown === null ? member.name : shown.kind === "person" ? shown.name : null);
+  const face = useFace(shown === null ? member.name : shown.kind === "unbound" ? shown.person : null);
   const size = sized?.face.width ?? FACE;
   return (
     <View
@@ -194,13 +197,11 @@ function Face({
     >
       {bot !== undefined ? (
         <BotAvatar bot={bot} size={size} />
+      ) : shown?.kind === "unbound" ? (
+        // An agent no bot says it is: its person's face, faded in the dashed ring, never as the person (Seyi, 2026-12-05).
+        <UnboundFace person={shown.person} size={size} />
       ) : (
-        <FaceView
-          face={face}
-          name={shown?.kind === "person" ? shown.name : member.name}
-          size={size}
-          testID="presence-face-inner"
-        />
+        <FaceView face={face} name={member.name} size={size} testID="presence-face-inner" />
       )}
     </View>
   );

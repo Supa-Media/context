@@ -33,8 +33,13 @@ export interface AgentMark {
 
 export interface ActiveAgent {
   id: string;
-  /** The bot's own name, else its person's handle ("@seyi"); never the app it runs in. */
+  /** The bot's own name, else its person's handle ("@seyi"), drawn "@seyi (unbound)"; never the app it runs in. */
   name: string;
+  /**
+   * No bot says it is one: an agent on its person's grant, drawn with their face in the unbound mark and "(unbound)",
+   * never as the person (`faces/botIdentity.ts` `agentShown`). Sent by the gateway; any agent without `bot` is one.
+   */
+  unbound?: boolean;
   /**
    * The bot's mail name (`finance`, `grok-bot`), when the gateway says it is one: the key its picture is drawn by
    * (`faces/botIdentity.ts`). Absent for a person's own unbound connection, and from an older gateway.
@@ -178,7 +183,7 @@ export function decodeAgentActivity(value: unknown): AgentActivityView {
     agents.push({
       id: one.id,
       name: label(one.name),
-      ...(botKey(one.bot) === undefined ? {} : { bot: botKey(one.bot) }),
+      ...(botKey(one.bot) === undefined ? { unbound: true } : { bot: botKey(one.bot) }),
       self: one.self === true,
       color: colour(one.color),
       at: one.at,

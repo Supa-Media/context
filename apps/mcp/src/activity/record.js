@@ -28,7 +28,11 @@ import { keepHistoryActivityLater } from "../history/record.js";
 import { phase } from "../mcp/phase.js";
 import { activityBot } from "../live/activityBot.js";
 
-export async function recordChange(store, action, actorScope, paths, details = {}) {
+/**
+ * `who.as`: the mail name the gateway signed this change's line as (`tools/notes/mail.js`), so its activity line and
+ * audit record name that bot, never the person whose grant carried it (`live/activityBot.js`).
+ */
+export async function recordChange(store, action, actorScope, paths, details = {}, who = {}) {
   const at = new Date().toISOString();
   const id = crypto.randomUUID();
   const entry = { at, action, actor_scope: actorScope, paths, details };
@@ -43,7 +47,7 @@ export async function recordChange(store, action, actorScope, paths, details = {
     // are found and put back by `tex_staging_undo` (`tools/texStagingUndo.js`).
     if (typeof store.actor.deployment === "string") entry.deployment = store.actor.deployment;
   }
-  await keepBookkeeping(store, `${AUDIT_PREFIX}${timestampSlug(new Date(at))}-${id}.json`, entry, { action, paths, details, at });
+  await keepBookkeeping(store, `${AUDIT_PREFIX}${timestampSlug(new Date(at))}-${id}.json`, entry, { action, paths, details, at }, who?.as ?? null);
   markWriter(store, action);
   countWriter(store, action);
   announceTreeChange(store, action, paths, details);
@@ -53,10 +57,10 @@ export async function recordChange(store, action, actorScope, paths, details = {
 }
 
 /** The bot this store's connection shows as for a change to `paths`, or null (a person, the app, an unbound client). */
-async function botOf(store, paths) {
+async function botOf(store, paths, as = null) {
   if (!store?.actor || store.actor.clientId === CONSOLE_CLIENT_ID) return null;
   try {
-    return await activityBot(store, { path: Array.isArray(paths) && typeof paths[0] === "string" ? paths[0] : null });
+    return await activityBot(store, { path: Array.isArray(paths) && typeof paths[0] === "string" ? paths[0] : null, as });
   } catch {
     return null;
   }
@@ -129,12 +133,12 @@ export const AUDITED_BEFORE_ANSWER = new Set(["route_suggestion"]);
  * swallowed (`said`): a change with no audit entry is a hole in the workspace's own record of who changed what, and
  * the deferred writes beside this one say so too (`store/workspaceRouting.js` `workspace_mirror_failed`).
  */
-function keepBookkeeping(store, auditKey, entry, change) {
+function keepBookkeeping(store, auditKey, entry, change, as = null) {
   const keep = async (timed) => {
     const run = (name, work) => (timed ? phase(store, name, work) : work());
     // Which bot this login is, if it is bound as one: the line says "Billy", never "@shyoh's Cursor", and the audit
     // record keeps it. Worked out here, behind the response, so a save does not wait for it.
-    const bot = await botOf(store, change.paths);
+    const bot = await botOf(store, change.paths, as);
     const named = bot === null ? change : { ...change, bot: bot.name };
     const audited = bot === null ? entry : { ...entry, actor_bot: bot.name, actor_bot_id: bot.bot };
     await run("record_audit", () => store.put(auditKey, JSON.stringify(audited)));

@@ -116,17 +116,18 @@ class CaretWidget extends WidgetType {
         this.labelled === "compact" ? "cm-presence-label cm-presence-label-compact" : "cm-presence-label";
       label.style.backgroundColor = this.color;
       // A face, then the name: "@jon" is @jon's face and "@jon". An agent is
-      // its bot, by the bot's own logo (or initial) and name, else the person
-      // its connection is for, by their face and handle: never the app it
-      // runs in, nor a robot (Seyi, 2026-12-03; `faces/botIdentity.ts`
-      // `agentShown`). An older gateway's "@jon's Claude" is drawn as @jon.
+      // its bot, by the bot's own logo (or initial) and name, else unbound:
+      // its person's face, faded in a dashed ring, and "@jon (unbound)",
+      // never the person themselves, the app it runs in, nor a robot (Seyi,
+      // 2026-12-03 and 2026-12-05; `faces/botIdentity.ts` `agentShown`). An
+      // older gateway's "@jon's Claude" is drawn as "@jon (unbound)".
       const shown = this.agent ? agentShown(this.name) : null;
-      const agent = shown === null ? this.name : shown.kind === "person" ? shown.name : shown.bot.name;
+      const agent = shown === null ? this.name : shown.kind === "unbound" ? shown.name : shown.bot.name;
       const face =
         shown !== null
           ? shown.kind === "bot"
             ? botNode(shown.bot, "cm-presence-owner")
-            : faceNode(shown.name, "cm-presence-owner")
+            : unboundNode(faceNode(shown.person, "cm-presence-owner"))
           : this.name.startsWith("@")
             ? faceNode(this.name, "cm-presence-owner")
             : null;
@@ -513,4 +514,12 @@ const caretFollow = EditorView.updateListener.of((update: ViewUpdate) => {
 /** The whole extension, for `editorExtensions` to include. */
 export function remoteCarets(): Extension {
   return [caretState, caretDocument, caretLabels, followCarets, caretDecorations, caretLabelTimer, caretFollow, caretFlagFit, caretTheme];
+}
+
+/** An unbound agent's face on its caret: faded, in a dashed ring, so it never reads as the person (Seyi, 2026-12-05). */
+function unboundNode(face: HTMLElement): HTMLElement {
+  face.style.opacity = "0.6";
+  face.style.outline = "1px dashed currentColor";
+  face.setAttribute("data-unbound", "true");
+  return face;
 }

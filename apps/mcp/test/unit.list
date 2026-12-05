@@ -520,3 +520,4 @@ test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
 test/stagingPersona.test.mjs
 test/texContractDownloads.test.mjs
+test/peopleVsAgents.test.mjs
