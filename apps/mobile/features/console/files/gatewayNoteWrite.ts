@@ -149,6 +149,10 @@ export async function writeNoteThroughGateway(options: {
   if (answer.status === 503 && fields.code === "STORAGE_UNSAFE" && typeof fields.message === "string") {
     throw new ConvexError({ code: "STORAGE_UNSAFE", message: fields.message });
   }
+  // A note over the inline-mock limit (`noteWriteRoute.js`): a refusal the same words every time, so the outbox does not resend it.
+  if (answer.status === 422 && fields.code === "MOCK_TOO_LARGE" && typeof fields.message === "string") {
+    throw new ConvexError({ code: "MOCK_TOO_LARGE", message: fields.message });
+  }
   // The gateway's word that the save is not its to make, or a refusal of the address or client before anything was
   // read: the control plane decides, and words it, as it always has.
   if ([400, 401, 403, 404, 405, 409, 413].includes(answer.status)) return null;
