@@ -13,10 +13,11 @@
 import { reachOf } from "@context/shared/src/botApps.cjs";
 import type { OwnerSearch } from "../../owners";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
+import { Dialog, DialogActions } from "../../../../design/components/Dialog";
 import { Text } from "../../../../design/components/Text";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
+import { fonts, pointerType, radii } from "../../../../design/tokens";
 import { useColors, useScheme, useThemedStyles, type Colors } from "../../../../design/theme";
 import { useFieldFont } from "../../../../design/fieldFont";
 import type { ListNote } from "../../listBlock/model";
@@ -586,7 +587,7 @@ function baseName(path: string): string {
 }
 
 /** "Add a sub-area": one name, written as the new folder's `about.md`. */
-function AddArea({ parent, onAdd, onClose }: { parent: Seat; onAdd: (name: string) => Promise<string | null>; onClose: () => void }) {
+export function AddArea({ parent, onAdd, onClose }: { parent: Seat; onAdd: (name: string) => Promise<string | null>; onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const fieldFont = useFieldFont();
@@ -601,47 +602,31 @@ function AddArea({ parent, onAdd, onClose }: { parent: Seat; onAdd: (name: strin
     else setProblem(result);
   };
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={styles.card} onPress={() => undefined} testID="area-add-dialog">
-          <Text variant="paneTitle" role="heading" aria-level={2}>Add an area under {parent.name}</Text>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Name, e.g. Marketing"
-            placeholderTextColor={colors.muted}
-            style={[styles.input, fieldFont]}
-            autoFocus
-            onSubmitEditing={() => void submit()}
-            testID="area-add-name"
-          />
-          {problem !== null ? <Text variant="treeMeta" style={styles.problem}>{problem}</Text> : null}
-          <Text variant="treeMeta" style={styles.muted}>
-            Makes {parent.folder}/{cardSlug(name || "name")}/ with an about.md that holds its seat.
-          </Text>
-          <View style={styles.row}>
-            <Button label="Cancel" variant="dialog" onPress={onClose} />
-            <Button label="Add" variant="dialogPrimary" onPress={() => void submit()} disabled={busy || name.trim() === ""} testID="area-add-save" />
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <Dialog title={`Add an area under ${parent.name}`} onClose={onClose} width={380} testID="area-add-dialog">
+      <TextInput
+        value={name}
+        onChangeText={setName}
+        placeholder="Name, e.g. Marketing"
+        placeholderTextColor={colors.muted}
+        style={[styles.input, fieldFont]}
+        autoFocus
+        onSubmitEditing={() => void submit()}
+        testID="area-add-name"
+      />
+      {problem !== null ? <Text variant="treeMeta" style={styles.problem}>{problem}</Text> : null}
+      <Text variant="treeMeta" style={styles.muted}>
+        Makes {parent.folder}/{cardSlug(name || "name")}/ with an about.md that holds its seat.
+      </Text>
+      <DialogActions>
+        <Button label="Cancel" variant="dialog" onPress={onClose} />
+        <Button label="Add" variant="dialogPrimary" onPress={() => void submit()} disabled={busy || name.trim() === ""} testID="area-add-save" />
+      </DialogActions>
+    </Dialog>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: { flex: 1, backgroundColor: "rgba(3,3,4,.72)", alignItems: "center", justifyContent: "center", padding: 24 },
-    card: {
-      width: "100%",
-      maxWidth: 380,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      padding: 20,
-      gap: space.x3,
-    },
     input: {
       fontFamily: fonts.body,
       fontSize: pointerType.ui,
@@ -652,7 +637,6 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
       borderRadius: radii.sm,
     },
-    row: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
     problem: { color: colors.critText },
     muted: { color: colors.muted },
   });
