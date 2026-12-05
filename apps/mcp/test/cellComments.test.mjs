@@ -19,7 +19,7 @@ import { parseRunBody } from "../../../packages/shared/src/texContract/noteRunFa
 const AT = "2026-11-27T07:30:12Z";
 
 function threadCell() {
-  const first = cellComments.addCellThread("", { id: "k7f2", column: "In a group", author: "@seyi", body: "@Tex can Tex read files in an SMS group?", at: AT });
+  const first = cellComments.addCellThread("", { id: "k7f2", column: "In a group", author: "@nora", body: "@Tex can Tex read files in an SMS group?", at: AT });
   return cellComments.appendCellEvent(first.cell, { thread: "k7f2", kind: "comment", author: "Tex", body: "No.", at: AT }).cell;
 }
 
@@ -38,7 +38,7 @@ const SHEET = serializeSheet({
 describe("the comments column's format", () => {
   it("is a note's comments log, one thread per header line, with the column as its quote", () => {
     const cell = threadCell();
-    assert.equal(cell, `k7f2 "In a group"\n- ${AT} @seyi: @Tex can Tex read files in an SMS group?\n- ${AT} Tex: No.`);
+    assert.equal(cell, `k7f2 "In a group"\n- ${AT} @nora: @Tex can Tex read files in an SMS group?\n- ${AT} Tex: No.`);
     const [thread] = cellComments.cellThreads(cell);
     assert.equal(thread.quote, "In a group");
     assert.equal(thread.events.length, 2);
@@ -46,10 +46,10 @@ describe("the comments column's format", () => {
   });
 
   it("resolves, reopens and deletes as a note's threads do, and an emptied cell is empty", () => {
-    const resolved = cellComments.appendCellEvent(threadCell(), { thread: "k7f2", kind: "resolved", author: "@seyi", at: AT }).cell;
+    const resolved = cellComments.appendCellEvent(threadCell(), { thread: "k7f2", kind: "resolved", author: "@nora", at: AT }).cell;
     assert.equal(cellComments.cellThreads(resolved)[0].status, "resolved");
-    assert.match(cellComments.appendCellEvent(resolved, { thread: "k7f2", kind: "resolved", author: "@seyi" }).error, /already resolved/);
-    const two = cellComments.addCellThread(resolved, { id: "ab12", column: "Status", author: "@seyi", body: "Is this live?", at: AT }).cell;
+    assert.match(cellComments.appendCellEvent(resolved, { thread: "k7f2", kind: "resolved", author: "@nora" }).error, /already resolved/);
+    const two = cellComments.addCellThread(resolved, { id: "ab12", column: "Status", author: "@nora", body: "Is this live?", at: AT }).cell;
     assert.deepEqual(cellComments.cellThreads(two).map((t) => t.id), ["k7f2", "ab12"]);
     const one = cellComments.deleteCellComment(two, { thread: "k7f2", index: 0 }).cell;
     assert.deepEqual(cellComments.cellThreads(one).map((t) => t.id), ["ab12"]);

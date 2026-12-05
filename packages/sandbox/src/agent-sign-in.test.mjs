@@ -58,7 +58,7 @@ test("another key cannot open the line, and a tampered line is refused", async (
 
 test("mint refuses anything but a fixture persona on this pull request's preview", async () => {
   const pub = keygen(join(dir(), "k.pem"), { log: () => {} });
-  await assert.rejects(minted(pub, { PERSONA: "seyi" }), /PERSONA/);
+  await assert.rejects(minted(pub, { PERSONA: "nora" }), /PERSONA/);
   await assert.rejects(minted(pub, { PR: "42; rm -rf /" }), /PR must/);
   await assert.rejects(minted(pub, { PREVIEW_ROUTER_ORIGIN: "https://context.lc" }), /preview router/);
   await assert.rejects(minted(pub, { PREVIEW_ROUTER_ORIGIN: "https://context-router-pr43.fake.workers.dev" }), /preview router/);
@@ -103,7 +103,7 @@ test("a waiting email code reaches only the agent: sealed in the log, printed by
 test("proof refuses anything but a fixture persona and a preview deploy key", async () => {
   const pub = keygen(join(dir(), "k.pem"), { log: () => {} });
   const options = { find: async () => "example-deployment", issue: async () => "111111", log: () => {} };
-  await assert.rejects(proof(env({ PUBLIC_KEY: pub, PERSONA: "seyi" }), options), /PERSONA must be one of/);
+  await assert.rejects(proof(env({ PUBLIC_KEY: pub, PERSONA: "nora" }), options), /PERSONA must be one of/);
   await assert.rejects(proof(env({ PUBLIC_KEY: pub, CONVEX_DEPLOY_KEY: "prod:team|x" }), options), /preview deploy key/);
   await assert.rejects(proof(env({ PUBLIC_KEY: pub }), { ...options, find: async () => null }), /no preview deployment/);
 });

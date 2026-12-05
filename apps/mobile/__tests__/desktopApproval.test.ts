@@ -87,7 +87,7 @@ const LOOPBACK = "http://127.0.0.1:53411/context-hook/callback";
 
 const NOW = 1_800_000_000_000;
 
-const CONTEXTS: ConsentContext[] = [{ id: "w1", slug: "seyi", role: "owner" }];
+const CONTEXTS: ConsentContext[] = [{ id: "w1", slug: "nora", role: "owner" }];
 
 /**
  * What the desktop shell's client asks for, and no more.
@@ -104,7 +104,7 @@ const DESKTOP_REQUEST: AuthorizationRequest = {
   scope: "context:write context:private",
   scopes: ["context:write", "context:private"],
   requestedWorkspaceSlug: null,
-  workspaceSlug: "seyi",
+  workspaceSlug: "nora",
   expiresAt: NOW + 300_000,
 };
 
@@ -326,11 +326,11 @@ describe("when this page mints the machine's grant, and when it declines to", ()
 
   test("THE LINE THE CARD SHOWS NAMES THE CONTEXT, AND NEVER THE REFUSAL", () => {
     expect(machineApprovalLine("minting", null)).toMatch(/Connecting this machine/);
-    expect(machineApprovalLine("granted", "seyi")).toBe("This machine can write to @seyi.");
+    expect(machineApprovalLine("granted", "nora")).toBe("This machine can write to @nora.");
     expect(machineApprovalLine("granted", null)).toBe("This machine can write to your context.");
     // Every refusal ends the same way for the person: the approve screen, in
     // this window, a moment later. Which condition failed is machinery.
-    expect(machineApprovalLine("refused", "seyi")).toBe(
+    expect(machineApprovalLine("refused", "nora")).toBe(
       "Asking you to approve this machine instead…",
     );
   });

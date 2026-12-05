@@ -232,10 +232,10 @@ describe("the (app) gate on a cold start", () => {
      * **A team link survived sign-in as the context and not the note.**
      *
      * `teamShareLink` hands somebody
-     * `/console/@seyi?note=3-resources/…md`, and the note is the entire
-     * reason that URL exists rather than `/console/@seyi`. Following one
+     * `/console/@nora?note=3-resources/…md`, and the note is the entire
+     * reason that URL exists rather than `/console/@nora`. Following one
      * without a session on that device — a link sent to a colleague, opened
-     * on a phone — went to `/login?next=/console/@seyi`, and they arrived
+     * on a phone — went to `/login?next=/console/@nora`, and they arrived
      * after signing in at the context's empty "choose a note" screen with no
      * way of knowing which note they had been sent.
      *
@@ -246,8 +246,8 @@ describe("the (app) gate on a cold start", () => {
      * it could have seen this.
      */
     mockAuthState = { isLoading: false, isAuthenticated: false };
-    mockPathname = "/console/@seyi";
-    mockHref = "/console/@seyi?note=3-resources/engineering/note.md";
+    mockPathname = "/console/@nora";
+    mockHref = "/console/@nora?note=3-resources/engineering/note.md";
     // The native half: React Native has a `window` and no `window.location`,
     // so the router's answer is all there is. jsdom always has one, so it is
     // taken away rather than assumed absent.
@@ -267,8 +267,8 @@ describe("the (app) gate on a cold start", () => {
      * **The live failure, with its measured values.**
      *
      * Following
-     * `/console/@seyi?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md`
-     * signed out landed, after signing in, on `/console/@seyi?slug=%40seyi` —
+     * `/console/@nora?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md`
+     * signed out landed, after signing in, on `/console/@nora?slug=%40nora` —
      * the note gone and the `[slug]` path param re-emitted as a query
      * parameter.
      *
@@ -283,10 +283,10 @@ describe("the (app) gate on a cold start", () => {
      * real one. Passing means the gate ignored the reconstruction.
      */
     mockAuthState = { isLoading: false, isAuthenticated: false };
-    const link = "/console/@seyi?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md";
+    const link = "/console/@nora?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md";
     window.history.replaceState({}, "", link);
-    mockPathname = "/console/@seyi";
-    mockHref = "/console/@seyi?slug=%40seyi";
+    mockPathname = "/console/@nora";
+    mockHref = "/console/@nora?slug=%40nora";
     const { client } = unauthenticatedClient();
 
     const { html, error } = render(client);
@@ -307,8 +307,8 @@ describe("the (app) gate on a cold start", () => {
     // the query was carried at all. The failure direction is the safe one, and
     // it is asserted rather than assumed.
     mockAuthState = { isLoading: false, isAuthenticated: false };
-    mockPathname = "/console/@seyi";
-    mockHref = "https://context.lc/console/@seyi?note=a.md";
+    mockPathname = "/console/@nora";
+    mockHref = "https://context.lc/console/@nora?note=a.md";
     withoutBrowserLocation();
     const { client } = unauthenticatedClient();
 
@@ -334,7 +334,7 @@ describe("the (app) gate on a cold start", () => {
     mockAuthState = { isLoading: false, isAuthenticated: true };
     mockPathname = "/console";
 
-    const { html, error } = render(signedInClient([{ workspaceId: "w1", slug: "seyi", kind: "personal", role: "owner" }]));
+    const { html, error } = render(signedInClient([{ workspaceId: "w1", slug: "nora", kind: "personal", role: "owner" }]));
     expect(error).toBeNull();
     expect(html).toContain('data-testid="stack"');
     expect(html).not.toContain("recording-bar");
@@ -349,7 +349,7 @@ describe("the (app) gate on a cold start", () => {
     expect(empty.error).toBeNull();
     expect(empty.html).toContain('data-href="/welcome"');
 
-    const one = render(signedInClient([{ workspaceId: "w1", slug: "seyi", kind: "personal", role: "owner" }]));
+    const one = render(signedInClient([{ workspaceId: "w1", slug: "nora", kind: "personal", role: "owner" }]));
     expect(one.error).toBeNull();
     expect(one.html).toContain('data-testid="stack"');
   });
@@ -382,7 +382,7 @@ function routedClient(answers: Record<string, unknown>) {
 describe("an unfinished setup, at sign-in", () => {
   const { markResumeAsked, resetResumeAsked } =
     require("../features/onboarding/resume") as typeof import("../features/onboarding/resume");
-  const OWNER = [{ workspaceId: "ws_mine", slug: "seyi", kind: "personal", role: "owner" }];
+  const OWNER = [{ workspaceId: "ws_mine", slug: "nora", kind: "personal", role: "owner" }];
 
   afterEach(() => {
     resetResumeAsked();
@@ -454,7 +454,7 @@ describe("an unfinished setup, at sign-in", () => {
   test("a followed link is followed, not redirected", () => {
     resetResumeAsked();
     mockAuthState = { isLoading: false, isAuthenticated: true };
-    mockPathname = "/console/@seyi";
+    mockPathname = "/console/@nora";
     const html = render(
       routedClient({ listMyWorkspaces: OWNER, listMyInvitations: [], getStorageBinding: null }),
     ).html;

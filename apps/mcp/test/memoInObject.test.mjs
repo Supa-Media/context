@@ -28,17 +28,17 @@ import { durableSqlite } from "./durableSqlite.mjs";
 
 const AREA_PATH = "areas/product/about.md";
 const AREA_KEY = "notes/0199a000-0000-7000-8000-0000000000a1.md";
-const AREA = '---\nowner: "@shyoh"\ndelegate: billy\n---\n\n# Product\n';
+const AREA = '---\nowner: "@wren"\ndelegate: billy\n---\n\n# Product\n';
 const PATH = "areas/product/mail/launch-memo.md";
 const NOTE_ID = "0199a000-0000-7000-8000-000000000001";
 const KEY = `notes/${NOTE_ID}.md`;
 const MEMO =
-  "---\nread_only: true\n---\n\n# Launch memo\n\n```mail\n- 2026-11-30T10:00:00.000Z billy (Billy · @shyoh) to everyone: We launch Monday.\n```\n";
+  "---\nread_only: true\n---\n\n# Launch memo\n\n```mail\n- 2026-11-30T10:00:00.000Z billy (Billy · @wren) to everyone: We launch Monday.\n```\n";
 const line = (from) => `- 2026-11-30T11:00:00.000Z ${from} (app) to everyone: Can we move it?\n`;
 const posted = (from) => MEMO.replace("\n```\n", `\n${line(from)}\`\`\`\n`);
 
 const MEMBER = { userId: "user-kim", grantId: "grant-kim", name: "@kim", role: "member" };
-const OWNER = { userId: "user-shyoh", grantId: "grant-shyoh", name: "@shyoh", role: "owner" };
+const OWNER = { userId: "user-wren", grantId: "grant-wren", name: "@wren", role: "owner" };
 
 function objectSide() {
   const { sql, transact } = durableSqlite();
@@ -109,7 +109,7 @@ test("a member's line in a memo is refused by the object with MAIL_READ_ONLY, an
   const answer = await replace(outer, first.etag, posted("@kim"));
   assert.equal(answer?.served, true);
   assert.equal(answer.error?.code, "MAIL_READ_ONLY");
-  assert.match(answer.error.message, /@shyoh/);
+  assert.match(answer.error.message, /@wren/);
   assert.deepEqual(answer.writes, []);
   assert.equal(await held(), MEMO);
 });
@@ -117,24 +117,24 @@ test("a member's line in a memo is refused by the object with MAIL_READ_ONLY, an
 test("the area's owner posts in the memo through the object", async () => {
   const { outer, first, held } = await memo();
   outer.actor = OWNER;
-  const answer = await replace(outer, first.etag, posted("@shyoh"));
+  const answer = await replace(outer, first.etag, posted("@wren"));
   assert.equal(answer?.served, true);
   assert.equal(answer.error, undefined);
-  assert.equal(await held(), posted("@shyoh"));
+  assert.equal(await held(), posted("@wren"));
 });
 
 test("the writer comes from the session the route set, never from the save", async () => {
   const { outer, first, sent } = await memo();
   outer.actor = MEMBER;
   // A line signed as the owner, sent by a member: the object judges the member.
-  const answer = await replace(outer, first.etag, posted("@shyoh"));
+  const answer = await replace(outer, first.etag, posted("@wren"));
   assert.equal(answer.error?.code, "MAIL_READ_ONLY");
   assert.deepEqual(sent.at(-1).fields.writer, { userId: "user-kim", grantId: "grant-kim", handle: "@kim" });
 });
 
 test("a save with no writer fails closed on a memo, and an ordinary save still goes", async () => {
   const { outer, first, held } = await memo();
-  const refused = await replace(outer, first.etag, posted("@shyoh"));
+  const refused = await replace(outer, first.etag, posted("@wren"));
   assert.equal(refused.error?.code, "MAIL_READ_ONLY");
   assert.equal(await held(), MEMO);
   // Not mail: a heading changed, the flag kept. Nothing to judge, so no writer is needed.
@@ -186,7 +186,7 @@ test("a new memo from a member is refused, and the refusal is thrown so nothing 
   const { outer, store } = await memo();
   outer.actor = MEMBER;
   const fresh = { path: "areas/product/mail/new-memo.md", noteId: "0199a000-0000-7000-8000-000000000002", key: "notes/0199a000-0000-7000-8000-000000000002.md", text: MEMO, tier: "team", at: 2 };
-  await assert.rejects(() => outer.createInObject(fresh), (error) => error.code === "MAIL_READ_ONLY" && /@shyoh/.test(error.message));
+  await assert.rejects(() => outer.createInObject(fresh), (error) => error.code === "MAIL_READ_ONLY" && /@wren/.test(error.message));
   assert.equal(store.objects.get(fresh.key), null);
   outer.actor = OWNER;
   const made = await outer.createInObject(fresh);
@@ -196,7 +196,7 @@ test("a new memo from a member is refused, and the refusal is thrown so nothing 
 test("the live editor and the app are told the object's refusal as a 403 naming who can post", async () => {
   const { collaborationErrorResponse } = await import("../src/live/collaborationHttp.js");
   const { CollaborationError } = await import("@context/collaboration");
-  const response = collaborationErrorResponse(new CollaborationError("MAIL_READ_ONLY", "refused: this mail is read-only (a memo), so only @shyoh can post here."));
+  const response = collaborationErrorResponse(new CollaborationError("MAIL_READ_ONLY", "refused: this mail is read-only (a memo), so only @wren can post here."));
   assert.equal(response.status, 403);
-  assert.deepEqual(await response.json(), { error: "forbidden", code: "MAIL_READ_ONLY", message: "refused: this mail is read-only (a memo), so only @shyoh can post here." });
+  assert.deepEqual(await response.json(), { error: "forbidden", code: "MAIL_READ_ONLY", message: "refused: this mail is read-only (a memo), so only @wren can post here." });
 });

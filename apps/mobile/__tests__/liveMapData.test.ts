@@ -23,7 +23,7 @@ const ANSWER = {
   agents: [
     {
       id: "a:claude",
-      name: "Seyi's Claude",
+      name: "Nora's Claude",
       kind: "read",
       doing: "read",
       path: "1-projects/pricing.md",
@@ -38,11 +38,11 @@ const ANSWER = {
   ],
   people: [
     { id: "p:maya", name: "Maya", path: "1-projects/pricing.md", doing: "edit" },
-    { id: "p:me", name: "Seyi", self: true, path: null },
+    { id: "p:me", name: "Nora", self: true, path: null },
   ],
   peopleCount: 2,
   events: [
-    { at: 100, kind: "read", path: "1-projects/launch.md", actor: { id: "a:claude", kind: "agent", name: "Seyi's Claude" } },
+    { at: 100, kind: "read", path: "1-projects/launch.md", actor: { id: "a:claude", kind: "agent", name: "Nora's Claude" } },
     { at: 200, kind: "move", path: "2-areas/r.md", from: "0-inbox/r.md", actor: { id: "a:sorter", kind: "agent", name: "Inbox sorter" } },
     { at: 250, kind: "create", path: "1-projects/new.md", actor: { id: "p:maya", kind: "person", name: "Maya" } },
   ],
@@ -63,7 +63,7 @@ describe("the activity answer as map actors and events", () => {
 
   test("events keep their actor, and a move its two ends", () => {
     expect(eventsFromActivity(view, "ws-a")).toEqual([
-      { kind: "read", at: 100, workspaceId: "ws-a", path: "1-projects/launch.md", actor: { id: "a:claude", kind: "agent", name: "Seyi's Claude" } },
+      { kind: "read", at: 100, workspaceId: "ws-a", path: "1-projects/launch.md", actor: { id: "a:claude", kind: "agent", name: "Nora's Claude" } },
       { kind: "move", at: 200, workspaceId: "ws-a", from: "0-inbox/r.md", to: "2-areas/r.md", actor: { id: "a:sorter", kind: "agent", name: "Inbox sorter" } },
       { kind: "create", at: 250, workspaceId: "ws-a", path: "1-projects/new.md", actor: { id: "p:maya", kind: "person", name: "Maya" } },
     ]);
@@ -91,25 +91,25 @@ describe("history for a replay", () => {
     const events = eventsFromHistory(
       [
         { at: "2026-10-07T10:00:00.000Z", kind: "added", paths: ["0-inbox/a.md"], by: "@maya", via: null },
-        { at: "2026-10-07T10:05:00.000Z", kind: "revised", paths: ["1-projects/p.md"], by: "@seyi", via: "Claude" },
-        { at: "2026-10-07T10:10:00.000Z", kind: "moved", paths: ["2-areas/a.md"], by: "@seyi", via: "Claude", moves: [["0-inbox/a.md", "2-areas/a.md"]] },
-        { at: "2026-10-07T10:11:00.000Z", kind: "moved", paths: ["2-areas/b.md"], by: "@seyi", via: null },
-        { at: "2026-10-07T10:12:00.000Z", kind: "published", paths: ["2-areas/b.md"], by: "@seyi", via: null },
+        { at: "2026-10-07T10:05:00.000Z", kind: "revised", paths: ["1-projects/p.md"], by: "@nora", via: "Claude" },
+        { at: "2026-10-07T10:10:00.000Z", kind: "moved", paths: ["2-areas/a.md"], by: "@nora", via: "Claude", moves: [["0-inbox/a.md", "2-areas/a.md"]] },
+        { at: "2026-10-07T10:11:00.000Z", kind: "moved", paths: ["2-areas/b.md"], by: "@nora", via: null },
+        { at: "2026-10-07T10:12:00.000Z", kind: "published", paths: ["2-areas/b.md"], by: "@nora", via: null },
       ],
       "ws-a",
     );
     expect(events.map((e) => `${e.kind} ${e.actor.kind} ${e.actor.name} ${e.kind === "move" ? `${e.from}>${e.to}` : e.path}`)).toEqual([
       "create person @maya 0-inbox/a.md",
-      "edit agent @seyi 1-projects/p.md",
-      "move agent @seyi 0-inbox/a.md>2-areas/a.md",
+      "edit agent @nora 1-projects/p.md",
+      "move agent @nora 0-inbox/a.md>2-areas/a.md",
     ]);
   });
 
   test("a move between workspaces names both", () => {
     const [e] = eventsFromCrossMoves([
-      { at: 5, fromWorkspaceId: "ws-a", toWorkspaceId: "ws-b", fromPath: "0-inbox/a.md", toPath: "1-projects/a.md", actorName: "@seyi", via: "console" },
+      { at: 5, fromWorkspaceId: "ws-a", toWorkspaceId: "ws-b", fromPath: "0-inbox/a.md", toPath: "1-projects/a.md", actorName: "@nora", via: "console" },
     ]);
-    expect(e).toEqual({ kind: "move", at: 5, workspaceId: "ws-a", from: "0-inbox/a.md", to: "1-projects/a.md", toWorkspaceId: "ws-b", actor: { id: "h:@seyi", kind: "person", name: "@seyi" } });
+    expect(e).toEqual({ kind: "move", at: 5, workspaceId: "ws-a", from: "0-inbox/a.md", to: "1-projects/a.md", toWorkspaceId: "ws-b", actor: { id: "h:@nora", kind: "person", name: "@nora" } });
   });
 
   test("a folder moved between workspaces is not drawn as one note flying", () => {

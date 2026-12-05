@@ -25,8 +25,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.test");
-  const team = await createWorkspace(t, seyi, "team-cards", { kind: "shared" });
+  const nora = await createUser(t, "nora@example.test");
+  const team = await createWorkspace(t, nora, "team-cards", { kind: "shared" });
   const backend = memoryS3(FAKE_STORAGE.bucket);
   vi.stubGlobal("fetch", backend.fetchImpl);
   const encryptedSecretAccessKey = await encryptSecret(FAKE_STORAGE.secretAccessKey, requireKeyset(), { workspaceId: team });
@@ -42,12 +42,12 @@ async function world() {
       capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
       status: "connected" as const,
       lastVerifiedAt: Date.now(),
-      boundBy: seyi,
+      boundBy: nora,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     }),
   );
-  return { t, seyi, team, backend };
+  return { t, nora, team, backend };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -58,8 +58,8 @@ async function issue(t: T, args: { workspaceId: Id<"workspaces">; userId: Id<"us
 }
 
 async function saveCard(w: World, card: Record<string, string> = CARD, extra: Record<string, unknown> = {}) {
-  const token = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
-  return asUser(w.t, w.seyi).action(api.functions.vault.saveVaultLogin, { token, type: "card", name: "Work Visa", site: "", card, ...extra } as never);
+  const token = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
+  return asUser(w.t, w.nora).action(api.functions.vault.saveVaultLogin, { token, type: "card", name: "Work Visa", site: "", card, ...extra } as never);
 }
 
 /**
@@ -87,7 +87,7 @@ describe("a card", () => {
     const raw = JSON.stringify(w.backend.snapshot());
     for (const plain of PLAIN) expect(holdsValue(raw, plain), plain).toBe(false);
 
-    const listed = await asUser(w.t, w.seyi).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
+    const listed = await asUser(w.t, w.nora).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({ type: "card", name: "Work Visa", sites: [], card: { brand: "visa", last4: "4242", expMonth: "08", expYear: "2099" } });
     const shown = JSON.stringify(listed);
@@ -108,11 +108,11 @@ describe("a card", () => {
   test("shows its details only on its own view page", async () => {
     const w = await world();
     await saveCard(w);
-    const token = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "view", entryId: entryIdOf(w) });
-    const described = await asUser(w.t, w.seyi).action(api.functions.vault.describeVaultRequest, { token });
+    const token = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "view", entryId: entryIdOf(w) });
+    const described = await asUser(w.t, w.nora).action(api.functions.vault.describeVaultRequest, { token });
     expect(described.entry?.type).toBe("card");
     expect(JSON.stringify(described).includes(NUMBER)).toBe(false);
-    const shown = await asUser(w.t, w.seyi).action(api.functions.vault.revealVaultEntry, { token });
+    const shown = await asUser(w.t, w.nora).action(api.functions.vault.revealVaultEntry, { token });
     expect(shown.type).toBe("card");
     expect(Object.fromEntries(shown.fields.map((field) => [field.name, field.values._]))).toEqual({
       number: NUMBER,
@@ -141,26 +141,26 @@ describe("a card", () => {
     for (const extra of [{ fields: [{ name: "K", perEnv: false, values: { _: "1" } }] }, { password: "fake-password-1" }, { proxy: { host: "api.example.com", style: "bearer", ask: true } }]) {
       expect(errorCode(await captureError(() => saveCard(w, CARD, extra)))).toBe("INVALID_ARGUMENT");
     }
-    const token = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
-    expect(errorCode(await captureError(() => asUser(w.t, w.seyi).action(api.functions.vault.saveVaultLogin, { token, type: "card", name: "X", site: "" })))).toBe("INVALID_ARGUMENT");
+    const token = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
+    expect(errorCode(await captureError(() => asUser(w.t, w.nora).action(api.functions.vault.saveVaultLogin, { token, type: "card", name: "X", site: "" })))).toBe("INVALID_ARGUMENT");
     expect(vaultKeys(w)).toHaveLength(0);
   });
 
   test("can be renamed and kept to one site, but its details can't be edited", async () => {
     const w = await world();
     await saveCard(w);
-    const view = async () => issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "view", entryId: entryIdOf(w) });
-    const renamed = await asUser(w.t, w.seyi).action(api.functions.vaultSettings.editVaultEntry, { token: await view(), name: "Team card", site: "shop.example" });
+    const view = async () => issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "view", entryId: entryIdOf(w) });
+    const renamed = await asUser(w.t, w.nora).action(api.functions.vaultSettings.editVaultEntry, { token: await view(), name: "Team card", site: "shop.example" });
     expect(renamed.changed).toEqual(["name", "site"]);
     const error = await captureError(async () =>
-      asUser(w.t, w.seyi).action(api.functions.vaultSettings.editVaultEntry, {
+      asUser(w.t, w.nora).action(api.functions.vaultSettings.editVaultEntry, {
         token: await view(),
         fields: [{ name: "number", perEnv: false, values: { _: "4000056655665556" } }],
       }),
     );
     expect(errorCode(error)).toBe("INVALID_ARGUMENT");
     expect(String((error as { data?: { message?: string } }).data?.message ?? error)).toMatch(/Delete it and save the new card/);
-    const [listed] = await asUser(w.t, w.seyi).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
+    const [listed] = await asUser(w.t, w.nora).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
     expect(listed).toMatchObject({ name: "Team card", sites: ["shop.example"], card: { last4: "4242" } });
   });
 });

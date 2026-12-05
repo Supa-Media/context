@@ -41,7 +41,7 @@ test("lines written before kinds existed parse unchanged, as notes", () => {
     "- 2026-10-15T18:21:04.512Z lead (Claude) to everyone: Plan is above. We check mail every 10 minutes.",
     "- 2026-10-15T18:25:40.001Z builder (Codex) to lead: Pricing page done.",
     "    A second line is indented four spaces.",
-    "- 2026-10-15T18:26:00.000Z @seyi to everyone: Keep the launch on Tuesday.",
+    "- 2026-10-15T18:26:00.000Z @nora to everyone: Keep the launch on Tuesday.",
     "```",
     "",
   ].join("\n");
@@ -94,7 +94,7 @@ test("lines written before kinds existed parse unchanged, as notes", () => {
     },
     {
       at: "2026-10-15T18:26:00.000Z",
-      from: "@seyi",
+      from: "@nora",
       app: null,
       kind: "mail",
       to: "everyone",

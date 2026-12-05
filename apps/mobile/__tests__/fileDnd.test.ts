@@ -203,7 +203,7 @@ describe("a generated file is not draggable anywhere", () => {
     for (const target of [
       { kind: "folder", path: "2-areas" },
       { kind: "root" },
-      { kind: "context", slug: "public-worship" },
+      { kind: "context", slug: "harbor-choir" },
       { kind: "external" },
     ] as const) {
       const verdict = canDrop(generated, target, [], listings);
@@ -234,12 +234,12 @@ describe("dropping onto another context", () => {
   test("is refused with a reason naming the context and what to do instead", () => {
     const verdict = canDrop(
       drag("1-projects/plan.md"),
-      { kind: "context", slug: "public-worship" },
+      { kind: "context", slug: "harbor-choir" },
       [],
       listings,
     );
     expect(verdict.ok).toBe(false);
-    expect(verdict.ok === false && verdict.reason).toContain("@public-worship");
+    expect(verdict.ok === false && verdict.reason).toContain("@harbor-choir");
     expect(verdict.ok === false && verdict.reason).toMatch(/not supported yet/);
     expect(verdict.ok === false && verdict.reason).toMatch(/separate, with its own bucket/);
   });
@@ -252,14 +252,14 @@ describe("dropping onto another context", () => {
 
   /** Dropping on the context you are already in is an ordinary root drop. */
   test("the context you are already in is a root drop, and works", () => {
-    expect(contextDropTarget("seyi", "seyi")).toEqual({ kind: "root" });
-    expect(contextDropTarget("public-worship", "seyi")).toEqual({
+    expect(contextDropTarget("nora", "nora")).toEqual({ kind: "root" });
+    expect(contextDropTarget("harbor-choir", "nora")).toEqual({
       kind: "context",
-      slug: "public-worship",
+      slug: "harbor-choir",
     });
     const verdict = canDrop(
       drag("1-projects/plan.md"),
-      contextDropTarget("seyi", "seyi"),
+      contextDropTarget("nora", "nora"),
       [],
       listings,
     );
@@ -343,17 +343,17 @@ describe("a multi-select drag is one gesture, so it is all or nothing", () => {
 
 describe("dragging out of Context", () => {
   test("carries the addressable @name/path form", () => {
-    expect(externalDragPayload(["1-projects/foo.md"], "seyi")).toBe("@seyi/1-projects/foo.md");
+    expect(externalDragPayload(["1-projects/foo.md"], "nora")).toBe("@nora/1-projects/foo.md");
   });
 
   test("several are newline-joined", () => {
-    expect(externalDragPayload(["1-projects/foo.md", "2-areas/bar.md"], "seyi")).toBe(
-      "@seyi/1-projects/foo.md\n@seyi/2-areas/bar.md",
+    expect(externalDragPayload(["1-projects/foo.md", "2-areas/bar.md"], "nora")).toBe(
+      "@nora/1-projects/foo.md\n@nora/2-areas/bar.md",
     );
   });
 
   test("a slug that already carries its @ is not doubled", () => {
-    expect(externalDragPayload(["index.md"], "@seyi")).toBe("@seyi/index.md");
+    expect(externalDragPayload(["index.md"], "@nora")).toBe("@nora/index.md");
   });
 
   test("the drop itself changes nothing here, and says so rather than animating", () => {

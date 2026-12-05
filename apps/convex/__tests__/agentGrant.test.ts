@@ -73,7 +73,7 @@ describe("what the console is handed", () => {
   test("an owner gets a token that the gateway can resolve", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
 
     const minted = await mint(t, ownerId, workspaceId);
 
@@ -85,7 +85,7 @@ describe("what the console is handed", () => {
   test("the token expires within the hour, not the day an MCP client gets", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
 
     const minted = await mint(t, ownerId, workspaceId);
     const ttl = minted.expiresAt - Date.now();
@@ -102,7 +102,7 @@ describe("what the console is handed", () => {
   test("the plaintext token is never stored", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
 
     const minted = await mint(t, ownerId, workspaceId);
 
@@ -123,7 +123,7 @@ describe("what the role decides", () => {
   test("a member of somebody else's context gets read and no write", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const mateId = await createUser(t, "mate@example.invalid");
     await addMember(t, workspaceId, mateId, "member");
 
@@ -137,7 +137,7 @@ describe("what the role decides", () => {
   test("an editor gets write but not the private tier", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const editorId = await createUser(t, "editor@example.invalid");
     await addMember(t, workspaceId, editorId, "editor");
 
@@ -150,7 +150,7 @@ describe("what the role decides", () => {
   test("a stranger cannot mint a grant for a context they are not in", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const strangerId = await createUser(t, "stranger@example.invalid");
 
     const error = await captureError(() => mint(t, strangerId, workspaceId));
@@ -164,7 +164,7 @@ describe("what the role decides", () => {
   test("signing out is the end of it", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
 
     const error = await captureError(() =>
       t.action(api.functions.agentGrant.mintConsoleGrant, {
@@ -179,7 +179,7 @@ describe("one live grant, and it is revocable", () => {
   test("independent browser instances remain usable while renewal replaces only its own token", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const client = asUser(t, ownerId);
     const first = await client.action(api.functions.agentGrant.mintConsoleGrant, { workspaceId, consoleInstanceId: "browser-a" });
     const second = await client.action(api.functions.agentGrant.mintConsoleGrant, { workspaceId, consoleInstanceId: "browser-b" });
@@ -199,7 +199,7 @@ describe("one live grant, and it is revocable", () => {
   test("minting twice replaces the token rather than stacking live ones", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
 
     const first = await mint(t, ownerId, workspaceId);
     const second = await mint(t, ownerId, workspaceId);
@@ -228,7 +228,7 @@ describe("one live grant, and it is revocable", () => {
   test("no two console grants share a refresh-token hash", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const firstWorkspace = await createWorkspace(t, ownerId, "seyi");
+    const firstWorkspace = await createWorkspace(t, ownerId, "nora");
     const secondWorkspace = await createWorkspace(t, ownerId, "supa", { kind: "shared" });
 
     await mint(t, ownerId, firstWorkspace);
@@ -245,7 +245,7 @@ describe("one live grant, and it is revocable", () => {
   test("revoking it in the connections list stops the token", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
 
     const minted = await mint(t, ownerId, workspaceId);
     expect(await resolves(t, minted.accessToken)).toBe(true);
@@ -271,7 +271,7 @@ describe("one live grant, and it is revocable", () => {
   test("a revoked grant is left revoked and a new one is minted beside it", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
 
     const first = await mint(t, ownerId, workspaceId);
     const listed = await asUser(t, ownerId).query(api.functions.grants.listGrants, {
@@ -305,7 +305,7 @@ describe("how often the console may mint", () => {
   test("a browser agent opening a hundred notes in an hour is not refused", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const client = asUser(t, ownerId);
     for (let load = 0; load < 100; load++) {
       const minted = await client.action(api.functions.agentGrant.mintConsoleGrant, {
@@ -325,7 +325,7 @@ describe("how often the console may mint", () => {
   test("each fresh page load inside the hour leaves its own grant row", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const client = asUser(t, ownerId);
     const loads = CONSOLE_MINT_LIMIT;
     for (let load = 0; load < loads; load++) {
@@ -345,7 +345,7 @@ describe("how often the console may mint", () => {
   test("a runaway loop is still refused once the hour's budget is spent", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     await t.run(async (ctx) => {
       await ctx.db.insert("rateLimits", {
         key: `agent.consoleGrant:${ownerId}`,
@@ -363,7 +363,7 @@ describe("the client row", () => {
   test("it is a public client with nowhere to redirect to", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     await mint(t, ownerId, workspaceId);
 
     const client = await t.run(async (ctx) =>
@@ -388,7 +388,7 @@ describe("the client row", () => {
   test("it is written once however many times the console mints", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     await mint(t, ownerId, workspaceId);
     await mint(t, ownerId, workspaceId);
 

@@ -37,35 +37,35 @@ describe("the caller's own choice", () => {
 
   test("nothing is stored until the person chooses", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    expect(await asUser(t, seyi).query(read, {})).toBeNull();
+    const nora = await createUser(t, "nora@example.invalid");
+    expect(await asUser(t, nora).query(read, {})).toBeNull();
   });
 
   test("a choice is read back, with when it was made", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const before = Date.now();
-    const at = await asUser(t, seyi).mutation(set, { appearance: "dark" });
-    const stored = await asUser(t, seyi).query(read, {});
+    const at = await asUser(t, nora).mutation(set, { appearance: "dark" });
+    const stored = await asUser(t, nora).query(read, {});
     expect(stored).toEqual({ appearance: "dark", updatedAt: at });
     expect(at).toBeGreaterThanOrEqual(before);
   });
 
   test("another person's choice is invisible and untouched", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const jon = await createUser(t, "jon@example.invalid");
-    await asUser(t, seyi).mutation(set, { appearance: "dark" });
+    await asUser(t, nora).mutation(set, { appearance: "dark" });
     expect(await asUser(t, jon).query(read, {})).toBeNull();
     await asUser(t, jon).mutation(set, { appearance: "light" });
-    expect(await asUser(t, seyi).query(read, {})).toMatchObject({ appearance: "dark" });
+    expect(await asUser(t, nora).query(read, {})).toMatchObject({ appearance: "dark" });
   });
 
   test("a new choice replaces the last, in one row", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(set, { appearance: "dark" });
-    await asUser(t, seyi).mutation(set, { appearance: "system" });
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(set, { appearance: "dark" });
+    await asUser(t, nora).mutation(set, { appearance: "system" });
     const rows = await t.run((ctx) => ctx.db.query("appearancePreferences").collect());
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ appearance: "system" });
@@ -75,8 +75,8 @@ describe("the caller's own choice", () => {
 describe("only a choice is ever stored", () => {
   test("another word, a missing word or an extra field is refused", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     await expect(as.mutation(set, {} as never)).rejects.toThrow();
     await expect(as.mutation(set, { appearance: "sepia" } as never)).rejects.toThrow();
     await expect(as.mutation(set, { appearance: "dark", note: "1-projects/secret.md" } as never)).rejects.toThrow();
@@ -85,8 +85,8 @@ describe("only a choice is ever stored", () => {
 
   test("a client stuck in a loop is stopped", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     for (let i = 0; i < 60; i++) {
       await as.mutation(set, { appearance: i % 2 === 0 ? "dark" : "light" });
     }
@@ -97,9 +97,9 @@ describe("only a choice is ever stored", () => {
 describe("leaving", () => {
   test("the row goes with the account", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(set, { appearance: "light" });
-    await asUser(t, seyi).mutation(api.functions.account.deleteAccount, {});
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(set, { appearance: "light" });
+    await asUser(t, nora).mutation(api.functions.account.deleteAccount, {});
     expect(await t.run((ctx) => ctx.db.query("appearancePreferences").collect())).toEqual([]);
   });
 });

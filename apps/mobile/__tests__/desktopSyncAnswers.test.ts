@@ -69,7 +69,7 @@ jest.mock("expo-router", () => ({
   },
   Redirect: () => null,
   useRouter: () => ({ replace: () => {}, push: () => {} }),
-  usePathname: () => "/console/@seyi",
+  usePathname: () => "/console/@nora",
 }));
 
 jest.mock("@convex-dev/auth/react", () => ({
@@ -234,8 +234,8 @@ function mockConsoleData(): never {
     contexts: [
       {
         id: "w1",
-        slug: "seyi",
-        displayName: "Seyi",
+        slug: "nora",
+        displayName: "Nora",
         role: "owner",
         kind: "personal",
         status: "ok",

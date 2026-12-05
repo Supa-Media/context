@@ -128,7 +128,7 @@ test("indexing priority: everything else first, then the inbox, then the archive
 });
 
 test("only one folder per main role is protected; its duplicate is an ordinary folder", () => {
-  // @shyoh's workspace, 2026-10-14: an agent made `projects` beside `Projects`.
+  // @wren's workspace, 2026-10-14: an agent made `projects` beside `Projects`.
   const root = ["Projects", "projects", "Areas", "Resources", "Archive", "website"];
   assert.equal(isProtectedFolder("Projects", root), true);
   assert.equal(isProtectedFolder("projects", root), false);

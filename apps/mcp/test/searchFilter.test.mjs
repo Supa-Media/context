@@ -198,7 +198,7 @@ export async function runSearchFilterChecks(check) {
     for (const size of [1, 12, 400, 9_000]) {
       const words = [];
       for (let i = 0; i < size; i += 1) {
-        words.push(...termsOf(`Ikenna${i} layomi${i % 37} project-${i % 91} retreat${i}`));
+        words.push(...termsOf(`Ikenna${i} juno${i % 37} project-${i % 91} retreat${i}`));
       }
       const terms = new Set(words);
       const filter = readTermFilter(buildTermFilter(terms));

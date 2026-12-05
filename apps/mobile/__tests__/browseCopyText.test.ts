@@ -205,7 +205,7 @@ function dataWith(over: Partial<FileBrowser> = {}, entry: Partial<FolderListing[
 
   const data = {
     loading: false,
-    contexts: [{ id: "w1", slug: "seyi", displayName: "seyi", role: "owner" }],
+    contexts: [{ id: "w1", slug: "nora", displayName: "nora", role: "owner" }],
     selectedContextId: "w1",
     selectContext: () => {},
     storage: { status: "connected" },

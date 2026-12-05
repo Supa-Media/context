@@ -237,7 +237,7 @@ describe("Try again on a database that already holds notes", () => {
 describe("a dead chain on a workspace that is searched all day", () => {
   test("gateway progress reports do not keep a dead chain looking alive", async () => {
     /*
-      @seyi, 2026-10-08: the copy chain had stopped, but every search sent a
+      @nora, 2026-10-08: the copy chain had stopped, but every search sent a
       progress report from the gateway, which moved `updatedAt`, so the sweep
       saw a row touched a moment ago and never restarted the chain. The fix to
       its census sat undeployed in effect for an hour. The sweep reads the

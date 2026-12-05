@@ -173,11 +173,11 @@ describe("the trail beside the workspace menu", () => {
 
   test("the menu ticks the workspace drawn, or All my workspaces", () => {
     const workspaces = [
-      { id: "a", slug: "seyi", displayName: "seyi", kind: "personal" as const },
+      { id: "a", slug: "nora", displayName: "nora", kind: "personal" as const },
       { id: "b", slug: "supa", displayName: "Supa", kind: "shared" as const },
     ];
     const one = workspaceMenuItems({ scope: "one", many: true, selected: workspaces[0], workspaces });
-    expect(one.map((i) => [i.label, i.checked])).toEqual([["seyi", true], ["Supa", false], ["All my workspaces", false]]);
+    expect(one.map((i) => [i.label, i.checked])).toEqual([["nora", true], ["Supa", false], ["All my workspaces", false]]);
     const all = workspaceMenuItems({ scope: "all", many: true, selected: workspaces[0], workspaces });
     expect(all.map((i) => i.checked)).toEqual([false, false, true]);
     expect(workspacePick(one[1].id)).toEqual({ kind: "one", workspaceId: "b" });

@@ -48,7 +48,7 @@ function stateFor(doc: string, options: { cursor?: number; readOnly?: boolean } 
   });
 }
 
-const PLAN = "phase,owner,days:number\nA1,Steve,2\nA2,Billy,3\nA3,Sayo,5\n";
+const PLAN = "phase,owner,days:number\nA1,Steve,2\nA2,Billy,3\nA3,Tess,5\n";
 const NOTE = `# Plan\n\n\`\`\`csv\n${PLAN}\`\`\`\n\nThe end.`;
 
 function widgets(state: EditorState): WidgetType[] {

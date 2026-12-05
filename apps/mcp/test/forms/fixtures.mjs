@@ -249,7 +249,7 @@ export async function createFormsHarness() {
   );
   // Personal workspaces, so every caller has a username to be recorded under.
   for (const [id, slug] of [
-    ["ws_seyi", "seyi"],
+    ["ws_nora", "nora"],
     ["ws_ed", "ed"],
     ["ws_dan", "dan"],
     ["ws_ro", "ro"],
@@ -272,8 +272,8 @@ export async function createFormsHarness() {
     role: "owner",
     scopes: ["context:read", "context:write", "context:private"],
     clientId: "mcp_client_forms_owner",
-    userId: "user_seyi",
-    alsoMemberOf: [{ workspaceId: "ws_seyi", role: "owner" }],
+    userId: "user_nora",
+    alsoMemberOf: [{ workspaceId: "ws_nora", role: "owner" }],
   });
   await controlPlane.addGrant({
     accessToken: EDITOR_TOKEN,

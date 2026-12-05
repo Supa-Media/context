@@ -32,7 +32,7 @@ const PAGE = "<h1>Plans</h1>";
 const host: MockHost = { origin: ORIGIN, notePath: () => "projects/app.md", read: async () => PAGE };
 
 function pin(): PinView {
-  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@seyi", at: "2026-12-03T10:20:00Z", text: "Default focus?", viewport: "desktop" };
+  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@nora", at: "2026-12-03T10:20:00Z", text: "Default focus?", viewport: "desktop" };
 }
 
 function mount(pins: PinView[] = [pin()]): { block: HTMLElement; scroller: HTMLElement } {

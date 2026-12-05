@@ -371,7 +371,7 @@ describe("the drawn form", () => {
       }),
       vote: async (vote) => {
         votes.push(vote);
-        voters = "@seyi";
+        voters = "@nora";
         return { ok: true, message: "Vote added." };
       },
     };
@@ -383,7 +383,7 @@ describe("the drawn form", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(votes).toEqual([{ formId: "bugs", responseId: "r-1234abcd", vote: "up" }]);
-    expect(dom.querySelector(".cm-lp-form-voters")?.textContent).toBe("@seyi");
+    expect(dom.querySelector(".cm-lp-form-voters")?.textContent).toBe("@nora");
   });
 
   test("edits and deletes a response from the response row", async () => {
@@ -403,7 +403,7 @@ describe("the drawn form", () => {
           "| --- | --- | --- | --- | --- | --- | --- |",
           ...(deleted
             ? []
-            : [`| r-1234abcd | @seyi | 2026-09-13T03:20Z | ${title} | | app | — |`]),
+            : [`| r-1234abcd | @nora | 2026-09-13T03:20Z | ${title} | | app | — |`]),
         ].join("\n"),
       }),
       update: async (change) => {
@@ -637,7 +637,7 @@ describe("in the decoration set", () => {
  * What this replaced, from a screenshot of the feature-request form: a table at
  * `width: 100%` inside a card the width of the reading measure, with seven
  * columns. The browser's only move is to shrink every column until the whole
- * thing fits, so `@seyi` broke across two lines mid-handle, a timestamp took
+ * thing fits, so `@nora` broke across two lines mid-handle, a timestamp took
  * four, and one response was 190px tall. Every column was equally unreadable in
  * service of showing all of them at once.
  *
@@ -650,7 +650,7 @@ describe("in the decoration set", () => {
  * Three rules, and the reason each is a class rather than an nth-child:
  *
  *  1. **A column of answers and a column about the answer want opposite
- *     things.** `@seyi`, `2026-09-13T04:19Z` and a row of buttons must never
+ *     things.** `@nora`, `2026-09-13T04:19Z` and a row of buttons must never
  *     wrap; a person's sentence must. The table is built from `config.fields`,
  *     so which column is which is known at build time and is said in a class —
  *     `:nth-child(4)` would be a second copy of the field count, and would be
@@ -683,7 +683,7 @@ describe("the response table is read across, not crushed", () => {
         "| --- | --- | --- | --- | --- | --- | --- |",
         "| r-1234abcd | @alex | 2026-09-13T03:20Z | default viewing mode on page" +
           " — this page should be default view-mode so that people see the input" +
-          " box rather than the text | | app | @seyi, @shyoh |",
+          " box rather than the text | | app | @nora, @wren |",
       ].join("\n"),
     }),
   };
@@ -773,7 +773,7 @@ describe("the response table is read across, not crushed", () => {
   */
   test("the voters and their buttons share one line, not one column each", async () => {
     const votes = (await table()).querySelector(".cm-lp-form-votes");
-    expect(votes?.querySelector(".cm-lp-form-voters")?.textContent).toBe("@seyi, @shyoh");
+    expect(votes?.querySelector(".cm-lp-form-voters")?.textContent).toBe("@nora, @wren");
     expect(votes?.querySelector(".cm-lp-form-vote-controls")).not.toBeNull();
     expect(rule(".cm-lp-form-votes")).toContain("display: flex");
   });

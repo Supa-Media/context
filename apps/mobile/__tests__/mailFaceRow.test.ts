@@ -49,22 +49,22 @@ const ROWS: MailNoteRow[] = [
   { path: "areas/devops/Architecture/mail/workhorse.md", count: 2, joined: ["workhorse", "architect"], last: { at: at(30), from: "architect", to: "workhorse", used: 0, text: "Reviewed." } },
   { path: "areas/devops/Velocity/mail/speed.md", count: 1, joined: ["speed"], last: { at: at(120), from: "speed", to: "everyone", used: 0, text: "p95 410 ms." } },
   { path: "areas/growth/mail/poke.md", count: 1, joined: ["poke"], last: { at: at(60), from: "poke", to: "everyone", used: 0, text: "Video picked." } },
-  { path: "bots/grok-bot/mail/seyi.md", count: 1, joined: ["@seyi", "grok-bot"], last: { at: at(10), from: "grok-bot", to: "everyone", used: 0, text: "On it." } },
+  { path: "bots/grok-bot/mail/nora.md", count: 1, joined: ["@nora", "grok-bot"], last: { at: at(10), from: "grok-bot", to: "everyone", used: 0, text: "On it." } },
   { path: "products/plan.md", count: 1, joined: ["builder"], last: { at: at(5), from: "builder", to: "everyone", used: null, text: "Draft up." } },
 ];
 
 const TEXT: Record<string, string> = {
-  "areas/devops/mail/workhorse.md": `# Mail\n\n\`\`\`mail\n- ${at(20)} workhorse (Workhorse · @seyi) to pipeline: Please take PR 12 live.\n- ${at(3)} pipeline (Pipeline · @seyi) to everyone: Live.\n\`\`\`\n`,
-  "areas/devops/Architecture/mail/workhorse.md": `# Mail\n\n\`\`\`mail\n- ${at(40)} workhorse (Workhorse · @seyi) to architect: Review the split?\n- ${at(30)} architect (Architect · @seyi) to workhorse: Reviewed.\n\`\`\`\n`,
-  "areas/devops/Velocity/mail/speed.md": `# Mail\n\n\`\`\`mail\n- ${at(120)} speed (Speed · @seyi) to everyone: p95 410 ms.\n\`\`\`\n`,
+  "areas/devops/mail/workhorse.md": `# Mail\n\n\`\`\`mail\n- ${at(20)} workhorse (Workhorse · @nora) to pipeline: Please take PR 12 live.\n- ${at(3)} pipeline (Pipeline · @nora) to everyone: Live.\n\`\`\`\n`,
+  "areas/devops/Architecture/mail/workhorse.md": `# Mail\n\n\`\`\`mail\n- ${at(40)} workhorse (Workhorse · @nora) to architect: Review the split?\n- ${at(30)} architect (Architect · @nora) to workhorse: Reviewed.\n\`\`\`\n`,
+  "areas/devops/Velocity/mail/speed.md": `# Mail\n\n\`\`\`mail\n- ${at(120)} speed (Speed · @nora) to everyone: p95 410 ms.\n\`\`\`\n`,
 };
 
 describe("the row", () => {
-  const list = conversationsOf(ROWS, "areas", "@seyi");
+  const list = conversationsOf(ROWS, "areas", "@nora");
 
   test("the newest bot leads, and a bot is every agent in the mail, never a person, Context or a helper", () => {
     expect(botFacets(list, ).map((facet) => facet.key)).toEqual(["pipeline", "workhorse", "builder", "grok-bot", "architect", "poke", "speed"]);
-    expect(botsIn({ place: { kind: "note" }, joined: ["@seyi", "context", "claude-via-grok-bot-a3f1"], last: null })).toEqual([]);
+    expect(botsIn({ place: { kind: "note" }, joined: ["@nora", "context", "claude-via-grok-bot-a3f1"], last: null })).toEqual([]);
     expect(botFacets(list).find((facet) => facet.key === "workhorse")!.count).toBe(2);
   });
 
@@ -112,7 +112,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-faces", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-faces", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const io = { read: async (path: string) => ({ text: TEXT[path] ?? "# Empty\n", etag: "e", readOnly: false }), write: async () => ({}) };
     const fixture = { load: async () => ({ notes: ROWS, complete: true }), io };
     await act(async () => {
@@ -164,7 +164,7 @@ describe("the page", () => {
     // Billy for App/Web, 2026-11-29: the row and the combined history show only what the reader may already open.
     // The list is the gateway's (`/files/mail`, judged by the object and by canSee); a private note it leaves out is
     // never read here, and a read the app's own note read refuses is dropped.
-    TEXT["areas/devops/Secret/mail/workhorse.md"] = `# Mail\n\n\`\`\`mail\n- ${at(1)} workhorse (Workhorse · @seyi) to everyone: PRIVATE LINE\n\`\`\`\n`;
+    TEXT["areas/devops/Secret/mail/workhorse.md"] = `# Mail\n\n\`\`\`mail\n- ${at(1)} workhorse (Workhorse · @nora) to everyone: PRIVATE LINE\n\`\`\`\n`;
     const reads: string[] = [];
     forgetMail();
     windowOf(1440);
@@ -175,7 +175,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-faces-private", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-faces-private", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const io = {
       read: async (path: string) => {
         reads.push(path);

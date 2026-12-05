@@ -7,10 +7,10 @@
  * the activity id fails the third (two bots on one connection collapse into one row); dropping the short name fails
  * three; dropping the `works_in` fallback fails one; the caret named by `presenceActor` again fails the last.
  *
- * Seyi, 2026-12-03: no row, caret or line ever shows the app ("@seyi's Cursor"). An unbound login is its person; where
+ * Seyi, 2026-12-03: no row, caret or line ever shows the app ("@nora's Cursor"). An unbound login is its person; where
  * its mailbox or the note's folder names one of its person's own bots, it is that bot, with the bot's mail name sent so
  * the console draws the bot's picture. Sabotage: dropping `ownBot` fails the unbound-bot checks; sending no `bot` key
- * fails the picture check; restoring `${owner}'s ${client}` in `presenceActor` fails every "@seyi" check.
+ * fails the picture check; restoring `${owner}'s ${client}` in `presenceActor` fails every "@nora" check.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +28,7 @@ function storeOf(bots, { cards = {}, mailboxes = {} } = {}) {
     get: () => ({ fetch: async (_url, init) => posted.push(JSON.parse(init.body)) }),
   };
   const store = {
-    actor: { workspaceId: "w1", grantId: "g1", clientId: "cursor", client: "Cursor", name: "@seyi", userId: "u1" },
+    actor: { workspaceId: "w1", grantId: "g1", clientId: "cursor", client: "Cursor", name: "@nora", userId: "u1" },
     presenceRooms: rooms,
     mail: { get: async (id) => mailboxes[id] ?? null },
     // Each card's front matter, as the tree's facts answer it.
@@ -65,7 +65,7 @@ test("a login bound as several bots shows as the one whose folder it works in, e
   await settle();
   const byPath = Object.fromEntries(posted.map((one) => [one.entries[0].path, one.actor.name]));
   assert.equal(byPath["bots/dorothy/notes.md"], "Dorothy");
-  assert.equal(byPath["todo.md"], "@seyi", "no guess between two bots, and never the app's name");
+  assert.equal(byPath["todo.md"], "@nora", "no guess between two bots, and never the app's name");
 });
 
 test("two bots on one connection are two rows, and an unbound login is its person, not the app", async () => {
@@ -78,7 +78,7 @@ test("two bots on one connection are two rows, and an unbound login is its perso
   const plain = storeOf([]);
   recordAgentActivity(plain.store, [{ kind: "read", path: "todo.md" }]);
   await plain.settle();
-  assert.equal(plain.posted[0].actor.name, "@seyi");
+  assert.equal(plain.posted[0].actor.name, "@nora");
   assert.equal(plain.posted[0].actor.bot, undefined, "a person has no bot key");
 });
 
@@ -90,7 +90,7 @@ test("a bot's long card name shows as its short name", async () => {
 });
 
 test("one connection that is several bots shows as the bot its mailbox joined as, else the one whose card works there", async () => {
-  // Sayo's bots share one Grok connector (Dev, 2026-11-27: "simply Pablo").
+  // Tess's bots share one Grok connector (Dev, 2026-11-27: "simply Pablo").
   const bots = [
     { bot: "pablo", name: "Pablo · Social Strategist" },
     { bot: "beth", name: "Beth" },
@@ -98,14 +98,14 @@ test("one connection that is several bots shows as the bot its mailbox joined as
   ];
   const cards = {
     "bots/pablo/about.md": { kind: "agent", works_in: ["areas/growth/Socials", "areas/growth/SEO"] },
-    "bots/beth/about.md": { kind: "agent", works_in: ["areas/growth/Socials/supaseyi"] },
+    "bots/beth/about.md": { kind: "agent", works_in: ["areas/growth/Socials/supanora"] },
     "bots/dorothy/about.md": { kind: "agent", works_in: ["areas/growth/Socials/contextdotlc"] },
   };
   const mailboxes = { mb1: { name: "dorothy", path: "bots/dorothy/mail/pablo.md" }, mb2: { name: "somebody-else" } };
   const { store, posted, settle } = storeOf(bots, { cards, mailboxes });
   recordAgentActivity(store, [{ kind: "read", path: "todo.md" }], { mailbox: "mb1" });
   recordAgentActivity(store, [{ kind: "read", path: "areas/growth/SEO/plan.md" }]);
-  recordAgentActivity(store, [{ kind: "edit", path: "areas/growth/Socials/supaseyi/drafts.md" }], { mailbox: "mb2" });
+  recordAgentActivity(store, [{ kind: "edit", path: "areas/growth/Socials/supanora/drafts.md" }], { mailbox: "mb2" });
   recordAgentActivity(store, [{ kind: "read", path: "areas/operations/x.md" }]);
   await settle();
   // Keyed by note: each call's lookup finishes in its own time.
@@ -114,8 +114,8 @@ test("one connection that is several bots shows as the bot its mailbox joined as
     {
       "todo.md": "Dorothy",
       "areas/growth/SEO/plan.md": "Pablo",
-      "areas/growth/Socials/supaseyi/drafts.md": "Beth",
-      "areas/operations/x.md": "@seyi",
+      "areas/growth/Socials/supanora/drafts.md": "Beth",
+      "areas/operations/x.md": "@nora",
     },
     "mailbox first, then the deepest works_in; a mailbox that is not one of its bots is ignored; nowhere, its person",
   );
@@ -134,10 +134,10 @@ test("a bot's write names the bot on the note's live caret, by the same rule", a
   assert.match(sent[0][1].actor.id, /^[0-9a-f]{16}$/, "the caret keeps the client's own id");
 
   const plain = storeOf([]);
-  assert.equal((await writerActor(plain.store, { path: "todo.md" })).name, "@seyi");
+  assert.equal((await writerActor(plain.store, { path: "todo.md" })).name, "@nora");
 });
 
-/** Seyi's own Finance bot card, and Sayo's, in the bots folder the tree lists. */
+/** Nora's own Finance bot card, and Tess's, in the bots folder the tree lists. */
 function withCards(fixture, cards) {
   fixture.store.treeEntries = async () => Object.keys(cards).map((key) => ({ key }));
   const facts = fixture.store.treeFacts;
@@ -149,13 +149,13 @@ function withCards(fixture, cards) {
 }
 
 const CARDS = {
-  "bots/seyi/finance/about.md": { kind: "agent", holder: "Finance · Books and taxes", belongs_to: "@seyi" },
-  "bots/sayo/pablo/about.md": { kind: "agent", holder: "Pablo · Social Strategist", belongs_to: "@sayo" },
+  "bots/nora/finance/about.md": { kind: "agent", holder: "Finance · Books and taxes", belongs_to: "@nora" },
+  "bots/tess/pablo/about.md": { kind: "agent", holder: "Pablo · Social Strategist", belongs_to: "@tess" },
 };
 
 test("an unbound login writing in its person's own bot's folder shows as that bot, with its picture key", async () => {
   const { store, posted, settle } = withCards(storeOf([]), CARDS);
-  recordAgentActivity(store, [{ kind: "edit", path: "bots/seyi/finance/ledger.md" }]);
+  recordAgentActivity(store, [{ kind: "edit", path: "bots/nora/finance/ledger.md" }]);
   await settle();
   assert.equal(posted[0].actor.name, "Finance");
   assert.equal(posted[0].actor.bot, "finance", "the console finds the card, and so the picture, by this key");
@@ -170,11 +170,11 @@ test("an unbound login whose mailbox joined as its person's bot shows as that bo
 
 test("an unbound login never shows as somebody else's bot, nor guesses one outside its folder", async () => {
   const fixture = withCards(storeOf([], { mailboxes: { mb1: { name: "pablo" } } }), CARDS);
-  recordAgentActivity(fixture.store, [{ kind: "edit", path: "bots/sayo/pablo/plan.md" }]);
+  recordAgentActivity(fixture.store, [{ kind: "edit", path: "bots/tess/pablo/plan.md" }]);
   recordAgentActivity(fixture.store, [{ kind: "edit", path: "areas/growth/plan.md" }], { mailbox: "mb1" });
   recordAgentActivity(fixture.store, [{ kind: "edit", path: "areas/finance/budget.md" }]);
   await fixture.settle();
-  assert.deepEqual(fixture.posted.map((one) => one.actor.name), ["@seyi", "@seyi", "@seyi"]);
+  assert.deepEqual(fixture.posted.map((one) => one.actor.name), ["@nora", "@nora", "@nora"]);
   assert.ok(fixture.posted.every((one) => !JSON.stringify(one).includes("Cursor")), "the app's name is never sent");
 });
 
@@ -183,11 +183,11 @@ test("the activity answer carries the bot's key beside its name and colour, and 
   const now = 1_000_000;
   const id = "0123456789abcdef";
   assert.ok(recordActivity(log, { entries: [{ kind: "edit", path: "areas/finance/q4.md" }], actor: { id, name: "Finance", bot: "finance" } }, now));
-  assert.ok(recordActivity(log, { entries: [{ kind: "read", path: "todo.md" }], actor: { id: "fedcba9876543210", name: "@seyi", bot: "<img src=x>" } }, now));
+  assert.ok(recordActivity(log, { entries: [{ kind: "read", path: "todo.md" }], actor: { id: "fedcba9876543210", name: "@nora", bot: "<img src=x>" } }, now));
   const answer = activityForCaller(log, now, () => true);
   const byName = Object.fromEntries(answer.agents.map((agent) => [agent.name, agent]));
   assert.equal(byName.Finance.bot, "finance");
   assert.match(byName.Finance.color, /^#[0-9a-f]{6}$/i);
-  assert.equal(byName["@seyi"].bot, undefined, "a key that is not a mail name is not drawn");
+  assert.equal(byName["@nora"].bot, undefined, "a key that is not a mail name is not drawn");
   assert.equal(answer.events.find((event) => event.actor.name === "Finance").actor.bot, "finance");
 });

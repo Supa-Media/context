@@ -1,5 +1,5 @@
 /**
- * `/mcp` keeps one resolved session per token for at most ten seconds (`src/http/mcpSessions.js`, Sayo 2026-12-02 on
+ * `/mcp` keeps one resolved session per token for at most ten seconds (`src/http/mcpSessions.js`, Sayo, 2026-12-02, on
  * Architect's conditions: `docs/decisions/texting-assistant/tex-service.md`).
  *
  * Architect's revocation test is the first two checks: a grant revoked in the control plane is refused once the fixed
@@ -133,7 +133,7 @@ test("a grant revoked in the control plane is refused once the ten seconds are u
   // Within the window the kept session still answers, but the binding is opened per request with the token and the
   // control plane refuses it for a revoked grant; the kept session is then dropped and the token asked again, so the
   // answer is the same refusal a request that kept nothing gets.
-  assert.equal(MCP_SESSION_TTL_MS, 10_000, "the stale window Sayo approved is ten seconds");
+  assert.equal(MCP_SESSION_TTL_MS, 10_000, "the stale window Tess approved is ten seconds");
   time.move(10_000 - 1);
   const early = await mcp(REVOKED_TOKEN);
   assert.equal(early.status, 401);

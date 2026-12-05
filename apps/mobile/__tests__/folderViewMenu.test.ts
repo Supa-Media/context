@@ -89,7 +89,7 @@ function mount(menu?: {
         entry: FOLDER,
         listing: LISTING,
         canSetVisibility: true,
-        contextLabel: "@seyi",
+        contextLabel: "@nora",
         onSelect: () => {},
         menu,
       } as never),

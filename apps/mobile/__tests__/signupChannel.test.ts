@@ -116,13 +116,13 @@ describe("the first touch", () => {
   test("the landing segment is from a fixed list: never a token or a handle", () => {
     expect(landingSegmentOf("/")).toBe("/");
     expect(landingSegmentOf("/s/abc123")).toBe("/s");
-    expect(landingSegmentOf("/seyi")).toBe("/other");
+    expect(landingSegmentOf("/nora")).toBe("/other");
     expect(landingSegmentOf("/Invite/x")).toBe("/invite");
     expect(landingSegmentOf("no-slash")).toBeUndefined();
   });
 
   test("a sent touch is cleaned again: only an http(s) origin, short fields, known paths", () => {
-    expect(firstTouchOf({ referrer: "javascript:alert(1)", source: " ".repeat(3), path: "/seyi", extra: "x" })).toEqual({});
+    expect(firstTouchOf({ referrer: "javascript:alert(1)", source: " ".repeat(3), path: "/nora", extra: "x" })).toEqual({});
     expect(firstTouchOf({ source: "a".repeat(500) })?.source).toHaveLength(100);
     expect(firstTouchOf("nope")).toBeUndefined();
     expect(referrerOriginOf("https://www.google.com/search?q=x")).toBe("https://www.google.com");

@@ -38,14 +38,14 @@ const ROOT = "areas";
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: {} },
-  { path: "areas/finance/about.md", properties: { owner: "@seyi", modes: ["Visionary", "Manager"], metrics: ["Monthly cost, target under $600"] } },
+  { path: "areas/finance/about.md", properties: { owner: "@nora", modes: ["Visionary", "Manager"], metrics: ["Monthly cost, target under $600"] } },
   { path: "areas/finance/budget.md", properties: {} },
   { path: "areas/finance/payroll/about.md", properties: { metrics: ["Payroll run on time"] } },
-  { path: "areas/engineering/about.md", properties: { owner: "@sayo", delegate: "Claude", modes: ["Doer"] } },
+  { path: "areas/engineering/about.md", properties: { owner: "@tess", delegate: "Claude", modes: ["Doer"] } },
   { path: "areas/engineering/on-call.md", properties: {} },
   { path: "areas/design/brand.md", properties: {} },
   { path: "areas/people/about.md", properties: { area: "false" } },
-  { path: "areas/people/sayo.md", properties: { holder: "@sayo", kind: "person", phone: "+1 555 010 0177", email: "sayo@example.com", delegation: "Tex" } },
+  { path: "areas/people/tess.md", properties: { holder: "@tess", kind: "person", phone: "+1 555 010 0177", email: "tess@example.com", delegation: "Tex" } },
 ];
 
 /** The fixture plus what the list tests need: a CSV, a page, a plain folder of two notes, and five files in design. */
@@ -331,7 +331,7 @@ describe("the Areas List", () => {
   describe("the Chart's cards (the owner, 2026-11-26)", () => {
     const DEEP: ListNote[] = [
       ...NOTES,
-      { path: "areas/finance/payroll/taxes/about.md", properties: { owner: "@seyi", metrics: ["Late filings, target 0"] } },
+      { path: "areas/finance/payroll/taxes/about.md", properties: { owner: "@nora", metrics: ["Late filings, target 0"] } },
     ];
     const chartOf = async (notes: ListNote[], overrides: Partial<AreasChartProps> = {}) => {
       if (mounted !== null) act(() => mounted!.unmount());
@@ -355,10 +355,10 @@ describe("the Areas List", () => {
       mounted = createRoot(container);
       await act(async () => mounted!.render(createElement(AreasChart, props)));
     };
-    const withSeyi = DEEP.map((note) => (note.path === "areas/finance/payroll/about.md" ? { ...note, properties: { ...note.properties, owner: "@seyi" } } : note));
+    const withNora = DEEP.map((note) => (note.path === "areas/finance/payroll/about.md" ? { ...note, properties: { ...note.properties, owner: "@nora" } } : note));
 
     test("a sub-area's box names its metric beside the value, so a bare 7 of 50 never stands alone", async () => {
-      await chartOf(withSeyi, { readingOf: (seat) => (seat.folder === "areas/finance/payroll" ? { value: "7", date: "2026-11-23", series: [7] } : undefined) });
+      await chartOf(withNora, { readingOf: (seat) => (seat.folder === "areas/finance/payroll" ? { value: "7", date: "2026-11-23", series: [7] } : undefined) });
       await press(one("area-fold-areas/finance"));
       const payroll = one("area-box-areas/finance/payroll");
       expect(strip(one("area-metric-name", payroll).textContent)).toBe("Payroll run on time");
@@ -366,7 +366,7 @@ describe("the Areas List", () => {
     });
 
     test("the verdict is the value's colour, its words only on the hover tip and to a screen reader", async () => {
-      await chartOf(withSeyi, { readingOf: (seat) => (seat.folder === "areas/finance" ? { value: "$640", date: "2026-11-23", series: [480, 640] } : undefined) });
+      await chartOf(withNora, { readingOf: (seat) => (seat.folder === "areas/finance" ? { value: "$640", date: "2026-11-23", series: [480, 640] } : undefined) });
       const finance = one("area-box-areas/finance");
       expect(strip(finance.textContent)).toContain("$640");
       expect(strip(one("area-metric", finance).textContent)).not.toContain("Needs a look");
@@ -376,7 +376,7 @@ describe("the Areas List", () => {
     });
 
     test("no reading yet sits in the value's place, with the goal", async () => {
-      await chartOf(withSeyi);
+      await chartOf(withNora);
       const finance = one("area-box-areas/finance");
       expect(strip(one("area-metric-value", finance).textContent)).toBe("No readings yet");
       expect(strip(finance.textContent)).toContain("under $600");
@@ -384,7 +384,7 @@ describe("the Areas List", () => {
 
     test("a sub-area with sub-areas of its own folds them, and what is unfolded is kept", async () => {
       const remember = { workspaceId: "ws_test", folder: ROOT };
-      await chartOf(withSeyi, { remember });
+      await chartOf(withNora, { remember });
       await press(one("area-fold-areas/finance"));
       expect(all("area-box-areas/finance/payroll/taxes")).toHaveLength(0);
       // "1 sub-area", never "inside" or a count of what needs a look (the owner, 2026-11-26).
@@ -393,7 +393,7 @@ describe("the Areas List", () => {
       expect(strip(document.body.textContent).toLowerCase()).not.toContain("a look");
       await press(one("area-fold-areas/finance/payroll"));
       expect(all("area-box-areas/finance/payroll/taxes")).toHaveLength(1);
-      await chartOf(withSeyi, { remember });
+      await chartOf(withNora, { remember });
       expect(all("area-box-areas/finance/payroll/taxes")).toHaveLength(1);
       // A sub-area with none of its own has no fold.
       expect(all("area-fold-areas/finance/payroll/taxes")).toHaveLength(0);

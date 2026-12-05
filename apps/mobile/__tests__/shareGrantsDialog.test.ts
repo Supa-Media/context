@@ -159,10 +159,10 @@ describe("a note with a list", () => {
 });
 
 describe("an @name outside the workspace", () => {
-  /** Answers as the control plane would: only `seyi` is somebody. */
+  /** Answers as the control plane would: only `nora` is somebody. */
   function FakeProbe({ handle, onAnswer }: { handle: string; onAnswer: (handle: string, found: boolean | undefined) => void }) {
     const { useEffect } = require("react") as typeof import("react");
-    useEffect(() => onAnswer(handle, handle === "seyi"), [handle, onAnswer]);
+    useEffect(() => onAnswer(handle, handle === "nora"), [handle, onAnswer]);
     return null;
   }
 
@@ -175,21 +175,21 @@ describe("an @name outside the workspace", () => {
 
   test("a name a person holds is offered, and adding it writes that handle", async () => {
     const { save } = mount(LIST, { HandleProbe: FakeProbe });
-    type("@seyi");
-    press(byId("share-suggest-@seyi"));
+    type("@nora");
+    press(byId("share-suggest-@nora"));
     await act(async () => press(byId("share-submit")));
     expect(save).toHaveBeenCalledWith({
       base: "team",
       grantees: [
         { email: "pat@example.test", role: "view" },
-        { handle: "@seyi", role: "view" },
+        { handle: "@nora", role: "view" },
       ],
     }, 1);
   });
 
   test("with nobody to ask, no @name row is ever drawn", () => {
     mount(LIST);
-    type("@seyi");
-    expect(byId("share-suggest-@seyi")).toBeNull();
+    type("@nora");
+    expect(byId("share-suggest-@nora")).toBeNull();
   });
 });

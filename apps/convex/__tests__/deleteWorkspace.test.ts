@@ -219,11 +219,11 @@ describe("deleteWorkspace", () => {
   test("a workspace is not deletable here — it goes with the account", async () => {
     const t = setupTest();
     const owner = await createUser(t, "owner@example.invalid");
-    const workspace = await createWorkspace(t, owner, "seyi", { kind: "personal" });
+    const workspace = await createWorkspace(t, owner, "nora", { kind: "personal" });
     const error = await captureError(() =>
       asUser(t, owner).mutation(api.functions.account.deleteWorkspace, {
         workspaceId: workspace,
-        confirmSlug: "seyi",
+        confirmSlug: "nora",
       }),
     );
     expect(errorCode(error)).toBe("PERSONAL_CONTEXT");

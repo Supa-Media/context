@@ -57,7 +57,7 @@ jest.mock("../features/meetings/useMeetings", () => ({
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
-  usePathname: () => "/console/@seyi",
+  usePathname: () => "/console/@nora",
 }));
 
 jest.mock("react-native-safe-area-context", () => ({

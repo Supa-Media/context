@@ -37,17 +37,17 @@ function view(overrides: Partial<MembersView>): MembersView {
 
 describe("who counts as somebody who shared with you", () => {
   test("a personal context you are a member of names its owner", () => {
-    // `@seyi` is not merely the context's address — it is the handle of the one
+    // `@nora` is not merely the context's address — it is the handle of the one
     // person who owns it, which is what makes it a person you can invite back.
     expect(
-      sharedWithYou([{ slug: "seyi", role: "member", kind: "personal" }]),
-    ).toEqual(["seyi"]);
+      sharedWithYou([{ slug: "nora", role: "member", kind: "personal" }]),
+    ).toEqual(["nora"]);
   });
 
   test("so does one you can edit — write access is still somebody else's context", () => {
     expect(
-      sharedWithYou([{ slug: "seyi", role: "editor", kind: "personal" }]),
-    ).toEqual(["seyi"]);
+      sharedWithYou([{ slug: "nora", role: "editor", kind: "personal" }]),
+    ).toEqual(["nora"]);
   });
 
   test("your own context is not somebody who shared with you", () => {
@@ -70,10 +70,10 @@ describe("suggesting only people who are not already here", () => {
     // an error, so this would not break — it would offer a button that does
     // nothing visible, which is worse than not offering it.
     const suggestions = shareBackSuggestions(
-      [{ slug: "seyi", role: "member", kind: "personal" }],
+      [{ slug: "nora", role: "member", kind: "personal" }],
       view({
         members: [
-          { userId: "u1", role: "member", name: "@seyi", joinedAt: 0, isMe: false },
+          { userId: "u1", role: "member", name: "@nora", joinedAt: 0, isMe: false },
         ],
       }),
     );
@@ -82,10 +82,10 @@ describe("suggesting only people who are not already here", () => {
 
   test("nor is somebody with an invitation already outstanding", () => {
     const suggestions = shareBackSuggestions(
-      [{ slug: "seyi", role: "member", kind: "personal" }],
+      [{ slug: "nora", role: "member", kind: "personal" }],
       view({
         invitations: [
-          { invitationId: "i1", invitee: "@seyi", role: "member", expiresAt: 0 },
+          { invitationId: "i1", invitee: "@nora", role: "member", expiresAt: 0 },
         ],
       }),
     );
@@ -94,9 +94,9 @@ describe("suggesting only people who are not already here", () => {
 
   test("the comparison ignores the @ and the case, because the field does too", () => {
     const suggestions = shareBackSuggestions(
-      [{ slug: "seyi", role: "member", kind: "personal" }],
+      [{ slug: "nora", role: "member", kind: "personal" }],
       view({
-        members: [{ userId: "u1", role: "member", name: "SEYI", joinedAt: 0, isMe: false }],
+        members: [{ userId: "u1", role: "member", name: "NORA", joinedAt: 0, isMe: false }],
       }),
     );
     expect(suggestions).toEqual([]);
@@ -107,27 +107,27 @@ describe("suggesting only people who are not already here", () => {
     // unguarded threw; treating an address as a handle would suppress the
     // wrong suggestion.
     const suggestions = shareBackSuggestions(
-      [{ slug: "seyi", role: "member", kind: "personal" }],
+      [{ slug: "nora", role: "member", kind: "personal" }],
       view({
         members: [
-          { userId: "u1", role: "member", email: "seyi@example.invalid", joinedAt: 0, isMe: false },
+          { userId: "u1", role: "member", email: "nora@example.invalid", joinedAt: 0, isMe: false },
         ],
       }),
     );
-    expect(suggestions).toEqual(["seyi"]);
+    expect(suggestions).toEqual(["nora"]);
   });
 
   test("several people who shared with you are all offered", () => {
     expect(
       shareBackSuggestions(
         [
-          { slug: "seyi", role: "member", kind: "personal" },
+          { slug: "nora", role: "member", kind: "personal" },
           { slug: "lk", role: "owner", kind: "personal" },
           { slug: "ada", role: "editor", kind: "personal" },
         ],
         EMPTY_VIEW,
       ),
-    ).toEqual(["seyi", "ada"]);
+    ).toEqual(["nora", "ada"]);
   });
 
   test("an account that was never shared with is offered nobody", () => {
@@ -165,7 +165,7 @@ describe("what the box says after an invitation is created", () => {
     // field with `@handle` — which is exactly the branch where no mail goes
     // out. Somebody invited this way finds out only if they open Context.
     const suggestion = shareBackSuggestions(
-      [{ slug: "seyi", role: "member", kind: "personal" }],
+      [{ slug: "nora", role: "member", kind: "personal" }],
       EMPTY_VIEW,
     )[0]!;
     expect(inviteOutcomeMessage(`@${suggestion}`).detail).toMatch(/nothing was mailed/i);

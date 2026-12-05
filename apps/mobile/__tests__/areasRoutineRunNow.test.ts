@@ -59,8 +59,8 @@ import { all, entry, host, mount, one, press, strip, unmountAll, windowOf } from
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: { agents: ["Grok Bot"] } },
-  { path: "areas/bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@seyi", works_in: ["areas/finance · 20%"] } },
-  { path: "areas/finance/about.md", properties: { owner: "@seyi", delegate: "Grok Bot", modes: ["Manager"] } },
+  { path: "areas/bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@nora", works_in: ["areas/finance · 20%"] } },
+  { path: "areas/finance/about.md", properties: { owner: "@nora", delegate: "Grok Bot", modes: ["Manager"] } },
   { path: DAILY, properties: { at: "10am", on: "weekdays", mode: "Manager" }, heading: "Manager loop" },
   { path: MONTHLY, properties: { at: "4pm", paused: "true" }, heading: "Month-end close" },
 ];

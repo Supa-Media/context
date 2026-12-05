@@ -18,7 +18,7 @@ test("the code is mailed only to the team inbox, and never logged", async () => 
 
 test("only a persona and a pull request number are accepted, and a missing preview is an error", async () => {
   const noop = { fetchImpl: async () => new Response("{}"), find: async () => "x", issue: () => "123456", log: () => {} };
-  await assert.rejects(main({ ...ENV, PERSONA: "seyi" }, noop), /PERSONA/);
+  await assert.rejects(main({ ...ENV, PERSONA: "nora" }, noop), /PERSONA/);
   await assert.rejects(main({ ...ENV, PR: "07" }, noop), /PR must/);
   await assert.rejects(main({ ...ENV, RESEND_API_KEY: "" }, noop), /RESEND_API_KEY/);
   await assert.rejects(main(ENV, { ...noop, find: async () => null }), /no preview deployment/);

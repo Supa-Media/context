@@ -9,20 +9,20 @@ import { attemptedHrefFrom } from "../features/auth/redirect";
  * measured evidence; this pins the behaviour.
  */
 describe("the URL a sign-in redirect carries", () => {
-  const ROUTER = "/console/@seyi?slug=%40seyi";
+  const ROUTER = "/console/@nora?slug=%40nora";
 
   test("the document's own URL wins over the router's reconstruction", () => {
     expect(
       attemptedHrefFrom(
-        { pathname: "/console/@seyi", search: "?note=3-resources%2Fa.md" },
+        { pathname: "/console/@nora", search: "?note=3-resources%2Fa.md" },
         ROUTER,
       ),
-    ).toBe("/console/@seyi?note=3-resources%2Fa.md");
+    ).toBe("/console/@nora?note=3-resources%2Fa.md");
   });
 
   test("a path with no query is the path", () => {
-    expect(attemptedHrefFrom({ pathname: "/console/@seyi", search: "" }, ROUTER)).toBe(
-      "/console/@seyi",
+    expect(attemptedHrefFrom({ pathname: "/console/@nora", search: "" }, ROUTER)).toBe(
+      "/console/@nora",
     );
   });
 
@@ -39,7 +39,7 @@ describe("the URL a sign-in redirect carries", () => {
       { pathname: null },
       { pathname: "" },
       // Not rooted, so not a path this app can return to.
-      { pathname: "console/@seyi", search: "?note=a.md" },
+      { pathname: "console/@nora", search: "?note=a.md" },
     ]) {
       expect(attemptedHrefFrom(browser, ROUTER)).toBe(ROUTER);
     }
@@ -48,9 +48,9 @@ describe("the URL a sign-in redirect carries", () => {
   test("a missing search is an empty one, never the string 'undefined'", () => {
     // Concatenating an absent `search` is how a redirect target picks up a
     // literal `undefined` and stops resolving to anything.
-    expect(attemptedHrefFrom({ pathname: "/console/@seyi" }, ROUTER)).toBe("/console/@seyi");
-    expect(attemptedHrefFrom({ pathname: "/console/@seyi", search: null }, ROUTER)).toBe(
-      "/console/@seyi",
+    expect(attemptedHrefFrom({ pathname: "/console/@nora" }, ROUTER)).toBe("/console/@nora");
+    expect(attemptedHrefFrom({ pathname: "/console/@nora", search: null }, ROUTER)).toBe(
+      "/console/@nora",
     );
   });
 
@@ -71,7 +71,7 @@ describe("the URL a sign-in redirect carries", () => {
     // `@` percent-encoded on one side, a trailing slash on the other: both
     // still name the page on screen, so its query survives.
     expect(
-      attemptedHrefFrom({ pathname: "/console/%40seyi/", search: "?note=a.md" }, ROUTER),
-    ).toBe("/console/%40seyi/?note=a.md");
+      attemptedHrefFrom({ pathname: "/console/%40nora/", search: "?note=a.md" }, ROUTER),
+    ).toBe("/console/%40nora/?note=a.md");
   });
 });

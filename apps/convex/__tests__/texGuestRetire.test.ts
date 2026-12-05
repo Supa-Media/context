@@ -291,7 +291,7 @@ describe("a real run", () => {
     const named = await w.t.run(async (ctx) => await visibleGrantedPaths(ctx, { userId: w.ada, workspaceId: w.pinned, paths }));
     expect(named.sort()).toEqual([...paths].sort());
     // Not another member of the pin, not an owner of it, not the editor of the source who is not named.
-    for (const userId of [w.mel, w.sayo, w.staff, w.bo]) {
+    for (const userId of [w.mel, w.tess, w.staff, w.bo]) {
       const { scope, grantedNames } = await clearanceOf(w, userId);
       expect(await visibleTo(w, scope, grantedNames), String(userId)).not.toEqual(expect.arrayContaining(paths));
       const seen = await w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.pinned, scope, ...(grantedNames === undefined ? {} : { grantedNames }), operation: { kind: "visiblePaths", paths } });
@@ -319,7 +319,7 @@ describe("a real run", () => {
     // The app opening it: the store is built with the chat its path names, so the read reaches the chat's object.
     expect(await readAs(w.mel)).toContain(MARKER);
     // A member of the pin who is not named on the home is refused by the rows, whichever object the note is kept in.
-    expect(await readAs(w.sayo)).toBe("FILE_NOT_FOUND");
+    expect(await readAs(w.tess)).toBe("FILE_NOT_FOUND");
   });
 
   test("a save under a chat's home reaches the chat's object for a person named on it, and is refused for anybody else", async () => {
@@ -341,10 +341,10 @@ describe("a real run", () => {
     // (`chatHomePaths`, the `write` arm): without that the store refuses the chat's key and this is STORAGE_FAILED.
     expect(await writeAs(w.mel, `tex/groups/${words}/packing.md`)).toBe("written");
     // The note's own row is sealed to the home's people, so a save at its path by anybody else is refused.
-    expect(await writeAs(w.sayo, `tex/groups/${words}/flights.md`)).toBe("FILE_NOT_FOUND");
+    expect(await writeAs(w.tess, `tex/groups/${words}/flights.md`)).toBe("FILE_NOT_FOUND");
     // And a path with no row of its own: the home's folder refuses it, so a stranger cannot plant a note in the
     // chat's object even though a path alone is what lets the ticket name that object.
-    expect(await writeAs(w.sayo, `tex/groups/${words}/planted.md`)).toBe("FILE_NOT_FOUND");
+    expect(await writeAs(w.tess, `tex/groups/${words}/planted.md`)).toBe("FILE_NOT_FOUND");
   });
 
   test("an arrival's row is sealed under the home, never opened to the pin's team", async () => {

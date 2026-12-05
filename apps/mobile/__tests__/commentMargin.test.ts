@@ -10,7 +10,7 @@
  *
  * Sabotage (run once, then restored): `stack` placing each card at its words
  * with no push-down failed the overlap test; dropping `viewerName` from
- * `pending.ts` failed the caret test ("Tex" instead of "Seyi’s Tex").
+ * `pending.ts` failed the caret test ("Tex" instead of "Nora’s Tex").
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
@@ -54,7 +54,7 @@ describe("the open card", () => {
   });
 
   test("the comment box has no microphone where the browser cannot listen", () => {
-    const model: CardModel = { draft: true, thread: null, prefill: "", viewer: "@seyi", editable: true, tex: true, people: [], run: null, texStates: [], deletable: [] };
+    const model: CardModel = { draft: true, thread: null, prefill: "", viewer: "@nora", editable: true, tex: true, people: [], run: null, texStates: [], deletable: [] };
     const none = () => null;
     const actions: CardActions = { send: none, close: () => {}, resolve: none, keep: none, undo: none, remove: none };
     const { root } = buildCard(model, actions);
@@ -85,14 +85,14 @@ describe("your own Tex's caret", () => {
       note: () => ({ workspace: "ws_test", noteId: "note_test", path: "Test.md" }),
       people: () => [],
     };
-    const doc = ["# Test", "", "<!--c:h1a2-->honest<!--/c:h1a2-->", "", "```comments", 'h1a2 "honest"', "- 2026-11-21T10:00:00Z @seyi: @Tex write a haiku starting with this word", "```", ""].join("\n");
+    const doc = ["# Test", "", "<!--c:h1a2-->honest<!--/c:h1a2-->", "", "```comments", 'h1a2 "honest"', "- 2026-11-21T10:00:00Z @nora: @Tex write a haiku starting with this word", "```", ""].join("\n");
     const parent = document.createElement("div");
     document.body.append(parent);
-    view = new EditorView({ parent, state: EditorState.create({ doc, extensions: [comments({ author: () => "@seyi" }), texInNote(), texInNoteHost.of(host)] }) });
+    view = new EditorView({ parent, state: EditorState.create({ doc, extensions: [comments({ author: () => "@nora" }), texInNote(), texInNoteHost.of(host)] }) });
     startTexRun(view, "h1a2", "write a haiku starting with this word");
     const started = Date.now();
     while (view.dom.querySelector(".cm-tex-caret") === null && Date.now() - started < 3000) await new Promise((r) => setTimeout(r, 20));
-    expect(view.dom.querySelector<HTMLElement>(".cm-tex-caret")?.dataset.who).toBe("Seyi’s Tex");
+    expect(view.dom.querySelector<HTMLElement>(".cm-tex-caret")?.dataset.who).toBe("Nora’s Tex");
     release();
     while (view.state.field(texRuns).has("h1a2") && Date.now() - started < 5000) await new Promise((r) => setTimeout(r, 20));
   });

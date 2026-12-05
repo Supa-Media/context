@@ -26,13 +26,13 @@ test("a route is named from a fixed list, never by what the path holds", () => {
   assert.equal(routeName("/mcpx"), "other");
   assert.equal(routeName("/presence/tree"), "presence/tree");
   assert.equal(routeName("/presence"), "presence");
-  assert.equal(routeName("/@seyi/projects/secret plan.md"), "page");
+  assert.equal(routeName("/@nora/projects/secret plan.md"), "page");
   // The app's file operations and search, bare or addressed to a workspace, are counted as themselves (2026-11-09).
   assert.equal(routeName("/files/trash"), "files");
-  assert.equal(routeName("/@seyi/files/trash"), "files");
+  assert.equal(routeName("/@nora/files/trash"), "files");
   assert.equal(routeName("/app/search"), "app");
-  assert.equal(routeName("/@seyi/mcp"), "mcp");
-  assert.equal(routeName("/@seyi"), "page");
+  assert.equal(routeName("/@nora/mcp"), "mcp");
+  assert.equal(routeName("/@nora"), "page");
   assert.equal(routeName("/t/abc123token/mcp"), "other");
   assert.equal(routeName(undefined), "other");
 });
@@ -49,10 +49,10 @@ test("a client's kind is coarse", () => {
 
 test("the gateway's point names the route, the client kind and the status class, and nothing from the URL", () => {
   const CALL_COUNTS = dataset();
-  const request = new Request("https://mcp.example.test/@seyi/private/plan.md?token=abc", { headers: { "user-agent": "Mozilla/5.0" } });
+  const request = new Request("https://mcp.example.test/@nora/private/plan.md?token=abc", { headers: { "user-agent": "Mozilla/5.0" } });
   countInbound({ CALL_COUNTS }, request, 404, 12);
   assert.deepEqual(CALL_COUNTS.points, [{ indexes: ["page"], blobs: ["in", "page", "browser", "4xx"], doubles: [1, 12] }]);
-  assert.doesNotMatch(JSON.stringify(CALL_COUNTS.points), /seyi|plan|token|abc/);
+  assert.doesNotMatch(JSON.stringify(CALL_COUNTS.points), /nora|plan|token|abc/);
   countInbound({}, request, 200, 1);
   countInbound({ CALL_COUNTS: { writeDataPoint: () => { throw new Error("full"); } } }, request, 200, 1);
 });

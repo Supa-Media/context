@@ -42,7 +42,7 @@ import { ancestorsOf, paddingOf, px, scrolls, viewportTopOf } from "./safeAreaGe
  *
  * ## What went wrong first, and why a per-screen fix was not the answer
  *
- * The context settings screen drew "@seyi settings" on the same line as the
+ * The context settings screen drew "@nora settings" on the same line as the
  * clock, with the Connected pill and Done behind the notch. It was not a
  * settings bug: five files in the whole app touched `useSafeAreaInsets` against
  * thirteen routes, so *every* screen that did not happen to go through
@@ -164,8 +164,8 @@ const { ShareScreen } = require("../features/share/ShareScreen") as typeof impor
 const { WebsitePage } = require("../features/site/website/WebsitePage") as typeof import("../features/site/website/WebsitePage");
 // The handle routes only resolve an address; this is the page they then draw.
 function websitePage(): ReactElement {
-  const page = { kind: "page", siteName: "Seyi", routePath: "/", audience: "public", title: "Home" } as const;
-  return createElement(WebsitePage, { name: "Seyi", view: { ...page, description: null, markdown: "# Home\n\nHello.", navigation: [] }, navigate: () => {}, signIn: () => {} });
+  const page = { kind: "page", siteName: "Nora", routePath: "/", audience: "public", title: "Home" } as const;
+  return createElement(WebsitePage, { name: "Nora", view: { ...page, description: null, markdown: "# Home\n\nHello.", navigation: [] }, navigate: () => {}, signIn: () => {} });
 }
 const { GoogleCallbackScreen } = require("../features/console/google/GoogleCallbackScreen") as typeof import("../features/console/google/GoogleCallbackScreen");
 const { CliConnectedScreen } = require("../features/cli/CliConnectedScreen") as typeof import("../features/cli/CliConnectedScreen");
@@ -690,7 +690,7 @@ describe("the console's panes, through the frame that carries them", () => {
               browse: false,
               failure: null,
               phone: true,
-              children: createElement(Text, null, "@seyi settings"),
+              children: createElement(Text, null, "@nora settings"),
             },
           ),
         },
@@ -816,7 +816,7 @@ describe("the console's panes, through the frame that carries them", () => {
 describe("the checker itself", () => {
   /**
    * The settings screen as it was: a scroller with a flat 12pt of top padding
-   * and no inset, which is what put "@seyi settings" on the clock's line.
+   * and no inset, which is what put "@nora settings" on the clock's line.
    *
    * Kept in the suite rather than reverted by hand once, because a checker
    * proved by a sabotage run somebody did in July is a checker nobody has
@@ -826,7 +826,7 @@ describe("the checker itself", () => {
     createElement(
       View,
       { style: { paddingTop: 12 } },
-      createElement(Text, null, "@seyi settings"),
+      createElement(Text, null, "@nora settings"),
     );
 
   test("rejects a screen that pays nothing", () => {

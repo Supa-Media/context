@@ -130,18 +130,18 @@ describe("New experiment", () => {
   ].join("\n");
 
   test("copies live's prompt and models, drops how live got there, and says what changes and from what", () => {
-    const text = experimentText(live, { job: "texting-assistant", basedOn: "live-5-2026-10-14", change: "Reminders rules move into a skill", by: "Seyi" });
+    const text = experimentText(live, { job: "texting-assistant", basedOn: "live-5-2026-10-14", change: "Reminders rules move into a skill", by: "Nora" });
     expect(text).toContain("You are Tex.");
     expect(text).toContain("  main: anthropic/claude-haiku-5-5");
     expect(text).toContain("based_on: live-5-2026-10-14");
     expect(text).toContain("change: Reminders rules move into a skill");
     expect(text).toContain("title: Reminders rules move into a skill");
-    expect(text).toContain("made_by: Seyi");
+    expect(text).toContain("made_by: Nora");
     expect(text).not.toMatch(/^from:|^live_since:|^promoted_by:|^came_from:/m);
   });
 
   test("a change on two lines is kept to one, so the front matter stays readable", () => {
-    const text = experimentText(live, { job: "texting-assistant", basedOn: "live-5", change: "Shorter\nhistory", by: "Seyi" });
+    const text = experimentText(live, { job: "texting-assistant", basedOn: "live-5", change: "Shorter\nhistory", by: "Nora" });
     expect(text).toContain("change: Shorter history");
   });
 

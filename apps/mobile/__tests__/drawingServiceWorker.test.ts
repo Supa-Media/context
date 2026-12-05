@@ -160,7 +160,7 @@ describe("what the worker will answer for", () => {
     // The positive control above matters here: without it this passes on a
     // worker that answers for nothing at all.
     expect((await handle(sw, `${ORIGIN}/index.html`)).answered).toBe(false);
-    expect((await handle(sw, `${ORIGIN}/console/@seyi`)).answered).toBe(false);
+    expect((await handle(sw, `${ORIGIN}/console/@nora`)).answered).toBe(false);
     expect((await handle(sw, `${ORIGIN}/drawing-assets/other/x.js`)).answered).toBe(false);
   });
 

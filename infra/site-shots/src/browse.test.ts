@@ -376,15 +376,15 @@ describe("popups (./popups.ts)", () => {
   it("puts typed words in directly only when the box ended up empty", async () => {
     const { page, state } = fakePage();
     state.held = 6;
-    const took = await runSteps(page, [{ do: "type", ref: 1, text: "Seyi O", enter: false, onlyOn: null }]);
+    const took = await runSteps(page, [{ do: "type", ref: 1, text: "Nora O", enter: false, onlyOn: null }]);
     expect(took.ran[0]).toEqual({ do: "type", ok: true });
     expect(state.setDirectly).toEqual([]);
     state.held = 0;
-    const lost = await runSteps(page, [{ do: "type", ref: 1, text: "Seyi O", enter: false, onlyOn: null }]);
+    const lost = await runSteps(page, [{ do: "type", ref: 1, text: "Nora O", enter: false, onlyOn: null }]);
     expect(lost.ran[0].reason).toMatch(/put in directly/);
     expect(state.setDirectly).toHaveLength(1);
     // A value is never read back: only how long it is.
-    expect(JSON.stringify(lost.page)).not.toContain("Seyi O");
+    expect(JSON.stringify(lost.page)).not.toContain("Nora O");
   });
 
   it("never puts a secret in directly on a page that moved while it was typed", async () => {

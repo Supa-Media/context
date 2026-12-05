@@ -118,8 +118,8 @@ describe("an MCP session covers the pinned context", () => {
     const t = setupTest();
     const { pinnedId } = await seedPinnedContext(t);
     await customerWithGrant(t, {
-      email: "sayo@example.invalid",
-      slug: "sayo",
+      email: "tess@example.invalid",
+      slug: "tess",
       token: "a",
     });
 
@@ -147,8 +147,8 @@ describe("an MCP session covers the pinned context", () => {
     const t = setupTest();
     await seedPinnedContext(t);
     const { workspaceId } = await customerWithGrant(t, {
-      email: "sayo@example.invalid",
-      slug: "sayo",
+      email: "tess@example.invalid",
+      slug: "tess",
       token: "a",
     });
 
@@ -168,8 +168,8 @@ describe("an MCP session covers the pinned context", () => {
     const t = setupTest();
     const { pinnedId } = await seedPinnedContext(t);
     await customerWithGrant(t, {
-      email: "sayo@example.invalid",
-      slug: "sayo",
+      email: "tess@example.invalid",
+      slug: "tess",
       token: "a",
     });
 
@@ -219,8 +219,8 @@ describe("an MCP session covers the pinned context", () => {
     await createWorkspace(t, stranger, "stranger-team", { kind: "shared" });
 
     await customerWithGrant(t, {
-      email: "sayo@example.invalid",
-      slug: "sayo",
+      email: "tess@example.invalid",
+      slug: "tess",
       token: "a",
     });
 
@@ -229,7 +229,7 @@ describe("an MCP session covers the pinned context", () => {
       { hashedAccessToken: hashed("a") },
     );
     expect(session!.workspaces.map((w) => w.slug).sort()).toEqual(
-      [PINNED_CONTEXT_SLUG, "sayo"].sort(),
+      [PINNED_CONTEXT_SLUG, "tess"].sort(),
     );
   });
 });
@@ -242,15 +242,15 @@ describe("the console lists the pinned context", () => {
   test("it is last, flagged, and read-only", async () => {
     const t = setupTest();
     const { pinnedId } = await seedPinnedContext(t);
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
 
-    expect(listed.map((w) => w.slug)).toEqual(["sayo", PINNED_CONTEXT_SLUG]);
+    expect(listed.map((w) => w.slug)).toEqual(["tess", PINNED_CONTEXT_SLUG]);
     expect(listed.at(-1)).toMatchObject({
       workspaceId: pinnedId,
       role: "member",
@@ -267,24 +267,24 @@ describe("the console lists the pinned context", () => {
     // `createdAt` sort would put at the head of everybody's list, above their
     // own workspace.
     await seedPinnedContext(t);
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
-    expect(listed[0]!.slug).toBe("sayo");
+    expect(listed[0]!.slug).toBe("tess");
   });
 
   test("a real member sees their own role and no flag", async () => {
     const t = setupTest();
     const { pinnedId } = await seedPinnedContext(t);
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
-    await addMember(t, pinnedId, sayo, "editor");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
+    await addMember(t, pinnedId, tess, "editor");
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
@@ -318,16 +318,16 @@ describe("a pinned reader may read and may not write", () => {
   async function pinnedReader() {
     const t = setupTest();
     const { pinnedId } = await seedPinnedContext(t);
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
-    return { t, pinnedId, sayo };
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
+    return { t, pinnedId, tess };
   }
 
   test("reads are authorized, at team scope", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
     expect(
       await t.query(internal.functions.files.authorizeFileAccess, {
-        actorUserId: sayo,
+        actorUserId: tess,
         workspaceId: pinnedId,
         minimum: "member",
       }),
@@ -342,9 +342,9 @@ describe("a pinned reader may read and may not write", () => {
   });
 
   test("`team` scope, so a private note of ours stays private", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
     const { scope } = await t.query(internal.functions.files.authorizeFileAccess, {
-      actorUserId: sayo,
+      actorUserId: tess,
       workspaceId: pinnedId,
       minimum: "member",
     });
@@ -356,10 +356,10 @@ describe("a pinned reader may read and may not write", () => {
   test.each(["editor", "owner"] as const)(
     "a %s-minimum operation is refused exactly as it refuses a stranger",
     async (minimum) => {
-      const { t, pinnedId, sayo } = await pinnedReader();
+      const { t, pinnedId, tess } = await pinnedReader();
       const error = await captureError(() =>
         t.query(internal.functions.files.authorizeFileAccess, {
-          actorUserId: sayo,
+          actorUserId: tess,
           workspaceId: pinnedId,
           minimum,
         }),
@@ -432,23 +432,23 @@ describe("a pinned reader may read and may not write", () => {
    * reader is a `member` and the default policy is `member`.
    */
   test("a pinned reader can be the actor on a form response", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
     expect(
       await t.query(internal.functions.forms.formActor, {
-        actorUserId: sayo,
+        actorUserId: tess,
         workspaceId: pinnedId,
       }),
-    ).toEqual({ name: "@sayo", role: "member" });
+    ).toEqual({ name: "@tess", role: "member" });
   });
 
   test("...and a stranger to a context is still refused as its actor", async () => {
-    const { t, sayo } = await pinnedReader();
+    const { t, tess } = await pinnedReader();
     const stranger = await createUser(t, "stranger@example.invalid");
     const theirs = await createWorkspace(t, stranger, "stranger");
 
     const error = await captureError(() =>
       t.query(internal.functions.forms.formActor, {
-        actorUserId: sayo,
+        actorUserId: tess,
         workspaceId: theirs,
       }),
     );
@@ -471,13 +471,13 @@ describe("a pinned reader may read and may not write", () => {
   });
 
   test("the pin does not authorize reads anywhere else", async () => {
-    const { t, sayo } = await pinnedReader();
+    const { t, tess } = await pinnedReader();
     const stranger = await createUser(t, "stranger@example.invalid");
     const theirs = await createWorkspace(t, stranger, "stranger");
 
     const error = await captureError(() =>
       t.query(internal.functions.files.authorizeFileAccess, {
-        actorUserId: sayo,
+        actorUserId: tess,
         workspaceId: theirs,
         minimum: "member",
       }),
@@ -490,9 +490,9 @@ describe("reach is not membership", () => {
   async function pinnedReader() {
     const t = setupTest();
     const { pinnedId } = await seedPinnedContext(t);
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
-    return { t, pinnedId, sayo };
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
+    return { t, pinnedId, tess };
   }
 
   /**
@@ -500,9 +500,9 @@ describe("reach is not membership", () => {
    * stored. This query returns every member's name and email to any member.
    */
   test("the member list refuses a pinned reader", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
     const error = await captureError(() =>
-      asUser(t, sayo).query(api.functions.workspaces.listMembers, {
+      asUser(t, tess).query(api.functions.workspaces.listMembers, {
         workspaceId: pinnedId,
       }),
     );
@@ -510,9 +510,9 @@ describe("reach is not membership", () => {
   });
 
   test("the storage binding refuses a pinned reader", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
     const error = await captureError(() =>
-      asUser(t, sayo).query(api.functions.storage.getStorageBinding, {
+      asUser(t, tess).query(api.functions.storage.getStorageBinding, {
         workspaceId: pinnedId,
       }),
     );
@@ -520,9 +520,9 @@ describe("reach is not membership", () => {
   });
 
   test("the audit trail refuses a pinned reader", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
     const error = await captureError(() =>
-      asUser(t, sayo).query(api.functions.audit.listEvents, {
+      asUser(t, tess).query(api.functions.audit.listEvents, {
         workspaceId: pinnedId,
       }),
     );
@@ -530,9 +530,9 @@ describe("reach is not membership", () => {
   });
 
   test("connected AI clients refuse a pinned reader", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
     const error = await captureError(() =>
-      asUser(t, sayo).query(api.functions.grants.listGrants, {
+      asUser(t, tess).query(api.functions.grants.listGrants, {
         workspaceId: pinnedId,
       }),
     );
@@ -550,15 +550,15 @@ describe("reach is not membership", () => {
    * people a way out that the product does not offer.
    */
   test("leaving is a no-op that cannot remove the pin", async () => {
-    const { t, pinnedId, sayo } = await pinnedReader();
+    const { t, pinnedId, tess } = await pinnedReader();
 
     expect(
-      await asUser(t, sayo).mutation(api.functions.workspaces.leaveWorkspace, {
+      await asUser(t, tess).mutation(api.functions.workspaces.leaveWorkspace, {
         workspaceId: pinnedId,
       }),
     ).toEqual({ left: false });
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
@@ -573,10 +573,10 @@ describe("reach is not membership", () => {
 describe("a deployment that has no such workspace", () => {
   test("the console list is unchanged", async () => {
     const t = setupTest();
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
@@ -595,8 +595,8 @@ describe("a deployment that has no such workspace", () => {
   test("an MCP session covers only the grant's own context", async () => {
     const t = setupTest();
     const { workspaceId } = await customerWithGrant(t, {
-      email: "sayo@example.invalid",
-      slug: "sayo",
+      email: "tess@example.invalid",
+      slug: "tess",
       token: "a",
     });
 
@@ -649,14 +649,14 @@ describe("the slug selects the pinned context; it does not make one", () => {
       kind: "shared",
       displayName: "Context",
     });
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
-    expect(listed.map((w) => w.slug)).toEqual(["sayo"]);
+    expect(listed.map((w) => w.slug)).toEqual(["tess"]);
   });
 
   test("...and cannot be read through the file path either", async () => {
@@ -666,13 +666,13 @@ describe("the slug selects the pinned context; it does not make one", () => {
       kind: "shared",
       displayName: "Context",
     });
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
 
     const error = await captureError(() =>
       t.query(internal.functions.files.authorizeFileAccess, {
         workspaceId: pinnedId,
-        actorUserId: sayo,
+        actorUserId: tess,
         minimum: "member" as const,
       }),
     );
@@ -687,8 +687,8 @@ describe("the slug selects the pinned context; it does not make one", () => {
       displayName: "Context",
     });
     await customerWithGrant(t, {
-      email: "sayo@example.invalid",
-      slug: "sayo",
+      email: "tess@example.invalid",
+      slug: "tess",
       token: "a",
     });
 
@@ -697,7 +697,7 @@ describe("the slug selects the pinned context; it does not make one", () => {
       { hashedAccessToken: hashed("a") },
     );
     expect(session!.workspaces).toHaveLength(1);
-    expect(session!.workspaces[0]!.slug).toBe("sayo");
+    expect(session!.workspaces[0]!.slug).toBe("tess");
   });
 
   test("an unverified staff address vouches for nothing", async () => {
@@ -717,14 +717,14 @@ describe("the slug selects the pinned context; it does not make one", () => {
       kind: "shared",
       displayName: "Context",
     });
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
-    expect(listed.map((w) => w.slug)).toEqual(["sayo"]);
+    expect(listed.map((w) => w.slug)).toEqual(["tess"]);
   });
 
   test("a PERSONAL workspace holding the name is not a shared context to pin", async () => {
@@ -736,13 +736,13 @@ describe("the slug selects the pinned context; it does not make one", () => {
     const staff = await createUser(t, "staff@example.invalid");
     vi.stubEnv("ADMIN_EMAILS", "staff@example.invalid");
     await createWorkspace(t, staff, PINNED_CONTEXT_SLUG);
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
 
-    const listed = await asUser(t, sayo).query(
+    const listed = await asUser(t, tess).query(
       api.functions.workspaces.listMyWorkspaces,
       {},
     );
-    expect(listed.map((w) => w.slug)).toEqual(["sayo"]);
+    expect(listed.map((w) => w.slug)).toEqual(["tess"]);
   });
 });

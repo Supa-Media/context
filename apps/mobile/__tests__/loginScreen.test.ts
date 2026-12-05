@@ -130,11 +130,11 @@ describe("signing in", () => {
     mockStatus = "admitted";
     const view = mount();
     expect(view.text()).not.toMatch(/invite only|waitlist/i);
-    await view.type("login-email", "Seyi@Example.com ");
+    await view.type("login-email", "Nora@Example.com ");
     await view.press("login-submit");
     // No landing page was drawn, so none is sent (`features/auth/landingPage.ts`); the first touch is, with no referrer.
-    expect(mockEntered).toEqual([{ email: "seyi@example.com", source: "login", touch: { path: "/" } }]);
-    expect(mockCalls).toEqual([{ email: "seyi@example.com" }]);
+    expect(mockEntered).toEqual([{ email: "nora@example.com", source: "login", touch: { path: "/" } }]);
+    expect(mockCalls).toEqual([{ email: "nora@example.com" }]);
     // Six digits and ten minutes are `@supa-media/convex`'s, not ours to change.
     expect(view.text()).toContain("six-digit code");
     expect(view.text()).toContain("ten minutes");
@@ -149,22 +149,22 @@ describe("signing in", () => {
   test("the sixth digit verifies — a pasted code with spaces included", async () => {
     mockCalls.length = 0;
     const view = mount();
-    await view.type("login-email", "seyi@example.com");
+    await view.type("login-email", "nora@example.com");
     await view.press("login-submit");
     await view.type("login-code", "392 41");
     expect(mockCalls).toHaveLength(1);
     await view.type("login-code", "392 418");
-    expect(mockCalls[1]).toEqual({ email: "seyi@example.com", code: "392418" });
+    expect(mockCalls[1]).toEqual({ email: "nora@example.com", code: "392418" });
     view.unmount();
   });
 
   test("Resend asks again and says the old code is spent; Change email goes back", async () => {
     mockCalls.length = 0;
     const view = mount();
-    await view.type("login-email", "seyi@example.com");
+    await view.type("login-email", "nora@example.com");
     await view.press("login-submit");
     await view.press("login-resend");
-    expect(mockCalls).toEqual([{ email: "seyi@example.com" }, { email: "seyi@example.com" }]);
+    expect(mockCalls).toEqual([{ email: "nora@example.com" }, { email: "nora@example.com" }]);
     expect(view.text()).toContain("The last one no longer works");
     await view.press("login-change-email");
     expect(view.byId("login-email")).not.toBeNull();
@@ -308,7 +308,7 @@ describe("signing in", () => {
     document.body.appendChild(container);
     const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
     act(() => {
-      root.render(createElement(SignInPreview, { kind: "email", email: "seyi@example.com" }));
+      root.render(createElement(SignInPreview, { kind: "email", email: "nora@example.com" }));
     });
     expect(container.textContent).toContain("is your Context code");
     expect(container.textContent).not.toMatch(/\d{6}/);
@@ -515,7 +515,7 @@ describe("arriving from a shared note", () => {
   });
 
   test("says someone shared a note, and opens on the email field", () => {
-    mockParams.next = "/console/@seyi?note=3-resources%2Fsetlist.md";
+    mockParams.next = "/console/@nora?note=3-resources%2Fsetlist.md";
     const view = mount();
     expect(view.text()).toContain("Someone shared a note with you");
     expect(view.text()).toContain("Sign in with your work email to open it.");
@@ -525,16 +525,16 @@ describe("arriving from a shared note", () => {
   });
 
   test("names nothing it could only know by looking up", () => {
-    mockParams.next = "/console/@public-worship?note=1-projects%2Fsunday-setlist.md";
+    mockParams.next = "/console/@harbor-choir?note=1-projects%2Fsunday-setlist.md";
     const view = mount();
-    expect(view.text()).not.toContain("public-worship");
+    expect(view.text()).not.toContain("harbor-choir");
     expect(view.text()).not.toContain("Sunday setlist");
     expect(view.text()).not.toContain("publicworship");
     view.unmount();
   });
 
   test("offers the phone instead, and that switches to the phone form", async () => {
-    mockParams.next = "/console/@seyi?note=3-resources%2Fsetlist.md";
+    mockParams.next = "/console/@nora?note=3-resources%2Fsetlist.md";
     const view = mount();
     expect(view.byId("login-use-phone")?.textContent).toBe("Use my phone instead");
     await view.press("login-use-phone");

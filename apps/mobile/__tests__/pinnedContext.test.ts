@@ -150,7 +150,7 @@ describe("onboarding does not count the pinned context", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("the rail draws the pinned context apart", () => {
-  const own = context({ slug: "sayo" });
+  const own = context({ slug: "tess" });
   const shared = context({ slug: "acme", kind: "shared", role: "editor" });
 
   test("it is last, whatever order it arrived in", () => {
@@ -160,12 +160,12 @@ describe("the rail draws the pinned context apart", () => {
       contexts: [PINNED, shared, own],
       claimable: false,
     });
-    expect(group.contexts.map((c) => c.slug)).toEqual(["sayo", "acme", "context-lc"]);
+    expect(group.contexts.map((c) => c.slug)).toEqual(["tess", "acme", "context-lc"]);
   });
 
   test("the person's own workspace still leads", () => {
     const group = railGroup({ contexts: [shared, PINNED, own], claimable: false });
-    expect(group.contexts[0]!.slug).toBe("sayo");
+    expect(group.contexts[0]!.slug).toBe("tess");
   });
 
   test("the order in between is still the control plane's", () => {
@@ -175,7 +175,7 @@ describe("the rail draws the pinned context apart", () => {
       claimable: false,
     });
     expect(group.contexts.map((c) => c.slug)).toEqual([
-      "sayo",
+      "tess",
       "acme",
       "publicworship",
       "context-lc",
@@ -204,7 +204,7 @@ describe("the rail draws the pinned context apart", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("the phone strip keeps the pinned pill last", () => {
-  const own = context({ slug: "sayo" });
+  const own = context({ slug: "tess" });
   const shared = context({ slug: "acme", kind: "shared", role: "editor" });
 
   test("recency does not move it", () => {
@@ -214,7 +214,7 @@ describe("the phone strip keeps the pinned pill last", () => {
       { slug: "context-lc" },
       { slug: "acme" },
     ]);
-    expect(ordered.map((c) => c.slug)).toEqual(["acme", "sayo", "context-lc"]);
+    expect(ordered.map((c) => c.slug)).toEqual(["acme", "tess", "context-lc"]);
   });
 
   test("the divider has exactly one pill after it", () => {
@@ -226,12 +226,12 @@ describe("the phone strip keeps the pinned pill last", () => {
 
   test("a strip with no pinned context is untouched", () => {
     const ordered = stripOrder([own, shared], null, [{ slug: "acme" }]);
-    expect(ordered.map((c) => c.slug)).toEqual(["acme", "sayo"]);
+    expect(ordered.map((c) => c.slug)).toEqual(["acme", "tess"]);
   });
 
   test("the context being read is still drawn in the breadcrumb, not here", () => {
     const ordered = stripOrder([own, PINNED], "context-lc", []);
-    expect(ordered.map((c) => c.slug)).toEqual(["sayo"]);
+    expect(ordered.map((c) => c.slug)).toEqual(["tess"]);
   });
 });
 

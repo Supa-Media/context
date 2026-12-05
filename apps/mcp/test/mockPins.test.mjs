@@ -24,11 +24,11 @@ const MOCK = "<!doctype html><h1>Plans</h1><button>Choose Team</button>";
 
 export function runMockPinFormatChecks(check) {
   const note = `# Checkout\n\n![[checkout.html]]\n`;
-  const first = addPin(note, { embed: "checkout.html", x: 0.41234, y: 0.318, hash: mockHash(MOCK), author: "@seyi", body: "Make this the default focus.\nAnd bigger.", at: AT, id: "p3k9" });
+  const first = addPin(note, { embed: "checkout.html", x: 0.41234, y: 0.318, hash: mockHash(MOCK), author: "@nora", body: "Make this the default focus.\nAnd bigger.", at: AT, id: "p3k9" });
   const once = applyChanges(note, first.changes);
   check(
     "mock pins: the block holds the header, the pin line and the comment",
-    once.endsWith(`\`\`\`comments\np3k9 "checkout.html"\n@ pin "checkout.html" 0.4123 0.3180 ${mockHash(MOCK)}\n- ${AT} @seyi: Make this the default focus.\n    And bigger.\n\`\`\`\n`),
+    once.endsWith(`\`\`\`comments\np3k9 "checkout.html"\n@ pin "checkout.html" 0.4123 0.3180 ${mockHash(MOCK)}\n- ${AT} @nora: Make this the default focus.\n    And bigger.\n\`\`\`\n`),
   );
   const [pin] = parsePins(once);
   check("mock pins: a pin reads back with its mock, place and hash", pin?.embed === "checkout.html" && pin.x === 0.4123 && pin.y === 0.318 && pin.hash === mockHash(MOCK));
@@ -39,11 +39,11 @@ export function runMockPinFormatChecks(check) {
   check("mock pins: the comments parser still reads a pin as one thread and credits nothing to a neighbour", plain.length === 1 && plain[0].quote === "checkout.html" && plain[0].events.length === 1);
 
   const second = applyChanges(once, addPin(once, { embed: "inline:1", x: 0, y: 1, hash: mockHash("<p>x</p>"), author: "Claude", body: "Too tight", at: AT, id: "q1w2" }).changes);
-  const third = applyChanges(second, addPin(second, { embed: "checkout.html", x: 1, y: 0, hash: mockHash(MOCK), author: "@sayo", body: "Price is small", at: AT, id: "r5t6" }).changes);
+  const third = applyChanges(second, addPin(second, { embed: "checkout.html", x: 1, y: 0, hash: mockHash(MOCK), author: "@tess", body: "Price is small", at: AT, id: "r5t6" }).changes);
   check("mock pins: pins on one mock are numbered in the order they were made", pinsOn(third, "checkout.html").map((one) => `${one.number}:${one.thread.id}`).join(",") === "1:p3k9,2:r5t6");
   const replied = applyChanges(third, appendEvent(third, { thread: "p3k9", kind: "comment", author: "Claude", body: "Done", at: AT }).changes);
   check("mock pins: a reply lands in the pin's thread and keeps the pin", pinsOn(replied, "checkout.html")[0]?.thread.events.length === 2 && parsePins(replied).length === 3);
-  const removed = applyChanges(replied, deleteComment(replied, { thread: "p3k9", index: 0, expect: { at: AT, author: "@seyi" } }).changes);
+  const removed = applyChanges(replied, deleteComment(replied, { thread: "p3k9", index: 0, expect: { at: AT, author: "@nora" } }).changes);
   check("mock pins: deleting a pin's thread takes its pin line with it", !removed.includes("@ pin \"checkout.html\" 0.4123") && parsePins(removed).length === 2);
 
   const quoted = "# A\n\nsome words\n\n```comments\nk7f2 \"some words\"\n@ pin \"checkout.html\" 0.5 0.5 aaaaaaaa\n- 2026-01-01T00:00:00Z X: hi\n```\n";
@@ -58,9 +58,9 @@ export function runMockPinFormatChecks(check) {
   // The device a pin was made on: Desktop is the default and never written, so a desktop pin's line is the line
   // every earlier reader parses; a mobile pin says so at the end of its line.
   check("mock pins: a pin made with no device reads back as made on Desktop", pin?.viewport === "desktop" && !once.includes(" desktop\n"));
-  const phone = applyChanges(note, addPin(note, { embed: "checkout.html", x: 0.5, y: 0.25, hash: mockHash(MOCK), author: "@seyi", body: "Thumb reach", at: AT, id: "m0b1", viewport: "mobile" }).changes);
+  const phone = applyChanges(note, addPin(note, { embed: "checkout.html", x: 0.5, y: 0.25, hash: mockHash(MOCK), author: "@nora", body: "Thumb reach", at: AT, id: "m0b1", viewport: "mobile" }).changes);
   check("mock pins: a pin made on Mobile records it on its pin line", phone.includes(`@ pin "checkout.html" 0.5000 0.2500 ${mockHash(MOCK)} mobile\n`) && parsePins(phone)[0]?.viewport === "mobile");
-  const desk = applyChanges(note, addPin(note, { embed: "checkout.html", x: 0.5, y: 0.25, hash: mockHash(MOCK), author: "@seyi", body: "Wide", at: AT, id: "d3sk", viewport: "desktop" }).changes);
+  const desk = applyChanges(note, addPin(note, { embed: "checkout.html", x: 0.5, y: 0.25, hash: mockHash(MOCK), author: "@nora", body: "Wide", at: AT, id: "d3sk", viewport: "desktop" }).changes);
   check("mock pins: a pin made on Desktop is written exactly as before devices", desk.includes(`@ pin "checkout.html" 0.5000 0.2500 ${mockHash(MOCK)}\n`) && parsePins(desk)[0]?.viewport === "desktop");
   check("mock pins: an earlier reader keeps a mobile pin's thread as an ordinary one", parseComments(phone).threads.length === 1 && parseComments(phone).threads[0].events[0]?.text === "Thumb reach");
   check("mock pins: a device that is not one is refused", typeof addPin(note, { embed: "checkout.html", x: 0.5, y: 0.5, hash: "aaaaaaaa", author: "a", body: "b", viewport: "tablet" }).error === "string");
@@ -121,7 +121,7 @@ export async function runMockPinToolChecks(check, { call, contextStore, storedTe
       parsePins(await storedText(hiddenNote)).length === 0,
   );
   // A pin written by hand on a held-back mock is listed (it is the note's own text) but never says whether the mock changed.
-  await contextStore.put(hiddenNote, `# H\n\n![[1-projects/private/secret.html]]\n\n\`\`\`comments\nz9z9 "secret"\n@ pin "1-projects/private/secret.html" 0.5 0.5 00000000\n- ${AT} @seyi: hi\n\`\`\`\n`);
+  await contextStore.put(hiddenNote, `# H\n\n![[1-projects/private/secret.html]]\n\n\`\`\`comments\nz9z9 "secret"\n@ pin "1-projects/private/secret.html" 0.5 0.5 00000000\n- ${AT} @nora: hi\n\`\`\`\n`);
   const heldRead = (await call(CODEX, "read_note", { path: hiddenNote }))?.content?.[0]?.text ?? "";
-  check("mock pins via MCP: a pin on a mock the reader may not open never says whether it changed", /^embed not read: 1-projects\/private\/secret\.html\n  pin 1 \(thread z9z9, open\) at x 0\.5, y 0\.5 by @seyi: "hi"$/m.test(heldRead) && !heldRead.includes("mock changed"));
+  check("mock pins via MCP: a pin on a mock the reader may not open never says whether it changed", /^embed not read: 1-projects\/private\/secret\.html\n  pin 1 \(thread z9z9, open\) at x 0\.5, y 0\.5 by @nora: "hi"$/m.test(heldRead) && !heldRead.includes("mock changed"));
 }

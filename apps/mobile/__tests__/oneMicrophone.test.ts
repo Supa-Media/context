@@ -117,7 +117,7 @@ const FILE = ["# Weekly sync", "", "The first paragraph of the note itself.", ""
 
 /** Wired as `(app)/console/_layout.tsx` wires it, for a note you own. */
 const PAGE: VoicePage = {
-  context: { slug: "seyi", kind: "personal", role: "owner" },
+  context: { slug: "nora", kind: "personal", role: "owner" },
   notePath: PATH,
   writable: true,
   noteVisibility: "private",

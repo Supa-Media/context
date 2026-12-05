@@ -16,10 +16,10 @@ import { captionFor, groupLabel } from "../features/console/files/listBlock/word
 import { livePreview, markdownLanguage } from "../features/console/files/livePreview";
 
 const NOTES: ListNote[] = [
-  { path: "1-projects/web/overview.md", updatedAt: 3, properties: { status: "active", owner: "Seyi" }, heading: "Website folder" },
-  { path: "1-projects/web/renderer.md", updatedAt: 4, properties: { status: "done", owner: "Seyi" } },
+  { path: "1-projects/web/overview.md", updatedAt: 3, properties: { status: "active", owner: "Nora" }, heading: "Website folder" },
+  { path: "1-projects/web/renderer.md", updatedAt: 4, properties: { status: "done", owner: "Nora" } },
   { path: "1-projects/web/members.md", updatedAt: 2, properties: { status: "active", owner: "Ada" } },
-  { path: "1-projects/incident.md", updatedAt: 9, properties: { status: "done", owner: "Seyi" } },
+  { path: "1-projects/incident.md", updatedAt: 9, properties: { status: "done", owner: "Nora" } },
   { path: "1-projects/later.md", updatedAt: 1, properties: { status: "paused" } },
   { path: "1-projects/idea.md", updatedAt: 8, properties: {} },
 ];

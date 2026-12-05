@@ -11,7 +11,7 @@
  *
  * `select` decided folder-ness with `findEntry`, which looks a path up in its
  * *parent's* listing. On a cold load — a link opened straight into
- * `/console/@seyi?note=1-projects/pilot`, nothing expanded yet — the parent is
+ * `/console/@nora?note=1-projects/pilot`, nothing expanded yet — the parent is
  * absent, so the entry is unknown, so the folder fell through to `readNote` and
  * got `FILE_NOT_FOUND`.
  *

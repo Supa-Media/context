@@ -161,8 +161,8 @@ function console_(
 
   return {
     demo: false,
-    viewer: { name: "Seyi", handle: "@seyi" },
-    contexts: [{ id: WORKSPACE, slug: "seyi", name: "Seyi", kind: "personal", role: "owner" }],
+    viewer: { name: "Nora", handle: "@nora" },
+    contexts: [{ id: WORKSPACE, slug: "nora", name: "Nora", kind: "personal", role: "owner" }],
     selectedContextId: WORKSPACE,
     selectContext: () => {},
     graph: { nodes: [], edges: [] },

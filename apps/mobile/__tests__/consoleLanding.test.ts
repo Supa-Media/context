@@ -132,7 +132,7 @@ function mountLandingSync(data: ConsoleData): HTMLElement {
 }
 
 const CONTEXTS = [
-  { id: "w1", slug: "seyi", displayName: "seyi", role: "owner", kind: "personal", status: "ok" },
+  { id: "w1", slug: "nora", displayName: "nora", role: "owner", kind: "personal", status: "ok" },
   { id: "w2", slug: "lk", displayName: "lk", role: "member", kind: "personal", status: "ok" },
 ] as unknown as ConsoleData["contexts"];
 
@@ -144,13 +144,13 @@ describe("signing in lands on your notes", () => {
     const redirect = container.querySelector('[data-testid="redirect"]');
 
     expect(redirect).not.toBeNull();
-    expect(redirect!.getAttribute("data-href")).toBe("/console/@seyi");
+    expect(redirect!.getAttribute("data-href")).toBe("/console/@nora");
   });
 
   test("tex.lc's ?tex=1 rides the redirect, so the workspace opens on Tex (`aside/texAsk.ts`)", async () => {
     mockQuery = { tex: "1" };
     const container = await mountLanding(dataWith(CONTEXTS));
-    expect(container.querySelector('[data-testid="redirect"]')!.getAttribute("data-href")).toBe("/console/@seyi?tex=1");
+    expect(container.querySelector('[data-testid="redirect"]')!.getAttribute("data-href")).toBe("/console/@nora?tex=1");
   });
 
   test("and paints nothing at all while a device with contexts in hand is asked", () => {

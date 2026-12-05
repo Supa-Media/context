@@ -28,16 +28,16 @@ const finish = (t: TestConvex, userId: Id<"users">, name: string) =>
 
 /** An owner opens a shared workspace to the domain, and `kayla` joins through it. */
 async function domainJoiner(t: TestConvex) {
-  const seyi = await createUser(t, "ada@choir.example");
-  const team = await createWorkspace(t, seyi, "pw", { kind: "shared" });
-  await asUser(t, seyi).mutation(api.functions.workspaceDomains.addWorkspaceDomain, {
+  const nora = await createUser(t, "ada@choir.example");
+  const team = await createWorkspace(t, nora, "pw", { kind: "shared" });
+  await asUser(t, nora).mutation(api.functions.workspaceDomains.addWorkspaceDomain, {
     workspaceId: team,
     domain: "choir.example",
   });
   const kayla = await createUser(t, "kim.ortega@choir.example");
   await asUser(t, kayla).mutation(api.functions.workspaceDomains.joinWithDomain, { slug: "pw" });
   await confirmPhoneAndEmail(t, kayla);
-  return { seyi, kayla, team };
+  return { nora, kayla, team };
 }
 
 /** What the setup screen confirms before Continue: a phone and a personal email. */
@@ -83,8 +83,8 @@ describe("mySetup", () => {
 
   test("reads only the caller's own setup, never another person's", async () => {
     const t = setupTest();
-    const { seyi, kayla } = await domainJoiner(t);
-    const seen = await mySetup(t, seyi);
+    const { nora, kayla } = await domainJoiner(t);
+    const seen = await mySetup(t, nora);
     expect(seen?.email).toBe("ada@choir.example");
     expect(seen?.suggestedName).toBe("Ada");
     expect(seen?.needsSetup).toBe(false);
@@ -157,9 +157,9 @@ describe("finishSetup", () => {
 
   test("a domain joiner without a confirmed phone and personal email is refused, and nothing is made", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "ada@choir.example");
-    const team = await createWorkspace(t, seyi, "pw", { kind: "shared" });
-    await asUser(t, seyi).mutation(api.functions.workspaceDomains.addWorkspaceDomain, { workspaceId: team, domain: "choir.example" });
+    const nora = await createUser(t, "ada@choir.example");
+    const team = await createWorkspace(t, nora, "pw", { kind: "shared" });
+    await asUser(t, nora).mutation(api.functions.workspaceDomains.addWorkspaceDomain, { workspaceId: team, domain: "choir.example" });
     const lee = await createUser(t, "lee@choir.example");
     await asUser(t, lee).mutation(api.functions.workspaceDomains.joinWithDomain, { slug: "pw" });
     expect(errorCode(await captureError(() => finish(t, lee, "Lee")))).toBe("SETUP_INCOMPLETE");
@@ -183,14 +183,14 @@ describe("finishSetup", () => {
 
   test("never touches another person's workspace", async () => {
     const t = setupTest();
-    const { seyi, kayla, team } = await domainJoiner(t);
+    const { nora, kayla, team } = await domainJoiner(t);
     await finish(t, kayla, "Kim Ortega");
-    const seyisOwner = await t.run((ctx) =>
+    const norasOwner = await t.run((ctx) =>
       ctx.db
         .query("workspaceMembers")
-        .withIndex("by_workspace_user", (q) => q.eq("workspaceId", team).eq("userId", seyi))
+        .withIndex("by_workspace_user", (q) => q.eq("workspaceId", team).eq("userId", nora))
         .first(),
     );
-    expect(seyisOwner?.role).toBe("owner");
+    expect(norasOwner?.role).toBe("owner");
   });
 });

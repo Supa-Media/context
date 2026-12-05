@@ -18,7 +18,7 @@ import { act } from "react";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Grok Bot's webhook is saved, so Context can reach it; Socials has none (`botHookList`, read by every member).
-const HOOKS = [{ bot: "grok-bot", host: "bot.example.com", headerEnds: null, setByName: "seyi", lastCallAt: null, lastCallOk: null, lastCallStatus: null, canReplace: true }];
+const HOOKS = [{ bot: "grok-bot", host: "bot.example.com", headerEnds: null, setByName: "nora", lastCallAt: null, lastCallOk: null, lastCallStatus: null, canReplace: true }];
 jest.mock("convex/react", () => ({
   useQuery: (ref: unknown) => ((jest.requireActual("convex/server") as { getFunctionName: (ref: unknown) => string }).getFunctionName(ref).endsWith("botHookList") ? HOOKS : []),
   useAction: () => async () => ({ ok: true, status: 200 }),
@@ -51,12 +51,12 @@ import { all, entry, host, mount, one, press, strip, unmountAll, windowOf, type 
 const NOTES: ListNote[] = [
   { path: "areas/about.md", properties: { agents: ["Grok Bot", "Socials"] } },
   { path: "areas/bots/about.md", properties: { area: "false" } },
-  { path: "bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@seyi", reach: "webhook", works_in: ["areas/scorecard · 20%"] } },
+  { path: "bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@nora", reach: "webhook", works_in: ["areas/scorecard · 20%"] } },
   // Still where bots lived first, inside the Areas folder.
-  { path: "areas/bots/socials/about.md", properties: { holder: "Socials", kind: "agent", bot: "muse", belongs_to: "@shyoh" } },
+  { path: "areas/bots/socials/about.md", properties: { holder: "Socials", kind: "agent", bot: "muse", belongs_to: "@wren" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
   { path: "areas/scorecard/mail/socials.md", properties: {} },
-  { path: "areas/growth/about.md", properties: { owner: "@shyoh", delegate: "Socials" } },
+  { path: "areas/growth/about.md", properties: { owner: "@wren", delegate: "Socials" } },
 ];
 
 const BODIES: Record<string, string> = {
@@ -110,13 +110,13 @@ describe("The bots folder", () => {
     const view = strip(one("areas-bots-view").textContent);
     expect(view.indexOf("Grok Bot")).toBeLessThan(view.indexOf("Socials"));
     expect(view).toContain("20% of its week here");
-    expect(view).toContain("@shyoh's · only @shyoh can change them");
+    expect(view).toContain("@wren's · only @wren can change them");
     await press(one("areas-bot-Grok Bot"));
     await settle();
     expect(strip(one("bot-panel-whose").textContent)).toBe("Yours: only you change its setup, where it works and its caps.");
     // No file path in the panel (Dev2, 2026-11-26: "no need to show the full path").
     expect(strip(one("bot-panel-mail-note").textContent)).toContain("Mail, not a chat.");
-    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("mail/seyi.md");
+    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("mail/nora.md");
     // Its activity is what it wrote in Context mail.
     expect(strip(one("bot-panel").textContent)).toContain("Thanks, scored it.");
     // Where it works, with its cap, which its person sets.
@@ -130,7 +130,7 @@ describe("The bots folder", () => {
     windowOf(1440);
     const notes: ListNote[] = [
       { path: "areas/about.md", properties: { agents: ["Tex Quality"] } },
-      { path: "bots/tex-quality/about.md", properties: { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@seyi", avatar: "upload-55ce2aa2414a28d4.webp" } },
+      { path: "bots/tex-quality/about.md", properties: { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@nora", avatar: "upload-55ce2aa2414a28d4.webp" } },
     ];
     const reads: string[] = [];
     const base = host([], { notes, bodies: {}, files: [] });
@@ -146,7 +146,7 @@ describe("The bots folder", () => {
     windowOf(1440);
     const notes: ListNote[] = [
       { path: "areas/about.md", properties: { agents: ["Grok Bot"] } },
-      { path: "bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@seyi", avatar: "upload-000000000000000b.webp", "avatar-dark": "upload-000000000000000d.webp" } },
+      { path: "bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@nora", avatar: "upload-000000000000000b.webp", "avatar-dark": "upload-000000000000000d.webp" } },
     ];
     const drawn = async (appearance: "light" | "dark") => {
       resetAppearanceForTests({ appearance });
@@ -174,8 +174,8 @@ describe("The bots folder", () => {
     await settle();
     await press(one("areas-bot-Socials"));
     await settle();
-    expect(strip(one("bot-panel-whose").textContent)).toBe("Only @shyoh changes its setup, where it works and its caps.");
-    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("socials/mail/seyi.md");
+    expect(strip(one("bot-panel-whose").textContent)).toBe("Only @wren changes its setup, where it works and its caps.");
+    expect(strip(one("bot-panel-mail-note").textContent)).not.toContain("socials/mail/nora.md");
     await press(one("bot-panel-tab-works"));
     expect(all("bot-panel-cap-Weekly cap for Growth")).toHaveLength(0);
   });
@@ -189,7 +189,7 @@ describe("The bots folder", () => {
     expect(strip(one("bot-panel-whose").textContent)).toBe("Yours: only you change its setup, where it works and its caps.");
     await press(one("bot-panel-refresh"));
     await settle();
-    expect(files.some((line) => line.startsWith("create bots/grok-bot/mail/seyi.md\n# Mail with Grok Bot"))).toBe(true);
+    expect(files.some((line) => line.startsWith("create bots/grok-bot/mail/nora.md\n# Mail with Grok Bot"))).toBe(true);
     // Refresh is one line naming the one call that runs the whole setup (Dev, 2026-11-27: "could we make a context mcp
     // action that makes it easier?"); its answer carries the relay routine, the picture and the check
     // (`apps/mcp/test/botLogins.test.mjs` "setup_bot").
@@ -232,8 +232,8 @@ describe("The bots folder", () => {
     await settle();
     await press(one("bots-refresh-all"));
     await settle();
-    expect(files.some((line) => line.startsWith("create bots/grok-bot/mail/seyi.md\n"))).toBe(true);
-    expect(files.some((line) => line.startsWith("create areas/bots/socials/mail/seyi.md\n"))).toBe(true);
+    expect(files.some((line) => line.startsWith("create bots/grok-bot/mail/nora.md\n"))).toBe(true);
+    expect(files.some((line) => line.startsWith("create areas/bots/socials/mail/nora.md\n"))).toBe(true);
     expect(strip(one("bots-refresh-all-said").textContent)).toBe("Refreshed 2 bots");
     await press(one("areas-bot-Socials"));
     await settle();
@@ -261,7 +261,7 @@ describe("The bots folder", () => {
     // Dev, 2026-11-27: "as long as the agent is pinging every 5 minutes it can be in good standing".
     windowOf(1440);
     const writes: Write[] = [];
-    const notes = [...NOTES, { path: "bots/muse/about.md", properties: { holder: "Muse", kind: "agent", bot: "muse", belongs_to: "@seyi" } }];
+    const notes = [...NOTES, { path: "bots/muse/about.md", properties: { holder: "Muse", kind: "agent", bot: "muse", belongs_to: "@nora" } }];
     const MUSE: FolderListing = { path: "bots/muse", folderDefault: "team", entries: [entry("file", "bots/muse/about.md")], truncated: false, manifestUsable: true };
     await mount(host(writes, { notes, bodies: BODIES, files: [] }), MUSE);
     await settle();
@@ -293,7 +293,7 @@ describe("The bots folder", () => {
     const check = threadOf(sent.text).check;
     expect(checkHealth(check, ["grok-bot"], at + 1000)).toBe("checking");
     expect(checkHealth(check, ["grok-bot"], at + BOT_CHECK_MS)).toBe("not answering");
-    const cursor = threadOf(sent.text.replace("```\n", "- 2026-11-26T20:01:00.000Z cursor--seyi (Cursor) to everyone: here\n```\n")).check;
+    const cursor = threadOf(sent.text.replace("```\n", "- 2026-11-26T20:01:00.000Z cursor--nora (Cursor) to everyone: here\n```\n")).check;
     expect(checkHealth(cursor, ["grok-bot"], at + BOT_CHECK_MS)).toBe("not answering");
     const bot = threadOf(sent.text.replace("```\n", "- 2026-11-26T20:01:00.000Z grok-bot (Cursor) to everyone: here\n```\n")).check;
     expect(checkHealth(bot, ["grok-bot"], at + BOT_CHECK_MS)).toBe("answering");
@@ -305,10 +305,10 @@ describe("The bots folder", () => {
   });
 
   test("a mail note says when Refresh last went in it", () => {
-    const first = firstMailNote("Grok Bot", "seyi", "Please refresh your Context setup, from your main chat:", "2026-11-26T20:44:00.000Z");
+    const first = firstMailNote("Grok Bot", "nora", "Please refresh your Context setup, from your main chat:", "2026-11-26T20:44:00.000Z");
     if ("error" in first) throw new Error(first.error);
     expect(threadOf(first.text).refreshedAt).toBe("2026-11-26T20:44:00.000Z");
-    const plain = firstMailNote("Grok Bot", "seyi", "tell me a joke", "2026-11-26T20:44:00.000Z");
+    const plain = firstMailNote("Grok Bot", "nora", "tell me a joke", "2026-11-26T20:44:00.000Z");
     if ("error" in plain) throw new Error(plain.error);
     expect(threadOf(plain.text).refreshedAt).toBeNull();
   });
@@ -328,13 +328,13 @@ describe("The bots folder", () => {
     const at = (path: string, key: string) => writes.filter(([p, k]) => p === path && k === key).map(([, , value]) => value);
     expect(at("areas/about.md", "agents").at(-1)).toBe("Grok Bot, Socials, Finance Bot");
     // In its person's own folder, with the mail name it signs with (bots grouped by owner, Dev2 2026-11-28).
-    expect(at("bots/seyi/finance-bot/about.md", "bot").at(-1)).toBe("grok");
-    expect(at("bots/seyi/finance-bot/about.md", "mail_name").at(-1)).toBe("finance-bot");
+    expect(at("bots/nora/finance-bot/about.md", "bot").at(-1)).toBe("grok");
+    expect(at("bots/nora/finance-bot/about.md", "mail_name").at(-1)).toBe("finance-bot");
     // The reader is offered first as whose it is.
-    expect(at("bots/seyi/finance-bot/about.md", "belongs_to").at(-1)).toBe("@seyi");
+    expect(at("bots/nora/finance-bot/about.md", "belongs_to").at(-1)).toBe("@nora");
     // It holds no area until an area's Owner menu gives it one.
     expect(writes.filter(([p, k]) => p.startsWith("areas/") && k === "owner")).toEqual([]);
-    expect(writes.filter(([p, k]) => p === "bots/seyi/finance-bot/about.md" && /secret|token|key|password|url|webhook/i.test(k))).toEqual([]);
+    expect(writes.filter(([p, k]) => p === "bots/nora/finance-bot/about.md" && /secret|token|key|password|url|webhook/i.test(k))).toEqual([]);
     expect(all("area-panel-add-bot")).toHaveLength(0);
   });
 
@@ -353,7 +353,7 @@ describe("The bots folder", () => {
     await typeInto(one("area-panel-add-bot-name"), "Muse Bot");
     await press(one("area-panel-add-bot-save"));
     await settle();
-    const at = (key: string) => writes.filter(([p, k]) => p === "bots/seyi/muse-bot/about.md" && k === key).map(([, , value]) => value);
+    const at = (key: string) => writes.filter(([p, k]) => p === "bots/nora/muse-bot/about.md" && k === key).map(([, , value]) => value);
     expect(at("bot").at(-1)).toBe("muse");
     expect(at("reach").at(-1)).toBe("mail");
   });

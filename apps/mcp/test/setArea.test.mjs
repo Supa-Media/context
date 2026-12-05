@@ -54,7 +54,7 @@ async function world(notes = {}) {
 const run = (store, args) => toolSetArea(store, "team", RULES, new PrivacyOverrides(), args);
 const said = (result) => result.content.map((part) => part.text).join("\n");
 
-const FINANCE = "---\nowner: \"@seyi\"\nmetric: Old number\ntarget: 5\n---\n\n# Finance\n\nKeeps spending in check.\n";
+const FINANCE = "---\nowner: \"@nora\"\nmetric: Old number\ntarget: 5\n---\n\n# Finance\n\nKeeps spending in check.\n";
 const METRIC = "---\nmetric: Monthly cost\nsource: stripe\n---\n\n# Monthly cost\n";
 
 test("metricLine drops commas the way the panel does, and cardSlug names a card", () => {
@@ -106,16 +106,16 @@ test("an area outside the areas folder, or one that isn't there, is refused", as
 
 test("a bot gets its card in bots/<owner>/<bot>/about.md beside the Areas folder, and its name on the agents list", async () => {
   const { store, props } = await world({ "areas/about.md": "---\nagents:\n  - Pipeline\n---\n\n# Areas\n", "areas/finance/about.md": FINANCE });
-  const result = await run(store, { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@seyi", reach: "webhook" } });
+  const result = await run(store, { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@nora", reach: "webhook" } });
   assert.equal(result.isError, undefined, said(result));
   // Beside the Areas folder, not in it (the owner, 2026-11-25: "top level bots yes"), with no area: false note needed,
   // in its person's folder (Dev2, 2026-11-28: bots grouped by owner), with the mail name it signs with.
-  const card = await props("bots/seyi/finance/about.md");
+  const card = await props("bots/nora/finance/about.md");
   assert.equal(card.mail_name, "finance");
   assert.equal(card.holder, "Finance");
   assert.equal(card.kind, "agent");
   assert.equal(card.bot, "grok");
-  assert.equal(card.belongs_to, "@seyi");
+  assert.equal(card.belongs_to, "@nora");
   assert.equal(card.reach, "webhook");
   assert.equal(await (await store.get("bots/about.md"))?.text?.(), undefined);
   assert.equal(await (await store.get("areas/bots/finance/about.md"))?.text?.(), undefined);
@@ -173,7 +173,7 @@ test("a bot's dark-screen logo is stored and named on its card's avatar-dark lin
 });
 
 // Tex Quality, 2026-11-26: its card says "Tex Quality · Tex reply quality" in bots/tex-quality/.
-const TQ_CARD = "---\nholder: Tex Quality · Tex reply quality\nkind: agent\nbot: claude\nbelongs_to: \"@seyi\"\nreach: webhook\n---\n";
+const TQ_CARD = "---\nholder: Tex Quality · Tex reply quality\nkind: agent\nbot: claude\nbelongs_to: \"@nora\"\nreach: webhook\n---\n";
 
 test("a bot called by its card's full words is that card, not a second one", async () => {
   const { store, props } = await world({ "areas/about.md": "---\nagents:\n  - Tex Quality\n---\n", "areas/finance/about.md": FINANCE, "bots/tex-quality/about.md": TQ_CARD });
@@ -200,7 +200,7 @@ test("a bot called by its short name keeps the words and kind its card says", as
 
 test("an area's one delegate is written on its about.md, and null takes it away", async () => {
   // The owner, 2026-11-25: "1 delegate per area please".
-  const { store, props, text } = await world({ "areas/finance/about.md": "---\nowner: \"@seyi\"\nhelper: Old Bot\n---\n\n# Finance\n" });
+  const { store, props, text } = await world({ "areas/finance/about.md": "---\nowner: \"@nora\"\nhelper: Old Bot\n---\n\n# Finance\n" });
   const set = await run(store, { area: "areas/finance", delegate: "Finance" });
   assert.equal(set.isError, undefined, said(set));
   assert.match(said(set), /set delegate$/m);
@@ -209,11 +209,11 @@ test("an area's one delegate is written on its about.md, and null takes it away"
   // The old helper line goes, so the note never says two things.
   assert.equal(now.helper, undefined);
   // Nothing is written on the person's card: a delegate is per area.
-  assert.equal(await text("areas/people/seyi.md"), null);
+  assert.equal(await text("areas/people/nora.md"), null);
   await run(store, { area: "areas/finance", delegate: null });
   assert.equal((await props("areas/finance/about.md")).delegate, undefined);
   // The old shape, one delegate for a person everywhere, is refused with the new one.
-  const old = await run(store, { area: "areas/finance", delegate: { person: "@seyi", to: "Finance" } });
+  const old = await run(store, { area: "areas/finance", delegate: { person: "@nora", to: "Finance" } });
   assert.equal(old.isError, true);
   assert.match(said(old), /delegate: "Finance"/);
 });
@@ -239,7 +239,7 @@ test("a webhook's answer never carries a secret, and a test says how the call we
 // Dev, 2026-11-27: "these bots say they setup their webhooks but it still shows as setup in mail". A bot set up from
 // its prompt saves and tests its webhook but never passes bot.reach, so its card went on saying `reach: mail`.
 test("a webhook that answers its test sets its bot's card to reach: webhook; one that fails leaves it", async () => {
-  const card = "---\nholder: Getrude\nkind: agent\nbot: grok\nbelongs_to: \"@shyoh\"\nreach: mail\n---\n\n# Getrude\n\nX manager.\n";
+  const card = "---\nholder: Getrude\nkind: agent\nbot: grok\nbelongs_to: \"@wren\"\nreach: mail\n---\n\n# Getrude\n\nX manager.\n";
   const { store, props, text } = await world({ "areas/finance/about.md": FINANCE, "bots/getrude/about.md": card });
   const failing = store.botHooks;
   store.botHooks = async (request) => (request.action === "test" ? { ok: false, status: 0 } : failing(request));
@@ -274,7 +274,7 @@ test("a bot that can't see its secret gets a one-time command to send the header
 test("a person is never a delegate, a bot owner has none, and helper is gone", async () => {
   // The owner, 2026-11-25: "a human shouldnt be a helper to a bot"; a person owns with a bot it delegates to, or a
   // bot owns outright.
-  const { store, props } = await world({ "areas/finance/about.md": "---\nowner: \"@seyi\"\ndelegate: Finance\n---\n\n# Finance\n" });
+  const { store, props } = await world({ "areas/finance/about.md": "---\nowner: \"@nora\"\ndelegate: Finance\n---\n\n# Finance\n" });
   const person = await run(store, { area: "areas/finance", delegate: "@ana" });
   assert.equal(person.isError, true);
   assert.match(said(person), /never a delegate/);
@@ -289,8 +289,8 @@ test("a person is never a delegate, a bot owner has none, and helper is gone", a
   assert.equal(refused.isError, true);
   assert.match(said(refused), /owns areas\/finance outright/);
   // Both at once: a person owner and their bot.
-  assert.equal((await run(store, { area: "areas/finance", owner: "@seyi", delegate: "Finance" })).isError, undefined);
-  assert.deepEqual([(await props("areas/finance/about.md")).owner, (await props("areas/finance/about.md")).delegate], ["@seyi", "Finance"]);
+  assert.equal((await run(store, { area: "areas/finance", owner: "@nora", delegate: "Finance" })).isError, undefined);
+  assert.deepEqual([(await props("areas/finance/about.md")).owner, (await props("areas/finance/about.md")).delegate], ["@nora", "Finance"]);
 });
 
 test("nothing to change is said so", async () => {
@@ -301,17 +301,17 @@ test("nothing to change is said so", async () => {
 test("a bot's works_in lists the areas its person lets it work in, each with its cap, and null removes the list", async () => {
   // The owner, 2026-11-25: "if I attach a grokbot I can define how much of my weekly usage it can use".
   const { store, props } = await world({ "areas/finance/about.md": FINANCE });
-  const set = await run(store, { area: "areas/finance", bot: { name: "Finance", whose: "@seyi", works_in: [{ area: "areas/finance", cap: 20 }, "areas/ops · 5%", { area: "areas/finance/" }] } });
+  const set = await run(store, { area: "areas/finance", bot: { name: "Finance", whose: "@nora", works_in: [{ area: "areas/finance", cap: 20 }, "areas/ops · 5%", { area: "areas/finance/" }] } });
   assert.equal(set.isError, undefined, said(set));
   assert.match(said(set), /working in areas\/finance · 20%, areas\/ops · 5%/);
-  assert.deepEqual((await props("bots/seyi/finance/about.md")).works_in, ["areas/finance · 20%", "areas/ops · 5%"]);
+  assert.deepEqual((await props("bots/nora/finance/about.md")).works_in, ["areas/finance · 20%", "areas/ops · 5%"]);
   for (const works_in of [[{ area: "areas/finance", cap: 120 }], [{ area: "projects/x", cap: 5 }], "areas/finance", [{ area: "areas/finance", cap: 2.5 }]]) {
     const bad = await run(store, { area: "areas/finance", bot: { name: "Finance", works_in } });
     assert.equal(bad.isError, true, JSON.stringify(works_in));
   }
   const cleared = await run(store, { area: "areas/finance", bot: { name: "Finance", works_in: null } });
   assert.match(said(cleared), /working wherever an area names it/);
-  assert.equal((await props("bots/seyi/finance/about.md")).works_in, undefined);
+  assert.equal((await props("bots/nora/finance/about.md")).works_in, undefined);
 });
 
 test("a card still in people/ is changed where it is", async () => {
@@ -320,9 +320,9 @@ test("a card still in people/ is changed where it is", async () => {
     "areas/people/about.md": "---\narea: false\n---\n",
     "areas/people/finance.md": "---\nholder: Finance\nkind: agent\nbot: grok\n---\n",
   });
-  const set = await run(store, { area: "areas/finance", bot: { name: "Finance", whose: "@seyi" } });
+  const set = await run(store, { area: "areas/finance", bot: { name: "Finance", whose: "@nora" } });
   assert.match(said(set), /card areas\/people\/finance\.md/);
-  assert.equal((await props("areas/people/finance.md")).belongs_to, "@seyi");
+  assert.equal((await props("areas/people/finance.md")).belongs_to, "@nora");
   assert.equal(await (await store.get("areas/bots/finance/about.md"))?.text?.(), undefined);
 });
 
@@ -330,7 +330,7 @@ test("a card still in the Areas folder's bots/ is changed there", async () => {
   const { store, props } = await world({
     "areas/finance/about.md": FINANCE,
     "areas/bots/about.md": "---\narea: false\n---\n",
-    "areas/bots/finance/about.md": "---\nholder: Finance\nkind: agent\nbot: grok\nbelongs_to: \"@seyi\"\n---\n",
+    "areas/bots/finance/about.md": "---\nholder: Finance\nkind: agent\nbot: grok\nbelongs_to: \"@nora\"\n---\n",
   });
   const set = await run(store, { area: "areas/finance", bot: { name: "Finance", works_in: [{ area: "areas/finance", cap: 10 }] } });
   assert.match(said(set), /card areas\/bots\/finance\/about\.md/);
@@ -343,7 +343,7 @@ test("a blank owner or delegate is the field left empty, never a clear: null cle
   const result = await run(store, { area: "areas/finance", owner: "", delegate: "", modes: ["Doer"] });
   assert.equal(result.isError, undefined, said(result));
   const now = await props("areas/finance/about.md");
-  assert.equal(now.owner, "@seyi");
+  assert.equal(now.owner, "@nora");
   assert.deepEqual(now.modes, ["Doer"]);
   const cleared = await run(store, { area: "areas/finance", owner: null });
   assert.equal(cleared.isError, undefined, said(cleared));
@@ -360,7 +360,7 @@ test("a blank owner or delegate is the field left empty, never a clear: null cle
   bind_bot no longer refuses) and "an editor does not claim a card that is already here and names nobody" fail.
   Applied, file run, both observed failing, restored.
 */
-const GROK_CARD = '---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: "@seyi"\n---\n\n# Grok Bot\n';
+const GROK_CARD = '---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: "@nora"\n---\n\n# Grok Bot\n';
 const bindAs = async (store) => (await import("../src/tools/notes/botBind.js")).toolBindBot(store, "team", RULES, new PrivacyOverrides(), "Grok Bot");
 
 test("an editor does not make somebody else's bot theirs, and cannot bind it after trying", async () => {
@@ -368,8 +368,8 @@ test("an editor does not make somebody else's bot theirs, and cannot bind it aft
   store.actor = { ...store.actor, role: "editor", name: "@kim" };
   const result = await run(store, { area: "areas/finance", bot: { name: "Grok Bot", whose: "@kim" } });
   assert.equal(result.isError, true, said(result));
-  assert.match(said(result), /@seyi's bot/);
-  assert.equal((await props("bots/grok-bot/about.md")).belongs_to, "@seyi", "the card is unchanged");
+  assert.match(said(result), /@nora's bot/);
+  assert.equal((await props("bots/grok-bot/about.md")).belongs_to, "@nora", "the card is unchanged");
   assert.match(said(await bindAs(store)), /only their own connection binds it/);
 });
 
@@ -384,7 +384,7 @@ test("an editor does not claim a card that is already here and names nobody", as
 
 test("the person a card names hands their own bot on, and an owner says whose any bot is", async () => {
   const mine = await world({ "areas/finance/about.md": FINANCE, "bots/grok-bot/about.md": GROK_CARD });
-  mine.store.actor = { ...mine.store.actor, role: "editor", name: "@seyi" };
+  mine.store.actor = { ...mine.store.actor, role: "editor", name: "@nora" };
   assert.equal((await run(mine.store, { area: "areas/finance", bot: { name: "Grok Bot", whose: "@kim" } })).isError, undefined);
   assert.equal((await mine.props("bots/grok-bot/about.md")).belongs_to, "@kim");
 
@@ -402,7 +402,7 @@ test("an editor still makes a card of its own, naming itself", async () => {
   assert.equal((await props("bots/kim/kim-bot/about.md")).belongs_to, "@kim");
 });
 
-// Dev, 2026-11-27: four of @shyoh's bots each sent one shared orange picture as their own, and every card showed it.
+// Dev, 2026-11-27: four of @wren's bots each sent one shared orange picture as their own, and every card showed it.
 test("a bot's logo that another bot's card already shows is refused, and a card saved again as it was is not", async () => {
   const { store, props } = await world({ "areas/finance/about.md": FINANCE });
   assert.equal((await run(store, { area: "areas/finance", bot: { name: "Finance", avatar: { data: PNG } } })).isError, undefined);
@@ -426,7 +426,7 @@ test("a webhook is saved and tested with no area, and nothing else is", async ()
   const tested = await run(store, { test_webhook: "Finance" });
   assert.equal(tested.isError, undefined, said(tested));
   assert.deepEqual(hookCalls.map((call) => call.action), ["set", "test"]);
-  const owner = await run(store, { owner: "@seyi", webhook: { bot: "Finance", address: "https://bot.example.com/hook" } });
+  const owner = await run(store, { owner: "@nora", webhook: { bot: "Finance", address: "https://bot.example.com/hook" } });
   assert.equal(owner.isError, true);
   assert.match(said(owner), /area is the area's folder/);
 });
@@ -434,7 +434,7 @@ test("a webhook is saved and tested with no area, and nothing else is", async ()
 test("a bot made an area's owner or delegate gets its mail note there at once, and an existing one is kept (Dev, 2026-11-27)", async () => {
   // Dev, 2026-11-27: "fix these PLEASE" — Capabilities' routine answers came back NOT_FOUND, since nothing had made
   // areas/<area>/mail/capabilities.md.
-  const { store, text } = await world({ "areas/finance/about.md": FINANCE, "areas/ops/about.md": "---\nowner: \"@seyi\"\n---\n\n# Ops\n" });
+  const { store, text } = await world({ "areas/finance/about.md": FINANCE, "areas/ops/about.md": "---\nowner: \"@nora\"\n---\n\n# Ops\n" });
   const owned = await run(store, { area: "areas/finance", owner: "Capabilities" });
   assert.equal(owned.isError, undefined, said(owned));
   assert.match(said(owned), /areas\/finance\/mail\/capabilities\.md: made/);
@@ -451,51 +451,51 @@ test("a bot made an area's owner or delegate gets its mail note there at once, a
 });
 
 // Dev2, 2026-11-28: bots grouped by owner. Two people may each have a Muse; a name is looked up for whoever says it.
-const SEYI_MUSE = '---\nholder: Muse\nkind: agent\nbot: muse\nbelongs_to: "@seyi"\n---\n\n# Muse\n';
+const NORA_MUSE = '---\nholder: Muse\nkind: agent\nbot: muse\nbelongs_to: "@nora"\n---\n\n# Muse\n';
 
-test("a second person's Muse goes in their own folder, signing as muse-shyoh, and leaves the first one alone", async () => {
-  const { store, props, text } = await world({ "areas/growth/about.md": "---\nowner: \"@shyoh\"\n---\n", "bots/muse/about.md": SEYI_MUSE });
-  store.actor = { ...store.actor, role: "editor", name: "@shyoh" };
-  const made = await run(store, { area: "areas/growth", bot: { name: "Muse (@shyoh)", kind: "grok" } });
+test("a second person's Muse goes in their own folder, signing as muse-wren, and leaves the first one alone", async () => {
+  const { store, props, text } = await world({ "areas/growth/about.md": "---\nowner: \"@wren\"\n---\n", "bots/muse/about.md": NORA_MUSE });
+  store.actor = { ...store.actor, role: "editor", name: "@wren" };
+  const made = await run(store, { area: "areas/growth", bot: { name: "Muse (@wren)", kind: "grok" } });
   assert.equal(made.isError, undefined, said(made));
-  const card = await props("bots/shyoh/muse/about.md");
+  const card = await props("bots/wren/muse/about.md");
   assert.equal(card.holder, "Muse");
-  assert.equal(card.mail_name, "muse-shyoh");
-  assert.equal(card.belongs_to, "@shyoh");
-  assert.equal(await text("bots/muse/about.md"), SEYI_MUSE, "Seyi's Muse is untouched");
-  // From now on Shyoh's "Muse" is Shyoh's: a change reaches his card, and the delegate line says whose it is.
+  assert.equal(card.mail_name, "muse-wren");
+  assert.equal(card.belongs_to, "@wren");
+  assert.equal(await text("bots/muse/about.md"), NORA_MUSE, "Nora's Muse is untouched");
+  // From now on Wren's "Muse" is Wren's: a change reaches his card, and the delegate line says whose it is.
   const set = await run(store, { area: "areas/growth", delegate: "Muse", bot: { name: "Muse", reach: "webhook" } });
   assert.equal(set.isError, undefined, said(set));
-  assert.equal((await props("bots/shyoh/muse/about.md")).reach, "webhook");
+  assert.equal((await props("bots/wren/muse/about.md")).reach, "webhook");
   assert.equal((await props("bots/muse/about.md")).reach, undefined);
-  assert.equal((await props("areas/growth/about.md")).delegate, "Muse (@shyoh)");
-  assert.equal(await text("areas/growth/mail/muse-shyoh.md") !== null, true, "its mail note is made under its mail name");
+  assert.equal((await props("areas/growth/about.md")).delegate, "Muse (@wren)");
+  assert.equal(await text("areas/growth/mail/muse-wren.md") !== null, true, "its mail note is made under its mail name");
 });
 
 test("a name two other owners' bots share is refused with both named", async () => {
   const { store } = await world({
     "areas/growth/about.md": "---\nowner: \"@kim\"\n---\n",
-    "bots/seyi/muse/about.md": SEYI_MUSE,
-    "bots/shyoh/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nmail_name: muse-shyoh\n---\n',
+    "bots/nora/muse/about.md": NORA_MUSE,
+    "bots/wren/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nmail_name: muse-wren\n---\n',
   });
   store.actor = { ...store.actor, role: "editor", name: "@kim" };
   const refused = await run(store, { area: "areas/growth", delegate: "Muse" });
   assert.equal(refused.isError, true);
-  assert.match(said(refused), /Muse \(@seyi\) and Muse \(@shyoh\) are both called Muse/);
-  const named = await run(store, { area: "areas/growth", delegate: "Muse (@shyoh)" });
+  assert.match(said(refused), /Muse \(@nora\) and Muse \(@wren\) are both called Muse/);
+  const named = await run(store, { area: "areas/growth", delegate: "Muse (@wren)" });
   assert.equal(named.isError, undefined, said(named));
 });
 
 test("a webhook is kept under the speaker's own bot's mail name", async () => {
   const { store, hookCalls } = await world({
-    "bots/seyi/muse/about.md": SEYI_MUSE,
-    "bots/shyoh/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nmail_name: muse-shyoh\n---\n',
+    "bots/nora/muse/about.md": NORA_MUSE,
+    "bots/wren/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nmail_name: muse-wren\n---\n',
   });
-  store.actor = { ...store.actor, role: "editor", name: "@shyoh" };
+  store.actor = { ...store.actor, role: "editor", name: "@wren" };
   const set = await run(store, { webhook: { bot: "Muse", address: "https://bot.example.com/hook" } });
   assert.equal(set.isError, undefined, said(set));
-  assert.equal(hookCalls.at(-1).bot, "muse-shyoh");
-  store.actor = { ...store.actor, name: "@seyi" };
+  assert.equal(hookCalls.at(-1).bot, "muse-wren");
+  store.actor = { ...store.actor, name: "@nora" };
   await run(store, { test_webhook: "Muse" });
   assert.equal(hookCalls.at(-1).bot, "muse");
 });
@@ -503,34 +503,34 @@ test("a webhook is kept under the speaker's own bot's mail name", async () => {
 test("orient's roster lists both Muses, each with whose it is and its mail name, and its own folder for itself", async () => {
   const { otherBotsSection } = await import("../src/orient/areaWork.js");
   const { store } = await world({
-    "bots/seyi/muse/about.md": SEYI_MUSE,
-    "bots/shyoh/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nmail_name: muse-shyoh\n---\n',
-    "bots/beth/about.md": '---\nholder: Beth\nkind: agent\nbot: grok\nbelongs_to: "@shyoh"\n---\n',
-    "bots/shyoh/poke/about.md": SHYOH_POKE,
+    "bots/nora/muse/about.md": NORA_MUSE,
+    "bots/wren/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nmail_name: muse-wren\n---\n',
+    "bots/beth/about.md": '---\nholder: Beth\nkind: agent\nbot: grok\nbelongs_to: "@wren"\n---\n',
+    "bots/wren/poke/about.md": WREN_POKE,
   });
-  store.actor = { ...store.actor, name: "@shyoh" };
+  store.actor = { ...store.actor, name: "@wren" };
   const entries = await store.treeEntries();
-  const held = new Map([["muse (@shyoh)", ["areas/growth/AEO"]], ["muse", ["areas/operations"]]]);
+  const held = new Map([["muse (@wren)", ["areas/growth/AEO"]], ["muse", ["areas/operations"]]]);
   const out = await otherBotsSection(store, entries, "areas", null, held);
-  assert.match(out, /- Muse \(@seyi's, mail name muse\) — holds `areas\/operations\/`/);
-  assert.match(out, /- Muse \(@shyoh's, mail name muse-shyoh\) — holds `areas\/growth\/AEO\/`/);
-  assert.match(out, /- Beth \(@shyoh's\) — holds no area yet/);
-  assert.match(out, /- Poke · Delegate for Growth \(@shyoh.s\)/, "a card that says only kind: agent is a bot too");
+  assert.match(out, /- Muse \(@nora's, mail name muse\) — holds `areas\/operations\/`/);
+  assert.match(out, /- Muse \(@wren's, mail name muse-wren\) — holds `areas\/growth\/AEO\/`/);
+  assert.match(out, /- Beth \(@wren's\) — holds no area yet/);
+  assert.match(out, /- Poke · Delegate for Growth \(@wren.s\)/, "a card that says only kind: agent is a bot too");
   const mine = await otherBotsSection(store, entries, "areas", "Muse", held);
-  assert.doesNotMatch(mine, /muse-shyoh\)/);
-  assert.match(mine, /Mail written to you outside any area is in `bots\/shyoh\/muse\/mail\/`/);
+  assert.doesNotMatch(mine, /muse-wren\)/);
+  assert.match(mine, /Mail written to you outside any area is in `bots\/wren\/muse\/mail\/`/);
 });
 
 // Adversarial: a mail name is an identity. A card written by hand to sign as another owner's bot never binds.
 test("a card claiming another owner's bot's mail name is refused at bind, and the real one still binds", async () => {
   const { store } = await world({
-    "bots/seyi/finance/about.md": '---\nholder: Finance\nkind: agent\nbot: grok\nbelongs_to: "@seyi"\n---\n',
+    "bots/nora/finance/about.md": '---\nholder: Finance\nkind: agent\nbot: grok\nbelongs_to: "@nora"\n---\n',
     "bots/kim/money/about.md": '---\nholder: Money\nkind: agent\nbot: grok\nbelongs_to: "@kim"\nmail_name: finance\n---\n',
   });
   store.actor = { ...store.actor, role: "editor", name: "@kim" };
   const refused = await run(store, { bind_bot: "Money" });
   assert.equal(refused.isError, true);
-  assert.match(said(refused), /signs its mail "finance", which bots\/seyi\/finance\/about\.md already signs with/);
+  assert.match(said(refused), /signs its mail "finance", which bots\/nora\/finance\/about\.md already signs with/);
 });
 
 /** A workspace object's bindings, by grant, as `mailBots.js` keeps them (`drop` included). */
@@ -557,61 +557,61 @@ function bindings(store) {
   return { of, seed: (grantId, list) => rows.set(grantId, list) };
 }
 
-const SHYOH_POKE = '---\nholder: Poke · Delegate for Growth\nkind: agent\nbelongs_to: "@shyoh"\nreach: mail\nworks_in: [areas/growth]\n---\n\n# Poke\n';
-const SEYI_POKE = '---\nholder: Poke\nkind: agent\nbelongs_to: "@seyi"\nreach: mail\nworks_in: []\n---\n\n# Poke\n';
+const WREN_POKE = '---\nholder: Poke · Delegate for Growth\nkind: agent\nbelongs_to: "@wren"\nreach: mail\nworks_in: [areas/growth]\n---\n\n# Poke\n';
+const NORA_POKE = '---\nholder: Poke\nkind: agent\nbelongs_to: "@nora"\nreach: mail\nworks_in: []\n---\n\n# Poke\n';
 
-// Poke, 2026-11-29 (bots/seyi/poke/bug-report-bot-name-collision.md): two owners' Pokes, neither with a mail_name, both
-// signed `poke`, so Seyi's Poke's check-ins listed Sayo's Poke's mail. The one binding second gets a name of its own.
+// Poke, 2026-11-29 (bots/nora/poke/bug-report-bot-name-collision.md): two owners' Pokes, neither with a mail_name, both
+// signed `poke`, so Nora's Poke's check-ins listed Tess's Poke's mail. The one binding second gets a name of its own.
 test("a bot whose folder's name another owner's bot already signs with gets <bot>-<owner> at setup, and leaves the old name", async () => {
-  const { store, props, hookCalls } = await world({ "bots/shyoh/poke/about.md": SHYOH_POKE, "bots/seyi/poke/about.md": SEYI_POKE });
+  const { store, props, hookCalls } = await world({ "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE });
   const held = bindings(store);
   // Bound under the shared name before this fix.
-  held.seed("grant-seyi-poke", [{ bot: "poke", name: "Poke" }]);
-  held.seed("grant-shyoh-poke", [{ bot: "poke", name: "Poke · Delegate for Growth" }]);
-  store.actor = { ...store.actor, role: "owner", name: "@seyi", grantId: "grant-seyi-poke" };
+  held.seed("grant-nora-poke", [{ bot: "poke", name: "Poke" }]);
+  held.seed("grant-wren-poke", [{ bot: "poke", name: "Poke · Delegate for Growth" }]);
+  store.actor = { ...store.actor, role: "owner", name: "@nora", grantId: "grant-nora-poke" };
   const out = said(await run(store, { setup_bot: "Poke" }));
-  assert.match(out, /mail_name: poke-seyi \(was poke, bots\/shyoh\/poke\/about\.md\)/);
-  assert.equal((await props("bots/seyi/poke/about.md")).mail_name, "poke-seyi");
-  assert.equal((await props("bots/shyoh/poke/about.md")).mail_name, undefined, "Sayo's Poke keeps the name it had");
-  assert.deepEqual(held.of("grant-seyi-poke").map((each) => each.bot), ["poke-seyi"]);
-  assert.deepEqual(held.of("grant-shyoh-poke").map((each) => each.bot), ["poke"]);
-  // Its webhook moves with it, so the name it left never keeps it (Poke, 2026-11-29: Seyi's Poke's webhook kept
-  // getting Sayo's Poke's Growth mail after the rename).
-  assert.deepEqual(hookCalls.filter((each) => each.action === "carry"), [{ action: "carry", bot: "poke-seyi", from: "poke" }]);
+  assert.match(out, /mail_name: poke-nora \(was poke, bots\/wren\/poke\/about\.md\)/);
+  assert.equal((await props("bots/nora/poke/about.md")).mail_name, "poke-nora");
+  assert.equal((await props("bots/wren/poke/about.md")).mail_name, undefined, "Tess's Poke keeps the name it had");
+  assert.deepEqual(held.of("grant-nora-poke").map((each) => each.bot), ["poke-nora"]);
+  assert.deepEqual(held.of("grant-wren-poke").map((each) => each.bot), ["poke"]);
+  // Its webhook moves with it, so the name it left never keeps it (Poke, 2026-11-29: Nora's Poke's webhook kept
+  // getting Tess's Poke's Growth mail after the rename).
+  assert.deepEqual(hookCalls.filter((each) => each.action === "carry"), [{ action: "carry", bot: "poke-nora", from: "poke" }]);
   hookCalls.length = 0;
-  // Sayo's Poke setting up again finds no clash now, and keeps `poke`.
-  store.actor = { ...store.actor, role: "editor", name: "@shyoh", grantId: "grant-shyoh-poke" };
+  // Tess's Poke setting up again finds no clash now, and keeps `poke`.
+  store.actor = { ...store.actor, role: "editor", name: "@wren", grantId: "grant-wren-poke" };
   assert.doesNotMatch(said(await run(store, { setup_bot: "Poke" })), /mail_name:/);
-  assert.equal((await props("bots/shyoh/poke/about.md")).mail_name, undefined);
+  assert.equal((await props("bots/wren/poke/about.md")).mail_name, undefined);
   assert.deepEqual(hookCalls.filter((each) => each.action === "carry"), [], "a bot whose mail name stays moves no webhook");
   // A webhook saved for a name tells the control plane whose bot its card is, which refuses another person's
   // (`apps/convex/functions/lib/botHookCards.ts` `mayStoreFor`).
   hookCalls.length = 0;
-  store.actor = { ...store.actor, role: "owner", name: "@seyi", grantId: "grant-seyi-poke" };
+  store.actor = { ...store.actor, role: "owner", name: "@nora", grantId: "grant-nora-poke" };
   await run(store, { area: "areas/growth", webhook: { bot: "Poke", address: "https://bot.example.com/hook" } });
-  assert.deepEqual(hookCalls.filter((each) => each.action === "set").map((each) => [each.bot, each.owner]), [["poke-seyi", "@seyi"]]);
-  assert.deepEqual(held.of("grant-shyoh-poke").map((each) => each.bot), ["poke"]);
+  assert.deepEqual(hookCalls.filter((each) => each.action === "set").map((each) => [each.bot, each.owner]), [["poke-nora", "@nora"]]);
+  assert.deepEqual(held.of("grant-wren-poke").map((each) => each.bot), ["poke"]);
 });
 
 // Seyi, 2026-11-30, through Grok Bot: a bot could not take a stale webhook down through MCP. Then #4870 resolved the
-// name it was given through the caller's own card, so removing `poke` asked for `poke-seyi`, which must never be touched.
+// name it was given through the caller's own card, so removing `poke` asked for `poke-nora`, which must never be touched.
 test("webhook remove names the row exactly by its stored name, never through the caller's card, and says whether the connection is that bot", async () => {
-  const { store, hookCalls } = await world({ "bots/shyoh/poke/about.md": SHYOH_POKE, "bots/seyi/poke/about.md": SEYI_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-seyi") });
+  const { store, hookCalls } = await world({ "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-nora") });
   const held = bindings(store);
-  held.seed("grant-seyi-poke", [{ bot: "poke-seyi", name: "Poke" }]);
-  // The renamed bot's owner, whose own Poke signs poke-seyi, while rows exist under both names.
-  store.actor = { ...store.actor, role: "owner", name: "@seyi", grantId: "grant-seyi-poke" };
-  const rows = new Set(["poke", "poke-seyi"]);
+  held.seed("grant-nora-poke", [{ bot: "poke-nora", name: "Poke" }]);
+  // The renamed bot's owner, whose own Poke signs poke-nora, while rows exist under both names.
+  store.actor = { ...store.actor, role: "owner", name: "@nora", grantId: "grant-nora-poke" };
+  const rows = new Set(["poke", "poke-nora"]);
   const hooks = store.botHooks;
   store.botHooks = async (request) => (request.action === "remove" ? (hookCalls.push(request), { removed: rows.delete(request.bot) }) : hooks(request));
   for (const said_ of ["poke", "Poke"]) {
     rows.add("poke");
     assert.match(said(await run(store, { webhook: { bot: said_, remove: true } })), /webhook removed \(poke\)/, said_);
-    assert.ok(rows.has("poke-seyi"), `${said_}: poke-seyi is never touched`);
+    assert.ok(rows.has("poke-nora"), `${said_}: poke-nora is never touched`);
   }
   // Its own row is removed only when named by its own stored name, and then as the bound bot.
-  assert.match(said(await run(store, { webhook: { bot: "poke-seyi", remove: true } })), /webhook removed \(poke-seyi\)/);
-  assert.deepEqual(hookCalls.filter((each) => each.action === "remove").map((each) => [each.bot, each.bound]), [["poke", false], ["poke", false], ["poke-seyi", true]]);
+  assert.match(said(await run(store, { webhook: { bot: "poke-nora", remove: true } })), /webhook removed \(poke-nora\)/);
+  assert.deepEqual(hookCalls.filter((each) => each.action === "remove").map((each) => [each.bot, each.bound]), [["poke", false], ["poke", false], ["poke-nora", true]]);
   store.botHooks = async () => ({ error: "Only whoever set this webhook, the bot it is for, or an owner, can remove it." });
   const refused = await run(store, { webhook: { bot: "poke", remove: true } });
   assert.equal(refused.isError, true);
@@ -620,80 +620,80 @@ test("webhook remove names the row exactly by its stored name, never through the
 });
 
 test("a shared name with no mail name of its own is given one at bind, not refused", async () => {
-  const muses = await world({ "bots/seyi/muse/about.md": SEYI_MUSE, "bots/shyoh/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nbelongs_to: "@shyoh"\n---\n' });
+  const muses = await world({ "bots/nora/muse/about.md": NORA_MUSE, "bots/wren/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nbelongs_to: "@wren"\n---\n' });
   bindings(muses.store);
-  muses.store.actor = { ...muses.store.actor, role: "editor", name: "@shyoh", grantId: "grant-shyoh" };
-  assert.match(said(await run(muses.store, { bind_bot: "Muse" })), /mail_name: muse-shyoh \(was muse/);
-  assert.equal((await muses.props("bots/shyoh/muse/about.md")).mail_name, "muse-shyoh");
+  muses.store.actor = { ...muses.store.actor, role: "editor", name: "@wren", grantId: "grant-wren" };
+  assert.match(said(await run(muses.store, { bind_bot: "Muse" })), /mail_name: muse-wren \(was muse/);
+  assert.equal((await muses.props("bots/wren/muse/about.md")).mail_name, "muse-wren");
 });
 
 // Dev2, 2026-11-28: "people might be able to change their usernames". A former username stays its person's, so a
-// bot written under it (`bots/seyi/muse/`, `belongs_to: "@seyi"`) is still theirs after they become @seyi2; nobody
+// bot written under it (`bots/nora/muse/`, `belongs_to: "@nora"`) is still theirs after they become @nora2; nobody
 // else can ever hold that name.
 test("a renamed person's bots under their former name are still theirs to find and bind", async () => {
-  const { store } = await world({ "bots/seyi/muse/about.md": SEYI_MUSE, "bots/shyoh/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nbelongs_to: "@shyoh"\nmail_name: muse-shyoh\n---\n' });
-  store.actor = { ...store.actor, role: "editor", name: "@seyi2", formerNames: ["@seyi"], grantId: "grant-seyi" };
+  const { store } = await world({ "bots/nora/muse/about.md": NORA_MUSE, "bots/wren/muse/about.md": '---\nholder: Muse\nkind: agent\nbot: grok\nbelongs_to: "@wren"\nmail_name: muse-wren\n---\n' });
+  store.actor = { ...store.actor, role: "editor", name: "@nora2", formerNames: ["@nora"], grantId: "grant-nora" };
   const { lookUpBot } = await import("../src/tools/notes/botCards.js");
-  assert.equal((await lookUpBot(store, "Muse")).card?.path, "bots/seyi/muse/about.md");
+  assert.equal((await lookUpBot(store, "Muse")).card?.path, "bots/nora/muse/about.md");
   const bound = await run(store, { bind_bot: "Muse" });
   assert.doesNotMatch(said(bound), /only their own connection binds it/);
   // Without the former name it is somebody else's.
   store.actor = { ...store.actor, formerNames: [] };
-  assert.match(said(await run(store, { bind_bot: "Muse (@seyi)" })), /only their own connection binds it/);
+  assert.match(said(await run(store, { bind_bot: "Muse (@nora)" })), /only their own connection binds it/);
 });
 
 
 test("a check-in for a name two of a login's bots answer to is the speaker's own card's, and a card's folder names it outright", async () => {
   const { botCheckAnswer } = await import("../src/orient/botCheck.js");
-  const { store } = await world({ "bots/shyoh/poke/about.md": SHYOH_POKE, "bots/seyi/poke/about.md": SEYI_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-seyi") });
-  store.actor = { ...store.actor, role: "owner", name: "@seyi", grantId: "grant-seyi-poke" };
+  const { store } = await world({ "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-nora") });
+  store.actor = { ...store.actor, role: "owner", name: "@nora", grantId: "grant-nora-poke" };
   const asked = [];
   store.objectBots = { check: async (bot) => (asked.push(bot), { previousAt: Date.now(), items: [] }) };
-  const both = async () => [{ bot: "poke", name: "Poke" }, { bot: "poke-seyi", name: "Poke" }];
+  const both = async () => [{ bot: "poke", name: "Poke" }, { bot: "poke-nora", name: "Poke" }];
   await botCheckAnswer(store, "Poke", null, Date.now(), both);
-  await botCheckAnswer(store, "bots/seyi/poke", null, Date.now(), both);
-  assert.deepEqual(asked, ["poke-seyi", "poke-seyi"]);
+  await botCheckAnswer(store, "bots/nora/poke", null, Date.now(), both);
+  assert.deepEqual(asked, ["poke-nora", "poke-nora"]);
   // A folder this login is not bound as records nothing.
-  const out = await botCheckAnswer(store, "bots/shyoh/poke", null, Date.now(), async () => [{ bot: "poke-seyi", name: "Poke" }]);
+  const out = await botCheckAnswer(store, "bots/wren/poke", null, Date.now(), async () => [{ bot: "poke-nora", name: "Poke" }]);
   assert.match(said(out), /records nothing/);
   assert.equal(asked.length, 2);
 });
 
-// Poke, 2026-11-29, again after the fix above: Seyi's Poke's card signed poke-seyi, but its login was still bound only as
-// `poke` from before, so a check-in by name ("Poke") read Sayo's Poke's queue. The speaker's own card settles which
+// Poke, 2026-11-29, again after the fix above: Nora's Poke's card signed poke-nora, but its login was still bound only as
+// `poke` from before, so a check-in by name ("Poke") read Tess's Poke's queue. The speaker's own card settles which
 // mail name the name means, and a login bound under another one is told to bind again instead of reading it.
 test("a login bound under a name its own card no longer signs never checks in as that name's other bot", async () => {
   const { botCheckAnswer, recordCheckIn } = await import("../src/orient/botCheck.js");
-  const { store } = await world({ "bots/shyoh/poke/about.md": SHYOH_POKE, "bots/seyi/poke/about.md": SEYI_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-seyi") });
+  const { store } = await world({ "bots/wren/poke/about.md": WREN_POKE, "bots/nora/poke/about.md": NORA_POKE.replace("reach: mail", "reach: mail\nmail_name: poke-nora") });
   let listed = 0;
   const entries = store.treeEntries;
   store.treeEntries = async (...args) => ((listed += 1), entries(...args));
   const asked = [];
   store.objectBots = { check: async (bot) => (asked.push(bot), { previousAt: Date.now(), items: [{ kind: "mail", note: "areas/growth/mail/claude.md", area: "areas/growth", at: Date.now() }] }) };
   const stale = async () => [{ bot: "poke", name: "Poke" }];
-  store.actor = { ...store.actor, role: "owner", name: "@seyi", grantId: "grant-seyi-poke" };
+  store.actor = { ...store.actor, role: "owner", name: "@nora", grantId: "grant-nora-poke" };
   const out = await botCheckAnswer(store, "Poke", async () => ({ content: [{ type: "text", text: "FULL" }] }), Date.now(), stale);
   assert.equal(out.isError, true);
-  assert.match(said(out), /bound as poke, but bots\/seyi\/poke\/about\.md signs its mail "poke-seyi"/);
+  assert.match(said(out), /bound as poke, but bots\/nora\/poke\/about\.md signs its mail "poke-nora"/);
   assert.match(said(out), /setup_bot: "Poke"/);
-  assert.doesNotMatch(said(out), /growth/, "Sayo's Poke's queue is never read");
+  assert.doesNotMatch(said(out), /growth/, "Tess's Poke's queue is never read");
   assert.equal(await recordCheckIn(store, "Poke", stale), false);
-  assert.deepEqual(asked, [], "nothing checked in under Sayo's Poke's mail name");
+  assert.deepEqual(asked, [], "nothing checked in under Tess's Poke's mail name");
   // Bound as its own name, it checks in as itself, and a check-in by name never lists the whole tree.
-  await botCheckAnswer(store, "Poke", null, Date.now(), async () => [{ bot: "poke-seyi", name: "Poke" }]);
-  assert.deepEqual(asked, ["poke-seyi"]);
+  await botCheckAnswer(store, "Poke", null, Date.now(), async () => [{ bot: "poke-nora", name: "Poke" }]);
+  assert.deepEqual(asked, ["poke-nora"]);
   assert.equal(listed, 0);
-  // Sayo's Poke, bound as `poke`, is still Sayo's Poke.
-  store.actor = { ...store.actor, role: "editor", name: "@shyoh", grantId: "grant-shyoh-poke" };
+  // Tess's Poke, bound as `poke`, is still Tess's Poke.
+  store.actor = { ...store.actor, role: "editor", name: "@wren", grantId: "grant-wren-poke" };
   await botCheckAnswer(store, "Poke", null, Date.now(), async () => [{ bot: "poke", name: "Poke · Delegate for Growth" }]);
-  assert.deepEqual(asked, ["poke-seyi", "poke"]);
+  assert.deepEqual(asked, ["poke-nora", "poke"]);
 });
 
 test("a login that is two bots speaks in a bot's own folder as that bot, owner folders included", async () => {
   const { botFor } = await import("../src/mail/boundBot.js");
-  const both = [{ bot: "poke", name: "Poke" }, { bot: "poke-seyi", name: "Poke" }];
-  assert.equal(botFor(both, { path: "bots/seyi/poke/mail/context.md" }).bot?.bot, "poke-seyi");
-  assert.equal(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "bots/seyi/pipeline/mail/seyi.md" }).bot?.bot, "pipeline");
-  assert.equal(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "bots/muse/mail/seyi.md" }).bot?.bot, "muse");
+  const both = [{ bot: "poke", name: "Poke" }, { bot: "poke-nora", name: "Poke" }];
+  assert.equal(botFor(both, { path: "bots/nora/poke/mail/context.md" }).bot?.bot, "poke-nora");
+  assert.equal(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "bots/nora/pipeline/mail/nora.md" }).bot?.bot, "pipeline");
+  assert.equal(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "bots/muse/mail/nora.md" }).bot?.bot, "muse");
   assert.ok(botFor([{ bot: "muse" }, { bot: "pipeline" }], { path: "areas/growth/mail/x.md" }).error);
 });

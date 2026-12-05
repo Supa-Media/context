@@ -26,16 +26,16 @@ const CHAT_KEY = "c".repeat(64);
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.test");
+  const nora = await createUser(t, "nora@example.test");
   const segun = await createUser(t, "segun@example.test");
   const mom = await createUser(t, "mom@example.test");
   const editor = await createUser(t, "editor@example.test");
-  for (const [user, slug] of [[seyi, "seyi-chat"], [segun, "segun-chat"], [mom, "mom-chat"], [editor, "editor-chat"]] as const) {
+  for (const [user, slug] of [[nora, "nora-chat"], [segun, "segun-chat"], [mom, "mom-chat"], [editor, "editor-chat"]] as const) {
     await createWorkspace(t, user, slug);
   }
-  const team = await createWorkspace(t, seyi, "crystal-chat", { kind: "shared" });
-  await addMember(t, team, segun, "member", seyi);
-  await addMember(t, team, editor, "editor", seyi);
+  const team = await createWorkspace(t, nora, "crystal-chat", { kind: "shared" });
+  await addMember(t, team, segun, "member", nora);
+  await addMember(t, team, editor, "editor", nora);
   const backend = memoryS3(FAKE_STORAGE.bucket);
   vi.stubGlobal("fetch", backend.fetchImpl);
   const encryptedSecretAccessKey = await encryptSecret(FAKE_STORAGE.secretAccessKey, requireKeyset(), { workspaceId: team });
@@ -51,17 +51,17 @@ async function world() {
       capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
       status: "connected" as const,
       lastVerifiedAt: Date.now(),
-      boundBy: seyi,
+      boundBy: nora,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     }),
   );
-  return { t, seyi, segun, mom, editor, team };
+  return { t, nora, segun, mom, editor, team };
 }
 type W = Awaited<ReturnType<typeof world>>;
 
 /** An add link for `who` as if Tex had texted it in the chat: the chat stored on the row, its people from the grant. */
-async function chatLink(w: W, who: Id<"users">, people: Array<Id<"users">> = [w.seyi, w.segun, w.mom]) {
+async function chatLink(w: W, who: Id<"users">, people: Array<Id<"users">> = [w.nora, w.segun, w.mom]) {
   const { token } = await asUser(w.t, who).action(api.functions.vaultSettings.startVaultLink, { workspaceId: w.team, kind: "add" });
   const hashed = await hashToken(token);
   await w.t.run(async (ctx) => {
@@ -84,7 +84,7 @@ const save = (w: W, who: Id<"users">, token: string, share?: "chat" | "workspace
   } as never);
 
 async function sharesOfOnly(w: W) {
-  const [entry] = await asUser(w.t, w.seyi).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
+  const [entry] = await asUser(w.t, w.nora).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
   const { storeForBinding } = await import("../../mcp/src/store/factory.js");
   const { readMeta } = await import("../../mcp/src/vault/entries.js");
   const credential = await w.t.action(internal.functions.storage.getBindingForGateway, { workspaceId: w.team });
@@ -97,13 +97,13 @@ async function sharesOfOnly(w: W) {
 describe("a vault link from a group chat", () => {
   test("the page shows the chat, the asker first, and who in it is in the workspace", async () => {
     const w = await world();
-    const token = await chatLink(w, w.seyi);
-    const described = await asUser(w.t, w.seyi).action(api.functions.vault.describeVaultRequest, { token });
+    const token = await chatLink(w, w.nora);
+    const described = await asUser(w.t, w.nora).action(api.functions.vault.describeVaultRequest, { token });
     expect(described.chat).toEqual({
       label: "Group chat with @segun-chat, @mom-chat and 1 more",
       canInvite: true,
       people: [
-        { name: "You", handle: "seyi-chat", status: "you" },
+        { name: "You", handle: "nora-chat", status: "you" },
         { name: "@segun-chat", handle: "segun-chat", status: "member" },
         { name: "@mom-chat", handle: "mom-chat", status: "not_member" },
         { name: "guest-1a2b", handle: null, status: "invited" },
@@ -113,9 +113,9 @@ describe("a vault link from a group chat", () => {
 
   test("the chat is shown only on its own person's link, and a link from no chat shows none", async () => {
     const w = await world();
-    const { token } = await asUser(w.t, w.seyi).action(api.functions.vaultSettings.startVaultLink, { workspaceId: w.team, kind: "add" });
-    expect((await asUser(w.t, w.seyi).action(api.functions.vault.describeVaultRequest, { token })).chat).toBeNull();
-    const theirs = await chatLink(w, w.seyi);
+    const { token } = await asUser(w.t, w.nora).action(api.functions.vaultSettings.startVaultLink, { workspaceId: w.team, kind: "add" });
+    expect((await asUser(w.t, w.nora).action(api.functions.vault.describeVaultRequest, { token })).chat).toBeNull();
+    const theirs = await chatLink(w, w.nora);
     expect(errorCode(await captureError(() => asUser(w.t, w.segun).action(api.functions.vault.describeVaultRequest, { token: theirs })))).toBe(
       "VAULT_LINK_NOT_YOURS",
     );
@@ -123,7 +123,7 @@ describe("a vault link from a group chat", () => {
 
   test("saved from a chat with no choice sent, it goes to that chat, used, never seen", async () => {
     const w = await world();
-    const saved = await save(w, w.seyi, await chatLink(w, w.seyi));
+    const saved = await save(w, w.nora, await chatLink(w, w.nora));
     expect(saved.sharedWith).toBe("chat");
     const { shares } = await sharesOfOnly(w);
     expect(shares).toEqual([{ to: `#chat:${CHAT_KEY}`, level: "use", label: "Group chat with @segun-chat, @mom-chat and 1 more" }]);
@@ -133,39 +133,39 @@ describe("a vault link from a group chat", () => {
 
   test("the whole workspace, or only its saver, as picked", async () => {
     const w = await world();
-    expect((await save(w, w.seyi, await chatLink(w, w.seyi), "workspace")).sharedWith).toBe("workspace");
+    expect((await save(w, w.nora, await chatLink(w, w.nora), "workspace")).sharedWith).toBe("workspace");
     expect((await sharesOfOnly(w)).shares).toEqual([{ to: "*", level: "use" }]);
     const v = await world();
-    expect((await save(v, v.seyi, await chatLink(v, v.seyi), "me")).sharedWith).toBe("me");
+    expect((await save(v, v.nora, await chatLink(v, v.nora), "me")).sharedWith).toBe("me");
     expect((await sharesOfOnly(v)).shares).toEqual([]);
   });
 
   test("the chat can't be picked on a link from no chat", async () => {
     const w = await world();
-    const { token } = await asUser(w.t, w.seyi).action(api.functions.vaultSettings.startVaultLink, { workspaceId: w.team, kind: "add" });
-    expect(errorCode(await captureError(() => save(w, w.seyi, token, "chat")))).toBe("INVALID_ARGUMENT");
+    const { token } = await asUser(w.t, w.nora).action(api.functions.vaultSettings.startVaultLink, { workspaceId: w.team, kind: "add" });
+    expect(errorCode(await captureError(() => save(w, w.nora, token, "chat")))).toBe("INVALID_ARGUMENT");
     // The link is still good after a refused choice.
-    expect((await save(w, w.seyi, token)).sharedWith).toBe("me");
+    expect((await save(w, w.nora, token)).sharedWith).toBe("me");
   });
 
   test("the vault page lists the chat by its name, and takes it back", async () => {
     const w = await world();
-    await save(w, w.seyi, await chatLink(w, w.seyi));
-    const [entry] = await asUser(w.t, w.seyi).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
+    await save(w, w.nora, await chatLink(w, w.nora));
+    const [entry] = await asUser(w.t, w.nora).action(api.functions.vaultSettings.listVaultEntries, { workspaceId: w.team });
     expect(entry.people.find((row: { kind: string }) => row.kind === "chat")).toMatchObject({ name: "Group chat with @segun-chat, @mom-chat and 1 more", level: "use" });
     // Taken back from the vault page like any share: the chat's turns stop using it.
-    await asUser(w.t, w.seyi).action(api.functions.vaultSettings.takeBackVaultKey, { workspaceId: w.team, entryId: entry.entryId, to: `#chat:${CHAT_KEY}` });
+    await asUser(w.t, w.nora).action(api.functions.vaultSettings.takeBackVaultKey, { workspaceId: w.team, entryId: entry.entryId, to: `#chat:${CHAT_KEY}` });
     expect((await sharesOfOnly(w)).shares).toEqual([]);
   });
 
   test("only an owner adds, and only somebody the chat names", async () => {
     const w = await world();
-    const token = await chatLink(w, w.seyi);
-    expect(await asUser(w.t, w.seyi).mutation(api.functions.vaultChatLinks.inviteFromVaultLink, { token, handle: "mom-chat" })).toBe("invited");
+    const token = await chatLink(w, w.nora);
+    expect(await asUser(w.t, w.nora).mutation(api.functions.vaultChatLinks.inviteFromVaultLink, { token, handle: "mom-chat" })).toBe("invited");
     const invitations = await w.t.run((ctx) => ctx.db.query("workspaceInvitations").collect());
     expect(invitations.filter((row) => row.workspaceId === w.team).map((row) => row.inviteeKind)).toEqual(["name"]);
-    expect(await asUser(w.t, w.seyi).mutation(api.functions.vaultChatLinks.inviteFromVaultLink, { token, handle: "segun-chat" })).toBe("already");
-    expect(errorCode(await captureError(() => asUser(w.t, w.seyi).mutation(api.functions.vaultChatLinks.inviteFromVaultLink, { token, handle: "editor-chat" })))).toBe(
+    expect(await asUser(w.t, w.nora).mutation(api.functions.vaultChatLinks.inviteFromVaultLink, { token, handle: "segun-chat" })).toBe("already");
+    expect(errorCode(await captureError(() => asUser(w.t, w.nora).mutation(api.functions.vaultChatLinks.inviteFromVaultLink, { token, handle: "editor-chat" })))).toBe(
       "INVALID_ARGUMENT",
     );
     // An editor's own link from the same chat: they see who is missing, but can't add them.

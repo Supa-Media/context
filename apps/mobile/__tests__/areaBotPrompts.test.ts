@@ -12,12 +12,12 @@
 import { describe, expect, test } from "@jest/globals";
 import { MODE_MEANINGS, areaPrompt, areasPrompt, botMemory, delegatePrompt, mailJoinName, modeLines, setupPrompt } from "@context/shared/src/areaBots.cjs";
 
-const AREA = { bot: "Finance", kind: "grok", whose: "@seyi", workspace: "@supa", area: "areas/operations/finance", title: "Finance", modes: ["Manager", "Doer"] };
+const AREA = { bot: "Finance", kind: "grok", whose: "@nora", workspace: "@supa", area: "areas/operations/finance", title: "Finance", modes: ["Manager", "Doer"] };
 
 describe("an area bot's prompt", () => {
   test("it says whose bot it is, which area it owns, and to orient in that area", () => {
     const text = areaPrompt(AREA);
-    expect(text).toContain("You are Finance, @seyi's Grok bot.");
+    expect(text).toContain("You are Finance, @nora's Grok bot.");
     expect(text).toContain('orient { context: "@supa", area: "areas/operations/finance" }');
   });
 
@@ -36,7 +36,7 @@ describe("an area bot's prompt", () => {
   test("routines are the area's and Context runs them; other bots are reached only in Context mail", () => {
     // The owner, 2026-11-25: routines are defined on an area, not set up by the bot, and bots from different people
     // and apps talk to each other only through Context mail.
-    for (const text of [areaPrompt(AREA), delegatePrompt({ bot: "Chief", kind: "grok", whose: "@seyi", workspace: "supa" })]) {
+    for (const text of [areaPrompt(AREA), delegatePrompt({ bot: "Chief", kind: "grok", whose: "@nora", workspace: "supa" })]) {
       expect(text).toContain("never set up a routine of your own");
       expect(text).toContain("used: <whole percent>");
       expect(text).toContain("Talk to other areas and other bots only in Context mail");
@@ -54,7 +54,7 @@ describe("an area bot's prompt", () => {
     expect(text).toContain(`- Manager: ${MODE_MEANINGS.Manager}`);
     expect(text).toContain(`- Doer: ${MODE_MEANINGS.Doer}`);
     expect(text).not.toContain(`- Visionary: ${MODE_MEANINGS.Visionary}`);
-    expect(text).toContain("Visionary is not yours here: leave it to @seyi or whoever holds it.");
+    expect(text).toContain("Visionary is not yours here: leave it to @nora or whoever holds it.");
   });
 
   test("an area with no modes says nothing about them", () => {
@@ -82,27 +82,27 @@ describe("what a mode means (the owner's E-Myth reading)", () => {
 
 describe("a delegate's prompt", () => {
   test("a bot with no area yet orients for itself, to find every area it owns or acts in", () => {
-    const text = delegatePrompt({ bot: "Chief", kind: "grok", whose: "@seyi", workspace: "supa" });
-    expect(text).toContain("You are Chief, @seyi's Grok bot, in the Context workspace @supa.");
+    const text = delegatePrompt({ bot: "Chief", kind: "grok", whose: "@nora", workspace: "supa" });
+    expect(text).toContain("You are Chief, @nora's Grok bot, in the Context workspace @supa.");
     expect(text).toContain('orient { context: "@supa", for: "Chief" }');
     for (const meaning of Object.values(MODE_MEANINGS)) expect(text).toContain(meaning);
   });
 
   test("an area's delegate acts for its person owner there, and asks them first", () => {
     // The owner, 2026-11-25: "1 delegate per area please".
-    const one = areaPrompt({ bot: "Finance", kind: "grok", whose: "@seyi", workspace: "supa", area: "areas/finance", title: "Finance", modes: ["Doer"], actsFor: "@shyoh" });
-    expect(one).toContain('You act for @shyoh in the area "Finance" (areas/finance) in the Context workspace @supa: @shyoh owns it and you are its delegate.');
-    expect(one).toContain("Ask @shyoh before anything this area's approval rules name.");
+    const one = areaPrompt({ bot: "Finance", kind: "grok", whose: "@nora", workspace: "supa", area: "areas/finance", title: "Finance", modes: ["Doer"], actsFor: "@wren" });
+    expect(one).toContain('You act for @wren in the area "Finance" (areas/finance) in the Context workspace @supa: @wren owns it and you are its delegate.');
+    expect(one).toContain("Ask @wren before anything this area's approval rules name.");
     const several = areasPrompt({
       bot: "Finance",
       kind: "grok",
-      whose: "@seyi",
+      whose: "@nora",
       areas: [
         { folder: "areas/finance", title: "Finance" },
-        { folder: "areas/billing", title: "Billing", actsFor: "@shyoh" },
+        { folder: "areas/billing", title: "Billing", actsFor: "@wren" },
       ],
     });
-    expect(several).toContain('"Billing" (areas/billing, for @shyoh, who owns it)');
+    expect(several).toContain('"Billing" (areas/billing, for @wren, who owns it)');
     expect(several).toContain('"Finance" (areas/finance)');
     expect(several).toContain('for: "Finance"');
   });
@@ -127,14 +127,14 @@ test("a bot with a card is told to put its own logo there, once", () => {
   expect(text).toContain("/workspace/profile-picture-finance.png");
   expect(text).toContain("Never upload `/workspace/profile-picture.png` directly");
   expect(areaPrompt(AREA)).not.toContain("avatar:");
-  expect(delegatePrompt({ bot: "Chief", kind: "grok", whose: "@seyi", card: "areas/people/chief.md" })).toContain('path: "areas/people/chief.md"');
+  expect(delegatePrompt({ bot: "Chief", kind: "grok", whose: "@nora", card: "areas/people/chief.md" })).toContain('path: "areas/people/chief.md"');
 });
 
 // Every step the bot must take is in the pasted prompt, never only in setup_bot's reply: Muse's app refused that
 // reply's orders as possible prompt injection (2026-11-27). Nothing in it names an area (Dev, 2026-11-27: "we shouldnt
 // have area specific wording as area assignments can change").
 describe("the setup prompt", () => {
-  const prompt = (over: Record<string, unknown> = {}) => setupPrompt({ bot: "Pipeline", kind: "grok", whose: "@seyi", workspace: "supa", areas: [{ folder: "areas/ci", title: "CI/CD", modes: ["Doer"] }], reach: "webhook", ...over });
+  const prompt = (over: Record<string, unknown> = {}) => setupPrompt({ bot: "Pipeline", kind: "grok", whose: "@nora", workspace: "supa", areas: [{ folder: "areas/ci", title: "CI/CD", modes: ["Doer"] }], reach: "webhook", ...over });
   const steps = (text: string) => text.split("---")[0];
   test("connects Context first, then runs setup_bot from the main chat", () => {
     const one = prompt();
@@ -157,7 +157,7 @@ describe("the setup prompt", () => {
     expect(one.indexOf("check: true")).toBeLessThan(one.indexOf("setup_bot"));
   });
   test("a check-in bot makes its 5-minute job as its own step, before setup_bot", () => {
-    const muse = steps(setupPrompt({ bot: "Muse", kind: "muse", whose: "@seyi", workspace: "@supa", areas: [] }));
+    const muse = steps(setupPrompt({ bot: "Muse", kind: "muse", whose: "@nora", workspace: "@supa", areas: [] }));
     expect(muse).toMatch(/2\. Make a job in Muse that runs every 5 minutes[^\n]*orient \{ context: "@supa", for: "Muse", check: true \}/);
     expect(muse.indexOf("check: true")).toBeLessThan(muse.indexOf("setup_bot"));
     expect(muse).not.toContain("webhook: {");
@@ -172,7 +172,7 @@ describe("the setup prompt", () => {
 // Dev, 2026-11-27, of Muse's prompt: "where is the 5 minute timer loop?". What a bot keeps is the same whatever areas
 // it holds, and a check-in bot's says the check-in even when it holds none.
 describe("what a bot keeps in memory", () => {
-  const muse = botMemory({ bot: "Muse", kind: "muse", whose: "@seyi", workspace: "@supa" });
+  const muse = botMemory({ bot: "Muse", kind: "muse", whose: "@nora", workspace: "@supa" });
   test("a check-in bot keeps its 5-minute check-in, and is never told of a webhook", () => {
     expect(muse).toContain('orient { context: "@supa", for: "Muse", check: true }');
     expect(muse).toContain("on a timer that survives");
@@ -181,7 +181,7 @@ describe("what a bot keeps in memory", () => {
     expect(muse).not.toContain("webhook");
   });
   test("a webhook bot keeps its relay and its 5-minute check-in", () => {
-    const grok = botMemory({ bot: "Pipeline", kind: "grok", whose: "@seyi", workspace: "supa" });
+    const grok = botMemory({ bot: "Pipeline", kind: "grok", whose: "@nora", workspace: "supa" });
     expect(grok).toContain("reaches your webhook");
     expect(grok).toContain("Your webhook routine only relays");
     expect(grok).toContain('orient { context: "@supa", for: "Pipeline", check: true }');
@@ -190,7 +190,7 @@ describe("what a bot keeps in memory", () => {
     expect(grok).toContain("your 5-minute check-in is the one schedule you keep, beside your webhook's relay routine");
   });
   test("every bot answers every routine that waits, not only the newest", () => {
-    for (const kept of [muse, botMemory({ bot: "Pipeline", kind: "grok", whose: "@seyi", workspace: "supa" })]) {
+    for (const kept of [muse, botMemory({ bot: "Pipeline", kind: "grok", whose: "@nora", workspace: "supa" })]) {
       expect(kept).toContain("do every one, oldest first");
       expect(kept).toContain("never only the newest");
     }
@@ -204,17 +204,17 @@ describe("what a bot keeps in memory", () => {
 // logo, but the prompt had stopped reading it, so the picture was asked only in setup_bot's reply, which a bot may not
 // follow (Muse, 11-27). It is the person's own step again, after setup_bot.
 describe("the logo step in the setup prompt", () => {
-  const card = "bots/seyi/poke/about.md";
+  const card = "bots/nora/poke/about.md";
   test("is there while the card has no logo, after setup_bot and before the memory line", () => {
-    const one = setupPrompt({ bot: "Pipeline", kind: "grok", whose: "@seyi", workspace: "@supa", reach: "webhook", card: "bots/seyi/pipeline/about.md" });
+    const one = setupPrompt({ bot: "Pipeline", kind: "grok", whose: "@nora", workspace: "@supa", reach: "webhook", card: "bots/nora/pipeline/about.md" });
     const steps = one.split("---")[0];
-    expect(steps).toContain('action: "upload", path: "bots/seyi/pipeline/about.md"');
+    expect(steps).toContain('action: "upload", path: "bots/nora/pipeline/about.md"');
     expect(steps.indexOf("setup_bot")).toBeLessThan(steps.indexOf("profile picture"));
     expect(steps.indexOf("profile picture")).toBeLessThan(steps.indexOf("Save everything below the line"));
-    expect(setupPrompt({ bot: "Pipeline", kind: "grok", whose: "@seyi", workspace: "@supa", reach: "webhook" })).not.toContain('action: "upload"');
+    expect(setupPrompt({ bot: "Pipeline", kind: "grok", whose: "@nora", workspace: "@supa", reach: "webhook" })).not.toContain('action: "upload"');
   });
   test("asks an app without Grok's shared folder for its picture as a file, with the base64 way round", () => {
-    const poke = setupPrompt({ bot: "Poke", kind: "poke", whose: "@seyi", workspace: "@supa", card });
+    const poke = setupPrompt({ bot: "Poke", kind: "poke", whose: "@nora", workspace: "@supa", card });
     expect(poke).toContain("ask me to send it to you in this chat");
     expect(poke).toContain("base64 < <file>");
     expect(poke).not.toContain("/workspace/.profile-picture.lock");
@@ -224,7 +224,7 @@ describe("the logo step in the setup prompt", () => {
 // Poke, 2026-11-28: its webhook is Poke's API (poke.com/api/v1/inbound/api-message), which lands in its one chat and
 // checks a key its person makes in Poke's Kitchen; Context's signing key is not that key, so every test answered 401.
 describe("a Poke bot's setup", () => {
-  const poke = setupPrompt({ bot: "Poke", kind: "poke", whose: "@seyi", workspace: "@supa" });
+  const poke = setupPrompt({ bot: "Poke", kind: "poke", whose: "@nora", workspace: "@supa" });
   const steps = poke.split("---")[0];
   const kept = poke.split("---")[1] ?? "";
   test("connects where Poke adds an MCP server, and has its person save the key in the app, never the chat", () => {
@@ -245,7 +245,7 @@ describe("a Poke bot's setup", () => {
 });
 
 test("the setup prompt ends with the bot telling its person where the prompt is, for what it couldn't finish", () => {
-  const one = setupPrompt({ bot: "Poke", kind: "poke", whose: "@seyi", workspace: "@supa" }).split("---")[0];
+  const one = setupPrompt({ bot: "Poke", kind: "poke", whose: "@nora", workspace: "@supa" }).split("---")[0];
   expect(one).toContain("open Bots, then Poke, and press Copy setup prompt under Setup prompt");
   expect(one.indexOf("Save everything below the line")).toBeLessThan(one.indexOf("Copy setup prompt"));
 });

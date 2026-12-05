@@ -4,7 +4,7 @@
 
 /**
  * Every other place that says who wrote or did something follows #280's rule (Seyi, 2026-12-05): a bot is its own name
- * and picture, an unbound connection is its person ("@seyi" with their face), and never an app's name (Claude, Cursor,
+ * and picture, an unbound connection is its person ("@nora" with their face), and never an app's name (Claude, Cursor,
  * Codex, ChatGPT) or a robot. `docs/decisions/app-and-console/agent-identity.md`.
  *
  * ## Sabotage record (each applied, run, the named case seen failing, reverted)
@@ -43,7 +43,7 @@ describe("comments", () => {
   test("an old comment signed with an app's name reads 'An agent'; people, bots and Tex are as signed", () => {
     expect(authorShown("Cursor")).toBe("An agent");
     expect(authorShown("Claude Code")).toBe("An agent");
-    expect(authorShown("@seyi")).toBe("@seyi");
+    expect(authorShown("@nora")).toBe("@nora");
     expect(authorShown("Tex")).toBe("Tex");
     expect(authorShown("Steve Jobs")).toBe("Steve Jobs");
     // A bot named like an app is its own name.
@@ -52,18 +52,18 @@ describe("comments", () => {
   });
 
   test("app names are recognised, bots and people are not", () => {
-    for (const app of ["Claude", "claude-code", "Cursor", "Codex CLI", "ChatGPT", "VS Code", "Gemini CLI", "@seyi's agent"]) expect(isAppName(app)).toBe(true);
-    for (const who of ["Finance", "Grok Bot", "@seyi", "Tex", "Claude via Grok Bot"]) expect(isAppName(who)).toBe(false);
+    for (const app of ["Claude", "claude-code", "Cursor", "Codex CLI", "ChatGPT", "VS Code", "Gemini CLI", "@nora's agent"]) expect(isAppName(app)).toBe(true);
+    for (const who of ["Finance", "Grok Bot", "@nora", "Tex", "Claude via Grok Bot"]) expect(isAppName(who)).toBe(false);
     expect(agentShown("Cursor")).toEqual({ kind: "bot", bot: { name: "An agent", src: null } });
   });
 });
 
 describe("mail", () => {
-  const read = (overrides: Partial<MailRead>): MailRead => ({ name: "@seyi", by: "ai", clientName: "Cursor", at: "2026-12-05T10:00:00.000Z", ...overrides });
+  const read = (overrides: Partial<MailRead>): MailRead => ({ name: "@nora", by: "ai", clientName: "Cursor", at: "2026-12-05T10:00:00.000Z", ...overrides });
 
-  test("a receipt names the bot, else the person, never '@seyi's Cursor'", () => {
-    expect(readerOf(read({}), []).label).toBe("@seyi");
-    expect(readerOf(read({}), []).face).toEqual({ name: "@seyi", app: null });
+  test("a receipt names the bot, else the person, never '@nora's Cursor'", () => {
+    expect(readerOf(read({}), []).label).toBe("@nora");
+    expect(readerOf(read({}), []).face).toEqual({ name: "@nora", app: null });
     // A bound bot reads under its own name.
     expect(readerOf(read({ clientName: "Finance" }), []).label).toBe("Finance");
     // The directory by the gateway's key.
@@ -73,10 +73,10 @@ describe("mail", () => {
   });
 
   test("a mail line's subtitle names whose connection wrote it, never the app", () => {
-    expect(appWords("Cursor · @seyi")).toBe("@seyi");
+    expect(appWords("Cursor · @nora")).toBe("@nora");
     expect(appWords("Claude Code")).toBeNull();
-    expect(senderWords("cursor", "Cursor · @seyi")).toBe("@seyi");
-    expect(senderWords("finance", "Cursor · @seyi")).toBe("Finance");
+    expect(senderWords("cursor", "Cursor · @nora")).toBe("@nora");
+    expect(senderWords("finance", "Cursor · @nora")).toBe("Finance");
   });
 
   test("a helper shows as its bot, never 'Claude via Grok Bot'", () => {
@@ -123,8 +123,8 @@ describe("the live map", () => {
     expect(two.texts.some((text) => text.includes("B"))).toBe(true);
     // An unbound connection, and an older gateway's possessive: the person's own face.
     asked.length = 0;
-    drawFace(recordingCtx().ctx, { id: "a:3", kind: "agent", name: "@seyi's Cursor" }, 0, 0, 1, style);
-    expect(asked).toEqual([{ kind: "person", name: "@seyi" }]);
+    drawFace(recordingCtx().ctx, { id: "a:3", kind: "agent", name: "@nora's Cursor" }, 0, 0, 1, style);
+    expect(asked).toEqual([{ kind: "person", name: "@nora" }]);
     // An app's name alone: "An agent"'s initial, never the app's.
     const four = recordingCtx();
     drawFace(four.ctx, { id: "a:4", kind: "agent", name: "Claude" }, 0, 0, 1, style);
@@ -134,19 +134,19 @@ describe("the live map", () => {
 
   test("the map hub lists who is at work, never the app", () => {
     const hub = hubFrom({
-      contexts: [{ id: "ws-a", slug: "seyi" }, { id: "ws-b", slug: "supa" }],
+      contexts: [{ id: "ws-a", slug: "nora" }, { id: "ws-b", slug: "supa" }],
       members: new Map(),
       working: [
         { name: "Finance", bot: "finance", workspaceId: "ws-b" },
         { name: "Finance", bot: "finance", workspaceId: "ws-a" },
-        { name: "@seyi", workspaceId: "ws-a" },
-        { name: "@seyi's Context (this app)", workspaceId: "ws-a" },
+        { name: "@nora", workspaceId: "ws-a" },
+        { name: "@nora's Context (this app)", workspaceId: "ws-a" },
         { name: "Elsewhere", workspaceId: "ws-unknown" },
       ],
     });
     expect(hub.agents).toEqual([
       { id: "agent:finance", name: "Finance", bot: "finance", workspaceIds: ["ws-b", "ws-a"] },
-      { id: "agent:@seyi", name: "@seyi", workspaceIds: ["ws-a"] },
+      { id: "agent:@nora", name: "@nora", workspaceIds: ["ws-a"] },
     ]);
   });
 });
@@ -155,9 +155,9 @@ describe("Settings, Activity", () => {
   const event = (overrides: Partial<ConsoleAuditEvent>): ConsoleAuditEvent => ({ eventId: "e", action: "file.write", paths: [], at: 0, ...overrides });
 
   test("the activity trail names the bot, else the person, never a client id", () => {
-    const names = new Map([["u1", "Seyi"]]);
+    const names = new Map([["u1", "Nora"]]);
     expect(activityActor(event({ actorUserId: "u1", actorClientId: "mcp_client_cursor", actorBot: "Finance" }), names)).toEqual({ name: "Finance", isAgent: true });
-    expect(activityActor(event({ actorUserId: "u1", actorClientId: "mcp_client_cursor" }), names)).toEqual({ name: "Seyi", isAgent: false });
+    expect(activityActor(event({ actorUserId: "u1", actorClientId: "mcp_client_cursor" }), names)).toEqual({ name: "Nora", isAgent: false });
     expect(activityActor(event({ actorClientId: "mcp_client_cursor" }), names)).toEqual({ name: "An agent", isAgent: true });
     expect(activityActor(event({ actorClientId: "context_texts" }), names)).toEqual({ name: "Tex", isAgent: true });
     expect(auditActorLabel(event({ actorClientId: "mcp_client_cursor" }))).toBe("An agent");

@@ -63,7 +63,7 @@ function fakeControlPlane() {
 }
 
 const session = (fields = {}) => {
-  const s = { actorClientId: "context_texts", actorUserId: "user_owner", scopes: ["context:read", "context:write", "context:private"], workspaceId: "ws_a", workspaces: [{ workspaceId: "ws_a", slug: "seyi", role: "owner", kind: "personal" }], ...fields };
+  const s = { actorClientId: "context_texts", actorUserId: "user_owner", scopes: ["context:read", "context:write", "context:private"], workspaceId: "ws_a", workspaces: [{ workspaceId: "ws_a", slug: "nora", role: "owner", kind: "personal" }], ...fields };
   Object.defineProperty(s, "accessToken", { value: "cat_parent_token_000000", enumerable: false });
   return s;
 };
@@ -121,7 +121,7 @@ test("a part is told where it was started from, by its grant, ahead of the job's
 
 test("who asked comes from the grant, never the body", async () => {
   const { server, ask, assignBody } = await setup();
-  const { body } = await ask("/agent/machine/assign", assignBody({ fromOwner: true, askerId: "user_owner", chat: "anything" }), session({ actorUserId: "user_other", workspaces: [{ workspaceId: "ws_a", slug: "seyi", role: "editor", kind: "shared" }] }));
+  const { body } = await ask("/agent/machine/assign", assignBody({ fromOwner: true, askerId: "user_owner", chat: "anything" }), session({ actorUserId: "user_other", workspaces: [{ workspaceId: "ws_a", slug: "nora", role: "editor", kind: "shared" }] }));
   // Somebody else's ask on the owner's machine is refused by the owner's rules: no chat allows them.
   assert.deepEqual(body, { ok: false, code: "rule" });
   assert.notEqual(server.last().type, "assign");
@@ -185,7 +185,7 @@ test("only the person whose job it is reads, steers or stops a run; an ended run
   const { w, server, controlPlane, ask, assignBody } = await setup();
   const { body } = await ask("/agent/machine/assign", assignBody());
   const runId = body.runId;
-  const stranger = session({ actorUserId: "user_other", workspaces: [{ workspaceId: "ws_a", slug: "seyi", role: "editor", kind: "shared" }] });
+  const stranger = session({ actorUserId: "user_other", workspaces: [{ workspaceId: "ws_a", slug: "nora", role: "editor", kind: "shared" }] });
   assert.deepEqual((await ask("/agent/machine/run", { workspaceId: "ws_a", runId }, stranger)).body, { ok: false, code: "unknown_run" });
   assert.deepEqual((await ask("/agent/machine/cancel", { workspaceId: "ws_a", runId }, stranger)).body, { ok: false, code: "unknown_run" });
   assert.deepEqual((await ask("/agent/machine/deliver", { workspaceId: "ws_a", runId, messageId: "msg_1", text: "make it yellow" }, stranger)).body, { ok: false, code: "unknown_run" });
@@ -325,7 +325,7 @@ test("only the person whose job it is has a run read, and the gateway checks not
   await w.frame(server, { type: "accept", runId: body.runId });
   await w.frame(server, { type: "result", runId: body.runId, outcome: "finished", answer: "Fixed.", session: "sess_1", wallMs: 1000 });
   // Another person's grant reads no run: the read answers unknown_run for them.
-  const stranger = session({ actorUserId: "user_other", workspaces: [{ workspaceId: "ws_a", slug: "seyi", role: "editor", kind: "shared" }] });
+  const stranger = session({ actorUserId: "user_other", workspaces: [{ workspaceId: "ws_a", slug: "nora", role: "editor", kind: "shared" }] });
   assert.deepEqual((await ask("/agent/machine/run", { workspaceId: "ws_a", runId: body.runId }, stranger)).body, { ok: false, code: "unknown_run" });
   // The gateway checks nothing itself any more: the old route is gone, for everyone.
   assert.equal((await ask("/agent/machine/check", { workspaceId: "ws_a", runId: body.runId, job: { title: "", brief: "" } })).status, 404);
@@ -413,7 +413,7 @@ test("a computer whose Claude Code signed out says why, and in its owner's own t
   const { w, server, ask, assignBody } = await setup();
   await w.frame(server, { type: "status", ready: false, notReady: "signed_out", busy: 0, freeMemoryMb: 4000 });
   const { body } = await ask("/agent/machine/assign", assignBody());
-  assert.deepEqual(body, { ok: false, code: "not_ready", why: "signed_out", fixAt: "https://app.example.test/tex/@seyi/machine?machine=mch_1" });
+  assert.deepEqual(body, { ok: false, code: "not_ready", why: "signed_out", fixAt: "https://app.example.test/tex/@nora/machine?machine=mch_1" });
   // Someone else's ask, or a group's, gets no link to the owner's page.
   const other = await ask("/agent/machine/assign", assignBody(), session({ actorClientId: "context_texts_group", actorUserId: "user_ade" }));
   assert.equal(other.body.fixAt, undefined);

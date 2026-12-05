@@ -2,7 +2,7 @@
  * WHAT A WORKSPACE LOOKS LIKE, AND WHO GETS TO SAY.
  *
  * `WorkspaceMark` draws one letter derived from the slug, which stops
- * distinguishing anything the moment somebody holds `@seyi` and `@supa`: two
+ * distinguishing anything the moment somebody holds `@nora` and `@supa`: two
  * **S**es, same square, same colour, in the control whose entire job is telling
  * contexts apart. An owner can now choose an emoji or a photo instead.
  *

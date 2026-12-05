@@ -17,8 +17,8 @@ import type { ConsoleContext } from "../features/console/types";
 function context(overrides: Partial<ConsoleContext>): ConsoleContext {
   return {
     id: "w1",
-    slug: "seyi",
-    displayName: "seyi",
+    slug: "nora",
+    displayName: "nora",
     role: "owner",
     kind: "personal",
     status: "ok",
@@ -26,10 +26,10 @@ function context(overrides: Partial<ConsoleContext>): ConsoleContext {
   };
 }
 
-const own = context({ id: "own", slug: "seyi", role: "owner", kind: "personal" });
+const own = context({ id: "own", slug: "nora", role: "owner", kind: "personal" });
 const ownShared = context({ id: "team", slug: "acme-eng", role: "owner", kind: "shared" });
-const guestPersonal = context({ id: "sayo", slug: "sayo", role: "member", kind: "personal" });
-const guestShared = context({ id: "pw", slug: "public-worship", role: "editor", kind: "shared" });
+const guestPersonal = context({ id: "tess", slug: "tess", role: "member", kind: "personal" });
+const guestShared = context({ id: "pw", slug: "harbor-choir", role: "editor", kind: "shared" });
 
 describe("railGroup", () => {
   /**
@@ -44,7 +44,7 @@ describe("railGroup", () => {
     });
 
     expect(group.heading).toBe("Workspaces");
-    expect(group.contexts.map((c) => c.id)).toEqual(["own", "sayo", "team", "pw"]);
+    expect(group.contexts.map((c) => c.id)).toEqual(["own", "tess", "team", "pw"]);
   });
 
   /**
@@ -68,7 +68,7 @@ describe("railGroup", () => {
       contexts: [guestShared, guestPersonal, ownShared, own],
       claimable: false,
     });
-    expect(group.contexts.map((c) => c.id)).toEqual(["own", "pw", "sayo", "team"]);
+    expect(group.contexts.map((c) => c.id)).toEqual(["own", "pw", "tess", "team"]);
   });
 
   /**
@@ -91,7 +91,7 @@ describe("railGroup", () => {
   test("a person who owns no personal workspace still gets the one list", () => {
     const group = railGroup({ contexts: [ownShared, guestShared, guestPersonal], claimable: false });
     expect(group.heading).toBe("Workspaces");
-    expect(group.contexts.map((c) => c.id)).toEqual(["team", "pw", "sayo"]);
+    expect(group.contexts.map((c) => c.id)).toEqual(["team", "pw", "tess"]);
   });
 
   /**

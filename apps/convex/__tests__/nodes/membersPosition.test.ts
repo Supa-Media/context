@@ -202,9 +202,9 @@ describe("the console says where All Context users is offered", () => {
     const staff = await createUser(t, "staff@example.invalid");
     await createWorkspace(t, staff, "staff-personal");
     const pinnedId = await createWorkspace(t, staff, PINNED_CONTEXT_SLUG, { kind: "shared", displayName: "Context" });
-    const sayo = await createUser(t, "sayo@example.invalid");
-    await createWorkspace(t, sayo, "sayo");
-    const pinRow = (await asUser(t, sayo).query(api.functions.workspaces.listMyWorkspaces, {})).find(
+    const tess = await createUser(t, "tess@example.invalid");
+    await createWorkspace(t, tess, "tess");
+    const pinRow = (await asUser(t, tess).query(api.functions.workspaces.listMyWorkspaces, {})).find(
       (w) => w.workspaceId === pinnedId,
     );
     const staffRows = await asUser(t, staff).query(api.functions.workspaces.listMyWorkspaces, {});

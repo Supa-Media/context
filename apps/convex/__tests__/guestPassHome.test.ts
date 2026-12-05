@@ -100,7 +100,7 @@ async function world() {
   // A note in the home, and one in another chat's home.
   const other = await w.t.run(async (ctx) => {
     const made = await ctx.db.insert("textGroups", { groupKey: "e".repeat(64), lastSeenAt: 1 });
-    return await ensureChatHome(ctx as never, (await ctx.db.get(made))!, [w.sayo], w.sayo);
+    return await ensureChatHome(ctx as never, (await ctx.db.get(made))!, [w.tess], w.tess);
   });
   await seedTreeRows(w.t, w.pinned, [`${home}/flights.md`, `${other}/theirs.md`]);
   return { ...w, ada, bo, chatId: chat._id, home, other: other as string };
@@ -144,8 +144,8 @@ describe("a number in a chat answered from its home", () => {
     const userId = await enrolFriend(w);
     const mine = `${w.home}/flights.md`;
     expect(await w.t.run(async (ctx) => await visibleGrantedPaths(ctx, { userId, workspaceId: w.pinned, paths: [mine, `${w.other}/theirs.md`, PLAN, SECRET, BENCH, OLD_BUG, GUIDE] }))).toEqual([mine]);
-    // What the pin gives every account is the same for this one as for any other (Sayo reaches it by the pin alone).
-    const everyone = await clearanceOf(w, w.sayo);
+    // What the pin gives every account is the same for this one as for any other (Tess reaches it by the pin alone).
+    const everyone = await clearanceOf(w, w.tess);
     const light = await clearanceOf(w, userId);
     expect(light.scope).toBe(everyone.scope);
     expect(await visibleTo(w, light.scope, light.grantedNames)).toEqual(await visibleTo(w, everyone.scope, everyone.grantedNames));

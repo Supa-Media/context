@@ -22,7 +22,7 @@ const { STEADY_DOWNLOAD_MS, useSteadyDownloadRow } =
 
 const row = (state: DownloadRow["state"], done: number, total: number): DownloadRow => ({
   workspaceId: "w1",
-  label: "@seyi",
+  label: "@nora",
   state,
   done,
   total,

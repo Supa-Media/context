@@ -23,7 +23,7 @@ let mockAuthState = { isLoading: false, isAuthenticated: true };
 let mockMintCalls: { requestId: string }[] = [];
 let mockMintAnswer: (args: { requestId: string }) => Promise<unknown> = async () => ({
   redirectTo: "http://127.0.0.1:53411/context-hook/callback?code=fake&state=fake",
-  workspaceSlug: "seyi",
+  workspaceSlug: "nora",
 });
 
 jest.mock("convex/react", () => ({
@@ -62,7 +62,7 @@ beforeEach(() => {
   mockMintCalls = [];
   mockMintAnswer = async () => ({
     redirectTo: "http://127.0.0.1:53411/context-hook/callback?code=fake&state=fake",
-    workspaceSlug: "seyi",
+    workspaceSlug: "nora",
   });
 });
 

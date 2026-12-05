@@ -3,7 +3,7 @@
  * activity.test.mjs for the module overview and the sabotage-testing record.
  */
 
-import { change, claude, describeEntry, entryFor, seyi } from "./fixtures.mjs";
+import { change, claude, describeEntry, entryFor, nora } from "./fixtures.mjs";
 
 export async function runActivityShapingChecks(check) {
   const folderMove = entryFor(
@@ -50,16 +50,16 @@ export async function runActivityShapingChecks(check) {
     "a person's client reads as the person, never the app",
     describeEntry(
       entryFor(change("create_note", ["1-projects/alpha.md"], { team_visible: true })),
-    ).startsWith("@sayo added"),
+    ).startsWith("@tess added"),
   );
 
   check(
     "a person acting in the console is just their name",
     describeEntry(
       entryFor(
-        change("file.create", ["1-projects/alpha.md"], { team_visible: true }, seyi),
+        change("file.create", ["1-projects/alpha.md"], { team_visible: true }, nora),
       ),
-    ).startsWith("@seyi added"),
+    ).startsWith("@nora added"),
   );
 
   check(

@@ -198,7 +198,7 @@ describe("the checkpoint holds the same transcript guard finalize does", () => {
         title: "Design review",
         startedAt: "2026-09-05T18:50:00.000Z",
         source: { kind: "in-person" },
-        device: { platform: "ios", name: "Seyi's phone" },
+        device: { platform: "ios", name: "Nora's phone" },
         transcription: "on-device",
       }),
       state: "recording",

@@ -141,7 +141,7 @@ function recording(state: "recording" | "paused" = "recording") {
       log: [],
     },
     runningSince: new Date(Date.now() - 60_000).toISOString(),
-    destination: { kind: "personalInbox", contextSlug: "seyi", folder: "0-inbox/meetings" },
+    destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
   };
 }
 
@@ -163,7 +163,7 @@ function filed() {
       log: [],
     },
     runningSince: null,
-    destination: { kind: "personalInbox", contextSlug: "seyi", folder: "0-inbox/meetings" },
+    destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
   };
 }
 
@@ -179,7 +179,7 @@ function stranded(over: Record<string, unknown> = {}, session: Record<string, un
   return {
     session: {
       id: "m0",
-      title: "Dev2 / Seyi",
+      title: "Dev2 / Nora",
       state: "failed",
       failureReason: "the upload timed out.",
       startedAt: new Date(Date.now() - 3_600_000).toISOString(),
@@ -194,7 +194,7 @@ function stranded(over: Record<string, unknown> = {}, session: Record<string, un
       ...session,
     },
     runningSince: null,
-    destination: { kind: "personalInbox", contextSlug: "seyi", folder: "0-inbox/meetings" },
+    destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
     ...over,
   };
 }

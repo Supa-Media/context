@@ -54,26 +54,26 @@ const MAIL = (lines) => `---\nkind: mail\n---\n# Mail with Billy\n\nOur notes ab
 
 const LINES = [
   "- 2026-11-20T09:00:00.000Z workhorse (Claude) joined",
-  "- 2026-11-20T09:01:00.000Z billy (Grok · @shyoh) joined",
+  "- 2026-11-20T09:01:00.000Z billy (Grok · @wren) joined",
   // An untitled ask from before threads, quiet for days: closed as archived by reading.
-  "- 2026-11-25T10:00:00.000Z billy (Grok · @shyoh) to workhorse [ask]: Old untitled ask from before threads",
+  "- 2026-11-25T10:00:00.000Z billy (Grok · @wren) to workhorse [ask]: Old untitled ask from before threads",
   // Answered more than a day ago: closed by itself.
-  "- 2026-12-02T16:00:00.000Z billy (Grok · @shyoh) to workhorse [ask]: [topic: Old answered] Did the deploy land?",
+  "- 2026-12-02T16:00:00.000Z billy (Grok · @wren) to workhorse [ask]: [topic: Old answered] Did the deploy land?",
   "- 2026-12-02T17:00:00.000Z workhorse (Claude) to billy [re 2026-12-02T16:00:00.000Z]: It did.",
   // Closed by a close line.
-  "- 2026-12-03T18:00:00.000Z billy (Grok · @shyoh) to workhorse [ask]: [topic: Closed one] Rotate the logs",
-  "- 2026-12-03T19:00:00.000Z billy (Grok · @shyoh) to everyone [close] [re 2026-12-03T18:00:00.000Z]: done here",
+  "- 2026-12-03T18:00:00.000Z billy (Grok · @wren) to workhorse [ask]: [topic: Closed one] Rotate the logs",
+  "- 2026-12-03T19:00:00.000Z billy (Grok · @wren) to everyone [close] [re 2026-12-03T18:00:00.000Z]: done here",
   // Answered within the day: still in the open view.
-  "- 2026-12-04T08:00:00.000Z billy (Grok · @shyoh) to workhorse [ask]: [topic: Answered today] Is staging green?",
+  "- 2026-12-04T08:00:00.000Z billy (Grok · @wren) to workhorse [ask]: [topic: Answered today] Is staging green?",
   "- 2026-12-04T09:00:00.000Z workhorse (Claude) to billy [re 2026-12-04T08:00:00.000Z]: Green.",
   // An open ask with a due date and an until link, two lines long, acked: waiting.
-  "- 2026-12-04T10:00:00.000Z billy (Grok · @shyoh) to workhorse [ask] [used 2%]: [topic: Ship memory] Due Friday, until [[projects/x/task.md]].",
+  "- 2026-12-04T10:00:00.000Z billy (Grok · @wren) to workhorse [ask] [used 2%]: [topic: Ship memory] Due Friday, until [[projects/x/task.md]].",
   "    Second line of the ask.",
   "- 2026-12-04T10:30:00.000Z workhorse (Claude) to billy [ack] [re 2026-12-04T10:00:00.000Z]: noted",
   // A note to everyone: open, nobody owes a reply.
-  "- 2026-12-04T11:00:00.000Z billy (Grok · @shyoh) to everyone: [topic: Launch Monday] We launch Monday.",
+  "- 2026-12-04T11:00:00.000Z billy (Grok · @wren) to everyone: [topic: Launch Monday] We launch Monday.",
   // An untitled ask after launch, from a person: waiting, carried with a topic of its own words.
-  "- 2026-12-04T11:30:00.000Z @seyi to workhorse: Can you look at the logs?",
+  "- 2026-12-04T11:30:00.000Z @nora to workhorse: Can you look at the logs?",
 ];
 const TEXT = MAIL(LINES);
 
@@ -126,7 +126,7 @@ test("a note whose threads would read differently is left as it is and named", (
   // Two openers at one time: the second's id is told apart by order, so carrying it alone would change its id.
   const twin = MAIL([
     "- 2026-12-03T18:00:00.000Z billy to everyone: [topic: First] one",
-    "- 2026-12-03T18:00:00.000Z @seyi to workhorse: [topic: Second] two",
+    "- 2026-12-03T18:00:00.000Z @nora to workhorse: [topic: Second] two",
     "- 2026-12-03T19:00:00.000Z billy to everyone [close] [re 2026-12-03T18:00:00.000Z]: closed",
   ]);
   const plan = planArchive(twin, { archivePath: ARCHIVE, now: NOW });
@@ -239,10 +239,10 @@ test("a note held back is archived private, never wider", async () => {
 test("a note whose open asks would count differently is left untouched and reported", async () => {
   const twin = MAIL([
     "- 2026-12-03T18:00:00.000Z billy to everyone: [topic: First] one",
-    "- 2026-12-03T18:00:00.000Z @seyi to workhorse: [topic: Second] two",
+    "- 2026-12-03T18:00:00.000Z @nora to workhorse: [topic: Second] two",
     "- 2026-12-03T19:00:00.000Z billy to everyone [close] [re 2026-12-03T18:00:00.000Z]: closed",
   ]);
-  const { held, writes, run } = context({ [PATH]: { text: twin, visibility: "team" }, "areas/ops/mail/seyi.md": { text: TEXT, visibility: "team" } });
+  const { held, writes, run } = context({ [PATH]: { text: twin, visibility: "team" }, "areas/ops/mail/nora.md": { text: TEXT, visibility: "team" } });
   const { json } = await run({ dry_run: false });
   const left = json.notes.find((note) => note.path === PATH);
   assert.match(left.skipped, /^left as it is/);
@@ -339,7 +339,7 @@ function botSql() {
 test("a save that takes old lines out tells nobody, and archived mail wakes nobody", () => {
   assert.equal(areaOfMailNote(ARCHIVE), null);
   assert.equal(areaOfMailNote(PATH), "areas/devops");
-  assert.equal(helperOfNote(`${ROOT}bots/seyi/capabilities/helpers/2026-12-05-x.md`), null);
+  assert.equal(helperOfNote(`${ROOT}bots/nora/capabilities/helpers/2026-12-05-x.md`), null);
   const notes = new Map();
   const told = [];
   const watch = botMailWatch(botSql(), {
@@ -358,7 +358,7 @@ test("a save that takes old lines out tells nobody, and archived mail wakes nobo
     watch.drain();
   };
   // The newest line is a close, so the archive leaves an older line newest.
-  const withClosedLast = MAIL([...LINES, "- 2026-12-04T11:50:00.000Z @seyi to everyone [close] [re 2026-12-04T11:00:00.000Z]: done"]);
+  const withClosedLast = MAIL([...LINES, "- 2026-12-04T11:50:00.000Z @nora to everyone [close] [re 2026-12-04T11:00:00.000Z]: done"]);
   save("n1", PATH, withClosedLast);
   const toldBefore = told.length;
   save("n1", PATH, planArchive(withClosedLast, { archivePath: ARCHIVE, now: NOW }).text);
@@ -389,15 +389,15 @@ test("a run archives at most limit notes and names the rest; the next run goes o
  * bytes a thread, so a note's size is set by how many it holds.
  */
 function bigMail(seed, threads, { open = false } = {}) {
-  const lines = ["- 2026-10-01T09:00:00.000Z workhorse (Claude) joined", "- 2026-10-01T09:01:00.000Z billy (Grok · @shyoh) joined"];
+  const lines = ["- 2026-10-01T09:00:00.000Z workhorse (Claude) joined", "- 2026-10-01T09:01:00.000Z billy (Grok · @wren) joined"];
   let at = Date.parse("2026-10-02T00:00:00.000Z") + seed * 1000;
   for (let n = 0; n < threads; n += 1) {
     at += 3 * 60_000;
     const asked = new Date(at).toISOString();
-    lines.push(`- ${asked} billy (Grok · @shyoh) to workhorse [ask]: [topic: Topic ${seed}-${n}] Please look at item ${n} of batch ${seed}, the logs say something odd.`);
+    lines.push(`- ${asked} billy (Grok · @wren) to workhorse [ask]: [topic: Topic ${seed}-${n}] Please look at item ${n} of batch ${seed}, the logs say something odd.`);
     if (open && n === threads - 1) continue;
     lines.push(`- ${new Date(at + 60_000).toISOString()} workhorse (Claude) to billy [re ${asked}]: Looked: a stale cache, fixed and redeployed.`);
-    lines.push(`- ${new Date(at + 120_000).toISOString()} billy (Grok · @shyoh) to everyone [close] [re ${asked}]: thanks, closing`);
+    lines.push(`- ${new Date(at + 120_000).toISOString()} billy (Grok · @wren) to everyone [close] [re ${asked}]: thanks, closing`);
   }
   return MAIL(lines);
 }

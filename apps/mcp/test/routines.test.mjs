@@ -89,7 +89,7 @@ test("a line it can't read is a problem in words, never a silent default", () =>
   assert.match(problems[2], /text, note or both/);
 
   const ok = routineSettings(
-    "---\nat: 7:30 am\non: weekdays\nsend: both\nto: @sayo, @Seyi\npaused: yes\ntimezone: Europe/London\nuntil: it lands\n---\nDo it.",
+    "---\nat: 7:30 am\non: weekdays\nsend: both\nto: @tess, @Nora\npaused: yes\ntimezone: Europe/London\nuntil: it lands\n---\nDo it.",
     daily,
   );
   assert.deepEqual(ok.problems, []);
@@ -98,7 +98,7 @@ test("a line it can't read is a problem in words, never a silent default", () =>
     days: [1, 2, 3, 4, 5],
     monthDay: null,
     send: "both",
-    to: ["sayo", "seyi"],
+    to: ["tess", "nora"],
     // Only a routine set up from a group chat names one (`groupRoutines.js`).
     chat: null,
     wake: null,

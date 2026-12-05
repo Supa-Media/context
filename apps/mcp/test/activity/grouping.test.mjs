@@ -3,7 +3,7 @@
  * for the module overview and the sabotage-testing record.
  */
 
-import { REFRESH_MS, applyEntry, change, claude, describeEntry, entryFor, iso, parseFile, renderFile, seyi } from "./fixtures.mjs";
+import { REFRESH_MS, applyEntry, change, claude, describeEntry, entryFor, iso, parseFile, renderFile, nora } from "./fixtures.mjs";
 
 export async function runActivityGroupingChecks(check) {
   const three = ["one", "two", "three"].reduce(
@@ -32,7 +32,7 @@ export async function runActivityGroupingChecks(check) {
         "create_note",
         ["1-projects/fixes/four.md"],
         { team_visible: true },
-        seyi,
+        nora,
         iso(4 * 60_000),
       ),
     ),
@@ -46,7 +46,7 @@ export async function runActivityGroupingChecks(check) {
         "create_note",
         ["1-projects/fixes/five.md"],
         { team_visible: true },
-        { name: "@sayo", client: "ChatGPT" },
+        { name: "@tess", client: "ChatGPT" },
         iso(5 * 60_000),
       ),
     ),
@@ -159,15 +159,15 @@ export async function runActivityGroupingChecks(check) {
 
   // The app's own console writes through the gateway under a client name of
   // its own, and it is still the person's hand (the owner, 2026-10-12).
-  const inApp = { name: "@seyi", client: "Context (this app)" };
+  const inApp = { name: "@nora", client: "Context (this app)" };
   const appEdit = entryFor(change("create_note", ["1-projects/fixes/readme.md"], { team_visible: true }, inApp));
   check("an edit made in the app names no client", appEdit.via === null);
   check(
     "and reads as the person, never as the app",
-    describeEntry(appEdit) === "@seyi added `1-projects/fixes/readme.md`",
+    describeEntry(appEdit) === "@nora added `1-projects/fixes/readme.md`",
   );
   const sameHand = applyEntry(
-    [entryFor(change("create_note", ["1-projects/fixes/a.md"], { team_visible: true }, seyi))],
+    [entryFor(change("create_note", ["1-projects/fixes/a.md"], { team_visible: true }, nora))],
     appEdit,
   );
   check("so it merges with the person's own line", sameHand.length === 1);

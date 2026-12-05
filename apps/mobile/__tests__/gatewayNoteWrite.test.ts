@@ -111,7 +111,7 @@ describe("one save", () => {
   });
 
   test("a read-only memo's refusal is said as it is, never handed to the control plane (Dev, 2026-11-30)", async () => {
-    const message = "refused: this mail is read-only (a memo), so only @shyoh and billy can post here.";
+    const message = "refused: this mail is read-only (a memo), so only @wren and billy can post here.";
     await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "MAIL_READ_ONLY", message } }]))).rejects.toMatchObject({
       data: { code: "MAIL_READ_ONLY", message },
     });

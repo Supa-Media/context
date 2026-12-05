@@ -24,10 +24,10 @@ import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
 const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }, { prefix: "projects", vis: "team" }];
-const AREA = '---\nowner: "@shyoh"\ndelegate: billy\n---\n\n# Product\n';
+const AREA = '---\nowner: "@wren"\ndelegate: billy\n---\n\n# Product\n';
 const MEMO = "areas/product/mail/launch-memo.md";
 const MEMO_TEXT =
-  "---\nread_only: true\n---\n\n# Launch memo\n\n```mail\n- 2026-11-30T10:00:00.000Z billy (Billy · @shyoh) to everyone: We launch Monday.\n```\n";
+  "---\nread_only: true\n---\n\n# Launch memo\n\n```mail\n- 2026-11-30T10:00:00.000Z billy (Billy · @wren) to everyone: We launch Monday.\n```\n";
 const OPEN = "areas/product/mail/kim.md";
 const LOOSE = "projects/loose/notes.md";
 
@@ -79,29 +79,29 @@ test("someone else's line in a memo is refused, naming who can post, and nothing
   const { store, text } = await world({ name: "@kim" });
   const result = await send(store, MEMO, "Can we move it to Tuesday?");
   assert.equal(result.isError, true, said(result));
-  assert.match(said(result), /read-only \(a memo\), so only @shyoh and billy can post here/);
+  assert.match(said(result), /read-only \(a memo\), so only @wren and billy can post here/);
   assert.deepEqual(await lines(text, MEMO), ["We launch Monday."]);
 });
 
 test("the area's owner posts in its memo", async () => {
-  const { store, text } = await world({ name: "@shyoh" });
+  const { store, text } = await world({ name: "@wren" });
   const result = await send(store, MEMO, "Monday it is.");
   assert.equal(result.isError, undefined, said(result));
   assert.deepEqual(await lines(text, MEMO), ["We launch Monday.", "Monday it is."]);
 });
 
 test("the area's delegate, a bound bot, posts in its memo", async () => {
-  const { store, text } = await world({ name: "@shyoh", bot: "billy", botName: "Billy" });
+  const { store, text } = await world({ name: "@wren", bot: "billy", botName: "Billy" });
   const result = await send(store, MEMO, "Checklist is in the note.");
   assert.equal(result.isError, undefined, said(result));
   assert.deepEqual(await lines(text, MEMO), ["We launch Monday.", "Checklist is in the note."]);
 });
 
 test("a bot posts as itself, never as its person: the owner's other bot is refused", async () => {
-  const { store, text } = await world({ name: "@shyoh", bot: "pablo", botName: "Pablo" });
+  const { store, text } = await world({ name: "@wren", bot: "pablo", botName: "Pablo" });
   const result = await send(store, MEMO, "Posting the launch video.");
   assert.equal(result.isError, true, said(result));
-  assert.match(said(result), /only @shyoh and billy can post here/);
+  assert.match(said(result), /only @wren and billy can post here/);
   assert.deepEqual(await lines(text, MEMO), ["We launch Monday."]);
 });
 
@@ -117,7 +117,7 @@ test("only the owner or delegate turns a memo on or off, by mail { read_only } o
   const kim = await world({ name: "@kim" });
   const refusedOn = await setMemo(kim.store, OPEN, true);
   assert.equal(refusedOn.isError, true, said(refusedOn));
-  assert.match(said(refusedOn), /only @shyoh and billy can make this mail read-only or open it again/);
+  assert.match(said(refusedOn), /only @wren and billy can make this mail read-only or open it again/);
   const refusedOff = await setMemo(kim.store, MEMO, false);
   assert.equal(refusedOff.isError, true, said(refusedOff));
   // A whole-note save that drops the flag is the same change, and refused the same way.
@@ -129,10 +129,10 @@ test("only the owner or delegate turns a memo on or off, by mail { read_only } o
   const words = await toolWriteNote(kim.store, "team", RULES, new PrivacyOverrides(), { path: MEMO, content: MEMO_TEXT.replace("# Launch memo", "# Launch memo (v2)") });
   assert.equal(words.isError, undefined, said(words));
 
-  const billy = await world({ name: "@shyoh", bot: "billy", botName: "Billy" });
+  const billy = await world({ name: "@wren", bot: "billy", botName: "Billy" });
   const on = await setMemo(billy.store, OPEN, true);
   assert.equal(on.isError, undefined, said(on));
-  assert.match(said(on), /read-only now; only @shyoh and billy can post/);
+  assert.match(said(on), /read-only now; only @wren and billy can post/);
   assert.match(await billy.text(OPEN), /^---\nread_only: true\n---\n/);
   const off = await setMemo(billy.store, MEMO, false);
   assert.equal(off.isError, undefined, said(off));
@@ -140,7 +140,7 @@ test("only the owner or delegate turns a memo on or off, by mail { read_only } o
 });
 
 test("a memo opened again takes anyone's line", async () => {
-  const { store, text } = await world({ name: "@shyoh" });
+  const { store, text } = await world({ name: "@wren" });
   assert.equal((await setMemo(store, MEMO, false)).isError, undefined);
   store.actor = { ...store.actor, name: "@kim" };
   const result = await send(store, MEMO, "Thanks!");
@@ -149,7 +149,7 @@ test("a memo opened again takes anyone's line", async () => {
 });
 
 test("a note in no area can't be made a memo: nobody is named to post", async () => {
-  const { store } = await world({ name: "@shyoh" });
+  const { store } = await world({ name: "@wren" });
   const result = await setMemo(store, LOOSE, true);
   assert.equal(result.isError, true, said(result));
   assert.match(said(result), /no about\.md above this note names one/);
@@ -174,16 +174,16 @@ test("the pure rules: flag, added lines, posters and who they are", () => {
   assert.deepEqual(addedMail(MEMO_TEXT, withLine).map((event) => event.text), ["hi"]);
   assert.deepEqual(addedMail(withLine, MEMO_TEXT), [], "a dropped line is not a post");
   assert.deepEqual(areaAboutPaths("areas/product/Tex/mail/x.md"), ["areas/product/Tex/about.md", "areas/product/about.md", "areas/about.md"]);
-  assert.deepEqual(postersOf({ owner: "@shyoh", delegate: "billy" }), ["@shyoh", "billy"]);
+  assert.deepEqual(postersOf({ owner: "@wren", delegate: "billy" }), ["@wren", "billy"]);
   assert.deepEqual(postersOf({ owner: "Architect" }), ["Architect"]);
-  assert.deepEqual(postersOf({ owner: "@seyi", helper: "Grok Bot" }), ["@seyi", "Grok Bot"]);
+  assert.deepEqual(postersOf({ owner: "@nora", helper: "Grok Bot" }), ["@nora", "Grok Bot"]);
   assert.deepEqual(postersOf({ bot: "grok", holder: "Tex Quality · Tex reply quality" }), ["Tex Quality"]);
   assert.equal(postersOf({ title: "x" }), null);
-  assert.equal(mayPost(["@seyi", "Grok Bot"], { bots: [{ bot: "grok-bot", name: "Grok Bot" }] }), true);
-  assert.equal(mayPost(["@seyi", "Grok Bot"], { person: "seyi" }), true, "the control plane's bare handle");
-  assert.equal(mayPost(["@seyi", "Grok Bot"], { person: "@SEYI" }), true);
-  assert.equal(mayPost(["@seyi"], { person: "@seyi", bots: [{ bot: "workhorse" }] }), false);
-  assert.equal(mayPost(null, { person: "@seyi" }), false);
-  assert.equal(memoRefusal({ stored: MEMO_TEXT, next: withLine, posters: ["@shyoh"], who: { person: "@shyoh" } }), null);
-  assert.match(memoRefusal({ stored: MEMO_TEXT, next: withLine, posters: ["@shyoh"], who: { person: "@kim" } }), /only @shyoh can post here/);
+  assert.equal(mayPost(["@nora", "Grok Bot"], { bots: [{ bot: "grok-bot", name: "Grok Bot" }] }), true);
+  assert.equal(mayPost(["@nora", "Grok Bot"], { person: "nora" }), true, "the control plane's bare handle");
+  assert.equal(mayPost(["@nora", "Grok Bot"], { person: "@NORA" }), true);
+  assert.equal(mayPost(["@nora"], { person: "@nora", bots: [{ bot: "workhorse" }] }), false);
+  assert.equal(mayPost(null, { person: "@nora" }), false);
+  assert.equal(memoRefusal({ stored: MEMO_TEXT, next: withLine, posters: ["@wren"], who: { person: "@wren" } }), null);
+  assert.match(memoRefusal({ stored: MEMO_TEXT, next: withLine, posters: ["@wren"], who: { person: "@kim" } }), /only @wren can post here/);
 });

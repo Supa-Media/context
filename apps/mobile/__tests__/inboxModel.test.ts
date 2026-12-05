@@ -53,7 +53,7 @@ const NOTES = [
 const moved = (when: string, moves: [string, string][], who: Partial<InboxActivity> = {}): InboxActivity => ({
   at: when,
   kind: "moved",
-  by: "@seyi",
+  by: "@nora",
   via: null,
   moves,
   ...who,
@@ -70,7 +70,7 @@ function inbox(
     ...extra,
     home: { folders, openMost: openMost as never },
     entries,
-    isMe: (by) => by === "@seyi",
+    isMe: (by) => by === "@nora",
     now: NOW,
   });
 }
@@ -78,7 +78,7 @@ function inbox(
 const wrote = (when: string, paths: string[], who: Partial<InboxActivity> = {}): InboxActivity => ({
   at: when,
   kind: "revised",
-  by: "@seyi",
+  by: "@nora",
   via: null,
   paths,
   ...who,
@@ -90,7 +90,7 @@ describe("the notes people wrote by hand", () => {
       wrote(at(9), ["inbox/sermon.md"]),
       wrote(at(10), ["projects/dc-chapter.md"], { via: "Context (this app)" }),
       // A teammate's hand in a shared workspace is not yours (Dev2, 2026-10-18).
-      wrote(at(10, 30), ["3-resources/psalm-23.md"], { by: "@sayo" }),
+      wrote(at(10, 30), ["3-resources/psalm-23.md"], { by: "@tess" }),
       wrote(at(11), ["2-areas/preaching/advent.md"], { via: "Claude" }),
       wrote(at(12), ["inbox/old-idea.md"], { via: "Tex", kind: "added" }),
     ]);
@@ -103,7 +103,7 @@ describe("the notes people wrote by hand", () => {
     const edits = humanEdits(
       [wrote(at(9, 0, 1), ["projects/dc-chapter.md"]), wrote(at(12), ["projects/dc-chapter.md"], { via: "Claude" })],
       [],
-      (by) => by === "@seyi",
+      (by) => by === "@nora",
     );
     expect(edits.get("projects/dc-chapter.md")).toBe(Date.parse(at(9, 0, 1)));
   });
@@ -162,7 +162,7 @@ describe("the notes people wrote by hand", () => {
     const { groups } = buildInbox({
       notes: [],
       home: { folders: [], openMost: [] as never },
-      entries: [wrote(at(12), ["projects/dc-chapter.md"], { by: "@seyi", via: "Claude" }), moved(at(13), [["projects/dc-chapter.md", "projects/dc.md"]])],
+      entries: [wrote(at(12), ["projects/dc-chapter.md"], { by: "@nora", via: "Claude" }), moved(at(13), [["projects/dc-chapter.md", "projects/dc.md"]])],
       isMe: () => true,
       now: NOW,
     });
@@ -215,7 +215,7 @@ describe("filed today", () => {
       moved(at(9, 0, 16), [["inbox/advent.md", "2-areas/preaching/advent.md"]]),
       moved(at(9), [["2-areas/dc.md", "projects/dc-chapter.md"]]),
       moved(at(9), [["inbox/x.md", "inbox/old-idea.md"]]),
-      { at: at(9), kind: "edited", by: "@seyi", via: null },
+      { at: at(9), kind: "edited", by: "@nora", via: null },
     ]).filed;
     expect(filed).toEqual([]);
   });
@@ -235,8 +235,8 @@ describe("filed today", () => {
   });
 
   test("names someone else by handle", () => {
-    const filed = inbox([moved(at(9), [["inbox/dc.md", "projects/dc-chapter.md"]], { by: "@sayo" })]).filed;
-    expect(filed[0]?.who).toBe("@sayo");
+    const filed = inbox([moved(at(9), [["inbox/dc.md", "projects/dc-chapter.md"]], { by: "@tess" })]).filed;
+    expect(filed[0]?.who).toBe("@tess");
   });
 });
 

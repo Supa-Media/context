@@ -173,18 +173,18 @@ describe("changing a task from its row", () => {
     await press(face);
     // Opening measures the face first, then the picker searches after its own short pause.
     await act(() => new Promise((resolve) => setTimeout(resolve, OWNER_SEARCH_DELAY_MS + 30)));
-    for (let tries = 0; tries < 100 && !all("owner-picker-option").some((node) => strip(node.textContent).startsWith("@sayo")); tries += 1) {
+    for (let tries = 0; tries < 100 && !all("owner-picker-option").some((node) => strip(node.textContent).startsWith("@tess")); tries += 1) {
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     }
     expect(all("owner-picker")).toHaveLength(1);
-    await press(all("owner-picker-option").find((node) => strip(node.textContent).startsWith("@sayo"))!);
-    expect(writes).toEqual([[`${CAFE}/photos.md`, "owner", "@sayo", undefined]]);
+    await press(all("owner-picker-option").find((node) => strip(node.textContent).startsWith("@tess"))!);
+    expect(writes).toEqual([[`${CAFE}/photos.md`, "owner", "@tess", undefined]]);
     expect(selected).toEqual([]);
   });
 
   test("a task with one owner changes it from that face; one with several keeps its faces as they are", async () => {
     await mount(host([]));
-    expect(within(row("lease"), "folder-row-owner")[0]?.getAttribute("aria-label")).toBe("Change owner, @seyi");
+    expect(within(row("lease"), "folder-row-owner")[0]?.getAttribute("aria-label")).toBe("Change owner, @nora");
     expect(within(row("kitchen"), "folder-row-owner")).toHaveLength(0);
     expect(within(row("kitchen"), "owner-face-person")).toHaveLength(2);
   });
@@ -199,10 +199,10 @@ describe("rowExtras", () => {
     const extras = rowExtras(
       [
         item("p/empty", "to do", { done: 0, total: 0 }),
-        item("p/note.md", "", null, "@sayo", true),
-        item("p/unset", "", { done: 1, total: 2 }, "@sayo"),
+        item("p/note.md", "", null, "@tess", true),
+        item("p/unset", "", { done: 1, total: 2 }, "@tess"),
         item("p/backlog", "", null),
-        item("p/one", "active", { done: 1, total: 4 }, "@sayo"),
+        item("p/one", "active", { done: 1, total: 4 }, "@tess"),
       ],
       () => "not-started",
       face,

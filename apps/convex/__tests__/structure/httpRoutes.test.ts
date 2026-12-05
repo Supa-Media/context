@@ -322,7 +322,7 @@ describe("the gateway's HTTP routes", () => {
       // pin, not an amnesty, and a route added here still owes it in full.
       "shareNotePreview",
       // **The fourth, and the first added since the sentence above was
-      // written.** A short link is `/@seyi/intake`, so its argument is
+      // written.** A short link is `/@nora/intake`, so its argument is
       // guessable like the third's and bounded the same way: the probe space
       // is names the *owner* typed, and `shortLinkSlugRejection` refuses every
       // name this product writes so the guessable ones cannot be claimed.
@@ -511,7 +511,7 @@ describe("the gateway's HTTP routes", () => {
     // Read from EVERY response rather than the last, which is the hole the
     // sibling route's pin had and this one kept: `body.lastIndexOf("return
     // json({")` skipped the early answer for a malformed body, and
-    // `owner: "seyi", noteCount: 42` on that branch passed all 39 checks here.
+    // `owner: "nora", noteCount: 42` on that branch passed all 39 checks here.
     for (const keys of unauthenticatedRouteResponses(
       source,
       "shareNotePreview",

@@ -40,7 +40,7 @@ const item = (over: Partial<CommentInboxItem>): CommentInboxItem => ({
   path: "projects/doc-collaboration/about.md",
   thread: "k7f2",
   quote: "the build starts after the Dec 8 threading launch",
-  text: "@Seyi can Workhorse start Monday instead?",
+  text: "@Nora can Workhorse start Monday instead?",
   from: "@john",
   at: ago(2),
   reason: "mention",
@@ -56,9 +56,9 @@ const item = (over: Partial<CommentInboxItem>): CommentInboxItem => ({
 
 const ITEMS = [
   item({}),
-  item({ noteId: "n2", path: "products/pricing-page-brief.md", thread: "p1", at: ago(300), overdue: true, bot: "grok-bot", via: "@seyi" }),
+  item({ noteId: "n2", path: "products/pricing-page-brief.md", thread: "p1", at: ago(300), overdue: true, bot: "grok-bot", via: "@nora" }),
   item({ noteId: "n3", path: "plans/q1-roadmap.md", thread: "q1", at: ago(360), reason: "subscribed", from: "Workhorse", text: "Should launch slip to Jan 12?" }),
-  item({ noteId: "n4", path: "docs/onboarding-copy.md", thread: "o1", at: ago(3 * 24 * 60), unread: true, resolved: true, resolvedBy: "@sayo" }),
+  item({ noteId: "n4", path: "docs/onboarding-copy.md", thread: "o1", at: ago(3 * 24 * 60), unread: true, resolved: true, resolvedBy: "@tess" }),
   item({ noteId: "n5", path: "docs/brand-voice.md", thread: "b1", at: ago(60), reason: "following", unread: false }),
 ];
 
@@ -102,7 +102,7 @@ describe("the gateway's answer", () => {
     const people = [
       { handle: "@ada", name: "Ada" },
       { handle: "@ada", name: "Ada's bot", kind: "bot" as const },
-      { handle: "@sayo", name: "Sayo", delegate: "Billy" },
+      { handle: "@tess", name: "Tess", delegate: "Billy" },
     ];
     expect(withAccess(people, new Set(["ada"])).map((each) => each.cantOpen === true)).toEqual([true, false, false]);
     expect(withAccess(people, null)).toEqual(people);
@@ -124,7 +124,7 @@ describe("the tabs", () => {
   });
 
   test("All holds mail and comments, newest first, under Today and Earlier", () => {
-    const mail = { path: "areas/finance/mail/seyi.md", last: { at: ago(4) } } as unknown as Conversation;
+    const mail = { path: "areas/finance/mail/nora.md", last: { at: ago(4) } } as unknown as Conversation;
     const groups = allGroups([mail], ITEMS, NOW);
     expect(groups.map((group) => group.title)).toEqual(["Today", "Earlier"]);
     expect(groups[0]!.entries.map((entry) => entry.kind)).toEqual(["comment", "mail", "comment", "comment", "comment"]);
@@ -137,11 +137,11 @@ describe("a row's words", () => {
     expect(docTitle("projects/doc-collaboration/about.md")).toBe("Doc collaboration");
     expect(docTitle("products/pricing-page-brief.md")).toBe("Pricing page brief");
     expect(docTitle("x/notes.md", "Better design docs")).toBe("Better design docs");
-    expect(rowLine(ITEMS[0]!)).toBe("John: @Seyi can Workhorse start Monday instead?");
+    expect(rowLine(ITEMS[0]!)).toBe("John: @Nora can Workhorse start Monday instead?");
     expect(rowLine(ITEMS[2]!)).toBe("New thread · Workhorse: Should launch slip to Jan 12?");
     expect(overdueLine(ITEMS[1]!, NOW)).toBe("With Grok Bot · overdue 5 h");
     expect(overdueLine(ITEMS[0]!, NOW)).toBeNull();
-    expect(resolvedLine(ITEMS[3]!)).toBe("Resolved by Sayo");
+    expect(resolvedLine(ITEMS[3]!)).toBe("Resolved by Tess");
     expect(commentRowLabel(ITEMS[1]!, null, NOW)).toBe("Pricing page brief, comment from John, new, overdue 5 h");
     expect(commentRowLabel(ITEMS[3]!, null, NOW)).toBe("Onboarding copy, comment from John");
   });
@@ -151,8 +151,8 @@ describe("a row's words", () => {
   });
 
   test("mentions are their own parts; an email address is not one", () => {
-    expect(mentionParts("@Seyi can you, cc ada@example.test")).toEqual([
-      { text: "@Seyi", mention: true },
+    expect(mentionParts("@Nora can you, cc ada@example.test")).toEqual([
+      { text: "@Nora", mention: true },
       { text: " can you, cc ada@example.test", mention: false },
     ]);
   });
@@ -162,7 +162,7 @@ describe("a row's words", () => {
     expect(matchesQuery(ITEMS[0]!, "threading launch")).toBe(true);
     expect(matchesQuery(ITEMS[0]!, "doc collab")).toBe(true);
     expect(matchesQuery(ITEMS[0]!, "from:jo")).toBe(true);
-    expect(matchesQuery(ITEMS[0]!, "from:sayo")).toBe(false);
+    expect(matchesQuery(ITEMS[0]!, "from:tess")).toBe(false);
   });
 });
 
@@ -174,8 +174,8 @@ describe("the item's thread", () => {
     "",
     "```comments",
     'k7f2 "the build starts after the Dec 8 threading launch"',
-    "- 2026-12-03T14:42:00Z @john: @Seyi can Workhorse start Monday instead?",
-    "- 2026-12-03T14:44:00Z Grok Bot for @seyi: Seyi has the launch review on Dec 8.",
+    "- 2026-12-03T14:42:00Z @john: @Nora can Workhorse start Monday instead?",
+    "- 2026-12-03T14:44:00Z Grok Bot for @nora: Nora has the launch review on Dec 8.",
     "```",
     "",
   ].join("\n");
@@ -183,18 +183,18 @@ describe("the item's thread", () => {
   test("reads the messages, the heading and the sentence around the words", () => {
     const read = itemThread(NOTE, "k7f2")!;
     expect(read.heading).toBe("Doc collaboration");
-    expect(read.messages.map((each) => each.author)).toEqual(["@john", "Grok Bot for @seyi"]);
+    expect(read.messages.map((each) => each.author)).toEqual(["@john", "Grok Bot for @nora"]);
     expect(read.context).toEqual({ before: "Timing: ", words: "the build starts after the Dec 8 threading launch", after: ", so the target is the week of Dec 14." });
     expect(itemThread(NOTE, "zzzz")).toBeNull();
   });
 
   test("a reply and a resolve are written into the note as the margin writes them", () => {
-    const replied = withThreadEvent(NOTE, "k7f2", "@seyi", "comment", "Monday works.");
+    const replied = withThreadEvent(NOTE, "k7f2", "@nora", "comment", "Monday works.");
     if (!("text" in replied)) throw new Error(replied.error);
-    expect(itemThread(replied.text, "k7f2")!.messages.at(-1)).toMatchObject({ author: "@seyi", text: "Monday works." });
-    const closed = withThreadEvent(replied.text, "k7f2", "@seyi", "resolved");
+    expect(itemThread(replied.text, "k7f2")!.messages.at(-1)).toMatchObject({ author: "@nora", text: "Monday works." });
+    const closed = withThreadEvent(replied.text, "k7f2", "@nora", "resolved");
     if (!("text" in closed)) throw new Error(closed.error);
     expect(itemThread(closed.text, "k7f2")!.thread.status).toBe("resolved");
-    expect(withThreadEvent(closed.text, "k7f2", "@seyi", "resolved")).toHaveProperty("error");
+    expect(withThreadEvent(closed.text, "k7f2", "@nora", "resolved")).toHaveProperty("error");
   });
 });

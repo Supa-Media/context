@@ -54,7 +54,7 @@ const source = {
 
 function home(onHold?: (path: string, at: { x: number; y: number }) => void) {
   return createElement(PhoneHome, {
-    title: "shyoh",
+    title: "wren",
     source,
     pins: [{ path: "2-areas/activity.md", kind: "note" as const }],
     opened: [],

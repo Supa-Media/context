@@ -2,7 +2,7 @@
  * Fast search walks the bucket's own list of notes, not the R2 index's.
  *
  * The screen that started this (2026-10-08): /admin showed about 10,000 notes
- * in @seyi's T0 when the workspace has under a thousand outside its Inbox and
+ * in @nora's T0 when the workspace has under a thousand outside its Inbox and
  * Archive. The copy took its census from the R2 index's docmap, which still
  * held the texts a move had taken out of Areas, and a row the census lacks is
  * never revisited by the sweep. So the old paths stayed in the database,

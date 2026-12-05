@@ -76,7 +76,7 @@ describe("zero contexts settles instead of oscillating", () => {
   test("a still-loading context list never starts a redirect", () => {
     expect(
       resolveContextRoute({
-        route: { kind: "context", slug: "seyi", view: "browse" },
+        route: { kind: "context", slug: "nora", view: "browse" },
         contexts: [],
         selectedContextId: null,
         loading: true,

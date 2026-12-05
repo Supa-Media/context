@@ -127,7 +127,7 @@ describe("the encryption card", () => {
     mockAnswers.set(CANDIDATES, [
       { workspaceId: "a", slug: "context-lc", ours: true },
       { workspaceId: "b", slug: "jon", ours: false },
-      { workspaceId: "c", slug: "seyi", ours: true },
+      { workspaceId: "c", slug: "nora", ours: true },
       { workspaceId: "d", slug: "supa", ours: true },
     ]);
     mount();

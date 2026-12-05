@@ -56,7 +56,7 @@ export const mockConsoleState: {
   /** Every `router.replace` the console made, oldest first. */
   replaced: string[];
 } = {
-  pathname: "/console/@seyi",
+  pathname: "/console/@nora",
   selectedPath: null,
   query: {},
   paramsSet: [],
@@ -242,16 +242,16 @@ function mockConsoleData(): never {
     contexts: [
       {
         id: "w1",
-        slug: "seyi",
-        displayName: "Seyi",
+        slug: "nora",
+        displayName: "Nora",
         role: "owner",
         kind: "personal",
         status: "ok",
       },
       {
         id: "w2",
-        slug: "public-worship",
-        displayName: "Public Worship",
+        slug: "harbor-choir",
+        displayName: "Harbor Choir",
         role: "editor",
         kind: "shared",
         status: "ok",
@@ -317,7 +317,7 @@ afterEach(() => {
     reported `bottom-bar-meeting` missing on a phone — a true statement about
     the Map route, and nothing to do with the defect being injected.
   */
-  mockConsoleState.pathname = "/console/@seyi";
+  mockConsoleState.pathname = "/console/@nora";
   mockConsoleState.selectedPath = null;
   delete mockConsoleState.search;
   delete mockConsoleState.selectedContextId;

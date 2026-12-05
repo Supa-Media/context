@@ -1,5 +1,5 @@
 /**
- * SHORT LINKS — `context.lc/@seyi/intake`, the same share row under a name.
+ * SHORT LINKS — `context.lc/@nora/intake`, the same share row under a name.
  *
  * A short link gives up the one property that makes `/s/<64 hex>` safe: nobody
  * can type a token, and everybody can type a word. That is the product — a
@@ -76,7 +76,7 @@ async function fixture(): Promise<Fixture> {
   const owner = await createUser(t, "owner@example.invalid");
   const member = await createUser(t, "member@example.invalid");
 
-  const workspaceId = await createWorkspace(t, owner, "seyi");
+  const workspaceId = await createWorkspace(t, owner, "nora");
   await t.run(async (ctx) => {
     await ctx.db.insert("workspaceMembers", {
       workspaceId,
@@ -162,7 +162,7 @@ async function shortLink(
 /** Open a short link with no session at all, which is the whole point. */
 function openAnonymously(f: Fixture, slug: string, path?: string) {
   return f.t.action(api.functions.shares.readShortLink, {
-    handle: "seyi",
+    handle: "nora",
     slug,
     ...(path === undefined ? {} : { path }),
   });
@@ -467,7 +467,7 @@ describe("what a short link unfurls with", () => {
     const f = await fixture();
     await shortLink(f, "intake");
     const preview = await f.t.query(api.functions.shares.previewForShortLink, {
-      handle: "seyi",
+      handle: "nora",
       slug: "intake",
     });
     expect(preview.title).toBe("Overview");
@@ -511,7 +511,7 @@ describe("what a short link unfurls with", () => {
 
     The card leads with the workspace handle, because a share is somebody's
     note being handed to somebody else. What bounds that is the *address*: a
-    short link has already told the crawler `@seyi` before it asked for
+    short link has already told the crawler `@nora` before it asked for
     anything, and a token link has not. Drawing the handle on a token link's
     card would tell everyone it is ever forwarded to whose context it is —
     permanently, because a platform that unfurls a link copies the image.
@@ -524,9 +524,9 @@ describe("what a short link unfurls with", () => {
     const subject = await f.t.query(internal.functions.shareCard.cardSubject, {
       shareId: share.shareId,
     });
-    // `@seyi`, not `seyi`: the card interpolates this without decoration, and
+    // `@nora`, not `nora`: the card interpolates this without decoration, and
     // a bare slug looks correct in a row and wrong in a picture.
-    expect(subject?.handle).toBe("@seyi");
+    expect(subject?.handle).toBe("@nora");
   });
 
   test("a token link's card may not, and that is the whole of the rule", async () => {
@@ -585,11 +585,11 @@ describe("what a short link unfurls with", () => {
     const share = await shortLink(f, "intake");
     await drawCard(f, share);
 
-    expect((await cardAt(f, "seyi", "intake"))?.leaf).toBe(
+    expect((await cardAt(f, "nora", "intake"))?.leaf).toBe(
       cardImageLeaf(share.token, "Overview"),
     );
     const preview = await f.t.query(api.functions.shares.previewForShortLink, {
-      handle: "seyi",
+      handle: "nora",
       slug: "intake",
     });
     expect(preview.cardVersion).toMatch(/^[0-9a-f]{8}$/);
@@ -601,7 +601,7 @@ describe("what a short link unfurls with", () => {
     await drawCard(f, share);
     const { cardVersion } = await f.t.query(
       api.functions.shares.previewForShortLink,
-      { handle: "seyi", slug: "intake" },
+      { handle: "nora", slug: "intake" },
     );
     // Eight hex characters, over the title alone. It exists because the edge
     // cannot invalidate an image and a different URL is the only invalidation
@@ -614,11 +614,11 @@ describe("what a short link unfurls with", () => {
   test("a share with no card yet has no version and no leaf", async () => {
     const f = await fixture();
     await shortLink(f, "intake");
-    expect(await cardAt(f, "seyi", "intake")).toBeNull();
+    expect(await cardAt(f, "nora", "intake")).toBeNull();
     expect(
       (
         await f.t.query(api.functions.shares.previewForShortLink, {
-          handle: "seyi",
+          handle: "nora",
           slug: "intake",
         })
       ).cardVersion,
@@ -633,11 +633,11 @@ describe("what a short link unfurls with", () => {
     // would update while the picture went on publishing the old name. The
     // card is the one thing here that cannot be taken back.
     await drawCard(f, share, "Something else entirely");
-    expect(await cardAt(f, "seyi", "intake")).toBeNull();
+    expect(await cardAt(f, "nora", "intake")).toBeNull();
     expect(
       (
         await f.t.query(api.functions.shares.previewForShortLink, {
-          handle: "seyi",
+          handle: "nora",
           slug: "intake",
         })
       ).cardVersion,
@@ -668,7 +668,7 @@ describe("what a short link unfurls with", () => {
     });
     await drawCard(f, { shareId: row.shareId, token: created.token });
 
-    expect(await cardAt(f, "seyi", "named")).toBeNull();
+    expect(await cardAt(f, "nora", "named")).toBeNull();
   });
 
   test("a link whose owner turned the title off has no card either", async () => {
@@ -700,7 +700,7 @@ describe("what a short link unfurls with", () => {
     // Drawn anyway, so the absence below is the switch and not a missing leaf.
     await drawCard(f, share);
 
-    expect(await cardAt(f, "seyi", "intake")).toBeNull();
+    expect(await cardAt(f, "nora", "intake")).toBeNull();
   });
 
   /*
@@ -784,14 +784,14 @@ describe("what a short link unfurls with", () => {
       leaf: cardImageLeaf(theirs.token, "Overview"),
     });
 
-    // `seyi` has claimed nothing. The slug belongs to `mara` alone.
+    // `nora` has claimed nothing. The slug belongs to `mara` alone.
     expect(
       await f.t.query(api.functions.shares.previewForShortLink, {
-        handle: "seyi",
+        handle: "nora",
         slug: "intake",
       }),
     ).toEqual({ title: null, cardVersion: null });
-    expect(await cardAt(f, "seyi", "intake")).toBeNull();
+    expect(await cardAt(f, "nora", "intake")).toBeNull();
 
     // The control: it is a live, card-bearing link at its own handle, so the
     // two absences above are the workspace and not a missing row.
@@ -812,15 +812,15 @@ describe("what a short link unfurls with", () => {
     await drawCard(f, share);
 
     expect(await cardAt(f, "nobody", "intake")).toBeNull();
-    expect(await cardAt(f, "seyi", "never-claimed")).toBeNull();
-    expect(await cardAt(f, "seyi", "Not A Slug At All")).toBeNull();
+    expect(await cardAt(f, "nora", "never-claimed")).toBeNull();
+    expect(await cardAt(f, "nora", "Not A Slug At All")).toBeNull();
 
     await asUser(f.t, f.owner).mutation(api.functions.shares.revokeShare, {
       shareId: share.shareId,
     });
     // Revoked reads exactly as never-existed, which is what keeps a revocation
     // invisible to whoever is probing for one.
-    expect(await cardAt(f, "seyi", "intake")).toBeNull();
+    expect(await cardAt(f, "nora", "intake")).toBeNull();
   });
 
   test("and never the note's contents, so no crawler reaches the bucket", async () => {
@@ -828,7 +828,7 @@ describe("what a short link unfurls with", () => {
     await shortLink(f, "intake");
     const before = f.backend.requests.length;
     await f.t.query(api.functions.shares.previewForShortLink, {
-      handle: "seyi",
+      handle: "nora",
       slug: "intake",
     });
     expect(f.backend.requests.length).toBe(before);
@@ -847,13 +847,13 @@ describe("what a short link unfurls with", () => {
     ).toEqual(generic);
     expect(
       await f.t.query(api.functions.shares.previewForShortLink, {
-        handle: "seyi",
+        handle: "nora",
         slug: "never-claimed",
       }),
     ).toEqual(generic);
     expect(
       await f.t.query(api.functions.shares.previewForShortLink, {
-        handle: "seyi",
+        handle: "nora",
         slug: "Not A Slug At All",
       }),
     ).toEqual(generic);
@@ -863,7 +863,7 @@ describe("what a short link unfurls with", () => {
     });
     expect(
       await f.t.query(api.functions.shares.previewForShortLink, {
-        handle: "seyi",
+        handle: "nora",
         slug: "intake",
       }),
     ).toEqual(generic);
@@ -908,7 +908,7 @@ describe("what a short link unfurls with", () => {
     });
     expect(
       await f.t.query(api.functions.shares.previewForShortLink, {
-        handle: "seyi",
+        handle: "nora",
         slug: "intake",
       }),
     ).toEqual({ title: null, cardVersion: null });
@@ -928,7 +928,7 @@ describe("what a short link unfurls with", () => {
     void share;
     expect(
       await f.t.query(api.functions.shares.previewForShortLink, {
-        handle: "seyi",
+        handle: "nora",
         slug: "intake",
       }),
     ).toEqual({ title: null, cardVersion: null });

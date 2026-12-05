@@ -176,11 +176,11 @@ function mountOnboarding(
   };
 }
 
-/** A deployment where `seyi` is free and the bucket connected cleanly. */
+/** A deployment where `nora` is free and the bucket connected cleanly. */
 function happyDeployment() {
   return {
-    "functions/names:checkNameAvailable": { available: true, normalized: "seyi" },
-    "functions/workspaces:createWorkspace:result": { workspaceId: "w1", slug: "seyi" },
+    "functions/names:checkNameAvailable": { available: true, normalized: "nora" },
+    "functions/workspaces:createWorkspace:result": { workspaceId: "w1", slug: "nora" },
     "functions/storage:getStorageBinding": { status: "connected", scaffoldReason: "created" },
     "functions/workspaces:applyStructure:result": {
       queued: true,
@@ -191,13 +191,13 @@ function happyDeployment() {
 }
 
 /** Type a name the fake deployment says is free, and claim it. */
-async function claimSeyi(harness: Harness) {
+async function claimNora(harness: Harness) {
   await harness.act(() => {
-    harness.current().setName("seyi");
+    harness.current().setName("nora");
   });
   expect(harness.current().nameStatus.kind).toBe("available");
   await harness.act(() => harness.current().claim());
-  expect(harness.current().claimed).toEqual({ workspaceId: "w1", slug: "seyi" });
+  expect(harness.current().claimed).toEqual({ workspaceId: "w1", slug: "nora" });
 }
 
 describe("the flow mounts without looping", () => {
@@ -212,7 +212,7 @@ describe("the flow mounts without looping", () => {
     // and the availability spec changes on every character. Returning a fresh
     // `{}` for "no query yet" is the version of this that loops.
     const harness = mountOnboarding(happyDeployment());
-    for (const value of ["s", "se", "sey", "seyi", "sey", "se", "s", ""]) {
+    for (const value of ["n", "no", "nor", "nora", "nor", "no", "n", ""]) {
       await harness.act(() => harness.current().setName(value));
     }
     expect(harness.renders()).toBeLessThan(RUNAWAY);
@@ -245,15 +245,15 @@ describe("claiming a name", () => {
     // anybody was shown the choice — and the choice screen then promised five
     // PARA folders. Passing the field *is* the decision.
     const harness = mountOnboarding(happyDeployment());
-    await claimSeyi(harness);
+    await claimNora(harness);
 
     const create = harness.calls.find(
       (call) => call.name === "functions/workspaces:createWorkspace",
     );
     expect(create).toBeDefined();
     expect(create!.args).toEqual({
-      slug: "seyi",
-      displayName: "seyi",
+      slug: "nora",
+      displayName: "nora",
       kind: "personal",
     });
     expect("structureTemplate" in create!.args).toBe(false);
@@ -266,7 +266,7 @@ describe("leaving the storage step without a verified bucket", () => {
     // Nobody has looked inside that bucket — it could be a live Obsidian vault
     // — so no layout is asked for on the way out.
     const harness = mountOnboarding(happyDeployment());
-    await claimSeyi(harness);
+    await claimNora(harness);
     await harness.act(() => harness.current().pickOwn());
 
     await harness.act(() => harness.current().continuePastStorage());
@@ -278,7 +278,7 @@ describe("leaving the storage step without a verified bucket", () => {
 
   test("“I'll do this later” goes to the console too, and writes nothing", async () => {
     const harness = mountOnboarding(happyDeployment());
-    await claimSeyi(harness);
+    await claimNora(harness);
     await harness.act(() => harness.current().pickOwn());
 
     await harness.act(() => harness.current().skipStorage());
@@ -419,7 +419,7 @@ describe("the redesigned steps, wired", () => {
 
   test("a claimed name asks where the notes live, before any storage form", async () => {
     const harness = mountOnboarding(happyDeployment());
-    await claimSeyi(harness);
+    await claimNora(harness);
     expect(harness.current().step).toBe("fork");
     // No billing answer means no managed offer: the only card is their own bucket.
     expect(harness.current().forkOffer).toBeNull();
@@ -444,7 +444,7 @@ describe("the redesigned steps, wired", () => {
       },
     };
     const harness = mountOnboarding(results);
-    await claimSeyi(harness);
+    await claimNora(harness);
     expect(harness.current().forkOffer).toEqual({ kind: "free" });
 
     await harness.act(() => harness.current().pickManaged());
@@ -464,7 +464,7 @@ describe("the redesigned steps, wired", () => {
       "functions/storage:bindStorage:result": { status: "unverified" },
     };
     const harness = mountOnboarding(results);
-    await claimSeyi(harness);
+    await claimNora(harness);
     await harness.act(() => harness.current().pickOwn());
     expect(harness.current().step).toBe("storage");
 
@@ -522,7 +522,7 @@ describe("the redesigned steps, wired", () => {
       },
     };
     const harness = mountOnboarding(results);
-    await claimSeyi(harness);
+    await claimNora(harness);
     await harness.act(() => harness.current().pickManaged());
 
     // Our bucket is made and verifies — empty, because nothing has written to it.

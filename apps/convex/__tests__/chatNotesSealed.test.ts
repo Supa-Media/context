@@ -6,7 +6,7 @@
  * of that workspace. The seal was drawn only in the pinned workspace, so there the folder was an ordinary one: every
  * member read every chat's history, and every other chat bound there read it through its `team` reach.
  *
- * Sayo's case: one workspace with a CEO chat and a staff chat bound to it.
+ * Tess's case: one workspace with a CEO chat and a staff chat bound to it.
  *  (a) A staff-chat member who is not in the CEO chat cannot read the CEO chat's note.
  *  (b) The staff chat's own turn (its `team` reach, no names) never reads the CEO chat's notes or history.
  *  (c) Nor can anyone else in the workspace, an owner included: not by read, listing, search, the audit trail or an

@@ -62,7 +62,7 @@ let mockBacks = 0;
 let mockHistory = true;
 let mockQuickParams: { quickAction?: string } = {};
 /** Where the bar is being drawn. See "ending a meeting takes you to it". */
-let mockPathname = "/console/@seyi";
+let mockPathname = "/console/@nora";
 jest.mock("expo-router", () => ({
   useRouter: () => ({
     replace: (href: string) => {
@@ -117,9 +117,9 @@ type ConsoleData = import("../features/console/types").ConsoleData;
 function railData(): ConsoleData {
   return {
     loading: false,
-    viewer: { name: "@seyi", initial: "S" },
+    viewer: { name: "@nora", initial: "S" },
     contexts: [
-      { id: "ctx-1", slug: "seyi", displayName: "seyi", role: "owner", kind: "personal", status: "ok" },
+      { id: "ctx-1", slug: "nora", displayName: "nora", role: "owner", kind: "personal", status: "ok" },
     ],
   } as unknown as ConsoleData;
 }
@@ -161,7 +161,7 @@ function switcher(onOpenMeetings?: () => void): Mounted {
   const app = mount(
     createElement(SwitcherMenu as never, {
       data: railData(),
-      label: "@seyi",
+      label: "@nora",
       kind: "personal",
       tone: "ok",
       onOpenContext: () => {},
@@ -454,7 +454,7 @@ describe("it coexists with a recording that is already running", () => {
         null,
         createElement(SwitcherMenu as never, {
           data: railData(),
-          label: "@seyi",
+          label: "@nora",
           kind: "personal",
           tone: "ok",
           onOpenContext: () => {},
@@ -565,7 +565,7 @@ describe("it coexists with a recording that is already running", () => {
 describe("ending a meeting takes you to it", () => {
   test("pressing End lands on the meeting that just ended", async () => {
     await configure();
-    mockPathname = "/console/@seyi";
+    mockPathname = "/console/@nora";
     pushed.length = 0;
 
     let id = "";
@@ -613,7 +613,7 @@ describe("ending a meeting takes you to it", () => {
     expect(meetings.getSnapshot().live?.session.id).toBe(id);
     bar.unmount();
 
-    mockPathname = "/console/@seyi";
+    mockPathname = "/console/@nora";
     await act(async () => {
       await meetings.end();
     });

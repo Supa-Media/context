@@ -24,10 +24,10 @@ import { referenceCandidates, rewriteReferences } from "../src/tools/moves/refer
 const folderMove = (from, to, names) => new Map(names.map((name) => [`${from}/${name}`, `${to}/${name}`]));
 
 test("an area's folder move points the line at the new folder and keeps the rest", () => {
-  const text = "---\nstatus: In progress\narea: areas/finance\nowner: \"@seyi\"\n---\n\n# Website\n";
+  const text = "---\nstatus: In progress\narea: areas/finance\nowner: \"@nora\"\n---\n\n# Website\n";
   const renames = folderMove("areas/finance", "areas/money", ["about.md", "budget.md"]);
   const followed = followAreaLine(text, renames);
-  assert.equal(followed.text, "---\nstatus: In progress\narea: areas/money\nowner: \"@seyi\"\n---\n\n# Website\n");
+  assert.equal(followed.text, "---\nstatus: In progress\narea: areas/money\nowner: \"@nora\"\n---\n\n# Website\n");
   assert.equal(followed.changed, 1);
 });
 
@@ -62,7 +62,7 @@ test("a line is not pointed where the note's own readers cannot go", () => {
 test("a move's rewrite reads the projects' front notes, though no link fact names them", async () => {
   const raw = memoryBucket();
   await raw.put("privacy.md", "");
-  await raw.put("areas/money/about.md", "---\nowner: \"@seyi\"\n---\n\n# Finance\n");
+  await raw.put("areas/money/about.md", "---\nowner: \"@nora\"\n---\n\n# Finance\n");
   await raw.put("projects/website/about.md", "---\nstatus: In progress\narea: areas/finance\n---\n\n# Website\n");
   await raw.put("projects/website/plan.md", "# Plan\n");
   const store = Object.create(new R2Store(raw));

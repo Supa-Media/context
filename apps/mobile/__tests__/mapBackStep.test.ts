@@ -25,7 +25,7 @@ const router = {
   replace: (h: unknown) => calls.push(["replace", h]),
   push: (h: unknown) => calls.push(["push", h]),
 } as never;
-const route: ConsoleRoute = { kind: "context", slug: "seyi", view: "browse" } as ConsoleRoute;
+const route: ConsoleRoute = { kind: "context", slug: "nora", view: "browse" } as ConsoleRoute;
 
 let root: Root | null = null;
 let step: ((delta: -1 | 1) => void) | null = null;
@@ -34,7 +34,7 @@ const selected: string[] = [];
 function Probe({ screen }: { screen: Screen }) {
   const data = {
     selectedContextId: "ws-p",
-    contexts: [{ id: "ws-p", slug: "seyi" }],
+    contexts: [{ id: "ws-p", slug: "nora" }],
     files: {
       selectedPath: screen.selectedPath,
       select: (path: string) => {

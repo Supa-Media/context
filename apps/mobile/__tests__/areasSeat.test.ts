@@ -356,7 +356,7 @@ describe("cardSlug and cardPath", () => {
     expect(cardPath(ROOT, "Claude Code", moved)).toBe("bots/claude-code/about.md");
     expect(isBotCardPath(ROOT, "bots/claude-code/about.md")).toBe(true);
     expect(isBotCardPath(ROOT, "areas/bots/claude-code/about.md")).toBe(true);
-    expect(isBotCardPath(ROOT, "bots/claude-code/mail/seyi.md")).toBe(false);
+    expect(isBotCardPath(ROOT, "bots/claude-code/mail/nora.md")).toBe(false);
   });
 
   test("a card whose words say more than its folder's name is found, with its logo", () => {
@@ -368,7 +368,7 @@ describe("cardSlug and cardPath", () => {
   });
 
   test("the bots folder and each bot's folder are never areas", () => {
-    const notes = [note("areas/bots/finance/about.md", { kind: "agent", bot: "grok", owner: "@seyi" })];
+    const notes = [note("areas/bots/finance/about.md", { kind: "agent", bot: "grok", owner: "@nora" })];
     expect(isArea("areas/bots", ROOT, notes)).toBe(false);
     expect(isArea("areas/bots/finance", ROOT, notes)).toBe(false);
   });
@@ -506,12 +506,12 @@ describe("reachLine", () => {
 });
 
 describe("a single-line rule keeps its commas", () => {
-  test("reads `approvals: Spending over $20, or hiring, needs Seyi` as one rule, while modes still split", () => {
+  test("reads `approvals: Spending over $20, or hiring, needs Nora` as one rule, while modes still split", () => {
     const { seatOf } = require("../features/console/files/folderPage/areas/seat");
     const seat = seatOf("areas/finance", "areas", [
-      { path: "areas/finance/about.md", properties: { approvals: "Spending over $20, or hiring, needs Seyi", modes: "Manager, Doer" } },
+      { path: "areas/finance/about.md", properties: { approvals: "Spending over $20, or hiring, needs Nora", modes: "Manager, Doer" } },
     ]);
-    expect(seat.approvals).toEqual(["Spending over $20, or hiring, needs Seyi"]);
+    expect(seat.approvals).toEqual(["Spending over $20, or hiring, needs Nora"]);
     expect(seat.modes).toEqual(["Manager", "Doer"]);
   });
 });
@@ -519,8 +519,8 @@ describe("a single-line rule keeps its commas", () => {
 describe("bot cards (the owner, 2026-11-25: Grok bots own areas)", () => {
   const ROOT_B = "areas";
   test("a bot card says what kind of bot, whose it is and how it is reached", () => {
-    const card = cardOf("Finance", "agent", ROOT_B, [note("areas/people/finance.md", { kind: "agent", bot: "Grok", belongs_to: "@seyi", reach: "webhook" })]);
-    expect(card).toMatchObject({ kind: "agent", bot: "grok", belongsTo: "@seyi", reach: "webhook" });
+    const card = cardOf("Finance", "agent", ROOT_B, [note("areas/people/finance.md", { kind: "agent", bot: "Grok", belongs_to: "@nora", reach: "webhook" })]);
+    expect(card).toMatchObject({ kind: "agent", bot: "grok", belongsTo: "@nora", reach: "webhook" });
   });
 
   // Dev2, 2026-12-04: "in general just allow an open type". Dropping an unknown word showed the bot as Grok and
@@ -532,14 +532,14 @@ describe("bot cards (the owner, 2026-11-25: Grok bots own areas)", () => {
   });
 
   test("a bot's lines are written for a bot, and never for a person or a plain agent", () => {
-    const bot: Card = { holder: "Finance", kind: "agent", phone: "", email: "", access: "", vault: "", bot: "grok", belongsTo: "@seyi", reach: "mail", avatar: "" };
-    expect(cardChanges(bot)).toEqual(expect.arrayContaining([["bot", "grok"], ["belongs_to", "@seyi"], ["reach", "mail"]]));
+    const bot: Card = { holder: "Finance", kind: "agent", phone: "", email: "", access: "", vault: "", bot: "grok", belongsTo: "@nora", reach: "mail", avatar: "" };
+    expect(cardChanges(bot)).toEqual(expect.arrayContaining([["bot", "grok"], ["belongs_to", "@nora"], ["reach", "mail"]]));
     expect(cardChanges({ ...bot, bot: "" })).toEqual(expect.arrayContaining([["bot", null], ["belongs_to", null], ["reach", null]]));
     expect(cardChanges({ ...bot, kind: "person" })).toEqual(expect.arrayContaining([["bot", null], ["belongs_to", null], ["reach", null]]));
   });
 
   test("a bot's reach line says whose bot it is", () => {
-    const line = reachLine({ holder: "Finance", kind: "agent", phone: "", email: "", access: "", vault: "", bot: "grok", belongsTo: "@seyi", reach: "mail", avatar: "" });
-    expect(line).toBe("@seyi's Grok bot");
+    const line = reachLine({ holder: "Finance", kind: "agent", phone: "", email: "", access: "", vault: "", bot: "grok", belongsTo: "@nora", reach: "mail", avatar: "" });
+    expect(line).toBe("@nora's Grok bot");
   });
 });

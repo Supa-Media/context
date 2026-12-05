@@ -404,7 +404,7 @@ describe("with no room to keep it, the audio is transient, structurally", () => 
 describe("segments", () => {
   /**
    * Whisper does no diarization, so there is no speaker and inventing one is
-   * the failure. A note that says "Seyi: we are shutting it down" when nobody
+   * the failure. A note that says "Nora: we are shutting it down" when nobody
    * knows who said it is worse than a note that does not say.
    */
   test("speaker is null on every segment that reaches a listener", async () => {
@@ -415,7 +415,7 @@ describe("segments", () => {
         startMs: 0,
         endMs: 1_800,
         text: "We should ship it.",
-        speaker: "Seyi",
+        speaker: "Nora",
         channel: "mic",
         confidence: 0.9,
       },

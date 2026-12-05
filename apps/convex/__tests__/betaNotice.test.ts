@@ -31,9 +31,9 @@ const mark = api.functions.telemetry.markBetaNoticeSeen;
 describe("the early-beta notice", () => {
   test("unseen until the person says Got it, then seen on every device", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const phone = asUser(t, seyi);
-    const browser = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const phone = asUser(t, nora);
+    const browser = asUser(t, nora);
     expect(await phone.query(seen, {})).toBe(false);
     await phone.mutation(mark, {});
     expect(await browser.query(seen, {})).toBe(true);
@@ -41,9 +41,9 @@ describe("the early-beta notice", () => {
 
   test("one person's Got it is not another's", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const jon = await createUser(t, "jon@example.invalid");
-    await asUser(t, seyi).mutation(mark, {});
+    await asUser(t, nora).mutation(mark, {});
     expect(await asUser(t, jon).query(seen, {})).toBe(false);
   });
 
@@ -56,8 +56,8 @@ describe("the early-beta notice", () => {
 
   test("marking twice keeps one row and the first time", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     await as.mutation(mark, {});
     const first = await t.run((ctx) => ctx.db.query("betaNoticeReads").collect());
     await as.mutation(mark, {});
@@ -68,9 +68,9 @@ describe("the early-beta notice", () => {
 
   test("the mark goes with the account", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(mark, {});
-    await asUser(t, seyi).mutation(api.functions.account.deleteAccount, {});
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(mark, {});
+    await asUser(t, nora).mutation(api.functions.account.deleteAccount, {});
     expect(await t.run((ctx) => ctx.db.query("betaNoticeReads").collect())).toEqual([]);
   });
 });

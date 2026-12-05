@@ -118,7 +118,7 @@ test("the activity log is a log, in any workspace; a note named like it in a fol
 
 test("regular search leaves archive out, in any workspace", () => {
   assert.equal(isArchived("archive/chat-history/2026-10.md"), true);
-  assert.equal(isArchived("@seyi/4-archive/old-plan.md"), true);
+  assert.equal(isArchived("@nora/4-archive/old-plan.md"), true);
   assert.equal(isArchived("projects/archive-plan.md"), false);
   assert.equal(leftOutOfSearch("@supa/archive/projects/tex/notes.md"), true);
   assert.equal(leftOutOfSearch("products/tex/overview.md"), false);

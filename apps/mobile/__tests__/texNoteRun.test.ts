@@ -286,7 +286,7 @@ describe("fetchNoteRuns", () => {
           runs: [
             {
               runId: "run_1",
-              who: "@sayo",
+              who: "@tess",
               ask: "tighten",
               out: "Shortened the budget line.",
               sources: ["budget.md", 7],
@@ -294,7 +294,7 @@ describe("fetchNoteRuns", () => {
               private: false,
               internal: "dropped",
             },
-            { runId: "run_2", who: "@seyi", ask: "x", out: "y", at: "2026-11-20T11:00:00.000Z" },
+            { runId: "run_2", who: "@nora", ask: "x", out: "y", at: "2026-11-20T11:00:00.000Z" },
           ],
         }),
         { status: 200 },
@@ -305,7 +305,7 @@ describe("fetchNoteRuns", () => {
     expect(rows).toEqual([
       {
         runId: "run_1",
-        who: "@sayo",
+        who: "@tess",
         ask: "tighten",
         out: "Shortened the budget line.",
         sources: ["budget.md"],
@@ -313,7 +313,7 @@ describe("fetchNoteRuns", () => {
         private: false,
       },
       // A row that does not say it is private is drawn as private: the safer line to be wrong on.
-      { runId: "run_2", who: "@seyi", ask: "x", out: "y", sources: [], at: "2026-11-20T11:00:00.000Z", private: true },
+      { runId: "run_2", who: "@nora", ask: "x", out: "y", sources: [], at: "2026-11-20T11:00:00.000Z", private: true },
     ]);
   });
 

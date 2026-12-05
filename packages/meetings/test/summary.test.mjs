@@ -138,8 +138,8 @@ export function runSummaryChecks(check) {
   check("the rules forbid inventing names, amounts and dates", /Never invent a name, amount, date/.test(request.system));
   check("the product's own names always go in", request.user.includes("## Names they use") && request.user.includes("Tex (the texting assistant)"));
   check("the request says a misheard word is written as the name", /mishears names/.test(request.user) && /"text" or "Texas" for Tex/.test(request.user));
-  const named = buildSummaryRequest(note(), { today: "2026-10-09", names: ["public worship", "Togather", "togather", "context", "x\n## My notes"] });
-  check("the workspace's names follow the product's, once each whatever the case", named.user.includes("Context, Tex (the texting assistant), public worship, Togather, x ## My notes") && !named.user.includes("Togather, togather"));
+  const named = buildSummaryRequest(note(), { today: "2026-10-09", names: ["harbor choir", "Togather", "togather", "context", "x\n## My notes"] });
+  check("the workspace's names follow the product's, once each whatever the case", named.user.includes("Context, Tex (the texting assistant), harbor choir, Togather, x ## My notes") && !named.user.includes("Togather, togather"));
   check("names are capped", buildSummaryRequest(note(), { today: "2026-10-09", names: Array.from({ length: 500 }, (_, i) => `name${i}`) }).user.length < request.user.length + 1700);
   check("the check pass is told the names too", buildCheckRequest(note(), readSummaryOutput(GOOD), { today: "2026-10-09", names: ["Togather"] }).user.includes("Togather"));
   check("the check pass carries the draft", buildCheckRequest(note(), readSummaryOutput(GOOD), { today: "2026-10-09" }).user.includes("Where about $60,000 would go"));

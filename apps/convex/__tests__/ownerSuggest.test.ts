@@ -57,31 +57,31 @@ afterEach(() => {
 });
 
 const WORKER = "https://inference.example.invalid";
-const CANDIDATES = { people: ["Seyi Okafor", "Sayo"], agents: ["Claude"] };
+const CANDIDATES = { people: ["Nora Okafor", "Tess"], agents: ["Claude"] };
 
 describe("the question, as data", () => {
   test("offers exactly the candidates, any agent, and a way out", () => {
-    const request = ownerRequest("# Launch\n\nSayo is running the launch.\n", CANDIDATES);
+    const request = ownerRequest("# Launch\n\nTess is running the launch.\n", CANDIDATES);
     const criteria = (request.questions.owner as { criteria: Record<string, string> }).criteria;
     expect(Object.keys(criteria)).toEqual(["person_1", "person_2", "agent_1", "any_agent", "none_of_these"]);
-    expect(criteria.person_2).toContain("Sayo");
+    expect(criteria.person_2).toContain("Tess");
     expect(criteria.agent_1).toContain("Claude");
   });
 
-  test("a handle carries its name, since a note says Seyi and the owner line @seyi", () => {
-    const request = ownerRequest("# Launch\n\nSeyi is running the launch.\n", {
-      people: ["@seyi", "Sayo"],
+  test("a handle carries its name, since a note says Nora and the owner line @nora", () => {
+    const request = ownerRequest("# Launch\n\nNora is running the launch.\n", {
+      people: ["@nora", "Tess"],
       agents: [],
-      names: ["Seyi Okafor", null],
+      names: ["Nora Okafor", null],
     });
     const criteria = (request.questions.owner as { criteria: Record<string, string> }).criteria;
-    expect(criteria.person_1).toBe("@seyi (Seyi Okafor), a person in this workspace");
-    expect(criteria.person_2).toBe("Sayo, a person in this workspace");
+    expect(criteria.person_1).toBe("@nora (Nora Okafor), a person in this workspace");
+    expect(criteria.person_2).toBe("Tess, a person in this workspace");
   });
 
   test("an answer is a candidate, any agent, or nothing", () => {
     const answer = (choice: string) => ({ owner: { type: "choice", choice, confidence: 0.4 } });
-    expect(readOwnerAnswer(answer("person_2"), CANDIDATES)).toEqual({ value: "Sayo", kind: "person" });
+    expect(readOwnerAnswer(answer("person_2"), CANDIDATES)).toEqual({ value: "Tess", kind: "person" });
     expect(readOwnerAnswer(answer("agent_1"), CANDIDATES)).toEqual({ value: "Claude", kind: "agent" });
     expect(readOwnerAnswer(answer("any_agent"), CANDIDATES)).toEqual({ value: ANY_AGENT, kind: "any" });
     // Low confidence is not thresholded away: the way out is how Jev says "I don't know".
@@ -94,9 +94,9 @@ describe("the question, as data", () => {
   });
 
   test("a locked note, an opted-out note and an empty one are not read", () => {
-    expect(mayRead({ text: "# Plan\n\nSayo owns this.\n", encrypted: false })).toBe(true);
-    expect(mayRead({ text: "# Plan\n\nSayo owns this.\n", encrypted: true })).toBe(false);
-    expect(mayRead({ text: "---\norganize: off\n---\n# Plan\n\nSayo owns this.\n", encrypted: false })).toBe(false);
+    expect(mayRead({ text: "# Plan\n\nTess owns this.\n", encrypted: false })).toBe(true);
+    expect(mayRead({ text: "# Plan\n\nTess owns this.\n", encrypted: true })).toBe(false);
+    expect(mayRead({ text: "---\norganize: off\n---\n# Plan\n\nTess owns this.\n", encrypted: false })).toBe(false);
     expect(mayRead({ text: "---\nstatus: active\n---\n# Hi\n", encrypted: false })).toBe(false);
   });
 });
@@ -112,12 +112,12 @@ interface Fixture {
 
 async function fixture(options: { premium?: boolean; choice?: string } = {}): Promise<Fixture> {
   const t = setupTest();
-  const owner = await createUser(t, "seyi@example.invalid");
-  const editor = await createUser(t, "sayo@example.invalid");
+  const owner = await createUser(t, "nora@example.invalid");
+  const editor = await createUser(t, "tess@example.invalid");
   const member = await createUser(t, "john@example.invalid");
   await t.run(async (ctx) => {
-    await ctx.db.patch(owner, { name: "Seyi Okafor" });
-    await ctx.db.patch(editor, { name: "Sayo" });
+    await ctx.db.patch(owner, { name: "Nora Okafor" });
+    await ctx.db.patch(editor, { name: "Tess" });
     await ctx.db.patch(member, { name: "John Adé" });
   });
   const workspaceId = await createWorkspace(t, owner, "atlas", { kind: "shared" });
@@ -134,13 +134,13 @@ async function fixture(options: { premium?: boolean; choice?: string } = {}): Pr
   // Projects are shared with the team; areas stay private to the owner.
   backend.seed(PRIVACY_KEY, renderPrivacyManifestForFolders(LEGACY_PARA_FOLDERS).replace("1-projects: private", "1-projects: team"));
   backend.seed("index.md", "# Context\n");
-  backend.seed("1-projects/launch/overview.md", "---\nstatus: active\n---\n# Launch\n\nSayo is running the launch this month.\n");
+  backend.seed("1-projects/launch/overview.md", "---\nstatus: active\n---\n# Launch\n\nTess is running the launch this month.\n");
   backend.seed(
     "1-projects/locked/overview.md",
-    "---\ncontext_encryption: 1\n---\nCIPHERTEXT-SAYO-OWNS-THIS\n",
+    "---\ncontext_encryption: 1\n---\nCIPHERTEXT-TESS-OWNS-THIS\n",
   );
-  backend.seed("2-areas/pay.md", "# Pay\n\nSayo is reviewing salaries this quarter.\n");
-  backend.seed("1-projects/quiet/overview.md", "---\norganize: off\n---\n# Quiet\n\nSayo is running this one too.\n");
+  backend.seed("2-areas/pay.md", "# Pay\n\nTess is reviewing salaries this quarter.\n");
+  backend.seed("1-projects/quiet/overview.md", "---\norganize: off\n---\n# Quiet\n\nTess is running this one too.\n");
 
   const sent: Fixture["sent"] = [];
   vi.stubEnv(TRANSCRIBE_WORKER_URL_ENV_VAR, WORKER);
@@ -187,11 +187,11 @@ const suggest = (f: Fixture, userId: Id<"users">, path: string, prefer?: string[
 
 describe("suggestOwner", () => {
   test("reads the one note and returns the candidate Jev picked", async () => {
-    // The caller's own preferred word leads, so "Sayo" is person_1.
+    // The caller's own preferred word leads, so "Tess" is person_1.
     const f = await fixture({ choice: "person_1" });
-    expect(await suggest(f, f.editor, "1-projects/launch/overview.md", ["Sayo"])).toEqual({ value: "Sayo", kind: "person" });
+    expect(await suggest(f, f.editor, "1-projects/launch/overview.md", ["Tess"])).toEqual({ value: "Tess", kind: "person" });
     expect(f.sent).toHaveLength(1);
-    expect(f.sent[0]!.state).toContain("Sayo is running the launch");
+    expect(f.sent[0]!.state).toContain("Tess is running the launch");
     const criteria = (f.sent[0]!.questions.owner as { criteria: Record<string, string> }).criteria;
     expect(Object.values(criteria).join("\n")).toContain("John Adé");
   });

@@ -77,7 +77,7 @@ const serverAnswer: SearchAnswer = {
 function deviceAnswer(over: Partial<DeviceSearchAnswer> = {}): DeviceSearchAnswer {
   return {
     hits: [
-      { path: "2-areas/people/layomi.md", title: "Layomi", snippets: ["met at the review"] },
+      { path: "2-areas/people/juno.md", title: "Juno", snippets: ["met at the review"] },
     ],
     matchCount: 1,
     searched: 40,
@@ -112,12 +112,12 @@ describe("offline, the device answers", () => {
     const server = jest.fn(() => new Promise<SearchAnswer>(() => {}));
     const local = device({ status: SYNCED });
     const probe = mount(server, local);
-    await type(probe, "layomi");
+    await type(probe, "juno");
     // One debounce and no more: not the ten-second deadline, not any of it.
     expect(server).not.toHaveBeenCalled();
-    expect(local.search).toHaveBeenCalledWith("layomi");
+    expect(local.search).toHaveBeenCalledWith("juno");
     expect(probe.value.state).toBe("ready");
-    expect(probe.value.items.map((item) => item.id)).toEqual(["2-areas/people/layomi.md"]);
+    expect(probe.value.items.map((item) => item.id)).toEqual(["2-areas/people/juno.md"]);
     expect(probe.value.source).toBe("device");
     expect(probe.value.heading).toBe("On this device");
     expect(probe.value.notice).toBe("Searched the copy on this device.");
@@ -140,7 +140,7 @@ describe("offline, the device answers", () => {
         answer: deviceAnswer({ encryptedSkipped: 2 }),
       }),
     );
-    await type(probe, "layomi");
+    await type(probe, "juno");
     expect(probe.value.notice).toBe(
       "Searched the copy on this device. Only 340 of 1,204 notes are on this device yet. 2 encrypted notes were not searched.",
     );
@@ -150,7 +150,7 @@ describe("offline, the device answers", () => {
   test("a browser with no copy says search needs a connection, at once", async () => {
     const server = jest.fn(() => new Promise<SearchAnswer>(() => {}));
     const probe = mount(server, device({ answer: null }));
-    await type(probe, "layomi");
+    await type(probe, "juno");
     expect(server).not.toHaveBeenCalled();
     expect(probe.value.state).toBe("failed");
     expect(probe.value.notice).toBe(DEVICE_SEARCH_UNAVAILABLE);
@@ -162,7 +162,7 @@ describe("offline, the device answers", () => {
       jest.fn(async () => serverAnswer),
       device({ answer: deviceAnswer({ hits: [], matchCount: 0, mirrored: false }) }),
     );
-    await type(probe, "layomi");
+    await type(probe, "juno");
     expect(probe.value.items).toEqual([]);
     expect(probe.value.notice).toMatch(/Nothing from this context is on this device yet/);
     expect(probe.value.emptyMessage).toMatch(/nothing .*to search/i);
@@ -174,7 +174,7 @@ describe("online, the bucket answers, and the device only steps in", () => {
   test("a working bucket is what answers, and nothing is said about the device", async () => {
     const local = device({ reachability: "online" });
     const probe = mount(jest.fn(async () => serverAnswer), local);
-    await type(probe, "layomi");
+    await type(probe, "juno");
     expect(local.search).not.toHaveBeenCalled();
     expect(probe.value.items.map((item) => item.id)).toEqual(["1-projects/server.md"]);
     expect(probe.value.source).toBe("server");
@@ -190,9 +190,9 @@ describe("online, the bucket answers, and the device only steps in", () => {
       }),
       device({ reachability: "online", status: SYNCED }),
     );
-    await type(probe, "layomi");
+    await type(probe, "juno");
     expect(probe.value.state).toBe("ready");
-    expect(probe.value.items.map((item) => item.id)).toEqual(["2-areas/people/layomi.md"]);
+    expect(probe.value.items.map((item) => item.id)).toEqual(["2-areas/people/juno.md"]);
     expect(probe.value.notice).toBe(
       "Your bucket did not answer, so this searched the copy on this device.",
     );
@@ -204,7 +204,7 @@ describe("online, the bucket answers, and the device only steps in", () => {
       jest.fn(() => new Promise<SearchAnswer>(() => {})),
       device({ reachability: "unknown", status: SYNCED }),
     );
-    await type(probe, "layomi");
+    await type(probe, "juno");
     expect(probe.value.state).toBe("searching");
     await act(async () => {
       jest.advanceTimersByTime(SEARCH_TIMEOUT_MS);
@@ -221,7 +221,7 @@ describe("online, the bucket answers, and the device only steps in", () => {
       }),
       device({ reachability: "online", answer: null }),
     );
-    await type(probe, "layomi");
+    await type(probe, "juno");
     expect(probe.value.state).toBe("failed");
     expect(probe.value.items).toEqual([]);
     probe.unmount();

@@ -67,7 +67,7 @@ describe("encryptionCardView", () => {
       status({
         state: "running",
         scope: "all",
-        startedBy: "seyi@example.invalid",
+        startedBy: "nora@example.invalid",
         startedAt: AT_0912,
         counts: { waiting: 3, encrypting: 1, checking: 1, encrypted: 9, failed: 0, notStarted: 0 },
         files: { done: 31480, total: 41300 },
@@ -83,7 +83,7 @@ describe("encryptionCardView", () => {
       ["need attention", 0],
     ]);
     expect(view.figures).toEqual(["14 managed workspaces", "31,480 of 41,300 files done"]);
-    expect(view.byline).toBe("Started by seyi@example.invalid, today 09:12 · Every managed workspace");
+    expect(view.byline).toBe("Started by nora@example.invalid, today 09:12 · Every managed workspace");
     expect(view.action).toBe("pause");
     expect(view.table).toBe(true);
   });
@@ -92,7 +92,7 @@ describe("encryptionCardView", () => {
     const view = encryptionCardView(
       status({
         state: "paused",
-        changedBy: "seyi@example.invalid",
+        changedBy: "nora@example.invalid",
         pauseReason: "checking read times",
         updatedAt: new Date(2026, 8, 29, 10, 2).getTime(),
         counts: { waiting: 3, encrypting: 2, checking: 0, encrypted: 9, failed: 0, notStarted: 0 },
@@ -103,7 +103,7 @@ describe("encryptionCardView", () => {
     expect(view.summary).toBe(
       "9 encrypted, 2 stopped partway, 3 waiting. Everything still opens. Saves to encrypted workspaces stay encrypted.",
     );
-    expect(view.byline).toBe('Paused by seyi@example.invalid, today 10:02: "checking read times"');
+    expect(view.byline).toBe('Paused by nora@example.invalid, today 10:02: "checking read times"');
     expect(view.action).toBe("resume");
   });
 
@@ -181,7 +181,7 @@ describe("encryptionCardView", () => {
     const view = encryptionCardView(
       status({
         state: "off",
-        changedBy: "seyi@example.invalid",
+        changedBy: "nora@example.invalid",
         updatedAt: new Date(2026, 8, 29, 12, 30).getTime(),
         counts: { waiting: 0, encrypting: 0, checking: 0, encrypted: 3, failed: 0, notStarted: 11 },
       }),
@@ -189,7 +189,7 @@ describe("encryptionCardView", () => {
     );
     expect(view.kind).toBe("offSomeDone");
     expect(view.summary).toBe("3 workspaces stay encrypted. 11 aren't started.");
-    expect(view.byline).toBe("Turned off by seyi@example.invalid, today 12:30");
+    expect(view.byline).toBe("Turned off by nora@example.invalid, today 12:30");
     expect(view.action).toBe("start");
     expect(view.summary).not.toMatch(/plain/);
   });
@@ -241,13 +241,13 @@ describe("starting", () => {
   const candidates = [
     { workspaceId: "a", slug: "context-lc", ours: true },
     { workspaceId: "b", slug: "jon", ours: false },
-    { workspaceId: "c", slug: "seyi", ours: true },
+    { workspaceId: "c", slug: "nora", ours: true },
     { workspaceId: "d", slug: "supa", ours: true },
   ];
 
   test("the three scopes, with the counts they name", () => {
     expect(scopeOptions(candidates)).toEqual([
-      { value: "ours", label: "Our own workspaces first", detail: "@context-lc, @seyi, @supa · 3 workspaces" },
+      { value: "ours", label: "Our own workspaces first", detail: "@context-lc, @nora, @supa · 3 workspaces" },
       { value: "picked", label: "Workspaces I pick", detail: "Choose from the 4 managed workspaces" },
       { value: "all", label: "Every managed workspace", detail: "4 now, plus every new one" },
     ]);

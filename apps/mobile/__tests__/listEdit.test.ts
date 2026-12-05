@@ -20,8 +20,8 @@ import { livePreview, markdownLanguage } from "../features/console/files/livePre
 import type { OwnerSearch, OwnerSuggest } from "../features/console/files/owners";
 
 const NOTES: ListNote[] = [
-  { path: "p/web.md", updatedAt: 3, properties: { status: "active", owner: "Seyi" } },
-  { path: "p/app.md", updatedAt: 2, properties: { status: "planned", owner: "Seyi's Codex" } },
+  { path: "p/web.md", updatedAt: 3, properties: { status: "active", owner: "Nora" } },
+  { path: "p/app.md", updatedAt: 2, properties: { status: "planned", owner: "Nora's Codex" } },
   { path: "p/old.md", updatedAt: 1, properties: { status: "done", tags: ["a", "b"] } },
 ];
 
@@ -80,7 +80,7 @@ describe("changing a value from a list", () => {
     const writer = mount(doc("from: p", "show: owner, updated"));
     const reader = mount(doc("from: p", "show: owner, updated"), { canWrite: false });
     await flush();
-    expect(edits(writer).map((b) => b.textContent)).toEqual(["Seyi", "Seyi's Codex", "Set"]);
+    expect(edits(writer).map((b) => b.textContent)).toEqual(["Nora", "Nora's Codex", "Set"]);
     expect(edits(reader)).toHaveLength(0);
     // "updated" is when it was saved, not something to set.
     expect(writer.dom.querySelectorAll(".cm-lp-list-value:not(.cm-lp-list-edit)")).toHaveLength(3);
@@ -99,7 +99,7 @@ describe("changing a value from a list", () => {
     // Who can read a note is privacy.md's answer, set with Share; see `listBlock/writable.ts`.
     const view = mount(doc("from: p", "show: visibility, owner"));
     await flush();
-    expect(edits(view).map((b) => b.textContent)).toEqual(["Seyi", "Seyi's Codex", "Set"]);
+    expect(edits(view).map((b) => b.textContent)).toEqual(["Nora", "Nora's Codex", "Set"]);
     expect(view.dom.querySelectorAll('.cm-lp-list-edit[title="Change visibility"]')).toHaveLength(0);
     view.destroy();
   });
@@ -114,21 +114,21 @@ describe("changing a value from a list", () => {
   */
   test("a website page's folder is shown and never offered as a value to change", async () => {
     const pages: ListNote[] = [
-      { path: "website/features.md", updatedAt: 3, properties: { folder: "features", owner: "Seyi" } },
-      { path: "website/pricing.md", updatedAt: 2, properties: { owner: "Seyi" } },
+      { path: "website/features.md", updatedAt: 3, properties: { folder: "features", owner: "Nora" } },
+      { path: "website/pricing.md", updatedAt: 2, properties: { owner: "Nora" } },
     ];
     const view = mount(doc("from: website", "show: folder, owner"), { notes: pages });
     await flush();
-    expect(edits(view).map((b) => b.textContent)).toEqual(["Seyi", "Seyi"]);
+    expect(edits(view).map((b) => b.textContent)).toEqual(["Nora", "Nora"]);
     expect(view.dom.querySelectorAll('.cm-lp-list-edit[title="Change folder"]')).toHaveLength(0);
     view.destroy();
   });
 
   test("a folder property is never offered anywhere: the website's folder can be nested under any name (owner, 2026-10-21)", async () => {
-    const notes: ListNote[] = [{ path: "Work/site/web.md", updatedAt: 3, properties: { folder: "inbox", owner: "Seyi" } }];
+    const notes: ListNote[] = [{ path: "Work/site/web.md", updatedAt: 3, properties: { folder: "inbox", owner: "Nora" } }];
     const view = mount(doc("from: Work/site", "show: folder, owner"), { notes });
     await flush();
-    expect(edits(view).map((b) => b.textContent)).toEqual(["Seyi"]);
+    expect(edits(view).map((b) => b.textContent)).toEqual(["Nora"]);
     expect(view.dom.querySelectorAll('.cm-lp-list-edit[title="Change folder"]')).toHaveLength(0);
     view.destroy();
   });
@@ -184,7 +184,7 @@ describe("changing a value from a list", () => {
     const asked: string[] = [];
     const searchOwners: OwnerSearch = async (query) => {
       asked.push(query);
-      const people = ["Sayo", "Seyi Okafor"].filter((name) => name.toLowerCase().includes(query.toLowerCase()));
+      const people = ["Tess", "Nora Okafor"].filter((name) => name.toLowerCase().includes(query.toLowerCase()));
       return { people: people.map((value) => ({ value, isMe: false })), agents: ["Claude"], truncated: false };
     };
     const view = mount(doc("from: p", "show: owner"), { writes, searchOwners });
@@ -193,27 +193,27 @@ describe("changing a value from a list", () => {
     await flush();
     expect(view.dom.querySelector(".cm-lp-list-menu-new")).toBeNull();
     expect(items(view).map((text) => text?.replace(/[\u2066-\u2069]/g, ""))).toEqual([
-      "Sayo",
-      "Seyi Okafor",
+      "Tess",
+      "Nora Okafor",
       "Claude",
       "Any agent · Whichever picks it up",
     ]);
     const field = view.dom.querySelector<HTMLInputElement>(".cm-lp-list-menu-search")!;
-    field.value = "sey";
+    field.value = "nor";
     field.dispatchEvent(new Event("input", { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(asked).toEqual(["", "sey"]);
+    expect(asked).toEqual(["", "nor"]);
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await flush();
     await flush();
     edits(view)[0].click();
     await flush();
-    // "Seyi" was typed by hand once: kept, checked and marked; "No owner" clears it.
-    expect(items(view)[0]?.replace(/[\u2066-\u2069]/g, "")).toBe("✓Seyi · Not a member");
+    // "Nora" was typed by hand once: kept, checked and marked; "No owner" clears it.
+    expect(items(view)[0]?.replace(/[\u2066-\u2069]/g, "")).toBe("✓Nora · Not a member");
     view.dom.querySelector<HTMLElement>(".cm-lp-list-menu-clear")!.click();
     await flush();
     expect(writes).toEqual([
-      ["p/old.md", "owner", "Seyi Okafor"],
+      ["p/old.md", "owner", "Nora Okafor"],
       ["p/web.md", "owner", null],
     ]);
     view.destroy();
@@ -223,14 +223,14 @@ describe("changing a value from a list", () => {
     const writes: Call[] = [];
     const about: string[] = [];
     const searchOwners: OwnerSearch = async () => ({
-      people: ["Sayo", "Seyi Okafor"].map((value) => ({ value, isMe: false })),
+      people: ["Tess", "Nora Okafor"].map((value) => ({ value, isMe: false })),
       agents: [],
       truncated: false,
       suggests: true,
     });
     const suggestOwner: OwnerSuggest = async (path) => {
       about.push(path);
-      return "Seyi Okafor";
+      return "Nora Okafor";
     };
     const view = mount(doc("from: p", "show: owner"), { writes, searchOwners, suggestOwner });
     await flush();
@@ -239,13 +239,13 @@ describe("changing a value from a list", () => {
     await flush();
     expect(about).toEqual(["p/old.md"]);
     expect(items(view).map((text) => text?.replace(/[\u2066-\u2069]/g, ""))).toEqual([
-      "Seyi Okafor · Named in the note",
-      "Sayo",
+      "Nora Okafor · Named in the note",
+      "Tess",
       "Any agent · Whichever picks it up",
     ]);
     view.dom.querySelector<HTMLElement>(".cm-lp-list-menu-owner")!.click();
     await flush();
-    expect(writes).toEqual([["p/old.md", "owner", "Seyi Okafor"]]);
+    expect(writes).toEqual([["p/old.md", "owner", "Nora Okafor"]]);
     view.destroy();
   });
 
@@ -259,7 +259,7 @@ describe("changing a value from a list", () => {
     expect(menu(view)?.querySelector(".cm-lp-list-menu-problem")?.textContent).toBe(
       "That note is changing right now. Try again in a moment.",
     );
-    expect(edits(view)[0].textContent).toBe("Seyi");
+    expect(edits(view)[0].textContent).toBe("Nora");
     view.destroy();
   });
 
@@ -396,7 +396,7 @@ describe("the read, the change and the write", () => {
           const code = fail.shift();
           if (code !== undefined) {
             // Somebody else created it between the read and the write.
-            exists = { text: "---\nowner: Sayo\n---\n", etag: "theirs" };
+            exists = { text: "---\nowner: Tess\n---\n", etag: "theirs" };
             throw new ConvexError({ code, message: code });
           }
           written.push([path, text, etag]);
@@ -421,7 +421,7 @@ describe("the read, the change and the write", () => {
     test("a note that appeared meanwhile is read and changed, never replaced", async () => {
       const { store, written } = missing(["CONFLICT"]);
       expect(await writeNoteProperty(store, "p/a/overview.md", "status", "active", { create: true })).toBeNull();
-      expect(written).toEqual([["p/a/overview.md", "---\nowner: Sayo\nstatus: active\n---\n", "theirs"]]);
+      expect(written).toEqual([["p/a/overview.md", "---\nowner: Tess\nstatus: active\n---\n", "theirs"]]);
     });
 
     test("clearing a property of a note that does not exist writes nothing", async () => {

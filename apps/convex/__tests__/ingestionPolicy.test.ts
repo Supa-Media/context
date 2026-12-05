@@ -49,7 +49,7 @@ function policy(overrides: Partial<IngestionPolicy>): IngestionPolicy {
 describe("the closed default", () => {
   test("an empty policy accepts nothing at all", () => {
     for (const from of [
-      "seyi@example.test",
+      "nora@example.test",
       "anyone@anywhere.test",
       "postmaster@context.lc",
       "",
@@ -158,57 +158,57 @@ describe("case", () => {
   });
 
   test("the address matches case-insensitively, both sides", () => {
-    const allowed = policy({ allowedSenders: ["SEYI@Example.TEST"] });
-    expect(senderIsAllowed("Seyi@example.test", allowed)).toBe(true);
-    expect(senderIsAllowed("seyi@EXAMPLE.TEST", allowed)).toBe(true);
+    const allowed = policy({ allowedSenders: ["NORA@Example.TEST"] });
+    expect(senderIsAllowed("Nora@example.test", allowed)).toBe(true);
+    expect(senderIsAllowed("nora@EXAMPLE.TEST", allowed)).toBe(true);
   });
 
   test("case folding does not make two different mailboxes one", () => {
-    const allowed = policy({ allowedSenders: ["seyi@example.test"] });
-    expect(senderIsAllowed("seyix@example.test", allowed)).toBe(false);
+    const allowed = policy({ allowedSenders: ["nora@example.test"] });
+    expect(senderIsAllowed("norax@example.test", allowed)).toBe(false);
   });
 });
 
 describe("a trailing dot is the same domain", () => {
   test("on the message", () => {
     const allowed = policy({ allowedDomains: ["example.test"] });
-    expect(senderIsAllowed("seyi@example.test.", allowed)).toBe(true);
+    expect(senderIsAllowed("nora@example.test.", allowed)).toBe(true);
   });
 
   test("on the allowlist entry", () => {
     const allowed = policy({ allowedDomains: ["example.test."] });
-    expect(senderIsAllowed("seyi@example.test", allowed)).toBe(true);
+    expect(senderIsAllowed("nora@example.test", allowed)).toBe(true);
   });
 
   test("but two trailing dots are malformed and refused", () => {
     const allowed = policy({ allowedDomains: ["example.test"] });
-    expect(senderIsAllowed("seyi@example.test..", allowed)).toBe(false);
+    expect(senderIsAllowed("nora@example.test..", allowed)).toBe(false);
   });
 });
 
 /* -------------------------------------------------------------------------- */
 
 describe("sub-addressing", () => {
-  const allowed = policy({ allowedSenders: ["seyi@example.test"] });
+  const allowed = policy({ allowedSenders: ["nora@example.test"] });
 
   test("a tag on the message still matches the bare entry", () => {
     // Without this, an allowlist silently fails on exactly the forwarded mail
     // people configure ingestion for.
-    expect(senderIsAllowed("seyi+newsletter@example.test", allowed)).toBe(true);
-    expect(senderIsAllowed("seyi+a+b@example.test", allowed)).toBe(true);
+    expect(senderIsAllowed("nora+newsletter@example.test", allowed)).toBe(true);
+    expect(senderIsAllowed("nora+a+b@example.test", allowed)).toBe(true);
   });
 
   test("stripping the tag does not reach a different mailbox", () => {
-    expect(senderIsAllowed("seyix+news@example.test", allowed)).toBe(false);
-    expect(senderIsAllowed("seyi+news@evil.test", allowed)).toBe(false);
+    expect(senderIsAllowed("norax+news@example.test", allowed)).toBe(false);
+    expect(senderIsAllowed("nora+news@evil.test", allowed)).toBe(false);
   });
 
   test("an entry that names a tag is taken literally", () => {
-    const tagged = policy({ allowedSenders: ["seyi+news@example.test"] });
-    expect(senderIsAllowed("seyi+news@example.test", tagged)).toBe(true);
+    const tagged = policy({ allowedSenders: ["nora+news@example.test"] });
+    expect(senderIsAllowed("nora+news@example.test", tagged)).toBe(true);
     // The owner asked for one tag; do not hand them every tag.
-    expect(senderIsAllowed("seyi+other@example.test", tagged)).toBe(false);
-    expect(senderIsAllowed("seyi@example.test", tagged)).toBe(false);
+    expect(senderIsAllowed("nora+other@example.test", tagged)).toBe(false);
+    expect(senderIsAllowed("nora@example.test", tagged)).toBe(false);
   });
 
   test("dots in the local part are NOT provider-folded", () => {
@@ -227,44 +227,44 @@ describe("sub-addressing", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("display names cannot smuggle an allowed address", () => {
-  const allowed = policy({ allowedSenders: ["seyi@example.test"] });
+  const allowed = policy({ allowedSenders: ["nora@example.test"] });
 
   test("the angle-addr wins, not the text beside it", () => {
     for (const from of [
-      '"seyi@example.test" <attacker@evil.test>',
-      "seyi@example.test <attacker@evil.test>",
+      '"nora@example.test" <attacker@evil.test>',
+      "nora@example.test <attacker@evil.test>",
       "<attacker@evil.test>",
-      "Seyi (seyi@example.test) <attacker@evil.test>",
+      "Nora (nora@example.test) <attacker@evil.test>",
     ]) {
       expect(senderIsAllowed(from, allowed)).toBe(false);
     }
   });
 
   test("a real display-name form still matches", () => {
-    expect(senderIsAllowed("Seyi <seyi@example.test>", allowed)).toBe(true);
-    expect(senderIsAllowed('"Okafor, Seyi" <seyi@example.test>', allowed)).toBe(true);
-    expect(senderIsAllowed("  Seyi   <seyi@example.test>  ", allowed)).toBe(true);
+    expect(senderIsAllowed("Nora <nora@example.test>", allowed)).toBe(true);
+    expect(senderIsAllowed('"Okafor, Nora" <nora@example.test>', allowed)).toBe(true);
+    expect(senderIsAllowed("  Nora   <nora@example.test>  ", allowed)).toBe(true);
   });
 
   test("two angle-addrs are ambiguous and refused outright", () => {
-    expect(senderIsAllowed("<attacker@evil.test> <seyi@example.test>", allowed)).toBe(
+    expect(senderIsAllowed("<attacker@evil.test> <nora@example.test>", allowed)).toBe(
       false,
     );
-    expect(senderIsAllowed("<seyi@example.test> <attacker@evil.test>", allowed)).toBe(
+    expect(senderIsAllowed("<nora@example.test> <attacker@evil.test>", allowed)).toBe(
       false,
     );
   });
 
   test("anything after the closing bracket is refused", () => {
-    expect(senderIsAllowed("<seyi@example.test> (via evil.test)", allowed)).toBe(false);
+    expect(senderIsAllowed("<nora@example.test> (via evil.test)", allowed)).toBe(false);
   });
 
   test("an address list or group is refused rather than guessed at", () => {
     for (const from of [
-      "seyi@example.test, attacker@evil.test",
-      "attacker@evil.test, seyi@example.test",
+      "nora@example.test, attacker@evil.test",
+      "attacker@evil.test, nora@example.test",
       "undisclosed-recipients:;",
-      "Group: seyi@example.test;",
+      "Group: nora@example.test;",
     ]) {
       expect(senderIsAllowed(from, allowed)).toBe(false);
     }
@@ -275,7 +275,7 @@ describe("display names cannot smuggle an allowed address", () => {
 
 describe("malformed input fails closed and never throws", () => {
   const allowed = policy({
-    allowedSenders: ["seyi@example.test"],
+    allowedSenders: ["nora@example.test"],
     allowedDomains: ["example.test"],
   });
 
@@ -285,38 +285,38 @@ describe("malformed input fails closed and never throws", () => {
     "\t",
     "@",
     "@example.test",
-    "seyi@",
-    "seyi",
-    "seyi@@example.test",
-    "seyi@example.test@example.test",
+    "nora@",
+    "nora",
+    "nora@@example.test",
+    "nora@example.test@example.test",
     "a@b@example.test",
     "fixture-user-1@.example.test",
     "fixture-user-1@example..test",
-    "seyi@-example.test",
-    "seyi@example-.test",
-    "seyi@example.test-",
-    ".seyi@example.test",
-    "seyi.@example.test",
+    "nora@-example.test",
+    "nora@example-.test",
+    "nora@example.test-",
+    ".nora@example.test",
+    "nora.@example.test",
     "se..yi@example.test",
-    "seyi@localhost",
-    "seyi@127.0.0.1",
-    "seyi@[127.0.0.1]",
+    "nora@localhost",
+    "nora@127.0.0.1",
+    "nora@[127.0.0.1]",
     '"se yi"@example.test',
     "se yi@example.test",
-    "seyi@exam ple.test",
-    "seyi@example.test\nBcc: attacker@evil.test",
-    "seyi@example.test\r\nX-Injected: 1",
+    "nora@exam ple.test",
+    "nora@example.test\nBcc: attacker@evil.test",
+    "nora@example.test\r\nX-Injected: 1",
     // Unicode and homograph forms: refused, not normalized.
-    "seyi@exаmple.test", // Cyrillic а
+    "nora@exаmple.test", // Cyrillic а
     "seyі@example.test",
-    "seyi@例え.テスト",
-    "seyi@example.test\u200b",
+    "nora@例え.テスト",
+    "nora@example.test\u200b",
     // Absurd lengths.
     `${"a".repeat(5000)}@example.test`,
-    `seyi@${"a".repeat(300)}.test`,
-    `seyi@${`${"a".repeat(60)}.`.repeat(20)}test`,
-    `${"seyi+".repeat(200)}@example.test`,
-    `${"<".repeat(2000)}seyi@example.test`,
+    `nora@${"a".repeat(300)}.test`,
+    `nora@${`${"a".repeat(60)}.`.repeat(20)}test`,
+    `${"nora+".repeat(200)}@example.test`,
+    `${"<".repeat(2000)}nora@example.test`,
     "a".repeat(100_000),
   ];
 
@@ -328,7 +328,7 @@ describe("malformed input fails closed and never throws", () => {
   });
 
   test("whitespace around a real address is trimmed, not treated as hostile", () => {
-    expect(senderIsAllowed("  seyi@example.test  ", allowed)).toBe(true);
+    expect(senderIsAllowed("  nora@example.test  ", allowed)).toBe(true);
   });
 
   test("non-string input is refused without throwing", () => {
@@ -338,7 +338,7 @@ describe("malformed input fails closed and never throws", () => {
       42,
       {},
       [],
-      { toString: () => "seyi@example.test" },
+      { toString: () => "nora@example.test" },
     ];
     for (const value of values) {
       expect(() => senderIsAllowed(value as string, allowed)).not.toThrow();
@@ -359,8 +359,8 @@ describe("malformed input fails closed and never throws", () => {
 
   test("a punycode domain is plain ASCII and matches exactly", () => {
     const puny = policy({ allowedDomains: ["xn--80ak6aa92e.test"] });
-    expect(senderIsAllowed("seyi@xn--80ak6aa92e.test", puny)).toBe(true);
-    expect(senderIsAllowed("seyi@xn--80ak6aa92e.evil.test", puny)).toBe(false);
+    expect(senderIsAllowed("nora@xn--80ak6aa92e.test", puny)).toBe(true);
+    expect(senderIsAllowed("nora@xn--80ak6aa92e.evil.test", puny)).toBe(false);
   });
 });
 
@@ -372,7 +372,7 @@ describe("a policy that is itself junk cannot widen anything", () => {
       allowedSenders: ["", "not an address", "@", "*@example.test", "*"],
       allowedDomains: ["", "*", "*.example.test", ".test"],
     });
-    for (const from of ["seyi@example.test", "attacker@evil.test"]) {
+    for (const from of ["nora@example.test", "attacker@evil.test"]) {
       expect(senderIsAllowed(from, broken)).toBe(false);
     }
   });
@@ -383,20 +383,20 @@ describe("a policy that is itself junk cannot widen anything", () => {
   });
 
   test("junk entries do not stop a real entry beside them from matching", () => {
-    const mixed = policy({ allowedSenders: ["nonsense", "seyi@example.test"] });
-    expect(senderIsAllowed("seyi@example.test", mixed)).toBe(true);
+    const mixed = policy({ allowedSenders: ["nonsense", "nora@example.test"] });
+    expect(senderIsAllowed("nora@example.test", mixed)).toBe(true);
   });
 
   test("a policy with missing fields is treated as closed, not as open", () => {
     const partial = { allowAnySender: false } as unknown as IngestionPolicy;
-    expect(senderIsAllowed("seyi@example.test", partial)).toBe(false);
+    expect(senderIsAllowed("nora@example.test", partial)).toBe(false);
   });
 
   test("entries beyond the cap are ignored rather than walked", () => {
     const overlong = policy({
       allowedSenders: [
         ...Array.from({ length: MAX_ALLOWED_SENDERS }, (_, i) => `filler${i}@example.test`),
-        "seyi@late.test",
+        "nora@late.test",
       ],
       allowedDomains: [
         ...Array.from({ length: MAX_ALLOWED_DOMAINS }, (_, i) => `filler${i}.test`),
@@ -405,7 +405,7 @@ describe("a policy that is itself junk cannot widen anything", () => {
     });
     expect(senderIsAllowed("filler0@example.test", overlong)).toBe(true);
     // Beyond the cap: ignored, which fails closed.
-    expect(senderIsAllowed("seyi@late.test", overlong)).toBe(false);
+    expect(senderIsAllowed("nora@late.test", overlong)).toBe(false);
   });
 });
 
@@ -413,16 +413,16 @@ describe("a policy that is itself junk cannot widen anything", () => {
 
 describe("parseEmailAddress", () => {
   test("returns the canonical form", () => {
-    expect(parseEmailAddress("  Seyi <SEYI+News@Example.TEST.>  ")).toEqual({
-      address: "seyi+news@example.test",
-      localPart: "seyi+news",
-      baseLocalPart: "seyi",
+    expect(parseEmailAddress("  Nora <NORA+News@Example.TEST.>  ")).toEqual({
+      address: "nora+news@example.test",
+      localPart: "nora+news",
+      baseLocalPart: "nora",
       domain: "example.test",
     });
   });
 
   test("normalizeSenderEntry is the same parser", () => {
-    expect(normalizeSenderEntry("Seyi <SEYI@Example.test>")).toBe("seyi@example.test");
+    expect(normalizeSenderEntry("Nora <NORA@Example.test>")).toBe("nora@example.test");
     expect(normalizeSenderEntry("nope")).toBeNull();
     expect(normalizeSenderEntry(undefined)).toBeNull();
   });
@@ -437,9 +437,9 @@ describe("normalizeDomainEntry", () => {
   });
 
   test("refuses an address in the domain list rather than reinterpreting it", () => {
-    // Silently reading `seyi@example.test` as "everyone at example.test" would
+    // Silently reading `nora@example.test` as "everyone at example.test" would
     // widen a policy by a typo.
-    expect(normalizeDomainEntry("seyi@example.test")).toBeNull();
+    expect(normalizeDomainEntry("nora@example.test")).toBeNull();
   });
 
   test("refuses patterns, paths, and single labels", () => {

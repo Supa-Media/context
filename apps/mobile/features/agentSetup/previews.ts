@@ -26,7 +26,7 @@ const NOTES: WrittenNote[] = [
 function connect(agent: SetupAgent, step: number, signin: "waiting" | "slow" = "waiting") {
   return {
     Component: ConnectStep as unknown as ComponentType<Record<string, unknown>>,
-    props: { agent, slug: "seyi", step, signin, onBack: noop, onNext: noop, onClose: noop, onSwitchAgent: noop },
+    props: { agent, slug: "nora", step, signin, onBack: noop, onNext: noop, onClose: noop, onSwitchAgent: noop },
   };
 }
 
@@ -35,9 +35,9 @@ function bring(agent: SetupAgent, view: BringView) {
     Component: BringStep as unknown as ComponentType<Record<string, unknown>>,
     props: {
       agent,
-      slug: "seyi",
+      slug: "nora",
       view,
-      prompt: bringPrompt("seyi", DEFAULT_TOPICS),
+      prompt: bringPrompt("nora", DEFAULT_TOPICS),
       copied: true,
       topics: DEFAULT_TOPICS,
       onToggleTopic: noop,

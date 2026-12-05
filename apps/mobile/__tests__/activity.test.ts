@@ -58,7 +58,7 @@ function entry(overrides: Partial<ActivityEntry> = {}): ActivityEntry {
     paths: ["1-projects/alpha/notes.md"],
     n: 1,
     vis: "team",
-    by: "@sayo",
+    by: "@tess",
     via: "Claude",
     note: null,
     ...overrides,
@@ -117,10 +117,10 @@ describe("what is new to this reader", () => {
 
   test("an edit you made in this app is your own hand, not news; your ChatGPT's is", () => {
     const mine = [
-      entry({ by: "@seyi", via: "Context (this app)" }),
-      entry({ by: "@seyi", via: "ChatGPT" }),
+      entry({ by: "@nora", via: "Context (this app)" }),
+      entry({ by: "@nora", via: "ChatGPT" }),
     ];
-    expect(unseenCount(mine, null, "@seyi")).toBe(1);
+    expect(unseenCount(mine, null, "@nora")).toBe(1);
   });
 
   test("only note paths are offered to the tree", () => {
@@ -135,7 +135,7 @@ describe("what is new to this reader", () => {
 describe("your own hand", () => {
   const mine = entry({ by: "@me", via: null });
   const myClient = entry({ by: "@me", via: "ChatGPT" });
-  const theirs = entry({ by: "@sayo", via: null });
+  const theirs = entry({ by: "@tess", via: null });
 
   test("is not news to you, however long ago you last looked", () => {
     expect(unseenCount([mine, theirs], null, "@me")).toBe(1);
@@ -184,38 +184,38 @@ describe("another context's mark", () => {
     closes it.
   */
   test("being in a context whose newest line is your own catches you up", () => {
-    const mine = [entry({ at: at(-60_000), by: "@sayo", via: null })];
-    expect(shouldCatchUp(mine, NOW - 600_000, true, "@sayo")).toBe(true);
+    const mine = [entry({ at: at(-60_000), by: "@tess", via: null })];
+    expect(shouldCatchUp(mine, NOW - 600_000, true, "@tess")).toBe(true);
   });
 
   test("but one line you have not seen is enough to stay behind", () => {
     const both = [
-      entry({ at: at(-60_000), by: "@sayo", via: null }),
+      entry({ at: at(-60_000), by: "@tess", via: null }),
       entry({ at: at(-120_000), by: "@morayo", via: "ChatGPT" }),
     ];
-    expect(shouldCatchUp(both, NOW - 600_000, true, "@sayo")).toBe(false);
+    expect(shouldCatchUp(both, NOW - 600_000, true, "@tess")).toBe(false);
   });
 
   test("and your own edit through a client is still news to you", () => {
     // The whole point of the feature, in the meeting's words: "ChatGPT changed
     // this and Claude changed this but you don't really see it". A client
     // writing under your name is not your hand on the keyboard.
-    const viaClient = [entry({ at: at(-60_000), by: "@sayo", via: "Claude" })];
-    expect(shouldCatchUp(viaClient, NOW - 600_000, true, "@sayo")).toBe(false);
+    const viaClient = [entry({ at: at(-60_000), by: "@tess", via: "Claude" })];
+    expect(shouldCatchUp(viaClient, NOW - 600_000, true, "@tess")).toBe(false);
   });
 
   test("a marker already past the newest line writes nothing", () => {
     // Otherwise every visit to a quiet context costs a mutation.
-    const mine = [entry({ at: at(-600_000), by: "@sayo", via: null })];
-    expect(shouldCatchUp(mine, NOW, true, "@sayo")).toBe(false);
+    const mine = [entry({ at: at(-600_000), by: "@tess", via: null })];
+    expect(shouldCatchUp(mine, NOW, true, "@tess")).toBe(false);
   });
 
   test("and nothing is decided before the read lands", () => {
     // An empty list is what "not loaded yet" looks like, and treating it as
     // caught up would put out a dot that was telling the truth.
-    expect(shouldCatchUp([], NOW - 600_000, true, "@sayo")).toBe(false);
+    expect(shouldCatchUp([], NOW - 600_000, true, "@tess")).toBe(false);
     expect(
-      shouldCatchUp([entry({ by: "@sayo", via: null })], NOW - 600_000, false, "@sayo"),
+      shouldCatchUp([entry({ by: "@tess", via: null })], NOW - 600_000, false, "@tess"),
     ).toBe(false);
   });
 });
@@ -295,7 +295,7 @@ describe("a row", () => {
   test("names the note rather than spending the column on its path", () => {
     const { title, meta } = rowText(entry());
     // Never the app's name (Seyi, 2026-12-03): an unbound client is its person.
-    expect(title).toBe("@sayo added notes");
+    expect(title).toBe("@tess added notes");
     // The path is not lost, it is demoted: the line above says what, the line
     // below says where, which is the order the tree beside it already uses.
     // And named the way the tree names it: no sort number, no `.md`.
@@ -304,8 +304,8 @@ describe("a row", () => {
   });
 
   test("an edit made in the app reads as the person, never as the app", () => {
-    const { title } = rowText(entry({ kind: "revised", by: "@seyi", via: "Context (this app)", paths: ["1-projects/README.md"] }));
-    expect(title).toBe("@seyi revised README");
+    const { title } = rowText(entry({ kind: "revised", by: "@nora", via: "Context (this app)", paths: ["1-projects/README.md"] }));
+    expect(title).toBe("@nora revised README");
   });
 
   test("a meeting names the meeting, not the folder it landed in", () => {
@@ -317,7 +317,7 @@ describe("a row", () => {
 
   test("a group of notes names the folder it landed in", () => {
     const { title } = rowText(entry({ n: 3, paths: ["1-projects/fixes/a.md"] }));
-    expect(title).toBe("@sayo added 3 notes to fixes");
+    expect(title).toBe("@tess added 3 notes to fixes");
   });
 
   test("prefers the agent's own sentence to a folder path", () => {
@@ -337,8 +337,8 @@ describe("a row", () => {
   });
 
   test("a remembered line counts facts and draws its own mark", () => {
-    const row = entry({ kind: "remembered", n: 3, by: "@seyi", via: "Claude", paths: ["3-resources/working-preferences.md"] });
-    expect(rowText(row).title).toBe("@seyi remembered 3 facts");
+    const row = entry({ kind: "remembered", n: 3, by: "@nora", via: "Claude", paths: ["3-resources/working-preferences.md"] });
+    expect(rowText(row).title).toBe("@nora remembered 3 facts");
     expect(rowText(entry({ kind: "remembered", n: 1 })).title).toMatch(/remembered 1 fact$/);
     expect(markFor(row)).toBe("remembered");
   });

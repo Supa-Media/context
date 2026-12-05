@@ -7,8 +7,8 @@
  *
  * Reported from a folder's List view, whose owner cells are gone since
  * (the owner, 2026-10-10); an owner is now picked in the side panel a Board
- * card opens, and on a project's own page. The owner menu offered `Sayo`, `Seyi`,
- * `Seyi Okafor` and "New value…", so one person had three spellings and
+ * card opens, and on a project's own page. The owner menu offered `Tess`, `Nora`,
+ * `Nora Okafor` and "New value…", so one person had three spellings and
  * anybody could type a fourth. An owner is now somebody in the workspace, one
  * of the workspace's agents (optionally somebody's: `@shay's Claude`), or "any
  * agent", with people found by a search the server runs — a workspace of a
@@ -80,12 +80,12 @@ const PROJECTS: FolderListing = {
 };
 
 const NOTES: ListNote[] = [
-  { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Seyi" }, heading: "Website" },
-  { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Sayo" }, heading: "App" },
+  { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Nora" }, heading: "Website" },
+  { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Tess" }, heading: "App" },
   { path: "projects/loose.md", updatedAt: 20, properties: { status: "active" } },
 ];
 
-const MEMBERS = ["Sayo", "Seyi Okafor", "John Adé"];
+const MEMBERS = ["Tess", "Nora Okafor", "John Adé"];
 
 type Write = [path: string, key: string, value: string | null];
 type Asked = [query: string, prefer: readonly string[]];
@@ -101,7 +101,7 @@ function server(asked: Asked[], suggests = false) {
     };
     const people = MEMBERS.filter((name) => name.toLowerCase().includes(q))
       .sort((a, b) => preferred(a) - preferred(b) || a.localeCompare(b))
-      .map((value) => ({ value, isMe: value === "Sayo" }));
+      .map((value) => ({ value, isMe: value === "Tess" }));
     return { people, agents: "claude".includes(q) ? ["Claude"] : [], truncated: false, suggests };
   };
 }
@@ -218,11 +218,11 @@ describe("the owner picker in the side panel", () => {
     await settle();
     expect(all("owner-picker")).toHaveLength(1);
     expect(all("menu-root")).toHaveLength(0);
-    expect(options()).toEqual(["Seyi Okafor", "Sayo (you)", "John Adé", "Claude›", "Codex›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["Nora Okafor", "Tess (you)", "John Adé", "Claude›", "Codex›", "Any agentWhichever picks it up"]);
     expect(strip(one("owner-picker").textContent)).not.toContain("New value");
 
     await press(all("owner-picker-option")[0]);
-    expect(writes).toEqual([["projects/loose.md", "owner", "Seyi Okafor"]]);
+    expect(writes).toEqual([["projects/loose.md", "owner", "Nora Okafor"]]);
     expect(all("owner-picker")).toHaveLength(0);
   });
 
@@ -234,7 +234,7 @@ describe("the owner picker in the side panel", () => {
     await type("jo");
     expect(asked.map(([query]) => query)).toEqual(["", "jo"]);
     // Both owners the folder uses are passed; neither is dropped for being hand-typed.
-    expect([...asked[1][1]].sort()).toEqual(["Sayo", "Seyi"]);
+    expect([...asked[1][1]].sort()).toEqual(["Nora", "Tess"]);
     expect(options()).toEqual(["John Adé"]);
   });
 
@@ -245,12 +245,12 @@ describe("the owner picker in the side panel", () => {
     await mount(entry("folder", "projects/web"), WEB, host(writes, asked));
     await press(one("folder-property-owner"));
     await settle();
-    // The current word leads what is preferred, so "Seyi" finds Seyi Okafor.
-    expect(asked[0][1][0]).toBe("Seyi");
-    expect(options().slice(0, 2)).toEqual(["✓SeyiNot a member", "Seyi Okafor"]);
+    // The current word leads what is preferred, so "Nora" finds Nora Okafor.
+    expect(asked[0][1][0]).toBe("Nora");
+    expect(options().slice(0, 2)).toEqual(["✓NoraNot a member", "Nora Okafor"]);
     expect(options()).toContain("No owner");
     await press(all("owner-picker-option")[1]);
-    expect(writes).toEqual([["projects/web/overview.md", "owner", "Seyi Okafor"]]);
+    expect(writes).toEqual([["projects/web/overview.md", "owner", "Nora Okafor"]]);
   });
 
   test("any agent is a choice of its own", async () => {
@@ -282,9 +282,9 @@ describe("an agent owner", () => {
     expect(writes).toEqual([]);
     expect(strip(one("owner-picker-step").textContent)).toBe("Whose Claude?");
     await settle();
-    expect(options()).toEqual(["Just Claudeanyone’s", "Seyi Okafor's Claude", "Sayo's Claudeyou", "John Adé's Claude"]);
+    expect(options()).toEqual(["Just Claudeanyone’s", "Nora Okafor's Claude", "Tess's Claudeyou", "John Adé's Claude"]);
     await press(all("owner-picker-option")[1]);
-    expect(writes).toEqual([["projects/loose.md", "owner", "Seyi Okafor's Claude"]]);
+    expect(writes).toEqual([["projects/loose.md", "owner", "Nora Okafor's Claude"]]);
     expect(all("owner-picker")).toHaveLength(0);
   });
 
@@ -322,7 +322,7 @@ describe("an agent owner", () => {
   test("is marked as an agent on its List row and its card, a person is not", async () => {
     const notes: ListNote[] = [
       { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "@shay's Claude" }, heading: "Website" },
-      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Sayo" }, heading: "App" },
+      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Tess" }, heading: "App" },
     ];
     const page = host([], []);
     page.source.load = async () => ({ notes, complete: true });
@@ -339,7 +339,7 @@ describe("an agent owner", () => {
   test("that noted its thread is still the robot, and shown by name", async () => {
     const notes: ListNote[] = [
       { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Claude (faster CI/CD project thread)" }, heading: "Website" },
-      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Seyi's Codex (release thread)" }, heading: "App" },
+      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Nora's Codex (release thread)" }, heading: "App" },
     ];
     const page = host([], []);
     page.source.load = async () => ({ notes, complete: true });
@@ -350,7 +350,7 @@ describe("an agent owner", () => {
     expect(web.querySelectorAll('[data-testid="owner-face-person"]')).toHaveLength(0);
     expect(strip(web.textContent)).toBe("Claude");
     await press(card("App"));
-    expect(strip(one("task-panel-owners").textContent)).toBe("Seyi's Codex");
+    expect(strip(one("task-panel-owners").textContent)).toBe("Nora's Codex");
     expect(one("task-panel-owners").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
   });
 });
@@ -363,23 +363,23 @@ describe("an owner written before handles", () => {
     // As `owners.resolveOwners` answers: the old word, and the value the picker writes today.
     page.source.resolveOwners = async (words) => {
       resolved.push(words);
-      return words.includes("Seyi") ? [{ word: "Seyi", value: "Seyi Okafor" }] : [];
+      return words.includes("Nora") ? [{ word: "Nora", value: "Nora Okafor" }] : [];
     };
     await mount(entry("folder", "projects"), PROJECTS, page);
-    expect([...resolved[0]].sort()).toEqual(["Sayo", "Seyi"]);
+    expect([...resolved[0]].sort()).toEqual(["Nora", "Tess"]);
     // The name is the member's, not the word written.
     await openCard("Website");
-    expect(strip(one("task-panel-owners").textContent)).toBe("Seyi Okafor");
+    expect(strip(one("task-panel-owners").textContent)).toBe("Nora Okafor");
     await press(card("App"));
-    expect(strip(one("task-panel-owners").textContent)).toBe("Sayo");
+    expect(strip(one("task-panel-owners").textContent)).toBe("Tess");
     unmountAll();
     // Checked where the picker replaces the owner: the project's own page.
     await mount(entry("folder", "projects/web"), WEB, page);
-    expect(strip(one("folder-property-owner").textContent)).toContain("Seyi Okafor");
+    expect(strip(one("folder-property-owner").textContent)).toContain("Nora Okafor");
     await press(one("folder-property-owner"));
     await settle();
-    expect(options()).not.toContain("✓SeyiNot a member");
-    expect(options()[0]).toBe("✓Seyi Okafor");
+    expect(options()).not.toContain("✓NoraNot a member");
+    expect(options()[0]).toBe("✓Nora Okafor");
     expect(writes).toEqual([]);
   });
 });
@@ -394,7 +394,7 @@ describe("the suggested owner", () => {
     await settle();
     await act(async () => {});
     expect(askedAbout).toEqual(["projects/loose.md"]);
-    expect(options()).toEqual(["John AdéNamed in the note", "Seyi Okafor", "Sayo (you)", "Claude›", "Codex›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["John AdéNamed in the note", "Nora Okafor", "Tess (you)", "Claude›", "Codex›", "Any agentWhichever picks it up"]);
     expect(strip(one("owner-picker").textContent)).toContain("Suggested");
     await press(all("owner-picker-option")[0]);
     expect(writes).toEqual([["projects/loose.md", "owner", "John Adé"]]);
@@ -410,13 +410,13 @@ describe("the suggested owner", () => {
   });
 
   test("goes once something is typed, and is not suggested when it is already the owner", () => {
-    const results: OwnerResults = { people: [{ value: "Sayo", isMe: true }, { value: "Bola", isMe: false }], agents: [], truncated: false };
-    expect(ownerRows("", "", results, "Sayo").slice(0, 2)).toEqual([
+    const results: OwnerResults = { people: [{ value: "Tess", isMe: true }, { value: "Bola", isMe: false }], agents: [], truncated: false };
+    expect(ownerRows("", "", results, "Tess").slice(0, 2)).toEqual([
       { kind: "heading", label: "Suggested" },
-      { kind: "choice", value: "Sayo", label: "Sayo (you)", detail: "Named in the note", checked: false },
+      { kind: "choice", value: "Tess", label: "Tess (you)", detail: "Named in the note", checked: false },
     ]);
-    expect(ownerRows("b", "", results, "Sayo").some((row) => row.kind === "heading" && row.label === "Suggested")).toBe(false);
-    expect(ownerRows("", "sayo", results, "Sayo").some((row) => row.kind === "heading" && row.label === "Suggested")).toBe(false);
+    expect(ownerRows("b", "", results, "Tess").some((row) => row.kind === "heading" && row.label === "Suggested")).toBe(false);
+    expect(ownerRows("", "tess", results, "Tess").some((row) => row.kind === "heading" && row.label === "Suggested")).toBe(false);
     expect(ownerRows("", "", results, ANY_AGENT).filter((row) => row.kind === "choice" && row.value === ANY_AGENT)).toHaveLength(1);
   });
 });
@@ -428,36 +428,36 @@ describe("the owner on a project's own page", () => {
     await press(one("folder-property-owner"));
     await settle();
     expect(all("owner-picker")).toHaveLength(1);
-    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Sayo (you)")!);
-    expect(writes).toEqual([["projects/web/overview.md", "owner", "Sayo"]]);
+    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Tess (you)")!);
+    expect(writes).toEqual([["projects/web/overview.md", "owner", "Tess"]]);
   });
 });
 
 describe("what the picker offers, as data", () => {
-  const results: OwnerResults = { people: [{ value: "Sayo", isMe: false }], agents: ["Codex"], truncated: false };
+  const results: OwnerResults = { people: [{ value: "Tess", isMe: false }], agents: ["Codex"], truncated: false };
 
   test("the owners in use, most used first, then most recent", () => {
     const notes = [
-      { properties: { owner: "Seyi" }, updatedAt: 1 },
-      { properties: { owner: "Sayo" }, updatedAt: 5 },
-      { properties: { owner: "seyi " }, updatedAt: 2 },
+      { properties: { owner: "Nora" }, updatedAt: 1 },
+      { properties: { owner: "Tess" }, updatedAt: 5 },
+      { properties: { owner: "nora " }, updatedAt: 2 },
       { properties: { owner: "John" }, updatedAt: 9 },
       { properties: {}, updatedAt: 10 },
     ];
-    expect(ownersInUse(notes)).toEqual(["Seyi", "John", "Sayo"]);
+    expect(ownersInUse(notes)).toEqual(["Nora", "John", "Tess"]);
   });
 
   test("a task with several owners counts each of them", () => {
     const notes = [
-      { properties: { owner: ["Sayo", "Claude"] }, updatedAt: 3 },
-      { properties: { owner: "Sayo" }, updatedAt: 1 },
-      { properties: { owner: ["sayo", " "] }, updatedAt: 2 },
+      { properties: { owner: ["Tess", "Claude"] }, updatedAt: 3 },
+      { properties: { owner: "Tess" }, updatedAt: 1 },
+      { properties: { owner: ["tess", " "] }, updatedAt: 2 },
     ];
-    expect(ownersInUse(notes)).toEqual(["Sayo", "Claude"]);
+    expect(ownersInUse(notes)).toEqual(["Tess", "Claude"]);
   });
 
   test("a known owner is checked in place; an unknown one leads, marked", () => {
-    expect(ownerRows("", "sayo", results).filter((row) => row.kind === "choice" && row.checked)).toHaveLength(1);
+    expect(ownerRows("", "tess", results).filter((row) => row.kind === "choice" && row.checked)).toHaveLength(1);
     expect(ownerRows("", "Bob", results)[0]).toEqual({ kind: "choice", value: "Bob", label: "Bob", detail: "Not a member", checked: true });
     expect(ownerRows("", "codex", results).some((row) => row.kind === "choice" && row.detail === "Not a member")).toBe(false);
   });
@@ -467,7 +467,7 @@ describe("what the picker offers, as data", () => {
   });
 
   test("the local search prefers the folder's owners by first name", async () => {
-    const found = await localOwnerSearch(["Ada Lovelace", "Seyi Okafor", "Bola"])("", ["Seyi"]);
-    expect(found.people.map((person) => person.value)).toEqual(["Seyi Okafor", "Ada Lovelace", "Bola"]);
+    const found = await localOwnerSearch(["Ada Lovelace", "Nora Okafor", "Bola"])("", ["Nora"]);
+    expect(found.people.map((person) => person.value)).toEqual(["Nora Okafor", "Ada Lovelace", "Bola"]);
   });
 });

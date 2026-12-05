@@ -59,7 +59,7 @@ function mount(props: Partial<Parameters<typeof MeetingsDestination>[0]> = {}) {
         scheme: "dark",
         children: createElement(MeetingsDestination, {
           workspaceId: "ws_1",
-          slug: "@seyi",
+          slug: "@nora",
           kind: "personal",
           role: "owner",
           folder: undefined,
@@ -152,11 +152,11 @@ describe("absent rather than disabled", () => {
     const screen = mount({ role: "member" });
     expect(screen.find("meetings-folder-edit")).toBeNull();
     expect(screen.text()).toContain("inbox/meetings");
-    expect(screen.text()).toContain("Only the owner of @seyi can change");
+    expect(screen.text()).toContain("Only the owner of @nora can change");
   });
 
   test("a shared workspace says why the setting lives on a personal one", () => {
-    const screen = mount({ kind: "shared", slug: "@public-worship" });
+    const screen = mount({ kind: "shared", slug: "@harbor-choir" });
     expect(screen.find("meetings-folder-edit")).toBeNull();
     expect(screen.text()).toContain(
       "setting on a personal workspace rather than on a shared one",

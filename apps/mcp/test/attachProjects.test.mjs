@@ -62,9 +62,9 @@ const run = (store, args, scope = "team") => toolSetArea(store, scope, RULES, ne
 const said = (result) => result.content.map((part) => part.text).join("\n");
 
 const NOTES = {
-  "areas/finance/about.md": "---\nowner: \"@seyi\"\n---\n\n# Finance\n",
+  "areas/finance/about.md": "---\nowner: \"@nora\"\n---\n\n# Finance\n",
   "areas/finance/payroll/about.md": "---\narea: true\n---\n\n# Payroll\n",
-  "areas/design/about.md": "---\nowner: \"@sayo\"\n---\n\n# Design\n",
+  "areas/design/about.md": "---\nowner: \"@tess\"\n---\n\n# Design\n",
   "projects/website/about.md": "---\nstatus: In progress\n---\n\n# Website\n\nThe new site.\n",
   "projects/pricing/README.md": "---\nstatus: Not started\narea: areas/design\n---\n\n# Pricing\n",
   "projects/loose/plan.md": "# Plan\n",

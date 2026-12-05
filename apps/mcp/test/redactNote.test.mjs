@@ -18,7 +18,7 @@ import { texStoreNamespace } from "./texStoreFixture.mjs";
 
 const encoder = new TextEncoder();
 const NEEDLE = "555-0100";
-const PHRASE = `Sayo's phone is ${NEEDLE}`;
+const PHRASE = `Tess's phone is ${NEEDLE}`;
 const HISTORY = ".context/collaboration/";
 
 function bucket() {
@@ -199,7 +199,7 @@ test("an owner rewrites the phrase in the note and its mail, and its earlier ver
 
   const text = markdown();
   assert.ok(!text.includes(NEEDLE), text);
-  assert.match(text, /lead \(Claude\) to everyone: call Sayo's phone is \[number removed\] tomorrow/);
+  assert.match(text, /lead \(Claude\) to everyone: call Tess's phone is \[number removed\] tomorrow/);
   assert.ok(!historyText(primary).includes(NEEDLE));
 });
 

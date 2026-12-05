@@ -522,7 +522,7 @@ test("a map already at the current cap sends nothing round again", async () => {
   assert.ok(!store.reads.includes("big.md"));
 });
 
-// 2026-11-04: @seyi's row failed REFUSED/http_400 on every pass for two days, one refused note holding back the rest.
+// 2026-11-04: @nora's row failed REFUSED/http_400 on every pass for two days, one refused note holding back the rest.
 // Sabotage: rethrow every refusal and the pass fails with nothing recorded.
 test("a note the model refuses every way is recorded with no passages, and the rest of the pass lands", async () => {
   const store = memoryStore({ "a.md": "# A\n\nalpha", "bad.md": "# Bad\n\npoison", "c.md": "# C\n\ncharlie" });

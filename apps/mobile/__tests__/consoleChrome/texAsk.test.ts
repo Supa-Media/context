@@ -46,10 +46,10 @@ describe("the Tex address", () => {
     expect(texFromQuery(["1"])).toBe(true);
     expect(texFromQuery(undefined)).toBe(false);
     expect(texFromQuery("0")).toBe(false);
-    expect(withTexAsk("/console/@seyi")).toBe("/console/@seyi?tex=1");
-    expect(withTexAsk("/console/@seyi?note=a.md")).toBe("/console/@seyi?note=a.md&tex=1");
-    expect(withTexAsk("/console/@seyi?tex=1")).toBe("/console/@seyi?tex=1");
-    expect(withTexAsk("/console/@seyi#top")).toBe("/console/@seyi?tex=1#top");
+    expect(withTexAsk("/console/@nora")).toBe("/console/@nora?tex=1");
+    expect(withTexAsk("/console/@nora?note=a.md")).toBe("/console/@nora?note=a.md&tex=1");
+    expect(withTexAsk("/console/@nora?tex=1")).toBe("/console/@nora?tex=1");
+    expect(withTexAsk("/console/@nora#top")).toBe("/console/@nora?tex=1#top");
   });
 });
 

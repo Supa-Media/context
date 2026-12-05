@@ -4,7 +4,7 @@
  *
  * Before this, "Your bucket did not complete that request" was the only
  * record of any unvetted failure: nothing reached Convex's logs, so the
- * @shyoh workspace that would not open (2026-10-19) could not be diagnosed
+ * @wren workspace that would not open (2026-10-19) could not be diagnosed
  * from them. And a `ManagedEncryptionError` thrown inside an operation was
  * converted to STORAGE_FAILED before `rethrowUnreadable` saw it, so the app
  * retried a read no retry can cure.

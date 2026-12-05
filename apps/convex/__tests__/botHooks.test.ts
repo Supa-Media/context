@@ -42,14 +42,14 @@ afterEach(() => {
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.invalid");
+  const nora = await createUser(t, "nora@example.invalid");
   const ana = await createUser(t, "ana@example.invalid");
   const kim = await createUser(t, "kim@example.invalid");
   const outsider = await createUser(t, "out@example.invalid");
-  const supa = await createWorkspace(t, seyi, "supa-bots", { kind: "shared" });
+  const supa = await createWorkspace(t, nora, "supa-bots", { kind: "shared" });
   await addMember(t, supa, ana, "editor");
   await addMember(t, supa, kim, "member");
-  return { t, seyi, ana, kim, outsider, supa };
+  return { t, nora, ana, kim, outsider, supa };
 }
 
 describe("a bot's webhook", () => {
@@ -74,15 +74,15 @@ describe("a bot's webhook", () => {
 
   test("only an owner or editor sets one, and only the setter or an owner replaces it", async () => {
     stubNet();
-    const { t, seyi, ana, kim, outsider, supa } = await world();
-    const set = (who: typeof seyi, address = HOOK) =>
+    const { t, nora, ana, kim, outsider, supa } = await world();
+    const set = (who: typeof nora, address = HOOK) =>
       asUser(t, who).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address, signingKey: KEY });
     expect(await captureError(() => set(kim))).not.toBeNull();
     expect(await captureError(() => set(outsider))).not.toBeNull();
-    await set(seyi);
+    await set(nora);
     expect(await captureError(() => set(ana, "https://evil.example.com/hook"))).not.toBeNull();
-    await set(seyi, "https://bot2.example.com/hook");
-    expect((await asUser(t, seyi).query(api.functions.botHooks.botHookList, { workspaceId: supa }))[0]!.host).toBe("bot2.example.com");
+    await set(nora, "https://bot2.example.com/hook");
+    expect((await asUser(t, nora).query(api.functions.botHooks.botHookList, { workspaceId: supa }))[0]!.host).toBe("bot2.example.com");
     expect(await asUser(t, outsider).query(api.functions.botHooks.botHookList, { workspaceId: supa })).toEqual([]);
   });
 
@@ -339,76 +339,76 @@ describe("a bot's webhook", () => {
     expect((await t.run((ctx) => ctx.db.query("botHooks").collect()))[0]).toMatchObject({ headerEnds: "fbb2" });
   });
 
-  // Poke, 2026-11-29: Seyi's Poke took a name of its own (poke-seyi), but its webhook stayed under `poke`, which is
-  // Sayo's Poke's, so Sayo's Growth mail kept waking Seyi's Poke. Approved by Architect, 2026-11-30: a webhook moves
+  // Poke, 2026-11-29: Nora's Poke took a name of its own (poke-nora), but its webhook stayed under `poke`, which is
+  // Tess's Poke's, so Tess's Growth mail kept waking Nora's Poke. Approved by Architect, 2026-11-30: a webhook moves
   // with its card's mail name, and nobody saves one under a name whose card is another person's bot.
   test("a bot renamed at setup takes its webhook along, and mail to the name it left reaches nobody", async () => {
     const seen = stubNet();
-    const { t, seyi, ana, supa } = await world();
-    await createWorkspace(t, seyi, "seyi", { kind: "personal" });
+    const { t, nora, ana, supa } = await world();
+    await createWorkspace(t, nora, "nora", { kind: "personal" });
     await registerClient(t, "mcp_client_bots");
-    const SEYI = token("bots_seyi_poke");
+    const NORA = token("bots_nora_poke");
     const ANA = token("bots_ana_poke");
-    await seedConnectedClient(t, { workspaceId: supa, userId: seyi, clientId: "mcp_client_bots", accessToken: SEYI });
+    await seedConnectedClient(t, { workspaceId: supa, userId: nora, clientId: "mcp_client_bots", accessToken: NORA });
     await seedConnectedClient(t, { workspaceId: supa, userId: ana, clientId: "mcp_client_bots", accessToken: ANA });
     const door = async (accessToken: string, body: Record<string, unknown>) =>
       await (await gatewayPost(t, "/gateway/bots/hook", { accessToken, expectedWorkspaceId: String(supa), ...body })).json();
     const mail = async (bot: string) =>
       await (await gatewayPost(t, "/gateway/bots/mail", { workspaceId: supa, bot, area: "areas/growth", note: "areas/growth/mail/claude.md", from: "@kim" })).json();
 
-    // Saved under `poke` while it was Seyi's Poke's name.
-    expect(await door(SEYI, { action: "set", bot: "poke", address: HOOK, owner: "@seyi" })).toMatchObject({ host: "bot.example.com" });
+    // Saved under `poke` while it was Nora's Poke's name.
+    expect(await door(NORA, { action: "set", bot: "poke", address: HOOK, owner: "@nora" })).toMatchObject({ host: "bot.example.com" });
     // Someone else can't move or drop it, an owner's override included.
     expect(await door(ANA, { action: "carry", bot: "poke-ana", from: "poke" })).toEqual({ moved: "none" });
-    // setup_bot gives it poke-seyi: the webhook goes with it.
-    expect(await door(SEYI, { action: "carry", bot: "poke-seyi", from: "poke" })).toEqual({ moved: "carried" });
-    expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot)).toEqual(["poke-seyi"]);
-    // Mail to `poke`, Sayo's Poke's now, reaches no webhook; mail to poke-seyi reaches Seyi's.
+    // setup_bot gives it poke-nora: the webhook goes with it.
+    expect(await door(NORA, { action: "carry", bot: "poke-nora", from: "poke" })).toEqual({ moved: "carried" });
+    expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot)).toEqual(["poke-nora"]);
+    // Mail to `poke`, Tess's Poke's now, reaches no webhook; mail to poke-nora reaches Nora's.
     expect(await mail("poke")).toEqual({ ok: false, status: 0 });
     expect(seen).toHaveLength(0);
-    expect(await mail("poke-seyi")).toEqual({ ok: true, status: 200 });
+    expect(await mail("poke-nora")).toEqual({ ok: true, status: 200 });
     expect(seen).toHaveLength(1);
 
     // Where the new name already has one, the old name's is dropped, never kept.
-    expect(await door(SEYI, { action: "set", bot: "poke", address: HOOK, owner: "@seyi" })).toMatchObject({ host: "bot.example.com" });
-    expect(await door(SEYI, { action: "carry", bot: "poke-seyi", from: "poke" })).toEqual({ moved: "dropped" });
-    expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot)).toEqual(["poke-seyi"]);
+    expect(await door(NORA, { action: "set", bot: "poke", address: HOOK, owner: "@nora" })).toMatchObject({ host: "bot.example.com" });
+    expect(await door(NORA, { action: "carry", bot: "poke-nora", from: "poke" })).toEqual({ moved: "dropped" });
+    expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot)).toEqual(["poke-nora"]);
     expect(await mail("poke")).toEqual({ ok: false, status: 0 });
     expect(seen).toHaveLength(1);
   });
 
   test("nobody saves a webhook under a name whose card is another person's bot", async () => {
     stubNet();
-    const { t, seyi, ana, supa } = await world();
-    await createWorkspace(t, seyi, "seyi", { kind: "personal" });
+    const { t, nora, ana, supa } = await world();
+    await createWorkspace(t, nora, "nora", { kind: "personal" });
     await registerClient(t, "mcp_client_bots");
-    const SEYI = token("bots_seyi_own");
+    const NORA = token("bots_nora_own");
     const ANA = token("bots_ana_own");
-    await seedConnectedClient(t, { workspaceId: supa, userId: seyi, clientId: "mcp_client_bots", accessToken: SEYI });
+    await seedConnectedClient(t, { workspaceId: supa, userId: nora, clientId: "mcp_client_bots", accessToken: NORA });
     await seedConnectedClient(t, { workspaceId: supa, userId: ana, clientId: "mcp_client_bots", accessToken: ANA });
     const door = async (accessToken: string, body: Record<string, unknown>) =>
       await (await gatewayPost(t, "/gateway/bots/hook", { accessToken, expectedWorkspaceId: String(supa), ...body })).json();
-    // Seyi is the workspace's owner, and still can't take Sayo's Poke's name.
-    expect(await door(SEYI, { action: "set", bot: "poke", address: HOOK, owner: "@shyoh" })).toEqual({ error: expect.stringContaining("@shyoh's bot") });
-    expect(await door(ANA, { action: "set", bot: "poke", address: HOOK, owner: "@Seyi" })).toEqual({ error: expect.stringContaining("only they set") });
+    // Nora is the workspace's owner, and still can't take Tess's Poke's name.
+    expect(await door(NORA, { action: "set", bot: "poke", address: HOOK, owner: "@wren" })).toEqual({ error: expect.stringContaining("@wren's bot") });
+    expect(await door(ANA, { action: "set", bot: "poke", address: HOOK, owner: "@Nora" })).toEqual({ error: expect.stringContaining("only they set") });
     expect(await t.run((ctx) => ctx.db.query("botHooks").collect())).toHaveLength(0);
     // Their own bot's, by any case, and a card that names nobody, are saved.
-    expect(await door(SEYI, { action: "set", bot: "poke-seyi", address: HOOK, owner: "@Seyi" })).toMatchObject({ host: "bot.example.com" });
+    expect(await door(NORA, { action: "set", bot: "poke-nora", address: HOOK, owner: "@Nora" })).toMatchObject({ host: "bot.example.com" });
     expect(await door(ANA, { action: "set", bot: "finance", address: HOOK })).toMatchObject({ host: "bot.example.com" });
-    expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot).sort()).toEqual(["finance", "poke-seyi"]);
+    expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot).sort()).toEqual(["finance", "poke-nora"]);
   });
 
   // Seyi, 2026-11-30, through Grok Bot: a bot could not take a stale webhook down through MCP.
   test("the agents' door removes a webhook for whoever set it, the bot bound to it, or an owner, and refuses anyone else", async () => {
     stubNet();
-    const { t, seyi, ana, supa } = await world();
+    const { t, nora, ana, supa } = await world();
     const bea = await createUser(t, "bea@example.invalid");
     await addMember(t, supa, bea, "editor");
     await registerClient(t, "mcp_client_bots");
-    const SEYI = token("bots_seyi_rm");
+    const NORA = token("bots_nora_rm");
     const ANA = token("bots_ana_rm");
     const BEA = token("bots_bea_rm");
-    await seedConnectedClient(t, { workspaceId: supa, userId: seyi, clientId: "mcp_client_bots", accessToken: SEYI });
+    await seedConnectedClient(t, { workspaceId: supa, userId: nora, clientId: "mcp_client_bots", accessToken: NORA });
     await seedConnectedClient(t, { workspaceId: supa, userId: ana, clientId: "mcp_client_bots", accessToken: ANA });
     await seedConnectedClient(t, { workspaceId: supa, userId: bea, clientId: "mcp_client_bots", accessToken: BEA });
     const door = async (accessToken: string, body: Record<string, unknown>) =>
@@ -422,9 +422,9 @@ describe("a bot's webhook", () => {
     // Its setter, the connection bound as the bot, and an owner may.
     expect(await door(ANA, { action: "remove", bot: "finance" })).toEqual({ removed: true });
     expect(await door(BEA, { action: "remove", bot: "pipeline", bound: true })).toEqual({ removed: true });
-    expect(await door(SEYI, { action: "remove", bot: "poke" })).toEqual({ removed: true });
+    expect(await door(NORA, { action: "remove", bot: "poke" })).toEqual({ removed: true });
     expect(await names()).toEqual([]);
-    expect(await door(SEYI, { action: "remove", bot: "poke" })).toEqual({ removed: false });
+    expect(await door(NORA, { action: "remove", bot: "poke" })).toEqual({ removed: false });
     const audit = await t.run((ctx) => ctx.db.query("auditEvents").collect());
     expect(audit.filter((event) => event.action === "bot_hook.removed")).toHaveLength(3);
   });

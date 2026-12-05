@@ -38,12 +38,12 @@ const reply = (text, { thread, author, body, at }) => apply(text, comments.appen
 const resolve = (text, { thread, author, at }) => apply(text, comments.appendEvent(text, { thread, kind: "resolved", author, at }));
 
 const CARDS = new Map([
-  ["grok-bot", { slug: "grok-bot", path: "bots/seyi/grok-bot/about.md", props: { holder: "Grok Bot", bot: "grok" } }],
-  ["billy", { slug: "billy", path: "bots/shyoh/billy/about.md", props: { holder: "Billy", bot: "billy" } }],
+  ["grok-bot", { slug: "grok-bot", path: "bots/nora/grok-bot/about.md", props: { holder: "Grok Bot", bot: "grok" } }],
+  ["billy", { slug: "billy", path: "bots/wren/billy/about.md", props: { holder: "Billy", bot: "billy" } }],
 ]);
 
 /** A note store, a watch and its items; `opens` says which people may open the note, `delegates` their delegate bot. */
-function world({ opens = ["@ada", "@kim", "@lee", "@seyi"], owner = "@ada", delegates = {} } = {}) {
+function world({ opens = ["@ada", "@kim", "@lee", "@nora"], owner = "@ada", delegates = {} } = {}) {
   const notes = new Map();
   const told = [];
   let clock = NOW;
@@ -115,8 +115,8 @@ test("a comment signed with the name of someone who cannot open the note gives t
   assert.deepEqual(own.map(({ reason, answeredAt }) => ({ reason, answered: answeredAt !== null })), [{ reason: "following", answered: true }]);
 });
 
-// Seyi pinned two comments on a mock in a note whose front matter says `owner: Steve Jobs` (2026-12-05): no @mention,
-// so the owning bot was the only one who should hear, and nobody did, and Seyi's own Comments tab showed nothing.
+// Nora pinned two comments on a mock in a note whose front matter says `owner: Steve Jobs` (2026-12-05): no @mention,
+// so the owning bot was the only one who should hear, and nobody did, and Nora's own Comments tab showed nothing.
 test("a pin on a mock reaches the bot the note's owner line names, and shows for its writer", { skip }, async () => {
   const { noteOwner } = await import("../src/workspaceStore/commentReach.js");
   const botOf = (tag) => (CARDS.has(tag) ? tag : null);
@@ -129,14 +129,14 @@ test("a pin on a mock reaches the bot the note's owner line names, and shows for
 
   const { save, inbox, told } = world({ owner: "grok-bot" });
   const mock = "# Redesign\n\n```html-preview\n<p>mock</p>\n```\n";
-  const outcome = mockPins.addPin(mock, { embed: "inline:1", x: 0.25, y: 0.5, hash: mockPins.mockHash("<p>mock</p>"), author: "@seyi", body: "No way to drag the ranks?", at: iso(NOW - 60_000) });
+  const outcome = mockPins.addPin(mock, { embed: "inline:1", x: 0.25, y: 0.5, hash: mockPins.mockHash("<p>mock</p>"), author: "@nora", body: "No way to drag the ranks?", at: iso(NOW - 60_000) });
   assert.equal(outcome.error, undefined, outcome.error);
   save("n1", comments.applyChanges(mock, outcome.changes));
   const bot = inbox("grok-bot");
-  assert.deepEqual(bot.items.map(({ reason, text, from, unread, quote }) => ({ reason, text, from, unread, quote })), [{ reason: "owner", text: "No way to drag the ranks?", from: "@seyi", unread: true, quote: "inline:1" }]);
+  assert.deepEqual(bot.items.map(({ reason, text, from, unread, quote }) => ({ reason, text, from, unread, quote })), [{ reason: "owner", text: "No way to drag the ranks?", from: "@nora", unread: true, quote: "inline:1" }]);
   // No mention, so no webhook call: the owner hears it in its check-in.
   assert.equal(told.length, 0);
-  const mine = inbox("@seyi");
+  const mine = inbox("@nora");
   assert.equal(mine.items.length, 1);
   assert.equal(mine.items[0].unread, false);
   assert.equal(mine.items[0].text, "No way to drag the ranks?");
@@ -247,11 +247,11 @@ test("Subscribe tells of every new thread; Mute keeps a thread quiet; Unsubscrib
 });
 
 test("a person with a delegate is reached through it first, marked routed, and overdue at 4 hours", { skip }, () => {
-  const { save, inbox, told, tick } = world({ owner: null, delegates: { "@seyi": "grok-bot" } });
-  save("n1", start(BODY, { author: "@kim", body: "@seyi can you approve?", at: iso(NOW - 60_000) }).text);
-  assert.equal(inbox("@seyi").items.length, 0, "never past the delegate");
+  const { save, inbox, told, tick } = world({ owner: null, delegates: { "@nora": "grok-bot" } });
+  save("n1", start(BODY, { author: "@kim", body: "@nora can you approve?", at: iso(NOW - 60_000) }).text);
+  assert.equal(inbox("@nora").items.length, 0, "never past the delegate");
   const [item] = inbox("grok-bot").items;
-  assert.equal(item.via, "@seyi");
+  assert.equal(item.via, "@nora");
   assert.equal(item.overdue, false);
   assert.deepEqual(told.map((each) => each.bot), ["grok-bot"]);
   tick(DELEGATE_OVERDUE_MS);
@@ -261,8 +261,8 @@ test("a person with a delegate is reached through it first, marked routed, and o
 });
 
 test("a delegate is not told for someone who can't open the note", { skip }, () => {
-  const { save, inbox } = world({ owner: null, opens: ["@kim"], delegates: { "@seyi": "grok-bot" } });
-  save("n1", start(BODY, { author: "@kim", body: "@seyi look", at: iso(NOW - 60_000) }).text);
+  const { save, inbox } = world({ owner: null, opens: ["@kim"], delegates: { "@nora": "grok-bot" } });
+  save("n1", start(BODY, { author: "@kim", body: "@nora look", at: iso(NOW - 60_000) }).text);
   assert.equal(inbox("grok-bot").items.length, 0);
 });
 
@@ -293,12 +293,12 @@ test("context#183's bot comment items move into comment items once, never listed
 test("a delegate is only a bot the person owns", () => {
   const facts = {
     props: ({ paths }) => ({
-      props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: path.endsWith("/seyi.md") ? { kind: "person", holder: "@seyi", delegate: "Grok Bot" } : { kind: "person", holder: "@kim", delegate: "Grok Bot" } }) })),
+      props: paths.map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: path.endsWith("/nora.md") ? { kind: "person", holder: "@nora", delegate: "Grok Bot" } : { kind: "person", holder: "@kim", delegate: "Grok Bot" } }) })),
     }),
   };
-  const bots = { cardOf: (name) => (name === "Grok Bot" ? { slug: "grok-bot", path: "bots/seyi/grok-bot/about.md", ownerFolder: "seyi", props: { holder: "Grok Bot" } } : null) };
-  assert.equal(delegateOf(bots, facts, "areas", "@seyi"), "grok-bot");
-  // Anyone can write @kim's card; it can't send @kim's mentions to Seyi's bot.
+  const bots = { cardOf: (name) => (name === "Grok Bot" ? { slug: "grok-bot", path: "bots/nora/grok-bot/about.md", ownerFolder: "nora", props: { holder: "Grok Bot" } } : null) };
+  assert.equal(delegateOf(bots, facts, "areas", "@nora"), "grok-bot");
+  // Anyone can write @kim's card; it can't send @kim's mentions to Nora's bot.
   assert.equal(delegateOf(bots, facts, "areas", "@kim"), null);
 });
 

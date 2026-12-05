@@ -232,7 +232,7 @@ export async function runPresenceRoomKeysAndFramesChecks(check) {
 
   check(
     "control characters are stripped from a display name",
-    normalizeDisplayName("Se\u0000yi\nX") === "SeyiX",
+    normalizeDisplayName("No\u0000ra\nX") === "NoraX",
   );
   check(
     "a bidi override is stripped from a display name",

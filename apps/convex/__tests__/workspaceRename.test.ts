@@ -74,9 +74,9 @@ const row = (f: Fixture) => f.t.run((ctx) => ctx.db.get(f.workspaceId));
 describe("renaming a workspace", () => {
   test("the owner renames it, trimmed, and the address stays", async () => {
     const f = await fixture();
-    await rename(f, f.owner, "  Public Worship  ");
+    await rename(f, f.owner, "  Harbor Choir  ");
     const after = await row(f);
-    expect(after?.displayName).toBe("Public Worship");
+    expect(after?.displayName).toBe("Harbor Choir");
     expect(after?.slug).toBe("atlas");
   });
 
@@ -106,7 +106,7 @@ describe("renaming a workspace", () => {
 
   test("the trail says who renamed it, and from what", async () => {
     const f = await fixture();
-    await rename(f, f.owner, "Public Worship");
+    await rename(f, f.owner, "Harbor Choir");
     const events = await f.t.run((ctx) =>
       ctx.db
         .query("auditEvents")
@@ -115,6 +115,6 @@ describe("renaming a workspace", () => {
     );
     expect(events).toHaveLength(1);
     expect(events[0]?.actorUserId).toBe(f.owner);
-    expect(events[0]?.details).toEqual({ from: "Atlas", to: "Public Worship" });
+    expect(events[0]?.details).toEqual({ from: "Atlas", to: "Harbor Choir" });
   });
 });

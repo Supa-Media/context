@@ -48,7 +48,7 @@ function draw(key: AgentSetupPreviewKey, over: Record<string, unknown> = {}) {
 describe("the connect steps", () => {
   test("step one names where to go, counts 1 of 6, and has no Back", () => {
     const guide = draw("guide-claude-open");
-    expect(guide.text()).toContain("Connect Claude to @seyi");
+    expect(guide.text()).toContain("Connect Claude to @nora");
     expect(guide.byId("agent-setup-count")?.textContent).toBe("1 of 6");
     expect(guide.text()).toContain("Settings › Connectors");
     expect(guide.byId("agent-setup-back")).toBeNull();
@@ -70,7 +70,7 @@ describe("the connect steps", () => {
     const guide = draw("guide-claude-signin");
     expect(guide.byId("agent-setup-next")).toBeNull();
     expect(guide.text()).toContain("Waiting for you to approve");
-    expect(guide.text()).toContain("@seyi");
+    expect(guide.text()).toContain("@nora");
     guide.done();
   });
 

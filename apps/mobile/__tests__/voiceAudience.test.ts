@@ -43,7 +43,7 @@ import {
  */
 
 function context(over: Partial<DestinationContext> = {}): DestinationContext {
-  return { slug: "seyi", kind: "personal", role: "owner", ...over };
+  return { slug: "nora", kind: "personal", role: "owner", ...over };
 }
 
 const ENGINE = { engineAvailable: true, unavailable: "no engine here" };

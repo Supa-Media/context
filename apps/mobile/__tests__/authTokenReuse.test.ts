@@ -27,7 +27,7 @@ import {
  * the localStorage save of the replacement pair (exactly what a storage
  * OAuth redirect does), the browser keeps the old refresh token; presenting
  * it after the server's 10s reuse window is treated as token theft and the
- * whole session tree is invalidated — the "it keeps signing me out" Seyi hit
+ * whole session tree is invalidated — the "it keeps signing me out" Nora hit
  * live on 2026-08-27.
  *
  * The patch: a forced fetch first reaches for the stored JWT, and only

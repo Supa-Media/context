@@ -43,7 +43,7 @@ import { NO_MEETING } from "../features/console/aside/tabs";
 import { clearScheduledMeetings, setScheduledMeetings } from "../features/meetings/scheduled";
 import { meetingsFromNotes, newestMeetings, pastWhenLabel } from "../features/meetings/pastMeetings";
 
-const SEYI = { id: "ws_seyi", slug: "seyi" };
+const NORA = { id: "ws_nora", slug: "nora" };
 
 const roots: (() => void)[] = [];
 afterEach(() => {
@@ -69,7 +69,7 @@ function mount(onOpenNote: (href: string, path: string) => void, onJoin: ((m: un
         started: null,
         onOpenNote,
         onJoin: onJoin as never,
-        pastFrom: [SEYI],
+        pastFrom: [NORA],
       }),
     ),
   );
@@ -89,7 +89,7 @@ function mount(onOpenNote: (href: string, path: string) => void, onJoin: ((m: un
   };
 }
 
-const NOTE_PATH = "areas/ministry/public-worship/2026-10-12-charisma-seyi-380xy9bq.md";
+const NOTE_PATH = "areas/ministry/harbor-choir/2026-10-12-ivy-nora-380xy9bq.md";
 
 function pastNote() {
   return meetingsFromNotes(
@@ -97,11 +97,11 @@ function pastNote() {
       {
         path: NOTE_PATH,
         properties: { type: "meeting", started: "2026-10-12T19:59:55.927Z", duration: "59m" },
-        heading: "Charisma / Seyi",
+        heading: "Ivy / Nora",
         lede: null,
       },
     ],
-    SEYI,
+    NORA,
   );
 }
 
@@ -110,23 +110,23 @@ describe("recognising a meeting note", () => {
     const [meeting] = pastNote();
     expect(meeting).toMatchObject({
       path: NOTE_PATH,
-      title: "Charisma / Seyi",
+      title: "Ivy / Nora",
       duration: "59m",
-      folder: "public-worship",
-      slug: "seyi",
+      folder: "harbor-choir",
+      slug: "nora",
     });
   });
 
   test("by a dated name in a meetings folder, and never by a date alone", () => {
     const found = meetingsFromNotes(
       [
-        { path: "areas/life/meetings/2026-09-25-lk-seyi.md", properties: {}, heading: "LK / Seyi", lede: null },
+        { path: "areas/life/meetings/2026-09-25-lk-nora.md", properties: {}, heading: "LK / Nora", lede: null },
         { path: "projects/plan/2026-09-25-roadmap.md", properties: {}, heading: "Roadmap", lede: null },
         { path: "projects/plan/notes.md", properties: { type: "project" }, heading: "Notes", lede: null },
       ],
-      SEYI,
+      NORA,
     );
-    expect(found.map((m) => m.title)).toEqual(["LK / Seyi"]);
+    expect(found.map((m) => m.title)).toEqual(["LK / Nora"]);
   });
 
   test("newest first, and never one that has not started", () => {
@@ -154,14 +154,14 @@ describe("the panel", () => {
     const opened: [string, string][] = [];
     const panel = mount((href, path) => opened.push([href, path]));
     expect(panel.find("aside-past")).not.toBeNull();
-    expect(panel.text()).toContain("Charisma / Seyi");
+    expect(panel.text()).toContain("Ivy / Nora");
     // One line: what the second line used to say is in the row's name.
-    expect(panel.text()).not.toContain("public-worship");
-    expect(panel.find(`aside-past-note-${NOTE_PATH}`)?.getAttribute("aria-label")).toContain("59m · public-worship");
+    expect(panel.text()).not.toContain("harbor-choir");
+    expect(panel.find(`aside-past-note-${NOTE_PATH}`)?.getAttribute("aria-label")).toContain("59m · harbor-choir");
     // The open-note mark waits for hover; the row itself opens the note.
     expect(panel.find(`aside-past-open-${NOTE_PATH}`)).toBeNull();
     panel.press(`aside-past-note-${NOTE_PATH}`);
-    expect(opened).toEqual([[`/console/@seyi?note=${encodeURIComponent(NOTE_PATH)}`, NOTE_PATH]]);
+    expect(opened).toEqual([[`/console/@nora?note=${encodeURIComponent(NOTE_PATH)}`, NOTE_PATH]]);
     // No paragraph over the lists.
     expect(panel.find("aside-no-meeting")).toBeNull();
   });
@@ -172,7 +172,7 @@ describe("the panel", () => {
       {
         session: {
           id: "m0",
-          title: "Charisma / Seyi",
+          title: "Ivy / Nora",
           state: "complete",
           startedAt: "2026-10-12T19:59:55.927Z",
           recordedMs: 3_540_000,
@@ -185,11 +185,11 @@ describe("the panel", () => {
           log: [],
         },
         runningSince: null,
-        destination: { kind: "personalInbox", contextSlug: "seyi", folder: "0-inbox/meetings" },
+        destination: { kind: "personalInbox", contextSlug: "nora", folder: "0-inbox/meetings" },
       },
     ];
     const panel = mount(() => {});
-    expect(panel.text().split("Charisma / Seyi").length - 1).toBe(1);
+    expect(panel.text().split("Ivy / Nora").length - 1).toBe(1);
     expect(panel.find("aside-meeting-row-m0")).not.toBeNull();
   });
 

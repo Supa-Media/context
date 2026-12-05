@@ -185,8 +185,8 @@ function consoleData(storage: Partial<ConsoleStorage>): ConsoleData {
     contexts: [
       {
         id: "w1",
-        slug: "seyi",
-        displayName: "Seyi",
+        slug: "nora",
+        displayName: "Nora",
         role: "owner",
         kind: "personal",
         status: "ok",

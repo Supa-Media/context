@@ -106,7 +106,7 @@ describe("the phone's way up", () => {
     expect(home).toBe(1);
     // None of the old row: no workspace pill, no path, no leaf.
     expect(app.find("nav-band")).toBeNull();
-    expect(app.find("nav-context-seyi")).toBeNull();
+    expect(app.find("nav-context-nora")).toBeNull();
     expect(app.find("breadcrumb-leaf")).toBeNull();
   });
 
@@ -121,9 +121,9 @@ describe("the phone's way up", () => {
     expect(app.find("phone-back")).toBeNull();
     const account = app.find("account-menu");
     expect(account).not.toBeNull();
-    expect(account!.getAttribute("aria-label")).toBe("@seyi — workspaces and account");
+    expect(account!.getAttribute("aria-label")).toBe("@nora — workspaces and account");
     // Board 1 of `meeting-2026-10-17/phone-inbox/`: the line above "Inbox".
-    expect(app.find("account-menu-name")?.textContent).toBe("@seyi");
+    expect(app.find("account-menu-name")?.textContent).toBe("@nora");
   });
 
   test("below the top pages the slot is ‹, and the name goes", () => {

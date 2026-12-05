@@ -66,7 +66,7 @@ describe("where the approvals are asked", () => {
    * the same question.
    */
   test("the context in the endpoint's path is dropped", () => {
-    expect(approvalsEndpoint("https://mcp.context.test/@seyi/mcp")).toBe(
+    expect(approvalsEndpoint("https://mcp.context.test/@nora/mcp")).toBe(
       "https://mcp.context.test/approvals",
     );
     expect(approvalsEndpoint("https://mcp.context.test/t/cat_token/mcp")).toBe(

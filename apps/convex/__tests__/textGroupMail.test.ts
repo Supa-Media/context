@@ -43,9 +43,9 @@ import { MAIL_IN_NOTES_FLAG } from "../functions/lib/googleSync/mailCopy";
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
 const LINE = "+15555550001";
 const GROUP = "7C2E3D4F-B6C8-4F0A-9D2E-3B4C5D6E7F80";
-const SEYI = "+15555550120";
+const NORA = "+15555550120";
 const DAD = "+15555550131";
-const WORK = "seyi@work.example";
+const WORK = "nora@work.example";
 const HOUR = 60 * 60 * 1000;
 const realFetch = globalThis.fetch;
 
@@ -107,24 +107,24 @@ async function texter(t: T, name: string, phone: string) {
 }
 
 const turn = async (t: T, sender: string, extra: Record<string, unknown> = {}) =>
-  await agentPost(t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender, participants: [SEYI, DAD, LINE], mint: true, ...extra });
+  await agentPost(t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender, participants: [NORA, DAD, LINE], mint: true, ...extra });
 
 const share = (address: string, query?: string) => ({ command: { kind: "share_mail", address, ...(query ? { query } : {}) } });
 
-/** Seyi owns @harbor-care and has their work Gmail connected; Dad edits it; the chat uses it. */
+/** Nora owns @harbor-care and has their work Gmail connected; Dad edits it; the chat uses it. */
 async function family(t: T) {
-  const seyi = await texter(t, "seyi", SEYI);
+  const nora = await texter(t, "nora", NORA);
   const dad = await texter(t, "dad", DAD);
-  const care = await createWorkspace(t, seyi.userId, "harbor-care", { kind: "shared" });
+  const care = await createWorkspace(t, nora.userId, "harbor-care", { kind: "shared" });
   await addMember(t, care, dad.userId, "editor");
-  const id = await seedGoogleConnection(t, { workspaceId: seyi.workspaceId, boundBy: seyi.userId, address: WORK });
-  const encryptedAccessToken = await encryptSecret("ya29.fake-access-token", requireKeyset(), { workspaceId: seyi.workspaceId });
+  const id = await seedGoogleConnection(t, { workspaceId: nora.workspaceId, boundBy: nora.userId, address: WORK });
+  const encryptedAccessToken = await encryptSecret("ya29.fake-access-token", requireKeyset(), { workspaceId: nora.workspaceId });
   await t.run((ctx) => ctx.db.patch(id, { encryptedAccessToken, accessTokenExpiresAt: Date.now() + HOUR }));
-  expect((await turn(t, SEYI, { mint: false })).status).toBe("ready");
-  return { seyi, dad, care, connectionId: id };
+  expect((await turn(t, NORA, { mint: false })).status).toBe("ready");
+  return { nora, dad, care, connectionId: id };
 }
 
-async function chatToken(t: T, sender = SEYI): Promise<string> {
+async function chatToken(t: T, sender = NORA): Promise<string> {
   const ready = await turn(t, sender);
   expect(ready.status).toBe("ready");
   return ready.accessToken as string;
@@ -154,34 +154,34 @@ describe("sharing a mailbox with the chat", () => {
   test("its own person shares it; the chat's turns are told, and every search is narrowed", async () => {
     const queries = gmail();
     const t = setupTest();
-    const { care, seyi } = await family(t);
-    expect(await turn(t, SEYI, share(WORK.toUpperCase(), "to:clients@work.example"))).toEqual({ status: "mail_shared", address: WORK, narrowed: true });
+    const { care, nora } = await family(t);
+    expect(await turn(t, NORA, share(WORK.toUpperCase(), "to:clients@work.example"))).toEqual({ status: "mail_shared", address: WORK, narrowed: true });
     const ready = await turn(t, DAD);
-    expect(ready.mail).toEqual([{ handle: "seyi", address: WORK }]);
+    expect(ready.mail).toEqual([{ handle: "nora", address: WORK }]);
     const found = await search(t, ready.accessToken as string, care);
     expect(found).toMatchObject({ ok: true, results: [expect.objectContaining({ id: "m1", subject: "Intake" })] });
     // Never the personal "outside the synced notes" window: the chat holds none of this mail.
     expect(queries[0]).toBe("(to:clients@work.example) (intake)");
     const audit = await t.run(async (ctx) => await ctx.db.query("auditEvents").collect());
     // Audited where the mailbox lives, the sharer's own workspace: the share is the chat's, never a workspace's.
-    expect(audit.filter((row) => row.action === "mail.shared_with_chat").map((row) => row.workspaceId)).toEqual([seyi.workspaceId]);
+    expect(audit.filter((row) => row.action === "mail.shared_with_chat").map((row) => row.workspaceId)).toEqual([nora.workspaceId]);
   });
 
-  // 2026-11-25, Harbor Care: Dad had the shared work mailbox connected himself, Tex was told only that it was Seyi's,
-  // and offered his reply for Seyi's yes. Sabotage: drop `ownSender` from `mailSharesNamed`, or its send-scope check.
+  // 2026-11-25, Harbor Care: Dad had the shared work mailbox connected himself, Tex was told only that it was Nora's,
+  // and offered his reply for Nora's yes. Sabotage: drop `ownSender` from `mailSharesNamed`, or its send-scope check.
   test("an asker who has the shared mailbox connected themselves is told so, only when it can send", async () => {
     gmail();
     const t = setupTest();
     const { dad } = await family(t);
-    expect((await turn(t, SEYI, share(WORK))).status).toBe("mail_shared");
+    expect((await turn(t, NORA, share(WORK))).status).toBe("mail_shared");
     const own = await seedGoogleConnection(t, { workspaceId: dad.workspaceId, boundBy: dad.userId, address: WORK, googleAccountId: "dad-google-account" });
     // Read only: Dad couldn't send from it, so nothing is said.
-    expect((await turn(t, DAD)).mail).toEqual([{ handle: "seyi", address: WORK }]);
+    expect((await turn(t, DAD)).mail).toEqual([{ handle: "nora", address: WORK }]);
     await t.run((ctx) => ctx.db.patch(own, { scopes: ["https://www.googleapis.com/auth/gmail.readonly", GMAIL_SEND_SCOPE] }));
-    expect((await turn(t, DAD)).mail).toEqual([{ handle: "seyi", address: WORK, askerSends: true }]);
+    expect((await turn(t, DAD)).mail).toEqual([{ handle: "nora", address: WORK, askerSends: true }]);
     // A sign-in that stopped working can't send either.
     await t.run((ctx) => ctx.db.patch(own, { health: "reconnect_required" }));
-    expect((await turn(t, DAD)).mail).toEqual([{ handle: "seyi", address: WORK }]);
+    expect((await turn(t, DAD)).mail).toEqual([{ handle: "nora", address: WORK }]);
   });
 
   // 2026-11-26, the Puttery ask: asked to email from her own Gmail, Tex asked which address was hers. Sabotage: return
@@ -190,12 +190,12 @@ describe("sharing a mailbox with the chat", () => {
     gmail();
     const t = setupTest();
     await family(t);
-    expect((await turn(t, SEYI)).askerMail).toEqual([WORK]);
-    // Dad has none of his own: nothing is said, and Seyi's never is.
+    expect((await turn(t, NORA)).askerMail).toEqual([WORK]);
+    // Dad has none of his own: nothing is said, and Nora's never is.
     expect((await turn(t, DAD)).askerMail).toBeUndefined();
     // Once shared, it is named as a share instead.
-    expect((await turn(t, SEYI, share(WORK))).status).toBe("mail_shared");
-    expect((await turn(t, SEYI)).askerMail).toBeUndefined();
+    expect((await turn(t, NORA, share(WORK))).status).toBe("mail_shared");
+    expect((await turn(t, NORA)).askerMail).toBeUndefined();
   });
 
   // A Lab test chat of this chat is told the same shares, with who has each connected, so each test text's asker is
@@ -204,13 +204,13 @@ describe("sharing a mailbox with the chat", () => {
     gmail();
     const t = setupTest();
     const { dad } = await family(t);
-    await turn(t, SEYI, share(WORK));
+    await turn(t, NORA, share(WORK));
     const own = await seedGoogleConnection(t, { workspaceId: dad.workspaceId, boundBy: dad.userId, address: WORK, googleAccountId: "dad-google-account" });
     const senders = () => t.run(async (ctx) => mailSharesWithSenders(ctx, (await ctx.db.query("textGroups").collect())[0]!, [dad.userId]));
     // Read only: Dad couldn't send from it.
-    expect(await senders()).toEqual([{ handle: "seyi", address: WORK, senders: [] }]);
+    expect(await senders()).toEqual([{ handle: "nora", address: WORK, senders: [] }]);
     await t.run((ctx) => ctx.db.patch(own, { scopes: ["https://www.googleapis.com/auth/gmail.readonly", GMAIL_SEND_SCOPE] }));
-    expect(await senders()).toEqual([{ handle: "seyi", address: WORK, senders: [dad.userId] }]);
+    expect(await senders()).toEqual([{ handle: "nora", address: WORK, senders: [dad.userId] }]);
   });
 
   // 2026-11-26: a Lab test chat copied from this chat runs on the Lab user's own token, which reads nobody's mail, so
@@ -220,11 +220,11 @@ describe("sharing a mailbox with the chat", () => {
   test("a Lab copy of the chat reads its shared mail for someone in it, narrowed, and nobody else", async () => {
     const queries = gmail();
     const t = setupTest();
-    const { care, dad, seyi } = await family(t);
-    await turn(t, SEYI, share(WORK, "to:clients@work.example"));
+    const { care, dad, nora } = await family(t);
+    await turn(t, NORA, share(WORK, "to:clients@work.example"));
     const groupKey = await t.run(async (ctx) => {
       const group = (await ctx.db.query("textGroups").collect())[0]!;
-      await ctx.db.patch(group._id, { homeUsers: [seyi.userId, dad.userId] });
+      await ctx.db.patch(group._id, { homeUsers: [nora.userId, dad.userId] });
       return group.groupKey;
     });
     await registerClient(t, "context_lab_test");
@@ -252,18 +252,18 @@ describe("sharing a mailbox with the chat", () => {
     const t = setupTest();
     const { care } = await family(t);
     expect(await turn(t, DAD, share(WORK))).toEqual({ status: "mail_refused" });
-    expect(await turn(t, SEYI, share("someone-else@work.example"))).toEqual({ status: "mail_refused" });
+    expect(await turn(t, NORA, share("someone-else@work.example"))).toEqual({ status: "mail_refused" });
     expect(await search(t, await chatToken(t), care)).toMatchObject({ ok: false, refused: "not_allowed" });
   });
 
   test("never into a chat on a personal workspace", async () => {
     gmail();
     const t = setupTest();
-    const { seyi } = await family(t);
+    const { nora } = await family(t);
     await t.run(async (ctx) => {
-      for (const row of await ctx.db.query("textGroups").collect()) await ctx.db.patch(row._id, { workspaceId: seyi.workspaceId });
+      for (const row of await ctx.db.query("textGroups").collect()) await ctx.db.patch(row._id, { workspaceId: nora.workspaceId });
     });
-    expect(await turn(t, SEYI, share(WORK))).toEqual({ status: "mail_refused" });
+    expect(await turn(t, NORA, share(WORK))).toEqual({ status: "mail_refused" });
   });
 
 
@@ -271,7 +271,7 @@ describe("sharing a mailbox with the chat", () => {
     gmail(false);
     const t = setupTest();
     const { care } = await family(t);
-    await turn(t, SEYI, share(WORK, "to:clients@work.example"));
+    await turn(t, NORA, share(WORK, "to:clients@work.example"));
     expect(await read(t, await chatToken(t), care)).toEqual({ ok: false, refused: "not_found" });
 
     gmail(true);
@@ -282,18 +282,18 @@ describe("sharing a mailbox with the chat", () => {
     gmail();
     const t = setupTest();
     const { care } = await family(t);
-    await turn(t, SEYI, share(WORK));
+    await turn(t, NORA, share(WORK));
     expect(await turn(t, DAD, { command: { kind: "unshare_mail" } })).toEqual({ status: "mail_unshared", count: 0 });
     expect(await search(t, await chatToken(t), care)).toMatchObject({ ok: true });
-    expect(await turn(t, SEYI, { command: { kind: "unshare_mail", address: WORK } })).toEqual({ status: "mail_unshared", count: 1 });
+    expect(await turn(t, NORA, { command: { kind: "unshare_mail", address: WORK } })).toEqual({ status: "mail_unshared", count: 1 });
     expect(await search(t, await chatToken(t), care)).toMatchObject({ ok: false, refused: "not_allowed" });
   });
 
   test("losing edit, or disconnecting the Gmail, ends it without a word", async () => {
     gmail();
     const t = setupTest();
-    const { care, seyi, connectionId } = await family(t);
-    await turn(t, SEYI, share(WORK));
+    const { care, nora, connectionId } = await family(t);
+    await turn(t, NORA, share(WORK));
     await t.run((ctx) => ctx.db.patch(connectionId, { disconnectedAt: Date.now() }));
     expect(await search(t, await chatToken(t), care)).toMatchObject({ ok: false, refused: "not_allowed" });
     await t.run((ctx) => ctx.db.patch(connectionId, { disconnectedAt: undefined }));
@@ -302,7 +302,7 @@ describe("sharing a mailbox with the chat", () => {
       async (ctx) =>
         await ctx.db
           .query("workspaceMembers")
-          .withIndex("by_workspace_user", (q) => q.eq("workspaceId", care).eq("userId", seyi.userId))
+          .withIndex("by_workspace_user", (q) => q.eq("workspaceId", care).eq("userId", nora.userId))
           .unique(),
     );
     await t.run((ctx) => ctx.db.patch(membership!._id, { role: "member" }));
@@ -337,12 +337,12 @@ describe("new mail wakes the chat's mail routine", () => {
   test("new mail brings forward only a waking routine of a chat it is shared with", async () => {
     gmail();
     const t = setupTest();
-    const { care, seyi, connectionId } = await family(t);
+    const { care, nora, connectionId } = await family(t);
     await t.run((ctx) => ctx.db.patch(connectionId, { push: { gmail: { address: WORK } } }));
-    await turn(t, SEYI, share(WORK));
-    const waking = await routine(t, care, seyi.userId, {});
-    const plain = await routine(t, care, seyi.userId, { name: "plain", wake: false });
-    const elsewhere = await routine(t, care, seyi.userId, { name: "elsewhere", chat: "0123456789abcdef" });
+    await turn(t, NORA, share(WORK));
+    const waking = await routine(t, care, nora.userId, {});
+    const plain = await routine(t, care, nora.userId, { name: "plain", wake: false });
+    const elsewhere = await routine(t, care, nora.userId, { name: "elsewhere", chat: "0123456789abcdef" });
     const before = Date.now();
     await t.mutation(internal.functions.googlePush.pokeFromPubsub, { gmailAddress: WORK });
     const rows = await t.run(async (ctx) => await Promise.all([waking, plain, elsewhere].map((id) => ctx.db.get(id))));
@@ -356,12 +356,12 @@ describe("new mail wakes the chat's mail routine", () => {
     gmail();
     const t = setupTest();
     enableMailSync();
-    const { care, seyi, connectionId } = await family(t);
-    await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, seyi.userId);
+    const { care, nora, connectionId } = await family(t);
+    await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, nora.userId);
     await t.run((ctx) => ctx.db.patch(connectionId, { push: { gmail: { address: WORK } } }));
-    await turn(t, SEYI, share(WORK));
-    const waking = await routine(t, care, seyi.userId, {});
-    const plain = await routine(t, care, seyi.userId, { name: "plain", wake: false });
+    await turn(t, NORA, share(WORK));
+    const waking = await routine(t, care, nora.userId, {});
+    const plain = await routine(t, care, nora.userId, { name: "plain", wake: false });
     const before = Date.now();
     const landed = await t.mutation(internal.functions.gmailPush.landed, { connectionId, address: WORK });
     expect(landed).toEqual({ status: expect.any(String) });
@@ -375,10 +375,10 @@ describe("new mail wakes the chat's mail routine", () => {
     gmail();
     const t = setupTest();
     enableMailSync();
-    const { care, seyi, connectionId } = await family(t);
+    const { care, nora, connectionId } = await family(t);
     await t.run((ctx) => ctx.db.patch(connectionId, { push: { gmail: { address: WORK } } }));
-    await turn(t, SEYI, share(WORK));
-    const waking = await routine(t, care, seyi.userId, {});
+    await turn(t, NORA, share(WORK));
+    const waking = await routine(t, care, nora.userId, {});
     const before = Date.now();
     expect(await t.mutation(internal.functions.gmailPush.landed, { connectionId, address: WORK })).toEqual({ status: "not_flagged" });
     expect((await t.run((ctx) => ctx.db.get(waking)))!.nextRunAt).toBeGreaterThan(before + 11 * HOUR);
@@ -387,16 +387,16 @@ describe("new mail wakes the chat's mail routine", () => {
   test("never sooner than the gap after its last look, and not at all once unshared", async () => {
     gmail();
     const t = setupTest();
-    const { care, seyi, connectionId } = await family(t);
+    const { care, nora, connectionId } = await family(t);
     await t.run((ctx) => ctx.db.patch(connectionId, { push: { gmail: { address: WORK } } }));
-    await turn(t, SEYI, share(WORK));
+    await turn(t, NORA, share(WORK));
     const lastRunAt = Date.now();
-    const id = await routine(t, care, seyi.userId, { lastRunAt });
+    const id = await routine(t, care, nora.userId, { lastRunAt });
     await t.mutation(internal.functions.googlePush.pokeFromPubsub, { gmailAddress: WORK });
     expect((await t.run((ctx) => ctx.db.get(id)))!.nextRunAt).toBe(lastRunAt + MAIL_WAKE_GAP_MS);
 
     await t.run((ctx) => ctx.db.patch(id, { nextRunAt: Date.now() + 12 * HOUR }));
-    await turn(t, SEYI, { command: { kind: "unshare_mail" } });
+    await turn(t, NORA, { command: { kind: "unshare_mail" } });
     await t.mutation(internal.functions.googlePush.pokeFromPubsub, { gmailAddress: WORK });
     expect((await t.run((ctx) => ctx.db.get(id)))!.nextRunAt).toBeGreaterThan(Date.now() + 11 * HOUR);
   });
@@ -406,7 +406,7 @@ describe("the chat checks in on its own", () => {
   async function shared(t: T) {
     const fam = await family(t);
     await t.run((ctx) => ctx.db.patch(fam.connectionId, { push: { gmail: { address: WORK } } }));
-    await turn(t, SEYI, share(WORK));
+    await turn(t, NORA, share(WORK));
     return fam;
   }
   const lookRow = async (t: T) => (await t.run(async (ctx) => await ctx.db.query("textGroups").first()))!;
@@ -417,14 +417,14 @@ describe("the chat checks in on its own", () => {
   test("a bound chat has its next daily look with nothing set up, handed out as a chat run as its binder", async () => {
     const t = setupTest();
     await family(t);
-    await turn(t, SEYI);
+    await turn(t, NORA);
     const row = await lookRow(t);
     expect(row.nextLookAt).toBeGreaterThan(Date.now());
     expect(row.nextLookAt).toBeLessThanOrEqual(Date.now() + 24 * HOUR);
     await patchLook(t, { nextLookAt: Date.now() - 1 });
     const claimedAt = Date.now();
     const runs = await dueRuns(t);
-    expect(runs).toEqual([expect.objectContaining({ path: CHAT_LOOK_PATH, chat: row.groupKey, phones: [SEYI] })]);
+    expect(runs).toEqual([expect.objectContaining({ path: CHAT_LOOK_PATH, chat: row.groupKey, phones: [NORA] })]);
     expect(runs[0]!.since).toBeGreaterThanOrEqual(claimedAt - FIRST_LOOK_MS);
     expect(runs[0]!.since).toBeLessThan(claimedAt);
     // No mail is shared here, so its check-in is told not to search any (Dev2, 2026-11-25).
@@ -470,7 +470,7 @@ describe("the chat checks in on its own", () => {
     await patchLook(t, { nextLookAt: Date.now() - 1 });
 
     const runs = await dueRuns(t);
-    expect(runs).toEqual([expect.objectContaining({ path: CHAT_LOOK_PATH, chat: row.groupKey, phones: [SEYI] })]);
+    expect(runs).toEqual([expect.objectContaining({ path: CHAT_LOOK_PATH, chat: row.groupKey, phones: [NORA] })]);
     expect(runs[0]!.accessToken).toBeUndefined();
     expect(runs[0]!.mail).toBe(true); // mail is shared here, so its check-in searches it
     expect(await dueRuns(t)).toEqual([]);
@@ -512,7 +512,7 @@ describe("the chat checks in on its own", () => {
     const silentSince = Date.now() - DORMANT_MS - 1;
     // A look's own turn is nobody talking: it never keeps a silent chat looking.
     await patchLook(t, { lastSeenAt: silentSince });
-    await turn(t, SEYI, { routine: true });
+    await turn(t, NORA, { routine: true });
     expect((await lookRow(t)).lastSeenAt).toBe(silentSince);
     await patchLook(t, { nextLookAt: Date.now() - 1 });
     expect(await dueRuns(t)).toEqual([]);
@@ -520,11 +520,11 @@ describe("the chat checks in on its own", () => {
     await patchLook(t, { engagement: "quiet", lastSeenAt: Date.now(), nextLookAt: Date.now() - 1 });
     expect(await dueRuns(t)).toEqual([]);
 
-    await turn(t, SEYI);
+    await turn(t, NORA);
     expect((await lookRow(t)).nextLookAt).toBeGreaterThan(Date.now());
     const { connectionId } = { connectionId: (await t.run(async (ctx) => await ctx.db.query("googleConnections").first()))!._id };
     await t.run((ctx) => ctx.db.patch(connectionId, { push: { gmail: { address: WORK } } }));
-    await turn(t, SEYI, share(WORK));
+    await turn(t, NORA, share(WORK));
     await patchLook(t, { lastSeenAt: Date.now() - DORMANT_MS - 1, nextLookAt: Date.now() - 1 });
     expect(await dueRuns(t)).toEqual([expect.objectContaining({ path: CHAT_LOOK_PATH })]);
   });
@@ -532,11 +532,11 @@ describe("the chat checks in on its own", () => {
   test("the person's own check-in is told which of their mailboxes a chat watches", async () => {
     const queries = gmail();
     const t = setupTest();
-    const { seyi } = await shared(t);
-    const own = "cat_seyi_own_check_in_not_real";
+    const { nora } = await shared(t);
+    const own = "cat_nora_own_check_in_not_real";
     await registerClient(t, "context_heartbeat");
-    await seedConnectedClient(t, { workspaceId: seyi.workspaceId, userId: seyi.userId, clientId: "context_heartbeat", accessToken: own, scopes: ["context:read", "context:write", "context:private"] });
-    const answer = await search(t, own, seyi.workspaceId);
+    await seedConnectedClient(t, { workspaceId: nora.workspaceId, userId: nora.userId, clientId: "context_heartbeat", accessToken: own, scopes: ["context:read", "context:write", "context:private"] });
+    const answer = await search(t, own, nora.workspaceId);
     expect(answer.mailboxes).toEqual([expect.objectContaining({ address: WORK, watchedIn: ["harbor-care"] })]);
     expect(queries.length).toBeGreaterThan(0);
   });

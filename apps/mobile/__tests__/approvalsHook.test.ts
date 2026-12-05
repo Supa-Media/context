@@ -82,7 +82,7 @@ import { RELIST_MS, useApprovals, type ApprovalsView } from "../features/approva
 import { GONE_SENTENCE, UNREACHABLE_SENTENCE } from "../features/approvals/gateway";
 import { approvalsScope } from "../features/approvals/scope";
 
-const MCP = "https://mcp.context.test/@seyi/mcp";
+const MCP = "https://mcp.context.test/@nora/mcp";
 const APPROVALS = "https://mcp.context.test/approvals";
 const NOW = Date.now();
 

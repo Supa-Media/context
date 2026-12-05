@@ -56,14 +56,14 @@ function stubSlack(calls: Array<{ url: string; body: string; auth: string | null
 }
 
 async function world(t: TestConvex) {
-  const seyi = await createUser(t, "seyi@example.invalid");
-  const sayo = await createUser(t, "sayo@example.invalid");
+  const nora = await createUser(t, "nora@example.invalid");
+  const tess = await createUser(t, "tess@example.invalid");
   const reader = await createUser(t, "reader@example.invalid");
-  const personal = await createWorkspace(t, seyi, "seyi-slack", { kind: "personal" });
-  const team = await createWorkspace(t, seyi, "team-slack", { kind: "shared" });
-  await addMember(t, team, sayo, "editor", seyi);
-  await addMember(t, team, reader, "member", seyi);
-  return { seyi, sayo, reader, personal, team };
+  const personal = await createWorkspace(t, nora, "nora-slack", { kind: "personal" });
+  const team = await createWorkspace(t, nora, "team-slack", { kind: "shared" });
+  await addMember(t, team, tess, "editor", nora);
+  await addMember(t, team, reader, "member", nora);
+  return { nora, tess, reader, personal, team };
 }
 
 async function issue(
@@ -97,17 +97,17 @@ describe("asking for a connect link", () => {
   test("a group chat never gets a link, not even for its shared workspace", async () => {
     const t = setupTest();
     const w = await world(t);
-    expect((await issue(t, { workspaceId: w.personal, userId: w.seyi, clientId: "context_texts_group" })).status).toBe("refused");
-    expect((await issue(t, { workspaceId: w.team, userId: w.seyi, clientId: "context_texts_group" })).status).toBe("refused");
+    expect((await issue(t, { workspaceId: w.personal, userId: w.nora, clientId: "context_texts_group" })).status).toBe("refused");
+    expect((await issue(t, { workspaceId: w.team, userId: w.nora, clientId: "context_texts_group" })).status).toBe("refused");
   });
 
   /** Sabotage: let `mayConnect` accept a shared workspace. */
   test("an app connects for one person only: a shared workspace gets no link, even for its owner", async () => {
     const t = setupTest();
     const w = await world(t);
-    expect((await issue(t, { workspaceId: w.personal, userId: w.seyi })).status).toBe("issued");
-    expect((await issue(t, { workspaceId: w.team, userId: w.seyi })).status).toBe("refused");
-    expect((await issue(t, { workspaceId: w.team, userId: w.sayo })).status).toBe("refused");
+    expect((await issue(t, { workspaceId: w.personal, userId: w.nora })).status).toBe("issued");
+    expect((await issue(t, { workspaceId: w.team, userId: w.nora })).status).toBe("refused");
+    expect((await issue(t, { workspaceId: w.team, userId: w.tess })).status).toBe("refused");
   });
 
   test("a member who can only read, or a stranger, gets no link", async () => {
@@ -116,21 +116,21 @@ describe("asking for a connect link", () => {
     const stranger = await createUser(t, "stranger@example.invalid");
     expect((await issue(t, { workspaceId: w.team, userId: w.reader })).status).toBe("refused");
     expect((await issue(t, { workspaceId: w.team, userId: stranger })).status).toBe("refused");
-    expect((await issue(t, { workspaceId: w.personal, userId: w.sayo })).status).toBe("refused");
+    expect((await issue(t, { workspaceId: w.personal, userId: w.tess })).status).toBe("refused");
   });
 
   test("only the person whose grant asked can open it; anyone else is told it is not theirs", async () => {
     enableSlack();
     const t = setupTest();
     const w = await world(t);
-    const { token } = await issue(t, { workspaceId: w.personal, userId: w.seyi });
-    const mine = await asUser(t, w.seyi).query(api.functions.connections.connectLinkInfo, { token });
+    const { token } = await issue(t, { workspaceId: w.personal, userId: w.nora });
+    const mine = await asUser(t, w.nora).query(api.functions.connections.connectLinkInfo, { token });
     expect(mine).toMatchObject({ state: "ready", scope: "personal", workspaceName: expect.any(String), available: true });
-    expect(await asUser(t, w.sayo).query(api.functions.connections.connectLinkInfo, { token })).toEqual({ state: "not_yours" });
-    expect(await asUser(t, w.seyi).query(api.functions.connections.connectLinkInfo, { token: "never-issued-token-xx" })).toEqual({
+    expect(await asUser(t, w.tess).query(api.functions.connections.connectLinkInfo, { token })).toEqual({ state: "not_yours" });
+    expect(await asUser(t, w.nora).query(api.functions.connections.connectLinkInfo, { token: "never-issued-token-xx" })).toEqual({
       state: "expired",
     });
-    const err = await captureError(() => asUser(t, w.sayo).action(api.functions.connections.startProviderConnect, { token }));
+    const err = await captureError(() => asUser(t, w.tess).action(api.functions.connections.startProviderConnect, { token }));
     expect(errorCode(err)).toBe("CONNECT_LINK_EXPIRED");
   });
 });
@@ -140,8 +140,8 @@ describe("the consent round trip", () => {
     enableSlack();
     const t = setupTest();
     const w = await world(t);
-    const mine = await issue(t, { workspaceId: w.personal, userId: w.seyi });
-    const personal = new URL((await asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token: mine.token })).authorizeUrl);
+    const mine = await issue(t, { workspaceId: w.personal, userId: w.nora });
+    const personal = new URL((await asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token: mine.token })).authorizeUrl);
     expect(personal.origin + personal.pathname).toBe("https://slack.com/oauth/v2/authorize");
     expect(personal.searchParams.get("user_scope")).toContain("search:read");
     expect(personal.searchParams.get("scope")).toBe(null);
@@ -153,8 +153,8 @@ describe("the consent round trip", () => {
     const calls = stubSlack();
     const t = setupTest();
     const w = await world(t);
-    const { token } = await issue(t, { workspaceId: w.personal, userId: w.seyi });
-    const { state, started, done } = await connect(t, w.seyi, token);
+    const { token } = await issue(t, { workspaceId: w.personal, userId: w.nora });
+    const { state, started, done } = await connect(t, w.nora, token);
     expect(done).toEqual({ teamName: "Acme", workspaceName: expect.any(String), scope: "personal" });
     expect(calls[0].body).toContain("client_secret=fake-slack-secret");
 
@@ -165,9 +165,9 @@ describe("the consent round trip", () => {
     expect(JSON.stringify(rows)).not.toContain(USER_TOKEN);
     expect(JSON.stringify(rows)).not.toContain(BOT_TOKEN);
 
-    expect(await asUser(t, w.seyi).query(api.functions.connections.connectLinkInfo, { token })).toEqual({ state: "expired" });
+    expect(await asUser(t, w.nora).query(api.functions.connections.connectLinkInfo, { token })).toEqual({ state: "expired" });
     const replay = await captureError(() =>
-      asUser(t, w.seyi).action(api.functions.connections.completeProviderConnect, {
+      asUser(t, w.nora).action(api.functions.connections.completeProviderConnect, {
         provider: "slack",
         state,
         code: "code-1",
@@ -188,8 +188,8 @@ describe("the consent round trip", () => {
       [{ ok: true, team: { id: "T1", name: "Acme" }, authed_user: { id: "U1", access_token: "xoxe.xoxp-1-rotating" } }, "token_rotation_on"],
     ] as const) {
       stubSlack([], answer);
-      const { token } = await issue(t, { workspaceId: w.personal, userId: w.seyi });
-      const err = await captureError(() => connect(t, w.seyi, token));
+      const { token } = await issue(t, { workspaceId: w.personal, userId: w.nora });
+      const err = await captureError(() => connect(t, w.nora, token));
       expect(errorCode(err)).toBe("CONNECT_EXCHANGE_FAILED");
       expect(String((err as { data?: { message?: string } }).data?.message)).toContain(`(${reason})`);
     }
@@ -202,11 +202,11 @@ describe("the consent round trip", () => {
     stubSlack();
     const t = setupTest();
     const w = await world(t);
-    const { token } = await issue(t, { workspaceId: w.personal, userId: w.seyi });
-    const started = await asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token });
+    const { token } = await issue(t, { workspaceId: w.personal, userId: w.nora });
+    const started = await asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token });
     const state = new URL(started.authorizeUrl).searchParams.get("state")!;
     const err = await captureError(() =>
-      asUser(t, w.seyi).action(api.functions.connections.completeProviderConnect, {
+      asUser(t, w.nora).action(api.functions.connections.completeProviderConnect, {
         provider: "slack",
         state,
         code: "code-1",
@@ -221,9 +221,9 @@ describe("the consent round trip", () => {
     vi.stubEnv("APP_ORIGIN", APP);
     const t = setupTest();
     const w = await world(t);
-    const { token } = await issue(t, { workspaceId: w.personal, userId: w.seyi });
-    expect(await asUser(t, w.seyi).query(api.functions.connections.connectLinkInfo, { token })).toMatchObject({ available: false });
-    const err = await captureError(() => asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token }));
+    const { token } = await issue(t, { workspaceId: w.personal, userId: w.nora });
+    expect(await asUser(t, w.nora).query(api.functions.connections.connectLinkInfo, { token })).toMatchObject({ available: false });
+    const err = await captureError(() => asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token }));
     expect(errorCode(err)).toBe("CONNECTOR_UNAVAILABLE");
   });
 });
@@ -234,7 +234,7 @@ describe("calling Slack through a connection", () => {
     const calls = stubSlack();
     const t = setupTest();
     const w = await world(t);
-    await connect(t, w.seyi, (await issue(t, { workspaceId: w.personal, userId: w.seyi })).token);
+    await connect(t, w.nora, (await issue(t, { workspaceId: w.personal, userId: w.nora })).token);
     calls.length = 0;
     return { t, w, calls };
   }
@@ -252,7 +252,7 @@ describe("calling Slack through a connection", () => {
 
   test("a call carries the person's own token, and the answer is Slack's", async () => {
     const { t, w, calls } = await connected();
-    const mine = await call(t, { workspaceId: w.personal, actorUserId: w.seyi, method: "conversations.list" });
+    const mine = await call(t, { workspaceId: w.personal, actorUserId: w.nora, method: "conversations.list" });
     expect(mine).toMatchObject({ ok: true, team: "Acme", body: { ok: true } });
     expect(calls[0].auth).toBe(`Bearer ${USER_TOKEN}`);
   });
@@ -265,7 +265,7 @@ describe("calling Slack through a connection", () => {
         provider: "slack",
         workspaceId: w.team,
         scope: "workspace",
-        connectedBy: w.seyi,
+        connectedBy: w.nora,
         encryptedAccessToken: "not-a-real-envelope",
         grantedScopes: [],
         externalAccountId: "UBOT",
@@ -276,7 +276,7 @@ describe("calling Slack through a connection", () => {
       }),
     );
     for (const clientId of ["context_texts", "context_texts_group"]) {
-      expect(await call(t, { workspaceId: w.team, actorUserId: w.seyi, clientId, method: "conversations.list" })).toEqual({
+      expect(await call(t, { workspaceId: w.team, actorUserId: w.nora, clientId, method: "conversations.list" })).toEqual({
         ok: false,
         refused: "not_connected",
       });
@@ -287,11 +287,11 @@ describe("calling Slack through a connection", () => {
   /** Sabotage: drop the personal-scope filter in `connectionsForCall`. */
   test("a group chat, or another person, never reaches someone's own Slack", async () => {
     const { t, w, calls } = await connected();
-    expect(await call(t, { workspaceId: w.personal, actorUserId: w.seyi, clientId: "context_texts_group", method: "conversations.list" })).toEqual({
+    expect(await call(t, { workspaceId: w.personal, actorUserId: w.nora, clientId: "context_texts_group", method: "conversations.list" })).toEqual({
       ok: false,
       refused: "not_connected",
     });
-    expect(await call(t, { workspaceId: w.personal, actorUserId: w.sayo, method: "conversations.list" })).toEqual({
+    expect(await call(t, { workspaceId: w.personal, actorUserId: w.tess, method: "conversations.list" })).toEqual({
       ok: false,
       refused: "not_connected",
     });
@@ -300,7 +300,7 @@ describe("calling Slack through a connection", () => {
 
   test("a method off the list never leaves", async () => {
     const { t, w, calls } = await connected();
-    expect(await call(t, { workspaceId: w.personal, actorUserId: w.seyi, method: "admin.users.remove" })).toEqual({
+    expect(await call(t, { workspaceId: w.personal, actorUserId: w.nora, method: "admin.users.remove" })).toEqual({
       ok: false,
       refused: "method_not_allowed",
     });
@@ -309,9 +309,9 @@ describe("calling Slack through a connection", () => {
 
   test("a revoked token marks the connection for reconnecting, and a write is audited without its words", async () => {
     const { t, w } = await connected();
-    const posted = await call(t, { workspaceId: w.personal, actorUserId: w.seyi, method: "chat.postMessage" });
+    const posted = await call(t, { workspaceId: w.personal, actorUserId: w.nora, method: "chat.postMessage" });
     expect(posted).toEqual({ ok: false, refused: "reconnect_required" });
-    const listed = await asUser(t, w.seyi).query(api.functions.connections.listConnections, { workspaceId: w.personal });
+    const listed = await asUser(t, w.nora).query(api.functions.connections.listConnections, { workspaceId: w.personal });
     expect(listed[0]).toMatchObject({ reconnectRequired: true, teamName: "Acme" });
     const audit = await t.run((ctx) => ctx.db.query("auditEvents").collect());
     expect(audit.some((row) => row.action === "connection.called" && row.details?.method === "chat.postMessage")).toBe(true);
@@ -324,8 +324,8 @@ describe("Settings", () => {
     const calls = stubSlack();
     const t = setupTest();
     const w = await world(t);
-    await connect(t, w.seyi, (await issue(t, { workspaceId: w.personal, userId: w.seyi })).token);
-    const seen = await asUser(t, w.seyi).query(api.functions.connections.listConnections, { workspaceId: w.personal });
+    await connect(t, w.nora, (await issue(t, { workspaceId: w.personal, userId: w.nora })).token);
+    const seen = await asUser(t, w.nora).query(api.functions.connections.listConnections, { workspaceId: w.personal });
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ scope: "personal", canDisconnect: true });
     expect(JSON.stringify(seen)).not.toContain("xox");
@@ -338,7 +338,7 @@ describe("Settings", () => {
     expect(errorCode(refused)).toBe("CONNECTION_NOT_FOUND");
 
     calls.length = 0;
-    await asUser(t, w.seyi).mutation(api.functions.connections.disconnectConnection, { connectionId: seen[0].id });
+    await asUser(t, w.nora).mutation(api.functions.connections.disconnectConnection, { connectionId: seen[0].id });
     await t.finishAllScheduledFunctions(() => {}, 200);
     expect(await t.run((ctx) => ctx.db.query("providerConnections").collect())).toHaveLength(0);
     expect(calls.some((c) => c.url.endsWith("/auth.revoke") && c.auth === `Bearer ${USER_TOKEN}`)).toBe(true);
@@ -352,9 +352,9 @@ describe("a connection made before the app asked for more", () => {
     const t = setupTest();
     const w = await world(t);
     stubSlack([]);
-    await connect(t, w.seyi, (await issue(t, { workspaceId: w.personal, userId: w.seyi })).token);
+    await connect(t, w.nora, (await issue(t, { workspaceId: w.personal, userId: w.nora })).token);
     const slackRow = async () =>
-      (await asUser(t, w.seyi).query(api.functions.connectionSettings.myApps, { workspaceId: w.personal })).find((row) => row.app === "slack");
+      (await asUser(t, w.nora).query(api.functions.connectionSettings.myApps, { workspaceId: w.personal })).find((row) => row.app === "slack");
     expect(await slackRow()).toMatchObject({ state: "reconnect" });
 
     stubSlack([], {
@@ -362,7 +362,7 @@ describe("a connection made before the app asked for more", () => {
       team: { id: "T1", name: "Acme" },
       authed_user: { id: "U1", access_token: USER_TOKEN, scope: SLACK_USER_SCOPES.join(",") },
     });
-    await connect(t, w.seyi, (await issue(t, { workspaceId: w.personal, userId: w.seyi })).token);
+    await connect(t, w.nora, (await issue(t, { workspaceId: w.personal, userId: w.nora })).token);
     expect(await slackRow()).toMatchObject({ state: "connected" });
   });
 });

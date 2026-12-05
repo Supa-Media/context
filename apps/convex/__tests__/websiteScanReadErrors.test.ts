@@ -7,7 +7,7 @@
  * history that could not be opened, `STORAGE_UNSAFE`) narrowed the page off
  * the site, and, because the note was still there, wiped its copies from every
  * kept version as if `privacy.md` had held it back. Only Publish widens, so
- * the site stayed down: seyi, public-worship and context-lc's homepage lost
+ * the site stayed down: nora, harbor-choir and context-lc's homepage lost
  * every page this way, and supa its layout (2026-11-18).
  *
  * Now only `FILE_NOT_FOUND` (missing or held back, one answer below the

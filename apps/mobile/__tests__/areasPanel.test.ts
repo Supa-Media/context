@@ -53,9 +53,9 @@ import { all, entry, host, mount, one, press, strip, unmountAll, windowOf, type 
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: {} },
-  { path: "areas/finance/about.md", properties: { owner: "@seyi", modes: ["Manager"], metrics: ["Monthly cost, target under $600"] } },
+  { path: "areas/finance/about.md", properties: { owner: "@nora", modes: ["Manager"], metrics: ["Monthly cost, target under $600"] } },
   { path: "areas/finance/payroll/about.md", properties: { metrics: ["Payroll run on time"] } },
-  { path: "areas/engineering/about.md", properties: { owner: "@sayo", modes: ["Doer"] } },
+  { path: "areas/engineering/about.md", properties: { owner: "@tess", modes: ["Doer"] } },
 ];
 
 const LISTING: FolderListing = {
@@ -166,7 +166,7 @@ describe("the Areas side panel", () => {
     const writes: Write[] = [];
     const notes: ListNote[] = [
       ...AREAS.filter((note) => note.path !== "areas/finance/about.md"),
-      { path: "areas/finance/about.md", properties: { owner: "@seyi", metrics: ["Monthly cost · proposed target under $600"] } },
+      { path: "areas/finance/about.md", properties: { owner: "@nora", metrics: ["Monthly cost · proposed target under $600"] } },
     ];
     await mount(host(writes, { notes }), LISTING);
     await press(one("area-row-areas/finance"));
@@ -195,7 +195,7 @@ describe("the Areas side panel", () => {
     // Helper is gone (the owner, 2026-11-25): one delegate per area.
     expect(panel).not.toContain("Helper");
     expect(all("area-panel-helper")).toHaveLength(0);
-    const card = (key: string) => writes.filter(([path, k]) => path === "areas/people/seyi.md" && k === key).map(([, , value]) => value);
+    const card = (key: string) => writes.filter(([path, k]) => path === "areas/people/nora.md" && k === key).map(([, , value]) => value);
     await typeInto(one("area-panel-phone"), "+1 555 0100");
     await blur(one("area-panel-phone"));
     expect(card("phone")).toEqual(["+1 555 0100"]);
@@ -203,7 +203,7 @@ describe("the Areas side panel", () => {
     // (the owner, 2026-11-25: "1 delegate per area please"). It is written on the area, not the person's card.
     await press(one("area-panel-delegate"));
     await settle();
-    expect(all("menu-item-@sayo")).toHaveLength(0);
+    expect(all("menu-item-@tess")).toHaveLength(0);
     await press(one("menu-item-Claude"));
     const seat = (key: string) => writes.filter(([path, k]) => path === "areas/finance/about.md" && k === key).map(([, , value]) => value);
     expect(seat("delegate").at(-1)).toBe("Claude");
@@ -211,8 +211,8 @@ describe("the Areas side panel", () => {
     // The owner drops the workspace's people.
     await press(one("area-panel-owner"));
     await settle();
-    await press(one("menu-item-@sayo"));
-    expect(seat("owner").at(-1)).toBe("@sayo");
+    await press(one("menu-item-@tess"));
+    expect(seat("owner").at(-1)).toBe("@tess");
     await press(one("area-panel-add-rule"));
     await typeInto(one("area-panel-rule-new"), "Spending over $20 needs approval.");
     await blur(one("area-panel-rule-new"));
@@ -233,7 +233,7 @@ describe("the Areas side panel", () => {
     expect(all("area-panel-add-bot")).toHaveLength(1);
     await press(one("area-panel-add-bot-whose"));
     await settle();
-    await press(one("menu-item-@seyi"));
+    await press(one("menu-item-@nora"));
     await typeInto(one("area-panel-add-bot-name"), "Finance Bot");
     await press(one("area-panel-add-bot-save"));
     await settle();
@@ -243,7 +243,7 @@ describe("the Areas side panel", () => {
     // 2026-11-25: "top level bots yes"), so nothing is written to say it is not one.
     expect(writes.filter(([p]) => p === "areas/bots/about.md" || p === "bots/about.md")).toEqual([]);
     expect(at("bots/finance-bot/about.md", "bot").at(-1)).toBe("grok");
-    expect(at("bots/finance-bot/about.md", "belongs_to").at(-1)).toBe("@seyi");
+    expect(at("bots/finance-bot/about.md", "belongs_to").at(-1)).toBe("@nora");
     expect(at("areas/finance/about.md", "owner").at(-1)).toBe("Finance Bot");
     // No login, key or address is ever written to the card.
     expect(writes.filter(([p, k]) => p === "bots/finance-bot/about.md" && /secret|token|key|password|url|webhook/i.test(k))).toEqual([]);
@@ -260,7 +260,7 @@ describe("the Areas side panel", () => {
             ? { ...note, properties: { owner: "Finance", modes: ["Manager"] } }
             : note,
       ),
-      { path: "areas/people/finance.md", properties: { kind: "agent", bot: "muse", belongs_to: "@seyi" } },
+      { path: "areas/people/finance.md", properties: { kind: "agent", bot: "muse", belongs_to: "@nora" } },
     ];
     const writes: Write[] = [];
     await mount(host(writes, { notes }), LISTING);
@@ -275,7 +275,7 @@ describe("the Areas side panel", () => {
     // The owner menu lists it with whose bot it is.
     await press(one("area-panel-owner"));
     await settle();
-    expect(strip(one("menu-item-Finance").textContent)).toContain("@seyi's Muse");
+    expect(strip(one("menu-item-Finance").textContent)).toContain("@nora's Muse");
   });
 
   test("a bot is drawn with the logo its card names, and one without a logo gets Upload logo and is told to add its own", async () => {
@@ -291,8 +291,8 @@ describe("the Areas side panel", () => {
               ? { ...note, properties: { owner: "Pipeline" } }
               : note,
       ),
-      { path: "areas/people/pipeline.md", properties: { kind: "agent", bot: "grok", belongs_to: "@seyi", avatar: "upload-0123456789abcdef.png" } },
-      { path: "areas/people/finance.md", properties: { kind: "agent", bot: "grok", belongs_to: "@seyi" } },
+      { path: "areas/people/pipeline.md", properties: { kind: "agent", bot: "grok", belongs_to: "@nora", avatar: "upload-0123456789abcdef.png" } },
+      { path: "areas/people/finance.md", properties: { kind: "agent", bot: "grok", belongs_to: "@nora" } },
     ];
     const writes: Write[] = [];
     const reads: string[] = [];
@@ -333,7 +333,7 @@ describe("the Areas side panel", () => {
       { path: "areas/about.md", properties: { agents: ["Pipeline"] } },
       { path: "areas/engineering/about.md", properties: { owner: "Pipeline" } },
       { path: "areas/engineering/ci/about.md", properties: { metrics: ["Red main hours"] } },
-      { path: "areas/people/pipeline.md", properties: { kind: "agent", bot: "grok", belongs_to: "@seyi", avatar: "upload-00112233445566aa.png" } },
+      { path: "areas/people/pipeline.md", properties: { kind: "agent", bot: "grok", belongs_to: "@nora", avatar: "upload-00112233445566aa.png" } },
     ];
     const reads: string[] = [];
     const base = host([], { notes });
@@ -363,7 +363,7 @@ describe("the Areas side panel", () => {
     const notes: ListNote[] = [
       { path: "areas/about.md", properties: { agents: ["Tex Quality"] } },
       { path: "areas/quality/about.md", properties: { owner: "Tex Quality · Tex reply quality" } },
-      { path: "bots/tex-quality/about.md", properties: { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@seyi", avatar: "upload-55ce2aa2414a28d4.webp" } },
+      { path: "bots/tex-quality/about.md", properties: { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@nora", avatar: "upload-55ce2aa2414a28d4.webp" } },
     ];
     const reads: string[] = [];
     const base = host([], { notes });
@@ -393,12 +393,12 @@ describe("the Areas side panel", () => {
             ? { ...note, properties: { ...note.properties, delegate: "Chief" } }
             : note,
       ),
-      { path: "areas/people/chief.md", properties: { kind: "agent", bot: "grok", belongs_to: "@seyi" } },
+      { path: "areas/people/chief.md", properties: { kind: "agent", bot: "grok", belongs_to: "@nora" } },
     ];
     await mount(host([], { notes }), LISTING);
     await press(one("area-row-areas/finance"));
     expect(strip(one("area-panel-delegate").textContent)).toContain("Chief");
-    expect(strip(one("area-panel").textContent)).toContain("Acts for @seyi here");
+    expect(strip(one("area-panel").textContent)).toContain("Acts for @nora here");
     expect(all("area-panel-delegate-prompt")).toHaveLength(0);
     expect(all("area-panel-bot-open")).toHaveLength(1);
   });
@@ -443,7 +443,7 @@ describe("the Areas side panel", () => {
     await press(one("area-panel-mail-send"));
     await settle();
     expect(files).toHaveLength(1);
-    expect(files[0]).toMatch(/^create areas\/finance\/mail\/seyi\.md\n# Mail with @seyi\n\n```mail\n- \S+ @seyi to everyone: Why did spend jump on Friday\?\n```\n$/);
+    expect(files[0]).toMatch(/^create areas\/finance\/mail\/nora\.md\n# Mail with @nora\n\n```mail\n- \S+ @nora to everyone: Why did spend jump on Friday\?\n```\n$/);
     expect(all("area-panel-mail-input")).toHaveLength(0);
     await press(one("area-panel-mail").querySelector<HTMLElement>('[data-testid^="area-panel-thread-"]')!);
     expect(selected).toEqual(["areas/finance/mail/pipeline.md"]);
@@ -471,7 +471,7 @@ describe("the Areas side panel", () => {
     await press(one("area-row-root"));
     expect(selected).toEqual([]);
     expect(all("area-panel")).toHaveLength(1);
-    expect(strip(one("area-panel").textContent)).toContain("Seyi");
+    expect(strip(one("area-panel").textContent)).toContain("Nora");
     expect(all("area-panel-open")).toHaveLength(0);
   });
 

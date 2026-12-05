@@ -102,10 +102,10 @@ describe("a property change", () => {
   });
 
   test("a key the note never had undoes to nothing, and a list is compared as a list", () => {
-    const planned = planSet(PHOTOS, [["owner", wordsValue(["@sayo", "Claude"])]], "m", "u");
+    const planned = planSet(PHOTOS, [["owner", wordsValue(["@tess", "Claude"])]], "m", "u");
     expect(planned.ok && planned.plan.steps[0]).toMatchObject({ previous: [["owner", null]] });
     expect(wordsValue([])).toBeNull();
-    expect(wordsValue(["@sayo"])).toBe("@sayo");
+    expect(wordsValue(["@tess"])).toBe("@tess");
   });
 });
 
@@ -291,7 +291,7 @@ describe("the right-click menu", () => {
     status: "to do",
     priority: "p1",
     estimate: "M",
-    owners: ["@sayo"],
+    owners: ["@tess"],
     tags: ["Setup"],
     hasDue: false,
     isSubtask: false,
@@ -301,7 +301,7 @@ describe("the right-click menu", () => {
     nestTargets: [{ path: `${P}/kitchen`, label: "Get the kitchen ready" }],
     projects: [{ path: "1-projects/menu", label: "Summer menu" }],
     tagsInUse: ["Kitchen", "Setup"],
-    me: "@seyi",
+    me: "@nora",
     ownerLabel: (value) => value,
     canCopyLink: true,
     canArchive: true,
@@ -341,7 +341,7 @@ describe("the right-click menu", () => {
   });
 
   test("leaves out what cannot apply rather than greying it", () => {
-    const subtask = labels(taskMenuItems({ ...context, isSubtask: true, backlog: null, projects: [], me: "@sayo", canCopyLink: false }));
+    const subtask = labels(taskMenuItems({ ...context, isSubtask: true, backlog: null, projects: [], me: "@tess", canCopyLink: false }));
     expect(subtask).not.toContain("Add a subtask");
     expect(subtask).toContain("Make it a task of its own");
     expect(subtask).not.toContain("Move to Backlog");

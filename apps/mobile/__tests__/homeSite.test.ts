@@ -200,7 +200,7 @@ describe("links inside a page", () => {
 
   test("everything else is a page, decoded, without its fragment", () => {
     expect(homeLink("/pricing#free")).toEqual({ kind: "page", routePath: "/pricing" });
-    expect(homeLink("/Public%20Worship/")).toEqual({ kind: "page", routePath: "/Public Worship" });
+    expect(homeLink("/Harbor%20Choir/")).toEqual({ kind: "page", routePath: "/Harbor Choir" });
     expect(homeLink("/")).toEqual({ kind: "page", routePath: "/" });
     // A lookalike of an app route is a page, not the app route.
     expect(homeLink("/login-help")).toEqual({ kind: "page", routePath: "/login-help" });
@@ -236,8 +236,8 @@ describe("a page's clean address", () => {
   });
 
   test("the app's screens, the edge's paths and people's websites keep winning", () => {
-    for (const segments of [["login"], ["console", "seyi"], ["workspace", "new"], ["s", "abc"], ["privacy"],
-      ["terms"], ["note", "@seyi", "a.md"], ["_expo", "static"], ["api", "auth"], ["@seyi"], ["@seyi", "writing"],
+    for (const segments of [["login"], ["console", "nora"], ["workspace", "new"], ["s", "abc"], ["privacy"],
+      ["terms"], ["note", "@nora", "a.md"], ["_expo", "static"], ["api", "auth"], ["@nora"], ["@nora", "writing"],
       ["LOGIN"], []]) {
       expect({ segments, page: homePagePath(segments) }).toEqual({ segments, page: null });
     }
@@ -253,10 +253,10 @@ describe("a page's clean address", () => {
   test("Share gives the clean address, and the query form only where the clean one is taken", () => {
     expect(pageHref("/")).toBe("/");
     expect(pageHref("/pricing")).toBe("/pricing");
-    expect(pageHref("/Public Worship/notes")).toBe("/Public%20Worship/notes");
+    expect(pageHref("/Harbor Choir/notes")).toBe("/Harbor%20Choir/notes");
     expect(pageHref("/login")).toBe("/?page=login");
     // Every clean address comes back to the page it was made from.
-    for (const route of ["/pricing", "/legal/privacy", "/Public Worship"]) {
+    for (const route of ["/pricing", "/legal/privacy", "/Harbor Choir"]) {
       const segments = decodeURI(pageHref(route)).slice(1).split("/");
       expect(homeRedirect(segments, true)?.params.page).toBe(route.slice(1));
     }

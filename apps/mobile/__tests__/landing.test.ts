@@ -9,16 +9,16 @@ import { landAfterSignIn } from "../features/auth/landing";
  * **How the app returns somebody to the link that sent them to sign in.**
  *
  * Measured in Chromium against the real router, following
- * `/console/@seyi?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md`
+ * `/console/@nora?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md`
  * signed out. `/login` received the right `next` — the gate's half was already
  * correct — and then `router.replace(next)` landed here:
  *
- *     t+1500ms   /console/@seyi?slug=%40seyi
+ *     t+1500ms   /console/@nora?slug=%40nora
  *
  * which is the URL a person reported being left on, with the note gone. A real
  * navigation sets the URL to `next` byte-for-byte instead, and the same probe
  * then lands on
- * `/console/@seyi?note=3-resources/engineering/shipping-an-expo-app-safely.md`
+ * `/console/@nora?note=3-resources/engineering/shipping-an-expo-app-safely.md`
  * in one hop.
  *
  * See `features/auth/landing.ts` for why, and `attemptedHref.ts` for the same
@@ -37,7 +37,7 @@ function browserAt(replace: (href: string) => void): void {
   });
 }
 
-const NEXT = "/console/@seyi?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md";
+const NEXT = "/console/@nora?note=3-resources%2Fengineering%2Fshipping-an-expo-app-safely.md";
 
 describe("landing somebody back where they were sent", () => {
   test("a browser gets a real navigation, to the href exactly as given", () => {

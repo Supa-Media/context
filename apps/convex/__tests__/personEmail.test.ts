@@ -135,7 +135,7 @@ async function connected(options: { send?: boolean } = {}) {
   return tenants;
 }
 
-const EMAIL = { to: ["jo@example.invalid"], subject: "Thursday works", body: "Hi Jo,\n\nThursday at 3 works for me.\n\nSeyi" };
+const EMAIL = { to: ["jo@example.invalid"], subject: "Thursday works", body: "Hi Jo,\n\nThursday at 3 works for me.\n\nNora" };
 const FROM = "alice@gmail.example";
 
 type Tenants = Awaited<ReturnType<typeof twoConnectedTenants>>;
@@ -311,7 +311,7 @@ describe("sending an email as the person", () => {
     expect(await send(t, ACCESS_A, aliceWs, { email: { ...EMAIL, to: ["fixture.user1+other@googlemail.com"] } })).toEqual({ ok: false, refused: "recipient_limit" });
   });
 
-  // 2026-11-22, the Kansi reply: Tex passed the bare Gmail id "1a205a21935afbd5" and no mailbox.
+  // 2026-11-22, the Rhea reply: Tex passed the bare Gmail id "1a205a21935afbd5" and no mailbox.
   test("a reply naming no mailbox goes from their only Gmail, and is never put in one of two", async () => {
     const sent = gmail();
     const { t, alice, aliceWs } = await connected();

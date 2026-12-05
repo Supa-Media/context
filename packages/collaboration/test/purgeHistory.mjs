@@ -15,7 +15,7 @@ import * as Y from "yjs";
 import { CollaborationError, commitUpdate, purgeHistory, readDocument, replaceText } from "../src/index.js";
 import { KeyedStore, editOf, editedNote } from "./keyedStore.helpers.mjs";
 
-const SECRET = "Sayo's phone is 555-0100";
+const SECRET = "Tess's phone is 555-0100";
 /** The part of it that shares no letter with "[redacted]", so a character diff keeps none of it in place. */
 const NEEDLE = "555-0100";
 const HISTORY = ".context/collaboration/";

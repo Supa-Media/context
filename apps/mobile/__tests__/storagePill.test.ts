@@ -36,8 +36,8 @@ describe("storagePillLabel", () => {
 
   test("an S3-family binding keeps its provider · bucket shape", () => {
     expect(storagePillLabel({ provider: "Cloudflare R2", bucket: "notes-bucket" })).toBe("R2 · notes-bucket");
-    expect(storagePillLabel({ provider: "Amazon S3", bucket: "public-worship-notes" })).toBe(
-      "S3 · public-worship-notes",
+    expect(storagePillLabel({ provider: "Amazon S3", bucket: "harbor-choir-notes" })).toBe(
+      "S3 · harbor-choir-notes",
     );
     // A bucket wins over a root prefix — the prefix is an adapter detail
     // there, and the bucket is the name the person knows.

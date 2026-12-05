@@ -119,7 +119,7 @@ function render(props: Record<string, unknown>) {
         entry: FOLDER,
         listing: LISTING,
         canSetVisibility: true,
-        contextLabel: "Seyi",
+        contextLabel: "Nora",
         onSelect: () => {},
         ...props,
       } as never),

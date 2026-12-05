@@ -204,8 +204,8 @@ function ctx(slug: string, over: Partial<ConsoleContext> = {}): ConsoleContext {
 const consoleData = {
   loading: false,
   viewer: { name: "@ada", initial: "A" },
-  contexts: [ctx("seyi", { kind: "personal", role: "owner" })],
-  selectedContextId: "id-seyi",
+  contexts: [ctx("nora", { kind: "personal", role: "owner" })],
+  selectedContextId: "id-nora",
 } as unknown as ConsoleData;
 
 describe("the account menu row", () => {
@@ -214,7 +214,7 @@ describe("the account menu row", () => {
     const ui = mount(
       createElement(SwitcherMenu, {
         data: consoleData,
-        label: "@seyi",
+        label: "@nora",
         onOpenContext: () => {},
         onOpenSettings: () => {},
         whatsNew: { week: 5, unread: true, onOpen: () => opened.push("open") },
@@ -236,7 +236,7 @@ describe("the account menu row", () => {
     const read = mount(
       createElement(SwitcherMenu, {
         data: consoleData,
-        label: "@seyi",
+        label: "@nora",
         onOpenContext: () => {},
         whatsNew: { week: 5, unread: false, onOpen: () => {} },
       }),
@@ -247,7 +247,7 @@ describe("the account menu row", () => {
     expect(read.find("switcher-whats-new-dot")).toBeNull();
     live.pop()!();
 
-    const none = mount(createElement(SwitcherMenu, { data: consoleData, label: "@seyi", onOpenContext: () => {} }));
+    const none = mount(createElement(SwitcherMenu, { data: consoleData, label: "@nora", onOpenContext: () => {} }));
     none.press("account-switcher");
     expect(none.find("switcher-whats-new")).toBeNull();
   });

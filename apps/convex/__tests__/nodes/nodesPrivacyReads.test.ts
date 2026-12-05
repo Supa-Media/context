@@ -66,7 +66,7 @@ async function world() {
   await setRow(w, "guides/private", "private");
   await w.t.run(async (ctx) => {
     const chat = await ctx.db.insert("textGroups", { groupKey: "e".repeat(64), lastSeenAt: 1 });
-    await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.sayo], w.sayo);
+    await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
   });
   return w;
 }

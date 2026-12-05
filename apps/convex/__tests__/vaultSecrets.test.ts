@@ -19,10 +19,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.test");
-  const sayo = await createUser(t, "sayo@example.test");
-  const team = await createWorkspace(t, seyi, "team-secrets", { kind: "shared" });
-  await addMember(t, team, sayo, "member", seyi);
+  const nora = await createUser(t, "nora@example.test");
+  const tess = await createUser(t, "tess@example.test");
+  const team = await createWorkspace(t, nora, "team-secrets", { kind: "shared" });
+  await addMember(t, team, tess, "member", nora);
   const backend = memoryS3(FAKE_STORAGE.bucket);
   vi.stubGlobal("fetch", backend.fetchImpl);
   const encryptedSecretAccessKey = await encryptSecret(FAKE_STORAGE.secretAccessKey, requireKeyset(), { workspaceId: team });
@@ -38,12 +38,12 @@ async function world() {
       capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
       status: "connected" as const,
       lastVerifiedAt: Date.now(),
-      boundBy: seyi,
+      boundBy: nora,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     }),
   );
-  return { t, seyi, sayo, team, backend };
+  return { t, nora, tess, team, backend };
 }
 
 async function issue(t: T, args: { workspaceId: Id<"workspaces">; userId: Id<"users">; kind: "add" | "share" | "view"; entryId?: string }) {
@@ -53,8 +53,8 @@ async function issue(t: T, args: { workspaceId: Id<"workspaces">; userId: Id<"us
 }
 
 async function saveStripe(w: Awaited<ReturnType<typeof world>>) {
-  const { token } = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
-  await asUser(w.t, w.seyi).action(api.functions.vault.saveVaultLogin, {
+  const { token } = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
+  await asUser(w.t, w.nora).action(api.functions.vault.saveVaultLogin, {
     token,
     type: "secret",
     name: "Stripe",
@@ -80,10 +80,10 @@ describe("a secret with values per environment", () => {
   test("a view page names fields without values, and only a reveal by the person who asked shows them", async () => {
     const w = await world();
     const entryId = await saveStripe(w);
-    const { token, status } = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "view", entryId });
+    const { token, status } = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "view", entryId });
     expect(status).toBe("issued");
 
-    const described = await asUser(w.t, w.seyi).action(api.functions.vault.describeVaultRequest, { token });
+    const described = await asUser(w.t, w.nora).action(api.functions.vault.describeVaultRequest, { token });
     expect(described.entry).toMatchObject({ type: "secret", name: "Stripe", sites: [] });
     expect(described.entry?.fields).toEqual([
       { name: "STRIPE_SECRET_KEY", perEnv: true, set: ["dev", "prod"] },
@@ -91,12 +91,12 @@ describe("a secret with values per environment", () => {
     ]);
     expect(JSON.stringify(described).includes(DEV)).toBe(false);
 
-    expect(errorCode(await captureError(() => asUser(w.t, w.sayo).action(api.functions.vault.revealVaultEntry, { token })))).toBe("VAULT_LINK_NOT_YOURS");
+    expect(errorCode(await captureError(() => asUser(w.t, w.tess).action(api.functions.vault.revealVaultEntry, { token })))).toBe("VAULT_LINK_NOT_YOURS");
     expect(errorCode(await captureError(() => w.t.action(api.functions.vault.revealVaultEntry, { token })))).toBe("NOT_AUTHENTICATED");
 
     // Not spent by a look: the person can come back to it while it lives.
     for (let i = 0; i < 2; i += 1) {
-      const shown = await asUser(w.t, w.seyi).action(api.functions.vault.revealVaultEntry, { token });
+      const shown = await asUser(w.t, w.nora).action(api.functions.vault.revealVaultEntry, { token });
       expect(shown.fields[0]).toEqual({ name: "STRIPE_SECRET_KEY", perEnv: true, values: { dev: DEV, prod: PROD } });
       expect(shown.fields[1].values).toEqual({ _: "acct_fake_42" });
     }
@@ -107,41 +107,41 @@ describe("a secret with values per environment", () => {
   test("a member it was never given cannot have a view link made for it", async () => {
     const w = await world();
     const entryId = await saveStripe(w);
-    const { token } = await issue(w.t, { workspaceId: w.team, userId: w.sayo, kind: "view", entryId });
-    expect(errorCode(await captureError(() => asUser(w.t, w.sayo).action(api.functions.vault.describeVaultRequest, { token })))).toBe("VAULT_LINK_DEAD");
-    expect(errorCode(await captureError(() => asUser(w.t, w.sayo).action(api.functions.vault.revealVaultEntry, { token })))).toBe("VAULT_LINK_DEAD");
+    const { token } = await issue(w.t, { workspaceId: w.team, userId: w.tess, kind: "view", entryId });
+    expect(errorCode(await captureError(() => asUser(w.t, w.tess).action(api.functions.vault.describeVaultRequest, { token })))).toBe("VAULT_LINK_DEAD");
+    expect(errorCode(await captureError(() => asUser(w.t, w.tess).action(api.functions.vault.revealVaultEntry, { token })))).toBe("VAULT_LINK_DEAD");
   });
 
   test("an expired view link, or an add link, reveals nothing", async () => {
     const w = await world();
     const entryId = await saveStripe(w);
-    const view = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "view", entryId });
+    const view = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "view", entryId });
     await w.t.run(async (ctx) => {
       for (const row of await ctx.db.query("vaultRequests").collect()) await ctx.db.patch(row._id, { expiresAt: Date.now() - 1 });
     });
-    expect(errorCode(await captureError(() => asUser(w.t, w.seyi).action(api.functions.vault.revealVaultEntry, { token: view.token })))).toBe("VAULT_LINK_DEAD");
-    const add = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
-    expect(errorCode(await captureError(() => asUser(w.t, w.seyi).action(api.functions.vault.revealVaultEntry, { token: add.token })))).toBe("VAULT_LINK_DEAD");
-    expect((await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "view", entryId: "../x" })).status).toBe("refused");
+    expect(errorCode(await captureError(() => asUser(w.t, w.nora).action(api.functions.vault.revealVaultEntry, { token: view.token })))).toBe("VAULT_LINK_DEAD");
+    const add = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
+    expect(errorCode(await captureError(() => asUser(w.t, w.nora).action(api.functions.vault.revealVaultEntry, { token: add.token })))).toBe("VAULT_LINK_DEAD");
+    expect((await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "view", entryId: "../x" })).status).toBe("refused");
   });
 
   test("a secret needs a value, and a field named twice is refused", async () => {
     const w = await world();
     for (const fields of [[{ name: "K", perEnv: true, values: { dev: "" } }], [{ name: "K", perEnv: false, values: { _: "1" } }, { name: "k", perEnv: false, values: { _: "2" } }]]) {
-      const { token } = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
-      expect(errorCode(await captureError(() => asUser(w.t, w.seyi).action(api.functions.vault.saveVaultLogin, { token, type: "secret", name: "X", site: "", fields })))).toBe("INVALID_ARGUMENT");
+      const { token } = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
+      expect(errorCode(await captureError(() => asUser(w.t, w.nora).action(api.functions.vault.saveVaultLogin, { token, type: "secret", name: "X", site: "", fields })))).toBe("INVALID_ARGUMENT");
     }
   });
 });
 
 describe("a secret saved for use through Context", () => {
   async function saveWithPin(w: Awaited<ReturnType<typeof world>>, proxy: Record<string, unknown>, type: "secret" | "login" = "secret") {
-    const { token } = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
+    const { token } = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
     const args =
       type === "secret"
         ? { token, type, name: "Stripe", site: "", fields: [{ name: "STRIPE_SECRET_KEY", perEnv: true, values: { dev: DEV, prod: PROD } }] }
         : { token, type, name: "Bank", site: "bank.example.test", username: "ada", password: "fake-password-1" };
-    return asUser(w.t, w.seyi).action(api.functions.vault.saveVaultLogin, { ...args, proxy } as never);
+    return asUser(w.t, w.nora).action(api.functions.vault.saveVaultLogin, { ...args, proxy } as never);
   }
   async function storedMeta(w: Awaited<ReturnType<typeof world>>) {
     const key = [...w.backend.objects.keys()].find((k) => k.startsWith(".context/vault/"))!;

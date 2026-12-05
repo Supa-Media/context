@@ -6,7 +6,7 @@ import { texAgentOrigin, textCodeFromTex } from "../functions/lib/texLineCodes";
 
 /**
  * SIGN-IN CODES FROM TEX'S LINE (Billy, 2026-12-01, building requirement 8 of
- * the Sayo and Seyi meeting: "if the person has Tex, send the code from Tex
+ * the Tess and Nora meeting: "if the person has Tex, send the code from Tex
  * over text, and keep the email login too").
  *
  * What must hold:

@@ -210,7 +210,7 @@ describe("the business question in the Add a folder sheet", () => {
         files,
         names: ["0-inbox", "1-projects", "2-areas", "3-resources", "9-archive"],
         folders: [],
-        rootLabel: "Seyi",
+        rootLabel: "Nora",
         compact: false,
         personal: extra.personal ?? true,
         onStartBusiness: extra.onStartBusiness,

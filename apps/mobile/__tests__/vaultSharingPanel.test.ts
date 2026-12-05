@@ -39,12 +39,12 @@ const owned: VaultEntry = {
     ask: true,
     clients: [
       { id: "client-claude", name: "Claude Code", at: SAVED, by: "user_me", byName: "You", mine: true },
-      { id: "client-claude", name: "Claude Code", at: GIVEN, by: "user_sayo", byName: "Sayo Adeyemi", mine: false },
+      { id: "client-claude", name: "Claude Code", at: GIVEN, by: "user_tess", byName: "Tess Abbott", mine: false },
       { id: "client-codex", name: "Codex", at: GIVEN, by: "user_zay", byName: "Zay Okafor", mine: false },
     ],
     uses: [
       { id: "client-claude", name: "Claude Code", count: 31, at: SAVED, method: "GET", path: "/v1/x", by: "user_me", byName: "You", mine: true },
-      { id: "client-claude", name: "Claude Code", count: 12, at: NOW.getTime() - 4 * 60_000, method: "GET", path: "/api/deployments", by: "user_sayo", byName: "Sayo Adeyemi", mine: false },
+      { id: "client-claude", name: "Claude Code", count: 12, at: NOW.getTime() - 4 * 60_000, method: "GET", path: "/api/deployments", by: "user_tess", byName: "Tess Abbott", mine: false },
     ],
     refused: [],
     waiting: 0,
@@ -57,8 +57,8 @@ const owned: VaultEntry = {
   givenBy: null,
   givenToYou: false,
   people: [
-    { to: "user_me", kind: "person", name: "You", handle: "seyi", count: null, level: "see", at: SAVED, isYou: true },
-    { to: "user_sayo", kind: "person", name: "Sayo Adeyemi", handle: "sayo", count: null, level: "use", at: GIVEN, isYou: false },
+    { to: "user_me", kind: "person", name: "You", handle: "nora", count: null, level: "see", at: SAVED, isYou: true },
+    { to: "user_tess", kind: "person", name: "Tess Abbott", handle: "tess", count: null, level: "use", at: GIVEN, isYou: false },
     { to: "@supa-leads", kind: "group", name: "Leads", handle: null, count: 3, level: "use", at: GIVEN, isYou: false },
   ],
 };
@@ -66,8 +66,8 @@ const owned: VaultEntry = {
 const choices: VaultShareChoices = {
   workspace: { handle: "supa", kind: "shared" },
   people: [
-    { userId: "user_me", name: "Seyi", handle: "seyi", role: "owner", isMe: true },
-    { userId: "user_sayo", name: "Sayo Adeyemi", handle: "sayo", role: "editor", isMe: false },
+    { userId: "user_me", name: "Nora", handle: "nora", role: "owner", isMe: true },
+    { userId: "user_tess", name: "Tess Abbott", handle: "tess", role: "editor", isMe: false },
     { userId: "user_olu", name: "Olumide Salami With A Very Long Family Name", handle: "olumide", role: "member", isMe: false },
   ],
   groups: [{ to: "@supa-leads", label: "Leads", count: 3 }],
@@ -79,10 +79,10 @@ const given: VaultEntry = {
   entryId: "v000000000000000000000012",
   proxy: { ...owned.proxy!, clients: [owned.proxy!.clients[1]].map((c) => ({ ...c, byName: "You", mine: true })), uses: [] },
   savedByYou: false,
-  savedBy: "Seyi",
+  savedBy: "Nora",
   level: "use",
   manage: false,
-  givenBy: "Seyi",
+  givenBy: "Nora",
   givenToYou: true,
   people: [],
 };
@@ -100,18 +100,18 @@ describe("the words", () => {
       sub: "6 people, and anyone who joins later",
     });
     expect(giveSuggestions(choices, "@olu", owned).map((one) => one.sub)).toEqual(["@olumide · member"]);
-    expect(giveSuggestions(choices, "seyi", owned)).toEqual([]);
+    expect(giveSuggestions(choices, "nora", owned)).toEqual([]);
     expect(giveSuggestions(choices, "lead", { ...owned, people: [] })).toEqual([{ to: "@supa-leads", kind: "group", title: "Leads", sub: "Group · 3 people" }]);
   });
 
   test("each row's line, and what Remove says", () => {
-    const [saver, sayo, leads] = owned.people!;
+    const [saver, tess, leads] = owned.people!;
     expect(shareRowLine(saver, true, NOW)).toBe("Added it 16 Oct");
-    expect(shareRowLine(sayo, false, NOW)).toBe("Shared 17 Oct");
+    expect(shareRowLine(tess, false, NOW)).toBe("Shared 17 Oct");
     expect(shareRowLine(leads, false, NOW)).toBe("Shared 17 Oct · 3 people");
-    expect(takeBackLine(sayo)).toBe("Sayo Adeyemi and Sayo Adeyemi's AIs lose the key now.");
+    expect(takeBackLine(tess)).toBe("Tess Abbott and Tess Abbott's AIs lose the key now.");
     expect(takeBackLine(leads)).toBe("Everyone in Leads who has it no other way, and their AIs, lose it now.");
-    expect(initialsOf("Sayo Adeyemi")).toBe("SA");
+    expect(initialsOf("Tess Abbott")).toBe("TA");
   });
 
   // The levels are about the person shared with, not their AIs: Dev read
@@ -130,15 +130,15 @@ describe("the words", () => {
   test("every AI sits under its person; somebody with it through a group gets a row of their own", () => {
     const { rows, others } = aisByPerson(owned);
     expect(rows.get("user_me")!.map((c) => c.id)).toEqual(["client-claude"]);
-    expect(rows.get("user_sayo")!.map((c) => c.by)).toEqual(["user_sayo"]);
+    expect(rows.get("user_tess")!.map((c) => c.by)).toEqual(["user_tess"]);
     expect(others).toEqual([{ by: "user_zay", name: "Zay Okafor", clients: [owned.proxy!.clients[2]] }]);
   });
 
   test("somebody else's AI is named as theirs, and its count is its own", () => {
-    expect(vaultClientLine(owned.proxy!.clients[1], owned.proxy!.uses, NOW)).toBe("Sayo Adeyemi said yes 17 Oct · used 12 times");
-    expect(vaultLastUsedLine(owned, NOW)).toBe("Sayo Adeyemi's Claude Code read your deployments, 4 minutes ago.");
-    expect(vaultSavedLine(given, NOW)).toBe("Shared with you by Seyi · use only");
-    expect(vaultSavedLine({ ...given, givenBy: null, savedBy: "Seyi" }, NOW)).toBe("Saved by Seyi on 16 Oct");
+    expect(vaultClientLine(owned.proxy!.clients[1], owned.proxy!.uses, NOW)).toBe("Tess Abbott said yes 17 Oct · used 12 times");
+    expect(vaultLastUsedLine(owned, NOW)).toBe("Tess Abbott's Claude Code read your deployments, 4 minutes ago.");
+    expect(vaultSavedLine(given, NOW)).toBe("Shared with you by Nora · use only");
+    expect(vaultSavedLine({ ...given, givenBy: null, savedBy: "Nora" }, NOW)).toBe("Saved by Nora on 16 Oct");
     expect(inFilter(owned, "given")).toBe(true);
     expect(inFilter({ ...owned, shared: false }, "given")).toBe(false);
   });
@@ -238,10 +238,10 @@ describe("the People section", () => {
     const { actions, calls } = fakes([owned]);
     act(() => root.render(createElement(VaultList, { actions, now: NOW, layoutWidth: 1100 })));
     await flush();
-    const sayo = find("vault-person-user_sayo")!;
-    expect(sayo.textContent).toContain("Sayo Adeyemi");
-    expect(sayo.textContent).toContain("Use only ▾");
-    expect(sayo.textContent).toContain("Claude Code · Sayo Adeyemi said yes 17 Oct · used 12 times");
+    const tess = find("vault-person-user_tess")!;
+    expect(tess.textContent).toContain("Tess Abbott");
+    expect(tess.textContent).toContain("Use only ▾");
+    expect(tess.textContent).toContain("Claude Code · Tess Abbott said yes 17 Oct · used 12 times");
     expect(find("vault-people")!.textContent).toContain("Has it through a group or everyone");
     expect(find("vault-person-user_me")!.textContent).not.toContain("Remove");
     expect(find("vault-people")!.textContent).toContain("When you share it, they can:");
@@ -262,16 +262,16 @@ describe("the People section", () => {
     const { actions, calls } = fakes([owned]);
     act(() => root.render(createElement(VaultList, { actions, now: NOW, layoutWidth: 1100 })));
     await flush();
-    press("vault-take-user_sayo");
+    press("vault-take-user_tess");
     expect(calls.some((call) => call[0] === "take")).toBe(false);
-    expect(find("vault-person-user_sayo")!.textContent).toContain("Sayo Adeyemi and Sayo Adeyemi's AIs lose the key now.");
-    press("vault-take-keep-user_sayo");
-    expect(find("vault-take-yes-user_sayo")).toBeNull();
-    press("vault-take-user_sayo");
-    press("vault-take-yes-user_sayo");
+    expect(find("vault-person-user_tess")!.textContent).toContain("Tess Abbott and Tess Abbott's AIs lose the key now.");
+    press("vault-take-keep-user_tess");
+    expect(find("vault-take-yes-user_tess")).toBeNull();
+    press("vault-take-user_tess");
+    press("vault-take-yes-user_tess");
     await flush();
-    expect(calls).toContainEqual(["take", owned.entryId, "user_sayo"]);
-    expect(find("vault-person-user_sayo")).toBeNull();
+    expect(calls).toContainEqual(["take", owned.entryId, "user_tess"]);
+    expect(find("vault-person-user_tess")).toBeNull();
   });
 
   test("a level is changed in place, and anybody's AI can be cut off by name", async () => {
@@ -288,7 +288,7 @@ describe("the People section", () => {
   });
 
   test("a personal workspace's key offers no field, and moves to a shared workspace after saying so once", async () => {
-    const { actions, calls } = fakes([owned], { ...choices, workspace: { handle: "seyi", kind: "personal" } });
+    const { actions, calls } = fakes([owned], { ...choices, workspace: { handle: "nora", kind: "personal" } });
     act(() => root.render(createElement(VaultList, { actions, now: NOW, layoutWidth: 1100 })));
     await flush();
     expect(find("vault-give-personal")!.textContent).toContain("Only you. To give it to teammates, move it to a shared workspace.");
@@ -311,7 +311,7 @@ describe("a key given to you for your AIs", () => {
     const { actions, calls } = fakes([given]);
     act(() => root.render(createElement(VaultList, { actions, now: NOW, layoutWidth: 1100 })));
     await flush();
-    expect(container.textContent).toContain("Shared with you by Seyi · use only");
+    expect(container.textContent).toContain("Shared with you by Nora · use only");
     expect(find("vault-use-only")).not.toBeNull();
     expect(calls.some((call) => call[0] === "link")).toBe(false);
     expect(find("vault-edit")).toBeNull();

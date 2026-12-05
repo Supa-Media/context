@@ -74,7 +74,7 @@ describe("the address", () => {
     expect(trashFromQuery(["1"])).toBe(true);
     expect(trashFromQuery("yes")).toBe(false);
     expect(trashFromQuery(undefined)).toBe(false);
-    expect(trashHref("seyi")).toBe("/console/@seyi?trash=1");
+    expect(trashHref("nora")).toBe("/console/@nora?trash=1");
   });
 
   test("one page in the slot at a time: opening the trash closes the map, and the map closes the trash", () => {

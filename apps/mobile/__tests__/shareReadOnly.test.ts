@@ -63,7 +63,7 @@ const WRITE_MARKERS = [
  * The actions the feature may call, and nothing else.
  *
  * **Two now, because the page has two addresses.** `/s/<token>` carries the
- * capability and `/@seyi/intake` carries a name the server resolves to the
+ * capability and `/@nora/intake` carries a name the server resolves to the
  * same share row — so `readShortLink` is `readSharedNote` reached by a
  * different address, and it is that action underneath: it resolves the name
  * and delegates, rather than reimplementing anything about what a share

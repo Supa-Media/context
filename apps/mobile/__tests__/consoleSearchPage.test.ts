@@ -70,12 +70,12 @@ function context(over: Partial<SearchableContext> = {}): SearchableContext {
 }
 
 const reachable = [
-  context({ workspaceId: "w1", slug: "seyi", displayName: "Seyi", search: "fast", fastSearch: "on" }),
-  context({ workspaceId: "w2", slug: "lk", displayName: "LK", search: "fast", fastSearch: "on" }),
+  context({ workspaceId: "w1", slug: "nora", displayName: "Nora", search: "fast", fastSearch: "on" }),
+  context({ workspaceId: "w2", slug: "juno", displayName: "Juno", search: "fast", fastSearch: "on" }),
   context({
     workspaceId: "w3",
-    slug: "public-worship",
-    displayName: "Public Worship",
+    slug: "harbor-choir",
+    displayName: "Harbor Choir",
     search: "fast",
     fastSearch: "on",
   }),
@@ -95,8 +95,8 @@ function answer(over: Partial<BlendedAnswer> = {}): BlendedAnswer {
 
 const hit = {
   workspaceId: "w1",
-  slug: "seyi",
-  displayName: "Seyi",
+  slug: "nora",
+  displayName: "Nora",
   path: "1-projects/review.md",
   title: "Review cycle",
   snippet: "the review cycle runs quarterly",
@@ -186,16 +186,16 @@ describe("what the page says when the list is empty", () => {
           sources: [
             {
               workspaceId: "w1",
-              slug: "seyi",
-              displayName: "Seyi",
+              slug: "nora",
+              displayName: "Nora",
               state: "ok",
               matchCount: 1,
               matchCountIsFloor: false,
             },
             {
               workspaceId: "w2",
-              slug: "lk",
-              displayName: "LK",
+              slug: "juno",
+              displayName: "Juno",
               state: "failed",
               matchCount: 0,
               matchCountIsFloor: false,
@@ -215,24 +215,24 @@ describe("the contexts worth naming under the results", () => {
         sources: [
           {
             workspaceId: "w1",
-            slug: "seyi",
-            displayName: "Seyi",
+            slug: "nora",
+            displayName: "Nora",
             state: "ok",
             matchCount: 4,
             matchCountIsFloor: false,
           },
           {
             workspaceId: "w2",
-            slug: "lk",
-            displayName: "LK",
+            slug: "juno",
+            displayName: "Juno",
             state: "failed",
             matchCount: 0,
             matchCountIsFloor: false,
           },
           {
             workspaceId: "w3",
-            slug: "public-worship",
-            displayName: "Public Worship",
+            slug: "harbor-choir",
+            displayName: "Harbor Choir",
             state: "indexing",
             matchCount: 0,
             matchCountIsFloor: false,
@@ -240,7 +240,7 @@ describe("the contexts worth naming under the results", () => {
         ],
       }),
     );
-    expect(rows.map((row) => row.source.slug)).toEqual(["lk", "public-worship"]);
+    expect(rows.map((row) => row.source.slug)).toEqual(["juno", "harbor-choir"]);
     expect(rows[0]!.retryable).toBe(true);
     // An index that has not caught up has not answered, so its row must never
     // read as an answer about the notes in it.
@@ -252,7 +252,7 @@ describe("the contexts worth naming under the results", () => {
 
 describe("the scope", () => {
   test("turning the last chip off means everything, not nothing", () => {
-    expect(toggleScope(["seyi"], "seyi")).toEqual([]);
+    expect(toggleScope(["nora"], "nora")).toEqual([]);
     expect(scopeLabel([], reachable)).toBe("All your contexts");
     // Which is also what an empty list means to the server, so the two halves
     // cannot disagree about what "clear the filters" does.
@@ -260,8 +260,8 @@ describe("the scope", () => {
   });
 
   test("the label names the contexts rather than counting them, up to three", () => {
-    expect(scopeLabel(["seyi"], reachable)).toBe("@seyi");
-    expect(scopeLabel(["seyi", "lk"], reachable)).toBe("@seyi, @lk");
+    expect(scopeLabel(["nora"], reachable)).toBe("@nora");
+    expect(scopeLabel(["nora", "juno"], reachable)).toBe("@nora, @juno");
     expect(scopeLabel(reachable.map((c) => c.slug), reachable)).toBe("All your contexts");
   });
 
@@ -270,19 +270,19 @@ describe("the scope", () => {
     // The scope is every context somebody is in now, so a label naming the
     // index would describe our plumbing rather than what was searched.
     const mixed = [
-      context({ workspaceId: "w1", slug: "seyi", search: "fast", fastSearch: "on" }),
-      context({ workspaceId: "w2", slug: "lk", search: "slow", fastSearch: "off" }),
+      context({ workspaceId: "w1", slug: "nora", search: "fast", fastSearch: "on" }),
+      context({ workspaceId: "w2", slug: "juno", search: "slow", fastSearch: "off" }),
     ];
     expect(scopeLabel([], mixed)).toBe("All your contexts");
     expect(scopeIds([], mixed)).toEqual([]);
-    expect(scopeIds(["seyi", "lk"], mixed)).toEqual(["w1", "w2"]);
+    expect(scopeIds(["nora", "juno"], mixed)).toEqual(["w1", "w2"]);
   });
 
   test("a slug this viewer cannot reach never becomes an id", () => {
     // A pasted link can name anything. The server drops what the caller cannot
     // search; this drops it a round trip earlier, and the two agree by
     // construction because both intersect rather than trust.
-    expect(scopeIds(["seyi", "somebody-elses-workspace"], reachable)).toEqual(["w1"]);
+    expect(scopeIds(["nora", "somebody-elses-workspace"], reachable)).toEqual(["w1"]);
     expect(scopeLabel(["somebody-elses-workspace"], reachable)).toBe("All your contexts");
   });
 });
@@ -374,11 +374,11 @@ describe("counts and rows", () => {
 
 describe("the search is in the URL", () => {
   test("a query and a scope survive a round trip", () => {
-    const href = searchHref("review cycle", ["seyi", "lk"]);
-    expect(href).toBe("/console/search?q=review%20cycle&in=seyi,lk");
-    expect(searchFromQuery({ q: "review cycle", in: "seyi,lk" })).toEqual({
+    const href = searchHref("review cycle", ["nora", "juno"]);
+    expect(href).toBe("/console/search?q=review%20cycle&in=nora,juno");
+    expect(searchFromQuery({ q: "review cycle", in: "nora,juno" })).toEqual({
       query: "review cycle",
-      slugs: ["seyi", "lk"],
+      slugs: ["nora", "juno"],
     });
   });
 
@@ -386,12 +386,12 @@ describe("the search is in the URL", () => {
     // A URL somebody may paste into a chat should carry the console's own
     // public addressing and not a database identifier — and a slug the reader
     // cannot reach simply resolves to nothing on their side.
-    expect(searchHref("x", ["seyi"])).toContain("in=seyi");
-    expect(searchHref("x", ["seyi"])).not.toContain("w1");
+    expect(searchHref("x", ["nora"])).toContain("in=nora");
+    expect(searchHref("x", ["nora"])).not.toContain("w1");
   });
 
   test("an `@` somebody typed by hand is the same context", () => {
-    expect(searchFromQuery({ in: "@seyi, lk" }).slugs).toEqual(["seyi", "lk"]);
+    expect(searchFromQuery({ in: "@nora, juno" }).slugs).toEqual(["nora", "juno"]);
   });
 
   test("no scope and no query is the bare page", () => {
@@ -405,7 +405,7 @@ describe("the search is in the URL", () => {
     // it must still highlight Search in the navigation rather than falling
     // back to the landing.
     expect(routeForPath("/console/search")).toEqual({ kind: "app", section: "search" });
-    expect(routeForPath("/console/search?q=review%20cycle&in=seyi")).toEqual({
+    expect(routeForPath("/console/search?q=review%20cycle&in=nora")).toEqual({
       kind: "app",
       section: "search",
     });

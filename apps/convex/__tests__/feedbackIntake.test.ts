@@ -100,8 +100,8 @@ function envelopeText(item: Sent): string {
 
 async function signedIn() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.invalid");
-  return { t, seyi, as: asUser(t, seyi) };
+  const nora = await createUser(t, "nora@example.invalid");
+  return { t, nora, as: asUser(t, nora) };
 }
 
 const submit = api.functions.feedback.submitFeedback;
@@ -111,8 +111,8 @@ describe("what a report may contain", () => {
     expect(isCleanRoute("/")).toBe(true);
     expect(isCleanRoute("/console/:context/settings")).toBe(true);
     expect(isCleanRoute("/note/:context/:value")).toBe(true);
-    expect(isCleanRoute("/console/@seyi")).toBe(false);
-    expect(isCleanRoute("/console/seyi")).toBe(false);
+    expect(isCleanRoute("/console/@nora")).toBe(false);
+    expect(isCleanRoute("/console/nora")).toBe(false);
     expect(isCleanRoute("/note/:context/1-projects/secret.md")).toBe(false);
     expect(isCleanRoute("/console?note=secret")).toBe(false);
     expect(isCleanRoute("/console//settings")).toBe(false);
@@ -134,18 +134,18 @@ describe("what a report may contain", () => {
       [{ message: "   " }, "message"],
       [{ message: "x".repeat(4_001) }, "message"],
       [{ source: "email" }, "source"],
-      [{ screen: "/console/@seyi-secret-handle" }, "screen"],
-      [{ activity: "14:02  opened  /note/:context/seyi-secret-plan.md" }, "activity"],
+      [{ screen: "/console/@nora-secret-handle" }, "screen"],
+      [{ activity: "14:02  opened  /note/:context/nora-secret-plan.md" }, "activity"],
       [{ activity: Array.from({ length: 201 }, () => "14:02  opened  /").join("\n") }, "activity"],
-      [{ errorEventId: "not-an-id-seyi-secret" }, "errorEventId"],
-      [{ clientReportId: "seyi-secret" }, "clientReportId"],
+      [{ errorEventId: "not-an-id-nora-secret" }, "errorEventId"],
+      [{ clientReportId: "nora-secret" }, "clientReportId"],
       [{ screenshot: new Uint8Array(2 * 1024 * 1024 + 1).buffer }, "screenshot"],
-      [{ screenshot: new TextEncoder().encode("seyi-secret not a picture").buffer }, "screenshot"],
+      [{ screenshot: new TextEncoder().encode("nora-secret not a picture").buffer }, "screenshot"],
       [{ screenshotType: "image/svg+xml" }, "screenshot"],
       [{ screenshot: PNG.buffer.slice(0), screenshotType: "image/jpeg" }, "screenshot"],
       [{ app: { platform: "tv", build: "1" } }, "app"],
-      [{ app: { platform: "web", build: "seyi secret build" } }, "app"],
-      [{ system: { family: "chrome", version: "129; seyi-secret" } }, "system"],
+      [{ app: { platform: "web", build: "nora secret build" } }, "app"],
+      [{ system: { family: "chrome", version: "129; nora-secret" } }, "system"],
     ];
     for (const [change, field] of refusals) {
       let caught: unknown = null;
@@ -158,7 +158,7 @@ describe("what a report may contain", () => {
       const text = JSON.stringify((caught as { data?: unknown }).data ?? String(caught));
       expect(text, field).toContain("FEEDBACK_INVALID");
       expect(text, field).toContain(field);
-      expect(text, field).not.toMatch(/seyi|secret|xxxxxxxx/);
+      expect(text, field).not.toMatch(/nora|secret|xxxxxxxx/);
     }
   });
 
@@ -211,7 +211,7 @@ describe("who may send, and when it is off", () => {
 
 describe("what reaches Sentry", () => {
   test("one envelope, to the project's endpoint, carrying what was listed", async () => {
-    const { seyi, as } = await signedIn();
+    const { nora, as } = await signedIn();
     const result = await as.action(submit, report() as never);
     expect(result.eventId).toMatch(EVENT_ID_PATTERN);
     expect(sent).toHaveLength(1);
@@ -224,7 +224,7 @@ describe("what reaches Sentry", () => {
     expect(event).toMatchObject({
       type: "feedback",
       event_id: result.eventId,
-      user: { id: seyi },
+      user: { id: nora },
       contexts: {
         feedback: {
           message: "The board lost my card",
@@ -249,7 +249,7 @@ describe("what reaches Sentry", () => {
     await as.action(submit, report() as never);
     const event = JSON.parse(envelopeText(sent[0]!).split("\n")[2]!);
     expect(Object.keys(event.user)).toEqual(["id"]);
-    expect(envelopeText(sent[0]!)).not.toContain("seyi@example.invalid");
+    expect(envelopeText(sent[0]!)).not.toContain("nora@example.invalid");
   });
 
   test("an unticked log and a removed screenshot are not attached at all", async () => {
@@ -315,10 +315,10 @@ describe("ten a day, and a retry is the same report", () => {
   });
 
   test("reports still being sent count, so ten sent at once cannot become eleven", async () => {
-    const { t, seyi, as } = await signedIn();
+    const { t, nora, as } = await signedIn();
     for (let i = 0; i < 10; i++) {
       const held = await t.mutation(internal.functions.feedback.reserveFeedback, {
-        userId: seyi,
+        userId: nora,
         clientReportId: clientId(),
         now: Date.now(),
       });
@@ -329,11 +329,11 @@ describe("ten a day, and a retry is the same report", () => {
   });
 
   test("reports older than a day no longer count", async () => {
-    const { t, seyi, as } = await signedIn();
+    const { t, nora, as } = await signedIn();
     await t.run(async (ctx) => {
       for (let i = 0; i < 10; i++) {
         await ctx.db.insert("feedbackReceipts", {
-          userId: seyi,
+          userId: nora,
           clientReportId: clientId(),
           eventId: "b".repeat(32),
           state: "sent",
@@ -358,11 +358,11 @@ describe("ten a day, and a retry is the same report", () => {
   });
 
   test("a send still in flight is not sent a second time", async () => {
-    const { t, seyi, as } = await signedIn();
+    const { t, nora, as } = await signedIn();
     const first = report();
     await t.run((ctx) =>
       ctx.db.insert("feedbackReceipts", {
-        userId: seyi,
+        userId: nora,
         clientReportId: first.clientReportId,
         eventId: "c".repeat(32),
         state: "sending",
@@ -374,11 +374,11 @@ describe("ten a day, and a retry is the same report", () => {
   });
 
   test("a send that died half way is resumed under the same event id", async () => {
-    const { t, seyi, as } = await signedIn();
+    const { t, nora, as } = await signedIn();
     const first = report();
     await t.run((ctx) =>
       ctx.db.insert("feedbackReceipts", {
-        userId: seyi,
+        userId: nora,
         clientReportId: first.clientReportId,
         eventId: "d".repeat(32),
         state: "sending",
@@ -412,11 +412,11 @@ describe("what the control plane keeps", () => {
   });
 
   test("rows older than thirty days are swept, newer ones kept", async () => {
-    const { t, seyi } = await signedIn();
+    const { t, nora } = await signedIn();
     await t.run(async (ctx) => {
       for (const age of [31 * DAY, 29 * DAY]) {
         await ctx.db.insert("feedbackReceipts", {
-          userId: seyi,
+          userId: nora,
           clientReportId: clientId(),
           eventId: "e".repeat(32),
           state: "sent",
@@ -432,11 +432,11 @@ describe("what the control plane keeps", () => {
   });
 
   test("a backlog bigger than one batch keeps going until it is gone", async () => {
-    const { t, seyi } = await signedIn();
+    const { t, nora } = await signedIn();
     await t.run(async (ctx) => {
       for (let i = 0; i < 5; i++) {
         await ctx.db.insert("feedbackReceipts", {
-          userId: seyi,
+          userId: nora,
           clientReportId: clientId(),
           eventId: "f".repeat(32),
           state: "sent",

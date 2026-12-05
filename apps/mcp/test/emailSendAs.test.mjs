@@ -1,5 +1,5 @@
 /**
- * Sending as a mailbox's "Send mail as" address (Dev2, 2026-11-26: seyi@… answering as reception@…), gateway side.
+ * Sending as a mailbox's "Send mail as" address (Dev2, 2026-11-26: nora@… answering as reception@…), gateway side.
  *
  * The control plane decides whether an address is one of the mailbox's (`apps/convex/functions/lib/gmailSendAs.ts`,
  * `personEmail.test.ts`); this side only carries the From and the mailbox holding a reply's email.
@@ -15,18 +15,18 @@ import { REFUSED, emailCopy, readEmail } from "../src/tools/email.js";
 const BASE = { to: ["jo@example.invalid"], subject: "Re: Start of care", body: "Hi Jo,\n\nThanks.\n" };
 
 test("a reply from an alias goes through the mailbox its email is in, from the alias the person is shown", () => {
-  const read = readEmail({ ...BASE, from: "Reception@Practice.example", in_reply_to: "email:seyi@practice.example/18cafe" });
+  const read = readEmail({ ...BASE, from: "Reception@Practice.example", in_reply_to: "email:nora@practice.example/18cafe" });
   assert.equal(read.error, undefined);
   assert.equal(read.email.from, "reception@practice.example");
-  assert.equal(read.email.mailbox, "seyi@practice.example");
+  assert.equal(read.email.mailbox, "nora@practice.example");
   assert.equal(read.email.replyTo, "18cafe");
   assert.match(emailCopy(read.email), /^From: reception@practice\.example\n/);
   // From the mailbox itself, or none named: no mailbox beside it, as before.
-  const own = readEmail({ ...BASE, from: "seyi@practice.example", in_reply_to: "email:seyi@practice.example/18cafe" });
+  const own = readEmail({ ...BASE, from: "nora@practice.example", in_reply_to: "email:nora@practice.example/18cafe" });
   assert.equal(own.email.mailbox, undefined);
-  assert.equal(readEmail({ ...BASE, in_reply_to: "email:seyi@practice.example/18cafe" }).email.from, "seyi@practice.example");
-  const forward = readEmail({ ...BASE, subject: "Fwd: x", from: "reception@practice.example", forward: "email:seyi@practice.example/18rcpt" });
-  assert.equal(forward.email.mailbox, "seyi@practice.example");
+  assert.equal(readEmail({ ...BASE, in_reply_to: "email:nora@practice.example/18cafe" }).email.from, "nora@practice.example");
+  const forward = readEmail({ ...BASE, subject: "Fwd: x", from: "reception@practice.example", forward: "email:nora@practice.example/18rcpt" });
+  assert.equal(forward.email.mailbox, "nora@practice.example");
   // A new email from an alias names no mailbox: the control plane finds the one it is on.
   assert.equal(readEmail({ ...BASE, subject: "Hello", from: "reception@practice.example" }).email.mailbox, undefined);
   assert.match(REFUSED.not_their_address, /^Not sent: /);

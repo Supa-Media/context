@@ -44,10 +44,10 @@ const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
 const LINE = "+15555550001";
 const GROUP = "5A1B2C3D-4E5F-4061-8728-394A5B6C7D8E";
 const OTHER_GROUP = "6B2C3D4E-5F60-4172-8839-4A5B6C7D8E9F";
-const SEYI = "+15555550120";
+const NORA = "+15555550120";
 const DAD = "+15555550131";
 const GUEST = "+15555550144";
-const WORK = "seyi@work.example";
+const WORK = "nora@work.example";
 const HOUR = 60 * 60 * 1000;
 const DATE = "2026-10-23";
 
@@ -82,7 +82,7 @@ async function texter(t: T, name: string, phone: string) {
   return { userId, workspaceId };
 }
 
-/** Seyi's Google calendar, connected to Seyi's own personal workspace and readable by AI. */
+/** Nora's Google calendar, connected to Nora's own personal workspace and readable by AI. */
 async function connectCalendar(t: T, workspaceId: Id<"workspaces">, userId: Id<"users">, address: string) {
   const id = await seedGoogleConnection(t, { workspaceId, boundBy: userId, address, googleAccountId: `id-${address}` });
   const encryptedAccessToken = await encryptSecret("ya29.fake-access-token", requireKeyset(), { workspaceId });
@@ -97,18 +97,18 @@ async function connectCalendar(t: T, workspaceId: Id<"workspaces">, userId: Id<"
   return id;
 }
 
-/** The pinned world; Seyi and Dad are both in the chat; Seyi's work calendar is connected to Seyi's own workspace. */
+/** The pinned world; Nora and Dad are both in the chat; Nora's work calendar is connected to Nora's own workspace. */
 async function world() {
   const w = await pinnedWorld();
   await migrate(w);
-  const seyi = await texter(w.t, "seyi", SEYI);
+  const nora = await texter(w.t, "nora", NORA);
   const dad = await texter(w.t, "dad", DAD);
-  const care = await createWorkspace(w.t, seyi.userId, "harbor-care", { kind: "shared" });
+  const care = await createWorkspace(w.t, nora.userId, "harbor-care", { kind: "shared" });
   await addMember(w.t, care, dad.userId, "editor");
-  await connectCalendar(w.t, seyi.workspaceId, seyi.userId, WORK);
+  await connectCalendar(w.t, nora.workspaceId, nora.userId, WORK);
   const turn = async (sender: string, extra: Record<string, unknown> = {}) =>
-    await agentPost(w.t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender, participants: [SEYI, DAD, LINE], mint: true, ...extra });
-  return { w, t: w.t, seyi, dad, turn };
+    await agentPost(w.t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender, participants: [NORA, DAD, LINE], mint: true, ...extra });
+  return { w, t: w.t, nora, dad, turn };
 }
 
 /** A command on a chat's own grant, as the agent's tools make it. */
@@ -123,40 +123,40 @@ describe("a calendar shared with a group chat is read by that chat", () => {
   test("the owner shares it, and the chat's grant reads that calendar", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const seyiTurn = await turn(SEYI);
-    expect(seyiTurn).toMatchObject({ status: "ready" });
-    expect(await command(t, seyiTurn.accessToken as string, { kind: "share_calendar", address: WORK })).toEqual({ status: "done", addresses: [WORK] });
+    const noraTurn = await turn(NORA);
+    expect(noraTurn).toMatchObject({ status: "ready" });
+    expect(await command(t, noraTurn.accessToken as string, { kind: "share_calendar", address: WORK })).toEqual({ status: "done", addresses: [WORK] });
     const ready = await turn(DAD);
-    expect(ready.calendar).toEqual([{ handle: "seyi", address: WORK, reads: "free_busy" }]);
+    expect(ready.calendar).toEqual([{ handle: "nora", address: WORK, reads: "free_busy" }]);
     const answer = await days(t, ready.accessToken as string, w.pinned, { days: 1 });
     expect(answer).toMatchObject({ ok: true, days: [expect.objectContaining({ address: WORK, events: 1 })] });
   });
 
   test("a share with no address shares every calendar the person has connected", async () => {
-    const { w, t, seyi, turn } = await world();
-    await connectCalendar(t, seyi.workspaceId, seyi.userId, "seyi@home.example");
-    const token = (await turn(SEYI)).accessToken as string;
-    expect(await command(t, token, { kind: "share_calendar" })).toEqual({ status: "done", addresses: [WORK, "seyi@home.example"] });
+    const { w, t, nora, turn } = await world();
+    await connectCalendar(t, nora.workspaceId, nora.userId, "nora@home.example");
+    const token = (await turn(NORA)).accessToken as string;
+    expect(await command(t, token, { kind: "share_calendar" })).toEqual({ status: "done", addresses: [WORK, "nora@home.example"] });
   });
 
   test("only the calendar's own person shares it: someone else's address is refused", async () => {
     const { t, turn } = await world();
     const dadToken = (await turn(DAD)).accessToken as string;
     expect(await command(t, dadToken, { kind: "share_calendar", address: WORK })).toEqual({ status: "calendar_refused" });
-    const seyiToken = (await turn(SEYI)).accessToken as string;
-    expect(await command(t, seyiToken, { kind: "share_calendar", address: "dad@other.example" })).toEqual({ status: "calendar_refused" });
-    expect(await command(t, seyiToken, { kind: "share_calendar", address: "not an address" })).toEqual({ status: "calendar_refused" });
+    const noraToken = (await turn(NORA)).accessToken as string;
+    expect(await command(t, noraToken, { kind: "share_calendar", address: "dad@other.example" })).toEqual({ status: "calendar_refused" });
+    expect(await command(t, noraToken, { kind: "share_calendar", address: "not an address" })).toEqual({ status: "calendar_refused" });
   });
 
   test("a non-member cannot share", async () => {
-    const { w, t, seyi, turn } = await world();
-    const token = (await turn(SEYI)).accessToken as string;
+    const { w, t, nora, turn } = await world();
+    const token = (await turn(NORA)).accessToken as string;
     await t.run(async (ctx) => {
       const chat = (await ctx.db.query("textGroups").collect())[0]!;
-      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== seyi.userId) });
+      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== nora.userId) });
     });
     expect(await command(t, token, { kind: "share_calendar", address: WORK })).toEqual({ status: "calendar_refused" });
-    const shared = await t.run(async (ctx) => await shareCalendar(ctx, (await ctx.db.query("textGroups").collect())[0]!, seyi.userId, WORK, Date.now()));
+    const shared = await t.run(async (ctx) => await shareCalendar(ctx, (await ctx.db.query("textGroups").collect())[0]!, nora.userId, WORK, Date.now()));
     expect(shared).toBeNull();
     void w;
   });
@@ -164,13 +164,13 @@ describe("a calendar shared with a group chat is read by that chat", () => {
   test("unsharing stops reads, and names only the sender's own shares", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const seyiToken = (await turn(SEYI)).accessToken as string;
-    await command(t, seyiToken, { kind: "share_calendar", address: WORK });
+    const noraToken = (await turn(NORA)).accessToken as string;
+    await command(t, noraToken, { kind: "share_calendar", address: WORK });
     const token = (await turn(DAD)).accessToken as string;
     expect(await days(t, token, w.pinned)).toMatchObject({ ok: true });
     // A fresh turn of the sharer's own: each turn mints its grant for the one who spoke.
-    const seyiFresh = (await turn(SEYI)).accessToken as string;
-    expect(await command(t, seyiFresh, { kind: "unshare_calendar" })).toMatchObject({ status: "done", count: 1, unshared: { stopped: [WORK] } });
+    const noraFresh = (await turn(NORA)).accessToken as string;
+    expect(await command(t, noraFresh, { kind: "unshare_calendar" })).toMatchObject({ status: "done", count: 1, unshared: { stopped: [WORK] } });
     expect(await days(t, token, w.pinned)).toEqual({ ok: false, refused: "not_allowed" });
     expect((await turn(DAD)).calendar).toBeUndefined();
   });
@@ -178,11 +178,11 @@ describe("a calendar shared with a group chat is read by that chat", () => {
   test("a muted chat reads nothing", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const seyiToken = (await turn(SEYI)).accessToken as string;
-    await command(t, seyiToken, { kind: "share_calendar", address: WORK });
+    const noraToken = (await turn(NORA)).accessToken as string;
+    await command(t, noraToken, { kind: "share_calendar", address: WORK });
     const token = (await turn(DAD)).accessToken as string;
     expect(await days(t, token, w.pinned)).toMatchObject({ ok: true });
-    await command(t, seyiToken, { kind: "mute" });
+    await command(t, noraToken, { kind: "mute" });
     expect(await days(t, token, w.pinned)).toEqual({ ok: false, refused: "not_allowed" });
   });
 
@@ -196,8 +196,8 @@ describe("a calendar shared with a group chat is read by that chat", () => {
   test("an account the chat was not shown is refused, and a shared one reads", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const seyiToken = (await turn(SEYI)).accessToken as string;
-    await command(t, seyiToken, { kind: "share_calendar", address: WORK });
+    const noraToken = (await turn(NORA)).accessToken as string;
+    await command(t, noraToken, { kind: "share_calendar", address: WORK });
     const token = (await turn(DAD)).accessToken as string;
     expect(await days(t, token, w.pinned, { account: "other@work.example" })).toEqual({ ok: false, refused: "other_calendar" });
     expect(await days(t, token, w.pinned, { account: WORK })).toMatchObject({ ok: true, days: [expect.objectContaining({ address: WORK })] });
@@ -205,36 +205,36 @@ describe("a calendar shared with a group chat is read by that chat", () => {
 
   test("the settings answer lists whose calendar is shared here", async () => {
     const { t, turn } = await world();
-    const seyiToken = (await turn(SEYI)).accessToken as string;
-    await command(t, seyiToken, { kind: "share_calendar", address: WORK });
+    const noraToken = (await turn(NORA)).accessToken as string;
+    await command(t, noraToken, { kind: "share_calendar", address: WORK });
     const dadToken = (await turn(DAD)).accessToken as string;
-    expect(await command(t, dadToken, { kind: "settings" })).toMatchObject({ status: "done", calendar: [{ handle: "seyi", address: WORK }] });
+    expect(await command(t, dadToken, { kind: "settings" })).toMatchObject({ status: "done", calendar: [{ handle: "nora", address: WORK }] });
   });
 
   test("a chat's grant never reads a calendar shared into a different chat", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const seyiHere = (await turn(SEYI)).accessToken as string;
-    const seyiThere = (await turn(SEYI, { groupId: OTHER_GROUP })).accessToken as string;
-    await command(t, seyiThere, { kind: "share_calendar", address: WORK });
+    const noraHere = (await turn(NORA)).accessToken as string;
+    const noraThere = (await turn(NORA, { groupId: OTHER_GROUP })).accessToken as string;
+    await command(t, noraThere, { kind: "share_calendar", address: WORK });
     const readHere = (await turn(DAD)).accessToken as string;
     expect(await days(t, readHere, w.pinned)).toEqual({ ok: false, refused: "not_allowed" });
     const readThere = (await turn(DAD, { groupId: OTHER_GROUP })).accessToken as string;
     expect(await days(t, readThere, w.pinned)).toMatchObject({ ok: true });
-    void seyiHere;
+    void noraHere;
   });
 });
 
 describe("a calendar share is the calendar's own person's, and is audited on their workspace", () => {
   test("the share lands on the sharer's personal workspace, with one audit row", async () => {
-    const { t, seyi, turn } = await world();
-    const token = (await turn(SEYI)).accessToken as string;
+    const { t, nora, turn } = await world();
+    const token = (await turn(NORA)).accessToken as string;
     await command(t, token, { kind: "share_calendar", address: WORK });
     const rows = await t.run(async (ctx) => (await ctx.db.query("chatCalendarShares").collect()) as Doc<"chatCalendarShares">[]);
-    expect(rows).toEqual([expect.objectContaining({ userId: seyi.userId, workspaceId: seyi.workspaceId, address: WORK })]);
+    expect(rows).toEqual([expect.objectContaining({ userId: nora.userId, workspaceId: nora.workspaceId, address: WORK })]);
     const audits = await t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).filter((row) => row.action === "calendar.shared_with_chat"));
     expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({ workspaceId: seyi.workspaceId });
+    expect(audits[0]).toMatchObject({ workspaceId: nora.workspaceId });
   });
 });
 
@@ -242,8 +242,8 @@ describe("the asker's own calendar, on a turn they asked for (Dev2, 2026-11-26)"
   test("their own tag reads their own calendar with nothing shared, and the turn is told whose it is", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const ready = await turn(SEYI);
-    expect(ready.calendar).toEqual([{ handle: "seyi", address: WORK, reads: "events" }]);
+    const ready = await turn(NORA);
+    expect(ready.calendar).toEqual([{ handle: "nora", address: WORK, reads: "events" }]);
     expect(await days(t, ready.accessToken as string, w.pinned, { days: 1 })).toMatchObject({ ok: true, days: [expect.objectContaining({ address: WORK, events: 1 })] });
     // Never stored as a share: nothing of it outlives the turn.
     expect(await t.run(async (ctx) => await ctx.db.query("chatCalendarShares").collect())).toEqual([]);
@@ -252,7 +252,7 @@ describe("the asker's own calendar, on a turn they asked for (Dev2, 2026-11-26)"
   test("someone else's tag never reads it", async () => {
     const { w, t, turn } = await world();
     calendar();
-    await turn(SEYI);
+    await turn(NORA);
     const dad = await turn(DAD);
     expect(dad.calendar).toBeUndefined();
     expect(await days(t, dad.accessToken as string, w.pinned)).toEqual({ ok: false, refused: "not_allowed" });
@@ -262,8 +262,8 @@ describe("the asker's own calendar, on a turn they asked for (Dev2, 2026-11-26)"
   test("a turn nobody asked for reads none of the asker's own", async () => {
     const { w, t, turn } = await world();
     calendar();
-    await turn(SEYI);
-    const routine = await turn(SEYI, { routine: true });
+    await turn(NORA);
+    const routine = await turn(NORA, { routine: true });
     expect(routine.calendar).toBeUndefined();
     expect(await days(t, routine.accessToken as string, w.pinned)).toEqual({ ok: false, refused: "not_allowed" });
   });
@@ -271,21 +271,21 @@ describe("the asker's own calendar, on a turn they asked for (Dev2, 2026-11-26)"
   test("a shared calendar and their own are one row each", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const token = (await turn(SEYI)).accessToken as string;
+    const token = (await turn(NORA)).accessToken as string;
     await command(t, token, { kind: "share_calendar", address: WORK });
-    const again = await turn(SEYI);
-    expect(again.calendar).toEqual([{ handle: "seyi", address: WORK, reads: "events" }]);
+    const again = await turn(NORA);
+    expect(again.calendar).toEqual([{ handle: "nora", address: WORK, reads: "events" }]);
     expect(await days(t, again.accessToken as string, w.pinned, { days: 1 })).toMatchObject({ ok: true, days: [expect.objectContaining({ address: WORK })] });
   });
 
   test("the asker's own calendars stop when they leave the chat", async () => {
-    const { w, t, seyi, turn } = await world();
+    const { w, t, nora, turn } = await world();
     calendar();
-    const token = (await turn(SEYI)).accessToken as string;
+    const token = (await turn(NORA)).accessToken as string;
     expect(await days(t, token, w.pinned)).toMatchObject({ ok: true });
     await t.run(async (ctx) => {
       const chat = (await ctx.db.query("textGroups").collect())[0]!;
-      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== seyi.userId) });
+      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== nora.userId) });
     });
     expect(await days(t, token, w.pinned)).toEqual({ ok: false, refused: "not_allowed" });
   });
@@ -304,27 +304,27 @@ describe("what a turn is told it reads is what it reads (Dev2, 2026-11-27, \"Sto
     // their own calendar: the brunch test chat was told it could read none (2026-11-27).
     const { t, turn } = await world();
     calendar();
-    const own = await turn(SEYI);
+    const own = await turn(NORA);
     const dad = await turn(DAD);
     const named = async (accessToken: string) =>
       await t.run(async (ctx) => {
         const grant = (await ctx.db.query("oauthGrants").withIndex("by_access_token", (q) => q.eq("hashedAccessToken", accessToken)).unique())!;
         return await calendarSharesNamedForGrant(ctx, grant.texGroup!.groupId, grant);
       });
-    expect(await named(await hashToken(own.accessToken as string))).toEqual({ calendar: [{ handle: "seyi", address: WORK, reads: "events" }] });
+    expect(await named(await hashToken(own.accessToken as string))).toEqual({ calendar: [{ handle: "nora", address: WORK, reads: "events" }] });
     expect(await named(await hashToken(dad.accessToken as string))).toEqual({});
   });
 
   test("an own tag, someone else's tag and a routine are each told exactly the calendars their grant reads", async () => {
     const { w, t, turn } = await world();
     calendar();
-    for (const [who, extra] of [[SEYI, {}], [DAD, {}], [SEYI, { routine: true }]] as const) {
+    for (const [who, extra] of [[NORA, {}], [DAD, {}], [NORA, { routine: true }]] as const) {
       const ready = await turn(who, extra);
       expect(told(ready), `${who} ${JSON.stringify(extra)}`).toEqual(await read(t, ready, w.pinned));
     }
     // And once a share exists, the room's turns are told it and read it too.
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "share_calendar", address: WORK });
-    for (const who of [SEYI, DAD]) {
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "share_calendar", address: WORK });
+    for (const who of [NORA, DAD]) {
       const ready = await turn(who);
       expect(told(ready), who).toEqual([WORK]);
       expect(await read(t, ready, w.pinned), who).toEqual([WORK]);
@@ -338,9 +338,9 @@ describe("how much of a calendar a turn is told it sees is how much it reads (De
   test("its own person's ask, another member's, a guest's and a routine are each told what their read returns", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const everyone = { participants: [SEYI, DAD, GUEST, LINE] };
-    await command(t, (await turn(SEYI, everyone)).accessToken as string, { kind: "share_calendar", address: WORK });
-    for (const [who, extra] of [[SEYI, everyone], [DAD, everyone], [GUEST, everyone], [SEYI, { routine: true }]] as const) {
+    const everyone = { participants: [NORA, DAD, GUEST, LINE] };
+    await command(t, (await turn(NORA, everyone)).accessToken as string, { kind: "share_calendar", address: WORK });
+    for (const [who, extra] of [[NORA, everyone], [DAD, everyone], [GUEST, everyone], [NORA, { routine: true }]] as const) {
       const ready = await turn(who, extra);
       const told = ((ready.calendar as { address: string; reads: string }[] | undefined) ?? []).find((row) => row.address === WORK);
       const read = (await days(t, ready.accessToken as string, w.pinned)) as { ok: boolean; days: { text: string }[] };
@@ -355,35 +355,35 @@ describe("stopping a share says what it found (Dev2, 2026-11-27)", () => {
   test("a second stop says it was already stopped, and when, never that it was not shared", async () => {
     const { w, t, turn } = await world();
     calendar();
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "share_calendar", address: WORK });
-    const first = await command(t, (await turn(SEYI)).accessToken as string, { kind: "unshare_calendar", address: WORK });
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "share_calendar", address: WORK });
+    const first = await command(t, (await turn(NORA)).accessToken as string, { kind: "unshare_calendar", address: WORK });
     expect(first).toMatchObject({ status: "done", count: 1, unshared: { stopped: [WORK], alreadyStopped: [], neverShared: [], stillShared: [] } });
-    const again = await command(t, (await turn(SEYI)).accessToken as string, { kind: "unshare_calendar", address: WORK });
+    const again = await command(t, (await turn(NORA)).accessToken as string, { kind: "unshare_calendar", address: WORK });
     expect(again).toMatchObject({ status: "done", count: 0, unshared: { stopped: [], alreadyStopped: [{ address: WORK, at: expect.any(Number) }], neverShared: [] } });
     void w;
   });
 
   test("an address never shared here says so, and the rest still shared are named", async () => {
-    const { w, t, seyi, turn } = await world();
+    const { w, t, nora, turn } = await world();
     calendar();
-    const HOME = "seyi@home.example";
-    await connectCalendar(t, seyi.workspaceId, seyi.userId, HOME);
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "share_calendar", address: WORK });
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "share_calendar", address: HOME });
-    const one = await command(t, (await turn(SEYI)).accessToken as string, { kind: "unshare_calendar", address: HOME });
+    const HOME = "nora@home.example";
+    await connectCalendar(t, nora.workspaceId, nora.userId, HOME);
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "share_calendar", address: WORK });
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "share_calendar", address: HOME });
+    const one = await command(t, (await turn(NORA)).accessToken as string, { kind: "unshare_calendar", address: HOME });
     expect(one).toMatchObject({ unshared: { stopped: [HOME], stillShared: [WORK] } });
-    const never = await command(t, (await turn(SEYI)).accessToken as string, { kind: "unshare_calendar", address: "seyi@other.example" });
-    expect(never).toMatchObject({ count: 0, unshared: { stopped: [], alreadyStopped: [], neverShared: ["seyi@other.example"], stillShared: [WORK] } });
+    const never = await command(t, (await turn(NORA)).accessToken as string, { kind: "unshare_calendar", address: "nora@other.example" });
+    expect(never).toMatchObject({ count: 0, unshared: { stopped: [], alreadyStopped: [], neverShared: ["nora@other.example"], stillShared: [WORK] } });
     void w;
   });
 
   test("a stopped share shared again reads again", async () => {
     const { w, t, turn } = await world();
     calendar();
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "share_calendar", address: WORK });
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "unshare_calendar" });
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "share_calendar", address: WORK });
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "unshare_calendar" });
     expect(await days(t, (await turn(DAD)).accessToken as string, w.pinned)).toEqual({ ok: false, refused: "not_allowed" });
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "share_calendar", address: WORK });
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "share_calendar", address: WORK });
     expect(await days(t, (await turn(DAD)).accessToken as string, w.pinned)).toMatchObject({ ok: true });
   });
 });
@@ -393,8 +393,8 @@ describe("a shared calendar reads whole only on its own person's ask (Dev2, 2026
   test("a guest's ask and another member's both read when it is busy, never an event's words; its own person's reads it whole", async () => {
     const { w, t, turn } = await world();
     calendar();
-    const everyone = { participants: [SEYI, DAD, GUEST, LINE] };
-    await command(t, (await turn(SEYI, everyone)).accessToken as string, { kind: "share_calendar", address: WORK });
+    const everyone = { participants: [NORA, DAD, GUEST, LINE] };
+    await command(t, (await turn(NORA, everyone)).accessToken as string, { kind: "share_calendar", address: WORK });
     for (const who of [GUEST, DAD]) {
       const ready = await turn(who, everyone);
       const read = (await days(t, ready.accessToken as string, w.pinned)) as { ok: boolean; days: { text: string }[] };
@@ -402,7 +402,7 @@ describe("a shared calendar reads whole only on its own person's ask (Dev2, 2026
       expect(read.days.map((day) => day.text).join("\n"), who).not.toContain("Dinner with Ada");
       expect(JSON.parse(read.days[0]!.text), who).toMatchObject({ free_busy_only: true, calendar: WORK, date: DATE, busy: [{ from: "19:00", to: "21:00" }] });
     }
-    const own = await turn(SEYI, everyone);
+    const own = await turn(NORA, everyone);
     const asOwner = (await days(t, own.accessToken as string, w.pinned)) as { ok: boolean; days: { text: string }[] };
     expect(asOwner.days.map((day) => day.text).join("\n")).toContain("Dinner with Ada");
   });
@@ -410,8 +410,8 @@ describe("a shared calendar reads whole only on its own person's ask (Dev2, 2026
   test("a turn nobody asked for reads it as free and busy", async () => {
     const { w, t, turn } = await world();
     calendar();
-    await command(t, (await turn(SEYI)).accessToken as string, { kind: "share_calendar", address: WORK });
-    const routine = await turn(SEYI, { routine: true });
+    await command(t, (await turn(NORA)).accessToken as string, { kind: "share_calendar", address: WORK });
+    const routine = await turn(NORA, { routine: true });
     const read = (await days(t, routine.accessToken as string, w.pinned)) as { ok: boolean; days: { text: string }[] };
     expect(read.ok).toBe(true);
     expect(JSON.parse(read.days[0]!.text)).toMatchObject({ free_busy_only: true });

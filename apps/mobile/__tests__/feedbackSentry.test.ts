@@ -71,10 +71,10 @@ describe("crash reports in Sentry", () => {
     await client.initObservability();
     const event = mockSdk.options!.beforeSend({
       message: "boom",
-      request: { url: "https://context.lc/console/@seyi?note=1-projects/secret-plan.md" },
+      request: { url: "https://context.lc/console/@nora?note=1-projects/secret-plan.md" },
     });
     const url = String((event?.request as { url?: string }).url);
-    expect(url).not.toMatch(/seyi|secret-plan/);
+    expect(url).not.toMatch(/nora|secret-plan/);
   });
 
   test("crash reports switched off drop every error", async () => {

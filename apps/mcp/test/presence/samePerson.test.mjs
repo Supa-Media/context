@@ -30,9 +30,9 @@ export async function runPresenceSamePersonChecks(check) {
       return runtime.open.at(-1);
     };
 
-    const browser = await join("@seyi", "acct-seyi");
+    const browser = await join("@nora", "acct-nora");
     const colleague = await join("@priya", "acct-priya");
-    const mac = await join("@seyi", "acct-seyi");
+    const mac = await join("@nora", "acct-nora");
     const nobody = await join("@tool", null);
     const nobodyElse = await join("@other tool", null);
 

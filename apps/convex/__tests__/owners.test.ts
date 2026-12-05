@@ -51,10 +51,10 @@ async function client(t: T, clientId: string, clientName: string, softwareId?: s
 
 async function team() {
   const t = setupTest();
-  const owner = await person(t, "seyi@example.invalid", "Seyi Okafor");
-  const editor = await person(t, "sayo@example.invalid", "Sayo");
+  const owner = await person(t, "nora@example.invalid", "Nora Okafor");
+  const editor = await person(t, "tess@example.invalid", "Tess");
   const john = await person(t, "john@example.invalid", "John Adé");
-  const outsider = await person(t, "mallory@example.invalid", "Mallory Sayers");
+  const outsider = await person(t, "mallory@example.invalid", "Mallory Teller");
   const workspaceId = await createWorkspace(t, owner, "team-context", { kind: "shared", displayName: "Team" });
   await addMember(t, workspaceId, editor, "editor", owner);
   await addMember(t, workspaceId, john, "member", owner);
@@ -73,9 +73,9 @@ const search = (t: T, userId: Id<"users">, workspaceId: Id<"workspaces">, query:
 describe("who is offered", () => {
   test("members only, matched on name or address, best match first", async () => {
     const { t, editor, workspaceId } = await team();
-    const found = await search(t, editor, workspaceId, "sa");
-    // Mallory Sayers matches "sa" too, and is in another workspace.
-    expect(found.people.map((p) => p.value)).toEqual(["Sayo"]);
+    const found = await search(t, editor, workspaceId, "te");
+    // Mallory Teller matches "te" too, and is in another workspace.
+    expect(found.people.map((p) => p.value)).toEqual(["Tess"]);
     expect((await search(t, editor, workspaceId, "john@")).people.map((p) => p.value)).toEqual(["John Adé"]);
     expect((await search(t, editor, workspaceId, "ade")).people.map((p) => p.value)).toEqual(["John Adé"]);
     expect((await search(t, editor, workspaceId, "zzz")).people).toEqual([]);
@@ -84,11 +84,11 @@ describe("who is offered", () => {
   test("with nothing typed: the folder's own owners, then you, then a to z", async () => {
     const { t, editor, workspaceId } = await team();
     const plain = await search(t, editor, workspaceId, "");
-    expect(plain.people.map((p) => p.value)).toEqual(["Sayo", "John Adé", "Seyi Okafor"]);
+    expect(plain.people.map((p) => p.value)).toEqual(["Tess", "John Adé", "Nora Okafor"]);
     expect(plain.people[0].isMe).toBe(true);
-    // A folder that says "Seyi" by hand offers the member of that first name first.
-    const preferred = await search(t, editor, workspaceId, "", ["Seyi"]);
-    expect(preferred.people.map((p) => p.value)).toEqual(["Seyi Okafor", "Sayo", "John Adé"]);
+    // A folder that says "Nora" by hand offers the member of that first name first.
+    const preferred = await search(t, editor, workspaceId, "", ["Nora"]);
+    expect(preferred.people.map((p) => p.value)).toEqual(["Nora Okafor", "Tess", "John Adé"]);
   });
 
   test("a non-member gets the refusal a missing workspace gets", async () => {
@@ -112,14 +112,14 @@ describe("who is offered", () => {
 });
 
 describe("handles, never addresses", () => {
-  /** Seyi claims a handle; Sayo has one as the slug of a personal workspace; John has none. */
+  /** Nora claims a handle; Tess has one as the slug of a personal workspace; John has none. */
   async function handled() {
     const found = await team();
     const { t, owner, editor } = found;
     await t.run((ctx) =>
-      ctx.db.insert("names", { name: "seyi", kind: "user", userId: owner, claimedBy: owner, claimedAt: Date.now() }),
+      ctx.db.insert("names", { name: "nora", kind: "user", userId: owner, claimedBy: owner, claimedAt: Date.now() }),
     );
-    await createWorkspace(t, editor, "sayo");
+    await createWorkspace(t, editor, "tess");
     return found;
   }
 
@@ -127,8 +127,8 @@ describe("handles, never addresses", () => {
     const { t, editor, workspaceId } = await handled();
     const found = await search(t, editor, workspaceId, "");
     expect(found.people).toEqual([
-      { value: "@sayo", isMe: true },
-      { value: "@seyi", name: "Seyi Okafor", isMe: false },
+      { value: "@tess", isMe: true },
+      { value: "@nora", name: "Nora Okafor", isMe: false },
       { value: "John Adé", isMe: false },
     ]);
     expect(JSON.stringify(found)).not.toContain("example.invalid");
@@ -136,9 +136,9 @@ describe("handles, never addresses", () => {
 
   test("a handle, a name or an address finds them; the address is still never sent", async () => {
     const { t, editor, workspaceId } = await handled();
-    for (const typed of ["@se", "sey", "Seyi Oka", "seyi@exa"]) {
+    for (const typed of ["@no", "nor", "Nora Oka", "nora@exa"]) {
       const found = await search(t, editor, workspaceId, typed);
-      expect(found.people.map((p) => p.value)).toEqual(["@seyi"]);
+      expect(found.people.map((p) => p.value)).toEqual(["@nora"]);
       expect(JSON.stringify(found)).not.toContain("example.invalid");
     }
   });
@@ -147,19 +147,19 @@ describe("handles, never addresses", () => {
     const { t, john, workspaceId } = await handled();
     const resolved = await asUser(t, john).query(api.functions.owners.resolveOwners, {
       workspaceId,
-      words: ["seyi@example.invalid", "Sayo", "@seyi", "John Adé", "Mallory Sayers", "mallory@example.invalid", "nobody"],
+      words: ["nora@example.invalid", "Tess", "@nora", "John Adé", "Mallory Teller", "mallory@example.invalid", "nobody"],
     });
     // Already a handle, no handle to give, or not a member: left as written.
     expect(resolved).toEqual([
-      { word: "seyi@example.invalid", value: "@seyi" },
-      { word: "Sayo", value: "@sayo" },
+      { word: "nora@example.invalid", value: "@nora" },
+      { word: "Tess", value: "@tess" },
     ]);
   });
 
   test("resolving is a member's question, refused to anybody else as a missing workspace", async () => {
     const { t, outsider, workspaceId } = await handled();
     const error = await captureError(() =>
-      asUser(t, outsider).query(api.functions.owners.resolveOwners, { workspaceId, words: ["seyi@example.invalid"] }),
+      asUser(t, outsider).query(api.functions.owners.resolveOwners, { workspaceId, words: ["nora@example.invalid"] }),
     );
     expect(errorCode(error)).toBe("WORKSPACE_NOT_FOUND");
   });
@@ -206,15 +206,15 @@ describe("which agents are offered", () => {
 });
 
 describe("ranking", () => {
-  const me = { value: "Sàyọ̀ Ade", name: "Sàyọ̀ Ade", email: "s@example.invalid", isMe: true };
+  const me = { value: "Tèsś Ade", name: "Tèsś Ade", email: "s@example.invalid", isMe: true };
   test("case and accents are ignored", () => {
-    expect(matchTier(me, "sayo")).toBe(5);
+    expect(matchTier(me, "tess")).toBe(5);
     expect(matchTier(me, "ade")).toBe(4);
     expect(matchTier(me, "s@ex")).toBe(3);
   });
   test("a first name in the folder points at the member", () => {
-    expect(preferWeight(me, ["Bola", "sayo"])).toBe(1);
-    expect(preferWeight(me, ["Sàyọ̀ Ade"])).toBe(1);
+    expect(preferWeight(me, ["Bola", "tess"])).toBe(1);
+    expect(preferWeight(me, ["Tèsś Ade"])).toBe(1);
     expect(preferWeight(me, ["Ade"])).toBe(0);
   });
   test("limit is honoured", () => {

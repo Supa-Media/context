@@ -18,7 +18,7 @@ import { GROUP_JAR_PREFIX, JAR_KEY, browserJar } from "../src/vault/agent/browse
 
 const material = Buffer.from(new Uint8Array(32).fill(7)).toString("base64");
 const KEYS = { current: "k1", keys: { k1: material } };
-const GROUP = { key: "a".repeat(64), members: "b".repeat(64), from: "seyi", chat: [] };
+const GROUP = { key: "a".repeat(64), members: "b".repeat(64), from: "nora", chat: [] };
 const SIGNED_IN = {
   cookies: [{ name: "sessionKey", value: "claude-s3cret", domain: ".claude.ai", path: "/", secure: true, httpOnly: true }],
   storage: {},

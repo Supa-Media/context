@@ -36,7 +36,7 @@ const agent = (id: string, name: string, path: string): MapActor => ({
   workspaceId: "ws-a",
 });
 const finance = agent("a:finance", "Finance", plan);
-const texting = agent("a:texts", "@seyi's Texts (iMessage)", inbox[1]!);
+const texting = agent("a:texts", "@nora's Texts (iMessage)", inbox[1]!);
 const cursor = agent("a:cursor", "@maya's Cursor", inbox[4]!);
 const claude = agent("a:claude", "Claude", inbox[6]!);
 const maya: MapActor = { ...WHO.maya, path: inbox[3]!, doing: "read", at: NOW, workspaceId: "ws-a" };

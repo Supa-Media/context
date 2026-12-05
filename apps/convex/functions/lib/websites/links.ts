@@ -72,7 +72,7 @@ function normalizedRoutePath(raw: string): string | null {
 }
 
 /**
- * `/Public%20Worship` names the page `/Public Worship`. Decoded before it is
+ * `/Harbor%20Choir` names the page `/Harbor Choir`. Decoded before it is
  * checked, because the checks are about the path a person meant; an encoded
  * `/` or `\\` is refused outright rather than decoded into a different path.
  */
@@ -87,7 +87,7 @@ function decodedRoutePath(raw: string): string | null {
 
 /**
  * A route as a Markdown link target: each segment percent-encoded, so a page
- * called `Public Worship` is `/Public%20Worship` — a raw space ends a link
+ * called `Harbor Choir` is `/Harbor%20Choir` — a raw space ends a link
  * target, which is how every link to such a page came out as plain text.
  */
 export function websiteHrefFor(routePath: string): string {

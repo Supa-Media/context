@@ -116,7 +116,7 @@ test("the reply reaches the seat that asked, not only the folder's holder", { sk
   w.send(OPS_MAIL, "grok-bot", "Net burn is $1,116. What's the top savings move?", { to: "muse" });
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [OPS_MAIL], "Operations' holder hears the line");
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Please take these four to Seyi for a yes.", { to: "grok-bot", kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Please take these four to Nora for a yes.", { to: "grok-bot", kind: "ask" });
   const grok = w.waiting("grok-bot");
   assert.deepEqual(grok.map((item) => item.note), [OPS_MAIL], "Grok Bot, holding the asking seat, hears Muse's answer");
   assert.equal(grok[0].from, "muse");
@@ -146,7 +146,7 @@ test("a line that names a bot reaches it after it left its seat, and the success
   w.send(OPS_MAIL, "grok-bot", "What's the top savings move?");
   w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Grok Bot, can you take this to Seyi?", { to: "grok-bot", kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Grok Bot, can you take this to Nora?", { to: "grok-bot", kind: "ask" });
   assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [OPS_MAIL], "the named bot hears it");
   assert.equal(w.waiting("grok-bot")[0].ask, true);
   assert.ok(w.told.some((message) => message.bot === "grok-bot" && message.note === OPS_MAIL), "its webhook is called");
@@ -167,13 +167,13 @@ test("answering in the note clears the ask, and a later note keeps it an ask unt
   const w = world();
   w.send(OPS_MAIL, "grok-bot", "Status: net burn unchanged.", { to: "muse" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Take these four to Seyi?", { to: "grok-bot", kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Take these four to Nora?", { to: "grok-bot", kind: "ask" });
   w.tick(60_000);
   w.send(OPS_MAIL, "muse", "Also: exe.dev is cancelled.", { to: "grok-bot" });
   const counts = w.routines.state().inbox.find((row) => row.bot === "grok-bot");
   assert.deepEqual({ count: counts.count, asks: counts.asks }, { count: 1, asks: 1 }, "a plain note after an ask does not close it");
   w.tick(60_000);
-  w.send(OPS_MAIL, "grok-bot", "Texted Seyi the four.", { to: "muse" });
+  w.send(OPS_MAIL, "grok-bot", "Texted Nora the four.", { to: "muse" });
   assert.deepEqual(w.waiting("grok-bot"), [], "Grok Bot's answer in the note clears it");
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [OPS_MAIL], "and Muse hears the answer");
 });
@@ -189,7 +189,7 @@ test("a reply in an area a person holds with no delegate still reaches the bot t
 
 test("a reply in a bot's own mail folder reaches its correspondent", { skip }, () => {
   const w = world();
-  w.send(MUSE_MAIL, "muse", "Can you take the four cuts to Seyi?", { to: "grok-bot", kind: "ask" });
+  w.send(MUSE_MAIL, "muse", "Can you take the four cuts to Nora?", { to: "grok-bot", kind: "ask" });
   assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [MUSE_MAIL], "the folder's bot hears it, as before");
   w.tick(60_000);
   w.send(MUSE_MAIL, "grok-bot", "Done, he said yes to two.", { to: "muse" });
@@ -247,14 +247,14 @@ test("a check-in says which waiting lines are asks, and where to answer", { skip
   const w = world();
   w.send(OPS_MAIL, "grok-bot", "What's the top move?", { to: "muse" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Take these four to Seyi?", { to: "grok-bot", kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Take these four to Nora?", { to: "grok-bot", kind: "ask" });
   const store = { objectBots: { check: async (bot) => ({ previousAt: Date.now(), items: w.routines.inbox.check(bot) }) } };
   const answer = await botCheckAnswer(store, "Grok Bot", null, Date.now(), async () => [{ bot: "Grok Bot", name: "grok-bot" }]);
   const text = answer.content[0].text;
   assert.match(text, /- ask \(answer or close it\) from muse/);
   assert.match(text, new RegExp(OPS_MAIL));
   assert.match(text, /Answer each ask in the note it names/);
-  assert.doesNotMatch(text, /four to Seyi/, "never the message's words");
+  assert.doesNotMatch(text, /four to Nora/, "never the message's words");
 });
 
 // One note per pair of seats (`mail/boundBot.js` `seatNoteOf`): the object says which one area each bot holds, and a

@@ -90,8 +90,8 @@ function seededStore(): KeyValueStore {
 const MY_WORKSPACES = [
   {
     workspaceId: HERE,
-    slug: "seyi",
-    displayName: "seyi",
+    slug: "nora",
+    displayName: "nora",
     kind: "personal",
     role: "owner",
   },

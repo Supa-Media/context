@@ -24,9 +24,9 @@ async function json(response: Response): Promise<Record<string, unknown>> {
 
 async function aBot(role: "owner" | "editor" | "member" = "owner") {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.invalid");
-  const supa = await createWorkspace(t, seyi, "supa", { kind: "shared" });
-  let person = seyi;
+  const nora = await createUser(t, "nora@example.invalid");
+  const supa = await createWorkspace(t, nora, "supa", { kind: "shared" });
+  let person = nora;
   if (role !== "owner") {
     person = await createUser(t, "kim@example.invalid");
     await addMember(t, supa, person, role);
@@ -79,10 +79,10 @@ describe("a bot's helpers", () => {
     const { t, supa } = await aBot();
     let n = 0;
     const helperId = () => `hlp_${(n++).toString(16).padStart(16, "0")}`;
-    for (const note of ["bots/grok-bot/helpers/x.md", "bots/seyi/architect/helpers/2026-11-28-x.md", "areas/eng/bots/seyi/grok-bot/helpers/x.md"]) {
+    for (const note of ["bots/grok-bot/helpers/x.md", "bots/nora/architect/helpers/2026-11-28-x.md", "areas/eng/bots/nora/grok-bot/helpers/x.md"]) {
       expect(await start(t, supa, { helperId: helperId(), note })).toMatchObject({ ticket: expect.any(String) });
     }
-    for (const note of ["bots/a/b/c/helpers/x.md", "../bots/grok-bot/helpers/x.md", "x/../bots/grok-bot/helpers/x.md", "bots/seyi/grok-bot/helpers/../x.md", "bots/Seyi/grok-bot/helpers/x.md", "bots/grok-bot/x.md"]) {
+    for (const note of ["bots/a/b/c/helpers/x.md", "../bots/grok-bot/helpers/x.md", "x/../bots/grok-bot/helpers/x.md", "bots/nora/grok-bot/helpers/../x.md", "bots/Nora/grok-bot/helpers/x.md", "bots/grok-bot/x.md"]) {
       expect(await start(t, supa, { helperId: helperId(), note })).toMatchObject({ error: "A helper's note lives in its bot's helpers folder." });
     }
   });

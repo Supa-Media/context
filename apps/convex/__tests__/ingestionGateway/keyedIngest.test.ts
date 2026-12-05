@@ -16,7 +16,7 @@ import type { TestConvex } from "../fixtures.helpers";
 import { BINDING, ready, resolvedTicket } from "./fixtures.helpers";
 
 async function bindingBody(t: TestConvex) {
-  return await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+  return await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
 }
 
 // The first route call in a file pays the cold start of the whole function bundle.

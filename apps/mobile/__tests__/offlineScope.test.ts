@@ -138,7 +138,7 @@ async function settle(turns = 4) {
 /** One context, whose role this file changes between mounts. */
 function asRole(role: string) {
   queryResults[getFunctionName(api.functions.workspaces.listMyWorkspaces)] = [
-    { workspaceId: WORKSPACE, slug: "seyi", displayName: "seyi", kind: "personal", role },
+    { workspaceId: WORKSPACE, slug: "nora", displayName: "nora", kind: "personal", role },
   ];
 }
 

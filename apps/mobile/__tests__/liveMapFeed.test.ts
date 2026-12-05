@@ -37,8 +37,8 @@ describe("one event, in words", () => {
       [ev.read(1, "ws-p", "1-projects/pricing.md", WHO.maya), false, "Maya read Pricing"],
       [ev.edit(1, "ws-p", "1-projects/pricing.md", WHO.jon), true, "Jon is editing Pricing"],
       [ev.edit(1, "ws-p", "1-projects/pricing.md", WHO.jon), false, "Jon edited Pricing"],
-      [ev.create(1, "ws-p", "1-projects/launch-recap.md"), true, "Seyi's Claude is writing a new note, launch-recap"],
-      [ev.create(1, "ws-p", "1-projects/launch-recap.md"), false, "Seyi's Claude wrote a new note, launch-recap"],
+      [ev.create(1, "ws-p", "1-projects/launch-recap.md"), true, "Nora's Claude is writing a new note, launch-recap"],
+      [ev.create(1, "ws-p", "1-projects/launch-recap.md"), false, "Nora's Claude wrote a new note, launch-recap"],
     ];
     for (const [e, now, words] of cases) {
       const parts = eventParts(e, now, book);
@@ -56,10 +56,10 @@ describe("one event, in words", () => {
   });
 
   test("a move between workspaces names the workspace and the folder", () => {
-    const seyi = { id: "p:seyi", kind: "person" as const, name: "Seyi" };
-    const e = ev.move(1, "ws-p", "0-inbox/call-with-dana.md", "1-projects/call-with-dana.md", seyi, "ws-s");
+    const nora = { id: "p:nora", kind: "person" as const, name: "Nora" };
+    const e = ev.move(1, "ws-p", "0-inbox/call-with-dana.md", "1-projects/call-with-dana.md", nora, "ws-s");
     // The title is the note's where it landed.
-    expect(line({ actor: e.actor, parts: eventParts(e, false, book) })).toBe("Seyi moved Call with Dana to Supa › Projects");
+    expect(line({ actor: e.actor, parts: eventParts(e, false, book) })).toBe("Nora moved Call with Dana to Supa › Projects");
   });
 
   test("a hostile file name is isolated rather than reversing the line", () => {
@@ -74,7 +74,7 @@ describe("the live feed", () => {
   const now = 1_000_000;
   const actors: MapActor[] = [
     { id: WHO.maya.id, kind: "person", name: "Maya", path: "1-projects/pricing.md", doing: "read", at: now, workspaceId: "ws-p" },
-    { id: WHO.claude.id, kind: "agent", name: "Seyi's Claude", path: "2-areas/finance.md", doing: "read", at: now - 5_000, workspaceId: "ws-p" },
+    { id: WHO.claude.id, kind: "agent", name: "Nora's Claude", path: "2-areas/finance.md", doing: "read", at: now - 5_000, workspaceId: "ws-p" },
     // A tool whose last call was minutes ago is not "reading" any more.
     { id: "a:old", kind: "agent", name: "Codex", path: "index.md", doing: "edit", at: now - 5 * 60_000, workspaceId: "ws-p" },
     { id: "p:idle", kind: "person", name: "Ruth", path: null, doing: "idle", at: now, workspaceId: "ws-p" },
@@ -89,8 +89,8 @@ describe("the live feed", () => {
     const feed = liveFeed({ actors, events, now, book });
     expect(feed.map(line)).toEqual([
       "Maya is reading Pricing",
-      "Seyi's Claude is reading finance",
-      "Seyi's Claude read Pricing",
+      "Nora's Claude is reading finance",
+      "Nora's Claude read Pricing",
       "Codex edited index",
     ]);
     expect(feed.map((item) => whenText(item, now))).toEqual(["now", "now", "just now", "5 min ago"]);
@@ -143,13 +143,13 @@ describe("who is working", () => {
 
 describe("moves between workspaces", () => {
   test("one row per direction, counted in the window, busiest first", () => {
-    const seyi = { id: "p:seyi", kind: "person" as const, name: "Seyi" };
+    const nora = { id: "p:nora", kind: "person" as const, name: "Nora" };
     const events = [
-      ev.move(10, "ws-p", "0-inbox/a.md", "1-projects/a.md", seyi, "ws-s"),
-      ev.move(20, "ws-p", "0-inbox/b.md", "1-projects/b.md", seyi, "ws-s"),
-      ev.move(30, "ws-s", "1-projects/c.md", "0-inbox/c.md", seyi, "ws-p"),
-      ev.move(40, "ws-p", "0-inbox/d.md", "1-projects/d.md", seyi),
-      ev.move(5, "ws-p", "0-inbox/e.md", "1-projects/e.md", seyi, "ws-s"),
+      ev.move(10, "ws-p", "0-inbox/a.md", "1-projects/a.md", nora, "ws-s"),
+      ev.move(20, "ws-p", "0-inbox/b.md", "1-projects/b.md", nora, "ws-s"),
+      ev.move(30, "ws-s", "1-projects/c.md", "0-inbox/c.md", nora, "ws-p"),
+      ev.move(40, "ws-p", "0-inbox/d.md", "1-projects/d.md", nora),
+      ev.move(5, "ws-p", "0-inbox/e.md", "1-projects/e.md", nora, "ws-s"),
     ];
     const rows = crossMoveRows(events, 10, 100, book);
     expect(rows.map((r) => `${r.fromName} → ${r.toName} ${r.count}`)).toEqual(["Personal → Supa 2", "Supa → Personal 1"]);

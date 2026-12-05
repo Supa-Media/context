@@ -34,7 +34,7 @@ async function show(props: Parameters<typeof BotHookView>[0]) {
   await act(async () => root.render(createElement(BotHookView, props)));
 }
 
-const ROW: HookRow = { bot: "finance", host: "bot.example.com", headerEnds: "1234", setByName: "seyi", lastCallAt: 1, lastCallOk: true, lastCallStatus: 200, canReplace: true };
+const ROW: HookRow = { bot: "finance", host: "bot.example.com", headerEnds: "1234", setByName: "nora", lastCallAt: 1, lastCallOk: true, lastCallStatus: 200, canReplace: true };
 
 describe("a bot's webhook on its page", () => {
   test("by hand, saving sends the address, header and a fresh signing key; the key is shown once only with no header", async () => {
@@ -69,7 +69,7 @@ describe("a bot's webhook on its page", () => {
     const test_ = jest.fn(async () => ({ ok: false, status: 503 }));
     await show({ bot: "Finance", row: ROW, canEdit: true, save: async () => {}, test: test_ });
     expect(one("area-panel-hook-saved").textContent).toBe("Webhook at bot.example.com");
-    // Dev, 2026-11-27: "what does this mean? and why do we have to show it", of "Header ends … · set by @seyi".
+    // Dev, 2026-11-27: "what does this mean? and why do we have to show it", of "Header ends … · set by @nora".
     expect(all("area-panel-hook-detail")).toHaveLength(0);
     expect(document.body.textContent).not.toContain("1234");
     expect(all("area-panel-hook-address")).toHaveLength(0);

@@ -351,7 +351,7 @@ export async function runFormTargetingAndConcurrencyChecks(check, harness) {
     const answer = (parsed.responses || []).find((response) => response.id === responseId);
     check(
       "...and counts both voters, each named once",
-      JSON.stringify([...(answer?.votes || [])].sort()) === JSON.stringify(["@ed", "@seyi"]),
+      JSON.stringify([...(answer?.votes || [])].sort()) === JSON.stringify(["@ed", "@nora"]),
     );
   }
 
@@ -569,7 +569,7 @@ export async function runFormTargetingAndConcurrencyChecks(check, harness) {
       scopes: ["context:read", "context:write", "context:private"],
       clientId: "mcp_client_forms_weak",
       userId: "user_weak",
-      alsoMemberOf: [{ workspaceId: "ws_seyi", role: "owner" }],
+      alsoMemberOf: [{ workspaceId: "ws_nora", role: "owner" }],
     });
     const weakEnv = {
       ...env,

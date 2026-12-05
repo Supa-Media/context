@@ -43,7 +43,7 @@ describe("the send is scheduled, for an address and for a @name", () => {
   });
 
   /**
-   * The bug this replaced: "@lunavale invited @shyoh and no email arrived".
+   * The bug this replaced: "@lunavale invited @wren and no email arrived".
    * A handle used to queue nothing at all, so being invited by name was
    * invisible unless the invitee happened to open the app.
    */

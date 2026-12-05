@@ -62,16 +62,16 @@ const OWN = { slug: "testagent1", kind: "personal", role: "owner" };
 
 function meeting(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
   return {
-    id: "seyi@example.test:lw",
+    id: "nora@example.test:lw",
     title: "Leadership Weekly",
     startsAt: new Date(Date.now() + 4 * 60_000).toISOString(),
     endsAt: new Date(Date.now() + 64 * 60_000).toISOString(),
     attendees: [
-      { name: "Seyi", email: "seyi@example.test", self: true, via: "calendar" },
+      { name: "Nora", email: "nora@example.test", self: true, via: "calendar" },
       { name: "Zay", email: "zay@example.test", via: "calendar" },
     ],
     conferenceUrl: "https://meet.google.com/abc-defg-hij",
-    account: "seyi@example.test",
+    account: "nora@example.test",
     ...overrides,
   };
 }
@@ -145,11 +145,11 @@ describe("what a join records", () => {
     const input = joinStartInput(meeting());
     expect(input.title).toBe("Leadership Weekly");
     expect(input.attendees?.map((a) => a.name)).toEqual(["Zay"]);
-    expect(input.source).toEqual({ kind: "meet", url: "https://meet.google.com/abc-defg-hij", calendarEventId: "seyi@example.test:lw" });
+    expect(input.source).toEqual({ kind: "meet", url: "https://meet.google.com/abc-defg-hij", calendarEventId: "nora@example.test:lw" });
   });
 
   test("a meeting with no call link is in person", () => {
-    expect(joinStartInput(meeting({ conferenceUrl: undefined })).source).toEqual({ kind: "in-person", calendarEventId: "seyi@example.test:lw" });
+    expect(joinStartInput(meeting({ conferenceUrl: undefined })).source).toEqual({ kind: "in-person", calendarEventId: "nora@example.test:lw" });
   });
 
   test("when it starts is said plainly", () => {
@@ -236,7 +236,7 @@ describe("the next-up pill beside the +", () => {
     expect(document.body.textContent).toContain("in 4 min · Google Meet");
     expect(document.body.textContent).toContain("Join and take notes");
     press("next-up-join");
-    expect(joined).toEqual(["seyi@example.test:lw"]);
+    expect(joined).toEqual(["nora@example.test:lw"]);
     unmount();
   });
 
@@ -286,7 +286,7 @@ describe("the next-up pill beside the +", () => {
     act(() => {
       setScheduledMeetings({
         status: "ready",
-        meetings: [meeting({ id: "seyi@example.test:other", title: "Design review", startsAt: new Date(soon).toISOString(), endsAt: new Date(soon + 1_800_000).toISOString() })],
+        meetings: [meeting({ id: "nora@example.test:other", title: "Design review", startsAt: new Date(soon).toISOString(), endsAt: new Date(soon + 1_800_000).toISOString() })],
         reconnect: [],
       });
     });

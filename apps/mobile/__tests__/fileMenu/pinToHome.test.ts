@@ -37,7 +37,7 @@ describe("Pin to Home, dispatched", () => {
     const toggled: [string, string][] = [];
     const context: ActionContext = {
       files: {} as FileBrowser,
-      contextLabel: "@seyi",
+      contextLabel: "@nora",
       select: () => {},
       setDialog: () => {},
       writeClipboard: () => {},

@@ -14,21 +14,21 @@ import { anchorFromQuery, noteFromQuery, noteHref } from "../features/console/na
  */
 describe("noteHref with an anchor", () => {
   test("no anchor is the plain note link, unchanged", () => {
-    expect(noteHref("seyi", "1-projects/a.md")).toBe("/console/@seyi?note=1-projects%2Fa.md");
+    expect(noteHref("nora", "1-projects/a.md")).toBe("/console/@nora?note=1-projects%2Fa.md");
   });
 
   test("an anchor is embedded as path#anchor, then the whole value is encoded", () => {
-    expect(noteHref("seyi", "0-inbox/email/name-at-example-com/2026-09-07", "msg-0123456789abcdef")).toBe(
-      "/console/@seyi?note=0-inbox%2Femail%2Fname-at-example-com%2F2026-09-07%23msg-0123456789abcdef",
+    expect(noteHref("nora", "0-inbox/email/name-at-example-com/2026-09-07", "msg-0123456789abcdef")).toBe(
+      "/console/@nora?note=0-inbox%2Femail%2Fname-at-example-com%2F2026-09-07%23msg-0123456789abcdef",
     );
   });
 
   test("an empty anchor is the same as none", () => {
-    expect(noteHref("seyi", "1-projects/a.md", "")).toBe("/console/@seyi?note=1-projects%2Fa.md");
+    expect(noteHref("nora", "1-projects/a.md", "")).toBe("/console/@nora?note=1-projects%2Fa.md");
   });
 
   test("round-trips through noteFromQuery and anchorFromQuery", () => {
-    const href = noteHref("seyi", "0-inbox/email/name-at-example-com/2026-09-07", "msg-0123456789abcdef");
+    const href = noteHref("nora", "0-inbox/email/name-at-example-com/2026-09-07", "msg-0123456789abcdef");
     const query = decodeURIComponent(href.split("?note=")[1]!);
     expect(noteFromQuery(query)).toBe("0-inbox/email/name-at-example-com/2026-09-07");
     expect(anchorFromQuery(query)).toBe("msg-0123456789abcdef");

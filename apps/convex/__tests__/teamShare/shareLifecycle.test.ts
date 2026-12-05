@@ -259,16 +259,16 @@ describe("it is not a way around anything", () => {
   test("a personal share still refuses everybody but its recipient", async () => {
     const t = setupTest();
     const { ownerId, memberId, workspaceId } = await scenario(t);
-    const lk = await createUser(t, "lk@example.invalid");
-    await createWorkspace(t, lk, "lk");
+    const juno = await createUser(t, "juno@example.invalid");
+    await createWorkspace(t, juno, "juno");
 
     const { token } = await asUser(t, ownerId).mutation(
       api.functions.shares.createShare,
-      { workspaceId, path: NOTE, recipient: "@lk" },
+      { workspaceId, path: NOTE, recipient: "@juno" },
     );
 
     expect(
-      await asUser(t, lk).query(api.functions.shares.resolveShare, { token }),
+      await asUser(t, juno).query(api.functions.shares.resolveShare, { token }),
     ).not.toBeNull();
     // A member of the context is still not the person it was addressed to.
     expect(
@@ -280,7 +280,7 @@ describe("it is not a way around anything", () => {
 /**
  * WHAT AN UNAUTHENTICATED CRAWLER IS TOLD ABOUT A READABLE LINK.
  *
- * `/console/@seyi?note=…` is **guessable**, so this is the one preview lookup
+ * `/console/@nora?note=…` is **guessable**, so this is the one preview lookup
  * whose argument an attacker can construct. What bounds it is that it answers
  * only for notes the owner has explicitly team-linked: everything else is one
  * `null`, byte-identical to a note that does not exist.
@@ -384,12 +384,12 @@ describe("the readable link's preview", () => {
   test("a personal share is invisible here, token and all", async () => {
     const t = setupTest();
     const { ownerId, workspaceId } = await scenario(t);
-    const lk = await createUser(t, "lk@example.invalid");
-    await createWorkspace(t, lk, "lk");
+    const juno = await createUser(t, "juno@example.invalid");
+    await createWorkspace(t, juno, "juno");
 
     const { token } = await asUser(t, ownerId).mutation(
       api.functions.shares.createShare,
-      { workspaceId, path: NOTE, recipient: "@lk" },
+      { workspaceId, path: NOTE, recipient: "@juno" },
     );
 
     const answer = await preview(t, "owner-workspace", NOTE);

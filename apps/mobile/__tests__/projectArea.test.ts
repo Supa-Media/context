@@ -28,9 +28,9 @@ import { CAFE, NOTES, all, host, mount, one, press, strip, unmountAll, windowOf,
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: {} },
-  { path: "areas/finance/about.md", properties: { owner: "@seyi" } },
-  { path: "areas/engineering/about.md", properties: { owner: "@sayo" } },
-  { path: "areas/engineering/ci-cd/about.md", properties: { owner: "@sayo", area: "true" } },
+  { path: "areas/finance/about.md", properties: { owner: "@nora" } },
+  { path: "areas/engineering/about.md", properties: { owner: "@tess" } },
+  { path: "areas/engineering/ci-cd/about.md", properties: { owner: "@tess", area: "true" } },
 ];
 
 beforeEach(() => {

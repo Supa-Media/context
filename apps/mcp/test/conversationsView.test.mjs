@@ -108,7 +108,7 @@ test("nothing writes over the conversations file, and no tool may", async () => 
   await assert.rejects(() => objects.put(KEY, "{}"), TexObjectRefused);
   await assert.rejects(() => objects.put(KEY, HISTORY_VIEW_MARKER), TexObjectRefused, "nor turned into the history");
   assert.ok(await objects.put(KEY, CONVERSATIONS_VIEW_MARKER));
-  for (const path of ["tex/conversations.ledger.json", "@seyi/tex/Conversations.Ledger.JSON", "tex/groups/blue-fox/conversations.ledger.json"]) {
+  for (const path of ["tex/conversations.ledger.json", "@nora/tex/Conversations.Ledger.JSON", "tex/groups/blue-fox/conversations.ledger.json"]) {
     assert.equal(isChatHistoryPath(path), true, path);
   }
   assert.equal(isChatHistoryPath("projects/conversations.ledger.json"), false);

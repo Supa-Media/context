@@ -92,7 +92,7 @@ export async function runEmailReadChecks(check) {
     );
     // A few every-word results are not the end of it (2026-10-22): "Google Voice
     // receipt" found the colleague asking for the receipt, never Google's own.
-    const ASKED = { ...LIVE, id: "18c0aaaa", from: "Kansi <kansi@example.com>", subject: "Fwd: receipt for the Google Voice charge?", snippet: "Can you send me the receipt" };
+    const ASKED = { ...LIVE, id: "18c0aaaa", from: "Rhea <rhea@example.com>", subject: "Fwd: receipt for the Google Voice charge?", snippet: "Can you send me the receipt" };
     const RECEIPT = { ...LIVE, id: "18c0bbbb", from: "Google Payments <payments-noreply@google.com>", subject: "Your Google Voice order", snippet: "Amount paid $25.26" };
     controlPlane.flags.mailResults = (query) => (query.startsWith("{") ? [ASKED, RECEIPT] : [ASKED]);
     before = controlPlane.mailReadCalls.length;

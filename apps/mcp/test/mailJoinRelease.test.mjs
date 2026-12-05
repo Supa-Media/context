@@ -34,7 +34,7 @@ import { withServedTree } from "./servedTree.mjs";
 
 const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
 // The bot's card now, in its new person's folder; its earlier card was archived, so no other card signs "urkel".
-const CARD = "---\nholder: Urkel\nkind: agent\nbot: claude\nmail_name: urkel\nbelongs_to: \"@seyi\"\n---\n\n# Urkel\n";
+const CARD = "---\nholder: Urkel\nkind: agent\nbot: claude\nmail_name: urkel\nbelongs_to: \"@nora\"\n---\n\n# Urkel\n";
 const NOTE = "areas/design/mail/urkel.md";
 
 function send(text, entry) {
@@ -45,7 +45,7 @@ function send(text, entry) {
 
 async function world(actor, { bot = null } = {}) {
   const base = createMemoryStore();
-  await base.put("bots/seyi/urkel/about.md", CARD);
+  await base.put("bots/nora/urkel/about.md", CARD);
   await base.put(NOTE, "# Mail with Urkel\n");
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
@@ -53,7 +53,7 @@ async function world(actor, { bot = null } = {}) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
   });
-  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Claude · @seyi", clientName: "Claude", grantId: "grant-1", ...actor };
+  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Claude · @nora", clientName: "Claude", grantId: "grant-1", ...actor };
   const served = store.treeFacts;
   store.treeFacts = async (request) =>
     request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
@@ -113,16 +113,16 @@ const said = (result) => result.content.map((part) => part.text).join("\n");
 
 test("a left line parses, and the roster is who joined and has not left since", () => {
   let text = "# Plan\n";
-  text = send(text, { at: "2026-12-04T10:00:00.000Z", from: "urkel", app: "Urkel · @seyi", kind: "joined" });
+  text = send(text, { at: "2026-12-04T10:00:00.000Z", from: "urkel", app: "Urkel · @nora", kind: "joined" });
   text = send(text, { at: "2026-12-04T10:01:00.000Z", from: "muse", app: "Grok", kind: "joined" });
-  text = send(text, { at: "2026-12-04T10:02:00.000Z", from: "urkel", app: "Urkel · @seyi", kind: "left" });
-  assert.match(text, /- 2026-12-04T10:02:00\.000Z urkel \(Urkel · @seyi\) left\n/);
+  text = send(text, { at: "2026-12-04T10:02:00.000Z", from: "urkel", app: "Urkel · @nora", kind: "left" });
+  assert.match(text, /- 2026-12-04T10:02:00\.000Z urkel \(Urkel · @nora\) left\n/);
   const { events } = mail.parseMail(text);
   assert.deepEqual(events.map((event) => [event.from, event.kind]), [["urkel", "joined"], ["muse", "joined"], ["urkel", "left"]]);
-  assert.equal(mail.describeEntry(events[2]), "- 2026-12-04T10:02:00.000Z urkel (Urkel · @seyi) left");
+  assert.equal(mail.describeEntry(events[2]), "- 2026-12-04T10:02:00.000Z urkel (Urkel · @nora) left");
   assert.deepEqual(mail.joinedNames(events), ["muse"]);
   // Joining again after a leave is in again.
-  text = send(text, { at: "2026-12-04T10:03:00.000Z", from: "urkel", app: "Urkel · @seyi", kind: "joined" });
+  text = send(text, { at: "2026-12-04T10:03:00.000Z", from: "urkel", app: "Urkel · @nora", kind: "joined" });
   assert.deepEqual(mail.joinedNames(mail.parseMail(text).events), ["urkel", "muse"]);
 });
 
@@ -141,7 +141,7 @@ test("a thread waiting on a name that left stops waiting, and so does the Mail p
 });
 
 test("a leave writes a left line, and the roster no longer lists the name", async () => {
-  const { store, text, asked } = await world({ role: "editor", name: "@seyi" }, { bot: "urkel" });
+  const { store, text, asked } = await world({ role: "editor", name: "@nora" }, { bot: "urkel" });
   const joined = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: NOTE, mail: { join: "urkel" } });
   assert.equal(joined.isError, undefined, said(joined));
   const box = /mailbox: (mb_[a-z0-9]+)/.exec(said(joined))[1];
@@ -150,7 +150,7 @@ test("a leave writes a left line, and the roster no longer lists the name", asyn
   assert.match(said(left), /mail: left areas\/design\/mail\/urkel\.md as urkel/);
   assert.deepEqual(asked.leave, [{ path: NOTE, name: "urkel" }]);
   const events = mail.parseMail(await text(NOTE)).events;
-  assert.deepEqual(events.map((event) => [event.from, event.kind, event.app]), [["urkel", "joined", "Urkel · @seyi"], ["urkel", "left", "Urkel · @seyi"]]);
+  assert.deepEqual(events.map((event) => [event.from, event.kind, event.app]), [["urkel", "joined", "Urkel · @nora"], ["urkel", "left", "Urkel · @nora"]]);
   const roster = await toolReadMail(store, "team", RULES, new PrivacyOverrides(), { path: NOTE, mail: "all" });
   assert.match(said(roster), /joined: nobody yet/);
   // Leaving again is harmless: nothing to leave, and no second line.
@@ -164,7 +164,7 @@ test("a leave writes a left line, and the roster no longer lists the name", asyn
 });
 
 test("leave goes alone, and leave: false beside a join is a join", async () => {
-  const { store, asked } = await world({ role: "editor", name: "@seyi" });
+  const { store, asked } = await world({ role: "editor", name: "@nora" });
   const mixed = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: NOTE, mail: { leave: true, text: "bye" } });
   assert.equal(mixed.isError, true);
   assert.match(said(mixed), /mail\.leave goes alone/);
@@ -175,7 +175,7 @@ test("leave goes alone, and leave: false beside a join is a join", async () => {
 });
 
 test("setup_bot from the card's own person's login takes over its earlier card's joins, and says so", async () => {
-  const { store, asked } = await world({ role: "editor", name: "@seyi" });
+  const { store, asked } = await world({ role: "editor", name: "@nora" });
   const result = await toolSetArea(store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Urkel" });
   assert.equal(result.isError, undefined, said(result));
   assert.deepEqual(asked.handOver, [{ name: "urkel", fromGrants: ["grant-earlier"] }]);
@@ -194,7 +194,7 @@ test("an owner binding someone else's bot takes nobody's joins", async () => {
 });
 
 test("a name a live connection holds says how a moved bot takes its joins over", async () => {
-  const { store } = await world({ role: "editor", name: "@seyi" }, { bot: "urkel" });
+  const { store } = await world({ role: "editor", name: "@nora" }, { bot: "urkel" });
   store.mail.join = async () => ({ error: "name_taken" });
   const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: NOTE, mail: { join: "urkel" } });
   assert.equal(result.isError, true);

@@ -4,7 +4,7 @@
  *
  * A title field, then the task's few properties as buttons — Priority,
  * Owner, + Tag, Due date — then Cancel and Add task. Enter adds and keeps the
- * composer open, empty, for the next one; Escape closes it. Typing `@Sayo`
+ * composer open, empty, for the next one; Escape closes it. Typing `@Tess`
  * in the title assigns the task: the word is looked up with the same owner
  * search the picker uses (`resolveMention`), and taken out of the title only
  * when it names exactly one person or agent — otherwise it stays as typed and
@@ -271,7 +271,7 @@ export function QuickAddComposer({
         )}
       </View>
       <Text variant="treeMeta" style={styles.tip} testID="quick-add-tip">
-        Tip: you can also type @Sayo to assign while you write.
+        Tip: you can also type @Tess to assign while you write.
       </Text>
       {menu?.kind === "priority" ? (
         <ComposerMenu

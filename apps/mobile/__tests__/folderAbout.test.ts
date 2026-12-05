@@ -80,7 +80,7 @@ const listing = (path: string, entries: FileEntry[]): FolderListing => ({
 });
 
 const NOTES: ListNote[] = [
-  { path: "1-projects/web/about.md", updatedAt: 50, properties: { status: "active", owner: "Seyi" }, heading: "Website folder", lede: "Publish a folder as a site." },
+  { path: "1-projects/web/about.md", updatedAt: 50, properties: { status: "active", owner: "Nora" }, heading: "Website folder", lede: "Publish a folder as a site." },
   { path: "1-projects/app/index.md", updatedAt: 40, properties: { status: "paused" } },
   { path: "1-projects/do this/README.md", updatedAt: 30, properties: {}, lede: "Folder placeholder." },
   { path: "1-projects/loose.md", updatedAt: 20, properties: {} },
@@ -90,7 +90,7 @@ const LONG_LIST = "# Design\n\n- Brand colours\n- Type scale\n- Icon rules\n- Wh
 
 const BODIES: Record<string, string> = {
   "1-projects/web/about.md": "---\nstatus: active\n---\n# Website folder\n\nPublish a [folder](https://example.invalid) as a site.\n\n## Domains\n\nOne per site.\n",
-  "index.md": "# Seyi\n\nEverything I am working on.\n",
+  "index.md": "# Nora\n\nEverything I am working on.\n",
   "1-projects/do this/README.md": "Folder placeholder.\n\nObject storage has no empty folders.\n",
   "1-projects/fresh/about.md": "",
   "3-resources/design/about.md": LONG_LIST,
@@ -138,7 +138,7 @@ async function mount(folder: FileEntry, list: FolderListing, page: FolderPageHos
           entry: folder,
           listing: list,
           canSetVisibility: true,
-          contextLabel: "@seyi",
+          contextLabel: "@nora",
           onSelect: (path: string) => void selected.push(path),
           page,
         }),

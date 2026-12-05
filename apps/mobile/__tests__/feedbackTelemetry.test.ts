@@ -39,19 +39,19 @@ describe("the activity log a report can carry", () => {
   });
 
   test("screens are logged as cleaned routes, never a note's address", () => {
-    client.trackScreen("/console/@seyi/1-projects/launch-plan.md");
-    client.trackScreen("/note/@seyi/1-projects/secret.md");
+    client.trackScreen("/console/@nora/1-projects/launch-plan.md");
+    client.trackScreen("/note/@nora/1-projects/secret.md");
     const text = activity.formatActivity(activity.recentActivity());
-    expect(text).not.toMatch(/seyi|launch-plan|secret/);
+    expect(text).not.toMatch(/nora|launch-plan|secret/);
     expect(text).toContain("/console/:context");
   });
 
   test("an error is logged by its class name, never its message", () => {
-    const error = new TypeError("cannot read 'Secret plan' of undefined at seyi@example.com");
+    const error = new TypeError("cannot read 'Secret plan' of undefined at nora@example.com");
     client.reportError(error);
     const text = activity.formatActivity(activity.recentActivity());
     expect(text).toContain("TypeError");
-    expect(text).not.toMatch(/Secret|seyi|example/);
+    expect(text).not.toMatch(/Secret|nora|example/);
   });
 
   test("a made-up error name is not trusted either", () => {

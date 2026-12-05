@@ -17,7 +17,7 @@ import { test } from "node:test";
 import { createEmailMethods } from "../src/controlPlane/email.js";
 import { toolSaveEmailDraft, toolSendEmail } from "../src/tools/email.js";
 
-const EMAIL = { to: ["jo@example.com"], subject: "Thursday", body: "Hi Jo,\n\nThursday at 3 works for me.\n\nSeyi" };
+const EMAIL = { to: ["jo@example.com"], subject: "Thursday", body: "Hi Jo,\n\nThursday at 3 works for me.\n\nNora" };
 const SENDERS = ["old@gmail.example", "test@work.example"];
 const text = (result) => result?.content?.[0]?.text ?? "";
 
@@ -49,7 +49,7 @@ test("an email naming no from is held with the sender the check chose, and its c
   const { createMemoryStore } = await import("./gmailSync/fixtures.mjs");
   const store = createMemoryStore();
   const checked = [];
-  store.email = { check: async (email) => (checked.push(email), { ok: true, from: "seyi@example.com" }) };
+  store.email = { check: async (email) => (checked.push(email), { ok: true, from: "nora@example.com" }) };
   store.actor = { userId: "u1", clientId: "context_texts", client: "Tex" };
   const session = { workspaceId: "w1", actorUserId: "u1", actorClientId: "context_texts", scope: "private", scopes: [], egress: {} };
   const held = await emailGate(EMAIL, { store, session, target: { workspaceId: "w1" } });
@@ -58,8 +58,8 @@ test("an email naming no from is held with the sender the check chose, and its c
   const keys = ((await store.list({ prefix: ".context/approvals/" })).objects ?? []).map((entry) => entry.key);
   assert.equal(keys.length, 1);
   const record = JSON.parse(await (await store.get(keys[0])).text());
-  assert.equal(record.args.from, "seyi@example.com");
-  assert.match(record.detail, /^From: seyi@example\.com$/m);
+  assert.equal(record.args.from, "nora@example.com");
+  assert.match(record.detail, /^From: nora@example\.com$/m);
 });
 
 test("a choose_sender refusal lists every address and says to pick one of those, so the call again is one call", async () => {

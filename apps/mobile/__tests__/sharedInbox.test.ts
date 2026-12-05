@@ -182,13 +182,13 @@ function ctx(slug: string, over: Partial<ConsoleContext> = {}): ConsoleContext {
 const consoleData = {
   loading: false,
   viewer: { name: "@ada", initial: "A" },
-  contexts: [ctx("seyi", { kind: "personal", role: "owner" })],
-  selectedContextId: "id-seyi",
+  contexts: [ctx("nora", { kind: "personal", role: "owner" })],
+  selectedContextId: "id-nora",
 } as unknown as ConsoleData;
 
 function menu(shared?: { unseen: number; onOpen: () => void }) {
   return mount(
-    createElement(SwitcherMenu, { data: consoleData, label: "@seyi", onOpenContext: () => {}, shared }),
+    createElement(SwitcherMenu, { data: consoleData, label: "@nora", onOpenContext: () => {}, shared }),
   );
 }
 
@@ -242,7 +242,7 @@ function list(items: SharedItem[] | undefined, opened: string[] = [], seenAt: nu
       seenAt,
       now: NOW,
       phone: false,
-      me: "@seyi",
+      me: "@nora",
       onOpen: (t: string) => opened.push(t),
       onBack: () => {},
     }),
@@ -284,7 +284,7 @@ describe("the page (board A2)", () => {
     const empty = list([]);
     const words = empty.find("shared-empty")!.textContent ?? "";
     expect(words).toContain("Nothing shared with you yet");
-    expect(words).toContain("@seyi");
+    expect(words).toContain("@nora");
     expect(words).toContain("not in their workspace");
     live.pop()!();
     const loading = list(undefined);

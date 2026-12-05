@@ -13,7 +13,7 @@ import { cleanName, handleSeeds, MAX_CODE_TRIES, NAME_FIRST_ENV_VAR, nameFirstSe
  *  - over SMS, whose sender can be faked, no pick makes anything until the
  *    six-digit code texted to the number comes back, bound to that one pick;
  *  - it runs only where it is switched on and the Worker asks for it, so the
- *    draft copy never reaches production before Sayo signs it off.
+ *    draft copy never reaches production before Tess signs it off.
  *
  * ## Sabotage record (temporary local edits, reverted; failures measured)
  *
@@ -123,22 +123,22 @@ describe("over iMessage", () => {
   });
 
   test("the username is made from their name only, never the words around it", async () => {
-    // Staging, Sayo, 2026-12-01: "call me Sayo" was kept whole and Tex offered @call-sayo.
+    // Staging, Sayo, 2026-12-01: "call me Tess" was kept whole and Tex offered @call-tess.
     nameFirstOn();
     const t = setupTest();
     await admit(t);
     await step(t);
-    expect(await step(t, { name: "call me Sayo" })).toEqual({ status: "suggest", name: "Sayo", suggested: "sayo" });
+    expect(await step(t, { name: "call me Tess" })).toEqual({ status: "suggest", name: "Tess", suggested: "tess" });
     const other = setupTest();
     await admit(other);
     const holder = await createUser(other, "holder@example.invalid");
-    await createWorkspace(other, holder, "sayo", { kind: "personal" });
+    await createWorkspace(other, holder, "tess", { kind: "personal" });
     await step(other);
-    expect(await step(other, { name: "hey Tex, I'm Sayo Olujide" })).toEqual({ status: "suggest", name: "Sayo Olujide", suggested: "sayo-olujide" });
+    expect(await step(other, { name: "hey Tex, I'm Tess Olujide" })).toEqual({ status: "suggest", name: "Tess Olujide", suggested: "tess-olujide" });
   });
 
   test("filler around a name is dropped, and a name is never emptied", () => {
-    expect(cleanName("call me Sayo")).toBe("Sayo");
+    expect(cleanName("call me Tess")).toBe("Tess");
     expect(cleanName("Hi! I’m Ada Lovelace")).toBe("Ada Lovelace");
     expect(cleanName("my name is Grace Hopper lol")).toBe("Grace Hopper");
     expect(cleanName("it's Kofi here")).toBe("Kofi");

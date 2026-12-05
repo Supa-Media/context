@@ -39,7 +39,7 @@ async function setup() {
   await w.call("ws.machine.set", { id: "mch_1", patch: { chats: { [KEY]: { who: "everyone" } } } });
   const controlPlane = {
     lent: [{ groupKey: CHAT, machineId: "mch_1", workspaceId: "ws_a", ownerId: "user_owner" }],
-    people: [{ userId: "user_owner", handle: "seyi" }, { userId: "user_ade", handle: "ade" }],
+    people: [{ userId: "user_owner", handle: "nora" }, { userId: "user_ade", handle: "ade" }],
     async texMachinesForChat(session) {
       return this.lent.filter((entry) => entry.groupKey === session.texChatId).map(({ machineId, workspaceId, ownerId }) => ({ machineId, workspaceId, ownerId }));
     },
@@ -74,8 +74,8 @@ test("a group's first ask to use a lent computer carries the line the chat is as
   const { ask, assignBody, name } = await setup();
   const first = await ask(assignBody(), groupSession("user_ade"));
   assert.equal(first.code, "ask_first");
-  assert.equal(first.askLine, machineAskLine({ title: "Fix the flaky test", machineName: name, ownerHandle: "seyi" }));
-  assert.match(first.askLine, /^@seyi: Give this a 👍 and I'll start "Fix the flaky test" on @seyi's computer/);
+  assert.equal(first.askLine, machineAskLine({ title: "Fix the flaky test", machineName: name, ownerHandle: "nora" }));
+  assert.match(first.askLine, /^@nora: Give this a 👍 and I'll start "Fix the flaky test" on @nora's computer/);
   // Asked again while it waits: the same ask, and the chat is not asked twice.
   const again = await ask(assignBody(), groupSession("user_ade"));
   assert.equal(again.askId, first.askId);

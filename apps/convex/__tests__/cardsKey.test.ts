@@ -46,7 +46,7 @@ describe("the card key", () => {
   test("its owner gets a read key the gateway resolves and the extension can refresh", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const key = await mint(t, ownerId, workspaceId);
     expect(key.clientId).toBe(CARDS_CLIENT_ID);
     expect(key.accessToken).toMatch(/^cat_[0-9a-f]{64}$/);
@@ -65,7 +65,7 @@ describe("the card key", () => {
   test("minting again on the same phone retires its old key; another phone keeps its own", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     const first = await mint(t, ownerId, workspaceId);
     const other = await mint(t, ownerId, workspaceId, "phone-1111-bbbb");
     const second = await mint(t, ownerId, workspaceId);
@@ -80,7 +80,7 @@ describe("the card key", () => {
     const ownerId = await createUser(t, "owner@example.invalid");
     const otherId = await createUser(t, "other@example.invalid");
     const shared = await createWorkspace(t, ownerId, "acme-proj", { kind: "shared" });
-    const personal = await createWorkspace(t, ownerId, "seyi");
+    const personal = await createWorkspace(t, ownerId, "nora");
     await addMember(t, shared, otherId, "editor");
     expect(errorCode(await captureError(() => mint(t, ownerId, shared)))).toBe("NOT_PERSONAL");
     expect(errorCode(await captureError(() => mint(t, otherId, shared)))).toBe("NOT_PERSONAL");
@@ -90,7 +90,7 @@ describe("the card key", () => {
   test("a device id that is not one is refused", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, "owner@example.invalid");
-    const workspaceId = await createWorkspace(t, ownerId, "seyi");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
     for (const deviceId of ["", "short", "has spaces in it", "x".repeat(65)]) {
       expect(errorCode(await captureError(() => mint(t, ownerId, workspaceId, deviceId)))).toBe("INVALID_ARGUMENT");
     }

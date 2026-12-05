@@ -30,7 +30,7 @@ const LOGO = "data:image/png;base64,AAAA";
 
 function directory() {
   setBots([
-    { name: "Steve Jobs", keys: ["Steve Jobs", "steve-jobs", "steve-jobs-seyi"] },
+    { name: "Steve Jobs", keys: ["Steve Jobs", "steve-jobs", "steve-jobs-nora"] },
     { name: "Billy", keys: ["Billy", "billy"] },
   ]);
   setBotSrc("billy", LOGO);
@@ -40,7 +40,7 @@ describe("the directory", () => {
   test("a name finds its bot by any word the bot answers to, and a card's long name finds the bot", () => {
     directory();
     expect(botIdentityFor("Steve Jobs")?.name).toBe("Steve Jobs");
-    expect(botIdentityFor("steve-jobs-seyi")?.name).toBe("Steve Jobs");
+    expect(botIdentityFor("steve-jobs-nora")?.name).toBe("Steve Jobs");
     expect(botIdentityFor(" BILLY ")?.src).toBe(LOGO);
     expect(botIdentityFor("Billy · Reviewer")?.name).toBe("Billy");
   });
@@ -85,13 +85,13 @@ describe("a comment's author", () => {
   test("a bot with no logo yet wears its initial, and a delegate's reply is still the bot's", () => {
     directory();
     expect(avatar("Steve Jobs").textContent).toBe("S");
-    expect(avatar("Billy for @sayo").querySelector("img")?.getAttribute("src")).toBe(LOGO);
+    expect(avatar("Billy for @tess").querySelector("img")?.getAttribute("src")).toBe(LOGO);
   });
 
   test("an app's name is still the robot, and a person is still a face", () => {
     directory();
     expect(avatar("Cursor").className).toContain("cm-cmt-av-agent");
-    expect(avatar("@seyi").className).not.toContain("cm-cmt-av-bot");
+    expect(avatar("@nora").className).not.toContain("cm-cmt-av-bot");
   });
 
   test("a bot's name is not tagged 'agent'; an app's is", () => {
@@ -108,30 +108,30 @@ const entry = (overrides: Partial<ActivityEntry>): ActivityEntry => ({
   paths: ["areas/billy/about.md"],
   n: 1,
   vis: "team",
-  by: "@shyoh",
+  by: "@wren",
   via: "Cursor",
   note: null,
   ...overrides,
 });
 
 describe("activity lines", () => {
-  test("the sentence names the bot, not '@shyoh's Cursor'", () => {
+  test("the sentence names the bot, not '@wren's Cursor'", () => {
     // Unbound, it is its person, never the app (Seyi, 2026-12-03).
-    expect(rowText(entry({})).title).toMatch(/^@shyoh revised/);
+    expect(rowText(entry({})).title).toMatch(/^@wren revised/);
     expect(rowText(entry({})).title).not.toMatch(/Cursor/);
     expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy revised/);
   });
 
-  // Seyi, 2026-12-05: an unbound connection's line is its person's, "@shyoh", never "Cursor".
+  // Seyi, 2026-12-05: an unbound connection's line is its person's, "@wren", never "Cursor".
   test("the folder header names the bot, and counts it once beside its person's own line", () => {
     const view = folderActivity([entry({ bot: "Billy" }), entry({ bot: "Billy" }), entry({ bot: "Steve Jobs" }), entry({})], "areas", NOW);
     expect(view.latest?.actor).toMatchObject({ name: "Billy", bot: "Billy", agent: true });
-    expect(view.actors.map((actor) => actor.name)).toEqual(["Billy", "Steve Jobs", "@shyoh"]);
+    expect(view.actors.map((actor) => actor.name)).toEqual(["Billy", "Steve Jobs", "@wren"]);
   });
 
   test("the note's last-change line names the bot", () => {
-    expect(lastChangeOf([entry({ bot: "Billy" })], "areas/billy/about.md", "@shyoh", NOW)?.text).toMatch(/^Billy changed this/);
+    expect(lastChangeOf([entry({ bot: "Billy" })], "areas/billy/about.md", "@wren", NOW)?.text).toMatch(/^Billy changed this/);
     // Sabotage: `whoSaid` returning the client for the reader's own agent again fails this.
-    expect(lastChangeOf([entry({})], "areas/billy/about.md", "@shyoh", NOW)?.text).toMatch(/^@shyoh changed this/);
+    expect(lastChangeOf([entry({})], "areas/billy/about.md", "@wren", NOW)?.text).toMatch(/^@wren changed this/);
   });
 });

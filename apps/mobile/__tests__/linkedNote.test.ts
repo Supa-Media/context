@@ -14,7 +14,7 @@ import type { FolderListing, OpenNote } from "../features/console/files/types";
 /**
  * **A team link opened the context and not the note.**
  *
- * `teamShareLink` hands somebody `/console/@seyi?note=3-resources/…md`, and the
+ * `teamShareLink` hands somebody `/console/@nora?note=3-resources/…md`, and the
  * whole point of that URL over `/s/<token>` is that it says what it points at.
  * Following one on a cold load — which is what following a link *is* — landed
  * on "Choose a note to read or edit it", over a context whose notes were
@@ -571,7 +571,7 @@ describe("the URL follows the note that is open", () => {
  * Reported by the owner against the shipped feature, and the two suites above
  * could not see it: both drive one context. A switch moves the URL first and
  * the console after it, so for a commit or two the address names `@supa` while
- * the file browser is still holding `@seyi`'s tree with `@seyi`'s note open —
+ * the file browser is still holding `@nora`'s tree with `@nora`'s note open —
  * and the rule was reading the note out of the new address and the context out
  * of the old state.
  *
@@ -654,7 +654,7 @@ describe("switching context leaves the other context's note behind", () => {
     expect(browser.selectedPath).toBe(THEIRS);
     expect(browser.editor.path).toBe(THEIRS);
     // One read, against the bucket the URL names. Before the fix the stale
-    // commit read `@supa`'s path out of `@seyi`'s workspace first.
+    // commit read `@supa`'s path out of `@nora`'s workspace first.
     expect(reads()).toEqual([
       { workspaceId: "w1", path: NOTE },
       { workspaceId: "w2", path: THEIRS },
@@ -692,7 +692,7 @@ describe("switching context leaves the other context's note behind", () => {
 
   test("a switch back is a switch, not a link", async () => {
     // Two contexts, three navigations, and the guard against a fix that simply
-    // never writes the URL again: `@seyi` is re-entered at its root, and
+    // never writes the URL again: `@nora` is re-entered at its root, and
     // tapping a note there still addresses it.
     unmount = mount(NOTE);
     await settle();

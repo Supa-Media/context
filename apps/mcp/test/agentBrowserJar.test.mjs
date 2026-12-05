@@ -33,7 +33,7 @@ function memoryStore({ kind = "personal", workspaceId = "ws_1", keys = KEYS } = 
       objects.set(key, String(value));
     },
     actor: { workspaceId, userId: "user_a" },
-    contexts: [{ current: true, kind, name: "seyi" }],
+    contexts: [{ current: true, kind, name: "nora" }],
   };
   if (keys) Object.defineProperty(store, "encryptionKey", { value: keys, enumerable: false });
   return store;

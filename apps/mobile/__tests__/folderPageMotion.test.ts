@@ -194,7 +194,7 @@ describe("a folder's listing", () => {
       entry: { ...at(ROOT), kind: "folder" },
       listing: listing(names),
       canSetVisibility: true,
-      contextLabel: "@seyi",
+      contextLabel: "@nora",
       onSelect: () => {},
     });
   const row = (name: string) => host!.querySelector<HTMLElement>(`[aria-label="${name}"]`);

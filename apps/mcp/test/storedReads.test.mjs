@@ -70,7 +70,7 @@ export async function runStoredReadsChecks(check) {
       at: `${day}T10:${String(minute).padStart(2, "0")}:00.000Z`,
       tool: "read_note",
       path,
-      by: "@seyi",
+      by: "@nora",
       via: "Claude",
       team_visible: true,
       ...extra,

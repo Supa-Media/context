@@ -33,7 +33,7 @@ describe("plain-text links", () => {
   });
 
   test("a written link is still one link, not two", () => {
-    expect(links("[my site](https://seyi.co)")).toEqual([["my site", "https://seyi.co"]]);
+    expect(links("[my site](https://nora.co)")).toEqual([["my site", "https://nora.co"]]);
   });
 
   test("a written link to a bare domain opens that site, as editors write them", () => {

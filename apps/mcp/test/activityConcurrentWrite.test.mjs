@@ -59,7 +59,7 @@ test("a write that landed since the read is re-read, not spliced", async () => {
   const store = memoryStore();
   // One person's client keeps saving in one folder, so each new save rewrites the line it groups into: the writes
   // that collide are two rewrites of the same line, which is what a letter-by-letter merge splices.
-  store.actor = actor("@seyi", "Cursor");
+  store.actor = actor("@nora", "Cursor");
   await recordChange(store, "update_note", "private", ["inbox/around-on-archive.md"]);
   // Its editing history started, so the next writes go through the collaboration engine, as they do in production.
   await readDocument(store, ACTIVITY_PATH);

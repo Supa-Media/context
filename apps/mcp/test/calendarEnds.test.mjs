@@ -16,7 +16,7 @@ import { calendarGate } from "../src/tools/calendarGate.js";
 import { addMinutes, keptEnd, resolveEnd, withStartOffset } from "../src/tools/calendarTimes.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 
-const NO_END_CREATE = { action: "create", title: "Coffee with Rowan", start: "2026-11-27T12:00:00-05:00", calendar: "seyi@example.com" };
+const NO_END_CREATE = { action: "create", title: "Coffee with Rowan", start: "2026-11-27T12:00:00-05:00", calendar: "nora@example.com" };
 const NOW = Date.parse("2026-11-26T12:00:00Z");
 
 test("a create with no end runs Google Calendar's default hour, written in the start's offset, and says so", async () => {
@@ -26,7 +26,7 @@ test("a create with no end runs Google Calendar's default hour, written in the s
   assert.equal(read.filled, "end");
   assert.match(calendarCopy(read.change, NOW), /Friday, November 27, 12 to 1 pm/);
   const sent = [];
-  const store = { calendar: { change: async (change) => (sent.push(change), { ok: true, calendar: "seyi@example.com" }) } };
+  const store = { calendar: { change: async (change) => (sent.push(change), { ok: true, calendar: "nora@example.com" }) } };
   const answer = await toolCalendarEvent(store, NO_END_CREATE);
   assert.equal(answer.isError, undefined);
   assert.equal(sent[0].end, "2026-11-27T13:00:00-05:00");
@@ -74,7 +74,7 @@ test("a move or edit with a new start alone asks the control plane to keep the e
 });
 
 test("the change answer's kept end is told back, so the person hears the new time whole", async () => {
-  const store = { calendar: { change: async () => ({ ok: true, calendar: "seyi@example.com", new_end: "2026-11-27T10:45:00-05:00" }) } };
+  const store = { calendar: { change: async () => ({ ok: true, calendar: "nora@example.com", new_end: "2026-11-27T10:45:00-05:00" }) } };
   const answer = await toolCalendarEvent(store, { action: "move", title: "Standup", start: "2026-11-27T09:00:00-05:00", new_start: "2026-11-27T10:00:00-05:00" });
   assert.match(answer.content[0].text, /It keeps its length: Friday, November 27, 10 to 10:45 am/);
 });
@@ -82,7 +82,7 @@ test("the change answer's kept end is told back, so the person hears the new tim
 test("a held move with no new end holds the end the control plane found, so the yes covers the whole new time", async () => {
   const store = createMemoryStore();
   const checks = [];
-  store.calendar = { check: async (change) => (checks.push(change), { ok: true, calendar: "seyi@example.com", guests: ["Sam"], new_end: "2026-11-27T10:45:00-05:00" }) };
+  store.calendar = { check: async (change) => (checks.push(change), { ok: true, calendar: "nora@example.com", guests: ["Sam"], new_end: "2026-11-27T10:45:00-05:00" }) };
   store.actor = { userId: "u1", clientId: "claude", client: "Claude" };
   const session = { workspaceId: "w1", actorUserId: "u1", actorClientId: "claude_ai", scope: "private", scopes: [], egress: {} };
   const supplied = { action: "move", title: "Standup", start: "2026-11-27T09:00:00-05:00", new_start: "2026-11-27T10:00:00-05:00" };
@@ -97,7 +97,7 @@ test("a held move with no new end holds the end the control plane found, so the 
   assert.equal(record.args.notify_guests, true);
   assert.match(record.detail, /To Friday, November 27, 10 to 10:45 am/);
   // A check that cannot keep the length (a whole-day event moved to a time) is refused, and nothing is held.
-  store.calendar.check = async () => ({ ok: true, calendar: "seyi@example.com", guests: [] });
+  store.calendar.check = async () => ({ ok: true, calendar: "nora@example.com", guests: [] });
   const refused = await calendarGate({ ...supplied, title: "Offsite" }, { store, session, target: { workspaceId: "w1" } });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /new_end, or duration_minutes/);

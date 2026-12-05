@@ -202,7 +202,7 @@ test("a note to everyone, an ack, another bot's close and a helper line add no w
   w.save("e1", `${AREA}/mail/all.md`, withMail("", { from: "@kim", text: "Everyone: the numbers are in.", at: "2026-11-25T12:01:00.000Z" }));
   w.save("e2", `${AREA}/mail/ack.md`, withMail("", { from: "@kim", to: "grok-bot", mailKind: "ack", text: "Thanks.", at: "2026-11-25T12:02:00.000Z" }));
   w.save("e3", `${AREA}/mail/muse.md`, withMail("", { from: "muse", mailKind: "close", text: "Done, no need.", replyTo: "2026-11-25T11:00:00.000Z", at: "2026-11-25T12:03:00.000Z" }));
-  w.save("e4", "bots/seyi/grok-bot/helpers/2026-12-04-search.md", withMail("", { from: "@seyi", to: "grok-bot", text: "Progress.", at: "2026-11-25T12:04:00.000Z" }));
+  w.save("e4", "bots/nora/grok-bot/helpers/2026-12-04-search.md", withMail("", { from: "@nora", to: "grok-bot", text: "Progress.", at: "2026-11-25T12:04:00.000Z" }));
   assert.deepEqual(w.routines.inbox.counts(), []);
   assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
   assert.deepEqual(w.routines.state().inbox, []);
@@ -235,7 +235,7 @@ test("this morning's queue: 40 waiting under the old rule, 1 real ask, and the s
   for (let n = 0; n < 10; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/ack-${n}.md`, kind: "mail", area: AREA, from: "@kim", at: at + n, ask: false, addressed: "everyone" });
   // Other bots' close lines, fed through the save path: a close is never an ask.
   for (let n = 0; n < 10; n++) w.save(`c${n}`, `${AREA}/mail/close-${n}.md`, withMail("", { from: "muse", mailKind: "close", text: "Closed.", replyTo: "2026-12-04T08:00:00.000Z", at: new Date(at + n).toISOString() }));
-  for (let n = 0; n < 9; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `bots/seyi/grok-bot/helpers/2026-12-04-x${n}.md`, kind: "mail", area: null, from: "@seyi", at: at + n, addressed: "one" });
+  for (let n = 0; n < 9; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `bots/nora/grok-bot/helpers/2026-12-04-x${n}.md`, kind: "mail", area: null, from: "@nora", at: at + n, addressed: "one" });
   w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: ask, kind: "mail", area: AREA, from: "@kim", at: at + 100, ask: true, addressed: "one", thread: "t_abcd" });
   assert.deepEqual(w.routines.inbox.counts(), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
   assert.deepEqual(w.routines.inbox.check("Grok Bot").map((item) => item.note), [ask]);
@@ -252,7 +252,7 @@ test("this morning's queue: 40 waiting under the old rule, 1 real ask, and the s
 });
 
 test("a helper's own line is never owed, even addressed to its bot by name", () => {
-  assert.equal(isOwedAsk({ kind: "mail", note: "bots/seyi/grok-bot/helpers/2026-12-04-x.md", addressed: "one", ask: 1 }), false);
+  assert.equal(isOwedAsk({ kind: "mail", note: "bots/nora/grok-bot/helpers/2026-12-04-x.md", addressed: "one", ask: 1 }), false);
   assert.equal(isOwedAsk({ kind: "mail", note: KIM, addressed: "one", ask: 1 }), true);
   assert.equal(isOwedAsk({ kind: "mail", note: KIM, addressed: "everyone", ask: 1 }), false);
   assert.equal(isOwedAsk({ kind: "mail", note: KIM, addressed: null, ask: 1 }), true, "a row kept before addressed falls back to its ask flag");
@@ -307,7 +307,7 @@ function orientStore(check, bots = ORIENT_BOUND) {
       return [];
     },
     objectBots: { state: async () => null, check },
-    actor: { workspaceId: "ws-test", workspaceKind: "shared", grantId: "grant-orient", client: "Grok Bot", role: "editor", name: "@seyi" },
+    actor: { workspaceId: "ws-test", workspaceKind: "shared", grantId: "grant-orient", client: "Grok Bot", role: "editor", name: "@nora" },
     objectReading: { client: { mail: { bound: async () => ({ served: true, bots }) } }, home: "object", scope: "team", names: [], workspaceId: "ws-test", userId: "u1" },
   };
 }
@@ -374,12 +374,12 @@ test("a bot orienting for itself checks in, even without check; anyone else reco
 // routines but not new mail. The check has to survive the real dispatch, not only a direct toolOrient call.
 test("a check-in sent as a tool call reaches the check, and lists new mail", async () => {
   const asked = [];
-  const items = [{ kind: "mail", note: "bots/muse/mail/seyi.md", from: "@seyi", at: Date.parse("2026-11-28T00:24:00.000Z") }];
+  const items = [{ kind: "mail", note: "bots/muse/mail/nora.md", from: "@nora", at: Date.parse("2026-11-28T00:24:00.000Z") }];
   const store = orientStore(async (bot) => (asked.push(bot), { items, previousAt: Date.now() - 60_000 }));
   store.get = async (key) => (key === PRIVACY_KEY ? { [PRE_PARSED_RULES]: { rules: RULES, overrides: new PrivacyOverrides() }, etag: "e" } : null);
   const out = text(await callTool("orient", { for: "Muse", check: true }, store, "team"));
   assert.deepEqual(asked, ["muse"]);
-  assert.match(out, /^1 new for Muse:\n- mail from @seyi, 2026-11-28T00:24:00Z: bots\/muse\/mail\/seyi\.md/);
+  assert.match(out, /^1 new for Muse:\n- mail from @nora, 2026-11-28T00:24:00Z: bots\/muse\/mail\/nora\.md/);
   assert.equal(store.built, false);
 });
 
@@ -401,15 +401,15 @@ test("only the bot's own connection checks it in: an unbound one records nothing
   assert.deepEqual(asked, ["grok-bot", "grok-bot"]);
 });
 
-// Dev2, 2026-11-28: bots grouped by owner. Shyoh's Muse is called Muse and signs muse-shyoh; its check-in is its own,
-// never Seyi's Muse's (`muse`).
-test("a check-in is recorded under the bound bot's mail name, so Shyoh's Muse never marks Seyi's", async () => {
+// Dev2, 2026-11-28: bots grouped by owner. Wren's Muse is called Muse and signs muse-wren; its check-in is its own,
+// never Nora's Muse's (`muse`).
+test("a check-in is recorded under the bound bot's mail name, so Wren's Muse never marks Nora's", async () => {
   const asked = [];
   const store = orientStore(async (bot) => (asked.push(bot), { items: [], previousAt: Date.now() - 60_000 }));
-  const shyohs = async () => [{ bot: "muse-shyoh", name: "Muse" }];
-  assert.equal(text(await botCheckAnswer(store, "Muse", null, Date.now(), shyohs)), "Nothing new. Check again in 5 minutes.");
-  assert.equal(await recordCheckIn(store, "Muse", shyohs), true);
-  assert.deepEqual(asked, ["muse-shyoh", "muse-shyoh"]);
+  const wrens = async () => [{ bot: "muse-wren", name: "Muse" }];
+  assert.equal(text(await botCheckAnswer(store, "Muse", null, Date.now(), wrens)), "Nothing new. Check again in 5 minutes.");
+  assert.equal(await recordCheckIn(store, "Muse", wrens), true);
+  assert.deepEqual(asked, ["muse-wren", "muse-wren"]);
 });
 
 test("a check-in as a tool call from an unbound connection leaves no check-in recorded", async () => {
@@ -441,11 +441,11 @@ test("the object client asks ws.bots.check at the reader's clearance", async () 
 });
 
 test("what every bot keeps says to check every 5 minutes, a webhook bot's too (Dev, 2026-11-27)", () => {
-  const polling = areaBots.botMemory({ bot: "Grok Bot", kind: "agent", whose: "@seyi", reach: "mail" });
+  const polling = areaBots.botMemory({ bot: "Grok Bot", kind: "agent", whose: "@nora", reach: "mail" });
   assert.match(polling, /every 5 minutes/i);
   assert.match(polling, /orient \{ for: "Grok Bot", check: true \}/);
   assert.match(polling, /on a timer that survives/);
-  const hooked = areaBots.botMemory({ bot: "Grok Bot", kind: "agent", whose: "@seyi", reach: "webhook" });
+  const hooked = areaBots.botMemory({ bot: "Grok Bot", kind: "agent", whose: "@nora", reach: "webhook" });
   // Dev, 2026-11-27: "maybe we should setup both webhook and a lightweight check every 5 minutes".
   assert.match(hooked, /orient \{ for: "Grok Bot", check: true \}/);
   assert.match(hooked, /Keep it even though you have a webhook/);

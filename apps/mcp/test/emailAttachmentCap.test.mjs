@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { createControlPlane } from "../src/controlPlane/index.js";
 import { CONTROL_PLANE_RESPONSE_BYTE_CAP } from "../src/controlPlane/client.js";
 
-const MESSAGE = { address: "seyi@example.invalid", id: "18cafe", threadId: "18beef", date: "", from: "", to: "", subject: "Agreement", body: "", attachments: [] };
+const MESSAGE = { address: "nora@example.invalid", id: "18cafe", threadId: "18beef", date: "", from: "", to: "", subject: "Agreement", body: "", attachments: [] };
 
 function answering(body) {
   return createControlPlane(

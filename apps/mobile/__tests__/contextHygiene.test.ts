@@ -48,7 +48,7 @@ import type { OpenNote } from "../features/console/files/types";
  */
 
 const WORKSPACES = [
-  { workspaceId: "w1", slug: "seyi", displayName: "seyi", kind: "personal", role: "owner" },
+  { workspaceId: "w1", slug: "nora", displayName: "nora", kind: "personal", role: "owner" },
   { workspaceId: "w2", slug: "lk", displayName: "LK", kind: "personal", role: "member" },
 ];
 

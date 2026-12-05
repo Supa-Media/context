@@ -53,14 +53,14 @@ import { all, entry, host, mount, one, press, strip, type, unmountAll, windowOf,
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: {} },
-  { path: "areas/finance/about.md", properties: { owner: "@seyi", modes: ["Visionary", "Manager"], metrics: ["Monthly cost, target under $600"] } },
+  { path: "areas/finance/about.md", properties: { owner: "@nora", modes: ["Visionary", "Manager"], metrics: ["Monthly cost, target under $600"] } },
   { path: "areas/finance/budget.md", properties: {} },
   { path: "areas/finance/payroll/about.md", properties: { metrics: ["Payroll run on time"] } },
-  { path: "areas/engineering/about.md", properties: { owner: "@sayo", delegate: "Claude", modes: ["Doer"] } },
+  { path: "areas/engineering/about.md", properties: { owner: "@tess", delegate: "Claude", modes: ["Doer"] } },
   { path: "areas/engineering/on-call.md", properties: {} },
   { path: "areas/design/brand.md", properties: {} },
   { path: "areas/people/about.md", properties: { area: "false" } },
-  { path: "areas/people/sayo.md", properties: { holder: "@sayo", kind: "person", phone: "+1 555 010 0177", email: "sayo@example.com", delegation: "Tex" } },
+  { path: "areas/people/tess.md", properties: { holder: "@tess", kind: "person", phone: "+1 555 010 0177", email: "tess@example.com", delegation: "Tex" } },
 ];
 
 const LISTING: FolderListing = {
@@ -279,9 +279,9 @@ describe("the Areas folder", () => {
     await press(one("seat-save"));
     await act(async () => {});
     const seatLines = writes.filter(([path]) => path === "areas/engineering/about.md").map(([, key, value]) => [key, value]);
-    expect(seatLines).toContainEqual(["owner", "@sayo"]);
+    expect(seatLines).toContainEqual(["owner", "@tess"]);
     expect(seatLines).toContainEqual(["modes", ["Doer"]]);
-    const card = writes.filter(([path]) => path === "areas/people/sayo.md").map(([, key, value]) => [key, value]);
+    const card = writes.filter(([path]) => path === "areas/people/tess.md").map(([, key, value]) => [key, value]);
     expect(card).toContainEqual(["phone", "+1 555 010 0199"]);
     // The card's old "delegates to" line goes: a delegate is per area now (the owner, 2026-11-25).
     expect(card).toContainEqual(["delegation", null]);
@@ -295,7 +295,7 @@ describe("the Areas folder", () => {
     // An owner word found in some note is not offered: only the workspace's people and its agents are.
     const notes = [
       ...AREAS.map((note) => (note.path === "areas/about.md" ? { ...note, properties: { agents: "Claude, Codex" } } : note)),
-      { path: "areas/finance/costs.md", properties: { owner: "Finance coworker (Grok Bot) for Seyi" } },
+      { path: "areas/finance/costs.md", properties: { owner: "Finance coworker (Grok Bot) for Nora" } },
     ];
     await mount(host(writes, { notes }), LISTING);
     await press(document.querySelector<HTMLElement>('[aria-label="Options for finance"]')!);
@@ -306,18 +306,18 @@ describe("the Areas folder", () => {
     await act(async () => {});
     expect(one("seat-owner-person").getAttribute("aria-checked")).toBe("true");
     const people = all("seat-person").map((node) => strip(node.textContent).trim());
-    expect(people).toEqual(["Sayo · @sayo", "Seyi · @seyi"]);
+    expect(people).toEqual(["Tess · @tess", "Nora · @nora"]);
     expect(strip(one("seat-dialog").textContent)).not.toContain("Grok Bot");
 
-    const sayo = all("seat-person").find((node) => strip(node.textContent).includes("@sayo"))!;
-    await press(sayo);
+    const tess = all("seat-person").find((node) => strip(node.textContent).includes("@tess"))!;
+    await press(tess);
     const claude = all("seat-delegate-input-chip").find((node) => strip(node.textContent).trim() === "Claude");
     expect(claude).toBeDefined();
     await press(claude!);
     await press(one("seat-save"));
     await act(async () => {});
     const lines = writes.filter(([path]) => path === "areas/finance/about.md").map(([, key, value]) => [key, value]);
-    expect(lines).toContainEqual(["owner", "@sayo"]);
+    expect(lines).toContainEqual(["owner", "@tess"]);
     expect(lines).toContainEqual(["delegate", "Claude"]);
     expect(lines).toContainEqual(["helper", null]);
   });

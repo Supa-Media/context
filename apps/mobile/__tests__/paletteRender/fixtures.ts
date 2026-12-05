@@ -97,8 +97,8 @@ export const ITEMS: PaletteItem[] = [
     kind: "note",
   },
   {
-    id: "1-projects/working-with-seyi.md",
-    label: "working-with-seyi.md",
+    id: "1-projects/working-with-nora.md",
+    label: "working-with-nora.md",
     detail: "1-projects",
     kind: "note",
   },

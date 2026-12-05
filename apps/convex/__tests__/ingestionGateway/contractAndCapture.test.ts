@@ -158,10 +158,10 @@ describe("resolving a name that may receive mail", () => {
   test("answers with the owner's policy, their context, and a ticket", async () => {
     const { t } = await ready();
 
-    const body = await (await resolve(t, "seyi")).json();
+    const body = await (await resolve(t, "nora")).json();
 
     expect(body.ingestion).toMatchObject({
-      context: { kind: "personal", path: "seyi" },
+      context: { kind: "personal", path: "nora" },
       targetFolder: "inbox/",
       policy: {
         // Seeded closed: the owner's own account email and nobody else.
@@ -178,7 +178,7 @@ describe("resolving a name that may receive mail", () => {
     const { t, ownerId, workspaceId } = await ready();
 
     // The seeded default, which is what the hardcoded constant used to return.
-    const seeded = await (await resolve(t, "seyi")).json();
+    const seeded = await (await resolve(t, "nora")).json();
     expect(seeded.ingestion.attachmentPolicy).toBe("list");
     expect(seeded.ingestion.maxAttachmentBytes).toBe(DEFAULT_MAX_ATTACHMENT_BYTES);
 
@@ -190,7 +190,7 @@ describe("resolving a name that may receive mail", () => {
 
     // If this still said "list" the setting would be decorative: the console
     // would show storing enabled and the worker would keep describing only.
-    const stored = await (await resolve(t, "seyi")).json();
+    const stored = await (await resolve(t, "nora")).json();
     expect(stored.ingestion.attachmentPolicy).toBe("store");
     expect(stored.ingestion.maxAttachmentBytes).toBe(1_500_000);
   });
@@ -215,7 +215,7 @@ describe("resolving a name that may receive mail", () => {
   test("hands back no credential — that is what the second call is for", async () => {
     const { t } = await ready();
 
-    const text = await (await resolve(t, "seyi")).text();
+    const text = await (await resolve(t, "nora")).text();
 
     // A message that will be refused for size, authentication, or sender policy
     // is refused before any credential is decrypted, so most abusive traffic
@@ -228,7 +228,7 @@ describe("resolving a name that may receive mail", () => {
 
   test("the ticket is stored hashed, never in the clear", async () => {
     const { t } = await ready();
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
 
     const rows = await t.run((ctx) => ctx.db.query("ingestionTickets").collect());
     expect(rows).toHaveLength(1);
@@ -239,8 +239,8 @@ describe("resolving a name that may receive mail", () => {
   test("a name is normalised before it is looked up", async () => {
     const { t } = await ready();
 
-    const body = await (await resolve(t, "  SEYI  ")).json();
-    expect(body.ingestion?.context).toEqual({ kind: "personal", path: "seyi" });
+    const body = await (await resolve(t, "  NORA  ")).json();
+    expect(body.ingestion?.context).toEqual({ kind: "personal", path: "nora" });
   });
 });
 
@@ -392,14 +392,14 @@ describe("a shared context cannot receive mail", () => {
 describe("a personal context that has been shared keeps its capture address", () => {
   test("mail still resolves after a member is added", async () => {
     const { t, ownerId, workspaceId } = await ready();
-    expect((await (await resolve(t, "seyi")).json()).ingestion).not.toBeNull();
+    expect((await (await resolve(t, "nora")).json()).ingestion).not.toBeNull();
 
     const colleague = await createUser(t, "colleague@example.test");
     await addMember(t, workspaceId, colleague, "member", ownerId);
 
-    const body = await (await resolve(t, "seyi")).json();
+    const body = await (await resolve(t, "nora")).json();
     expect(body.ingestion).not.toBeNull();
-    expect(body.ingestion.context).toEqual({ kind: "personal", path: "seyi" });
+    expect(body.ingestion.context).toEqual({ kind: "personal", path: "nora" });
   });
 
   test("and the capture is attributed to the owner, never a newcomer", async () => {
@@ -408,7 +408,7 @@ describe("a personal context that has been shared keeps its capture address", ()
     await addMember(t, workspaceId, colleague, "editor", ownerId);
 
     const resolved = await t.run((ctx) =>
-      resolvePersonalContextForIngestion(ctx, "seyi"),
+      resolvePersonalContextForIngestion(ctx, "nora"),
     );
     expect(resolved?.ownerUserId).toBe(ownerId);
   });
@@ -437,7 +437,7 @@ describe("a personal context that has been shared keeps its capture address", ()
       }
     });
 
-    expect(await responseFingerprint(await resolve(t, "seyi"))).toBe(
+    expect(await responseFingerprint(await resolve(t, "nora"))).toBe(
       await responseFingerprint(await resolve(t, "nobody-has-this-name")),
     );
   });
@@ -490,17 +490,17 @@ describe("a personal context with two owners cannot receive mail either", () => 
   test("it is refused, and refused indistinguishably", async () => {
     const { t } = await withTwoOwners();
 
-    expect(await (await resolve(t, "seyi")).json()).toEqual({ ingestion: null });
+    expect(await (await resolve(t, "nora")).json()).toEqual({ ingestion: null });
     // A rejection that differed at all would let anyone enumerate which names
     // on this domain are damaged, from any mail client.
-    expect(await responseFingerprint(await resolve(t, "seyi"))).toBe(
+    expect(await responseFingerprint(await resolve(t, "nora"))).toBe(
       await responseFingerprint(await resolve(t, "nobody-has-this-name")),
     );
   });
 
   test("and no ticket is minted, so nothing can be spent for a credential", async () => {
     const { t } = await withTwoOwners();
-    await resolve(t, "seyi");
+    await resolve(t, "nora");
 
     const tickets = await t.run((ctx) => ctx.db.query("ingestionTickets").collect());
     expect(tickets).toEqual([]);
@@ -511,8 +511,8 @@ describe("a personal context with two owners cannot receive mail either", () => 
 
     // Asserted on the shape rather than `not.toBeNull()`: an error body has no
     // `ingestion` key at all, and `undefined` would satisfy the looser form.
-    const body = await (await resolve(t, "seyi")).json();
-    expect(body.ingestion.context).toEqual({ kind: "personal", path: "seyi" });
+    const body = await (await resolve(t, "nora")).json();
+    expect(body.ingestion.context).toEqual({ kind: "personal", path: "nora" });
   });
 });
 
@@ -544,11 +544,11 @@ describe("every other refusal is the same refusal", () => {
   test("a claimed name with no storage answers exactly the same", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, OWNER_EMAIL);
-    await createWorkspace(t, ownerId, "seyi", { kind: "personal" });
+    await createWorkspace(t, ownerId, "nora", { kind: "personal" });
     // No `seedStorageBinding`: the person exists, the policy exists, there is
     // nowhere to write.
 
-    expect(await responseFingerprint(await resolve(t, "seyi"))).toBe(
+    expect(await responseFingerprint(await resolve(t, "nora"))).toBe(
       await responseFingerprint(await resolve(t, "nobody-has-this-name")),
     );
   });
@@ -556,10 +556,10 @@ describe("every other refusal is the same refusal", () => {
   test("a binding that is not connected answers exactly the same", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, OWNER_EMAIL);
-    const workspaceId = await createWorkspace(t, ownerId, "seyi", { kind: "personal" });
+    const workspaceId = await createWorkspace(t, ownerId, "nora", { kind: "personal" });
     await seedStorageBinding(t, { workspaceId, boundBy: ownerId, status: "error" });
 
-    expect(await responseFingerprint(await resolve(t, "seyi"))).toBe(
+    expect(await responseFingerprint(await resolve(t, "nora"))).toBe(
       await responseFingerprint(await resolve(t, "nobody-has-this-name")),
     );
   });

@@ -48,7 +48,7 @@ import {
   OLD_BUG,
   PLAN,
   RESPONSES,
-  SAYO_TOKEN,
+  TESS_TOKEN,
   SECRET,
   WORD,
   clearanceOf,
@@ -72,10 +72,10 @@ const OPEN_TO_ACCOUNTS = [FORM, GUIDE, RESPONSES].sort();
 describe("before the migration", () => {
   test("a pin reader reads as they always did: at team, with no names", async () => {
     const w = await pinnedWorld();
-    expect(await clearanceOf(w, w.sayo)).toMatchObject({ scope: "team", grantedNames: [] });
+    expect(await clearanceOf(w, w.tess)).toMatchObject({ scope: "team", grantedNames: [] });
     // The Members position keeps the plan and the Areas folder from them, exactly as on the day the Members position shipped.
-    expect(await visibleToPerson(w, w.sayo)).toEqual([...OPEN_TO_ACCOUNTS, OLD_BUG].sort());
-    expect((await sessionEntry(w, SAYO_TOKEN))?.grantedNames).toBeUndefined();
+    expect(await visibleToPerson(w, w.tess)).toEqual([...OPEN_TO_ACCOUNTS, OLD_BUG].sort());
+    expect((await sessionEntry(w, TESS_TOKEN))?.grantedNames).toBeUndefined();
   });
 
   test("a real member's MCP connection holds the members grant's names, so it reads under the Members folder", async () => {
@@ -91,16 +91,16 @@ describe("after the migration, a pin reader", () => {
   test("sees the All Context users notes and nothing else", async () => {
     const w = await pinnedWorld();
     await migrate(w);
-    const clearance = await clearanceOf(w, w.sayo);
+    const clearance = await clearanceOf(w, w.tess);
     expect(clearance.scope).toBe("team");
     expect(clearance.grantedNames).toContain(READS_AS_GUEST_NAME);
-    expect(await visibleToPerson(w, w.sayo)).toEqual(OPEN_TO_ACCOUNTS);
+    expect(await visibleToPerson(w, w.tess)).toEqual(OPEN_TO_ACCOUNTS);
   });
 
   test("reads a guide's body, and is told every other note does not exist", async () => {
     const w = await pinnedWorld();
     await migrate(w);
-    const { scope, grantedNames } = await clearanceOf(w, w.sayo);
+    const { scope, grantedNames } = await clearanceOf(w, w.tess);
     const read = (path: string) =>
       w.t.action(internal.functions.files.runFileOperation, { workspaceId: w.pinned, scope, grantedNames, operation: { kind: "read", path } });
     expect(JSON.stringify(await read(GUIDE))).toContain(WORD);
@@ -112,15 +112,15 @@ describe("after the migration, a pin reader", () => {
   test("the listing shows them the guides and no other folder's notes", async () => {
     const w = await pinnedWorld();
     await migrate(w);
-    const sayo = asUser(w.t, w.sayo);
-    const root = await sayo.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "" });
+    const tess = asUser(w.t, w.tess);
+    const root = await tess.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "" });
     const names = (root?.entries ?? []).map((entry) => entry.name).sort();
     expect(names).toContain("guides");
     expect(names).not.toContain("1-projects");
     expect(names).not.toContain("areas");
-    const areas = await sayo.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "areas" });
+    const areas = await tess.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "areas" });
     expect((areas?.entries ?? []).map((entry) => entry.name)).toEqual([]);
-    const projects = await sayo.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "1-projects" });
+    const projects = await tess.query(api.functions.nodesListing.listFolder, { workspaceId: w.pinned, path: "1-projects" });
     expect((projects?.entries ?? []).map((entry) => entry.name)).toEqual([]);
   });
 
@@ -128,7 +128,7 @@ describe("after the migration, a pin reader", () => {
     const w = await pinnedWorld();
     await migrate(w);
     await indexBucket(w.t, w.pinned);
-    const { scope, grantedNames } = await clearanceOf(w, w.sayo);
+    const { scope, grantedNames } = await clearanceOf(w, w.tess);
     const found = await w.t.action(internal.functions.files.runFileOperation, {
       workspaceId: w.pinned,
       scope,
@@ -152,7 +152,7 @@ describe("after the migration, a pin reader", () => {
   test("an MCP session carries the guest mark for the pinned workspace, for an ordinary AI client too", async () => {
     const w = await pinnedWorld();
     await migrate(w);
-    const entry = await sessionEntry(w, SAYO_TOKEN);
+    const entry = await sessionEntry(w, TESS_TOKEN);
     expect(entry).toMatchObject({ role: "member" });
     expect(entry?.grantedNames).toContain(READS_AS_GUEST_NAME);
     expect(await visibleTo(w, "team", entry?.grantedNames)).toEqual(OPEN_TO_ACCOUNTS);
@@ -162,7 +162,7 @@ describe("after the migration, a pin reader", () => {
     const w = await pinnedWorld();
     await migrate(w);
     const opened = (await (
-      await gatewayPost(w.t, "/gateway/binding", { accessToken: SAYO_TOKEN, expectedWorkspaceId: w.pinned })
+      await gatewayPost(w.t, "/gateway/binding", { accessToken: TESS_TOKEN, expectedWorkspaceId: w.pinned })
     ).json()) as { privacy?: { folders: Array<{ visibility: string }>; notes: Array<{ visibility: string }> } };
     expect(opened.privacy).toBeDefined();
     const visibilities = [...opened.privacy!.folders, ...opened.privacy!.notes].map((rule) => rule.visibility);
@@ -177,7 +177,7 @@ describe("after the migration, a pin reader", () => {
     const w = await pinnedWorld();
     await migrate(w);
     const answer = (await (
-      await gatewayPost(w.t, "/gateway/tree/manifest", { accessToken: SAYO_TOKEN, expectedWorkspaceId: w.pinned })
+      await gatewayPost(w.t, "/gateway/tree/manifest", { accessToken: TESS_TOKEN, expectedWorkspaceId: w.pinned })
     ).json()) as { served?: boolean; entries?: Array<{ path: string }> };
     expect(answer.served).toBe(true);
     const paths = (answer.entries ?? []).map((entry) => entry.path).sort();
@@ -192,7 +192,7 @@ describe("after the migration, a pin reader", () => {
   test("can still answer the bug-report form", async () => {
     const w = await pinnedWorld();
     await migrate(w);
-    const answered = await asUser(w.t, w.sayo).action(api.functions.forms.submitForm, {
+    const answered = await asUser(w.t, w.tess).action(api.functions.forms.submitForm, {
       workspaceId: w.pinned,
       path: FORM,
       values: [{ field: "summary", value: "the guide link is broken" }],
@@ -204,7 +204,7 @@ describe("after the migration, a pin reader", () => {
     const w = await pinnedWorld();
     await migrate(w);
     await setRow(w, SECRET, "team");
-    expect(await visibleToPerson(w, w.sayo)).not.toContain(SECRET);
+    expect(await visibleToPerson(w, w.tess)).not.toContain(SECRET);
     expect(await visibleToPerson(w, w.mel)).toContain(SECRET);
   });
 });

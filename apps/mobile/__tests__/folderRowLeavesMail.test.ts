@@ -57,7 +57,7 @@ function mount(rows: TreeRow[], mailOpen: boolean) {
   const tree = createElement(ExplorerTree, {
     files,
     query: "",
-    contextLabel: "@seyi",
+    contextLabel: "@nora",
     matches: null,
     rows,
     select: (path: string) => did.push(`select ${path}`),

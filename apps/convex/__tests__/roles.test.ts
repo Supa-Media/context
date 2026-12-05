@@ -351,16 +351,16 @@ describe("grant visibility follows role", () => {
    */
   test("an invitee to a personal workspace cannot enumerate the owner's clients", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const guest = await createUser(t, "guest@example.invalid");
-    const workspace = await createWorkspace(t, seyi, "seyi", {
+    const workspace = await createWorkspace(t, nora, "nora", {
       kind: "personal",
-      displayName: "seyi",
+      displayName: "nora",
     });
-    await addMember(t, workspace, guest, "editor", seyi);
+    await addMember(t, workspace, guest, "editor", nora);
 
-    await seedGrant(t, workspace, seyi, "claude", "hash-seyi-claude");
-    await seedGrant(t, workspace, seyi, "chatgpt", "hash-seyi-chatgpt");
+    await seedGrant(t, workspace, nora, "claude", "hash-nora-claude");
+    await seedGrant(t, workspace, nora, "chatgpt", "hash-nora-chatgpt");
     const guestsOwn = await seedGrant(t, workspace, guest, "codex", "hash-guest-codex");
 
     const visible = await asUser(t, guest).query(

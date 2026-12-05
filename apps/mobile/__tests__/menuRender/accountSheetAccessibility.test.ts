@@ -62,11 +62,11 @@ test("every row, button and the sun stay separate accessibility targets, and dis
       createElement(ThemeProvider, {
         scheme: "dark",
         children: createElement(AccountSheet, {
-          title: "@seyi",
+          title: "@nora",
           detail: "fixture-person-1@context.lc",
           appearance: { id: "appearance", label: "Light mode", testID: "switcher-appearance" },
           places: [row("settings", "Settings"), row("meetings", "Meetings")],
-          workspaces: [{ ...row("context-seyi", "@seyi"), checked: true, detail: "yours" }],
+          workspaces: [{ ...row("context-nora", "@nora"), checked: true, detail: "yours" }],
           rest: [row("signout", "Sign out")],
           onSelect: (id: string) => selected.push(id),
           onDismiss: () => {
@@ -76,7 +76,7 @@ test("every row, button and the sun stay separate accessibility targets, and dis
       }),
     );
   });
-  const ids = ["switcher-appearance", "switcher-settings", "switcher-meetings", "switcher-context-seyi", "switcher-signout"];
+  const ids = ["switcher-appearance", "switcher-settings", "switcher-meetings", "switcher-context-nora", "switcher-signout"];
   for (const id of ids) {
     const node = document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     expect(node).not.toBeNull();

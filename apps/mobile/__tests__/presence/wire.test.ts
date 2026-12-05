@@ -82,8 +82,8 @@ describe("the presence wire", () => {
     const frame = decodeServerFrame(JSON.stringify({
       t: "welcome", v: 2, you: "m5",
       members: [
-        { id: "m5", name: "@seyi", w: true, me: true },
-        { id: "m1", name: "@seyi", w: true, me: true, a: "AQ==", h: "AQ==" },
+        { id: "m5", name: "@nora", w: true, me: true },
+        { id: "m1", name: "@nora", w: true, me: true, a: "AQ==", h: "AQ==" },
         { id: "m3", name: "@ana", w: true },
       ],
     }));
@@ -103,8 +103,8 @@ describe("the presence wire", () => {
     // A later arrival marked as you is held back the same way; one that is
     // not marked is drawn, whatever name it carries.
     for (const member of [
-      { id: "m7", name: "@seyi", w: true, me: true },
-      { id: "m8", name: "@seyi", w: true },
+      { id: "m7", name: "@nora", w: true, me: true },
+      { id: "m8", name: "@nora", w: true },
     ]) {
       state = presenceReducer(state, {
         type: "frame", notePath: "a.md", frame: decodeServerFrame(JSON.stringify({ t: "join", member }))!,

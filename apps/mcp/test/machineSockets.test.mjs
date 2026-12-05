@@ -159,7 +159,7 @@ test("a run never starts outside the allowed folders, and a home folder is never
   await world.connect(machine);
   assert.equal((await world.call("ws.machine.assign", world.assignment(machine.id, { folder: "/etc" }))).code, "folder");
   assert.equal((await world.call("ws.machine.assign", world.assignment(machine.id, { folder: "/srv/code/../.." }))).code, "folder");
-  assert.deepEqual(foldersOf(["/", "/home/seyi", "/Users/seyi/", "/root", "relative", "/srv/a/../b", "/srv/code", "/home/seyi/code"]), ["/srv/code", "/home/seyi/code"]);
+  assert.deepEqual(foldersOf(["/", "/home/nora", "/Users/nora/", "/root", "relative", "/srv/a/../b", "/srv/code", "/home/nora/code"]), ["/srv/code", "/home/nora/code"]);
 });
 
 test("two chats sharing a machine never overfill it, and the owner's kept slot stays free", async () => {

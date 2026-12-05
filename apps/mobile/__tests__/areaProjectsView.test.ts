@@ -29,14 +29,14 @@ import { all, one, press, unmountAll } from "./projectPage/fixtures";
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: {} },
-  { path: "areas/finance/about.md", properties: { owner: "@seyi" } },
-  { path: "areas/finance/payroll/about.md", properties: { owner: "@seyi" } },
-  { path: "areas/design/about.md", properties: { owner: "@sayo" } },
+  { path: "areas/finance/about.md", properties: { owner: "@nora" } },
+  { path: "areas/finance/payroll/about.md", properties: { owner: "@nora" } },
+  { path: "areas/design/about.md", properties: { owner: "@tess" } },
   { path: "areas/design/brand.md", properties: {} },
 ];
 
 const PROJECTS: ListNote[] = [
-  { path: "projects/stripe-sync/about.md", properties: { status: "In progress", owner: "@seyi", area: "areas/finance" } },
+  { path: "projects/stripe-sync/about.md", properties: { status: "In progress", owner: "@nora", area: "areas/finance" } },
   { path: "projects/run-payroll/about.md", properties: { status: "In progress", area: "areas/finance/payroll" } },
   { path: "projects/budget/about.md", properties: { status: "Not started", area: "areas/finance" } },
   { path: "projects/retreat/about.md", properties: { status: "Done", area: "areas/finance" } },

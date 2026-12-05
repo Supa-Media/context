@@ -127,7 +127,7 @@ function entry(over: Partial<ActivityEntry> = {}): ActivityEntry {
     paths: ["1-projects/alpha.md"],
     n: 1,
     vis: "team",
-    by: "@sayo",
+    by: "@tess",
     via: "Claude",
     note: null,
     ...over,
@@ -281,7 +281,7 @@ describe("the list", () => {
     press(container.querySelector('[data-testid="explorer-activity"]')!);
     const list = container.querySelector('[data-testid="explorer-activity-list"]')!;
     // Never the app's name (Seyi, 2026-12-03): an unbound client is its person.
-    expect(list.textContent).toContain("@sayo added alpha");
+    expect(list.textContent).toContain("@tess added alpha");
     expect(list.textContent).not.toContain("Claude");
     expect(list.textContent).toContain("screenshots of the editor bugs");
   });

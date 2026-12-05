@@ -50,12 +50,12 @@ const NOTE = [
   "",
   "```comments",
   'k7f2 "The launch is Monday"',
-  "- 2026-12-03T14:42:00Z @john: @Seyi can it move?",
+  "- 2026-12-03T14:42:00Z @john: @Nora can it move?",
   "```",
   "",
 ].join("\n");
 
-const ITEM = { noteId: "n1", path: "projects/plan.md", thread: "k7f2", quote: "The launch is Monday", text: "@Seyi can it move?", from: "@john", at: Date.now() - 60_000, reason: "mention", unread: true, overdue: false, via: null, textChanged: false, resolved: false };
+const ITEM = { noteId: "n1", path: "projects/plan.md", thread: "k7f2", quote: "The launch is Monday", text: "@Nora can it move?", from: "@john", at: Date.now() - 60_000, reason: "mention", unread: true, overdue: false, via: null, textChanged: false, resolved: false };
 
 /** A pretend comments door: the email setting, the reads it was told, and whether it takes a change. */
 function door({ email = false as boolean | null, takes = true } = {}) {
@@ -95,7 +95,7 @@ describe("the email toggle and reads in Agent Mail", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const io = { read: async () => ({ text: NOTE, etag: "e", readOnly: false }), write: async () => ({}), picture: async () => null };
     const fixture = { load: async () => ({ notes: [], complete: true }), io, ask };
     await act(async () => {
@@ -155,7 +155,7 @@ describe("reads, emails and links outside Agent Mail", () => {
     const stop = onThreadShown((thread) => shown.push(thread));
     const parent = document.createElement("div");
     document.body.append(parent);
-    const view = new EditorView({ parent, state: EditorState.create({ doc: NOTE, extensions: [comments({ author: () => "@seyi" })] }) });
+    const view = new EditorView({ parent, state: EditorState.create({ doc: NOTE, extensions: [comments({ author: () => "@nora" })] }) });
     view.dispatch({ effects: setActiveThread.of("k7f2") });
     view.dispatch({ selection: { anchor: 1 } });
     view.dispatch({ effects: setActiveThread.of(null) });

@@ -207,8 +207,8 @@ describe("the per-workspace choice", () => {
 describe("what the pill and the sheet say", () => {
   const contexts = [
     { id: "a", slug: "supa" },
-    { id: "b", slug: "seyi" },
-    { id: "c", slug: "public-worship" },
+    { id: "b", slug: "nora" },
+    { id: "c", slug: "harbor-choir" },
   ];
   const syncing = (notes: number, total: number) =>
     ({ state: "syncing", notes, bytes: 0, lastSyncedAt: null, total, remaining: total - notes }) as const;
@@ -224,8 +224,8 @@ describe("what the pill and the sheet say", () => {
     );
     expect(rows.map((row) => [row.label, row.state, rowStatus(row)])).toEqual([
       ["@supa", "downloading", "340 of 1,204"],
-      ["@seyi", "done", "All 50"],
-      ["@public-worship", "online-only", "Online only"],
+      ["@nora", "done", "All 50"],
+      ["@harbor-choir", "online-only", "Online only"],
     ]);
     expect(downloadedLine(rows[0])).toBe("340 of 1,204 notes downloaded");
   });

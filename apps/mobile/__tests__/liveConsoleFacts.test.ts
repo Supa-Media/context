@@ -68,8 +68,8 @@ const QUERY_RESULTS: Record<string, unknown> = {
   [getFunctionName(api.functions.workspaces.listMyWorkspaces)]: [
     {
       workspaceId: WORKSPACE_ID,
-      slug: "seyi",
-      displayName: "seyi",
+      slug: "nora",
+      displayName: "nora",
       kind: "personal",
       role: "owner",
     },

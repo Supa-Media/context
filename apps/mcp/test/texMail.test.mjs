@@ -42,7 +42,7 @@ function texStores() {
   return { env: { TEX_STORE: namespace }, scheduled };
 }
 
-const line = (fields = {}) => ({ path: PATH, at: "2026-11-27T19:00:00.000Z", from: "pablo", app: "Pablo (@seyi's)", to: "tex", mailKind: "note", text: "send me Seyi's raw thought", ...fields });
+const line = (fields = {}) => ({ path: PATH, at: "2026-11-27T19:00:00.000Z", from: "pablo", app: "Pablo (@nora's)", to: "tex", mailKind: "note", text: "send me Nora's raw thought", ...fields });
 const texBox = { mailboxId: BOX, name: "tex", texChat: true, own: false };
 
 test("a line to a person's own Tex wakes their Tex store at once, with the owner and the mailbox and no words", async () => {
@@ -65,7 +65,7 @@ test("a line to everyone, or to another name, never wakes the person's Tex", asy
   const { env, scheduled } = texStores();
   const asked = [];
   const mailbox = { jobMailboxes: async () => [texBox], askTex: async (path, mailboxId) => (asked.push([path, mailboxId]), OWNER) };
-  assert.deepEqual(await deliverMail(env, mailbox, line({ from: "claude", app: "Claude (@seyi)", to: "everyone" })), []);
+  assert.deepEqual(await deliverMail(env, mailbox, line({ from: "claude", app: "Claude (@nora)", to: "everyone" })), []);
   assert.deepEqual(await deliverMail(env, mailbox, line({ from: "grok-bot", to: "claude" })), []);
   assert.deepEqual(asked, [], "the control plane is never asked");
   assert.equal(scheduled.length, 0);
@@ -106,18 +106,18 @@ function noteWith(entries) {
 test("only the lines new since the mailbox last read are the ask; the lines before are the thread", () => {
   const note = noteWith([
     { kind: "mail", from: "tex", app: "Tex", to: "pablo", text: "Here is the folder.", mailKind: "note", at: "2026-11-27T18:09:00.000Z" },
-    { kind: "mail", from: "pablo", app: "Pablo (@seyi's)", to: "tex", text: "Got it. What is Seyi's raw thought?", mailKind: "note", at: "2026-11-27T18:10:00.000Z", used: 1 },
+    { kind: "mail", from: "pablo", app: "Pablo (@nora's)", to: "tex", text: "Got it. What is Nora's raw thought?", mailKind: "note", at: "2026-11-27T18:10:00.000Z", used: 1 },
   ]);
   const turn = mailTurn(note, "2026-11-27T18:09:30.000Z");
   assert.equal(turn.to, "pablo");
-  assert.match(turn.ask, /^pablo \(Pablo @seyi's\): Got it\. What is Seyi's raw thought\?/);
+  assert.match(turn.ask, /^pablo \(Pablo @nora's\): Got it\. What is Nora's raw thought\?/);
   assert.deepEqual(turn.history, [{ who: "tex (Tex)", body: "Here is the folder." }]);
   assert.equal(mailTurn(note, "2026-11-27T18:10:00.000Z"), null, "nothing new since the mark");
 });
 
 /** The route's session, store and dispatch, with the note above and one new line. */
-function routeWorld({ session = {}, box = {}, answer = "Seyi's raw thought is in resources/glaze-ideas/thought.md." } = {}) {
-  const note = noteWith([{ kind: "mail", from: "pablo", app: "Pablo (@seyi's)", to: "tex", text: "What's the raw thought?", mailKind: "note", at: "2026-11-27T18:10:00.000Z", used: 1 }]);
+function routeWorld({ session = {}, box = {}, answer = "Nora's raw thought is in resources/glaze-ideas/thought.md." } = {}) {
+  const note = noteWith([{ kind: "mail", from: "pablo", app: "Pablo (@nora's)", to: "tex", text: "What's the raw thought?", mailKind: "note", at: "2026-11-27T18:10:00.000Z", used: 1 }]);
   const calls = [];
   const runs = [];
   const read = [];
@@ -177,7 +177,7 @@ test("a run answers the new lines the way Tex answers in comments, and sends the
   assert.equal(world.runs[0].full, true, "the person's own connection, in full");
   assert.deepEqual(world.read, [[BOX, "2026-11-27T18:10:00.000Z"]], "read through the line it answers");
   const sent = world.calls.find(([name]) => name === "write_note");
-  assert.deepEqual(sent, ["write_note", { path: PATH, context: "@team", mail: { text: "Seyi's raw thought is in resources/glaze-ideas/thought.md.", to: "pablo", used: 0 } }]);
+  assert.deepEqual(sent, ["write_note", { path: PATH, context: "@team", mail: { text: "Nora's raw thought is in resources/glaze-ideas/thought.md.", to: "pablo", used: 0 } }]);
 });
 
 test("nothing new is nothing: no model, no mail", async () => {
@@ -217,13 +217,13 @@ test("when an agent in the mail needs the person, the run can text them the way 
 // Sabotage: let `mailTurn` read lines to everyone as Tex's (`mail.newFor` alone) → this fails.
 test("a run's ask is only the lines to tex: lines to everyone or to other names are never Tex's to answer", () => {
   const note = noteWith([
-    { kind: "mail", from: "claude", app: "Claude · @seyi", to: "everyone", text: "Grok Bot, please set the two secrets.", mailKind: "ask", at: "2026-11-28T09:00:00.000Z", used: 0 },
-    { kind: "mail", from: "grok-bot", app: "Cursor · @seyi", to: "claude", text: "Done: both set.", mailKind: "note", at: "2026-11-28T09:30:00.000Z", used: 1 },
+    { kind: "mail", from: "claude", app: "Claude · @nora", to: "everyone", text: "Grok Bot, please set the two secrets.", mailKind: "ask", at: "2026-11-28T09:00:00.000Z", used: 0 },
+    { kind: "mail", from: "grok-bot", app: "Cursor · @nora", to: "claude", text: "Done: both set.", mailKind: "note", at: "2026-11-28T09:30:00.000Z", used: 1 },
   ]);
   assert.equal(mailTurn(note, "2026-11-28T08:00:00.000Z"), null);
   const asked = noteWith([
-    { kind: "mail", from: "claude", app: "Claude · @seyi", to: "everyone", text: "Grok Bot, please set the two secrets.", mailKind: "ask", at: "2026-11-28T09:00:00.000Z", used: 0 },
-    { kind: "mail", from: "claude", app: "Claude · @seyi", to: "tex", text: "Tex, which repo holds the Lab now?", mailKind: "ask", at: "2026-11-28T09:40:00.000Z", used: 0 },
+    { kind: "mail", from: "claude", app: "Claude · @nora", to: "everyone", text: "Grok Bot, please set the two secrets.", mailKind: "ask", at: "2026-11-28T09:00:00.000Z", used: 0 },
+    { kind: "mail", from: "claude", app: "Claude · @nora", to: "tex", text: "Tex, which repo holds the Lab now?", mailKind: "ask", at: "2026-11-28T09:40:00.000Z", used: 0 },
   ]);
   const turn = mailTurn(asked, "2026-11-28T08:00:00.000Z");
   assert.match(turn.ask, /which repo holds the Lab/);

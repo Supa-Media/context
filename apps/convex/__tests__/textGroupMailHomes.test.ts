@@ -35,10 +35,10 @@ afterEach(() => {
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
 const LINE = "+15555550001";
 const GROUP = "5A1B2C3D-4E5F-4061-8728-394A5B6C7D8E";
-const SEYI = "+15555550120";
+const NORA = "+15555550120";
 const DAD = "+15555550131";
 const GUEST = "+15555550177";
-const WORK = "seyi@work.example";
+const WORK = "nora@work.example";
 const HOUR = 60 * 60 * 1000;
 
 type T = PinnedWorld["t"];
@@ -84,20 +84,20 @@ async function texter(t: T, name: string, phone: string) {
 
 const share = { command: { kind: "share_mail", address: WORK } };
 
-/** The pinned world; Seyi and Dad both in @harbor-care; Seyi's work Gmail connected to Seyi's own workspace. */
-async function world(people: string[] = [SEYI, DAD, LINE]) {
+/** The pinned world; Nora and Dad both in @harbor-care; Nora's work Gmail connected to Nora's own workspace. */
+async function world(people: string[] = [NORA, DAD, LINE]) {
   const w = await pinnedWorld();
   await migrate(w);
-  const seyi = await texter(w.t, "seyi", SEYI);
+  const nora = await texter(w.t, "nora", NORA);
   const dad = await texter(w.t, "dad", DAD);
-  const care = await createWorkspace(w.t, seyi.userId, "harbor-care", { kind: "shared" });
+  const care = await createWorkspace(w.t, nora.userId, "harbor-care", { kind: "shared" });
   await addMember(w.t, care, dad.userId, "editor");
-  const id = await seedGoogleConnection(w.t, { workspaceId: seyi.workspaceId, boundBy: seyi.userId, address: WORK });
-  const encryptedAccessToken = await encryptSecret("ya29.fake-access-token", requireKeyset(), { workspaceId: seyi.workspaceId });
+  const id = await seedGoogleConnection(w.t, { workspaceId: nora.workspaceId, boundBy: nora.userId, address: WORK });
+  const encryptedAccessToken = await encryptSecret("ya29.fake-access-token", requireKeyset(), { workspaceId: nora.workspaceId });
   await w.t.run((ctx) => ctx.db.patch(id, { encryptedAccessToken, accessTokenExpiresAt: Date.now() + HOUR }));
   const turn = async (sender: string, extra: Record<string, unknown> = {}) =>
     await agentPost(w.t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender, participants: people, mint: true, ...extra });
-  return { w, t: w.t, seyi, dad, care, turn };
+  return { w, t: w.t, nora, dad, care, turn };
 }
 
 const search = async (t: T, accessToken: string, workspaceId: Id<"workspaces">) =>
@@ -107,10 +107,10 @@ describe("a chat with its own home reads mail shared with it", () => {
   test("reads from the chat's home, where its calls go by default, and from the workspace it reaches", async () => {
     const { w, t, care, turn } = await world();
     gmail();
-    expect(await turn(SEYI)).toMatchObject({ status: "ready" });
-    expect(await turn(SEYI, share)).toEqual({ status: "mail_shared", address: WORK, narrowed: false });
+    expect(await turn(NORA)).toMatchObject({ status: "ready" });
+    expect(await turn(NORA, share)).toEqual({ status: "mail_shared", address: WORK, narrowed: false });
     const ready = await turn(DAD);
-    expect(ready.mail).toEqual([{ handle: "seyi", address: WORK }]);
+    expect(ready.mail).toEqual([{ handle: "nora", address: WORK }]);
     const token = ready.accessToken as string;
     const grant = await t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).find((row) => row.texGroup !== undefined)!);
     expect(grant).toMatchObject({ workspaceId: w.pinned, texGroup: { homeOnly: true } });
@@ -119,55 +119,55 @@ describe("a chat with its own home reads mail shared with it", () => {
   });
 
   test("never through a workspace the grant does not cover", async () => {
-    const { t, seyi, turn } = await world();
+    const { t, nora, turn } = await world();
     gmail();
-    await turn(SEYI);
-    await turn(SEYI, share);
+    await turn(NORA);
+    await turn(NORA, share);
     const token = (await turn(DAD)).accessToken as string;
-    expect(await search(t, token, seyi.workspaceId)).toMatchObject({ ok: false, refused: "not_allowed" });
+    expect(await search(t, token, nora.workspaceId)).toMatchObject({ ok: false, refused: "not_allowed" });
   });
 
   test("a chat that reaches no workspace (a guest is in it) reads it too, from its home", async () => {
-    const { w, t, turn } = await world([SEYI, DAD, GUEST, LINE]);
+    const { w, t, turn } = await world([NORA, DAD, GUEST, LINE]);
     gmail();
-    await turn(SEYI);
-    expect(await turn(SEYI, share)).toEqual({ status: "mail_shared", address: WORK, narrowed: false });
-    const token = (await turn(SEYI)).accessToken as string;
+    await turn(NORA);
+    expect(await turn(NORA, share)).toEqual({ status: "mail_shared", address: WORK, narrowed: false });
+    const token = (await turn(NORA)).accessToken as string;
     expect(await search(t, token, w.pinned)).toMatchObject({ ok: true });
   });
 
   test("only one of the chat's people shares into it", async () => {
-    const { t, seyi, turn } = await world();
+    const { t, nora, turn } = await world();
     gmail();
-    await turn(SEYI);
-    // Seyi is no longer one of the chat's people (the home names Dad alone).
+    await turn(NORA);
+    // Nora is no longer one of the chat's people (the home names Dad alone).
     await t.run(async (ctx) => {
       const chat = (await ctx.db.query("textGroups").collect())[0]!;
-      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== seyi.userId) });
+      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== nora.userId) });
     });
-    const shared = await t.run(async (ctx) => await shareMail(ctx, (await ctx.db.query("textGroups").collect())[0]!, seyi.userId, WORK, undefined, Date.now()));
+    const shared = await t.run(async (ctx) => await shareMail(ctx, (await ctx.db.query("textGroups").collect())[0]!, nora.userId, WORK, undefined, Date.now()));
     expect(shared).toBeNull();
   });
 
   test("leaving the chat ends the reads without a word", async () => {
-    const { w, t, seyi, turn } = await world();
+    const { w, t, nora, turn } = await world();
     gmail();
-    await turn(SEYI);
-    await turn(SEYI, share);
+    await turn(NORA);
+    await turn(NORA, share);
     const token = (await turn(DAD)).accessToken as string;
     expect(await search(t, token, w.pinned)).toMatchObject({ ok: true });
     await t.run(async (ctx) => {
       const chat = (await ctx.db.query("textGroups").collect())[0]!;
-      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== seyi.userId) });
+      await ctx.db.patch(chat._id, { homeUsers: (chat.homeUsers ?? []).filter((id) => id !== nora.userId) });
     });
     expect(await search(t, token, w.pinned)).toMatchObject({ ok: false, refused: "not_allowed" });
   });
 
   test("new mail brings forward the chat's own routine in its home", async () => {
-    const { w, t, seyi, turn } = await world();
+    const { w, t, nora, turn } = await world();
     gmail();
-    await turn(SEYI);
-    await turn(SEYI, share);
+    await turn(NORA);
+    await turn(NORA, share);
     const chat = await t.run(async (ctx) => (await ctx.db.query("textGroups").collect())[0]!);
     await t.run(async (ctx) => {
       const connection = (await ctx.db.query("googleConnections").first())!;
@@ -178,7 +178,7 @@ describe("a chat with its own home reads mail shared with it", () => {
         await ctx.db.insert("routines", {
           workspaceId: w.pinned,
           path: `tex/groups/${chat.homeWords}/routines/mail.md`,
-          writerUserId: seyi.userId,
+          writerUserId: nora.userId,
           writerSource: "signal",
           cadence: { unit: "day", every: 1 },
           paused: false,

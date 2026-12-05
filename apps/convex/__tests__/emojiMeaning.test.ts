@@ -73,8 +73,8 @@ interface Fixture {
 
 async function fixture(): Promise<Fixture> {
   const t = setupTest();
-  const owner = await createUser(t, "seyi@example.invalid");
-  const editor = await createUser(t, "sayo@example.invalid");
+  const owner = await createUser(t, "nora@example.invalid");
+  const editor = await createUser(t, "tess@example.invalid");
   const workspaceId = await createWorkspace(t, owner, "atlas", { kind: "shared" });
   await addMember(t, workspaceId, editor, "editor", owner);
   const f: Fixture = { t, editor, workspaceId, embedded: [], clef: 0, embedding: true };

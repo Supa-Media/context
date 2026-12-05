@@ -4,7 +4,7 @@
 
 /**
  * A page opens as nothing but the page (owner, 2026-10-28, on the Notes back
- * button and the "Moved … to @public-worship" banner over a Tex page: "also
+ * button and the "Moved … to @harbor-choir" banner over a Tex page: "also
  * can you remove this freakin header what the heck"). The ‹ over a page is the
  * round key alone, with no folder's name beside it on the cover.
  *

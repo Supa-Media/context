@@ -91,7 +91,7 @@ describe("whyMatched", () => {
 describe("itemsFromBlended", () => {
   const rows: BlendedResult[] = [
     result({ slug: "supa", path: "1-projects/2-planning/rent-plan.md", title: "Rent plan", snippet: "the rent" }),
-    result({ slug: "seyi", path: "0-inbox/loose.md", title: "Loose thought" }),
+    result({ slug: "nora", path: "0-inbox/loose.md", title: "Loose thought" }),
     result({ slug: "supa", path: "pricing.md", title: "Pricing", meaningOnly: true }),
   ];
 
@@ -103,7 +103,7 @@ describe("itemsFromBlended", () => {
 
   test("a row in another workspace is not current", () => {
     const items = itemsFromBlended(rows, "rent", "supa");
-    expect(items[1].workspace).toEqual({ slug: "seyi", current: false, id: "ws_seyi" });
+    expect(items[1].workspace).toEqual({ slug: "nora", current: false, id: "ws_nora" });
   });
 
   test("detail is '@slug · folder' with sort prefixes dropped, and '@slug' for a root note", () => {
@@ -173,7 +173,7 @@ describe("sourcesNotice", () => {
   });
 
   test("null when every source answered", () => {
-    expect(sourcesNotice(answer({ sources: [source({ slug: "supa" }), source({ slug: "seyi" })] }))).toBeNull();
+    expect(sourcesNotice(answer({ sources: [source({ slug: "supa" }), source({ slug: "nora" })] }))).toBeNull();
   });
 
   test("one indexing source is named and 'is still being indexed'", () => {
@@ -184,15 +184,15 @@ describe("sourcesNotice", () => {
   test("two indexing sources are joined with ' and ' and use 'are'", () => {
     const notice = sourcesNotice(
       answer({
-        sources: [source({ slug: "supa", state: "indexing" }), source({ slug: "seyi", state: "indexing" })],
+        sources: [source({ slug: "supa", state: "indexing" }), source({ slug: "nora", state: "indexing" })],
       }),
     );
-    expect(notice).toContain("@supa and @seyi are still being indexed");
+    expect(notice).toContain("@supa and @nora are still being indexed");
   });
 
   test("a failed source is named and 'did not answer in time'", () => {
-    const notice = sourcesNotice(answer({ sources: [source({ slug: "seyi", state: "failed" })] }));
-    expect(notice).toBe("@seyi did not answer in time.");
+    const notice = sourcesNotice(answer({ sources: [source({ slug: "nora", state: "failed" })] }));
+    expect(notice).toBe("@nora did not answer in time.");
   });
 });
 
@@ -204,7 +204,7 @@ describe("timingBreakdown", () => {
   const timed = answer({
     sources: [
       source({ slug: "supa", ms: 300, words: 250, meaning: 280 }),
-      source({ slug: "seyi", ms: 120, words: 100, meaning: 90 }),
+      source({ slug: "nora", ms: 120, words: 100, meaning: 90 }),
     ],
   });
 
@@ -231,7 +231,7 @@ describe("timingBreakdown", () => {
   test("workspaces are sorted slowest first, and only the first is flagged slowest", () => {
     expect(timingBreakdown(timed, 340)!.workspaces).toEqual([
       { slug: "supa", ms: 300, slowest: true },
-      { slug: "seyi", ms: 120, slowest: false },
+      { slug: "nora", ms: 120, slowest: false },
     ]);
   });
 

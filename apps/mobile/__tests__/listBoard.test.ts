@@ -15,7 +15,7 @@ import { listHost, type ListHostContext, type ListNote, type ListRow } from "../
 import { livePreview, markdownLanguage } from "../features/console/files/livePreview";
 
 const NOTES: ListNote[] = [
-  { path: "p/web.md", updatedAt: 3, properties: { status: "active", owner: "Seyi" } },
+  { path: "p/web.md", updatedAt: 3, properties: { status: "active", owner: "Nora" } },
   { path: "p/app.md", updatedAt: 2, properties: { status: "planned", owner: "Ada" } },
   { path: "p/old.md", updatedAt: 1, properties: { status: "done" } },
   { path: "p/new.md", updatedAt: 0, properties: {} },

@@ -65,7 +65,7 @@ test("a change with no answer in time is never told as failed", async () => {
   assert.doesNotMatch(NO_ANSWER, /Nothing was changed/);
 });
 
-test("a refusal says what Google said, and never invites a promise to keep trying (@shyoh, 2026-10-25)", async () => {
+test("a refusal says what Google said, and never invites a promise to keep trying (@wren, 2026-10-25)", async () => {
   const methods = createCalendarMethods({
     async post() {
       return { ok: false, refused: "unavailable", google: { status: 400, reason: "invalid", message: "Invalid resource id value.\u202e" } };

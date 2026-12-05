@@ -72,7 +72,7 @@ describe("the phone reaches a destination with nothing opened first", () => {
       It is also the way to that context's root, which is the press that was
       missing when the segment was deleted instead of moved.
     */
-    const pill = app.find("nav-context-seyi");
+    const pill = app.find("nav-context-nora");
     expect(pill).not.toBeNull();
     app.press(pill);
 
@@ -100,7 +100,7 @@ describe("the phone reaches a destination with nothing opened first", () => {
       So this asserts the *layout* draws it, at a context route with no note
       selected — which is a folder page, and the state a console arrives in.
     */
-    mockConsoleState.pathname = "/console/@seyi";
+    mockConsoleState.pathname = "/console/@nora";
     const app = mountConsole(1280);
     expect(app.find("console-create")).not.toBeNull();
     app.unmount();
@@ -300,7 +300,7 @@ describe("the phone reaches a destination with nothing opened first", () => {
     // Named, not just present: an icon carries nothing to a screen reader and
     // there is no menu and no keymap here to reach it by instead.
     // The workspace you are in, whose mark it now shows (owner, 2026-10-01).
-    expect(trigger!.getAttribute("aria-label")).toBe("@seyi — workspaces and account");
+    expect(trigger!.getAttribute("aria-label")).toBe("@nora — workspaces and account");
 
     const box = window.getComputedStyle(trigger!);
     expect(Number.parseFloat(box.width)).toBeGreaterThanOrEqual(layout.minTouchTarget);
@@ -318,7 +318,7 @@ describe("the phone reaches a destination with nothing opened first", () => {
     expect(signOut!.textContent).toContain("Sign out");
 
     app.unmount();
-    mockConsoleState.pathname = "/console/@seyi";
+    mockConsoleState.pathname = "/console/@nora";
   });
 
   test("and a pointer layout reaches it in the switcher instead", () => {

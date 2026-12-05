@@ -13,14 +13,14 @@ const note = (path: string, properties: Record<string, string> = {}): ListNote =
 test("each bot card is offered once, by its mail name; people and Tex are not bots here", () => {
   const notes = [
     note("bots/grok-bot/about.md", { holder: "Grok Bot", kind: "agent", bot: "grok" }),
-    note("bots/shyoh/muse/about.md", { holder: "Muse", kind: "agent", bot: "muse", mail_name: "muse-shyoh", belongs_to: "@shyoh" }),
+    note("bots/wren/muse/about.md", { holder: "Muse", kind: "agent", bot: "muse", mail_name: "muse-wren", belongs_to: "@wren" }),
     note("bots/tex/about.md", { holder: "Tex", kind: "agent", bot: "tex" }),
     note("areas/people/ada.md", { holder: "Ada" }),
     note("bots/grok-bot/notes.md", { holder: "Grok Bot", kind: "agent", bot: "grok" }),
   ];
   expect(mentionBotsOf("areas", notes)).toEqual([
     { handle: "@grok-bot", name: "Grok Bot", kind: "bot" },
-    { handle: "@muse-shyoh", name: "Muse", kind: "bot" },
+    { handle: "@muse-wren", name: "Muse", kind: "bot" },
   ]);
   expect(mentionBotsOf("areas", [])).toEqual([]);
 });

@@ -30,7 +30,7 @@ test("entries append to one block at the end, oldest first", () => {
   let text = "# Plan\n\nShip it.";
   text = send(text, { at: "2026-10-15T18:00:00.000Z", from: "lead", app: "Claude", kind: "joined" });
   text = send(text, { at: "2026-10-15T18:01:00.000Z", from: "lead", app: "Claude", kind: "mail", to: "everyone", text: "Check every 10 minutes." });
-  text = send(text, { at: "2026-10-15T18:02:00.000Z", from: "@seyi", kind: "mail", to: "lead", text: "ok" });
+  text = send(text, { at: "2026-10-15T18:02:00.000Z", from: "@nora", kind: "mail", to: "lead", text: "ok" });
   assert.equal((text.match(/```mail/g) || []).length, 1);
   const { events } = mail.parseMail(text);
   assert.deepEqual(
@@ -38,7 +38,7 @@ test("entries append to one block at the end, oldest first", () => {
     [
       ["lead", "Claude", "joined", null, ""],
       ["lead", "Claude", "mail", "everyone", "Check every 10 minutes."],
-      ["@seyi", null, "mail", "lead", "ok"],
+      ["@nora", null, "mail", "lead", "ok"],
     ]
   );
   assert.ok(text.startsWith("# Plan\n\nShip it.\n\n```mail\n"));
@@ -156,13 +156,13 @@ before(async () => {
   bucket.set(PLAN, { body: "# Launch plan\n\nShip on Tuesday.\n", etag: "n0" });
   s3.bucketFor("note-else").set("privacy.md", { body: manifest(), etag: "p0" });
   const write = ["context:read", "context:write"];
-  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "owner", userId: "user_seyi", accessToken: TOKEN_LEAD, scopes: write, clientId: "c_lead", clientName: "Claude" });
-  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "editor", userId: "user_sayo", accessToken: TOKEN_BUILDER, scopes: write, clientId: "c_builder", clientName: "Codex" });
+  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "owner", userId: "user_nora", accessToken: TOKEN_LEAD, scopes: write, clientId: "c_lead", clientName: "Claude" });
+  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "editor", userId: "user_tess", accessToken: TOKEN_BUILDER, scopes: write, clientId: "c_builder", clientName: "Codex" });
   await controlPlane.addGrant({ workspaceId: "ws_mail", role: "member", userId: "user_lk", accessToken: TOKEN_READER, scopes: ["context:read"], clientId: "c_reader", clientName: "ChatGPT" });
   // A person's own Tex, from their texts (`context_texts`): it sends without joining, as "tex".
-  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "owner", userId: "user_seyi", accessToken: TOKEN_TEX, scopes: write, clientId: "context_texts", clientName: "Tex" });
+  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "owner", userId: "user_nora", accessToken: TOKEN_TEX, scopes: write, clientId: "context_texts", clientName: "Tex" });
   // An outside AI client that registered itself under the name "Tex": a name it asserted, never Tex's own client.
-  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "owner", userId: "user_seyi", accessToken: TOKEN_NAMED_TEX, scopes: write, clientId: "c_named_tex", clientName: "Tex" });
+  await controlPlane.addGrant({ workspaceId: "ws_mail", role: "owner", userId: "user_nora", accessToken: TOKEN_NAMED_TEX, scopes: write, clientId: "c_named_tex", clientName: "Tex" });
   await controlPlane.addGrant({ workspaceId: "ws_else", role: "owner", userId: "user_out", accessToken: TOKEN_OUTSIDER, scopes: write, clientId: "c_out", clientName: "Cursor" });
 });
 
@@ -366,7 +366,7 @@ test("a whole-note save cannot write mail itself: a line nobody sent never lands
 
 test("in a bot's or an area's mail an agent says what each answer used, and the line shows it (2026-11-26)", async () => {
   // Dev2, 2026-11-26: "make sure you log how much usage its used and showing it for sure, this is crucial".
-  const BOX = "1-projects/launch/mail/seyi.md";
+  const BOX = "1-projects/launch/mail/nora.md";
   const made = await call(TOKEN_LEAD, "write_note", { path: BOX, content: "# Mail with Launch\n" });
   assert.ok(!made.isError, made.text);
   const missing = await call(TOKEN_LEAD, "write_note", { path: BOX, mail: { text: "Numbers are in." } });

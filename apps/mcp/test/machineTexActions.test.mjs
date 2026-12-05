@@ -63,7 +63,7 @@ function setupWorld() {
       return { detached: at >= 0 };
     },
     async texMachineChatPeople(userId, groupKey) {
-      const people = [{ userId: "user_owner", handle: "seyi" }, { userId: "user_ade", handle: "ade" }];
+      const people = [{ userId: "user_owner", handle: "nora" }, { userId: "user_ade", handle: "ade" }];
       return groupKey === CHAT && people.some((person) => person.userId === userId) ? people : null;
     },
     async texMachinesForChat() {

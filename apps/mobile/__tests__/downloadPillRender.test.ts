@@ -42,7 +42,7 @@ const { isOnlineOnly, forgetDownloadChoices } =
 
 const contexts = [
   { id: "a", slug: "supa" },
-  { id: "b", slug: "seyi" },
+  { id: "b", slug: "nora" },
 ];
 const online = { reachability: "online", counts: { pending: 0, conflicted: 0, rejected: 0 }, durable: true, ready: true } as const;
 

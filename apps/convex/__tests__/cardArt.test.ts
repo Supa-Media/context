@@ -134,7 +134,7 @@ describe("the card wears the app's palette", () => {
     ["lineStrong", "rgba(237,232,224,0.14)"],
   ])("%s matches the app's token", (name, drawn) => {
     expect(darkToken(name)).toBe(drawn);
-    expect(JSON.stringify(cardElement(facts({ handle: "@seyi" })))).toContain(drawn);
+    expect(JSON.stringify(cardElement(facts({ handle: "@nora" })))).toContain(drawn);
   });
 
   /**
@@ -143,7 +143,7 @@ describe("the card wears the app's palette", () => {
    * status, so a second hue on one would be a hue with no job.
    */
   test("and spends exactly one hue", () => {
-    const drawn = JSON.stringify(cardElement(facts({ handle: "@seyi", kind: "form" })));
+    const drawn = JSON.stringify(cardElement(facts({ handle: "@nora", kind: "form" })));
     const hues = [...drawn.matchAll(/#[0-9A-Fa-f]{6}/g)].map((m) => m[0]);
     const chromatic = hues.filter((hex) => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -168,8 +168,8 @@ describe("the card wears the app's palette", () => {
  */
 describe("the lockup", () => {
   test("a handle leads, in the size a name deserves", () => {
-    const drawn = JSON.stringify(cardElement(facts({ handle: "@seyi" })));
-    expect(drawn).toContain("@seyi");
+    const drawn = JSON.stringify(cardElement(facts({ handle: "@nora" })));
+    expect(drawn).toContain("@nora");
     expect(drawn).toContain('"fontSize":36');
   });
 
@@ -188,7 +188,7 @@ describe("the lockup", () => {
   });
 
   test("the domain is on every card, and never leads one", () => {
-    const withHandle = JSON.stringify(cardElement(facts({ handle: "@seyi" })));
+    const withHandle = JSON.stringify(cardElement(facts({ handle: "@nora" })));
     expect(withHandle).toContain("context.lc");
     // Smaller than the handle above it: the domain is a footnote now.
     expect(withHandle).toContain('"fontSize":23');
@@ -200,7 +200,7 @@ describe("the lockup", () => {
  */
 describe("the kind chip", () => {
   test("a form says so, and tells nobody to sign in", () => {
-    const drawn = JSON.stringify(cardElement(facts({ kind: "form", handle: "@seyi" })));
+    const drawn = JSON.stringify(cardElement(facts({ kind: "form", handle: "@nora" })));
     expect(drawn).toContain("FORM");
     expect(drawn).toContain(CARD_SUBTITLE_FORM);
     // The one case where "sign in" is false: a collect link takes answers from
@@ -299,7 +299,7 @@ describe("the card's shape", () => {
     };
     walk(
       cardElement(
-        facts({ title: "Transition", kind: "folder", children: ["interviews/", "overview.md"], handle: "@seyi" }),
+        facts({ title: "Transition", kind: "folder", children: ["interviews/", "overview.md"], handle: "@nora" }),
       ),
       "root",
     );

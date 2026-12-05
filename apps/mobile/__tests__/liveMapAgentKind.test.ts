@@ -40,7 +40,7 @@ describe("which AI an agent is, by its tool's name", () => {
   test.each([
     ["Claude", "claude"],
     ["@maya's Claude", "claude"],
-    ["Seyi's Claude", "claude"],
+    ["Nora's Claude", "claude"],
     ["Claude Code", "claude"],
     ["@maya's Claude Code", "claude"],
     ["Codex", "codex"],
@@ -49,9 +49,9 @@ describe("which AI an agent is, by its tool's name", () => {
     ["@ruth's ChatGPT", "chatgpt"],
     ["OpenAI", "chatgpt"],
     ["Tex", "context"],
-    ["@seyi's Tex", "context"],
+    ["@nora's Tex", "context"],
     ["Texts (iMessage)", "context"],
-    ["@seyi's Texts (iMessage)", "context"],
+    ["@nora's Texts (iMessage)", "context"],
     ["Inbox sorter", "other"],
     ["Cursor", "other"],
     ["@maya's Cursor", "other"],
@@ -68,8 +68,8 @@ describe("which AI an agent is, by its tool's name", () => {
 
   test("the texting assistant is its client name exactly, not a loose match", () => {
     expect(TEXTS_CLIENT_NAME).toBe("Tex");
-    expect(agentKindOf(agent("@seyi's Texter"))).toBe("other");
-    expect(agentKindOf(agent("@seyi's Texts"))).toBe("other");
+    expect(agentKindOf(agent("@nora's Texter"))).toBe("other");
+    expect(agentKindOf(agent("@nora's Texts"))).toBe("other");
     expect(agentKindOf(agent("Texts"))).toBe("other");
   });
 
@@ -92,7 +92,7 @@ describe("a person is never an agent, and the app's own console is not one eithe
     expect(agentKindOf(person("Maya"))).toBeNull();
     expect(agentKindOf(person("Claude"))).toBeNull();
     expect(agentKindOf(person("Codex"))).toBeNull();
-    expect(agentKindOf(person("@seyi's Texts (iMessage)"))).toBeNull();
+    expect(agentKindOf(person("@nora's Texts (iMessage)"))).toBeNull();
   });
 
   test("the console's own client is a person's hand, not a tool", () => {
@@ -135,7 +135,7 @@ describe("a person is never an agent, and the app's own console is not one eithe
     for (const marked of [
       `Unverified: ${CONSOLE_CLIENT_NAME}`,
       `x's Unverified: ${CONSOLE_CLIENT_NAME}`,
-      `@seyi's x's Unverified: ${CONSOLE_CLIENT_NAME}`,
+      `@nora's x's Unverified: ${CONSOLE_CLIENT_NAME}`,
     ]) {
       expect(agentKindOf(agent(marked))).toBe("other");
       expect(consoleHandOf(marked)).toBeNull();
@@ -212,13 +212,13 @@ describe("the tint each AI is drawn in", () => {
 
 describe("how an agent is painted", () => {
   test("the texting assistant is a round teal badge with a bubble; every other AI is a robot tile", () => {
-    expect(agentPaintOf(agent(`@seyi's ${TEXTS_CLIENT_NAME}`), lightMapColors)).toMatchObject({
+    expect(agentPaintOf(agent(`@nora's ${TEXTS_CLIENT_NAME}`), lightMapColors)).toMatchObject({
       kind: "context",
       shape: "bubble",
       tint: lightMapColors.agentContext,
       glyph: lightMapColors.agentGlyph,
     });
-    for (const name of ["Seyi's Claude", "Codex", "ChatGPT", "Cursor"]) {
+    for (const name of ["Nora's Claude", "Codex", "ChatGPT", "Cursor"]) {
       expect(agentPaintOf(agent(name), darkMapColors)).toMatchObject({ shape: "robot", glyph: darkMapColors.agentGlyph });
     }
   });

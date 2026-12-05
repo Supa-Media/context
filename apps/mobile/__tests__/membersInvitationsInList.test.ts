@@ -47,7 +47,7 @@ function mountSection(view: MembersView): HTMLElement {
 
 const view = (invitations: MembersView["invitations"]): MembersView => ({
   members: [
-    { userId: "u1", role: "owner", name: "Seyi", email: "seyi@example.com", joinedAt: 0, isMe: true },
+    { userId: "u1", role: "owner", name: "Nora", email: "nora@example.com", joinedAt: 0, isMe: true },
   ],
   invitations,
   loading: false,
@@ -79,9 +79,9 @@ function withActions(options: { iAmOwner?: boolean; coOwnersAllowed?: boolean } 
     view: {
       ...view([{ invitationId: "i1", invitee: "@tomi", role: "member", expiresAt: Date.now() + 86_400_000 }]),
       members: [
-        { userId: "u1", role: "owner", name: "Seyi", email: "seyi@example.com", joinedAt: 0, isMe: options.iAmOwner ?? true, isOwner: true },
+        { userId: "u1", role: "owner", name: "Nora", email: "nora@example.com", joinedAt: 0, isMe: options.iAmOwner ?? true, isOwner: true },
         { userId: "u2", role: "editor", name: "LK", email: "lk@example.com", joinedAt: 1, isMe: false },
-        { userId: "u3", role: "owner", name: "Sayo", email: "sayo@example.com", joinedAt: 2, isMe: options.iAmOwner === false, isOwner: false },
+        { userId: "u3", role: "owner", name: "Tess", email: "tess@example.com", joinedAt: 2, isMe: options.iAmOwner === false, isOwner: false },
       ],
       actions: {
         invite: async (who, role) => void calls.push(`invite ${who} ${role}`),

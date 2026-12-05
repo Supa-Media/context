@@ -180,7 +180,7 @@ function fakeControls() {
 }
 
 const OWN: VoicePage = {
-  context: { slug: "seyi", kind: "personal", role: "owner" },
+  context: { slug: "nora", kind: "personal", role: "owner" },
   notePath: "1-projects/weekly-sync.md",
   writable: true,
   // The note's own answer, which is what "only you" was always describing.

@@ -96,7 +96,7 @@ describe("a failed finish", () => {
 */
 describe("the gate order around setup", () => {
   const domainJoinedNoWorkspace = standingFrom([{ kind: "shared", role: "member" }], []);
-  const notePath = "/console/@public-worship?note=1-projects%2Fsunday.md";
+  const notePath = "/console/@harbor-choir?note=1-projects%2Fsunday.md";
 
   test("while setup is unanswered, a person with nothing of their own is waited on, not sent to welcome", () => {
     expect(needsOnboarding({ standing: domainJoinedNoWorkspace, pathname: notePath, setupPending: true })).toEqual({

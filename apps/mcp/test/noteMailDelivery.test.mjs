@@ -144,8 +144,8 @@ before(async () => {
   });
   bucket.set(PLAN, { body: "# Launch plan\n\nShip on Tuesday.\n", etag: "n0" });
   const write = ["context:read", "context:write"];
-  await controlPlane.addGrant({ workspaceId: "ws_deliv", role: "owner", userId: "user_seyi", accessToken: TOKEN_LEAD, scopes: write, clientId: "c_lead", clientName: "Claude" });
-  await controlPlane.addGrant({ workspaceId: "ws_deliv", role: "editor", userId: "user_sayo", accessToken: TOKEN_BUILDER, scopes: write, clientId: "c_builder", clientName: "Codex" });
+  await controlPlane.addGrant({ workspaceId: "ws_deliv", role: "owner", userId: "user_nora", accessToken: TOKEN_LEAD, scopes: write, clientId: "c_lead", clientName: "Claude" });
+  await controlPlane.addGrant({ workspaceId: "ws_deliv", role: "editor", userId: "user_tess", accessToken: TOKEN_BUILDER, scopes: write, clientId: "c_builder", clientName: "Codex" });
 });
 
 async function call(token, name, args = {}) {

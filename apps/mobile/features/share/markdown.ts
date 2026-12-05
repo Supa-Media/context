@@ -352,7 +352,7 @@ function matchAutolink(rest: string): { text: string; href: string } | null {
 
 /** A link target that is exactly a bare domain or `www.` address, as https. */
 /**
- * `/Public%20Worship`: a page on the site being read, which is what the
+ * `/Harbor%20Choir`: a page on the site being read, which is what the
  * server rewrites a link to a published page into. Kept as a link here, and
  * only the website page follows it — `NoteBody` draws it as words anywhere
  * that has no site to move within, so a shared note is unchanged. `//host`

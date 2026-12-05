@@ -103,7 +103,7 @@ describe("a console search that never answers", () => {
   test("stops saying it is searching, and says so", async () => {
     // The shape of an action lost to a dead uplink: no resolve, no reject.
     const probe = mount(() => new Promise<SearchAnswer>(() => {}));
-    type(probe, "layomi");
+    type(probe, "juno");
     expect(probe.value.state).toBe("searching");
 
     // One tick short of the deadline it is still a live request, because a
@@ -129,7 +129,7 @@ describe("a console search that never answers", () => {
           settle = resolve;
         }),
     );
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(SEARCH_TIMEOUT_MS);
     });
@@ -140,7 +140,7 @@ describe("a console search that never answers", () => {
     await act(async () => {
       settle?.(
         answer({
-          hits: [{ path: "2-areas/people/layomi.md", title: "Layomi", snippets: ["a line"] }],
+          hits: [{ path: "2-areas/people/juno.md", title: "Juno", snippets: ["a line"] }],
         }),
       );
     });
@@ -152,21 +152,21 @@ describe("a console search that never answers", () => {
   test("an answer inside the deadline is the answer", async () => {
     const probe = mount(async () =>
       answer({
-        hits: [{ path: "2-areas/people/layomi.md", title: "Layomi", snippets: ["a line"] }],
+        hits: [{ path: "2-areas/people/juno.md", title: "Juno", snippets: ["a line"] }],
       }),
     );
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
     expect(probe.value.state).toBe("ready");
-    expect(probe.value.items.map((item) => item.id)).toEqual(["2-areas/people/layomi.md"]);
+    expect(probe.value.items.map((item) => item.id)).toEqual(["2-areas/people/juno.md"]);
     probe.unmount();
   });
 
   test("an index that has not caught up is its own state, never a miss", async () => {
     const probe = mount(async () => answer({ indexMissing: true }));
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
@@ -180,7 +180,7 @@ describe("a console search that never answers", () => {
     const probe = mount(async () => {
       throw new Error("the action refused");
     });
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(1);
     });

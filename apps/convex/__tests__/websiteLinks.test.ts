@@ -121,8 +121,8 @@ describe("website link publication", () => {
 
   /*
     A page whose file name has a space in it is the ordinary case — `Public
-    Worship.md` is served at `/Public Worship` — and every way of linking to it
-    came out as plain text on seyi.co's home page: the rewritten target carried
+    Worship.md` is served at `/Harbor Choir` — and every way of linking to it
+    came out as plain text on nora.co's home page: the rewritten target carried
     a raw space, which ends a Markdown link target, and a target the author
     wrote with `%20` was refused as unsafe before it was ever looked up.
   */
@@ -131,8 +131,8 @@ describe("website link publication", () => {
       ...catalog,
       {
         kind: "route",
-        objectKey: "website/Public Worship.md",
-        href: "/Public Worship",
+        objectKey: "website/Harbor Choir.md",
+        href: "/Harbor Choir",
         audience: "public",
         sourceEtag: "pw-etag",
       },
@@ -141,21 +141,21 @@ describe("website link publication", () => {
 
     test("every way of naming it becomes one encoded, followable link", () => {
       const markdown = [
-        "[[Public Worship]]",
-        "[[Public Worship|PW]]",
-        "[Public Worship](Public%20Worship.md)",
-        "[Public Worship](<Public Worship.md>)",
-        "[Public Worship](/Public%20Worship)",
-        "[Public Worship](https://notes.atlas.test/Public%20Worship#top)",
+        "[[Harbor Choir]]",
+        "[[Harbor Choir|PW]]",
+        "[Harbor Choir](Harbor%20Choir.md)",
+        "[Harbor Choir](<Harbor Choir.md>)",
+        "[Harbor Choir](/Harbor%20Choir)",
+        "[Harbor Choir](https://notes.atlas.test/Harbor%20Choir#top)",
       ].join("\n");
       expect(rewriteWebsiteLinks(markdown, withSpaced, new Set())).toBe(
         [
-          "[Public Worship](/Public%20Worship)",
-          "[PW](/Public%20Worship)",
-          "[Public Worship](/Public%20Worship)",
-          "[Public Worship](</Public%20Worship>)",
-          "[Public Worship](/Public%20Worship)",
-          "[Public Worship](/Public%20Worship#top)",
+          "[Harbor Choir](/Harbor%20Choir)",
+          "[PW](/Harbor%20Choir)",
+          "[Harbor Choir](/Harbor%20Choir)",
+          "[Harbor Choir](</Harbor%20Choir>)",
+          "[Harbor Choir](/Harbor%20Choir)",
+          "[Harbor Choir](/Harbor%20Choir#top)",
         ].join("\n"),
       );
     });

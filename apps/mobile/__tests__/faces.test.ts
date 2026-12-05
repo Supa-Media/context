@@ -33,16 +33,16 @@ describe("the store", () => {
     setFaces(
       {
         me: { person: "u1", face: { kind: "emoji", emoji: "🧠" } },
-        people: [{ person: "u1", handle: "@seyi", face: { kind: "emoji", emoji: "🧠" } }],
+        people: [{ person: "u1", handle: "@nora", face: { kind: "emoji", emoji: "🧠" } }],
       },
       never,
     );
-    for (const name of ["@seyi", "seyi", "@Seyi", " @seyi "]) {
+    for (const name of ["@nora", "nora", "@Nora", " @nora "]) {
       expect(faceFor(name)).toEqual({ kind: "emoji", emoji: "🧠" });
     }
-    expect(faceFor("seyi@example.invalid")).toBeUndefined();
+    expect(faceFor("nora@example.invalid")).toBeUndefined();
     expect(myFace()).toEqual({ kind: "emoji", emoji: "🧠" });
-    expect(myHandle()).toBe("@seyi");
+    expect(myHandle()).toBe("@nora");
   });
 
   test("a workspace photo is fetched once and drawn when it lands", async () => {
@@ -66,18 +66,18 @@ describe("the store", () => {
 
 describe("the default face", () => {
   test("is the same colour for the same handle, however written", () => {
-    expect(faceIndex("@seyi")).toBe(faceIndex("Seyi"));
-    expect(defaultFace("@seyi")).toEqual(defaultFace("@seyi"));
+    expect(faceIndex("@nora")).toBe(faceIndex("Nora"));
+    expect(defaultFace("@nora")).toEqual(defaultFace("@nora"));
   });
 
   test("is a fixed function: these handles keep these palettes", () => {
     // Pinned, so a change to the hash is a visible change to everybody's face.
-    expect(["@seyi", "@shay", "@jon", "@layomi", "@maya"].map(faceIndex)).toEqual([10, 2, 6, 11, 1]);
+    expect(["@opal", "@shay", "@jon", "@ivy", "@maya"].map(faceIndex)).toEqual([10, 2, 6, 11, 1]);
   });
 
   test("gives short, similar handles different colours", () => {
-    // FNV alone put @jon, @shay and @layomi on one colour (Dev2, 2026-09-28).
-    const handles = ["@seyi", "@shay", "@jon", "@layomi", "@maya", "@sam", "@alex"];
+    // FNV alone put @jon, @shay and a third short handle on one colour (Dev2, 2026-09-28).
+    const handles = ["@opal", "@shay", "@jon", "@ivy", "@maya", "@sam", "@alex"];
     expect(new Set(handles.map(faceIndex)).size).toBeGreaterThanOrEqual(6);
   });
 

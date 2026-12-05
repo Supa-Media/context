@@ -54,12 +54,12 @@ describe("the shape of the run", () => {
 describe("the line in the corner", () => {
   test("says what the canvas says, board by board", () => {
     expect(headerLabel("name", null)).toBe("Step 1 of 1");
-    expect(headerLabel("fork", "seyi")).toBe("@seyi · claimed");
-    expect(headerLabel("storage", "seyi")).toBe("@seyi · claimed");
+    expect(headerLabel("fork", "nora")).toBe("@nora · claimed");
+    expect(headerLabel("storage", "nora")).toBe("@nora · claimed");
   });
 
   test("never calls the report read-only, because the probe writes one object and removes it", () => {
-    expect(headerLabel("dryrun", "seyi")).not.toMatch(/read-only/i);
+    expect(headerLabel("dryrun", "nora")).not.toMatch(/read-only/i);
   });
 
   test("the bucket track has its own title", () => {

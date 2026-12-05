@@ -64,7 +64,7 @@ import type { GrantableTier } from "../features/consent/scopes";
 
 const NOW = 1_800_000_000_000;
 
-const OWNED: ConsentContext = { id: "w1", slug: "seyi", role: "owner" };
+const OWNED: ConsentContext = { id: "w1", slug: "nora", role: "owner" };
 const EDITED: ConsentContext = { id: "w2", slug: "ignite", role: "editor" };
 const READ_ONLY: ConsentContext = { id: "w3", slug: "shared", role: "member" };
 
@@ -74,8 +74,8 @@ const REQUEST: AuthorizationRequest = {
   redirectUri: "https://claude.ai/api/mcp/auth_callback",
   scope: "context:read context:write",
   scopes: ["context:read", "context:write"],
-  requestedWorkspaceSlug: "seyi",
-  workspaceSlug: "seyi",
+  requestedWorkspaceSlug: "nora",
+  workspaceSlug: "nora",
   expiresAt: NOW + 300_000,
 };
 

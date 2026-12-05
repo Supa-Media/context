@@ -24,8 +24,8 @@ import { createRoot } from "react-dom/client";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockNoteText: Record<string, string> = {
-  "areas/finance/mail/seyi.md":
-    "# Mail with Finance\n\n```mail\n- 2026-11-25T20:00:00.000Z @seyi to everyone: How much this month?\n- 2026-11-25T20:01:00.000Z finance (Grok) to everyone [used 2%]: $512 so far.\n```\n",
+  "areas/finance/mail/nora.md":
+    "# Mail with Finance\n\n```mail\n- 2026-11-25T20:00:00.000Z @nora to everyone: How much this month?\n- 2026-11-25T20:01:00.000Z finance (Grok) to everyone [used 2%]: $512 so far.\n```\n",
 };
 const mockWrites: { path: string; text: string; expectedEtag?: string }[] = [];
 const mockReadNote = jest.fn(async ({ path }: { path: string }) => ({ path, text: mockNoteText[path] ?? "# Empty\n", etag: `etag-${(mockNoteText[path] ?? "").length}`, readOnly: false, encrypted: false }));
@@ -62,38 +62,38 @@ import { ThemeProvider } from "../features/design/theme";
 import { noteAvatar, resetBotPictures } from "../features/console/faces/botPictures";
 
 const ROWS: MailNoteRow[] = [
-  { path: "areas/finance/mail/seyi.md", count: 2, joined: ["@seyi", "finance"], last: { at: "2026-11-25T20:01:00.000Z", from: "finance", to: "everyone", used: 2, text: "$512 so far." } },
+  { path: "areas/finance/mail/nora.md", count: 2, joined: ["@nora", "finance"], last: { at: "2026-11-25T20:01:00.000Z", from: "finance", to: "everyone", used: 2, text: "$512 so far." } },
   { path: "areas/finance/mail/grok-bot.md", count: 2, joined: ["grok-bot", "finance"], last: { at: "2026-11-24T14:02:00.000Z", from: "finance", to: "everyone", used: 1, text: "$512 as of today." } },
-  { path: "bots/grok-bot/mail/seyi.md", count: 2, joined: ["@seyi", "grok-bot"], last: { at: "2026-11-25T19:12:00.000Z", from: "grok-bot", to: "everyone", used: 1, text: "Logo updated." } },
+  { path: "bots/grok-bot/mail/nora.md", count: 2, joined: ["@nora", "grok-bot"], last: { at: "2026-11-25T19:12:00.000Z", from: "grok-bot", to: "everyone", used: 1, text: "Logo updated." } },
   { path: "products/search/speed-plan.md", count: 2, joined: ["builder", "reviewer"], last: { at: "2026-11-25T18:20:00.000Z", from: "reviewer", to: "builder", used: null, text: "Cold path ok." } },
-  { path: "areas/growth/mail/seyi.md", count: 1, joined: ["@seyi"], last: { at: "2026-11-25T21:00:00.000Z", from: "@seyi", to: "everyone", used: null, text: "Any news?" } },
+  { path: "areas/growth/mail/nora.md", count: 1, joined: ["@nora"], last: { at: "2026-11-25T21:00:00.000Z", from: "@nora", to: "everyone", used: null, text: "Any news?" } },
 ];
 
 describe("what the page gathers", () => {
   test("each note is a bot's mail, an area's, or any other note's", () => {
-    expect(placeOf("bots/grok-bot/mail/seyi.md", "areas")).toEqual({ kind: "bot", bot: "grok-bot" });
-    expect(placeOf("areas/bots/socials/mail/seyi.md", "areas")).toEqual({ kind: "bot", bot: "socials" });
-    expect(placeOf("areas/finance/mail/seyi.md", "areas")).toEqual({ kind: "area", area: "areas/finance" });
+    expect(placeOf("bots/grok-bot/mail/nora.md", "areas")).toEqual({ kind: "bot", bot: "grok-bot" });
+    expect(placeOf("areas/bots/socials/mail/nora.md", "areas")).toEqual({ kind: "bot", bot: "socials" });
+    expect(placeOf("areas/finance/mail/nora.md", "areas")).toEqual({ kind: "area", area: "areas/finance" });
     expect(placeOf("products/plan.md", "areas")).toEqual({ kind: "note" });
     expect(placeOf("products/mail/plan.md", "areas")).toEqual({ kind: "note" });
   });
 
   test("conversations say who is on each side, and Bots, Areas and Notes each gather theirs", () => {
-    const list = conversationsOf(ROWS, "areas", "@seyi");
+    const list = conversationsOf(ROWS, "areas", "@nora");
     expect(list.map((each) => each.title)).toEqual(["You ↔ Finance", "Grok Bot ↔ Finance", "You ↔ Grok Bot", "Speed Plan", "You ↔ Growth"]);
-    expect(groupsFor("all", list)[0]!.conversations.map((each) => each.path)[0]).toBe("areas/growth/mail/seyi.md");
+    expect(groupsFor("all", list)[0]!.conversations.map((each) => each.path)[0]).toBe("areas/growth/mail/nora.md");
     const bots = groupsFor("bots", list);
     expect(bots.map((group) => group.title)).toEqual(["Grok Bot"]);
     // A bot's own mail first, then the area mail it wrote in.
-    expect(bots[0]!.conversations.map((each) => each.path)).toEqual(["bots/grok-bot/mail/seyi.md", "areas/finance/mail/grok-bot.md"]);
+    expect(bots[0]!.conversations.map((each) => each.path)).toEqual(["bots/grok-bot/mail/nora.md", "areas/finance/mail/grok-bot.md"]);
     expect(groupsFor("areas", list).map((group) => group.title)).toEqual(["Growth", "Finance"]);
     expect(groupsFor("notes", list).map((group) => group.conversations.map((each) => each.path))).toEqual([["products/search/speed-plan.md"]]);
   });
 
   test("what is new: someone else's newest message after the reader last looked, and never their own", () => {
-    const seen = new Map([[SINCE, "2026-11-25T00:00:00.000Z"], ["bots/grok-bot/mail/seyi.md", "2026-11-25T19:12:00.000Z"]]);
-    const fresh = conversationsOf(ROWS, "areas", "@seyi", seen).filter((each) => each.fresh).map((each) => each.path);
-    expect(fresh).toEqual(["areas/finance/mail/seyi.md", "products/search/speed-plan.md"]);
+    const seen = new Map([[SINCE, "2026-11-25T00:00:00.000Z"], ["bots/grok-bot/mail/nora.md", "2026-11-25T19:12:00.000Z"]]);
+    const fresh = conversationsOf(ROWS, "areas", "@nora", seen).filter((each) => each.fresh).map((each) => each.path);
+    expect(fresh).toEqual(["areas/finance/mail/nora.md", "products/search/speed-plan.md"]);
   });
 
   test("the gateway's answer is read, and anything else is no answer", () => {
@@ -103,8 +103,8 @@ describe("what the page gathers", () => {
   });
 
   test("a reply is a signed line appended to the note's mail block", () => {
-    const next = withMail(mockNoteText["areas/finance/mail/seyi.md"]!, "@seyi", "Thanks!");
-    expect("text" in next && next.text).toMatch(/\$512 so far\.\n- \S+ @seyi to everyone: Thanks!\n```/);
+    const next = withMail(mockNoteText["areas/finance/mail/nora.md"]!, "@nora", "Thanks!");
+    expect("text" in next && next.text).toMatch(/\$512 so far\.\n- \S+ @nora to everyone: Thanks!\n```/);
   });
 });
 
@@ -135,8 +135,8 @@ describe("the thread reads Slack style", () => {
   test("a header when the sender changes, a gap passes or the day turns; a run from one sender sits under one", () => {
     const lines = messageLines(
       [
-        at("2026-11-25T18:10:00.000Z", "@seyi"),
-        at("2026-11-25T18:12:00.000Z", "@seyi"),
+        at("2026-11-25T18:10:00.000Z", "@nora"),
+        at("2026-11-25T18:12:00.000Z", "@nora"),
         at("2026-11-25T18:13:00.000Z", "grok-bot"),
         at("2026-11-25T23:06:00.000Z", "grok-bot"),
         at("2026-11-26T09:00:00.000Z", "grok-bot"),
@@ -166,9 +166,9 @@ describe("the thread reads Slack style", () => {
     expect(avatarOf(both)).toBe("black.webp");
     expect(avatarOf(both, "dark")).toBe("white.webp");
     expect(avatarOf("---\navatar: one.webp\n---\n", "dark")).toBe("one.webp");
-    const conversations = conversationsOf(ROWS, "areas", "@seyi");
-    const grok = conversations.find((each) => each.path === "bots/grok-bot/mail/seyi.md")!;
-    const finance = conversations.find((each) => each.path === "areas/finance/mail/seyi.md")!;
+    const conversations = conversationsOf(ROWS, "areas", "@nora");
+    const grok = conversations.find((each) => each.path === "bots/grok-bot/mail/nora.md")!;
+    const finance = conversations.find((each) => each.path === "areas/finance/mail/nora.md")!;
     expect(botCardOf(grok)).toBe("bots/grok-bot/about.md");
     expect(botCardOf(finance)).toBeNull();
   });
@@ -183,7 +183,7 @@ describe("the thread reads Slack style", () => {
   test("while Agent Mail is open the active tab says so; closed, the title being typed shows as before", () => {
     const open: MailRoute = { open: true, workspaceId: "ws", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const edit = { path: "notes/a.md", label: "A" };
-    expect(mailTabLabel(open, "bots/grok-bot/mail/seyi.md", edit)).toEqual({ path: "bots/grok-bot/mail/seyi.md", label: "Agent Mail" });
+    expect(mailTabLabel(open, "bots/grok-bot/mail/nora.md", edit)).toEqual({ path: "bots/grok-bot/mail/nora.md", label: "Agent Mail" });
     expect(mailTabLabel({ ...open, open: false }, "notes/a.md", edit)).toBe(edit);
     expect(mailTabLabel(undefined, "notes/a.md", null)).toBeNull();
   });
@@ -213,7 +213,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const opened: string[] = [];
     await act(async () => {
       root.render(createElement(MailPage, { route, compact, onOpen: (path: string) => void opened.push(path), onClose: () => {} }));
@@ -225,25 +225,25 @@ describe("the page", () => {
   test("a wide page lists every conversation and reads the newest; Notes keeps the other notes", async () => {
     windowOf(1440);
     await mountPage(false);
-    expect(all("mail-row-areas/growth/mail/seyi.md")).toHaveLength(1);
+    expect(all("mail-row-areas/growth/mail/nora.md")).toHaveLength(1);
     expect(all("mail-row-products/search/speed-plan.md")).toHaveLength(1);
     expect(strip(one("mail-thread").textContent)).toContain("Growth");
     await press(one("mail-tab-mail"));
     await press(one("mail-view-notes"));
-    expect(all("mail-row-areas/growth/mail/seyi.md")).toHaveLength(0);
+    expect(all("mail-row-areas/growth/mail/nora.md")).toHaveLength(0);
     expect(all("mail-row-products/search/speed-plan.md")).toHaveLength(1);
   });
 
   test("a reply is appended to the note's mail, at the version just read, with no note under the box", async () => {
     windowOf(1440);
     await mountPage(false);
-    await press(one("mail-row-areas/finance/mail/seyi.md"));
+    await press(one("mail-row-areas/finance/mail/nora.md"));
     for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     expect(strip(one("mail-thread").textContent)).toContain("$512 so far.");
     // Dev2, 2026-11-26, on the old "Mail, not a chat…" line under the box: "unnecessary". The page's name says it.
     expect(all("mail-not-chat")).toHaveLength(0);
     // The head names the people and links the note; never the file's path (Dev2: "no need to show the full path").
-    expect(strip(one("mail-thread").textContent)).not.toContain("areas/finance/mail/seyi.md");
+    expect(strip(one("mail-thread").textContent)).not.toContain("areas/finance/mail/nora.md");
     expect(strip(one("mail-people").textContent)).toContain("You");
     expect(strip(one("mail-open-note").textContent)).toBe("Open note");
     // No usage on the lines or in the head (Dev2, 2026-11-28: "remove the UI on usage, its not really helpful").
@@ -256,19 +256,19 @@ describe("the page", () => {
     await press(one("mail-send"));
     for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     expect(mockWrites).toHaveLength(1);
-    expect(mockWrites[0]!.path).toBe("areas/finance/mail/seyi.md");
+    expect(mockWrites[0]!.path).toBe("areas/finance/mail/nora.md");
     expect(mockWrites[0]!.expectedEtag).toMatch(/^etag-/);
-    expect(mockWrites[0]!.text).toMatch(/@seyi to everyone: Thanks!\n```/);
+    expect(mockWrites[0]!.text).toMatch(/@nora to everyone: Thanks!\n```/);
   });
 
   test("a conversation asked for from a bot's panel opens in Agent Mail, before or after the page is up", async () => {
     // Dev2, 2026-11-26: "clicking open your mail doesnt open up in the actual mail page, it opens up the note".
     windowOf(390);
-    wantThread("bots/grok-bot/mail/seyi.md");
+    wantThread("bots/grok-bot/mail/nora.md");
     await mountPage(true);
     expect(all("mail-list")).toHaveLength(0);
     expect(strip(one("mail-thread").textContent)).toContain("Grok Bot");
-    await act(async () => wantThread("areas/finance/mail/seyi.md"));
+    await act(async () => wantThread("areas/finance/mail/nora.md"));
     for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     expect(strip(one("mail-thread").textContent)).toContain("$512 so far.");
   });
@@ -281,12 +281,12 @@ describe("the page", () => {
   });
 
   test("each row leads with who the mail is with: the bot first, never the reader beside others", () => {
-    const list = conversationsOf(ROWS, "areas", "@seyi");
-    expect(rowFaces(list[2]!, "@seyi")).toEqual(["grok-bot"]);
-    expect(rowFaces(list[1]!, "@seyi")).toEqual(["grok-bot", "finance"]);
-    expect(rowFaces(list[3]!, "@seyi")).toEqual(["builder", "reviewer"]);
+    const list = conversationsOf(ROWS, "areas", "@nora");
+    expect(rowFaces(list[2]!, "@nora")).toEqual(["grok-bot"]);
+    expect(rowFaces(list[1]!, "@nora")).toEqual(["grok-bot", "finance"]);
+    expect(rowFaces(list[3]!, "@nora")).toEqual(["builder", "reviewer"]);
     // The reader alone in the mail is drawn rather than nothing.
-    expect(rowFaces(list[4]!, "@seyi")).toEqual(["@seyi"]);
+    expect(rowFaces(list[4]!, "@nora")).toEqual(["@nora"]);
   });
 
   test("a bot's logo is on its rows and in its thread, read once, and at once for a bot already drawn", async () => {
@@ -316,7 +316,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const fixture = { load: async () => ({ notes: ROWS, complete: true }), io };
     const draw = async () => {
       await act(async () => {
@@ -325,7 +325,7 @@ describe("the page", () => {
       for (let i = 0; i < 4; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     };
     await draw();
-    expect(one("mail-row-face-bots/grok-bot/mail/seyi.md").querySelectorAll('[data-testid="owner-face-logo"]')).toHaveLength(1);
+    expect(one("mail-row-face-bots/grok-bot/mail/nora.md").querySelectorAll('[data-testid="owner-face-logo"]')).toHaveLength(1);
     expect(one("mail-row-face-areas/finance/mail/grok-bot.md").querySelectorAll('[data-testid="owner-face-logo"]')).toHaveLength(1);
     expect(cardReads).toEqual(["bots/grok-bot/about.md"]);
     expect(pictureReads).toEqual(["bots/grok-bot/about.md upload-0123456789abcdef.png"]);
@@ -337,7 +337,7 @@ describe("the page", () => {
     await act(async () => {
       again.render(createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture }));
     });
-    expect(one("mail-row-face-bots/grok-bot/mail/seyi.md").querySelectorAll('[data-testid="owner-face-logo"]')).toHaveLength(1);
+    expect(one("mail-row-face-bots/grok-bot/mail/nora.md").querySelectorAll('[data-testid="owner-face-logo"]')).toHaveLength(1);
     expect(all("owner-face-waiting")).toHaveLength(0);
     expect(pictureReads).toHaveLength(1);
     for (let i = 0; i < 4; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
@@ -368,7 +368,7 @@ describe("the page", () => {
         act(() => root.unmount());
         container.remove();
       });
-      const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+      const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
       const fixture = { load: async () => ({ notes: ROWS, complete: true }), io };
       await act(async () => {
         root.render(createElement(ThemeProvider, { scheme, children: createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture }) }));
@@ -406,7 +406,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     await act(async () => {
       root.render(createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture: { load: async () => ({ notes: ROWS, complete: true }), io } }));
     });
@@ -436,49 +436,49 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     await act(async () => {
       root.render(createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture: { load: async () => ({ notes: ROWS, complete: true }), io } }));
     });
     for (let i = 0; i < 4; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     expect(cardReads).toEqual(["bots/grok-bot/about.md"]);
-    expect(one("mail-row-face-bots/grok-bot/mail/seyi.md").querySelectorAll('[data-testid="owner-face-logo"]')).toHaveLength(1);
+    expect(one("mail-row-face-bots/grok-bot/mail/nora.md").querySelectorAll('[data-testid="owner-face-logo"]')).toHaveLength(1);
   });
 
   test("a bot's own line names the bot alone, never the app it wrote from", async () => {
-    // Dev, 2026-11-26: "Tex Quality  @seyi's Cursor": the bot is who wrote it.
-    mockNoteText["bots/grok-bot/mail/seyi.md"] = "# Mail with Grok Bot\n\n```mail\n- 2026-11-25T19:10:00.000Z @seyi to everyone: New logo?\n- 2026-11-25T19:12:00.000Z grok-bot (Cursor · @seyi) to everyone [used 1%]: Logo updated.\n```\n";
+    // Dev, 2026-11-26: "Tex Quality  @nora's Cursor": the bot is who wrote it.
+    mockNoteText["bots/grok-bot/mail/nora.md"] = "# Mail with Grok Bot\n\n```mail\n- 2026-11-25T19:10:00.000Z @nora to everyone: New logo?\n- 2026-11-25T19:12:00.000Z grok-bot (Cursor · @nora) to everyone [used 1%]: Logo updated.\n```\n";
     windowOf(1440);
     await mountPage(false);
-    await press(one("mail-row-bots/grok-bot/mail/seyi.md"));
+    await press(one("mail-row-bots/grok-bot/mail/nora.md"));
     for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     const thread = strip(one("mail-thread").textContent);
     expect(thread).toContain("Logo updated.");
     expect(thread).not.toContain("Cursor");
-    delete mockNoteText["bots/grok-bot/mail/seyi.md"];
+    delete mockNoteText["bots/grok-bot/mail/nora.md"];
   });
 
   test("a read-only memo says who can post, and takes words only from them (Dev, 2026-11-30)", async () => {
-    const before = mockNoteText["areas/finance/mail/seyi.md"]!;
-    mockNoteText["areas/finance/mail/seyi.md"] = `---\nread_only: true\n---\n\n${before}`;
-    mockNoteText["areas/finance/about.md"] = '---\nowner: "@shyoh"\ndelegate: finance\n---\n\n# Finance\n';
+    const before = mockNoteText["areas/finance/mail/nora.md"]!;
+    mockNoteText["areas/finance/mail/nora.md"] = `---\nread_only: true\n---\n\n${before}`;
+    mockNoteText["areas/finance/about.md"] = '---\nowner: "@wren"\ndelegate: finance\n---\n\n# Finance\n';
     try {
       windowOf(1440);
       await mountPage(false);
-      await press(one("mail-row-areas/finance/mail/seyi.md"));
+      await press(one("mail-row-areas/finance/mail/nora.md"));
       for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
       const input = one("mail-input") as HTMLTextAreaElement;
-      expect(input.getAttribute("placeholder")).toBe("Read-only. Only @shyoh and finance can post here.");
+      expect(input.getAttribute("placeholder")).toBe("Read-only. Only @wren and finance can post here.");
       expect(input.hasAttribute("readonly") || input.disabled).toBe(true);
       // The owner writes there.
-      mockNoteText["areas/finance/about.md"] = '---\nowner: "@seyi"\n---\n\n# Finance\n';
+      mockNoteText["areas/finance/about.md"] = '---\nowner: "@nora"\n---\n\n# Finance\n';
       roots.splice(0).forEach((unmount) => unmount());
       await mountPage(false);
-      await press(one("mail-row-areas/finance/mail/seyi.md"));
+      await press(one("mail-row-areas/finance/mail/nora.md"));
       for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
       expect((one("mail-input") as HTMLTextAreaElement).getAttribute("placeholder")).not.toMatch(/Read-only/);
     } finally {
-      mockNoteText["areas/finance/mail/seyi.md"] = before;
+      mockNoteText["areas/finance/mail/nora.md"] = before;
       delete mockNoteText["areas/finance/about.md"];
     }
   });
@@ -487,7 +487,7 @@ describe("the page", () => {
     windowOf(390);
     await mountPage(true);
     expect(all("mail-thread")).toHaveLength(0);
-    await press(one("mail-row-bots/grok-bot/mail/seyi.md"));
+    await press(one("mail-row-bots/grok-bot/mail/nora.md"));
     expect(all("mail-list")).toHaveLength(0);
     expect(all("mail-back")).toHaveLength(1);
     await press(one("mail-back"));
@@ -497,15 +497,15 @@ describe("the page", () => {
 
 // Dev2, 2026-11-28: bots grouped by owner. A bot in an owner's folder is the mail name its own lines are signed with.
 describe("a bot in an owner's folder", () => {
-  test("is named by its signed mail name, and Shyoh's Muse is said as such", () => {
-    const shyohs = placeOf("bots/shyoh/muse/mail/seyi.md", "areas");
-    expect(shyohs).toEqual({ kind: "bot", bot: "muse", owner: "shyoh" });
+  test("is named by its signed mail name, and Wren's Muse is said as such", () => {
+    const wrens = placeOf("bots/wren/muse/mail/nora.md", "areas");
+    expect(wrens).toEqual({ kind: "bot", bot: "muse", owner: "wren" });
     const row = (path: string, joined: string[]) => ({ path, joined, last: null }) as unknown as MailNoteRow;
-    const [mine, seyis] = conversationsOf([row("bots/shyoh/muse/mail/seyi.md", ["@seyi", "muse-shyoh"]), row("bots/seyi/muse/mail/kim.md", ["@kim", "muse"])], "areas", "@seyi");
-    expect(mine!.place).toEqual({ kind: "bot", bot: "muse-shyoh", owner: "shyoh" });
-    expect(mine!.title).toBe("You ↔ Shyoh's Muse");
-    expect(seyis!.place).toEqual({ kind: "bot", bot: "muse", owner: "seyi" });
-    expect(seyis!.other).toBe("Muse");
-    expect(placeOf("bots/beth/mail/seyi.md", "areas")).toEqual({ kind: "bot", bot: "beth" });
+    const [mine, noras] = conversationsOf([row("bots/wren/muse/mail/nora.md", ["@nora", "muse-wren"]), row("bots/nora/muse/mail/kim.md", ["@kim", "muse"])], "areas", "@nora");
+    expect(mine!.place).toEqual({ kind: "bot", bot: "muse-wren", owner: "wren" });
+    expect(mine!.title).toBe("You ↔ Wren's Muse");
+    expect(noras!.place).toEqual({ kind: "bot", bot: "muse", owner: "nora" });
+    expect(noras!.other).toBe("Muse");
+    expect(placeOf("bots/beth/mail/nora.md", "areas")).toEqual({ kind: "bot", bot: "beth" });
   });
 });

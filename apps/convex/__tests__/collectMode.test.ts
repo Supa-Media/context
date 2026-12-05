@@ -150,7 +150,7 @@ async function fixture(options: { managed?: boolean } = {}): Promise<Fixture> {
   const owner = await createUser(t, "owner@example.invalid");
   const member = await createUser(t, "member@example.invalid");
 
-  const workspaceId = await createWorkspace(t, owner, "seyi");
+  const workspaceId = await createWorkspace(t, owner, "nora");
   // A personal context, so the member has a username to be recorded under —
   // without one `formActor` refuses before any of this file's rules run.
   await createWorkspace(t, member, "dan");
@@ -392,7 +392,7 @@ describe("what the link has to be", () => {
     // The control: the same slug at its own handle takes the answer, so the
     // refusal above is the workspace rather than a link that never worked.
     await f.t.action(api.functions.collect.submitThroughLink, {
-      handle: "seyi",
+      handle: "nora",
       slug: "intake",
       values: [{ field: "who", value: "Jordan" }],
       challenge: "widget-token",
@@ -565,14 +565,14 @@ describe("what an answer through a link is stamped with", () => {
    * removed after sabotage showed it caught nothing). That is only safe while
    * a stamp is something no person can ever be called, in **both** directions:
    * a stamp is never a valid handle, and a valid handle never reads as a
-   * stamp. A change to `linkStamp` that dropped the space — `via-@seyi`, say —
+   * stamp. A change to `linkStamp` that dropped the space — `via-@nora`, say —
    * breaks the first and this test, and nothing else in the suite would.
    */
   test("a stamp is not a name, and a name is not a stamp", () => {
     // Both shapes, and the edges of what a handle is allowed to be.
     const stamps = [
-      linkStamp("seyi", "intake"),
-      linkStamp("seyi", null),
+      linkStamp("nora", "intake"),
+      linkStamp("nora", null),
       linkStamp("ab", "a"),
       linkStamp("a".repeat(32), "b".repeat(48)),
     ];
@@ -585,7 +585,7 @@ describe("what an answer through a link is stamped with", () => {
 
     // And the other direction: what a *person's* row carries never reads as a
     // stamp, including the handles that try hardest to.
-    for (const handle of ["via", "via-link", "seyi", "a".repeat(32)]) {
+    for (const handle of ["via", "via-link", "nora", "a".repeat(32)]) {
       expect([handle, validateName(handle).ok]).toStrictEqual([handle, true]);
       expect([handle, isLinkStamp(`@${handle}`)]).toStrictEqual([handle, false]);
     }
@@ -603,7 +603,7 @@ describe("what an answer through a link is stamped with", () => {
     expect(/\|\s*via [^|]*\|/.test(file)).toBe(true);
     // And never a bare handle in the `by` cell, which is what a person's row
     // carries and what an equality test would match.
-    expect(/\|\s*@seyi\s*\|/.test(file)).toBe(false);
+    expect(/\|\s*@nora\s*\|/.test(file)).toBe(false);
   });
 
   test("and two strangers through one link cannot act on each other's answers", async () => {
@@ -667,7 +667,7 @@ describe("what an answer through a link is stamped with", () => {
         operation: {
           kind: "form" as const,
           path: FORM_NOTE,
-          actorName: "via a link to @seyi",
+          actorName: "via a link to @nora",
           actorRole: "member" as const,
           action: {
             kind: "update" as const,
@@ -698,7 +698,7 @@ describe("what an answer through a link is stamped with", () => {
         operation: {
           kind: "form" as const,
           path: FORM_NOTE,
-          actorName: "via a link to @seyi",
+          actorName: "via a link to @nora",
           actorRole: "member" as const,
           action: { kind: "retract" as const, responseId: responseId! },
         },

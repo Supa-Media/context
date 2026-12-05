@@ -47,8 +47,8 @@ afterEach(() => {
 const NOTES: ListNote[] = [
   { path: "areas/about.md", properties: { agents: ["Pipeline", "Chief"] } },
   { path: "areas/finance/about.md", properties: { owner: "Pipeline", modes: ["Manager"] } },
-  { path: "areas/engineering/about.md", properties: { owner: "@sayo", delegate: "Pipeline" } },
-  { path: "bots/pipeline/about.md", properties: { holder: "Pipeline", kind: "agent", bot: "muse", belongs_to: "@seyi" } },
+  { path: "areas/engineering/about.md", properties: { owner: "@tess", delegate: "Pipeline" } },
+  { path: "bots/pipeline/about.md", properties: { holder: "Pipeline", kind: "agent", bot: "muse", belongs_to: "@nora" } },
 ];
 
 async function show(reach: string | undefined, options: { me?: string; checkedAt?: number } = {}) {
@@ -58,7 +58,7 @@ async function show(reach: string | undefined, options: { me?: string; checkedAt
 /** Draws the setup, and answers a way to draw it again with a later state, as the page's minute re-ask does. */
 async function draw(reach: string | undefined, options: { me?: string; checkedAt?: number }, into?: ReturnType<typeof createRoot>) {
   const notes = NOTES.map((note) => (note.path === "bots/pipeline/about.md" && reach !== undefined ? { ...note, properties: { ...note.properties, reach } } : note));
-  const bot = botsOf("areas", notes, options.me ?? "@seyi").find((one) => one.name === "Pipeline")!;
+  const bot = botsOf("areas", notes, options.me ?? "@nora").find((one) => one.name === "Pipeline")!;
   const state = { week: "2026-11-23", routines: [], usage: [], checks: options.checkedAt === undefined ? [] : [{ bot: "pipeline", at: options.checkedAt }] };
   const lookups = botLookups([], state, Date.now());
   let root = into;
@@ -138,8 +138,8 @@ describe("the steps that set a bot up or bring it back", () => {
     expect(strip(one("bot-setup-steps").textContent)).toContain("Get Pipeline checking in again");
     expect(strip(one("bot-setup-step-paste").textContent)).toContain("It sets its 5-minute check-in up again");
     unmounts.pop()!();
-    await show(undefined, { me: "@sayo", checkedAt: Date.now() - 60 * 60 * 1000 });
-    expect(strip(one("bot-setup-fix").textContent)).toBe("To fix it, @seyi pastes its setup prompt into Pipeline again.");
+    await show(undefined, { me: "@tess", checkedAt: Date.now() - 60 * 60 * 1000 });
+    expect(strip(one("bot-setup-fix").textContent)).toBe("To fix it, @nora pastes its setup prompt into Pipeline again.");
     expect(all("bot-setup-steps")).toHaveLength(0);
   });
 
@@ -187,11 +187,11 @@ describe("the words for each state", () => {
 // A bot whose name is not its mail name: its card says "Shared Helper" and signs its mail `shared-helper-2`.
 // Its webhook row, and its panel's lookups and actions, are keyed by the mail name, never by the name on the card.
 describe("a bot whose name differs from its mail name", () => {
-  const SHARED_NOTES: ListNote[] = [{ path: "bots/shared-helper/about.md", properties: { holder: "Shared Helper", kind: "agent", mail_name: "shared-helper-2", belongs_to: "@seyi", reach: "webhook" } }];
+  const SHARED_NOTES: ListNote[] = [{ path: "bots/shared-helper/about.md", properties: { holder: "Shared Helper", kind: "agent", mail_name: "shared-helper-2", belongs_to: "@nora", reach: "webhook" } }];
 
   async function drawShared(rows: HookRow[]) {
     mockHookRows.push(...rows);
-    const bot = botsOf("areas", SHARED_NOTES, "@seyi")[0]!;
+    const bot = botsOf("areas", SHARED_NOTES, "@nora")[0]!;
     expect(bot.name).toBe("Shared Helper");
     expect(bot.slug).toBe("shared-helper-2");
     const lookups = botLookups(rows, null, Date.now());
@@ -209,7 +209,7 @@ describe("a bot whose name differs from its mail name", () => {
     );
   }
 
-  const HOOK: HookRow = { bot: "shared-helper-2", host: "hooks.example.test", headerEnds: null, setByName: "@seyi", lastCallAt: null, lastCallOk: null, lastCallStatus: null, canReplace: true };
+  const HOOK: HookRow = { bot: "shared-helper-2", host: "hooks.example.test", headerEnds: null, setByName: "@nora", lastCallAt: null, lastCallOk: null, lastCallStatus: null, canReplace: true };
 
   test("finds its webhook row by its mail name, not its card's name", async () => {
     await drawShared([HOOK]);

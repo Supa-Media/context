@@ -39,42 +39,42 @@ describe("the caller's own settings", () => {
     const t = setupTest();
     expect(await t.query(read, {})).toBeNull();
     await expect(t.mutation(set, { enabled: false })).rejects.toThrow();
-    await expect(t.mutation(learn, { word: "Seyi" })).rejects.toThrow();
+    await expect(t.mutation(learn, { word: "Nora" })).rejects.toThrow();
   });
 
   test("nothing is stored until the person changes something", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    expect(await asUser(t, seyi).query(read, {})).toBeNull();
+    const nora = await createUser(t, "nora@example.invalid");
+    expect(await asUser(t, nora).query(read, {})).toBeNull();
   });
 
   test("a first word starts from the defaults: on, US English", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(learn, { word: "Togather" });
-    expect(await asUser(t, seyi).query(read, {})).toMatchObject({ enabled: true, language: "en-US", words: ["Togather"] });
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(learn, { word: "Togather" });
+    expect(await asUser(t, nora).query(read, {})).toMatchObject({ enabled: true, language: "en-US", words: ["Togather"] });
   });
 
   test("Show Markdown starts off, and switching it keeps everything else", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(learn, { word: "Togather" });
-    expect(await asUser(t, seyi).query(read, {})).toMatchObject({ showMarkdown: false });
-    await asUser(t, seyi).mutation(set, { showMarkdown: true });
-    expect(await asUser(t, seyi).query(read, {})).toMatchObject({
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(learn, { word: "Togather" });
+    expect(await asUser(t, nora).query(read, {})).toMatchObject({ showMarkdown: false });
+    await asUser(t, nora).mutation(set, { showMarkdown: true });
+    expect(await asUser(t, nora).query(read, {})).toMatchObject({
       enabled: true,
       language: "en-US",
       words: ["Togather"],
       showMarkdown: true,
     });
-    await asUser(t, seyi).mutation(set, { enabled: false });
-    expect(await asUser(t, seyi).query(read, {})).toMatchObject({ enabled: false, showMarkdown: true });
+    await asUser(t, nora).mutation(set, { enabled: false });
+    expect(await asUser(t, nora).query(read, {})).toMatchObject({ enabled: false, showMarkdown: true });
   });
 
   test("switching off and changing language keep the words", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     await as.mutation(learn, { word: "Fount" });
     await as.mutation(set, { enabled: false });
     await as.mutation(set, { language: "en-GB" });
@@ -83,20 +83,20 @@ describe("the caller's own settings", () => {
 
   test("another person's words are invisible and untouched", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const jon = await createUser(t, "jon@example.invalid");
-    await asUser(t, seyi).mutation(learn, { word: "Kayode" });
+    await asUser(t, nora).mutation(learn, { word: "Kayode" });
     expect(await asUser(t, jon).query(read, {})).toBeNull();
     await asUser(t, jon).mutation(learn, { word: "Tex" });
     await asUser(t, jon).mutation(forget, { word: "Kayode" });
-    expect(await asUser(t, seyi).query(read, {})).toMatchObject({ words: ["Kayode"] });
+    expect(await asUser(t, nora).query(read, {})).toMatchObject({ words: ["Kayode"] });
     expect(await asUser(t, jon).query(read, {})).toMatchObject({ words: ["Tex"] });
   });
 
   test("one row per person, and a word is kept once whatever its case", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     await as.mutation(learn, { word: "Libron" });
     await as.mutation(learn, { word: "libron" });
     await as.mutation(learn, { word: "manna-walk" });
@@ -107,11 +107,11 @@ describe("the caller's own settings", () => {
 
   test("forgetting takes the word out in any case", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
-    await as.mutation(learn, { word: "Seyi's" });
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
+    await as.mutation(learn, { word: "Nora's" });
     await as.mutation(learn, { word: "Fount" });
-    await as.mutation(forget, { word: "SEYI'S" });
+    await as.mutation(forget, { word: "NORA'S" });
     expect(await as.query(read, {})).toMatchObject({ words: ["Fount"] });
   });
 });
@@ -119,8 +119,8 @@ describe("the caller's own settings", () => {
 describe("only words are ever stored", () => {
   test("a sentence, a path, a number, markup or an empty word is refused", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     for (const word of ["two words", "1-projects/secret.md", "42", "<b>", "", "  ", "-dash", "wo\u0000rd", "x".repeat(65)]) {
       await expect(as.mutation(learn, { word })).rejects.toThrow();
     }
@@ -131,16 +131,16 @@ describe("only words are ever stored", () => {
 
   test("letters from any script, apostrophes and inner hyphens are words", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     for (const word of ["Ọlọ́run", "don't", "co-op", "Zoë"]) await as.mutation(learn, { word });
     expect((await as.query(read, {}))?.words).toHaveLength(4);
   });
 
   test("a client stuck in a loop is stopped", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     for (let i = 0; i < 600; i++) await as.mutation(set, { enabled: i % 2 === 0 });
     await expect(as.mutation(learn, { word: "Tex" })).rejects.toThrow(/RATE_LIMITED|Too many/);
   });
@@ -149,9 +149,9 @@ describe("only words are ever stored", () => {
 describe("leaving", () => {
   test("the row goes with the account", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(learn, { word: "Seyi" });
-    await asUser(t, seyi).mutation(api.functions.account.deleteAccount, {});
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(learn, { word: "Nora" });
+    await asUser(t, nora).mutation(api.functions.account.deleteAccount, {});
     expect(await t.run((ctx) => ctx.db.query("spellingPreferences").collect())).toEqual([]);
   });
 });

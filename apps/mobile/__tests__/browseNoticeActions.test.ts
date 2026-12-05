@@ -101,8 +101,8 @@ function noBucketConsole(over: Partial<FileBrowser> = {}): ConsoleData {
 
   return {
     demo: false,
-    viewer: { name: "Seyi", handle: "@seyi" },
-    contexts: [{ id: "w1", slug: "seyi", name: "Seyi", kind: "personal", role: "owner" }],
+    viewer: { name: "Nora", handle: "@nora" },
+    contexts: [{ id: "w1", slug: "nora", name: "Nora", kind: "personal", role: "owner" }],
     selectedContextId: "w1",
     selectContext: () => {},
     graph: { nodes: [], edges: [] },

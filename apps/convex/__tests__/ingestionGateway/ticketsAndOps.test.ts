@@ -28,7 +28,7 @@ describe("the two doors have two keys", () => {
   test("the gateway secret does not open an ingest route", async () => {
     const { t } = await ready();
 
-    const response = await ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+    const response = await ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
       secret: TEST_GATEWAY_SECRET,
     });
     expect(response.status).toBe(401);
@@ -51,10 +51,10 @@ describe("the two doors have two keys", () => {
   test("no secret at all, and the wrong secret, are one answer", async () => {
     const { t } = await ready();
 
-    const absent = await ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+    const absent = await ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
       secret: null,
     });
-    const wrong = await ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+    const wrong = await ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
       secret: "not-the-secret",
     });
 
@@ -74,10 +74,10 @@ describe("the two doors have two keys", () => {
 
   test("no response ever contains either secret", async () => {
     const { t } = await ready();
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
 
     const said: string[] = [];
-    said.push(await (await resolve(t, "seyi")).text());
+    said.push(await (await resolve(t, "nora")).text());
     said.push(await (await ingestPost(t, BINDING, { ticket })).text());
     said.push(await (await ingestPost(t, RECORD, { ticket, outcome: "captured", bytes: 1 })).text());
     said.push(await (await ingestPost(t, RESOLVE, {}, { secret: "wrong" })).text());
@@ -92,7 +92,7 @@ describe("the two doors have two keys", () => {
 describe("the ticket is the whole of the second proof", () => {
   test("it opens the credential for the context it was minted for", async () => {
     const { t, workspaceId } = await ready();
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
 
     const body = await (await ingestPost(t, BINDING, { ticket })).json();
 
@@ -121,7 +121,7 @@ describe("the ticket is the whole of the second proof", () => {
   test("it carries every probed capability, not the three it used to", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, OWNER_EMAIL);
-    const workspaceId = await createWorkspace(t, ownerId, "seyi", { kind: "personal" });
+    const workspaceId = await createWorkspace(t, ownerId, "nora", { kind: "personal" });
     const probed = {
       conditionalWrite: true,
       conditionalCreate: true,
@@ -135,7 +135,7 @@ describe("the ticket is the whole of the second proof", () => {
       capabilities: probed,
     });
 
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
     const response = await ingestPost(t, BINDING, { ticket });
 
     // A 200 is half of it: the validator throws after the handler returns, so
@@ -146,7 +146,7 @@ describe("the ticket is the whole of the second proof", () => {
 
   test("it is single-use", async () => {
     const { t } = await ready();
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
 
     expect((await (await ingestPost(t, BINDING, { ticket })).json()).binding).not.toBeNull();
     expect((await (await ingestPost(t, BINDING, { ticket })).json()).binding).toBeNull();
@@ -154,7 +154,7 @@ describe("the ticket is the whole of the second proof", () => {
 
   test("an expired ticket is refused whether or not anything swept it", async () => {
     const { t } = await ready();
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
 
     await t.run(async (ctx) => {
       const row = await ctx.db.query("ingestionTickets").first();
@@ -178,20 +178,20 @@ describe("the ticket is the whole of the second proof", () => {
     // request carries a ticket and nothing else, so this asserts the shape as
     // much as the behaviour: extra fields are ignored, not honoured.
     const t = setupTest();
-    const seyiId = await createUser(t, OWNER_EMAIL);
-    const seyiWs = await createWorkspace(t, seyiId, "seyi", { kind: "personal" });
-    await seedStorageBinding(t, { workspaceId: seyiWs, boundBy: seyiId, status: "connected" });
+    const noraId = await createUser(t, OWNER_EMAIL);
+    const noraWs = await createWorkspace(t, noraId, "nora", { kind: "personal" });
+    await seedStorageBinding(t, { workspaceId: noraWs, boundBy: noraId, status: "connected" });
 
     const otherId = await createUser(t, "other@example.test");
     const otherWs = await createWorkspace(t, otherId, "other", { kind: "personal" });
     await seedStorageBinding(t, { workspaceId: otherWs, boundBy: otherId, status: "connected" });
 
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
     const body = await (
       await ingestPost(t, BINDING, { ticket, workspaceId: otherWs })
     ).json();
 
-    expect(body.binding.workspaceId).toBe(seyiWs);
+    expect(body.binding.workspaceId).toBe(noraWs);
   });
 });
 
@@ -200,7 +200,7 @@ describe("the ticket is the whole of the second proof", () => {
 describe("recording a capture", () => {
   test("writes an audit row carrying no message content", async () => {
     const { t, workspaceId } = await ready();
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
 
     await ingestPost(t, RECORD, { ticket, outcome: "captured", bytes: 8192 });
 
@@ -225,7 +225,7 @@ describe("recording a capture", () => {
 
   test("always answers ok, so it cannot be used to test whether a ticket was real", async () => {
     const { t } = await ready();
-    const good = await resolvedTicket(t, "seyi");
+    const good = await resolvedTicket(t, "nora");
 
     const real = await ingestPost(t, RECORD, { ticket: good, outcome: "captured", bytes: 1 });
     const invented = await ingestPost(t, RECORD, {
@@ -239,7 +239,7 @@ describe("recording a capture", () => {
 
   test("is single-use, so one message cannot be counted twice", async () => {
     const { t, workspaceId } = await ready();
-    const ticket = await resolvedTicket(t, "seyi");
+    const ticket = await resolvedTicket(t, "nora");
 
     await ingestPost(t, RECORD, { ticket, outcome: "captured", bytes: 1 });
     await ingestPost(t, RECORD, { ticket, outcome: "captured", bytes: 1 });
@@ -262,8 +262,8 @@ describe("the ticket table does not grow forever", () => {
     // rate is set by whoever is sending mail rather than by our own customers.
     // Without the cron this table is unbounded and a stranger sets the pace.
     const { t } = await ready();
-    await resolvedTicket(t, "seyi");
-    await resolvedTicket(t, "seyi");
+    await resolvedTicket(t, "nora");
+    await resolvedTicket(t, "nora");
 
     await t.run(async (ctx) => {
       const rows = await ctx.db.query("ingestionTickets").collect();
@@ -285,7 +285,7 @@ describe("the ticket table does not grow forever", () => {
     // worker that is mid-transaction, and the hour costs nothing because every
     // reader checks `expiresAt` anyway.
     const { t } = await ready();
-    await resolvedTicket(t, "seyi");
+    await resolvedTicket(t, "nora");
     await t.run(async (ctx) => {
       const row = await ctx.db.query("ingestionTickets").first();
       await ctx.db.patch(row!._id, { expiresAt: Date.now() - 1000 });
@@ -307,7 +307,7 @@ describe("resolve is rate limited", () => {
 
     let refusals = 0;
     for (let i = 0; i < 70; i += 1) {
-      const body = await (await resolve(t, "seyi")).json();
+      const body = await (await resolve(t, "nora")).json();
       if (body.ingestion === null) refusals += 1;
     }
 
@@ -315,7 +315,7 @@ describe("resolve is rate limited", () => {
     // it in exactly the shape an unknown name gets, so a prober learns nothing
     // from having been throttled.
     expect(refusals).toBeGreaterThan(0);
-    expect(await responseFingerprint(await resolve(t, "seyi"))).toBe(
+    expect(await responseFingerprint(await resolve(t, "nora"))).toBe(
       await responseFingerprint(await resolve(t, "nobody-has-this-name")),
     );
   });
@@ -345,23 +345,23 @@ describe("resolve is rate limited", () => {
     // Non-vacuity for the test above: if the limit stopped being consumed at
     // all, that one would pass and this one would not.
     const { t } = await ready();
-    await resolve(t, "seyi");
+    await resolve(t, "nora");
 
     const rows = await t.run((ctx) => ctx.db.query("rateLimits").collect());
-    expect(rows.map((row) => row.key)).toContain("ingest.resolve:seyi");
+    expect(rows.map((row) => row.key)).toContain("ingest.resolve:nora");
   });
 
   test("the counter is keyed on the recipient, so one name cannot exhaust another", async () => {
     const t = setupTest();
-    const seyiId = await createUser(t, OWNER_EMAIL);
-    const seyiWs = await createWorkspace(t, seyiId, "seyi", { kind: "personal" });
-    await seedStorageBinding(t, { workspaceId: seyiWs, boundBy: seyiId, status: "connected" });
+    const noraId = await createUser(t, OWNER_EMAIL);
+    const noraWs = await createWorkspace(t, noraId, "nora", { kind: "personal" });
+    await seedStorageBinding(t, { workspaceId: noraWs, boundBy: noraId, status: "connected" });
 
     const otherId = await createUser(t, "other@example.test");
     const otherWs = await createWorkspace(t, otherId, "other", { kind: "personal" });
     await seedStorageBinding(t, { workspaceId: otherWs, boundBy: otherId, status: "connected" });
 
-    for (let i = 0; i < 70; i += 1) await resolve(t, "seyi");
+    for (let i = 0; i < 70; i += 1) await resolve(t, "nora");
 
     expect((await (await resolve(t, "other")).json()).ingestion).not.toBeNull();
   });
@@ -433,7 +433,7 @@ describe("an operator can learn why, without the sender learning anything", () =
     const { t } = await ready();
 
     const entries = await ingestLogsDuring(() =>
-      ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+      ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
         secret: "not-the-email-worker-secret",
       }),
     );
@@ -444,10 +444,10 @@ describe("an operator can learn why, without the sender learning anything", () =
   test("…and the 401 it gets back is still identical to the one for no secret at all", async () => {
     const { t } = await ready();
 
-    const wrong = await ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+    const wrong = await ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
       secret: "not-the-email-worker-secret",
     });
-    const absent = await ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+    const absent = await ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
       secret: null,
     });
 
@@ -464,7 +464,7 @@ describe("an operator can learn why, without the sender learning anything", () =
     const { t } = await ready();
 
     const malformed = await ingestLogsDuring(() =>
-      ingestPost(t, RESOLVE, { name: "seyi", sizeBytes: 1 }),
+      ingestPost(t, RESOLVE, { name: "nora", sizeBytes: 1 }),
     );
     const unknown = await ingestLogsDuring(() => resolve(t, "nobody-has-this-name"));
 
@@ -562,10 +562,10 @@ describe("an operator can learn why, without the sender learning anything", () =
   test("a capture that resolves says so, so 'the worker has never called' is answerable", async () => {
     const { t } = await ready();
 
-    const entries = await ingestLogsDuring(() => resolve(t, "seyi"));
+    const entries = await ingestLogsDuring(() => resolve(t, "nora"));
 
     expect(reasonsOf(entries)).toEqual(["resolve_ok:"]);
-    expect(entries[0].name).toBe("seyi");
+    expect(entries[0].name).toBe("nora");
   });
 
   /**
@@ -581,11 +581,11 @@ describe("an operator can learn why, without the sender learning anything", () =
     const { t } = await ready();
 
     const entries = await ingestLogsDuring(async () => {
-      await resolve(t, "seyi");
-      await ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+      await resolve(t, "nora");
+      await ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
         secret: TEST_EMAIL_WORKER_SECRET,
       });
-      await ingestPost(t, RESOLVE, { username: "seyi", sizeBytes: 1 }, {
+      await ingestPost(t, RESOLVE, { username: "nora", sizeBytes: 1 }, {
         secret: TEST_GATEWAY_SECRET,
       });
     });
@@ -670,7 +670,7 @@ describe("the console's receiver flag gates the console and nothing else", () =>
     delete process.env.INGESTION_RECEIVER;
     try {
       const { t } = await ready();
-      expect((await (await resolve(t, "seyi")).json()).ingestion).not.toBeNull();
+      expect((await (await resolve(t, "nora")).json()).ingestion).not.toBeNull();
     } finally {
       if (original === undefined) delete process.env.INGESTION_RECEIVER;
       else process.env.INGESTION_RECEIVER = original;

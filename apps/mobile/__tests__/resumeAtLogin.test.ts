@@ -97,12 +97,12 @@ describe("how the session came in", () => {
     expect(isFrontDoor("/console")).toBe(true);
     expect(isFrontDoor("/console/")).toBe(true);
     expect(isFrontDoor("/console?x=1")).toBe(true);
-    expect(isFrontDoor("/console/@seyi")).toBe(false);
+    expect(isFrontDoor("/console/@nora")).toBe(false);
     expect(isFrontDoor("/console/connections")).toBe(false);
   });
 
   test("is judged once, by the first path, until the next sign-in", () => {
-    expect(sessionEntry("/console/@seyi?note=a.md")).toBe("deep");
+    expect(sessionEntry("/console/@nora?note=a.md")).toBe("deep");
     // The console forwarding, a click — none of it re-judges the entry.
     expect(sessionEntry("/console")).toBe("deep");
     resetResumeAsked();
@@ -130,9 +130,9 @@ describe("the line above the resumed step", () => {
     const root = createRoot(container);
     let later = 0;
     act(() => {
-      root.render(createElement(ResumeNotice, { slug: "seyi", onLater: () => later++ }));
+      root.render(createElement(ResumeNotice, { slug: "nora", onLater: () => later++ }));
     });
-    expect(container.textContent).toContain("@seyi is yours");
+    expect(container.textContent).toContain("@nora is yours");
     expect(container.textContent).toContain("nowhere to keep notes yet");
     act(() => {
       (container.querySelector('[data-testid="welcome-resume-later"]') as HTMLElement).click();

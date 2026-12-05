@@ -67,7 +67,7 @@ describe("observability privacy boundary", () => {
 
   test("removes identities and context handles from diagnostic strings", () => {
     const clean = redactTelemetryText(
-      "member seyi@example.com failed while opening /console/@private-team/settings",
+      "member nora@example.com failed while opening /console/@private-team/settings",
     );
     expect(clean).toBe(
       "member [redacted-email] failed while opening /console/:context/settings",

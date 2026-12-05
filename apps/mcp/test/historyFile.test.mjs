@@ -76,7 +76,7 @@ test("every tool that changes something refuses the path, however it is spelled;
   const store = { contexts: [] };
   for (const [name, args] of [
     ["write_note", { path: "tex/history.ledger.json", content: "{}" }],
-    ["write_note", { path: "@seyi/tex/History.Ledger.JSON", content: "{}" }],
+    ["write_note", { path: "@nora/tex/History.Ledger.JSON", content: "{}" }],
     ["archive_note", { path: "/tex/history.ledger.json" }],
     ["write_note", { path: "tex/groups/orbit-lamp-river/history.ledger.json", content: "{}" }],
   ]) {

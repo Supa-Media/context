@@ -30,7 +30,7 @@ const NOTE = [
   "",
 ].join("\n");
 
-function stateFor(doc: string, author: string | null = "@seyi", readOnly = false) {
+function stateFor(doc: string, author: string | null = "@nora", readOnly = false) {
   return EditorState.create({
     doc,
     extensions: [comments({ author: () => author }), noteMail(), EditorState.readOnly.of(readOnly)],
@@ -84,7 +84,7 @@ group("the editor", () => {
     expect(after).toBe(
       NOTE.replace(
         "    Starting on pricing.\n```",
-        "    Starting on pricing.\n- 2026-10-15T09:50:00.000Z @seyi to everyone: Keep it on Tuesday.\n```",
+        "    Starting on pricing.\n- 2026-10-15T09:50:00.000Z @nora to everyone: Keep it on Tuesday.\n```",
       ),
     );
     expect(after.startsWith(NOTE.slice(0, NOTE.indexOf("```mail")))).toBe(true);
@@ -93,13 +93,13 @@ group("the editor", () => {
   test("to one name, and only a name that joined", () => {
     const state = stateFor(NOTE);
     const to = sendTransaction(state, "Thanks", "builder", "2026-10-15T09:50:00.000Z");
-    expect(state.update(to as never).state.doc.toString()).toContain("@seyi to builder: Thanks");
+    expect(state.update(to as never).state.doc.toString()).toContain("@nora to builder: Thanks");
     expect(sendTransaction(state, "hi", "reviewer")).toEqual({ error: "Nobody joined this note's mail as reviewer." });
   });
 
   test("nobody signed in, a read-only note, or an empty message sends nothing", () => {
     expect("error" in sendTransaction(stateFor(NOTE, null), "hi", "everyone")).toBe(true);
-    expect("error" in sendTransaction(stateFor(NOTE, "@seyi", true), "hi", "everyone")).toBe(true);
+    expect("error" in sendTransaction(stateFor(NOTE, "@nora", true), "hi", "everyone")).toBe(true);
     expect("error" in sendTransaction(stateFor(NOTE), "   ", "everyone")).toBe(true);
   });
 

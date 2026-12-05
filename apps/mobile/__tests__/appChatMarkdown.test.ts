@@ -99,9 +99,9 @@ describe("note links", () => {
   });
 
   test("a page link (/p/) is the same note, read the same way", () => {
-    expect(noteLinkOf("https://context.lc/p/@supa/Public%20Worship.page.md")).toEqual({
-      href: "/console/@supa?note=Public%20Worship.page.md",
-      path: "Public Worship.page.md",
+    expect(noteLinkOf("https://context.lc/p/@supa/Harbor%20Choir.page.md")).toEqual({
+      href: "/console/@supa?note=Harbor%20Choir.page.md",
+      path: "Harbor Choir.page.md",
     });
   });
 

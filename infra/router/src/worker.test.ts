@@ -338,7 +338,7 @@ describe("the note link Tex texts unfurls as a note", () => {
 
   it("asks the control plane exactly what the console link asks, and shows its title", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Launch plan" }));
-    const response = await get("/note/@seyi/1-projects/launch%20plan.md", IMESSAGE_UA);
+    const response = await get("/note/@nora/1-projects/launch%20plan.md", IMESSAGE_UA);
     const html = await response.text();
     expect(response.status).toBe(200);
     expect(html).toContain('<meta property="og:title" content="Launch plan — Context">');
@@ -346,22 +346,22 @@ describe("the note link Tex texts unfurls as a note", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://example-deployment.convex.site/share/note");
-    expect(JSON.parse(String(init.body))).toEqual({ slug: "seyi", path: "1-projects/launch plan.md" });
+    expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/launch plan.md" });
   });
 
   it("says only that it is a note when there is no title to show, the same for every note", async () => {
     fetchSpy.mockImplementation(async () => new Response("not found", { status: 404 }));
-    const missing = await (await get("/note/@seyi/1-projects/secret.md", IMESSAGE_UA)).text();
+    const missing = await (await get("/note/@nora/1-projects/secret.md", IMESSAGE_UA)).text();
     const other = await (await get("/note/@someone-else/2-areas/x.md", IMESSAGE_UA)).text();
     expect(missing).toBe(other);
     expect(missing).toContain('<meta property="og:title" content="A note in Context">');
     expect(missing).toContain('<meta property="og:image" content="https://context.lc/og/card.png">');
     expect(missing).not.toContain("secret");
-    expect(missing).not.toContain("seyi");
+    expect(missing).not.toContain("nora");
   });
 
   it("answers a path the console link refuses with the same card, without asking anyone", async () => {
-    for (const path of ["/note/@seyi/privacy.md", "/note/@seyi/..%2F..%2Fx.md", "/note/@seyi/.history/a.md", "/note/@BAD!/a.md"]) {
+    for (const path of ["/note/@nora/privacy.md", "/note/@nora/..%2F..%2Fx.md", "/note/@nora/.history/a.md", "/note/@BAD!/a.md"]) {
       const html = await (await get(path, IMESSAGE_UA)).text();
       expect(html).toContain('<meta property="og:title" content="A note in Context">');
     }
@@ -370,7 +370,7 @@ describe("the note link Tex texts unfurls as a note", () => {
 
   it("still hands a person the app", async () => {
     fetchSpy.mockImplementation(async () => new Response("<html>app</html>", { status: 200 }));
-    const response = await get("/note/@seyi/1-projects/a.md", BROWSER_UA);
+    const response = await get("/note/@nora/1-projects/a.md", BROWSER_UA);
     expect(await response.text()).toBe("<html>app</html>");
   });
 });
@@ -391,7 +391,7 @@ describe("a linked page unfurls with its cover", () => {
 
   it("a team-linked page unfurls with its cover, drawn portrait", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover: "0a1b2c3d" }));
-    const html = await (await get("/note/@seyi/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
+    const html = await (await get("/note/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
     expect(html).toContain(`<meta property="og:image" content="https://context.lc/og/s/${PAGE_TOKEN}.png?v=0a1b2c3d">`);
     expect(html).toContain('<meta property="og:image:width" content="1080">');
     expect(html).toContain('<meta property="og:image:height" content="1350">');
@@ -407,7 +407,7 @@ describe("a linked page unfurls with its cover", () => {
   it("a cover version that is not one is ignored", async () => {
     for (const cover of ["../../x", "0A1B2C3D", 12345678, "0a1b2c3d?x=1", "0a1b2c3d-wx", "0a1b2c3d-"]) {
       fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover }));
-      const html = await (await get("/note/@seyi/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
+      const html = await (await get("/note/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
       expect(html).not.toContain("1350");
       expect(html).not.toContain("x=1");
       expect(html).toContain('<meta property="og:image:width" content="1200">');
@@ -416,19 +416,19 @@ describe("a linked page unfurls with its cover", () => {
 
   it("a page Tex drew a picture for unfurls wide: its card is the 1200 x 630 title and drawing", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan", cardToken: PAGE_TOKEN, children: [], cover: "0a1b2c3d-w" }));
-    const html = await (await get("/note/@seyi/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
+    const html = await (await get("/note/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot)).text();
     expect(html).toContain(`<meta property="og:image" content="https://context.lc/og/s/${PAGE_TOKEN}.png?v=0a1b2c3d-w">`);
     expect(html).toContain('<meta property="og:image:width" content="1200">');
     expect(html).toContain('<meta property="og:image:height" content="630">');
     const { previewForShortLink } = await import("./preview");
-    expect(previewForShortLink("Trip plan", "seyi", "trip", "0a1b2c3d-w", true).imageSize).toBeUndefined();
-    expect(previewForShortLink("Trip plan", "seyi", "trip", "0a1b2c3d-w", true).imageUrl).toContain("0a1b2c3d-w");
+    expect(previewForShortLink("Trip plan", "nora", "trip", "0a1b2c3d-w", true).imageSize).toBeUndefined();
+    expect(previewForShortLink("Trip plan", "nora", "trip", "0a1b2c3d-w", true).imageUrl).toContain("0a1b2c3d-w");
   });
 
   it("a short link to a page says the cover's size", async () => {
     const { previewForShortLink } = await import("./preview");
-    expect(previewForShortLink("Trip plan", "seyi", "trip", "0a1b2c3d", true).imageSize).toEqual({ width: 1080, height: 1350 });
-    expect(previewForShortLink("Trip plan", "seyi", "trip", "0a1b2c3d").imageSize).toBeUndefined();
+    expect(previewForShortLink("Trip plan", "nora", "trip", "0a1b2c3d", true).imageSize).toEqual({ width: 1080, height: 1350 });
+    expect(previewForShortLink("Trip plan", "nora", "trip", "0a1b2c3d").imageSize).toBeUndefined();
   });
 });
 
@@ -461,7 +461,7 @@ describe("a page link opens the page viewer", () => {
 
   it("serves the viewer, the same bytes for every page, asking nobody about the note", async () => {
     const { assets, env } = withAssets(VIEWER);
-    const one = await open("/p/@seyi/projects/trip/plan.page.md", env);
+    const one = await open("/p/@nora/projects/trip/plan.page.md", env);
     const two = await open("/p/@someone/x.page.md", env);
     expect(one.status).toBe(200);
     expect(one.headers.get("Content-Type")).toContain("text/html");
@@ -474,18 +474,18 @@ describe("a page link opens the page viewer", () => {
 
   it("serves the app's own page as the viewer? never: without the viewer, the link goes to the app", async () => {
     const { env } = withAssets("<html>the app's index</html>");
-    const response = await open("/p/@seyi/projects/trip/plan.page.md", env);
+    const response = await open("/p/@nora/projects/trip/plan.page.md", env);
     expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe("/note/@seyi/projects/trip/plan.page.md");
+    expect(response.headers.get("Location")).toBe("/note/@nora/projects/trip/plan.page.md");
   });
 
   it("an address the viewer can't serve goes to the app", async () => {
     const { assets, env } = withAssets(VIEWER);
     for (const [path, to] of [
-      ["/p/@seyi/plain-note.md", "/note/@seyi/plain-note.md"],
-      ["/p/@seyi/..%2Fx.page.md", "/app"],
-      ["/p/@seyi/a%2Fb.page.md", "/app"],
-      ["/p/seyi/x.page.md", "/app"],
+      ["/p/@nora/plain-note.md", "/note/@nora/plain-note.md"],
+      ["/p/@nora/..%2Fx.page.md", "/app"],
+      ["/p/@nora/a%2Fb.page.md", "/app"],
+      ["/p/nora/x.page.md", "/app"],
       ["/p/@BAD!/x.page.md", "/app"],
     ] as const) {
       const response = await open(path, env);
@@ -497,11 +497,11 @@ describe("a page link opens the page viewer", () => {
 
   it("a crawler gets the note card for a page link", async () => {
     fetchSpy.mockImplementation(async () => Response.json({ title: "Trip plan" }));
-    const response = await get("/p/@seyi/1-projects/trip.page.md", CRAWLER_UAS.Slackbot);
+    const response = await get("/p/@nora/1-projects/trip.page.md", CRAWLER_UAS.Slackbot);
     const html = await response.text();
     expect(html).toContain('<meta property="og:title" content="Trip plan — Context">');
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://example-deployment.convex.site/share/note");
-    expect(JSON.parse(String(init.body))).toEqual({ slug: "seyi", path: "1-projects/trip.page.md" });
+    expect(JSON.parse(String(init.body))).toEqual({ slug: "nora", path: "1-projects/trip.page.md" });
   });
 });

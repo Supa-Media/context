@@ -45,12 +45,12 @@ import { all, entry, host, mount, one, press, strip, unmountAll, windowOf, type 
 
 const AREAS: ListNote[] = [
   { path: "areas/about.md", properties: { agents: ["Grok Bot"] } },
-  { path: "areas/bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@seyi", works_in: ["areas/finance · 20%"] } },
-  { path: "areas/finance/about.md", properties: { owner: "@seyi", delegate: "Grok Bot", modes: ["Manager"] } },
+  { path: "areas/bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@nora", works_in: ["areas/finance · 20%"] } },
+  { path: "areas/finance/about.md", properties: { owner: "@nora", delegate: "Grok Bot", modes: ["Manager"] } },
   { path: "areas/finance/routines/daily/manager-loop.md", properties: { at: "10am", on: "weekdays", mode: "Manager" }, heading: "Manager loop" },
   { path: "areas/finance/routines/monthly/month-end-close.md", properties: { at: "4pm", paused: "true" }, heading: "Month-end close" },
   { path: "areas/finance/pricing-notes.md", properties: {} },
-  { path: "areas/engineering/about.md", properties: { owner: "@sayo", modes: ["Doer"] } },
+  { path: "areas/engineering/about.md", properties: { owner: "@tess", modes: ["Doer"] } },
 ];
 
 const LISTING: FolderListing = {

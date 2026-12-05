@@ -60,7 +60,7 @@ function mountHead(width: number) {
 
   act(() => {
     root.render(
-      createElement(PaneHead, { title: "Browse @seyi", description: DESCRIPTION }),
+      createElement(PaneHead, { title: "Browse @nora", description: DESCRIPTION }),
     );
   });
 
@@ -90,7 +90,7 @@ describe("the heading", () => {
   test("survives at every width, as a real heading", () => {
     for (const width of [390, 1024, 1440]) {
       const container = mountHead(width);
-      expect(container.textContent).toContain("Browse @seyi");
+      expect(container.textContent).toContain("Browse @nora");
       const heading = container.querySelector('[role="heading"]');
       expect(heading).not.toBeNull();
       expect(heading!.getAttribute("aria-level")).toBe("2");

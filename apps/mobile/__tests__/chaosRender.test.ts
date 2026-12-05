@@ -160,7 +160,7 @@ const press = async (element: Element | null) => {
   });
 };
 const explorer = () =>
-  createElement(Explorer, { files: browser(), contextLabel: "@seyi" });
+  createElement(Explorer, { files: browser(), contextLabel: "@nora" });
 
 const crowded = { folder: "0-inbox", items: 12, chaos: 33 };
 

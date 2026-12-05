@@ -40,11 +40,11 @@ afterEach(() => {
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.invalid");
+  const nora = await createUser(t, "nora@example.invalid");
   const jon = await createUser(t, "jon@example.invalid");
-  const ws = await createWorkspace(t, seyi, "northwind", { kind: "shared" });
-  await addMember(t, ws, jon, "member", seyi);
-  return { t, seyi, jon, ws };
+  const ws = await createWorkspace(t, nora, "northwind", { kind: "shared" });
+  await addMember(t, ws, jon, "member", nora);
+  return { t, nora, jon, ws };
 }
 
 const allRecents = (t: TestConvex) => t.run((ctx) => ctx.db.query("placeRecents").collect());
@@ -58,12 +58,12 @@ describe("recent notes", () => {
   test("recent is the caller's own, newest first", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 9, 5, 9));
-    const { t, seyi, jon, ws } = await world();
-    await asUser(t, seyi).mutation(recordRecent, { workspaceId: ws, path: "Projects/launch.md" });
+    const { t, nora, jon, ws } = await world();
+    await asUser(t, nora).mutation(recordRecent, { workspaceId: ws, path: "Projects/launch.md" });
     vi.setSystemTime(Date.UTC(2026, 9, 5, 10));
-    await asUser(t, seyi).mutation(recordRecent, { workspaceId: ws, path: "0-inbox/pack.md" });
+    await asUser(t, nora).mutation(recordRecent, { workspaceId: ws, path: "0-inbox/pack.md" });
     await asUser(t, jon).mutation(recordRecent, { workspaceId: ws, path: "Clients/acme.md" });
-    expect((await asUser(t, seyi).query(recentNotes, { workspaceId: ws })).map((r) => r.path)).toEqual([
+    expect((await asUser(t, nora).query(recentNotes, { workspaceId: ws })).map((r) => r.path)).toEqual([
       "0-inbox/pack.md",
       "Projects/launch.md",
     ]);
@@ -75,8 +75,8 @@ describe("recent notes", () => {
   test("opening again moves it up, as one row", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 9, 5, 9));
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(recordRecent, { workspaceId: ws, path: "a.md" });
     vi.setSystemTime(Date.UTC(2026, 9, 5, 10));
     await me.mutation(recordRecent, { workspaceId: ws, path: "b.md" });
@@ -92,8 +92,8 @@ describe("recent notes", () => {
   test("the row says what they did last: opened, or edited", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 9, 17, 9));
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(recordRecent, { workspaceId: ws, path: "a.md" });
     vi.setSystemTime(Date.UTC(2026, 9, 17, 9, 5));
     await me.mutation(recordRecent, { workspaceId: ws, path: "b.md", kind: "edited" });
@@ -114,8 +114,8 @@ describe("recent notes", () => {
   test("opening a note afterwards keeps when they edited it (owner, 2026-10-30)", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 9, 10, 9));
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(recordRecent, { workspaceId: ws, path: "kings-23.md", kind: "edited" });
     vi.setSystemTime(Date.UTC(2026, 9, 20, 9));
     await me.mutation(recordRecent, { workspaceId: ws, path: "kings-23.md", kind: "opened" });
@@ -124,7 +124,7 @@ describe("recent notes", () => {
     ]);
     // A row written before `editedAt` existed that says edited reads as edited at its time.
     await t.run(async (ctx) => {
-      await ctx.db.insert("placeRecents", { userId: seyi, workspaceId: ws, path: "old.md", at: 5, kind: "edited" });
+      await ctx.db.insert("placeRecents", { userId: nora, workspaceId: ws, path: "old.md", at: 5, kind: "edited" });
     });
     vi.setSystemTime(Date.UTC(2026, 9, 21, 9));
     await me.mutation(recordRecent, { workspaceId: ws, path: "old.md" });
@@ -135,8 +135,8 @@ describe("recent notes", () => {
   test("each open counts once and fades by half every two weeks; typing is not an open (owner, 2026-11-04)", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 10, 1, 9));
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(recordRecent, { workspaceId: ws, path: "plan.md" });
     await me.mutation(recordRecent, { workspaceId: ws, path: "plan.md" });
     await me.mutation(recordRecent, { workspaceId: ws, path: "plan.md", kind: "edited" });
@@ -156,8 +156,8 @@ describe("recent notes", () => {
   test("fifty opens never push out a note they wrote; edits keep a ceiling of their own", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 9, 1));
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(recordRecent, { workspaceId: ws, path: "written.md", kind: "edited" });
     for (let i = 0; i <= RECENT_ROWS_PER_WORKSPACE; i++) {
       vi.setSystemTime(Date.UTC(2026, 9, 2) + i * 1000);
@@ -169,7 +169,7 @@ describe("recent notes", () => {
 
     await t.run(async (ctx) => {
       for (let i = 0; i < EDITED_ROWS_PER_WORKSPACE - 1; i++) {
-        await ctx.db.insert("placeRecents", { userId: seyi, workspaceId: ws, path: `e${i}.md`, at: 10 + i, kind: "edited", editedAt: 10 + i });
+        await ctx.db.insert("placeRecents", { userId: nora, workspaceId: ws, path: `e${i}.md`, at: 10 + i, kind: "edited", editedAt: 10 + i });
       }
     });
     vi.setSystemTime(Date.UTC(2026, 9, 3));
@@ -182,17 +182,17 @@ describe("recent notes", () => {
   });
 
   test("a workspace the caller is not in is refused and nothing is written; a bad path is refused", async () => {
-    const { t, seyi, ws } = await world();
+    const { t, nora, ws } = await world();
     const stranger = await createUser(t, "stranger@example.invalid");
     await expect(asUser(t, stranger).mutation(recordRecent, { workspaceId: ws, path: "a.md" })).rejects.toThrow();
-    await expect(asUser(t, seyi).mutation(recordRecent, { workspaceId: ws, path: "../a.md" })).rejects.toThrow();
+    await expect(asUser(t, nora).mutation(recordRecent, { workspaceId: ws, path: "../a.md" })).rejects.toThrow();
     expect(await allRecents(t)).toEqual([]);
   });
 
   test("the oldest makes room at the ceiling", async () => {
     vi.useFakeTimers();
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     for (let i = 0; i <= RECENT_ROWS_PER_WORKSPACE; i++) {
       vi.setSystemTime(Date.UTC(2026, 9, 1) + i * 1000);
       await me.mutation(recordRecent, { workspaceId: ws, path: `n${i}.md` });
@@ -204,17 +204,17 @@ describe("recent notes", () => {
   });
 
   test("a note's recent row follows a move for whoever may see where it went", async () => {
-    const { t, seyi, jon, ws } = await world();
-    await asUser(t, seyi).mutation(recordRecent, { workspaceId: ws, path: "Clients/acme.md" });
-    await asUser(t, seyi).mutation(recordRecent, { workspaceId: ws, path: "Clients-old/x.md" });
+    const { t, nora, jon, ws } = await world();
+    await asUser(t, nora).mutation(recordRecent, { workspaceId: ws, path: "Clients/acme.md" });
+    await asUser(t, nora).mutation(recordRecent, { workspaceId: ws, path: "Clients-old/x.md" });
     await asUser(t, jon).mutation(recordRecent, { workspaceId: ws, path: "Clients/acme.md" });
-    // Work/ is private: Seyi, the owner, sees it; Jon, a member, does not.
+    // Work/ is private: Nora, the owner, sees it; Jon, a member, does not.
     await t.mutation(followMoves, {
       workspaceId: ws,
       moves: [{ from: "Clients", to: "Work/Clients" }],
       rules: { invalid: false, folders: [{ prefix: "Clients", visibility: "team" }], notes: [] },
     });
-    expect((await asUser(t, seyi).query(recentNotes, { workspaceId: ws })).map((r) => r.path).sort()).toEqual([
+    expect((await asUser(t, nora).query(recentNotes, { workspaceId: ws })).map((r) => r.path).sort()).toEqual([
       "Clients-old/x.md",
       "Work/Clients/acme.md",
     ]);
@@ -224,13 +224,13 @@ describe("recent notes", () => {
   });
 
   test("they leave with the account, the member and the workspace", async () => {
-    const { t, seyi, jon, ws } = await world();
+    const { t, nora, jon, ws } = await world();
     await asUser(t, jon).mutation(recordRecent, { workspaceId: ws, path: "a.md" });
-    await asUser(t, seyi).mutation(api.functions.workspaces.removeMember, { workspaceId: ws, userId: jon });
+    await asUser(t, nora).mutation(api.functions.workspaces.removeMember, { workspaceId: ws, userId: jon });
     expect(await allRecents(t)).toEqual([]);
 
-    await asUser(t, seyi).mutation(recordRecent, { workspaceId: ws, path: "b.md" });
-    await asUser(t, seyi).mutation(api.functions.account.deleteWorkspace, { workspaceId: ws, confirmSlug: "northwind" });
+    await asUser(t, nora).mutation(recordRecent, { workspaceId: ws, path: "b.md" });
+    await asUser(t, nora).mutation(api.functions.account.deleteWorkspace, { workspaceId: ws, confirmSlug: "northwind" });
     expect(await allRecents(t)).toEqual([]);
 
     const other = await createWorkspace(t, jon, "jons");

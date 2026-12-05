@@ -35,7 +35,7 @@ afterEach(() => {
 async function freeManaged() {
   const t = setupTest();
   const ownerId = await createUser(t, OWNER_EMAIL);
-  const workspaceId = await createWorkspace(t, ownerId, "seyi", { kind: "personal" });
+  const workspaceId = await createWorkspace(t, ownerId, "nora", { kind: "personal" });
   await seedStorageBinding(t, { workspaceId, boundBy: ownerId, status: "connected", bucket: managedBucketName(workspaceId) });
   await t.run((ctx) =>
     ctx.db.insert("workspacePlans", {
@@ -55,14 +55,14 @@ describe("the note count beside the cap", () => {
   test("a capped context is sent the tree's count", async () => {
     counted.value = { notes: 912, truncated: false };
     const t = await freeManaged();
-    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
     expect(body.noteCount).toBe(912);
     expect(body.binding.noteCount).toBeUndefined();
   });
 
   test("a tree that cannot count sends none, and the cap still goes", async () => {
     const t = await freeManaged();
-    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
     expect(typeof body.noteCap).toBe("number");
     expect("noteCount" in body).toBe(false);
   });
@@ -70,7 +70,7 @@ describe("the note count beside the cap", () => {
   test("an uncapped context is never counted", async () => {
     counted.value = { notes: 912, truncated: false };
     const { t } = await ready();
-    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
     expect("noteCount" in body).toBe(false);
     expect(counted.calls).toBe(0);
   });

@@ -210,7 +210,7 @@ describe("useTreeDrag", () => {
       value = useTreeDrag({
         files,
         workspaceSort: null,
-        contextLabel: "@seyi",
+        contextLabel: "@nora",
         pickedRows: [],
         shown: { paths: new Set() },
         setPicked: () => NO_PICK,

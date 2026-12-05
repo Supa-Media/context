@@ -4,10 +4,10 @@
  * Links from one website page to another.
  *
  * The server rewrites a link to a published page into that page's address on
- * the site being read — root-relative, `/Public%20Worship`, so a custom-domain
+ * the site being read — root-relative, `/Harbor%20Choir`, so a custom-domain
  * visitor stays on the custom domain. The renderer then refused every one of
  * them, because a link with no scheme was only ever a bucket path to a shared
- * note. seyi.co's home page listed four of its own pages in plain text, while
+ * note. nora.co's home page listed four of its own pages in plain text, while
  * the editor drew them as links. These pin the page following them, and the
  * shared-note view still refusing them.
  */
@@ -72,12 +72,12 @@ const links = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[ro
 describe("a link to another page on the same site", () => {
   test("is a link, and following it opens that page", () => {
     const { root, navigate } = mountHome(
-      "# Hi\n\n- [Public Worship](/Public%20Worship)\n- [About](/about#team)\n",
+      "# Hi\n\n- [Harbor Choir](/Harbor%20Choir)\n- [About](/about#team)\n",
     );
     const found = links(root);
-    expect(found.map((el) => el.textContent)).toEqual(["Public Worship", "About"]);
+    expect(found.map((el) => el.textContent)).toEqual(["Harbor Choir", "About"]);
     act(() => found[0]!.click());
-    expect(navigate).toHaveBeenLastCalledWith("/Public Worship");
+    expect(navigate).toHaveBeenLastCalledWith("/Harbor Choir");
     act(() => found[1]!.click());
     expect(navigate).toHaveBeenLastCalledWith("/about");
   });

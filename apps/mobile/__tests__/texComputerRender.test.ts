@@ -53,7 +53,7 @@ import type { TexComputerState } from "../features/tex/useTexComputer";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const METRICS: Metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
-const READY: TexPageView = { kind: "ready", handle: "seyi", workspaceId: "ws_seyi" };
+const READY: TexPageView = { kind: "ready", handle: "nora", workspaceId: "ws_nora" };
 const LIVE: Frame = { running: true, url: "https://chatgpt.com/auth/login", title: "Log in", width: 1280, height: 860, scale: 0.6, frame: "QUJD" };
 /** Where the stage is on the glass: under a 50pt bar, a phone's width. */
 const STAGE = { left: 0, top: 50, width: 390, height: 700 };

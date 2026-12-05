@@ -94,7 +94,7 @@ function mount(props: {
         entry: props.entry ?? entry(),
         listing: props.listing,
         canSetVisibility: props.canSetVisibility ?? true,
-        contextLabel: "@seyi",
+        contextLabel: "@nora",
         onSelect: (path: string) => {
           selected.push(path);
         },

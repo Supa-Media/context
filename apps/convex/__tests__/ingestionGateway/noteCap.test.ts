@@ -19,7 +19,7 @@ describe("the ingestion credential and the note cap", () => {
   test("a free personal context on our bucket is sent its cap, beside the binding", async () => {
     const t = setupTest();
     const ownerId = await createUser(t, OWNER_EMAIL);
-    const workspaceId = await createWorkspace(t, ownerId, "seyi", { kind: "personal" });
+    const workspaceId = await createWorkspace(t, ownerId, "nora", { kind: "personal" });
     await seedStorageBinding(t, {
       workspaceId,
       boundBy: ownerId,
@@ -38,7 +38,7 @@ describe("the ingestion credential and the note cap", () => {
       }),
     );
 
-    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
     expect(body.binding).toMatchObject({ workspaceId });
     expect(body.noteCap).toBe(FREE_MANAGED_NOTE_CAP);
     expect(body.binding.noteCap).toBeUndefined();
@@ -46,7 +46,7 @@ describe("the ingestion credential and the note cap", () => {
 
   test("an ordinary personal context is sent none", async () => {
     const { t } = await ready();
-    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
     expect(body.binding).toBeTruthy();
     expect("noteCap" in body).toBe(false);
   });

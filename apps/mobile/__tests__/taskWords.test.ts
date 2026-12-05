@@ -85,18 +85,18 @@ describe("tags", () => {
 
 describe("@name in a title", () => {
   test("the first @word is the mention, and the title is left without it", () => {
-    expect(parseMention("Order the beans @Sayo")).toEqual({ title: "Order the beans", mention: "Sayo" });
-    expect(parseMention("@seyi sign the lease")).toEqual({ title: "sign the lease", mention: "seyi" });
-    expect(parseMention("Call @sayo.")).toEqual({ title: "Call .", mention: "sayo" });
-    expect(parseMention("Email sayo@example.com")).toEqual({ title: "Email sayo@example.com", mention: null });
+    expect(parseMention("Order the beans @Tess")).toEqual({ title: "Order the beans", mention: "Tess" });
+    expect(parseMention("@nora sign the lease")).toEqual({ title: "sign the lease", mention: "nora" });
+    expect(parseMention("Call @tess.")).toEqual({ title: "Call .", mention: "tess" });
+    expect(parseMention("Email tess@example.com")).toEqual({ title: "Email tess@example.com", mention: null });
     expect(parseMention("just @")).toEqual({ title: "just @", mention: null });
   });
 
   const RESULTS: OwnerResults = {
     people: [
-      { value: "@sayo", name: "Sayo Adé", isMe: true },
-      { value: "@seyi", name: "Seyi Okafor", isMe: false },
-      { value: "@seyi2", name: "Seyi Bello", isMe: false },
+      { value: "@tess", name: "Tess Adé", isMe: true },
+      { value: "@nora", name: "Nora Okafor", isMe: false },
+      { value: "@nora2", name: "Nora Bello", isMe: false },
       { value: "John Adé", isMe: false },
     ],
     agents: ["Claude", "Codex"],
@@ -104,15 +104,15 @@ describe("@name in a title", () => {
   };
 
   test("resolves a handle, a unique first name, or an agent", () => {
-    expect(resolveMention("Sayo", RESULTS)).toBe("@sayo");
-    expect(resolveMention("seyi", RESULTS)).toBe("@seyi");
+    expect(resolveMention("Tess", RESULTS)).toBe("@tess");
+    expect(resolveMention("nora", RESULTS)).toBe("@nora");
     expect(resolveMention("john", RESULTS)).toBe("John Adé");
     expect(resolveMention("claude", RESULTS)).toBe("Claude");
   });
 
   test("nobody, rather than a guess, when two people or nobody fit", () => {
-    const twoSeyis = { ...RESULTS, people: RESULTS.people.filter((person) => person.value !== "@seyi") .concat([{ value: "@olu", name: "Seyi Olu", isMe: false }]) };
-    expect(resolveMention("seyi", twoSeyis)).toBeNull();
+    const twoNoras = { ...RESULTS, people: RESULTS.people.filter((person) => person.value !== "@nora") .concat([{ value: "@olu", name: "Nora Olu", isMe: false }]) };
+    expect(resolveMention("nora", twoNoras)).toBeNull();
     expect(resolveMention("nobody", RESULTS)).toBeNull();
     expect(resolveMention("", RESULTS)).toBeNull();
   });

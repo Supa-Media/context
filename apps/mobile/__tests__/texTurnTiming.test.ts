@@ -62,7 +62,7 @@ const timing = {
   ],
 };
 const entries: LedgerEntry[] = [
-  { id: "e7", at: GATEWAY + 20_007 + 1_100, kind: "text", turn: "t1", from: { kind: "tex" }, event: "link", text: "https://context.lc/note/@seyi/inbox/Grocery%20List.md" },
+  { id: "e7", at: GATEWAY + 20_007 + 1_100, kind: "text", turn: "t1", from: { kind: "tex" }, event: "link", text: "https://context.lc/note/@nora/inbox/Grocery%20List.md" },
   { id: "e6", at: GATEWAY + 20_007 + 600, kind: "text", turn: "t1", from: { kind: "tex" }, text: "Here's the note with the ice cream on it, the grocery list:" },
   { id: "e5", at: GATEWAY + 20_007, kind: "reply", turn: "t1", ms: 20_007, text: "Here's the note…", timing },
   { id: "e4", at: GATEWAY + 15_000, kind: "tool", turn: "t1", name: "search_notes", args: { query: "Grocery List ice cream cookies and cream" }, ok: true, ms: 1_400 },

@@ -16,7 +16,7 @@ import { isSafeRedirect } from "../features/consent/redirectSafety";
 const NOW = 1_800_000_000_000;
 
 const CONTEXTS: ConsentContext[] = [
-  { id: "w1", slug: "seyi", role: "owner" },
+  { id: "w1", slug: "nora", role: "owner" },
   { id: "w2", slug: "ignite-2026", role: "editor" },
 ];
 
@@ -26,8 +26,8 @@ const REQUEST: AuthorizationRequest = {
   redirectUri: "https://claude.ai/api/mcp/auth_callback",
   scope: "context:read context:write",
   scopes: ["context:read", "context:write"],
-  requestedWorkspaceSlug: "seyi",
-  workspaceSlug: "seyi",
+  requestedWorkspaceSlug: "nora",
+  workspaceSlug: "nora",
   expiresAt: NOW + 300_000,
 };
 
@@ -498,8 +498,8 @@ describe("resolveConsentView — leaving", () => {
 describe("preselection and small helpers", () => {
   test("the backend's resolved slug beats the client's request", () => {
     expect(
-      preselectSlug({ ...REQUEST, workspaceSlug: "seyi", requestedWorkspaceSlug: "other" }),
-    ).toBe("seyi");
+      preselectSlug({ ...REQUEST, workspaceSlug: "nora", requestedWorkspaceSlug: "other" }),
+    ).toBe("nora");
   });
 
   test("the client's request is the fallback when the backend omits its own", () => {
@@ -517,7 +517,7 @@ describe("preselection and small helpers", () => {
   });
 
   test("no contexts selects nothing", () => {
-    expect(defaultContextId([], "seyi")).toBe(null);
+    expect(defaultContextId([], "nora")).toBe(null);
   });
 
   test("redirectHost names a hosted client by its host", () => {

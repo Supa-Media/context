@@ -1,6 +1,6 @@
 /**
  * People and agents are never confused, and a bot's work is attributed to the bot at the source (Seyi, 2026-12-05,
- * on the live "5 agents active" list: "@seyi Read 2 notes", "@seyi Read 30 notes" and "@shyoh Wrote workhorse" were
+ * on the live "5 agents active" list: "@nora Read 2 notes", "@nora Read 30 notes" and "@wren Wrote workhorse" were
  * bots on a person's grant, shown as that person; "I'm not an agent, I keep raising this, nobody tests it").
  *
  *  - Mail sent, joined, left or closed as a joined bot is that bot's in the agents-active log, on the note's caret, and
@@ -40,7 +40,7 @@ import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
 const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
-// Seyi's one Cursor connection, bound here as both Workhorse and Finance (the live case).
+// Nora's one Cursor connection, bound here as both Workhorse and Finance (the live case).
 const BOTS = [{ bot: "workhorse", name: "Workhorse" }, { bot: "finance", name: "Finance · Books and taxes" }];
 const NOTE = "areas/operations/Finance/mail/workhorse.md";
 
@@ -53,7 +53,7 @@ async function world(bots = BOTS) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
   });
-  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Cursor · @seyi", clientName: "Cursor", clientId: "cursor", grantId: "grant-1", userId: "u1", role: "editor", name: "@seyi" };
+  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Cursor · @nora", clientName: "Cursor", clientId: "cursor", grantId: "grant-1", userId: "u1", role: "editor", name: "@nora" };
   const served = store.treeFacts;
   store.treeFacts = async (request) =>
     request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
@@ -90,7 +90,7 @@ test("mail sent as a joined bot is that bot on the caret, in the audit trail and
   assert.equal(audit?.actor_bot_id, "workhorse");
   const activity = (await (await base.get("activity.md"))?.text()) ?? "";
   assert.match(activity, /Workhorse/, "activity.md names the bot");
-  assert.doesNotMatch(activity, /@seyi revised/, "and never the person whose grant carried it");
+  assert.doesNotMatch(activity, /@nora revised/, "and never the person whose grant carried it");
 });
 
 test("the agents-active log names the bot the mail was signed as, through the call's own hint", async () => {
@@ -134,13 +134,13 @@ test("a bot's mail close is that bot's activity", async () => {
 test("an agent with no bot is marked unbound in the agents list and the map's events", () => {
   const log = [];
   const now = 1_000_000;
-  assert.ok(recordActivity(log, { entries: [{ kind: "read", path: "todo.md" }], actor: { id: "0123456789abcdef", name: "@seyi" } }, now));
+  assert.ok(recordActivity(log, { entries: [{ kind: "read", path: "todo.md" }], actor: { id: "0123456789abcdef", name: "@nora" } }, now));
   assert.ok(recordActivity(log, { entries: [{ kind: "edit", path: "a.md" }], actor: { id: "fedcba9876543210", name: "Workhorse", bot: "workhorse" } }, now));
   const answer = activityForCaller(log, now, () => true);
   const byName = Object.fromEntries(answer.agents.map((agent) => [agent.name, agent]));
-  assert.equal(byName["@seyi"].unbound, true);
+  assert.equal(byName["@nora"].unbound, true);
   assert.equal(byName.Workhorse.unbound, undefined);
-  const event = answer.events.find((one) => one.actor.name === "@seyi");
+  const event = answer.events.find((one) => one.actor.name === "@nora");
   assert.equal(event.actor.kind, "agent");
   assert.equal(event.actor.unbound, true);
 });
@@ -148,18 +148,18 @@ test("an agent with no bot is marked unbound in the agents list and the map's ev
 test("a person is never an agent: their own console's moves are events, never agent rows or marks", () => {
   const log = [];
   const now = 1_000_000;
-  assert.ok(recordPersonActivity(log, { key: "0123456789abcdef", name: "@seyi" }, { kind: "create", path: "todo.md" }, now));
+  assert.ok(recordPersonActivity(log, { key: "0123456789abcdef", name: "@nora" }, { kind: "create", path: "todo.md" }, now));
   assert.ok(recordActivity(log, { entries: [{ kind: "edit", path: "a.md" }], actor: { id: "fedcba9876543210", name: "Workhorse", bot: "workhorse" } }, now));
   const answer = activityForCaller(log, now, () => true);
   assert.deepEqual(answer.agents.map((agent) => agent.name), ["Workhorse"], "one agent, and the person is not it");
   assert.deepEqual(answer.marks.map((mark) => mark.path), ["a.md"]);
-  const person = answer.events.find((one) => one.actor.name === "@seyi");
+  const person = answer.events.find((one) => one.actor.name === "@nora");
   assert.equal(person.actor.kind, "person");
   assert.equal(person.actor.unbound, undefined, "a person is never marked as an unbound agent");
 });
 
 test("an MCP connection is never a person, and the console is never an agent", async () => {
-  const session = { actorClientId: "cursor", actorUserId: "u1", scope: "team", name: "@seyi" };
+  const session = { actorClientId: "cursor", actorUserId: "u1", scope: "team", name: "@nora" };
   assert.equal(await heartbeatPerson(session, {}, { rules: [], overrides: new PrivacyOverrides() }, new URLSearchParams()), null);
   const { store, posted, deferred } = await world();
   store.defer = (work) => deferred.push(work);
@@ -173,7 +173,7 @@ test("a connection bound as several bots that names none is told how to be shown
   const { store } = await world();
   const read = { content: [{ type: "text", text: "path: areas/operations/plan.md\n\nbody" }] };
   const told = await withIdentityHint(read, "read_note", { path: "areas/operations/plan.md" }, store);
-  assert.match(said(told), /identity: .*several bots .*"workhorse", "finance".*@seyi \(unbound\)/);
+  assert.match(said(told), /identity: .*several bots .*"workhorse", "finance".*@nora \(unbound\)/);
   assert.match(said(told), /pass your mailbox/i);
   assert.match(said(told), /manage area \{ bind_bot: "<mail name>" \}/);
   assert.doesNotMatch(said(told), /grant-1|token/i, "no grant id or secret is printed");
@@ -188,8 +188,8 @@ test("a connection bound as several bots that names none is told how to be shown
 
   const plain = await world([]);
   assert.equal(said(await withIdentityHint(read, "read_note", { path: "todo.md" }, plain.store)), said(read), "a person with no bots here is not told");
-  await plain.base.put("bots/seyi/finance/about.md", "---\nkind: agent\nholder: Finance\nbelongs_to: \"@seyi\"\n---\n\n# Finance\n");
+  await plain.base.put("bots/nora/finance/about.md", "---\nkind: agent\nholder: Finance\nbelongs_to: \"@nora\"\n---\n\n# Finance\n");
   // Kept a few minutes per grant, so a person who just made a bot is told on a fresh grant here.
   plain.store.actor = { ...plain.store.actor, grantId: "grant-2" };
-  assert.match(said(await withIdentityHint(read, "read_note", { path: "todo.md" }, plain.store)), /bound as no bot.*@seyi \(unbound\)/);
+  assert.match(said(await withIdentityHint(read, "read_note", { path: "todo.md" }, plain.store)), /bound as no bot.*@nora \(unbound\)/);
 });

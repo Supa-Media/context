@@ -42,7 +42,7 @@ function fakeControlPlane() {
       p.status = "claimed";
       const machineId = `mch_${(next += 1)}`;
       machines.set(grant, { machineId, workspaceId: p.workspaceId, ownerId: p.ownerId, name: p.name, revoked: false });
-      return { machineId, workspaceId: p.workspaceId, ownerId: p.ownerId, name: p.name, workspaceHandle: "@seyi" };
+      return { machineId, workspaceId: p.workspaceId, ownerId: p.ownerId, name: p.name, workspaceHandle: "@nora" };
     },
     async texMachineResolve(grant) {
       const m = machines.get(grant);
@@ -52,7 +52,7 @@ function fakeControlPlane() {
       if (userId === "user_member") return { refused: 403 };
       const machineId = `mch_${(next += 1)}`;
       machines.set(grant, { machineId, workspaceId, ownerId: userId, name, publicKey, revoked: false });
-      return { machineId, workspaceId, ownerId: userId, name, workspaceHandle: "@seyi" };
+      return { machineId, workspaceId, ownerId: userId, name, workspaceHandle: "@nora" };
     },
     async texMachineRevoke(machineId) {
       for (const m of machines.values()) if (m.machineId === machineId) m.revoked = true;
@@ -199,6 +199,6 @@ test("the signed-in Mac app registers its own Mac with its session, and gets a g
 test("every machine route is a route, never a workspace called machines", () => {
   for (const path of [...MACHINE_PATHS, ...MACHINE_APP_PATHS]) {
     assert.deepEqual(splitWorkspacePath(path), { slug: null, path }, path);
-    assert.deepEqual(splitWorkspacePath(`/@seyi${path}`), { slug: "seyi", path }, `/@seyi${path}`);
+    assert.deepEqual(splitWorkspacePath(`/@nora${path}`), { slug: "nora", path }, `/@nora${path}`);
   }
 });

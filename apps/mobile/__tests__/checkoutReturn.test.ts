@@ -68,7 +68,7 @@ function routes(directory: string = APP): string[] {
   return out;
 }
 
-/** `/console/@seyi?settings=premium&checkout=done` → its two halves. */
+/** `/console/@nora?settings=premium&checkout=done` → its two halves. */
 function split(url: string): { pathname: string; query: URLSearchParams } {
   const [pathname, search] = url.split("?");
   return { pathname: pathname ?? "", query: new URLSearchParams(search ?? "") };
@@ -80,7 +80,7 @@ function split(url: string): { pathname: string; query: URLSearchParams } {
  * A dynamic segment (`[slug]`) matches one segment of anything, except the
  * root `[handle]` seam whose route module explicitly accepts only `@name`.
  * That distinction keeps an unrelated `/settings` from becoming a route just
- * because public website homepages live at `/@seyi`.
+ * because public website homepages live at `/@nora`.
  */
 function isRoute(pathname: string): boolean {
   const asked = pathname.split("/").filter((segment) => segment !== "");
@@ -100,7 +100,7 @@ function isRoute(pathname: string): boolean {
 describe("where Stripe sends somebody back to", () => {
   test("a settings checkout returns to a route this app has", () => {
     const { pathname, query } = split(
-      checkoutReturnPath("settings", "seyi", "done"),
+      checkoutReturnPath("settings", "nora", "done"),
     );
     expect(isRoute(pathname)).toBe(true);
     expect(settingsFromQuery(query.get("settings") ?? undefined)).toBe(
@@ -110,10 +110,10 @@ describe("where Stripe sends somebody back to", () => {
   });
 
   test("and it names the context it was built for", () => {
-    const { pathname } = split(checkoutReturnPath("settings", "seyi", "done"));
+    const { pathname } = split(checkoutReturnPath("settings", "nora", "done"));
     const segment = pathname.split("/").pop() ?? "";
-    expect(segment).toBe(contextSegment("seyi"));
-    expect(slugFromSegment(segment)).toBe("seyi");
+    expect(segment).toBe(contextSegment("nora"));
+    expect(slugFromSegment(segment)).toBe("nora");
   });
 
   test("it is the same address the console itself builds for that section", () => {
@@ -122,19 +122,19 @@ describe("where Stripe sends somebody back to", () => {
       the console ever changes how it addresses a settings section, this fails
       here rather than at a customer's return from a payment.
     */
-    const url = checkoutReturnPath("settings", "seyi", "done");
-    expect(url.startsWith(settingsHref("seyi", "premium"))).toBe(true);
+    const url = checkoutReturnPath("settings", "nora", "done");
+    expect(url.startsWith(settingsHref("nora", "premium"))).toBe(true);
   });
 
   test("the Connected apps link an agent hands out is the console's own address for it", () => {
     // `manage` connect_google (`gatewayRoutes/workspaces.ts`) sends a person here.
-    expect(integrationsSettingsPath("seyi")).toBe(settingsHref("seyi", "integrations"));
-    expect(integrationsSettingsPath("@seyi")).toBe(settingsHref("@seyi", "integrations"));
+    expect(integrationsSettingsPath("nora")).toBe(settingsHref("nora", "integrations"));
+    expect(integrationsSettingsPath("@nora")).toBe(settingsHref("@nora", "integrations"));
   });
 
   test("a cancelled checkout returns to the same place, saying so", () => {
     const { pathname, query } = split(
-      checkoutReturnPath("settings", "seyi", "cancelled"),
+      checkoutReturnPath("settings", "nora", "cancelled"),
     );
     expect(isRoute(pathname)).toBe(true);
     expect(checkoutOutcomeFrom(query.get(CHECKOUT_PARAM))).toBe("cancelled");
@@ -142,7 +142,7 @@ describe("where Stripe sends somebody back to", () => {
 
   test("a first-run checkout returns into first run", () => {
     const { pathname, query } = split(
-      checkoutReturnPath("onboarding", "seyi", "done"),
+      checkoutReturnPath("onboarding", "nora", "done"),
     );
     expect(pathname).toBe("/welcome");
     expect(isRoute(pathname)).toBe(true);
@@ -150,7 +150,7 @@ describe("where Stripe sends somebody back to", () => {
   });
 
   test("the billing portal returns to a route this app has", () => {
-    const { pathname, query } = split(portalReturnPath("seyi"));
+    const { pathname, query } = split(portalReturnPath("nora"));
     expect(isRoute(pathname)).toBe(true);
     expect(settingsFromQuery(query.get("settings") ?? undefined)).toBe(
       "premium",

@@ -156,7 +156,7 @@ async function fixture(notify: string | null = "owner"): Promise<Fixture> {
   const member = await createUser(t, "member@example.invalid");
   const outsider = await createUser(t, "outsider@example.invalid");
 
-  const workspaceId = await createWorkspace(t, owner, "seyi");
+  const workspaceId = await createWorkspace(t, owner, "nora");
   // Personal contexts, so each has a username to be recorded under and a
   // handle that `notify: @name` can resolve.
   await createWorkspace(t, member, "dan");
@@ -508,7 +508,7 @@ describe("a burst is counted rather than mailed or dropped", () => {
       The second context has its own bucket (`formNotify.helpers.ts`), and its
       form lives at its own path. This fixture is about the limiter's key.
     */
-    const second = await createWorkspace(f.t, f.owner, "seyi-two");
+    const second = await createWorkspace(f.t, f.owner, "nora-two");
     await f.t.run(async (ctx) => {
       await ctx.db.insert("workspaceMembers", {
         workspaceId: second,
@@ -610,12 +610,12 @@ describe("what a stranger can put in somebody's inbox", () => {
     its way to becoming an HTML document and a Subject header.
   */
   const facts = {
-    workspaceName: "Seyi",
-    workspaceSlug: "seyi",
+    workspaceName: "Nora",
+    workspaceSlug: "nora",
     formId: "intake",
     notePath: NOTE,
     responsesPath: RESPONSES,
-    by: "via @seyi/intake",
+    by: "via @nora/intake",
     at: "2026-09-21 10:00",
   };
 
@@ -643,7 +643,7 @@ describe("what a stranger can put in somebody's inbox", () => {
   test("a submitted newline cannot append a header", () => {
     const rendered = renderFormNotification({
       ...facts,
-      workspaceName: "Seyi\r\nBcc: someone@example.invalid",
+      workspaceName: "Nora\r\nBcc: someone@example.invalid",
       answers: [{ field: "who", value: "Ada" }],
     });
     expect(rendered.subject).not.toContain("\r");
@@ -687,8 +687,8 @@ describe("what a stranger can put in somebody's inbox", () => {
 
   test("a digest's own subject is header-safe", () => {
     const rendered = renderFormDigest({
-      workspaceName: "Seyi\nSubject: forged",
-      workspaceSlug: "seyi",
+      workspaceName: "Nora\nSubject: forged",
+      workspaceSlug: "nora",
       formId: "intake",
       responsesPath: RESPONSES,
       count: 9,

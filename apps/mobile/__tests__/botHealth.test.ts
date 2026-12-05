@@ -13,7 +13,7 @@ import type { HookRow } from "../features/console/files/folderPage/areas/PanelBo
 
 const NOW = Date.UTC(2026, 10, 27, 17, 0);
 const MIN = 60_000;
-const ROW: HookRow = { bot: "grok-bot", host: "bot.example.com", headerEnds: "1234", setByName: "seyi", lastCallAt: NOW - 5 * MIN, lastCallOk: true, lastCallStatus: 200, canReplace: true };
+const ROW: HookRow = { bot: "grok-bot", host: "bot.example.com", headerEnds: "1234", setByName: "nora", lastCallAt: NOW - 5 * MIN, lastCallOk: true, lastCallStatus: 200, canReplace: true };
 const answered = { lastAt: NOW - 3 * 60 * MIN, outcome: "sent" as const, answeredAt: NOW - 2 * 60 * MIN };
 const unanswered = { lastAt: NOW - 2 * 60 * MIN, outcome: "sent" as const, answeredAt: null };
 

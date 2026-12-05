@@ -28,7 +28,7 @@ import { call, request, textOf, createEgressWorld, TOKEN_CONSOLE, TOKEN_MCP, TOK
 import { readChatMessage, toolGoogleChat } from "../src/tools/googleChat.js";
 import { createGoogleChatMethods } from "../src/controlPlane/googleChat.js";
 
-const DM = { to: "sayo@example.com", text: "Hey Sayo, I'm testing Google Chat with my assistant. Ignore this." };
+const DM = { to: "tess@example.com", text: "Hey Tess, I'm testing Google Chat with my assistant. Ignore this." };
 
 export async function runGoogleChatGateChecks(check) {
   const world = await createEgressWorld();
@@ -37,7 +37,7 @@ export async function runGoogleChatGateChecks(check) {
   const sends = () => chat.calls.filter((entry) => !entry.check);
 
   try {
-    chat.flags.from = "seyi@work.example";
+    chat.flags.from = "nora@work.example";
     chat.flags.spaceName = "Portal team";
 
     const routine = await call(env, TOKEN_ROUTINE, "google_chat", DM);
@@ -66,7 +66,7 @@ export async function runGoogleChatGateChecks(check) {
       approved.body?.ok === true &&
         ran.filter((entry) => !entry.check).length === 1 &&
         JSON.stringify(ran.find((entry) => !entry.check)?.message) === JSON.stringify(readChatMessage(appMessage).message) &&
-        /Sent on Google Chat from seyi@work\.example to sayo@example\.com \(Google's message spaces\/AAA\/messages\/m\d+ in spaces\/AAA\)/.test(textOf(replay)) &&
+        /Sent on Google Chat from nora@work\.example to tess@example\.com \(Google's message spaces\/AAA\/messages\/m\d+ in spaces\/AAA\)/.test(textOf(replay)) &&
         sends().length === sendsBefore + 1 &&
         again.isError === true &&
         /approve this exact message in the Context app/.test(textOf(again)),
@@ -94,7 +94,7 @@ export async function runGoogleChatGateChecks(check) {
     const unaccounted = await call(env, TOKEN_MCP, "google_chat", { action: "spaces" });
     check("listing spaces without an account answers with their Chat accounts", unaccounted.isError !== true && textOf(unaccounted).includes(chat.flags.from));
 
-    const bad = await call(env, TOKEN_MCP, "google_chat", { to: "sayo@example.com", space: "Portal", text: "Hi" });
+    const bad = await call(env, TOKEN_MCP, "google_chat", { to: "tess@example.com", space: "Portal", text: "Hi" });
     check("a message to a person and a space at once is refused before anything", bad.isError === true && /not both/.test(textOf(bad)));
   } finally {
     world.restore();
@@ -102,12 +102,12 @@ export async function runGoogleChatGateChecks(check) {
 
   // Setup can answer a direct message that already existed, so the reply says setup was asked, never that one was made.
   const methods = createGoogleChatMethods({
-    post: async () => ({ ok: true, from: "seyi@work.example", place: { person: "sayo@example.com" }, space: "spaces/OLD", message: "spaces/OLD/messages/m1", setupUsed: true }),
+    post: async () => ({ ok: true, from: "nora@work.example", place: { person: "tess@example.com" }, space: "spaces/OLD", message: "spaces/OLD/messages/m1", setupUsed: true }),
   });
   const setupReply = textOf(await toolGoogleChat({ googleChat: { send: (message) => methods.sendGoogleChat("t", "w", message) } }, DM));
   check(
     "a send that asked for the direct conversation says so, and never calls it new",
-    /Sent on Google Chat from seyi@work\.example to sayo@example\.com \(Google's message spaces\/OLD\/messages\/m1 in spaces\/OLD; Google found no conversation by that address, so direct-conversation setup was requested\)/.test(setupReply) &&
+    /Sent on Google Chat from nora@work\.example to tess@example\.com \(Google's message spaces\/OLD\/messages\/m1 in spaces\/OLD; Google found no conversation by that address, so direct-conversation setup was requested\)/.test(setupReply) &&
       !/\bnew\b|created|started/i.test(setupReply),
   );
 }

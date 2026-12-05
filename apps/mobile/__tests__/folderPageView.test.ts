@@ -79,7 +79,7 @@ const listing = (path: string, entries: FileEntry[]): FolderListing => ({
 });
 
 const NOTES: ListNote[] = [
-  { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Seyi" }, heading: "Website folder", lede: "Publish a folder as a site." },
+  { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Nora" }, heading: "Website folder", lede: "Publish a folder as a site." },
   { path: "projects/app/index.md", updatedAt: 40, properties: { status: "paused" } },
   { path: "projects/do this/README.md", updatedAt: 30, properties: {}, lede: "Folder placeholder." },
   { path: "projects/loose.md", updatedAt: 20, properties: {} },
@@ -130,7 +130,7 @@ async function mount(folder: FileEntry, list: FolderListing, page: FolderPageHos
           entry: folder,
           listing: list,
           canSetVisibility: true,
-          contextLabel: "@seyi",
+          contextLabel: "@nora",
           onSelect: (path: string) => void selected.push(path),
           page,
         }),
@@ -258,7 +258,7 @@ describe("a project folder's own page", () => {
   test("is titled by its front note and says its status and owner above its words", async () => {
     const view = await mount(entry("folder", "projects/web"), WEB, host(null));
     expect(strip(view.container.textContent)).toContain("Website folder");
-    expect(strip(one("folder-property-line").textContent)).toMatch(/^active·Seyi·updated /);
+    expect(strip(one("folder-property-line").textContent)).toMatch(/^active·Nora·updated /);
     // Its words are the about note's opening, under the title (`folderAbout.test.ts`); this
     // page has no source to read them from, so none are drawn rather than a guess.
     expect(all("folder-about")).toHaveLength(0);
@@ -709,7 +709,7 @@ describe("the Projects List with the redesign on (step 7)", () => {
     await press(one("folder-view-lanes"));
     expect(one("folder-view-lanes").getAttribute("aria-selected")).toBe("true");
     expect(all("projects-ranked")).toHaveLength(0);
-    expect(all("folder-board-column").map((node) => node.getAttribute("aria-label"))).toEqual(["Seyi, 1", "No owner, 1"]);
+    expect(all("folder-board-column").map((node) => node.getAttribute("aria-label"))).toEqual(["Nora, 1", "No owner, 1"]);
   });
 
   test("with the flag off the List is the Notes rows, and a remembered Lanes is not drawn", async () => {

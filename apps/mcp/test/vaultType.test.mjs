@@ -30,7 +30,7 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 
 const PASSWORD = "hunter2-correct-horse";
-const USERNAME = "seyi@example.test";
+const USERNAME = "nora@example.test";
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
 const SECRET = "test-gateway-secret";
 

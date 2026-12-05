@@ -24,7 +24,7 @@
 import { call, textOf, createEgressWorld, TOKEN_MCP, TOKEN_ROUTINE } from "./agentEgressFixtures.mjs";
 
 const CREATE = { action: "create", title: "Dentist", start: "2026-10-20T15:00:00-04:00", end: "2026-10-20T16:00:00-04:00" };
-const MOVE = { action: "move", title: "Sayo / Seyi", start: "2026-10-22T19:00:00-04:00", new_start: "2026-10-22T21:00:00-04:00", new_end: "2026-10-22T22:00:00-04:00" };
+const MOVE = { action: "move", title: "Tess / Nora", start: "2026-10-22T19:00:00-04:00", new_start: "2026-10-22T21:00:00-04:00", new_end: "2026-10-22T22:00:00-04:00" };
 
 export async function runCalendarGateChecks(check) {
   const world = await createEgressWorld();

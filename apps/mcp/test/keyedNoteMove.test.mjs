@@ -405,7 +405,7 @@ test("a folder move whose control plane is unreachable (not timed out) still say
 /**
  * A batch in a workspace whose notes live in its object moves there, note by note, as `move_note` does: the
  * control plane's batch compares each version with its own row, which carries the bucket's etag, so a batch
- * versioned from the object's listing was refused as changed every time (@seyi's housekeeping, 2026-11-04 to
+ * versioned from the object's listing was refused as changed every time (@nora's housekeeping, 2026-11-04 to
  * 2026-11-08). Sabotage: drop `objectBatchMove` from `startKeyedBatchMove` and the first case fails (the
  * control plane is asked).
  */
@@ -461,7 +461,7 @@ test("a batch the object stops part-way names every move that landed and sends n
 /**
  * A batch the object moved is recorded once, for every note in it, as the control plane's batch is: one audit entry
  * naming all its paths with its count. One record per note re-wrote `activity.md` and asked the search indexes once a
- * note, and a housekeeping run that moved dozens of notes died before its log was written (@seyi, 2026-11-09).
+ * note, and a housekeeping run that moved dozens of notes died before its log was written (@nora, 2026-11-09).
  * Sabotage: have `objectBatchMove` settle each note on its own and this sees one entry per note.
  */
 test("a batch in an object-home workspace is recorded once, with every note it moved", async () => {

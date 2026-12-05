@@ -20,12 +20,12 @@ import { actorAccessOf, chatShareTo, CHAT_SHARE_PREFIX } from "../src/vault/acce
 
 const CHAT = "a".repeat(64);
 const OTHER_CHAT = "b".repeat(64);
-const SAVER = "user_seyi";
+const SAVER = "user_nora";
 const GROUP = { workspaceId: "ws_crystal", workspaceKind: "shared", userId: SAVER, clientId: "context_texts_group", groupChat: true, groups: [] };
 
 test("a login given to one chat is used there and nowhere else, and never seen", () => {
   assert.equal(chatShareTo(CHAT), `${CHAT_SHARE_PREFIX}${CHAT}`);
-  const toChat = { createdBy: "user_ada", people: ["user_ada"], shares: [{ to: chatShareTo(CHAT), level: "use", label: "Group chat with Seyi" }] };
+  const toChat = { createdBy: "user_ada", people: ["user_ada"], shares: [{ to: chatShareTo(CHAT), level: "use", label: "Group chat with Nora" }] };
   assert.equal(actorAccessOf(toChat, { ...GROUP, chat: CHAT }), "use");
   assert.equal(actorAccessOf(toChat, { ...GROUP, chat: OTHER_CHAT }), null);
   assert.equal(actorAccessOf(toChat, GROUP), null);

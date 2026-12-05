@@ -34,7 +34,7 @@ describe("which text is prose", () => {
   });
 
   test("addresses, handles, tags, paths, numbers and identifiers are not prose", () => {
-    expect(words("see https://context.lc and @seyi #launch notes/plan.md v2 words2go snake_case a=b e.g. ok")).toEqual([
+    expect(words("see https://context.lc and @nora #launch notes/plan.md v2 words2go snake_case a=b e.g. ok")).toEqual([
       "see", "and", "ok",
     ]);
   });

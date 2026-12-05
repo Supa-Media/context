@@ -35,7 +35,7 @@ const LISTED = ["# Projects", "", "```list", "from: 1-projects", "show: owner", 
 const NOTES: WireListSource = {
   complete: true,
   notes: [
-    { path: "1-projects/website.md", updatedAt: 3, properties: { owner: "Seyi", title: "Website" } },
+    { path: "1-projects/website.md", updatedAt: 3, properties: { owner: "Nora", title: "Website" } },
     { path: "1-projects/mobile.md", updatedAt: 5, properties: { owner: "Ada" } },
   ],
 };

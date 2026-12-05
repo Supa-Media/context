@@ -1,5 +1,5 @@
 /**
- * Staff closing one conversation thread of a Tex group chat (`functions/texThreadClose.ts`; Billy and Seyi,
+ * Staff closing one conversation thread of a Tex group chat (`functions/texThreadClose.ts`; Billy and Nora,
  * 2026-12-01): through the gateway's door with a ticket for that chat's object only, reading the threads ledger first,
  * idempotent, one finished entry, audited.
  *

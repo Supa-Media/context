@@ -7,7 +7,7 @@
  *
  * ## What this fixes, and how it was found
  *
- * Seyi, looking at YouVersion Linker's card: *"I don't think that is supposed
+ * Nora, looking at YouVersion Linker's card: *"I don't think that is supposed
  * to be a command surfaced to the user."* Half right, and the half that is
  * wrong is the interesting one.
  *

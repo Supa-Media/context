@@ -37,7 +37,7 @@ type ConsoleData = import("../features/console/types").ConsoleData;
 const DATA = {
   loading: false,
   viewer: { name: "@ada", initial: "A" },
-  contexts: [{ id: "w1", slug: "seyi", displayName: "seyi", role: "owner", kind: "personal", status: "ok" }],
+  contexts: [{ id: "w1", slug: "nora", displayName: "nora", role: "owner", kind: "personal", status: "ok" }],
   selectedContextId: "w1",
 } as unknown as ConsoleData;
 
@@ -86,7 +86,7 @@ function inboxMenu(phoneNamed: boolean, opened: string[]) {
         { value: trash as never },
         createElement(SwitcherMenu, {
           data: DATA,
-          label: "@seyi",
+          label: "@nora",
           onOpenContext: () => {},
           trigger: "phone",
           phoneNamed,
@@ -136,8 +136,8 @@ describe("the Folders page, as board 2 draws it", () => {
   const page = () =>
     mount(
       createElement(PhoneHome, {
-        title: "seyi",
-        handle: "@seyi",
+        title: "nora",
+        handle: "@nora",
         source,
         pins: [],
         opened: [],
@@ -149,7 +149,7 @@ describe("the Folders page, as board 2 draws it", () => {
 
   test("names the workspace as @name, lists no Inbox, and has no Trash, Chaos or storage rows", () => {
     const ui = page();
-    expect(ui.find("phone-home-totals")?.textContent).toMatch(/^@seyi · /);
+    expect(ui.find("phone-home-totals")?.textContent).toMatch(/^@nora · /);
     const text = ui.find("phone-home")?.textContent ?? "";
     expect(text).toContain("areas");
     expect(text).not.toContain("inbox");

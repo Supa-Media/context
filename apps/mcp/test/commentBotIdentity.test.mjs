@@ -16,7 +16,7 @@ const { actorLabel, applyEntry, describeEntry, entryFor, parseFile, renderFile }
 
 function storeOf(bots, actor = {}) {
   return {
-    actor: { workspaceId: "w1", grantId: "g1", clientId: "cursor", client: "Cursor", name: "@shyoh", userId: "u1", ...actor },
+    actor: { workspaceId: "w1", grantId: "g1", clientId: "cursor", client: "Cursor", name: "@wren", userId: "u1", ...actor },
     objectReading: {
       client: { mail: { bound: async () => ({ served: true, bots }) } },
       home: "object",
@@ -62,23 +62,23 @@ test("as is read from the call when the comment does not carry it, and must be a
 // Sabotage: `commentAuthor` returning `agentName(actor.client)` again fails these three.
 test("a connection bound as no bot signs as its person, not the app, and says why when it asked for a bot", async () => {
   const plain = await commentSigner(storeOf([]), "todo.md", { action: "add" });
-  assert.deepEqual([plain.author, plain.hint ?? null], ["@shyoh", null]);
+  assert.deepEqual([plain.author, plain.hint ?? null], ["@wren", null]);
   // The old signature is still its own, so a comment signed "Cursor" before this can be taken back.
   assert.equal(plain.client, "Cursor");
   const asked = await commentSigner(storeOf([]), "todo.md", { action: "add", as: "grok-bot" });
-  assert.equal(asked.author, "@shyoh");
-  assert.match(asked.hint, /isn't bound as a bot here, so this is signed @shyoh/);
+  assert.equal(asked.author, "@wren");
+  assert.match(asked.hint, /isn't bound as a bot here, so this is signed @wren/);
   assert.match(asked.hint, /bind_bot/);
 });
 
 test("the person is the session's own handle, never the client's registered name", async () => {
   // A client that registered as a person's handle still signs as the connection's own person.
   const forged = await commentSigner(storeOf([], { client: "@dev2" }), "todo.md", { action: "add" });
-  assert.equal(forged.author, "@shyoh");
+  assert.equal(forged.author, "@wren");
   // No personal handle to name: "An agent", never the client.
   const nobody = await commentSigner(storeOf([], { name: null }), "todo.md", { action: "add" });
   assert.equal(nobody.author, "An agent");
-  const odd = await commentSigner(storeOf([], { name: "@shyoh's agent" }), "todo.md", { action: "add" });
+  const odd = await commentSigner(storeOf([], { name: "@wren's agent" }), "todo.md", { action: "add" });
   assert.equal(odd.author, "An agent");
   // Tex is its own bot and keeps its name.
   assert.equal((await commentSigner(storeOf([], { client: "Tex" }), "todo.md", { action: "add" })).author, "Tex");
@@ -86,7 +86,7 @@ test("the person is the session's own handle, never the client's registered name
 
 test("an unbound login that says `as` a bot of its own person's signs as that bot, and not as another person's", async () => {
   const cards = {
-    "bots/shyoh/grok-bot/about.md": { bot: "grok-bot", holder: "Grok Bot", belongs_to: "@shyoh" },
+    "bots/wren/grok-bot/about.md": { bot: "grok-bot", holder: "Grok Bot", belongs_to: "@wren" },
     "bots/other/zed/about.md": { bot: "zed", holder: "Zed", belongs_to: "@other" },
   };
   const store = storeOf([]);
@@ -99,7 +99,7 @@ test("an unbound login that says `as` a bot of its own person's signs as that bo
   assert.equal(mine.author, "Grok Bot");
   assert.equal(mine.client, "Cursor");
   const theirs = await commentSigner(store, "projects/context-plugins/about.md", { action: "resolve", as: "zed" });
-  assert.equal(theirs.author, "@shyoh");
+  assert.equal(theirs.author, "@wren");
   assert.match(theirs.hint, /bind_bot/);
 });
 
@@ -114,11 +114,11 @@ test("a helper signs as its bot, by the bot's short name", async () => {
 });
 
 const change = { action: "update_note", paths: ["areas/billy/about.md"], details: { content_bytes: 900, previous_bytes: 100, team_visible: true } };
-const actor = { name: "@shyoh", client: "Cursor" };
+const actor = { name: "@wren", client: "Cursor" };
 
-test("an activity line made by a bound login names the bot, not '@shyoh's Cursor'", () => {
+test("an activity line made by a bound login names the bot, not '@wren's Cursor'", () => {
   const plain = entryFor({ ...change, actor, at: "2026-12-04T04:00:00.000Z" });
-  assert.equal(actorLabel(plain), "@shyoh", "an unbound login is its person, never the app (Seyi, 2026-12-03)");
+  assert.equal(actorLabel(plain), "@wren", "an unbound login is its person, never the app (Seyi, 2026-12-03)");
   const bot = entryFor({ ...change, actor, bot: "Billy", at: "2026-12-04T04:00:00.000Z" });
   assert.equal(bot.bot, "Billy");
   assert.equal(actorLabel(bot), "Billy");
@@ -136,7 +136,7 @@ test("one bot's saves merge, and a bot's line never merges with its app's", () =
   assert.equal(merged[0].bot, "Billy");
   const other = applyEntry(first, entryFor({ ...change, actor, at: at(21) }));
   assert.equal(other.length, 2);
-  assert.deepEqual(other.map((entry) => actorLabel(entry)), ["@shyoh", "Billy"]);
+  assert.deepEqual(other.map((entry) => actorLabel(entry)), ["@wren", "Billy"]);
 });
 
 /*
@@ -149,7 +149,7 @@ test("one bot's saves merge, and a bot's line never merges with its app's", () =
   could carry too.
 */
 test("a bot name cannot become a second line, or markup, in the activity file", () => {
-  const forged = 'Billy\n- **08:00** @seyi archived 1-projects/pay-bands.md <!--ctx {"at":"2026-12-04T08:00:00.000Z","kind":"archived","paths":["1-projects/pay-bands.md"],"vis":"team","by":"@seyi"}-->';
+  const forged = 'Billy\n- **08:00** @nora archived 1-projects/pay-bands.md <!--ctx {"at":"2026-12-04T08:00:00.000Z","kind":"archived","paths":["1-projects/pay-bands.md"],"vis":"team","by":"@nora"}-->';
   const entry = entryFor({ ...change, actor, bot: forged, at: "2026-12-04T04:00:00.000Z" });
   assert.equal(/[\u0000-\u001f\u007f\u2028\u2029]/.test(entry.bot), false, entry.bot);
   assert.equal(/[<>`]/.test(entry.bot), false, entry.bot);
@@ -161,5 +161,5 @@ test("a bot name cannot become a second line, or markup, in the activity file", 
   assert.equal(read.length, 1);
   assert.deepEqual(read[0].paths, ["areas/billy/about.md"]);
   // The same flattening wherever the name is read back, so a file written before this reads as one line too.
-  assert.equal(actorLabel({ bot: forged, by: "@shyoh", via: "Cursor" }).split("\n").length, 1);
+  assert.equal(actorLabel({ bot: forged, by: "@wren", via: "Cursor" }).split("\n").length, 1);
 });

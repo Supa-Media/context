@@ -76,7 +76,7 @@ describe("the tree's foot became the context root page's foot", () => {
     const app = mountConsole(dataWith(AT_ROOT as never, { kind: "folder", path: "", name: "" }));
 
     // The page is really the context's: Folders, with the workspace's name under it.
-    expect(app.find("phone-home")!.textContent).toContain("@seyi");
+    expect(app.find("phone-home")!.textContent).toContain("@nora");
     // A bucket that answered and an index nobody has reported on are not news
     // (`footNeedsSaying`): Settings › Storage names the bucket.
     expect(app.find("context-foot")).toBeNull();
@@ -109,7 +109,7 @@ describe("the tree's foot became the context root page's foot", () => {
       `Empty` says "choose a note … right-click any row — or press and hold on a
       phone", which was true while the tree was one press away. There are no
       rows on a phone until you are standing in a folder, so on
-      `/console/@seyi` with no `?note=` that sentence named a gesture with
+      `/console/@nora` with no `?note=` that sentence named a gesture with
       nothing to perform it on — and the context's own page, with the line
       above on it, was unreachable.
     */
@@ -120,7 +120,7 @@ describe("the tree's foot became the context root page's foot", () => {
     expect(app.container.textContent).not.toContain("Choose a note");
     // That page is Home since 2026-09-30 (`home/PhoneHome.tsx`), and it lists what it holds.
     expect(app.find("phone-home")).not.toBeNull();
-    expect(app.find("phone-home-totals")!.textContent).toBe("@seyi · 1 note");
+    expect(app.find("phone-home-totals")!.textContent).toBe("@nora · 1 note");
   });
 
   test("and a pointer layout keeps its empty state", () => {

@@ -60,7 +60,7 @@ describe("useNoteUrl", () => {
     const { useNoteUrl } = require("../features/console/useNoteUrl") as typeof import("../features/console/useNoteUrl");
     let address: ((note: string | null, mode: "push" | "replace") => void) | null = null;
     function Probe() {
-      address = useNoteUrl(options.slug === undefined ? "@seyi" : options.slug, options.pushable ?? true);
+      address = useNoteUrl(options.slug === undefined ? "@nora" : options.slug, options.pushable ?? true);
       return null;
     }
     const container = document.createElement("div");
@@ -97,7 +97,7 @@ describe("useNoteUrl", () => {
     test("pushes the note's own address", () => {
       const address = mount();
       act(() => address("1-projects/a.md", "push"));
-      expect(pushed).toEqual(["/console/@seyi?note=1-projects%2Fa.md"]);
+      expect(pushed).toEqual(["/console/@nora?note=1-projects%2Fa.md"]);
       // And it does NOT also write the parameter: two writes for one move is
       // two history entries, and back would need two presses to go anywhere.
       expect(calls).toEqual([]);
@@ -106,7 +106,7 @@ describe("useNoteUrl", () => {
     test("a navigation to the context's root pushes the bare context", () => {
       const address = mount();
       act(() => address(null, "push"));
-      expect(pushed).toEqual(["/console/@seyi"]);
+      expect(pushed).toEqual(["/console/@nora"]);
       expect(calls).toEqual([]);
     });
 

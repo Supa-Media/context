@@ -56,7 +56,7 @@ test("the session keeps the mark for the pinned workspace", async () => {
         scopes: ["context:read", "context:write"],
         defaultWorkspaceId: "ws_own",
         workspaces: [
-          { workspaceId: "ws_own", slug: "sayo", role: "owner" },
+          { workspaceId: "ws_own", slug: "tess", role: "owner" },
           { workspaceId: "ws_pin", slug: "context-lc", role: "member", grantedNames: ["#reads-as-guest", "#00000000-0000-7000-8000-000000000012"] },
         ],
       };
