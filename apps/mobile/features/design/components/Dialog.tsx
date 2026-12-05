@@ -43,6 +43,9 @@ export function Dialog({
   anchor,
   width,
   closable = false,
+  dismissable = true,
+  badge,
+  titleTestID,
   testID,
 }: {
   title: string;
@@ -56,6 +59,14 @@ export function Dialog({
   width?: number;
   /** An × beside the title, for a dialog whose only button is its own action. */
   closable?: boolean;
+  /**
+   * Off for a notice that must be answered with one of its own buttons: the
+   * scrim and the platform's back do nothing.
+   */
+  dismissable?: boolean;
+  /** A short mark beside the title: how many invitations are left. */
+  badge?: ReactNode;
+  titleTestID?: string;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -68,11 +79,11 @@ export function Dialog({
   const asSheet = sheet ?? (anchor === undefined && densityFor(frame.width) === "compact");
   const placed = anchor === undefined || asSheet ? null : placeAnchored(anchor, frame);
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
+    <Modal transparent animationType="fade" onRequestClose={dismissable ? onClose : () => {}} visible>
       <Pressable
         style={[styles.scrim, asSheet && styles.sheetScrim, placed !== null && styles.anchoredScrim]}
-        accessibilityLabel="Close"
-        onPress={onClose}
+        accessibilityLabel={dismissable ? "Close" : undefined}
+        onPress={dismissable ? onClose : undefined}
         {...(Platform.OS === "web" ? { onFocus: intoFirstField } : {})}
       >
         {/* Swallow presses inside the card so the scrim only closes on the scrim. */}
@@ -89,9 +100,10 @@ export function Dialog({
           testID={testID ?? (asSheet ? "dialog-sheet" : "dialog-card")}
         >
           <View style={styles.head}>
-            <Text role="heading" aria-level={2} style={styles.title}>
+            <Text role="heading" aria-level={2} style={styles.title} testID={titleTestID}>
               {title}
             </Text>
+            {badge}
             {closable ? (
               <Button
                 kind="icon"
@@ -215,6 +227,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     borderColor: colors.line,
     borderRadius: radii.floating,
     backgroundColor: colors.surface2,
+    maxHeight: "100%",
     paddingTop: 22,
     paddingBottom: 20,
     paddingHorizontal: 24,
@@ -244,7 +257,8 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     color: colors.text,
   },
   close: { marginLeft: "auto" },
-  body: { marginTop: 12, gap: 12 },
+  /** Shrinks, so a ScrollView inside scrolls rather than pushing the card off the window. */
+  body: { marginTop: 12, gap: 12, flexShrink: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8, marginTop: 8 },
   sheetActions: { flexWrap: "nowrap", gap: 12 },
   stackedActions: { flexDirection: "column-reverse" },
