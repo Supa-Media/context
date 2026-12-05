@@ -30,7 +30,9 @@ import { progressPercent } from "./ProgressMeter";
 import { projectAreaTag } from "./areas/areaProjects";
 import { PropertyValue } from "./PropertyValue";
 import { faceFor } from "./taskFace";
-import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf } from "./taskProps";
+import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf, rankOf } from "./taskProps";
+import { projectsLook } from "./projectsLook";
+import { ownerLabel } from "./items";
 import { estimateLabel } from "./EstimateCell";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
 
@@ -65,7 +67,11 @@ export function BoardCard({
   const area = projectAreaTag(item.properties, null);
   const estimate = estimateOf(item.properties);
   const owners = ownersOf(item.properties);
-  const progress = item.progress;
+  const redesign = projectsLook.redesign;
+  const rank = redesign ? rankOf(item.properties) : null;
+  // With the redesign on, a project's own `percent:` draws the bar when it has no subtasks to count.
+  const percent = redesign && item.progress === null ? percentOf(item.properties) : null;
+  const progress = item.progress ?? (percent === null ? null : { done: percent, total: 100 });
   const selected = actions.selected === item.path;
   return (
     <View ref={ref as never} style={lifted && styles.lifted} testID="folder-card-drag">
@@ -86,7 +92,21 @@ export function BoardCard({
         style={[styles.card, hovered && styles.cardHover, selected && styles.cardSelected, edit !== null && !compact && styles.grab]}
         testID="folder-card"
       >
-        {item.priority === null && tag === undefined ? null : (
+        {redesign ? (
+          <View style={styles.line}>
+            <View style={[styles.rank, rank === null && styles.rankNone]} accessibilityLabel={rank === null ? "Not ranked" : `Rank ${rank}`} testID="folder-card-rank">
+              <Text variant="badge" style={rank === null ? styles.rankNoneText : styles.rankText}>
+                {rank === null ? "—" : `#${rank}`}
+              </Text>
+            </View>
+            <View style={styles.push} />
+            {percent === null && item.progress === null ? (
+              <Text variant="meta" style={styles.meta} testID="folder-card-percent-unknown">
+                No % yet
+              </Text>
+            ) : null}
+          </View>
+        ) : item.priority === null && tag === undefined ? null : (
           <View style={styles.line}>
             <PriorityGlyph priority={item.priority} />
             <View style={styles.push} />
@@ -118,10 +138,10 @@ export function BoardCard({
         <View style={styles.line}>
           {progress === null ? null : (
             <Text variant="meta" numberOfLines={1} style={styles.fraction} testID="folder-card-progress">
-              {`${progress.done}/${progress.total}`}
+              {percent !== null ? `${percent}%` : `${progress.done}/${progress.total}`}
             </Text>
           )}
-          {area === undefined ? null : (
+          {area === undefined || redesign ? null : (
             <Text variant="meta" numberOfLines={1} style={styles.meta} testID="folder-card-area">
               {area.label}
             </Text>
@@ -152,6 +172,11 @@ export function BoardCard({
             />
           )}
           <OwnerFace face={faceFor(actions, owners[0])} />
+          {redesign && owners[0] !== undefined ? (
+            <Text variant="meta" numberOfLines={1} style={styles.ownerName} testID="folder-card-owner">
+              {ownerLabel(actions.owners, owners[0])}
+            </Text>
+          ) : null}
           {owners.length > 1 ? (
             <Text variant="meta" style={styles.meta} accessibilityLabel={`and ${owners.length - 1} more`} testID="folder-card-more-owners">
               {`+${owners.length - 1}`}
@@ -189,6 +214,12 @@ const makeStyles = (colors: Colors) =>
     bar: { height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, overflow: "hidden" },
     fill: { height: "100%", backgroundColor: colors.accent },
     meta: { flexShrink: 1, color: colors.muted },
+    ownerName: { flexShrink: 1, color: colors.text2, fontWeight: "500" },
+    // The redesign's rank: `#3`, a filled tag a glance finds; an unranked project a dashed one.
+    rank: { minWidth: 30, paddingHorizontal: space.x2, borderRadius: radii.sm, backgroundColor: colors.text, alignItems: "center" },
+    rankText: { color: colors.surface, fontWeight: "700", fontVariant: ["tabular-nums"] },
+    rankNone: { backgroundColor: "transparent", borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
+    rankNoneText: { color: colors.chromeMuted },
     fraction: { flexShrink: 0, color: colors.muted, fontVariant: ["tabular-nums"] },
     estimate: {
       flexShrink: 0,

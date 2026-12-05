@@ -88,6 +88,8 @@ export interface FixtureParams {
   site?: string | string[];
   /** `screen=projects`: how many milliseconds a note's words take to arrive, as the bucket's do. */
   slow?: string | string[];
+  /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
+  redesign?: string | string[];
   failed?: string | string[];
   available?: string | string[];
   /** `screen=resume`: which Resume surface to draw. See `ResumeFixture`. */
@@ -112,7 +114,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // A projects folder's List, Board and side peek on an in-memory folder. See its own header.
   if (first(params.screen) === "projects") {
     const slow = Number(first(params.slow) ?? "0");
-    return <ProjectsFixture member={first(params.role) === "member"} slowBodies={Number.isFinite(slow) ? slow : 0} />;
+    return <ProjectsFixture member={first(params.role) === "member"} slowBodies={Number.isFinite(slow) ? slow : 0} redesign={first(params.redesign) === "1"} />;
   }
   // The cast studio over a fixed scene; its stage is the real homepage.
   if (first(params.screen) === "cast-studio") return <CastStudioFixture />;

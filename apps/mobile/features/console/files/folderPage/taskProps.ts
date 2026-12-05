@@ -61,6 +61,27 @@ export function priorityOf(properties: Properties): Priority | null {
   return match === null ? null : (Number(match[1]) as Priority);
 }
 
+/**
+ * A project's rank across all active projects, written `priority: 3` (1 is
+ * the top; Seyi, 2026-12-04). Null for `p0`…`p3`, blank, or anything else.
+ */
+export function rankOf(properties: Properties): number | null {
+  const match = /^#?([1-9]\d{0,3})$/.exec(firstText(properties.priority));
+  return match === null ? null : Number(match[1]);
+}
+
+/**
+ * A project's own estimate of done, `percent: 80`, as a whole 0 to 100; null
+ * when it says none ("unknown") or nothing. Words after the number, such as
+ * "(unverified basis)", are allowed and dropped.
+ */
+export function percentOf(properties: Properties): number | null {
+  const match = /^(\d{1,3})\s*%?(?:\s|$|\()/.exec(`${firstText(properties.percent)} `);
+  if (match === null) return null;
+  const value = Number(match[1]);
+  return value > 100 ? null : value;
+}
+
 /** Urgent, High, Medium, Low, or No priority. */
 export function priorityWord(priority: Priority | null): string {
   return priority === null ? NO_PRIORITY : PRIORITY_WORDS[priority];

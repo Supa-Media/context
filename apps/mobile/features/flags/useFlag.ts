@@ -9,7 +9,8 @@
  * anything unsure. No earlier answer is kept to fill the gap, so a set never outlives the account it was read for.
  */
 
-import { useQuery } from "convex/react";
+import { useConvex, useQuery, type ConvexReactClient } from "convex/react";
+import { useEffect, useState } from "react";
 import { api } from "@context/convex/_generated/api";
 import { isFlagId } from "@context/shared/src/flags.cjs";
 
@@ -20,5 +21,32 @@ export function useFlags(): readonly string[] {
 
 export function useFlag(flagId: string): boolean {
   const flags = useFlags();
+  return isFlagId(flagId) && flags.includes(flagId);
+}
+
+/**
+ * `useFlag` for a component that is also drawn where no Convex client is
+ * above it (a fixture, a test of a page on its own): off there, and the live
+ * answer where there is one. The client keeps one subscription for the same
+ * query, so this shares `useFlags`' subscription where both are mounted.
+ */
+export function useFlagWhereConnected(flagId: string): boolean {
+  const client = useConvex() as ConvexReactClient | undefined;
+  const [flags, setFlags] = useState<readonly string[]>([]);
+  useEffect(() => {
+    // A test's stand-in client may have no `watchQuery`: off, as with none.
+    if (typeof client?.watchQuery !== "function") return;
+    const watch = client.watchQuery(api.functions.featureFlags.myFlags, {});
+    const read = () => {
+      try {
+        setFlags(watch.localQueryResult() ?? []);
+      } catch {
+        // A failed query is off, as `useFlag` is before its first answer.
+        setFlags([]);
+      }
+    };
+    read();
+    return watch.onUpdate(read);
+  }, [client]);
   return isFlagId(flagId) && flags.includes(flagId);
 }

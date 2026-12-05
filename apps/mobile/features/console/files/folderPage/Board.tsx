@@ -38,6 +38,7 @@ import type { ItemActions } from "./items";
 import { dropValue, type FolderGroup } from "./model";
 import type { StatusBand } from "./statuses";
 import { toneColor, type StatusTone } from "./StatusPill";
+import { projectsLook } from "./projectsLook";
 
 /** A column's width at rest; columns narrow to `BOARD_COLUMN_MIN` before the board scrolls. */
 export const BOARD_COLUMN = 240;
@@ -235,9 +236,18 @@ function Column({
         <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint }]}>
           {group.label}
         </Text>
-        <Text variant="tree" style={styles.count}>
-          {String(group.items.length)}
-        </Text>
+        {projectsLook.redesign ? (
+          // The redesign's count: a filled pill in the column's tint, read from across the room.
+          <View style={[styles.countPill, { borderColor: tone === "not-started" ? colors.lineStrong : tint }]} testID="folder-board-count">
+            <Text variant="badge" style={[styles.countLoud, { color: tone === "not-started" ? colors.text : tint }]}>
+              {String(group.items.length)}
+            </Text>
+          </View>
+        ) : (
+          <Text variant="tree" style={styles.count}>
+            {String(group.items.length)}
+          </Text>
+        )}
         {end === null ? null : <View style={styles.headEnd}>{end}</View>}
       </View>
       <View style={[styles.cards, over && styles.cardsOver, dragging !== null && empty && styles.cardsWaiting]}>
@@ -295,6 +305,8 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingBottom: space.x2, borderBottomWidth: 2 },
     headLabel: { flexShrink: 1, fontWeight: "600" },
     count: { color: colors.chromeMuted },
+    countPill: { minWidth: 28, paddingHorizontal: space.x2, borderRadius: radii.pill, borderWidth: 1.5, alignItems: "center", backgroundColor: colors.surface3 },
+    countLoud: { fontWeight: "700", fontVariant: ["tabular-nums"] },
     headEnd: { marginLeft: "auto" },
     // A column is a drop target down its whole height, not only where its cards end.
     cards: { gap: space.x2, marginTop: space.x2, minHeight: 64, padding: 2, borderRadius: radii.card, borderWidth: 1, borderColor: "transparent" },
