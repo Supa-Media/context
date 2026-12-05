@@ -378,7 +378,7 @@ describe("shared with me shots", () => {
             note: null,
             grant: null,
             phone: viewport.name === "phone",
-            me: "@seyi",
+            me: "@ada",
             onOpen: () => {},
             onList: () => {},
             onBack: () => {},

@@ -1,8 +1,8 @@
 import { type DemoContextTree, exception, file, folder, listing, privacyNote, teamFile } from "./treeHelpers";
 
-// ── @public-worship — shared, several members ────────────────────────────────
+// ── @town-choir — shared, several members ────────────────────────────────
 
-export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
+export const TOWN_CHOIR_TREE: DemoContextTree = {
   listings: {
     "": listing("", "team", [
       folder("0-inbox", "team"),
@@ -17,15 +17,15 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
       teamFile("0-inbox/fwd-bandshell-permit.md"),
     ]),
     "1-projects": listing("1-projects", "team", [
-      teamFile("1-projects/ltn-2026.md"),
+      teamFile("1-projects/summer-sing-2026.md"),
       teamFile("1-projects/dc-chapter.md"),
-      teamFile("1-projects/academy-pw-101.md"),
+      teamFile("1-projects/academy-choir-101.md"),
       exception("1-projects/fiscal-sponsorship.md", "private", "team"),
     ]),
     "2-areas": listing("2-areas", "team", [
       teamFile("2-areas/org-chart.md"),
       teamFile("2-areas/financial-transparency.md"),
-      teamFile("2-areas/worship-with-strangers.md"),
+      teamFile("2-areas/sing-with-strangers.md"),
     ]),
     "3-resources": listing("3-resources", "team", [
       teamFile("3-resources/doxology-framework.md"),
@@ -34,10 +34,10 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
   },
   notes: {
     "index.md": [
-      "# Public Worship",
+      "# Town Choir",
       "",
       "A Christian nonprofit in New York City, founded September 2024 and",
-      "operating under Global Echo Charitable's 501(c)(3).",
+      "operating under a fiscal sponsor's 501(c)(3).",
       "",
       "Six people can read this workspace. Everything in it is team by",
       "default — the exceptions are the two or three things that are not",
@@ -53,16 +53,16 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
       "# Fwd: Central Park Bandshell — permit window",
       "",
       "Forwarded in through the ingestion address. Naumburg Bandshell,",
-      "3–6 PM. Someone please turn this into a task on LTN 2026.",
+      "3–6 PM. Someone please turn this into a task on Summer Sing 2026.",
       "",
     ].join("\n"),
-    "1-projects/ltn-2026.md": [
+    "1-projects/summer-sing-2026.md": [
       "---",
       "updated: 2026-08-19",
       "status: active",
       "---",
       "",
-      "# LTN 2026",
+      "# Summer Sing 2026",
       "",
       "Central Park Bandshell, 3–6 PM, planning for ~500 people.",
       "",
@@ -87,12 +87,12 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
       "chart. DC is the one being discussed.",
       "",
     ].join("\n"),
-    "1-projects/academy-pw-101.md": [
+    "1-projects/academy-choir-101.md": [
       "---",
       "updated: 2026-08-11",
       "---",
       "",
-      "# Public Worship Academy — PW 101",
+      "# Town Choir Academy — Choir 101",
       "",
       "Organised in three movements:",
       "",
@@ -101,7 +101,7 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
       "- **The Witness** — what a gathering says to someone who",
       "  wandered in.",
       "",
-      "PW 101 is the prerequisite for leading anywhere, chapters",
+      "Choir 101 is the prerequisite for leading anywhere, chapters",
       "included.",
       "",
     ].join("\n"),
@@ -112,8 +112,8 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
       "",
       "# Fiscal sponsorship",
       "",
-      "The one exception in this folder. Correspondence with Global Echo",
-      "Charitable about the sponsorship agreement stays private until the",
+      "The one exception in this folder. Correspondence with the sponsor",
+      "about the sponsorship agreement stays private until the",
       "terms are settled — then it moves into the open like everything",
       "else.",
       "",
@@ -121,7 +121,7 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
     "2-areas/org-chart.md": [
       "# Org chart",
       "",
-      "Executive Director (Seyi) → Music, Production, Formation,",
+      "Executive Director (Ada) → Music, Production, Formation,",
       "Operations. Each lead holds a seat; a seat carries duties rather",
       "than a person's name, so a handover changes one field.",
       "",
@@ -140,8 +140,8 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
       "line by line is something we should not be spending on.",
       "",
     ].join("\n"),
-    "2-areas/worship-with-strangers.md": [
-      "# Worship With Strangers",
+    "2-areas/sing-with-strangers.md": [
+      "# Sing With Strangers",
       "",
       "A public, participatory format. The room is the choir; the band",
       "accompanies it. Nothing is performed at people.",
@@ -187,7 +187,7 @@ export const PUBLIC_WORSHIP_TREE: DemoContextTree = {
       ].join("\n"),
     ),
   },
-  defaultSelection: "1-projects/ltn-2026.md",
+  defaultSelection: "1-projects/summer-sing-2026.md",
   defaultExpanded: ["1-projects"],
   readOnlyReason: "This is a demo. Sign in to edit your own workspace.",
 };

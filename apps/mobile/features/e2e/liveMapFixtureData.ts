@@ -137,7 +137,7 @@ export function liveMapFixture(now: number): MapFixtureSource {
     { kind: "edit", at: now - 15_000, workspaceId: ADA.id, path: find("Support rota"), actor: JON },
     { kind: "edit", at: now - 10_000, workspaceId: ADA.id, path: find("Brand"), actor: CHATGPT },
     { kind: "read", at: now - 5_000, workspaceId: ADA.id, path: find("Weekly update"), actor: CLAUDE },
-    // Something sent across: a note moved from @ada to Public Worship today.
+    // Something sent across: a note moved from @ada to Town Choir today.
     { kind: "move", at: now - 3 * 3_600_000, workspaceId: ADA.id, from: find("Call with Dana"), to: "1-projects/call-with-dana.md", toWorkspaceId: CHOIR.id, actor: ADA_ME },
     { kind: "move", at: now - 2 * 3_600_000, workspaceId: CHOIR.id, from: graphs[1]!.nodes[3]!.path, to: `2-areas/${baseName(graphs[1]!.nodes[3]!.path)}`, toWorkspaceId: ADA.id, actor: CLAUDE },
   ];

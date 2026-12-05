@@ -47,8 +47,8 @@ beforeEach(() => {
 });
 
 /** The demo's contexts: one this person owns, one they are a `member` of. */
-const OWNED = "seyi";
-const MEMBER_OF = "lk";
+const OWNED = "ada";
+const MEMBER_OF = "kim";
 
 function setWidth(width: number): void {
   // jsdom lays nothing out and reports 0, which is `compact` — see
@@ -207,7 +207,7 @@ describe("the welcome, on screen", () => {
     const data = demoData(MEMBER_OF);
     const connected = {
       ...data,
-      clients: [{ id: "g1", name: "Claude Code", context: "@seyi", detail: "", mine: true, status: "ok" }],
+      clients: [{ id: "g1", name: "Claude Code", context: "@ada", detail: "", mine: true, status: "ok" }],
     } as ConsoleData;
     const host = await browse(connected, () => {});
     const band = q(host, "browse-context-intro");

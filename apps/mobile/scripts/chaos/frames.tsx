@@ -20,7 +20,7 @@ export const SCORE: ChaosScore = {
   folders: [
     { folder: "0-inbox", items: 23, chaos: 76 },
     { folder: "3-resources/books/reading-notes", items: 14, chaos: 41 },
-    { folder: "2-areas/public-worship", items: 2, chaos: 20 },
+    { folder: "2-areas/town-choir", items: 2, chaos: 20 },
     { folder: "3-resources/books", items: 12, chaos: 33 },
     { folder: "1-projects", items: 9, chaos: 20 },
   ],

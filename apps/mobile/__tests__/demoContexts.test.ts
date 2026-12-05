@@ -12,10 +12,10 @@ import { buildTreeRows } from "../features/console/files/tree";
  * That was the bug: whichever context you picked, Browse drew the same folders,
  * which made the rail look like decoration. These tests pin the properties that
  * make each one say something — and the privacy property in particular, since
- * `@lk` exists to show what team access does and does not let you see.
+ * `@kim` exists to show what team access does and does not let you see.
  */
 
-const ids = ["seyi", "lk", "pw"] as const;
+const ids = ["ada", "kim", "pw"] as const;
 
 function pathsIn(id: string): string[] {
   const tree = demoTreeFor(id);
@@ -26,7 +26,7 @@ function pathsIn(id: string): string[] {
 
 describe("each demo context has its own tree", () => {
   test("all three are present", () => {
-    expect(Object.keys(DEMO_CONTEXT_TREES).sort()).toEqual(["lk", "pw", "seyi"]);
+    expect(Object.keys(DEMO_CONTEXT_TREES).sort()).toEqual(["ada", "kim", "pw"]);
   });
 
   test("no two contexts show the same root listing", () => {
@@ -48,27 +48,27 @@ describe("each demo context has its own tree", () => {
   });
 
   test("an unknown context falls back rather than rendering an empty console", () => {
-    expect(demoTreeFor("nope")).toBe(demoTreeFor("seyi"));
-    expect(demoTreeFor(null)).toBe(demoTreeFor("seyi"));
+    expect(demoTreeFor("nope")).toBe(demoTreeFor("ada"));
+    expect(demoTreeFor(null)).toBe(demoTreeFor("ada"));
   });
 });
 
-describe("@seyi — a personal context you own", () => {
+describe("@ada — a personal context you own", () => {
   test("carries the full PARA set", () => {
-    const roots = demoTreeFor("seyi")
+    const roots = demoTreeFor("ada")
       .listings[""]!.entries.filter((entry) => entry.kind === "folder")
       .map((entry) => entry.name);
     expect(roots).toEqual(["0-inbox", "1-projects", "2-areas", "3-resources", "4-archive"]);
   });
 
   test("has projects and standing areas, not only projects", () => {
-    expect(demoTreeFor("seyi").listings["2-areas"]?.entries.length).toBeGreaterThan(0);
-    expect(demoTreeFor("seyi").listings["1-projects"]?.entries.length).toBeGreaterThan(0);
+    expect(demoTreeFor("ada").listings["2-areas"]?.entries.length).toBeGreaterThan(0);
+    expect(demoTreeFor("ada").listings["1-projects"]?.entries.length).toBeGreaterThan(0);
   });
 
   test("has private things held back from a team folder", () => {
-    const exceptions = pathsIn("seyi").filter((path) => {
-      const tree = demoTreeFor("seyi");
+    const exceptions = pathsIn("ada").filter((path) => {
+      const tree = demoTreeFor("ada");
       return Object.values(tree.listings).some((listing) =>
         listing.entries.some((entry) => entry.path === path && entry.exception),
       );
@@ -77,13 +77,13 @@ describe("@seyi — a personal context you own", () => {
   });
 });
 
-describe("@lk — someone else's context, team access", () => {
+describe("@kim — someone else's context, team access", () => {
   test("is visibly smaller than the context you own", () => {
-    expect(pathsIn("lk").length).toBeLessThan(pathsIn("seyi").length);
+    expect(pathsIn("kim").length).toBeLessThan(pathsIn("ada").length);
   });
 
   test("shows nothing private at all — that is the privacy model, not an omission", () => {
-    const tree = demoTreeFor("lk");
+    const tree = demoTreeFor("kim");
     const visible = Object.values(tree.listings).flatMap((listing) =>
       listing.entries.filter((entry) => entry.name !== "privacy.md"),
     );
@@ -91,24 +91,24 @@ describe("@lk — someone else's context, team access", () => {
   });
 
   test("says so in words rather than looking like an empty state", () => {
-    expect(demoTreeFor("lk").readOnlyReason).toMatch(/team access/);
-    expect(demoTreeFor("lk").readOnlyReason).toMatch(/not a loading state/);
+    expect(demoTreeFor("kim").readOnlyReason).toMatch(/team access/);
+    expect(demoTreeFor("kim").readOnlyReason).toMatch(/not a loading state/);
   });
 
   test("has no 0-inbox, because a guest is not shown one", () => {
-    expect(Object.keys(demoTreeFor("lk").listings)).not.toContain("0-inbox");
+    expect(Object.keys(demoTreeFor("kim").listings)).not.toContain("0-inbox");
   });
 });
 
-describe("@public-worship — the shared context", () => {
+describe("@town-choir — the shared context", () => {
   test("replaced @ignite-2026 everywhere, including on the map", () => {
     const labels = DEMO_GRAPH.nodes.map((node) => node.label);
-    expect(labels).toContain("@public-worship");
+    expect(labels).toContain("@town-choir");
     expect(labels).not.toContain("@ignite-2026");
   });
 
   test("its map node is drawn as shared, with more than one member", () => {
-    const node = DEMO_GRAPH.nodes.find((candidate) => candidate.label === "@public-worship");
+    const node = DEMO_GRAPH.nodes.find((candidate) => candidate.label === "@town-choir");
     expect(node?.kind).toBe("shared");
     expect(node?.sub).toMatch(/members/);
   });
@@ -128,12 +128,12 @@ describe("@public-worship — the shared context", () => {
   test("carries the organisation's real workstreams", () => {
     const paths = pathsIn("pw").join(" ");
     for (const workstream of [
-      "ltn-2026",
+      "summer-sing-2026",
       "dc-chapter",
-      "academy-pw-101",
+      "academy-choir-101",
       "org-chart",
       "financial-transparency",
-      "worship-with-strangers",
+      "sing-with-strangers",
       "doxology-framework",
     ]) {
       expect(paths).toContain(workstream);
@@ -183,16 +183,16 @@ describe("the tree the Browse pane will actually draw", () => {
         selectedPath: tree.defaultSelection,
       }).map((row) => row.path);
     };
-    expect(rowsFor("seyi")).not.toEqual(rowsFor("lk"));
-    expect(rowsFor("lk")).not.toEqual(rowsFor("pw"));
-    expect(rowsFor("seyi")).not.toEqual(rowsFor("pw"));
+    expect(rowsFor("ada")).not.toEqual(rowsFor("kim"));
+    expect(rowsFor("kim")).not.toEqual(rowsFor("pw"));
+    expect(rowsFor("ada")).not.toEqual(rowsFor("pw"));
   });
 
   test("the note open in one context is not a path in another", () => {
     // The reset in `useDemoFileBrowser` exists for exactly this: keeping a
     // selection across a context switch would show one context's note under
     // another context's name.
-    expect(pathsIn("lk")).not.toContain(demoTreeFor("seyi").defaultSelection);
-    expect(pathsIn("seyi")).not.toContain(demoTreeFor("lk").defaultSelection);
+    expect(pathsIn("kim")).not.toContain(demoTreeFor("ada").defaultSelection);
+    expect(pathsIn("ada")).not.toContain(demoTreeFor("kim").defaultSelection);
   });
 });

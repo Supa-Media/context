@@ -97,7 +97,7 @@ function areaNotes(withMetrics: boolean): ListNote[] {
     seat("areas/engineering/search-quality", "@gus", "p95 latency · target under 800"),
     seat("areas/engineering/velocity", "@dev", "Open to live · target under 30 min"),
     seat("areas/finance", "@dev", "Revenue per AI dollar · target over $5"),
-    seat("areas/design", "@seyi", null),
+    seat("areas/design", "@ada", null),
     ...files("areas/engineering/reliability", 1),
     ...files("areas/engineering/velocity", 4),
     ...files("areas/finance", 3),
@@ -146,7 +146,7 @@ function world(kind: "full" | "unpicked" | "empty"): World {
   };
 }
 
-const FACES: Record<string, string> = { "@dev": "Dev", "@claude": "Claude", "@gus": "Gus", "@seyi": "Seyi" };
+const FACES: Record<string, string> = { "@dev": "Dev", "@claude": "Claude", "@gus": "Gus", "@ada": "Ada" };
 
 // ---------------------------------------------------------------------------
 // The frame: the sidebar's tree beside the page, or a phone's screen.
@@ -253,7 +253,7 @@ function host(w: World): FolderPageHost {
 
 function AreasBoard({ board, compact, w }: { board: Board; compact: boolean; w: World }) {
   // The Chart draws an area with no owner as an empty seat, so its board gives each one a holder.
-  const owners = ["@seyi", "@dev", "@gus", "@claude"];
+  const owners = ["@ada", "@dev", "@gus", "@claude"];
   const held = (each: (typeof w.notes)[number], at: number) =>
     board === "06c" && each.path.endsWith("/about.md") ? { ...each, properties: { owner: owners[at % owners.length]!, ...each.properties } } : each;
   const areaNotes = [
@@ -261,7 +261,7 @@ function AreasBoard({ board, compact, w }: { board: Board; compact: boolean; w: 
     // Two sub-areas under Finance, so the Chart's "inside" fold has something to unfold.
     ...(board === "06c"
       ? [
-          { path: "areas/finance/payroll/about.md", properties: { owner: "@seyi", metric: "PRs merged / week · target over 10" } },
+          { path: "areas/finance/payroll/about.md", properties: { owner: "@ada", metric: "PRs merged / week · target over 10" } },
           { path: "areas/finance/pricing/about.md", properties: { owner: "@gus", metric: "Error rate · target under 1%" } },
         ]
       : []),

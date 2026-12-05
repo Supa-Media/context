@@ -26,7 +26,7 @@ const OUT = resolve(process.env.CHAOS_SHOT_DIR ?? "/tmp/chaos-shots");
 const FONT_DIR = process.env.CHAOS_FONT_DIR ?? "/mnt/skills/examples/canvas-design/canvas-fonts";
 
 const mockInsets = { top: 59, bottom: 34, left: 0, right: 0 };
-const mockUrl: { pathname: string; note?: string } = { pathname: "/console/@seyi" };
+const mockUrl: { pathname: string; note?: string } = { pathname: "/console/@ada" };
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => mockInsets,
@@ -174,7 +174,7 @@ async function shoot(frame: (typeof FRAMES)[number], density: "phone" | "desktop
   mockInsets.bottom = density === "phone" ? 34 : 0;
   stampViewport(size.width, size.height);
   document.body.innerHTML = "";
-  mockUrl.pathname = "/console/@seyi";
+  mockUrl.pathname = "/console/@ada";
   mockUrl.note = undefined;
 
   const container = document.createElement("div");

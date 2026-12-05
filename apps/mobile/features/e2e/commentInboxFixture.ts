@@ -42,7 +42,7 @@ export const COMMENT_NOTES: Record<string, string> = {
     "",
     "The hero says: <!--c:b4c5-->Your notes are plain files you own<!--/c:b4c5-->.",
     "",
-    thread("b4c5", "Your notes are plain files you own", [`${clock(60)} @lk: is “plain files” too nerdy for the hero?`]),
+    thread("b4c5", "Your notes are plain files you own", [`${clock(60)} @kim: is “plain files” too nerdy for the hero?`]),
   ].join("\n"),
   "docs/onboarding-copy.md": [
     "# Onboarding copy",
@@ -75,7 +75,7 @@ function items() {
     item("n-doc", "projects/doc-collaboration/about.md", "k7f2", "the build starts after the Dec 8 threading launch", "@Ada can Workhorse start Monday instead?", "@jon", 2),
     item("n-price", "products/pricing-page-brief.md", "p1a2", "Annual plans get two months free", "@Ada is two months the right number, or should it be one?", "@grace", 300, { overdue: true, bot: "grok-bot", via: "@ada" }),
     item("n-q1", "plans/q1-roadmap.md", "q1b3", "Ship the inbox filter row by Jan 5", "Should launch slip to Jan 12?", "Workhorse", 360, { reason: "subscribed" }),
-    item("n-brand", "website/brand-voice.md", "b4c5", "Your notes are plain files you own", "is “plain files” too nerdy for the hero?", "@lk", 60),
+    item("n-brand", "website/brand-voice.md", "b4c5", "Your notes are plain files you own", "is “plain files” too nerdy for the hero?", "@kim", 60),
     item("n-onboard", "docs/onboarding-copy.md", "o6d7", "Connect your first AI client", "Should this say app rather than client?", "@ada", 2 * 24 * 60 + 600, { resolved: true, resolvedBy: "@grace", unread: false, reason: "owner" }),
   ];
 }

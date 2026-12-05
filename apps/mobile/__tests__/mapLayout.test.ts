@@ -199,7 +199,7 @@ describe("orbital placement for live data", () => {
 
 describe("buildConstellation", () => {
   const contexts = [
-    { id: "w1", label: "@seyi", kind: "own" as const },
+    { id: "w1", label: "@ada", kind: "own" as const },
     { id: "w2", label: "@team", kind: "shared" as const },
   ];
 
@@ -254,7 +254,7 @@ describe("describeGraph", () => {
   test("summarises the demo constellation for screen readers", () => {
     const text = describeGraph(DEMO_GRAPH);
     expect(text).toContain("3 places");
-    expect(text).toContain("@seyi");
+    expect(text).toContain("@ada");
     expect(text).toContain("4 AI clients connected");
   });
 

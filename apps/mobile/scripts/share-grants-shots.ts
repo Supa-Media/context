@@ -123,13 +123,13 @@ function write(name: string, width: number, height: number): void {
 }
 
 const MEMBERS = [
-  { userId: "u1", role: "owner", name: "Seyi O", email: "seyi@example.invalid", isMe: true },
+  { userId: "u1", role: "owner", name: "Ada O", email: "ada@example.invalid", isMe: true },
   { userId: "u2", role: "editor", name: "Layomi A", email: "layomi@example.invalid", isMe: false },
-  { userId: "u3", role: "editor", name: "John B", email: "john@example.invalid", isMe: false },
+  { userId: "u3", role: "editor", name: "Jon B", email: "jon@example.invalid", isMe: false },
   { userId: "u4", role: "member", name: "Lara K", email: "lara@example.invalid", isMe: false },
 ];
 
-const GROUPS = [{ name: "public-worship-leads", label: "leads", liveCount: 3 }];
+const GROUPS = [{ name: "town-choir-leads", label: "leads", liveCount: 3 }];
 const NOTE = "artists/artist-role.md";
 
 function dialog(overrides: Record<string, unknown> = {}) {
@@ -148,10 +148,10 @@ function dialog(overrides: Record<string, unknown> = {}) {
     onSetScope: () => {},
     onSetSlug: async () => true,
     onSetCollecting: async () => true,
-    groupSlug: "public-worship",
+    groupSlug: "town-choir",
     entryKind: "file",
     groups: GROUPS,
-    context: { slug: "public-worship", kind: "shared", viewerIsOwner: true },
+    context: { slug: "town-choir", kind: "shared", viewerIsOwner: true },
     access: { visibility: "private", exception: true, members: MEMBERS },
     advanced: {
       action: {
@@ -177,7 +177,7 @@ const LIST = {
   from: null,
   domains: ["choir.example"],
   grantees: [
-    { kind: "group", groupId: "g1", name: "public-worship-leads", label: "Worship leads and chapter directors", count: 4, role: "edit" },
+    { kind: "group", groupId: "g1", name: "town-choir-leads", label: "Worship leads and chapter directors", count: 4, role: "edit" },
     { kind: "user", userId: "u4", label: "Lara K", detail: "lara@example.invalid", member: true, role: "view" },
     { kind: "user", userId: "u9", label: LONG, member: false, role: "view" },
     { kind: "email", email: "pat.longname-with-a-very-long-address@example-organization.invalid", role: "view" },
@@ -228,7 +228,7 @@ describe("share dialog with a list", () => {
 
   test("2b. picking someone, then view or edit", () => {
     board("g2b-picked", grants(), () => {
-      type(field(), "john");
+      type(field(), "jon");
       press(byId("share-suggest-u3"));
       press(byId("share-role-edit"));
       expect(byId("share-role-edit")?.getAttribute("aria-checked")).toBe("true");

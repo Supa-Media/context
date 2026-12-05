@@ -44,7 +44,7 @@ const DAY: CalendarEvent[] = [
     conferenceUrl: "https://meet.google.com/abc-defg-hij",
   },
   { id: "a:zay", title: "Onboarding with Zay", startsAt: at(94), endsAt: at(124), attendees: PEOPLE.slice(0, 2), conferenceUrl: "https://acme.zoom.us/j/123" },
-  { id: "b:pw", title: "Public Worship chapter leads", startsAt: at(184), endsAt: at(244), attendees: PEOPLE, conferenceUrl: "https://teams.microsoft.com/l/meetup-join/1" },
+  { id: "b:pw", title: "Town Choir chapter leads", startsAt: at(184), endsAt: at(244), attendees: PEOPLE, conferenceUrl: "https://teams.microsoft.com/l/meetup-join/1" },
   { id: "a:ruth", title: "Dinner with Ruth", startsAt: at(334), endsAt: at(454), attendees: PEOPLE.slice(0, 1).concat(PEOPLE[3]!) },
 ];
 
@@ -91,7 +91,7 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
               recordedMs: 0,
               attendees: [],
               source: { kind: "meet", url: DAY[0]!.conferenceUrl, calendarEventId: DAY[0]!.id },
-              notes: view === "panel-live" ? "- [3:12] LK owns the transparency page\n- [9:40] Ship the Q4 roadmap draft Friday" : "",
+              notes: view === "panel-live" ? "- [3:12] Kim owns the transparency page\n- [9:40] Ship the Q4 roadmap draft Friday" : "",
               transcript:
                 view === "panel-live"
                   ? [

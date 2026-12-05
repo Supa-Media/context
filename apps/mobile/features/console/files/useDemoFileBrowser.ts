@@ -12,7 +12,7 @@
  * with the material and the reasoning behind it documented there. This module
  * is the wiring, and the wiring's one real job is that **switching context
  * resets everything**: the tree, what is expanded, what is selected, and the
- * open note. A console that kept `1-projects/ltn-2026.md` open while you moved
+ * open note. A console that kept `1-projects/summer-sing-2026.md` open while you moved
  * to a context with no such file would be showing one context's note under
  * another context's name.
  */

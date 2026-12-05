@@ -91,7 +91,7 @@ function demoData(slug: string): ConsoleData {
 }
 
 /** The demo's own names: a personal context, and a shared workspace. */
-const OWNED = "seyi";
+const OWNED = "ada";
 const WORKSPACE = "pw";
 
 function personal(overrides: Partial<ConsoleData> = {}): ConsoleData {

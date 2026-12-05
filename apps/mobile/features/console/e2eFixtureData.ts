@@ -38,14 +38,14 @@ export function useE2EFixtureConsoleData(): ConsoleData {
       One other context with something new in it.
 
       The shared one, because that is the question the meeting actually asked
-      — "especially in shared workspaces too" — and because `public-worship`
+      — "especially in shared workspaces too" — and because `town-choir`
       is the demo's `warn` row, so this draws the one collision worth looking
       at: a context in storage trouble carries `WorkspaceMark`'s own alarm and
       this dot at the same time, on opposite corners. A fixture that put the
       dot on a healthy row could not show that they do not overlap.
     */
     contexts: demo.contexts.map((context) =>
-      context.slug === "public-worship" ? { ...context, hasNewActivity: true } : context,
+      context.slug === "town-choir" ? { ...context, hasNewActivity: true } : context,
     ),
     /*
       An activity view with something unread in it.
@@ -59,7 +59,7 @@ export function useE2EFixtureConsoleData(): ConsoleData {
       is reporting on itself").
 
       Two entries rather than one, and one of them from a client, because the
-      row that has to read well is "@seyi's Claude added 3 notes" and a fixture
+      row that has to read well is "@ada's Claude added 3 notes" and a fixture
       that only draws a person's own edit is not showing it.
     */
     activity: {
@@ -73,7 +73,7 @@ export function useE2EFixtureConsoleData(): ConsoleData {
           paths: ["2-areas/architecture-map.md", "2-areas/weekly-review.md"],
           n: 2,
           vis: "team",
-          by: "@sayo",
+          by: "@grace",
           via: "Claude",
           note: "screenshots of the editor bugs from the call",
         },
@@ -89,7 +89,7 @@ export function useE2EFixtureConsoleData(): ConsoleData {
           paths: ["2-areas/weekly-review.md"],
           n: 1,
           vis: "team",
-          by: "@seyi",
+          by: "@ada",
           via: "Tex",
           note: null,
           moves: [["0-inbox/weekly-review.md", "2-areas/weekly-review.md"]],
@@ -100,7 +100,7 @@ export function useE2EFixtureConsoleData(): ConsoleData {
           paths: ["1-projects/dc-chapter.md"],
           n: 1,
           vis: "team",
-          by: "@seyi",
+          by: "@ada",
           via: "Claude",
           note: null,
           moves: [["0-inbox/dc-chapter.md", "1-projects/dc-chapter.md"]],
@@ -117,17 +117,17 @@ export function useE2EFixtureConsoleData(): ConsoleData {
           paths: ["0-inbox/voice-memo-2026-08-24.md"],
           n: 1,
           vis: "team",
-          by: "@seyi",
+          by: "@ada",
           via: "Context (this app)",
           note: null,
         },
         {
           at: new Date(Date.now() - 3 * 60 * 60_000).toISOString(),
           kind: "revised",
-          paths: ["1-projects/ltn-2026-rider.md"],
+          paths: ["1-projects/summer-sing-2026-rider.md"],
           n: 1,
           vis: "team",
-          by: "@seyi",
+          by: "@ada",
           via: "Context (this app)",
           note: null,
         },
@@ -147,17 +147,17 @@ export function useE2EFixtureConsoleData(): ConsoleData {
           paths: ["3-resources/matthew-13-soil.md"],
           n: 1,
           vis: "team",
-          by: "@seyi",
+          by: "@ada",
           via: "Context (this app)",
           note: null,
         },
         {
           at: new Date(Date.now() - 12 * 24 * 60 * 60_000).toISOString(),
           kind: "revised",
-          paths: ["2-areas/public-worship/board-notes.md"],
+          paths: ["2-areas/town-choir/board-notes.md"],
           n: 1,
           vis: "team",
-          by: "@seyi",
+          by: "@ada",
           via: "Context (this app)",
           note: null,
         },
@@ -167,7 +167,7 @@ export function useE2EFixtureConsoleData(): ConsoleData {
           paths: ["3-resources/doxology-framework.md"],
           n: 1,
           vis: "team",
-          by: "@seyi",
+          by: "@ada",
           via: "Context (this app)",
           note: null,
         },

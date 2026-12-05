@@ -75,8 +75,8 @@ import type { ConsoleData } from "../features/console/types";
  * and invisible once.
  *
  * So these mount the real panes over the real demo console, whose three
- * contexts are deliberately one of each shape: `@seyi` you own, `@lk` you are a
- * `member` of, and `@public-worship` you are an `editor` of.
+ * contexts are deliberately one of each shape: `@ada` you own, `@kim` you are a
+ * `member` of, and `@town-choir` you are an `editor` of.
  *
  * jsdom reports a viewport width of 0, which `PaneHead` reads as "not narrow",
  * so the head renders in full here — the trailing slot is drawn at every width
@@ -142,8 +142,8 @@ function demoData(contextId: string): ConsoleData {
 }
 
 /** The demo's context ids, named so a test reads as the shape it is about. */
-const OWNED = "seyi";
-const MEMBER_OF = "lk";
+const OWNED = "ada";
+const MEMBER_OF = "kim";
 const EDITOR_OF = "pw";
 
 const CHIP = "team level only";

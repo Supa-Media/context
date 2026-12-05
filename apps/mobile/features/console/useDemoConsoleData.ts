@@ -213,12 +213,12 @@ const DEMO_PLUGINS: ConsolePlugin[] = [
 ];
 
 const DEMO_CONTEXTS: ConsoleContext[] = [
-  { id: "seyi", slug: "seyi", displayName: "seyi", role: "owner", kind: "personal", status: "ok" },
-  { id: "lk", slug: "lk", displayName: "lk", role: "member", kind: "personal", status: "ok" },
+  { id: "ada", slug: "ada", displayName: "ada", role: "owner", kind: "personal", status: "ok" },
+  { id: "kim", slug: "kim", displayName: "kim", role: "member", kind: "personal", status: "ok" },
   {
     id: "pw",
-    slug: "public-worship",
-    displayName: "Public Worship",
+    slug: "town-choir",
+    displayName: "Town Choir",
     role: "editor",
     kind: "shared",
     status: "warn",
@@ -237,7 +237,7 @@ const DEMO_CLIENTS: ConsoleClient[] = [
   {
     id: "c1",
     name: "Claude Desktop",
-    context: "@seyi",
+    context: "@ada",
     detail: "Full access · last used 4 minutes ago",
     mine: true,
     status: "ok",
@@ -245,7 +245,7 @@ const DEMO_CLIENTS: ConsoleClient[] = [
   {
     id: "c2",
     name: "ChatGPT",
-    context: "@seyi",
+    context: "@ada",
     detail: "Full access · last used 2 hours ago",
     mine: true,
     status: "ok",
@@ -253,7 +253,7 @@ const DEMO_CLIENTS: ConsoleClient[] = [
   {
     id: "c3",
     name: "Codex CLI",
-    context: "@seyi",
+    context: "@ada",
     detail: "Full access · last used yesterday",
     mine: true,
     status: "ok",
@@ -261,7 +261,7 @@ const DEMO_CLIENTS: ConsoleClient[] = [
   {
     id: "c4",
     name: "Notion AI",
-    context: "@lk",
+    context: "@kim",
     detail: "Team access only · never used",
     mine: true,
     status: "warn",
@@ -280,11 +280,11 @@ const DEMO_CLIENTS: ConsoleClient[] = [
  * how a real bucket holding six objects came to report 1,284 (#25).
  */
 const DEMO_STORAGE: Record<string, ConsoleStorage> = {
-  seyi: {
+  ada: {
     connected: true,
     status: "connected",
     provider: "Cloudflare R2",
-    bucket: "seyi-workspace",
+    bucket: "ada-workspace",
     endpoint: "…r2.cloudflarestorage.com",
     region: "auto",
     accessKey: "a1b2…8f3c",
@@ -295,11 +295,11 @@ const DEMO_STORAGE: Record<string, ConsoleStorage> = {
     // Frozen: nothing in the demo ever moves, so nothing can be waiting on it.
     updatedAt: 0,
   },
-  lk: {
+  kim: {
     connected: true,
     status: "connected",
     provider: "Cloudflare R2",
-    bucket: "lk-workspace",
+    bucket: "kim-workspace",
     endpoint: "…r2.cloudflarestorage.com",
     region: "auto",
     accessKey: "7d4e…1a09",
@@ -315,7 +315,7 @@ const DEMO_STORAGE: Record<string, ConsoleStorage> = {
     connected: false,
     status: "unverified",
     provider: "Amazon S3",
-    bucket: "public-worship-notes",
+    bucket: "town-choir-notes",
     endpoint: "s3.us-east-1.amazonaws.com",
     region: "us-east-1",
     accessKey: "AKIA…4Q2M",
@@ -330,12 +330,12 @@ const DEMO_MEMBERS: ConsoleMember[] = [
   {
     userId: "m1",
     role: "owner",
-    name: "Seyi",
-    email: "seyi@example.com",
+    name: "Ada",
+    email: "ada@example.com",
     joinedAt: 0,
     isMe: true,
   },
-  { userId: "m2", role: "editor", name: "LK", email: "lk@example.com", joinedAt: 1, isMe: false },
+  { userId: "m2", role: "editor", name: "Kim", email: "kim@example.com", joinedAt: 1, isMe: false },
   {
     userId: "m3",
     role: "member",
@@ -348,15 +348,15 @@ const DEMO_MEMBERS: ConsoleMember[] = [
 
 /**
  * One live share per context — the "what have I shared" a real console draws
- * from `listShares`. `lk` has none, on purpose: an empty list is the common
+ * from `listShares`. `kim` has none, on purpose: an empty list is the common
  * case this panel has to look right for too.
  */
 const DEMO_SHARES: Record<string, ConsoleShare[]> = {
-  seyi: [
+  ada: [
     {
       shareId: "sh1",
       token: "demo-share-token-1",
-      recipient: "@lk",
+      recipient: "@kim",
       audience: "name",
       entryPath: "1-projects/board-update.md",
       titleInPreview: true,
@@ -375,7 +375,7 @@ const DEMO_SHARES: Record<string, ConsoleShare[]> = {
       createdAt: 0,
     },
   ],
-  lk: [],
+  kim: [],
   pw: [
     {
       shareId: "sh3",
@@ -398,7 +398,7 @@ const DEMO_SHARES: Record<string, ConsoleShare[]> = {
  */
 function demoAuditEvents(contextId: string, now: number): ConsoleAuditEvent[] {
   switch (contextId) {
-    case "seyi": {
+    case "ada": {
       const MIN = 60 * 1000;
       const HOUR = 60 * MIN;
       const renewal = (id: string, ago: number): ConsoleAuditEvent => ({
@@ -411,7 +411,7 @@ function demoAuditEvents(contextId: string, now: number): ConsoleAuditEvent[] {
       // The artboard's page: a person, an AI app filing several notes, a
       // share, and yesterday an invitation, a connection and a batch of edits.
       return [
-        { eventId: "e1", actorEmail: "seyi@example.com", action: "file.write", paths: ["1-projects/board-update.md"], at: now - 4 * MIN },
+        { eventId: "e1", actorEmail: "ada@example.com", action: "file.write", paths: ["1-projects/board-update.md"], at: now - 4 * MIN },
         renewal("r1", 10 * MIN),
         {
           eventId: "e2",
@@ -421,10 +421,10 @@ function demoAuditEvents(contextId: string, now: number): ConsoleAuditEvent[] {
           at: now - 22 * MIN,
         },
         renewal("r2", 40 * MIN),
-        { eventId: "e3", actorEmail: "lk@example.com", action: "share.created", paths: ["1-projects/launch-plan.md"], at: now - 1 * HOUR },
+        { eventId: "e3", actorEmail: "kim@example.com", action: "share.created", paths: ["1-projects/launch-plan.md"], at: now - 1 * HOUR },
         renewal("r3", 2 * HOUR),
-        { eventId: "e4", actorEmail: "seyi@example.com", action: "member.invited", paths: [], at: now - 24 * HOUR },
-        { eventId: "e5", actorEmail: "seyi@example.com", action: "grant.created", paths: [], at: now - 27 * HOUR },
+        { eventId: "e4", actorEmail: "ada@example.com", action: "member.invited", paths: [], at: now - 24 * HOUR },
+        { eventId: "e5", actorEmail: "ada@example.com", action: "grant.created", paths: [], at: now - 27 * HOUR },
         {
           eventId: "e6",
           actorEmail: "ade@example.com",
@@ -444,7 +444,7 @@ function demoAuditEvents(contextId: string, now: number): ConsoleAuditEvent[] {
       return [
         {
           eventId: "e4",
-          actorEmail: "lk@example.com",
+          actorEmail: "kim@example.com",
           action: "visibility.note",
           paths: ["1-projects/roadmap.md"],
           at: now - 6 * 60 * 60 * 1000,
@@ -474,15 +474,15 @@ function demoInvitations(now: number): ConsoleInvitation[] {
 }
 
 export function useDemoConsoleData(): ConsoleData {
-  const [selectedContextId, setSelectedContextId] = useState<string>("seyi");
+  const [selectedContextId, setSelectedContextId] = useState<string>("ada");
   const selectContext = useCallback((id: string) => setSelectedContextId(id), []);
   const files = useDemoFileBrowser(selectedContextId);
 
   return {
     demo: true,
     // Through the real resolver, so the demo obeys the same rule the product
-    // does: the visitor "is" @seyi — the one context they own — and stays
-    // @seyi while they click into the contexts they are only a guest in.
+    // does: the visitor "is" @ada — the one context they own — and stays
+    // @ada while they click into the contexts they are only a guest in.
     viewer: viewerIdentity({ contexts: DEMO_CONTEXTS }),
     contexts: DEMO_CONTEXTS,
     selectedContextId,
@@ -565,13 +565,13 @@ export function useDemoConsoleData(): ConsoleData {
       groups: [
         {
           groupId: "demo-group",
-          name: "supa-leads",
+          name: "choir-leads",
           label: "leads",
           createdAt: 0,
           members: [
-            { userId: "demo-1", name: "seyi", live: true },
-            { userId: "demo-2", name: "kola", live: true },
-            { userId: "demo-3", name: "dayo", live: false },
+            { userId: "demo-1", name: "ada", live: true },
+            { userId: "demo-2", name: "bea", live: true },
+            { userId: "demo-3", name: "cal", live: false },
           ],
         },
       ],

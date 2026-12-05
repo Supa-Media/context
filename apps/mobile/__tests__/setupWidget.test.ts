@@ -36,7 +36,7 @@ const claudeUsed = [
 
 describe("each row is done because of a fact", () => {
   test("a name and nothing else is one of four, and storage is what to do now", () => {
-    const view = setupView({ slug: "seyi", storage: null, grants: [] });
+    const view = setupView({ slug: "ada", storage: null, grants: [] });
     expect(view.done).toBe(1);
     expect(view.rows.map((row) => row.state)).toEqual(["done", "current", "todo", "todo"]);
     expect(view.rows[1]!.sub).toBe("Not connected yet");
@@ -45,12 +45,12 @@ describe("each row is done because of a fact", () => {
 
   test("“Start fresh” landed: our bucket, five folders — three of four, tools next", () => {
     const view = setupView({
-      slug: "seyi",
+      slug: "ada",
       storage: storage({ managed: true, scaffoldReason: "created", noteCount: 0 }),
       grants: [],
     });
     expect(view.done).toBe(3);
-    expect(view.rows[1]!.sub).toBe("Our bucket · @seyi");
+    expect(view.rows[1]!.sub).toBe("Our bucket · @ada");
     expect(view.rows[2]!.sub).toMatch(/Five folders/);
     expect(view.rows[3]!.state).toBe("current");
     expect(view.complete).toBe(false);
@@ -58,7 +58,7 @@ describe("each row is done because of a fact", () => {
 
   test("a client that has called is the fourth, and only then is it complete", () => {
     const view = setupView({
-      slug: "seyi",
+      slug: "ada",
       storage: storage({ noteCount: 47 }),
       grants: claudeUsed,
     });
@@ -70,7 +70,7 @@ describe("each row is done because of a fact", () => {
 
   test("a grant nobody has used is not a connected tool", () => {
     const view = setupView({
-      slug: "seyi",
+      slug: "ada",
       storage: storage({ noteCount: 3 }),
       grants: [{ clientId: "c1", clientName: "Claude", status: "active", isMine: true, lastUsedAt: null }],
     });
@@ -80,7 +80,7 @@ describe("each row is done because of a fact", () => {
 
   test("Tex and the console using their own grants connect no AI, so the card never says one is (Urkel's audit, 2026-12-01)", () => {
     const view = setupView({
-      slug: "seyi",
+      slug: "ada",
       storage: storage({ noteCount: 6 }),
       grants: [
         { clientId: "context_texts", clientName: "Tex", status: "active", isMine: true, lastUsedAt: 1_700_000_000_000 },
@@ -93,14 +93,14 @@ describe("each row is done because of a fact", () => {
   });
 
   test("a bucket that failed its check is not storage done, and says so", () => {
-    const view = setupView({ slug: "seyi", storage: storage({ status: "error" }), grants: [] });
+    const view = setupView({ slug: "ada", storage: storage({ status: "error" }), grants: [] });
     expect(view.rows[1]!.state).toBe("current");
     expect(view.rows[1]!.sub).toMatch(/Needs attention/);
   });
 
   test("a verified but empty bucket is not notes done", () => {
     const view = setupView({
-      slug: "seyi",
+      slug: "ada",
       storage: storage({ scaffoldReason: "empty", noteCount: 0 }),
       grants: [],
     });
@@ -108,7 +108,7 @@ describe("each row is done because of a fact", () => {
   });
 
   test("grants still loading are not zero tools", () => {
-    const view = setupView({ slug: "seyi", storage: storage({ noteCount: 1 }), grants: undefined });
+    const view = setupView({ slug: "ada", storage: storage({ noteCount: 1 }), grants: undefined });
     expect(view.rows[3]!.state).toBe("current");
     expect(view.rows[3]!.sub).toBe("Checking…");
   });
@@ -166,14 +166,14 @@ describe("the widget", () => {
     onOpenGuide: (agent) => calls.push(`guide:${agent}`),
     onPutAway: () => calls.push("away"),
   };
-  const view = setupView({ slug: "seyi", storage: storage({ managed: true, scaffoldReason: "created" }), grants: [] });
+  const view = setupView({ slug: "ada", storage: storage({ managed: true, scaffoldReason: "created" }), grants: [] });
 
   beforeEach(() => {
     calls.length = 0;
   });
 
   test("says where you are, and opens storage from its row", async () => {
-    const widget = mount(createElement(SetupWidget, { slug: "seyi", view, actions, workspaceId: "ws-test", grants: [] }));
+    const widget = mount(createElement(SetupWidget, { slug: "ada", view, actions, workspaceId: "ws-test", grants: [] }));
     expect(widget.byId("setup-widget-count")?.textContent).toMatch(/^3 of 4/);
     await widget.press("setup-row-storage");
     expect(calls).toEqual(["storage"]);
@@ -181,7 +181,7 @@ describe("the widget", () => {
   });
 
   test("Claude and ChatGPT are tiles under the last row, and each opens its guide", async () => {
-    const widget = mount(createElement(SetupWidget, { slug: "seyi", view, actions, workspaceId: "ws-test", grants: [] }));
+    const widget = mount(createElement(SetupWidget, { slug: "ada", view, actions, workspaceId: "ws-test", grants: [] }));
     expect(widget.byId("setup-row-tools")?.textContent).toContain("Connect your AI");
     // No bootstrap row any more: bringing over what the AI knows is the guide's last step.
     expect(widget.byId("setup-tool-bootstrap")).toBeNull();
@@ -194,9 +194,9 @@ describe("the widget", () => {
   });
 
   test("a tool that has called turns the row into a Manage link, and the tile says Connected", async () => {
-    const done = setupView({ slug: "seyi", storage: storage({ noteCount: 3 }), grants: claudeUsed });
+    const done = setupView({ slug: "ada", storage: storage({ noteCount: 3 }), grants: claudeUsed });
     const widget = mount(
-      createElement(SetupWidget, { slug: "seyi", view: done, actions, workspaceId: "ws-test", grants: claudeUsed }),
+      createElement(SetupWidget, { slug: "ada", view: done, actions, workspaceId: "ws-test", grants: claudeUsed }),
     );
     await act(async () => {});
     expect(widget.byId("agent-tile-claude")?.textContent).toContain("Connected");
@@ -207,7 +207,7 @@ describe("the widget", () => {
   });
 
   test("collapses to its header, and can be put away", async () => {
-    const widget = mount(createElement(SetupWidget, { slug: "seyi", view, actions, workspaceId: "ws-test", grants: [] }));
+    const widget = mount(createElement(SetupWidget, { slug: "ada", view, actions, workspaceId: "ws-test", grants: [] }));
     await widget.press("setup-widget-toggle");
     expect(widget.byId("setup-row-storage")).toBeNull();
     await widget.press("setup-widget-toggle");
@@ -376,12 +376,12 @@ describe("mounted over a workspace", () => {
   }
 
   test("appears for the owner of their personal workspace, and “Hide” is remembered", async () => {
-    const data = demo("seyi");
+    const data = demo("ada");
     const first = await host(data);
     expect(first.byId("setup-widget")).not.toBeNull();
     await first.press("setup-widget-hide");
     expect(first.byId("setup-widget")).toBeNull();
-    expect(window.localStorage.getItem(setupWidgetRetiredKey("seyi"))).not.toBeNull();
+    expect(window.localStorage.getItem(setupWidgetRetiredKey("ada"))).not.toBeNull();
     expect(mutations).toContain("functions/workspaces:retireSetupWidget");
     first.unmount();
 
@@ -405,20 +405,20 @@ describe("mounted over a workspace", () => {
     // What a console that has cached a few hundred notes looks like: every
     // write to `localStorage` throws, and the device flag never lands.
     const quota = jest.spyOn(Storage.prototype, "setItem").mockImplementation((key: string) => {
-      if (key === setupWidgetRetiredKey("seyi")) {
+      if (key === setupWidgetRetiredKey("ada")) {
         throw new DOMException("full", "QuotaExceededError");
       }
     });
     try {
-      const first = await host(withAccount(demo("seyi"), false));
+      const first = await host(withAccount(demo("ada"), false));
       await first.press("setup-widget-hide");
       expect(first.byId("setup-widget")).toBeNull();
-      expect(window.localStorage.getItem(setupWidgetRetiredKey("seyi"))).toBeNull();
+      expect(window.localStorage.getItem(setupWidgetRetiredKey("ada"))).toBeNull();
       expect(mutations).toEqual(["functions/workspaces:retireSetupWidget"]);
       first.unmount();
 
       // The refresh: the device remembers nothing, the account does.
-      const second = await host(withAccount(demo("seyi"), true));
+      const second = await host(withAccount(demo("ada"), true));
       expect(second.byId("setup-widget")).toBeNull();
       second.unmount();
     } finally {
@@ -431,7 +431,7 @@ describe("mounted over a workspace", () => {
       throw new Error("blocked");
     });
     try {
-      const view = await host(withAccount(demo("seyi"), false));
+      const view = await host(withAccount(demo("ada"), false));
       expect(mutations).toEqual([]);
       view.unmount();
     } finally {
@@ -440,29 +440,29 @@ describe("mounted over a workspace", () => {
   });
 
   test("put away on the account stays away on a device that never closed it", async () => {
-    const view = await host(withAccount(demo("seyi"), true));
+    const view = await host(withAccount(demo("ada"), true));
     expect(view.byId("setup-widget")).toBeNull();
     expect(mutations).toEqual([]);
     view.unmount();
   });
 
   test("a device that put it away before the account knew carries that up", async () => {
-    window.localStorage.setItem(setupWidgetRetiredKey("seyi"), "1");
-    const view = await host(withAccount(demo("seyi"), false));
+    window.localStorage.setItem(setupWidgetRetiredKey("ada"), "1");
+    const view = await host(withAccount(demo("ada"), false));
     expect(view.byId("setup-widget")).toBeNull();
     expect(mutations).toEqual(["functions/workspaces:retireSetupWidget"]);
     view.unmount();
   });
 
   test("never over somebody else's workspace", async () => {
-    const view = await host(demo("lk"));
+    const view = await host(demo("kim"));
     expect(view.byId("setup-widget")).toBeNull();
     view.unmount();
   });
 
   test("never on a phone, where the workspace's own band carries the offers", async () => {
     setWidth(390);
-    const view = await host(demo("seyi"));
+    const view = await host(demo("ada"));
     expect(view.byId("setup-widget")).toBeNull();
     view.unmount();
   });

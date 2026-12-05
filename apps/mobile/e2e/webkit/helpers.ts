@@ -100,7 +100,7 @@ export async function tapRow(page: Page, name: string): Promise<void> {
 export async function openWeeklyReview(page: Page): Promise<void> {
   await page.goto("/e2e-fixture");
   // The note that opens by default (`1-projects/context-lc.md`, see
-  // `placeholderData.ts`'s `SEYI_TREE.defaultSelection`) has to be on screen
+  // `placeholderData.ts`'s `ADA_TREE.defaultSelection`) has to be on screen
   // before anything else is pressed — otherwise a slow first paint races the
   // rest of this walk.
   await page.getByTestId("note-scroll").waitFor();

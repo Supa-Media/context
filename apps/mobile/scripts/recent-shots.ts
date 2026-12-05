@@ -203,7 +203,7 @@ const RECENTS = [
 
 const home = () =>
   createElement(PhoneHome, {
-    title: "@seyi",
+    title: "@ada",
     source: { notes: NOTES, folders: ["1-projects", "2-areas", "1-projects/meeting-rhythm", "1-projects/all-team", "2-areas/agent-todos"], shared: new Set<string>() },
     pins: [],
     opened: [],

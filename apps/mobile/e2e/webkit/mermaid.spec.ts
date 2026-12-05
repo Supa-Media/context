@@ -12,7 +12,7 @@ import { goHome, tap, tapFolderOnHome, waitForNote } from "./helpers";
  * and that Mermaid draws the note's chart there.
  *
  * The fixture is the chart at the end of `2-areas/architecture-map.md` in
- * `placeholderData/seyi.ts`.
+ * `placeholderData/ada.ts`.
  */
 
 test.beforeEach(async ({ page }) => {

@@ -90,10 +90,10 @@ const mockInsets = { top: 59, bottom: 34, left: 0, right: 0 };
  * It used to be a constant pathname and a `replace` that did nothing, which was
  * enough while every shot was of a note already open. It stopped being enough
  * when the way up became a **control that navigates**: the pill at the head of
- * the band presses to `/console/@seyi`, and a router that swallowed that left
+ * the band presses to `/console/@ada`, and a router that swallowed that left
  * the file-browsing shot with no way to reach the context's own page.
  */
-const mockUrl: { pathname: string; note?: string } = { pathname: "/console/@seyi" };
+const mockUrl: { pathname: string; note?: string } = { pathname: "/console/@ada" };
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => mockInsets,
@@ -151,7 +151,7 @@ jest.mock("@convex-dev/auth/react", () => ({
  *
  * So the demo's three capability flags are lifted for the phone shots and
  * nothing else about the data changes: the same contexts, the same tree, the
- * same notes. The demo context `@seyi` carries `role: "owner"` already, so this
+ * same notes. The demo context `@ada` carries `role: "owner"` already, so this
  * is the shape the real product hands an owner rather than an invented one.
  *
  * The desktop shot is left as-is. It exists to prove a phone change did not
@@ -263,7 +263,7 @@ function shoot(
   stampViewport(size.width, size.height);
   // Each shot starts at the context's own URL. The router mock is module state
   // now, so a shot that navigated would otherwise hand its address to the next.
-  mockUrl.pathname = "/console/@seyi";
+  mockUrl.pathname = "/console/@ada";
   mockUrl.note = undefined;
 
   const container = document.createElement("div");
@@ -447,7 +447,7 @@ describe("design shots", () => {
         The lit context pill is the way up on a phone — there is no tree to go
         back to — and pressing it opens the context at its root.
 
-        **It was `byLabel(container, "Open @seyi")`**, a monospace segment at
+        **It was `byLabel(container, "Open @ada")`**, a monospace segment at
         the head of the path, and that segment stopped existing when the context
         moved into the band as a control. So this threw, and this file was red
         again in exactly the way its header describes. The pill's press is a
@@ -455,7 +455,7 @@ describe("design shots", () => {
         set directly and the press is what `navBand.test.ts` and
         `breadcrumbRoot.test.ts` own.
       */
-      press(need(container, "nav-context-seyi"));
+      press(need(container, "nav-context-ada"));
       settle();
       need(container, "folder-row");
       need(container, "context-foot");

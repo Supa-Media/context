@@ -59,7 +59,7 @@ function entry(over: Partial<ActivityEntry> = {}): ActivityEntry {
     paths: ["1-projects/alpha.md"],
     n: 1,
     vis: "team",
-    by: "@sayo",
+    by: "@grace",
     via: "Claude",
     note: null,
     ...over,
@@ -195,12 +195,12 @@ describe("the foot", () => {
 */
 describe("the demo context", () => {
   test("lists activity.md at the root, beside index and privacy", () => {
-    const root = DEMO_CONTEXT_TREES.seyi?.listings[""];
+    const root = DEMO_CONTEXT_TREES.ada?.listings[""];
     expect(root?.entries.some((e) => e.path === "activity.md")).toBe(true);
   });
 
   test("has an activity file, and it is the real format", () => {
-    const body = DEMO_CONTEXT_TREES.seyi?.notes["activity.md"];
+    const body = DEMO_CONTEXT_TREES.ada?.notes["activity.md"];
     expect(typeof body).toBe("string");
     // Parsed by the same reader the console uses: a demo file that does not
     // parse is a demo of an empty page.
@@ -208,7 +208,7 @@ describe("the demo context", () => {
   });
 
   test("and the file and the view come from one list, so they cannot disagree", () => {
-    const body = DEMO_CONTEXT_TREES.seyi?.notes["activity.md"] as string;
+    const body = DEMO_CONTEXT_TREES.ada?.notes["activity.md"] as string;
     expect(body).toBe(renderFile(DEMO_ACTIVITY));
   });
 });

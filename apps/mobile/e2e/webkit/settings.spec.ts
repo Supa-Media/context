@@ -99,7 +99,7 @@ import { tap } from "./helpers";
  * is pressed with `locator.tap()` for the reason already given above — the
  * actionability wait the coordinate helper cannot do.
  */
-const ACCOUNT_MENU = "@seyi — account menu";
+const ACCOUNT_MENU = "@ada — account menu";
 /** `MenuItem.testID` for the Settings row in that menu, Sheet and Popover alike. */
 const ACCOUNT_SETTINGS = "account-settings";
 

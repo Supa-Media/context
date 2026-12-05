@@ -104,8 +104,8 @@ beforeEach(() => {
 });
 
 /** The demo's context ids: one you own, one you are a `member` of. */
-const OWNED = "seyi";
-const MEMBER_OF = "lk";
+const OWNED = "ada";
+const MEMBER_OF = "kim";
 
 const TIER_LINE = "Team access";
 const CHIP = "team level only";
