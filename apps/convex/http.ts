@@ -84,7 +84,7 @@ import {
   unauthorized,
 } from "./functions/lib/gatewayAuth";
 import { STRIPE_WEBHOOK_SECRET_ENV_VAR } from "./functions/lib/premium";
-import { agentWorkerBody, requestIsFromAgentWorker, requestIsFromStagingAgentWorker } from "./functions/lib/stagingPersona";
+import { agentWorkerBody, requestIsFromAgentWorker, requestIsFromStagingAgentWorker, type StagingSubject } from "./functions/lib/stagingPersona";
 import {
   STRIPE_SIGNATURE_HEADER,
   stripeEventFacts,
@@ -246,10 +246,12 @@ function emailWorkerRoute(
  */
 function agentWorkerRoute(
   handler: (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>,
+  // The body key this route reads its subject from; none means Tex's staging Worker never reaches it (`lib/stagingPersona.ts`).
+  stagingSubject: StagingSubject | null = null,
 ) {
   return httpAction(async (ctx, request) => {
     const door = (await requestIsFromAgentWorker(request)) ? "production" : (await requestIsFromStagingAgentWorker(request)) ? "staging" : null;
-    const asked = door === null ? unauthorized() : await agentWorkerBody(request, door); // staging: its persona only (`lib/stagingPersona.ts`)
+    const asked = door === null ? unauthorized() : await agentWorkerBody(request, door, stagingSubject); // staging: its persona only
     return asked instanceof Response ? asked : await handler(ctx, asked);
   });
 }
@@ -939,14 +941,14 @@ http.route({ path: "/gateway/search-timing", method: "POST", handler: gatewaySea
 http.route({ path: "/gateway/search-open", method: "POST", handler: gatewaySearchOpen });
 
 /* The texting assistant: link a phone, and open a session for one text. */
-export const agentTextsLink = agentWorkerRoute(agentTexts.agentTextsLinkHandler);
-export const agentTextsSession = agentWorkerRoute(agentTexts.agentTextsSessionHandler);
+export const agentTextsLink = agentWorkerRoute(agentTexts.agentTextsLinkHandler, "phone");
+export const agentTextsSession = agentWorkerRoute(agentTexts.agentTextsSessionHandler, "phone");
 http.route({ path: "/agent-texts/link", method: "POST", handler: agentTextsLink });
 http.route({ path: "/agent-texts/session", method: "POST", handler: agentTextsSession });
 // An in-app chat's session, by user id (`agentTextsAppSessionHandler`): the same grant as a phone's, for the person's own personal workspace.
-http.route({ path: "/agent-texts/app-session", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsAppSessionHandler) });
-export const agentTextsInvite = agentWorkerRoute(agentTexts.agentTextsInviteHandler);
-export const agentTextsUnlink = agentWorkerRoute(agentTexts.agentTextsUnlinkHandler);
+http.route({ path: "/agent-texts/app-session", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsAppSessionHandler, "userId") });
+export const agentTextsInvite = agentWorkerRoute(agentTexts.agentTextsInviteHandler, "phone");
+export const agentTextsUnlink = agentWorkerRoute(agentTexts.agentTextsUnlinkHandler, "phone");
 http.route({ path: "/agent-texts/invite", method: "POST", handler: agentTextsInvite });
 http.route({ path: "/agent-texts/unlink", method: "POST", handler: agentTextsUnlink });
 /* A tagged message or a command in a group chat Tex is in (`functions/textGroups.ts`). */
@@ -958,17 +960,17 @@ http.route({ path: "/agent-texts/decide/usage", method: "POST", handler: agentWo
 /* A group chat's own short sign-in, its home alone, for the judge in Tex's Worker (`lib/textGroupHomeSession.ts`). */
 http.route({ path: "/agent-texts/group/home-session", method: "POST", handler: agentWorkerRoute(agentTextGroups.agentTextsGroupHomeSessionHandler) });
 http.route({ path: "/agent-texts/group/engagement", method: "POST", handler: agentWorkerRoute(textEngagement.agentTextsGroupEngagementHandler) });
-http.route({ path: "/agent-texts/style", method: "POST", handler: agentWorkerRoute(texStyleRoutes.agentTextsStyleHandler) });
+http.route({ path: "/agent-texts/style", method: "POST", handler: agentWorkerRoute(texStyleRoutes.agentTextsStyleHandler, "phone") });
 for (const [path, handler] of texStyleRoutes.AGENT_GROUP_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) }); // a group's style, and its name for its home (`textGroupNames.ts`)
 /* Facts for a texted yes to sharing with the devs, which Tex keeps (`functions/texReviews.ts` `textsSharingFacts`). */
-http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agentWorkerRoute(texReviewSharing.agentTextsReviewSharingHandler) });
+http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agentWorkerRoute(texReviewSharing.agentTextsReviewSharingHandler, "phone") });
 /* The Lab in Tex's Worker asks who its caller is, their Tex page and the chats shared with developers (`labWho.ts`). */
 for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) });
 http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute(retiredLinesExportHandler) }); // retired old-line rows, phones hashed (`retiredLines.ts`)
-export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler);
+export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler, "phone");
 http.route({ path: "/agent-texts/setup", method: "POST", handler: agentTextsSetup });
-http.route({ path: "/agent-texts/ready", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsReadyHandler) });
-http.route({ path: "/agent-texts/gmail", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsGmailHandler) });
+http.route({ path: "/agent-texts/ready", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsReadyHandler, "phone") });
+http.route({ path: "/agent-texts/gmail", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsGmailHandler, "phone") });
 for (const [path, handler] of vault.AGENT_CARRY_ON_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) }); // a login saved, a browser handed back
 http.route({ path: "/agent-texts/phones", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsPhonesHandler) });
 http.route({ path: "/agent-texts/old-line", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsOldLineHandler) });
@@ -986,10 +988,10 @@ http.route({ path: "/agent-texts/routines/result", method: "POST", handler: agen
 // Tex in mail: a person's waiting runs, each with a texting session of theirs (`functions/texMail.ts`).
 http.route({ path: "/agent-texts/mail-runs/due", method: "POST", handler: agentWorkerRoute(noteMail.agentTexMailDueHandler) });
 /* Tex's own jobs on Tex's own schedule (`functions/texJobGrants.ts`): a grant when one is due, its end, who has a linked phone, whose one is. */
-http.route({ path: "/agent-texts/jobs/grant", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobGrantHandler) });
-http.route({ path: "/agent-texts/jobs/end", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobEndHandler) });
+http.route({ path: "/agent-texts/jobs/grant", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobGrantHandler, "userId") });
+http.route({ path: "/agent-texts/jobs/end", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobEndHandler, "userId") });
 http.route({ path: "/agent-texts/jobs/linked", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobLinkedHandler) });
-http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler) });
+http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler, "phone") });
 
 /* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`), a bot's helpers, and a person's own onboarding state for their Tex (`texOnboarding.ts`). */
 for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });

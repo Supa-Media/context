@@ -54,11 +54,25 @@ describe("the staging texting secret", () => {
     expect(await post("/agent-texts/jobs/person", { userId: "user_persona" }, STAGING_SECRET)).toBe(401);
   });
 
+  test("a route that reads no subject of its own is refused, whatever the body names", async () => {
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_STAGING_PERSONA", PERSONA);
+    // Naming the persona in a key the route never reads says nothing about what the route touches: each of these
+    // answers for everyone who texts Tex, whatever the body says, so the staging door must not open them at all.
+    for (const path of ["/agent-texts/phones", "/agent-texts/routines/due", "/agent-texts/jobs/linked"]) {
+      expect(await post(path, { userId: "user_persona" }, STAGING_SECRET)).toBe(403);
+    }
+    // And a route that does read a subject is refused when the body names it for somebody else, or not at all.
+    expect(await post("/agent-texts/jobs/person", { userId: "user_persona" }, STAGING_SECRET)).toBe(403);
+  });
+
   test("the persona's own body gets past the door with the staging secret", async () => {
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
     vi.stubEnv("TEX_STAGING_PERSONA", PERSONA);
-    const status = await post("/agent-texts/jobs/person", { userId: "user_persona" }, STAGING_SECRET);
-    expect([401, 403]).not.toContain(status);
+    // Each route's own subject key: `/agent-texts/jobs/person` reads `phone`, `/agent-texts/jobs/end` reads `userId`.
+    // A body that names the persona in some other key is refused now, because the route would not have read it.
+    expect([401, 403]).not.toContain(await post("/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
+    expect([401, 403]).not.toContain(await post("/agent-texts/jobs/end", { userId: "user_persona", job: "heartbeat" }, STAGING_SECRET));
   });
 });
 
