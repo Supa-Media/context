@@ -22,7 +22,8 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 
 import { act } from "react";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
-import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, strip, unmountAll, windowOf, type Write } from "./projectPage/fixtures";
+import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
+import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, strip, unmountAll, windowOf, type Toast, type Write } from "./projectPage/fixtures";
 
 beforeEach(() => {
   windowOf(1280);
@@ -154,5 +155,112 @@ describe("the board", () => {
     const over = drag("dragover", data);
     await act(async () => void one("folder-board-backlog-box").dispatchEvent(over));
     expect(over.defaultPrevented).toBe(false);
+  });
+});
+
+/**
+ * The Board with the Projects redesign on: a front note with no status, so the folder is a projects folder, and
+ * three of the to-do tasks ranked (lease 1, photos 2), post not.
+ */
+const REDESIGN_NOTES = NOTES.map((each) => {
+  if (each.path === `${CAFE}/overview.md`) return note("overview.md", {}, 1, "Café opening");
+  if (each.path === `${CAFE}/lease.md`) return note("lease.md", { status: "to do", priority: "1" }, 5, "Sign the lease");
+  if (each.path === `${CAFE}/photos.md`) return note("photos.md", { status: "to do", priority: "2", percent: "30" }, 9, "Take photos for the menu");
+  return each;
+});
+
+describe("the board with the Projects redesign", () => {
+  beforeEach(() => setProjectsRedesign(true));
+  afterEach(() => {
+    setProjectsRedesign(null as unknown as boolean);
+    projectsLook.redesign = false;
+  });
+
+  async function redesignBoard(writes: Write[], toasts: Toast[]) {
+    const mounted = await mount(host(writes, { notes: REDESIGN_NOTES, files: [], toasts }), LISTING);
+    await press(one("folder-view-board"));
+    return mounted;
+  }
+  const part = (node: HTMLElement | undefined, testID: string) => node!.querySelector<HTMLElement>(`[data-testid="${testID}"]`)!;
+
+  test("a card dropped on another column's header changes its status, said with its Undo", async () => {
+    const writes: Write[] = [];
+    const toasts: Toast[] = [];
+    await redesignBoard(writes, toasts);
+    await dragOnto("Take photos", part(column("In progress"), "folder-board-column-head"));
+    expect(writes).toEqual([[`${CAFE}/photos.md`, "status", "in progress", undefined]]);
+    expect(toasts.map((toast) => toast.message)).toEqual([`Wrote status: in progress to ${CAFE}/photos.md`]);
+  });
+
+  test("a card dropped among another non-empty column's cards is refused, with a toast, and nothing is written", async () => {
+    const writes: Write[] = [];
+    const toasts: Toast[] = [];
+    await redesignBoard(writes, toasts);
+    await dragOnto("Take photos", part(column("In progress"), "folder-board-column-cards"));
+    expect(writes).toEqual([]);
+    expect(toasts.map((toast) => toast.message)).toEqual(["Drop it on the column's header to move it"]);
+  });
+
+  test("a card dropped among its own column's cards only re-ranks", async () => {
+    const writes: Write[] = [];
+    const toasts: Toast[] = [];
+    await redesignBoard(writes, toasts);
+    await dragOnto("Take photos", part(column("To do"), "folder-board-column-cards"));
+    // Photos is ranked 2 and lands before the column's first card, Sign the lease (ranked 1).
+    expect(writes.map((write) => write.slice(0, 3))).toEqual([
+      [`${CAFE}/photos.md`, "priority", "1"],
+      [`${CAFE}/lease.md`, "priority", "2"],
+    ]);
+  });
+
+  test("a ranked task's panel says its rank, and Remove rank writes it away as one change", async () => {
+    const writes: Write[] = [];
+    const toasts: Toast[] = [];
+    await redesignBoard(writes, toasts);
+    await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    expect(strip(one("task-panel-rank").textContent)).toContain("#2");
+    await press(one("task-panel-rank-remove"));
+    expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/photos.md`, "priority", null]]);
+    expect(toasts).toHaveLength(1);
+  });
+
+  test("an unranked task is ranked last from its panel", async () => {
+    const writes: Write[] = [];
+    await redesignBoard(writes, []);
+    await press(all("folder-card").find((node) => strip(node.textContent).includes("Write the opening-day post"))!);
+    await press(one("task-panel-rank-last"));
+    expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/post.md`, "priority", "3"]]);
+  });
+
+  test("a percent is picked from the 0 to 100 menu in tens and written", async () => {
+    const writes: Write[] = [];
+    await redesignBoard(writes, []);
+    await press(all("folder-card").find((node) => strip(node.textContent).includes("Sign the lease"))!);
+    await press(one("task-panel-percent-button"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await press(one("menu-item-40"));
+    expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/lease.md`, "percent", "40"]]);
+  });
+});
+
+describe("a narrow project List with the redesign on", () => {
+  beforeEach(() => setProjectsRedesign(true));
+  afterEach(() => {
+    setProjectsRedesign(null as unknown as boolean);
+    projectsLook.redesign = false;
+  });
+
+  test("a row opens its panel in place of the List, and Back returns to the List", async () => {
+    windowOf(600);
+    await mount(host([], { notes: REDESIGN_NOTES, files: [], toasts: [] }), LISTING);
+    const row = all("folder-row").find((node) => strip(node.textContent).startsWith("photos"))!;
+    await press(row);
+    expect(all("projects-phone-panel")).toHaveLength(1);
+    expect(strip(one("task-panel-title").textContent)).toBe("Take photos for the menu");
+    expect(strip(one("task-panel-rank").textContent)).toContain("#2");
+    await press(one("task-panel-back"));
+    expect(all("task-panel")).toHaveLength(0);
+    expect(all("projects-phone-panel")).toHaveLength(0);
+    expect(all("projects-ranked")).toHaveLength(1);
   });
 });

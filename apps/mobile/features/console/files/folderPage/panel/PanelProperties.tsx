@@ -10,13 +10,13 @@
  * member sees every value as words, with nothing to press.
  */
 
-import { useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, PriorityGlyph, StatusDot } from "../Glyphs";
 import { ownerChoiceFor, ownerLabel, type ItemActions } from "../items";
@@ -24,13 +24,15 @@ import { NEW_FRONT_NOTE, type FolderItem } from "../model";
 import { OwnerPicker } from "../OwnerPicker";
 import { PropertyValue } from "../PropertyValue";
 import { faceFor } from "../taskFace";
-import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, percentOf, priorityWord, rankOf, tagsOf, allTagsOf } from "../taskProps";
+import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, priorityWord, tagsOf, allTagsOf } from "../taskProps";
 import { projectsLook } from "../projectsLook";
 import { estimateChoices } from "../EstimateCell";
 import { DuePanel, TagPanel, type Anchor } from "../tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../tasks/taskWords";
 import { dueLong, ownersValue } from "./panelModel";
 import { SketchBox } from "../../../../design/components/sketch/SketchBox";
+import { Row, Value, Remove } from "./PanelRow";
+import { PanelProjectRows, type PanelProjectWrites } from "./PanelProjectRows";
 
 export type PanelWrite = (key: string, value: string | readonly string[] | null) => void;
 
@@ -46,6 +48,7 @@ export function PanelProperties({
   write,
   tagSuggestions,
   now,
+  projects = null,
 }: {
   item: FolderItem;
   /** Where its values are written, for the owner picker's suggestion; null when that note is not there yet. */
@@ -55,6 +58,8 @@ export function PanelProperties({
   write: PanelWrite | null;
   tagSuggestions: readonly string[];
   now: number;
+  /** With the Projects redesign on, a project's rank, percent and area rows (`PanelProjectRows.tsx`); null otherwise. */
+  projects?: PanelProjectWrites | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -66,9 +71,6 @@ export function PanelProperties({
   const written = allTagsOf(item).filter((tag) => !tags.some((each) => each.toLowerCase() === tag.toLowerCase()));
   const due = dueOf(item.properties);
   const estimate = estimateOf(item.properties);
-  // With the Projects redesign on, a project ranked `priority: 3` says "#3" (1 = top), and its `percent:` has a row.
-  const rank = projectsLook.redesign ? rankOf(item.properties) : null;
-  const percent = projectsLook.redesign ? percentOf(item.properties) : null;
   const label = (owner: string) => isolateForDisplay(ownerLabel(actions.owners, owner));
   const open = (kind: MenuKind) => (anchor: Anchor) => setMenu({ kind, anchor });
   const suggest = actions.owners === undefined ? undefined : ownerChoiceFor(actions.owners, target).suggest;
@@ -90,26 +92,24 @@ export function PanelProperties({
           {...(write === null ? {} : { testID: "task-panel-status-button" })}
         />
       </Row>
-      <Row label="Priority" testID="task-panel-priority">
-        <Value
-          editable={write !== null}
-          onOpen={open("priority")}
-          label={`Change priority, ${rank === null ? priorityWord(item.priority) : `rank ${rank}`}`}
-          testID="task-panel-priority-button"
-        >
-          {rank === null ? <PriorityGlyph priority={item.priority} /> : null}
-          <Text variant="tree" style={styles.value}>
-            {rank === null ? priorityWord(item.priority) : `#${rank}`}
-          </Text>
-        </Value>
-      </Row>
-      {projectsLook.redesign ? (
-        <Row label="Percent" testID="task-panel-percent">
-          <Text variant="tree" style={[styles.flat, percent === null ? styles.muted : styles.value]}>
-            {percent === null ? "No % yet" : `${percent}%`}
-          </Text>
+      {/* With the redesign on, a project's priority is its rank, and its rank, percent and area are their own rows below. */}
+      {projectsLook.redesign && projects !== null ? (
+        <PanelProjectRows item={item} write={write} projects={projects} />
+      ) : (
+        <Row label="Priority" testID="task-panel-priority">
+          <Value
+            editable={write !== null}
+            onOpen={open("priority")}
+            label={`Change priority, ${priorityWord(item.priority)}`}
+            testID="task-panel-priority-button"
+          >
+            <PriorityGlyph priority={item.priority} />
+            <Text variant="tree" style={styles.value}>
+              {priorityWord(item.priority)}
+            </Text>
+          </Value>
         </Row>
-      ) : null}
+      )}
       <Row label="Estimate" testID="task-panel-estimate">
         <Value
           editable={write !== null}
@@ -265,80 +265,13 @@ export function PanelProperties({
   );
 }
 
-function Row({ label, testID, children }: { label: string; testID: string; children: ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.row}>
-      <Text variant="tree" style={styles.key}>
-        {label}
-      </Text>
-      <View style={styles.cell} testID={testID}>
-        {children}
-      </View>
-    </View>
-  );
-}
-
-/** A value that opens its menu under itself when pressed; plain words for somebody who may not write. */
-function Value({
-  editable,
-  onOpen,
-  label,
-  testID,
-  children,
-}: {
-  editable: boolean;
-  onOpen: (anchor: Anchor) => void;
-  label: string;
-  testID: string;
-  children: ReactNode;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const node = useRef<View>(null);
-  const [hovered, setHovered] = useState(false);
-  if (!editable) return <View style={styles.value}>{children}</View>;
-  return (
-    <View ref={node} collapsable={false}>
-      <Pressable
-        onPress={() => {
-          onOpen(null);
-          node.current?.measureInWindow?.((x, y, _width, height) => onOpen({ x, y: y + height + 4 }));
-        }}
-        onHoverIn={() => setHovered(true)}
-        onHoverOut={() => setHovered(false)}
-        role="button"
-        aria-haspopup="menu"
-        accessibilityLabel={label}
-        style={[styles.press, hovered && styles.pressHover]}
-        testID={testID}
-      >
-        {children}
-      </Pressable>
-    </View>
-  );
-}
-
-function Remove({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
-  const colors = useColors();
-  return (
-    <Pressable onPress={onPress} role="button" accessibilityLabel={label} hitSlop={6} testID={testID}>
-      <Icon name="close" size={10} color={colors.chromeMuted} />
-    </Pressable>
-  );
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     grid: { gap: space.x1 },
-    row: { flexDirection: "row", alignItems: "flex-start", gap: space.x3, minHeight: 32 },
-    key: { width: 80, flexShrink: 0, paddingTop: 5, color: colors.chromeMuted },
-    cell: { flexGrow: 1, flexShrink: 1, minWidth: 0, justifyContent: "center", minHeight: 30 },
     wrap: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
     value: { flexDirection: "row", alignItems: "center", gap: space.x2, color: colors.text },
     muted: { color: colors.chromeMuted },
     flat: { paddingVertical: 4 },
-    press: { flexDirection: "row", alignItems: "center", gap: space.x2, alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: space.x2, marginLeft: -space.x2, borderRadius: radii.sm },
-    pressHover: { backgroundColor: colors.surface3 },
     chip: { flexDirection: "row", alignItems: "center", gap: space.x1 + 2, minWidth: 0 },
     // A tag is a strip of paper tape (owner, 2026-11-04, `design/components/sketch`).
     tag: { paddingHorizontal: space.x2, paddingVertical: 2 },

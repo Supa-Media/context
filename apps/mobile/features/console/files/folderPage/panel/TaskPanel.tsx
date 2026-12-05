@@ -43,6 +43,8 @@ import type { PropertyChanges } from "../useFolderPage";
 import { PanelBody } from "./PanelBody";
 import { PanelHead } from "./PanelHead";
 import { PanelProperties } from "./PanelProperties";
+import type { PanelProjectWrites } from "./PanelProjectRows";
+import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
 import { bodyPath, panelEntry, taskRefOf, type PanelEntry } from "./panelModel";
 import type { PeekEditing } from "./peekEditing";
@@ -79,6 +81,15 @@ export interface TaskPanelProps {
   onClose: () => void;
   /** The console's editor, lent to the peek so a writer types in the note here; absent for a member. */
   editing?: PeekEditing;
+  /**
+   * With the Projects redesign on: the page's one write road for a single value (`TaskControls`'s `choose`,
+   * with its toast and Undo); lists still go through `chooseMany`. Null where the page cannot write.
+   */
+  choose?: ((item: FolderItem, key: string, value: string | null) => void) | null;
+  /** A project's rank, percent and area rows, with the redesign on (`PanelProjectRows.tsx`); absent otherwise. */
+  projects?: PanelProjectWrites | null;
+  /** On a phone, where the panel is drawn in place of the list: back to the list. */
+  onBack?: () => void;
 }
 
 export function TaskPanel(props: TaskPanelProps) {
@@ -107,7 +118,13 @@ export function TaskPanel(props: TaskPanelProps) {
   const { item, parent } = entry;
   const ref = taskRefOf(item, path);
   const write =
-    chooseMany === null ? null : (key: string, value: string | readonly string[] | null) => void chooseMany(ref.target, [[key, value]], ref.creates);
+    chooseMany === null
+      ? null
+      : (key: string, value: string | readonly string[] | null) => {
+          // A single value with the redesign on is the page's own write, said with its Undo; a list is written as before.
+          if (projectsLook.redesign && props.choose && (value === null || typeof value === "string")) return props.choose(item, key, value);
+          void chooseMany(ref.target, [[key, value]], ref.creates);
+        };
   const run = async (planned: Planned): Promise<string | null> => {
     if (perform === null) return "This can’t be changed from here.";
     return perform(planned, {
@@ -137,6 +154,7 @@ export function TaskPanel(props: TaskPanelProps) {
         onExpand={() => onNavigate(ref.path)}
         onNewTab={onNewTab}
         onClose={onClose}
+        {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       />
       <Text variant="paneTitle" testID="task-panel-title">
         {item.label}
@@ -149,6 +167,7 @@ export function TaskPanel(props: TaskPanelProps) {
           write={write}
           tagSuggestions={tagsInUse(notes, folder)}
           now={now}
+          projects={props.projects ?? null}
         />
       ) : null}
       {!isTask || entry.subtasks === null ? null : (

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { percentOf, rankOf } from "../features/console/files/folderPage/taskProps";
 import { compareTasks } from "../features/console/files/folderPage/model";
 import { projectsLook } from "../features/console/files/folderPage/projectsLook";
+import { daysAgo, filterProjects, groupProjects, healthOf, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
 
 afterEach(() => {
   projectsLook.redesign = false;
@@ -58,5 +59,132 @@ describe("compareTasks with the redesign", () => {
   test("on: two unranked items still sort by priority and time, never NaN", () => {
     projectsLook.redesign = true;
     expect(compareTasks({ priority: 0, updatedAt: 1, properties: {} }, { priority: 2, updatedAt: 9, properties: {} })).toBeLessThan(0);
+  });
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = new Date(2026, 11, 5, 9, 0).getTime();
+
+/** A project row as the List sees it: what the test sets, and the rest empty. */
+const project = (path: string, extra: Partial<ProjectRow> & { properties?: Record<string, string | string[]> } = {}): ProjectRow => ({
+  path,
+  label: path.slice(path.lastIndexOf("/") + 1),
+  status: "In progress",
+  properties: {},
+  updatedAt: NOW,
+  ...extra,
+});
+
+describe("healthOf", () => {
+  test("stalled is critical, and wins over a risk", () => {
+    expect(healthOf(project("a", { status: "Stalled", properties: { risk: "vendor" } }), NOW)).toEqual({ tone: "crit", label: "Stalled" });
+  });
+
+  test("a risk written in the front matter is a warning", () => {
+    expect(healthOf(project("a", { properties: { risk: "the deadline" } }), NOW)).toEqual({ tone: "warn", label: "At risk" });
+  });
+
+  test("not updated for 14 days is quiet; 13 is still on track", () => {
+    expect(healthOf(project("a", { updatedAt: NOW - 14 * DAY_MS }), NOW)).toEqual({ tone: "warn", label: "Quiet" });
+    expect(healthOf(project("a", { updatedAt: NOW - 13 * DAY_MS }), NOW)).toEqual({ tone: "ok", label: "On track" });
+  });
+
+  test("no date to go on is on track, not quiet", () => {
+    expect(healthOf(project("a", { updatedAt: null }), NOW)).toEqual({ tone: "ok", label: "On track" });
+  });
+});
+
+describe("daysAgo", () => {
+  test("today, one day, then a count, by calendar day", () => {
+    expect(daysAgo(NOW, NOW)).toBe("today");
+    expect(daysAgo(new Date(2026, 11, 5, 0, 5).getTime(), NOW)).toBe("today");
+    expect(daysAgo(new Date(2026, 11, 4, 23, 59).getTime(), NOW)).toBe("1 day ago");
+    expect(daysAgo(new Date(2026, 11, 2, 12, 0).getTime(), NOW)).toBe("3 days ago");
+  });
+
+  test("a time in the future is today", () => {
+    expect(daysAgo(NOW + DAY_MS, NOW)).toBe("today");
+  });
+});
+
+describe("filterProjects", () => {
+  const items = [
+    project("projects/a", { status: "In progress", properties: { owner: "@ada" } }),
+    project("projects/b", { status: "Not started", properties: { owner: ["@bo", "@ada"] } }),
+    project("projects/c", { status: "In progress", properties: {} }),
+  ];
+  const none = { owner: [], status: [], area: [] };
+
+  test("an empty filter keeps everything, in order", () => {
+    expect(filterProjects(items, none).map((each) => each.path)).toEqual(["projects/a", "projects/b", "projects/c"]);
+  });
+
+  test("owner matches any owner, any case; \"\" means nobody", () => {
+    expect(filterProjects(items, { ...none, owner: ["@ADA"] }).map((each) => each.path)).toEqual(["projects/a", "projects/b"]);
+    expect(filterProjects(items, { ...none, owner: [""] }).map((each) => each.path)).toEqual(["projects/c"]);
+  });
+
+  test("status and owner together must both hold", () => {
+    expect(filterProjects(items, { owner: ["@ada"], status: ["In progress"], area: [] }).map((each) => each.path)).toEqual(["projects/a"]);
+  });
+
+  test("area without one is \"No area\"", () => {
+    expect(filterProjects(items, { ...none, area: ["No area"] }).map((each) => each.path)).toEqual(["projects/a", "projects/b", "projects/c"]);
+  });
+});
+
+describe("groupProjects", () => {
+  const ranked = [
+    project("projects/b", { properties: { priority: "2" }, updatedAt: NOW - DAY_MS }),
+    project("projects/a", { properties: { priority: "1" }, updatedAt: NOW - 3 * DAY_MS }),
+    project("projects/c", { updatedAt: NOW - 5 * DAY_MS }),
+    project("projects/d", { updatedAt: NOW - DAY_MS }),
+  ];
+
+  test("by rank: Ranked by rank, then Needs a rank newest first, each with its count", () => {
+    const groups = groupProjects(ranked, "rank");
+    expect(groups.map((group) => [group.label, group.count, group.items.map((each) => each.path)])).toEqual([
+      ["Ranked", 2, ["projects/a", "projects/b"]],
+      ["Needs a rank", 2, ["projects/d", "projects/c"]],
+    ]);
+  });
+
+  test("by rank: an unranked finished project sits under Finished, not Needs a rank", () => {
+    const rows = [...ranked, project("projects/e", { status: "finished", updatedAt: NOW })];
+    const groups = groupProjects(rows, "rank", (status) => status === "finished");
+    expect(groups.map((group) => [group.label, group.count, group.items.map((each) => each.path)])).toEqual([
+      ["Ranked", 2, ["projects/a", "projects/b"]],
+      ["Needs a rank", 2, ["projects/d", "projects/c"]],
+      ["Finished", 1, ["projects/e"]],
+    ]);
+  });
+
+  test("by status: one group per status in the order the rows came", () => {
+    const rows = [project("projects/x", { status: "In progress" }), project("projects/y", { status: "Done" }), project("projects/z", { status: "In progress" })];
+    expect(groupProjects(rows, "status").map((group) => [group.label, group.count])).toEqual([
+      ["In progress", 2],
+      ["Done", 1],
+    ]);
+  });
+
+  test("by owner: one group per first owner, nobody last", () => {
+    const rows = [project("projects/x", { properties: { owner: "@bo" } }), project("projects/y"), project("projects/z", { properties: { owner: "@bo" } })];
+    expect(groupProjects(rows, "owner").map((group) => [group.label, group.count])).toEqual([
+      ["@bo", 2],
+      ["No owner", 1],
+    ]);
+  });
+
+  test("by area: rows in one area share a group, and no area is \"No area\"", () => {
+    const rows = [project("projects/x", { properties: { area: "areas/health" } }), project("projects/y"), project("projects/z", { properties: { area: "areas/health" } })];
+    expect(groupProjects(rows, "area").map((group) => [group.label === "No area", group.count])).toEqual([
+      [false, 2],
+      [true, 1],
+    ]);
+  });
+
+  test("a group with nothing in it is left out", () => {
+    expect(groupProjects([], "rank")).toEqual([]);
+    expect(groupProjects([project("projects/a")], "rank").map((group) => group.label)).toEqual(["Needs a rank"]);
   });
 });

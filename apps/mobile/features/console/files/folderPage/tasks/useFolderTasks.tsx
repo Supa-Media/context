@@ -16,7 +16,10 @@ import type { FolderNotes } from "../useFolderPage";
 import { estimatePlan, ownersPlan, priorityPlan } from "./menuRun";
 import { ESTIMATES, type Estimate } from "../taskProps";
 import { PRIORITIES, type Priority } from "./taskWords";
-import { planSet, statusPlan } from "./taskEdits";
+import { planSet, statusPlan, wordsValue, wroteMessage } from "./taskEdits";
+import type { Planned } from "./taskWrites";
+import type { PropertyWriteValue } from "../../listBlock/writeProperty";
+import { projectsLook } from "../projectsLook";
 import type { TaskHost } from "./taskHost";
 import type { PendingRecord } from "./usePendingNotes";
 import { useTaskActions, type TaskControls } from "./useTaskActions";
@@ -79,16 +82,22 @@ export function useFolderTasks({
   const choose = useCallback(
     (item: FolderItem, key: string, value: string | null) => {
       if (controls === null) return;
-      if (key === "status" && value !== null) return void controls.perform(statusPlan(item, value));
-      if (key === "owner") return void controls.perform(ownersPlan(item, value === null ? [] : [value], owners));
+      // With the Projects redesign on, a write is said as "Wrote priority: 3 to …" (`wroteMessage`); off, the words stay as they were.
+      const said = (planned: Planned, changes: readonly (readonly [string, PropertyWriteValue])[]): Planned =>
+        projectsLook.redesign && planned.ok ? { ok: true, plan: { ...planned.plan, message: wroteMessage(item.target, changes) } } : planned;
+      if (key === "status" && value !== null) return void controls.perform(said(statusPlan(item, value), [["status", value]]));
+      if (key === "owner") {
+        const owned = value === null ? [] : [value];
+        return void controls.perform(said(ownersPlan(item, owned, owners), [["owner", wordsValue(owned)]]));
+      }
       // The row's priority mark: said in the owner's words ("… is Urgent now"), with an Undo.
       if (key === "priority" && (value === null || (PRIORITIES as readonly string[]).includes(value))) {
-        return void controls.perform(priorityPlan(item, value as Priority | null));
+        return void controls.perform(said(priorityPlan(item, value as Priority | null), [["priority", value]]));
       }
       if (key === "estimate" && (value === null || (ESTIMATES as readonly string[]).includes(value))) {
-        return void controls.perform(estimatePlan(item, value as Estimate | null));
+        return void controls.perform(said(estimatePlan(item, value as Estimate | null), [["estimate", value]]));
       }
-      void controls.perform(planSet(item, [[key, value]], `Changed “${item.label}”.`, `Nothing changed on “${item.label}”.`));
+      void controls.perform(said(planSet(item, [[key, value]], `Changed “${item.label}”.`, `Nothing changed on “${item.label}”.`), [[key, value]]));
     },
     [controls, owners],
   );
