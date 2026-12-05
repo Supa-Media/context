@@ -401,3 +401,24 @@ name: its earlier login still held them. Three rules, each general:
 **Simplifying it away costs:** a bot whose card moves loses every note it worked on until someone deletes rows by
 hand, and a dead session's name blocks the next one forever. Tested by `apps/convex/__tests__/noteMail/joinRelease.test.ts`,
 `apps/mcp/test/mailJoinRelease.test.mjs`, `apps/mcp/test/mailReads.test.mjs` ("a bind answers the other connections…") and the app's `__tests__/noteMail.test.ts` ("a name that left…").
+
+## Existing mail is archived and started fresh, open threads carried over (Seyi and Sayo, 2026-12-02)
+
+`projects/mail-threading/appendix.md` §4. Threads launched on 2026-12-03 and closed old untitled asks only by reading
+(`mailThreads.cjs` `archiveOld`), so every live mail note still held its whole history. `manage mail_archive`
+(`tools/mailArchive.js`, planned by `mail/archive.js`) is the move itself, an owner's, run once a month at most:
+
+- the note's whole text is copied byte for byte to `archive/mail-<yyyy>-<mm>/<same path>`, at the note's own visibility
+  (`team` only where the note reads `team`, otherwise `private`: a note held back to a group or a person is archived
+  private, never wider), and only then is the live note rewritten, against the version read;
+- the live note keeps its words above the mail and, in its mail block, every join and leave line and every line of each
+  thread the open view lists (waiting, open, or answered within the day), as written, so ids, states, waits and replies
+  read exactly as before; an untitled opener is given a topic from its first words, and each carried opener names
+  where its earlier mail went;
+- a note whose threads would read differently after (ids, states, open-ask count by the one counter the views use) is
+  left as it is and named; dry run is the default; a second run changes nothing.
+
+Archived mail is a record: `mailFoldersOf`, `threadsUnder`, the tally, the Mail page (`mailIndex.js`) and the bot watch
+(`botMail.js`, so the inbox, scorecards and routines) skip `archive/`, and `write action mail` refuses a mail note
+there. The bot watch also tells nobody when a save leaves an older line newest, which is what the rewrite does when the
+newest line was in a closed thread. Tested by `apps/mcp/test/mailArchive.test.mjs`.

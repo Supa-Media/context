@@ -60,6 +60,8 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   "dream_now",
   // Filling date properties across the whole context writes many notes at once: the owner's (`tools/fillDates.js`).
   "fill_dates",
+  // Archiving agent mail rewrites every mail note at once: the owner's (`tools/mailArchive.js`).
+  "mail_archive",
   // Texting the person is theirs alone: the control plane refuses anyone
   // but the owner of their own personal workspace (`lib/attention/ask.ts`).
   "notify_me",

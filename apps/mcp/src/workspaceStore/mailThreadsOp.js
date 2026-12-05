@@ -15,6 +15,7 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import { isWorkspaceObjectKey } from "./api.js";
+import { isArchivedPath } from "../mail/archive.js";
 
 const { parseMail } = mail;
 const { threadsOf } = mailThreads;
@@ -34,12 +35,15 @@ export function prefixesProblem(prefixes) {
   return null;
 }
 
-/** Every mail folder in the workspace (`<folder>/mail/` holding at least one note), at most `MAX_PREFIXES`, for a read of all agent mail. */
+/**
+ * Every mail folder in the workspace (`<folder>/mail/` holding at least one note), at most `MAX_PREFIXES`, for a read of all agent mail.
+ * Archived mail (`archive/`, `mail/archive.js`) is never one: it is a record, never counted, scored or listed.
+ */
 export function mailFoldersOf(store) {
   const folders = new Set();
-  for (const row of all(store.sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path LIKE '%mail/%' ORDER BY path"))) {
+  for (const row of all(store.sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND kind = 'file' AND path LIKE '%mail/%' AND substr(path, 1, 8) != 'archive/' ORDER BY path"))) {
     const match = typeof row.path === "string" ? /^((?:[^/]+\/)*mail\/)[^/]+$/.exec(row.path) : null;
-    if (match !== null && isNotePath(row.path)) folders.add(match[1]);
+    if (match !== null && isNotePath(row.path) && !isArchivedPath(row.path)) folders.add(match[1]);
     if (folders.size >= MAX_PREFIXES) break;
   }
   return [...folders];
@@ -55,7 +59,8 @@ const privateThread = (thread) => ({ id: null, kind: thread.kind, state: thread.
 export function threadsUnder(store, judge, { prefixes, all: everything = false, now = Date.now() }) {
   const notes = [];
   let read = 0;
-  for (const prefix of [...new Set(prefixes)]) {
+  // Archived mail is read by nobody's views: a prefix under `archive/` reads nothing.
+  for (const prefix of [...new Set(prefixes)].filter((prefix) => !isArchivedPath(prefix))) {
     const rows = all(
       store.sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE gone = 0 AND kind = 'file' AND substr(path, 1, ?) = ? ORDER BY path", prefix.length, prefix),
     ).filter((row) => typeof row.path === "string" && !row.path.slice(prefix.length).includes("/") && isNotePath(row.path));

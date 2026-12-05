@@ -35,6 +35,7 @@ import { hasMailBlock, mailReads } from "./mailReads.js";
 import { mailBots } from "./mailBots.js";
 import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
+import { isArchivedPath } from "../mail/archive.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
@@ -100,7 +101,7 @@ function tallyUnder(store, judge, prefixes, since) {
       const cursor = store.sql.exec("SELECT id, kind, path, storage_key FROM ws_rows WHERE id = ? AND gone = 0 LIMIT 1", row.note);
       const live = typeof cursor?.toArray === "function" ? cursor.toArray()[0] : undefined;
       const shaped = live ? { id: live.id, kind: live.kind, path: live.path, storageKey: live.storage_key ?? null } : null;
-      const inside = shaped !== null && (prefixes === null ? AGENT_MAIL_NOTE.test(shaped.path) : prefixes.some((prefix) => shaped.path.startsWith(prefix) && !shaped.path.slice(prefix.length).includes("/")));
+      const inside = shaped !== null && !isArchivedPath(shaped.path) && (prefixes === null ? AGENT_MAIL_NOTE.test(shaped.path) : prefixes.some((prefix) => shaped.path.startsWith(prefix) && !shaped.path.slice(prefix.length).includes("/")));
       paths.set(row.note, inside && judge.sees(shaped) ? shaped.path : null);
     }
     const path = paths.get(row.note);

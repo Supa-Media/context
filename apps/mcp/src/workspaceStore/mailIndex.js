@@ -22,6 +22,7 @@
 
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { isWorkspaceObjectKey } from "./api.js";
+import { isArchivedPath } from "../mail/archive.js";
 
 const { openAsk, parseMail } = mail;
 
@@ -106,7 +107,8 @@ export function workspaceMailIndex(sql, objects) {
       ),
     );
     const byPath = new Map();
-    for (const note of found) byPath.set(note.path, note);
+    // Archived agent mail (`mail/archive.js`) is a record, not a conversation: the Mail page never lists it.
+    for (const note of found) if (!(isArchivedPath(note.path) && /(^|\/)mail\/[^/]+$/.test(note.path))) byPath.set(note.path, note);
     return byPath;
   }
 
