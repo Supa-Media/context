@@ -19,7 +19,7 @@ const NOTES: Record<string, string> = {
   ].join("\n"),
   "areas/devops/Workhorse/mail/billy.md": [
     "```mail",
-    `- ${AT(30)} billy (Grok) to workhorse: [topic: Memory to staging] Sayo says yes.`,
+    `- ${AT(30)} billy (Grok) to workhorse: [topic: Memory to staging] Grace says yes.`,
     `- ${AT(29)} billy (Grok) to workhorse [close] [re ${AT(30)}]: done`,
     `- ${AT(5)} billy (Grok) to workhorse: [topic: Splice scan retry] One retry, preflight first.`,
     `- ${AT(4)} workhorse (Claude) to billy [re ${AT(5)}]: Preflight clean; retry run 46933199686 finished green.`,
@@ -40,7 +40,7 @@ export function AreaMailFixture() {
           tools={{
             notesIn: () => Object.keys(NOTES),
             read: async (path) => ({ text: NOTES[path] ?? "", encrypted: false }),
-            me: "@seyi",
+            me: "@ada",
             open: () => undefined,
           }}
         />

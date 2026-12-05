@@ -57,7 +57,7 @@ export function MeetingCardFixture({ warn, at }: { warn?: string; at?: string })
         log: [],
       },
       acked: { notes: 0, transcript: 0, log: 0 },
-      destination: { kind: "personalInbox", contextSlug: "seyi", folder: "0-inbox/meetings" },
+      destination: { kind: "personalInbox", contextSlug: "ada", folder: "0-inbox/meetings" },
       runningSince: new Date(Date.now() - 22_000).toISOString(),
       updatedAt: 0,
       attempts: 0,
