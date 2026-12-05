@@ -12,13 +12,14 @@
  *
  * ## Which part of the note
  *
- * A meaning passage is `MEANING_PASSAGE_CHARS` of the body with
- * `MEANING_PASSAGE_OVERLAP` shared with the next, so passage `n` starts
- * `n * (chars - overlap)` characters in. A database chunk is `CHUNK_CHARS`
- * with `CHUNK_OVERLAP`, so that offset sits in chunk `floor(offset / stride)`
- * at `offset % stride`, and every passage start falls inside one chunk with
- * a whole snippet after it (a chunk's stride is shorter than the chunk by
- * more than any snippet). The meaning body is trimmed and the database's is
+ * A meaning passage is a slice of the body, short at the head and long after
+ * (`meaningPassageStart` gives where each one starts: the head's stride is
+ * `MEANING_PASSAGE_CHARS - MEANING_PASSAGE_OVERLAP`, the tail's is
+ * `MEANING_TAIL_PASSAGE_CHARS - MEANING_TAIL_PASSAGE_OVERLAP`). A database
+ * chunk is `CHUNK_CHARS` with `CHUNK_OVERLAP`, so that offset sits in chunk
+ * `floor(offset / stride)` at `offset % stride`, and every passage start falls
+ * inside one chunk with a whole snippet after it (a chunk's stride is shorter
+ * than the chunk by more than any snippet). The meaning body is trimmed and the database's is
  * not, so a passage past the first can start a character or two early: the
  * snippet is the same words either way.
  *
@@ -37,16 +38,15 @@
  * that counts.
  */
 
-import { MEANING_PASSAGE_CHARS, MEANING_PASSAGE_OVERLAP } from "../meaning/project.js";
+import { meaningPassageStart } from "../meaning/project.js";
 import { CHUNK_CHARS, CHUNK_OVERLAP, FTS_TABLE } from "./project.js";
 
-const PASSAGE_STRIDE = MEANING_PASSAGE_CHARS - MEANING_PASSAGE_OVERLAP;
 const CHUNK_STRIDE = CHUNK_CHARS - CHUNK_OVERLAP;
 
 /** Where meaning passage `chunk` starts, as a database chunk and an offset into it. */
 export function chunkForPassage(chunk) {
   const passage = Number.isInteger(chunk) && chunk > 0 ? chunk : 0;
-  const offset = passage * PASSAGE_STRIDE;
+  const offset = meaningPassageStart(passage);
   const ord = Math.floor(offset / CHUNK_STRIDE);
   return { ord, at: offset - ord * CHUNK_STRIDE };
 }

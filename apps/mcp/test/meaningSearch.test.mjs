@@ -30,9 +30,13 @@ import {
   DELETE_BATCH,
 } from "../src/search/meaning/client.js";
 import {
+  MEANING_HEAD_PASSAGES,
   MEANING_MAX_PASSAGES,
+  MEANING_PASSAGE_CHARS,
+  MEANING_TAIL_PASSAGE_CHARS,
   meaningChangeFor,
   meaningIdsFor,
+  meaningPassageStart,
   meaningPassages,
   meaningTierFor,
   rankMeaningMatches,
@@ -356,6 +360,35 @@ test("passages carry the title, overlap, and stop at the cap", () => {
   for (const passage of passages) assert.ok(passage.startsWith("Rent"));
   // An empty file still has a name, and the name is worth finding by meaning.
   assert.deepEqual(meaningPassages("notes/empty.md", ""), ["empty"]);
+});
+
+test("passages are short at the head and long after, and reach as deep as the old layout", () => {
+  // Distinct words, so no two slices are alike and a wrong offset shows.
+  const body = Array.from({ length: 10_000 }, (_, i) => `n${String(i).padStart(5, "0")}`).join(" ");
+  const passages = meaningPassages("notes/deep.md", `# T\n\n${body}`);
+  assert.equal(passages.length, MEANING_MAX_PASSAGES);
+  passages.forEach((passage, i) => {
+    const length = i < MEANING_HEAD_PASSAGES ? MEANING_PASSAGE_CHARS : MEANING_TAIL_PASSAGE_CHARS;
+    const start = meaningPassageStart(i);
+    assert.equal(passage, `T\n\n${body.slice(start, start + length)}`, `passage ${i}`);
+  });
+  assert.ok(meaningPassageStart(MEANING_MAX_PASSAGES - 1) + MEANING_TAIL_PASSAGE_CHARS >= 47 * 1350 + 1500);
+});
+
+test("the head is 24 passages of 600 characters over the first 12,100; the 25th takes the tail", () => {
+  const passagesOf = (length) => meaningPassages("notes/edge.md", `# T\n\n${"x".repeat(length)}`);
+  assert.equal(passagesOf(12_100).length, 24);
+  assert.equal(passagesOf(12_101).length, 25);
+});
+
+test("a 2,000-character body is four head passages, starting every 500 characters", () => {
+  const body = Array.from({ length: 400 }, (_, i) => `w${String(i).padStart(4, "0")}`).join(" ").slice(0, 2_000);
+  const passages = meaningPassages("notes/short.md", `# T\n\n${body}`);
+  assert.equal(passages.length, 4);
+  assert.deepEqual([0, 1, 2, 3].map(meaningPassageStart), [0, 500, 1000, 1500]);
+  passages.forEach((passage, i) => {
+    assert.equal(passage, `T\n\n${body.slice(i * 500, i * 500 + 600)}`);
+  });
 });
 
 test("a group rule is private, and an unknown visibility has no tier", () => {

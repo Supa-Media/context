@@ -21,7 +21,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MEANING_DIMENSIONS } from "../src/search/meaning/embed.js";
 import { MeaningError } from "../src/search/meaning/errors.js";
-import { MEANING_MAX_PASSAGES, meaningIdsFor } from "../src/search/meaning/project.js";
+import { MEANING_MAX_PASSAGES, MEANING_PASSAGE_LAYOUT, meaningIdsFor } from "../src/search/meaning/project.js";
 import { createMeaningClient } from "../src/search/meaning/client.js";
 import {
   MEANING_PASS_CONCURRENCY,
@@ -101,7 +101,7 @@ test("a first pass embeds every note and records each version", async () => {
     { embedded: pass.embedded, notesIndexed: pass.notesIndexed, notesPending: pass.notesPending, ready: pass.ready },
     { embedded: 2, notesIndexed: 2, notesPending: 0, ready: true },
   );
-  assert.deepEqual(stateOf(store), { v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "a.md": "v1", "b.md": "v1" } });
+  assert.deepEqual(stateOf(store), { v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "a.md": "v1", "b.md": "v1" } });
   assert.deepEqual(new Set(index.upserts.map((vector) => vector.metadata.path)), new Set(["a.md", "b.md"]));
 });
 
@@ -109,7 +109,7 @@ test("an unchanged note is not embedded again; a changed one is", async () => {
   const store = memoryStore({
     "a.md": "alpha",
     "b.md": "bravo two",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "a.md": "v1", "b.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "a.md": "v1", "b.md": "v1" } }),
   });
   const index = fakeIndex();
   const census = new Map([["a.md", "v1"], ["b.md", "v2"]]);
@@ -121,7 +121,7 @@ test("an unchanged note is not embedded again; a changed one is", async () => {
 
 test("a note gone from the bucket leaves the index and the map", async () => {
   const store = memoryStore({
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "old.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "old.md": "v1" } }),
   });
   // It was long: twenty passages.
   const ids = await meaningIdsFor("old.md");
@@ -135,7 +135,7 @@ test("a note gone from the bucket leaves the index and the map", async () => {
 
 test("a short note gone from the bucket costs no more than it did under the old cap", async () => {
   const store = memoryStore({
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "old.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "old.md": "v1" } }),
   });
   const ids = await meaningIdsFor("old.md");
   const index = fakeIndex({ present: new Set(ids.slice(0, 1)) });
@@ -147,7 +147,7 @@ test("a short note gone from the bucket costs no more than it did under the old 
 test("a map from an earlier life of the index is ignored", async () => {
   const store = memoryStore({
     "a.md": "alpha",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g-old", passages: MEANING_MAX_PASSAGES, notes: { "a.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g-old", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "a.md": "v1" } }),
   });
   assert.equal((await readMeaningState(store, "g-new")).size, 0);
   const index = fakeIndex();
@@ -336,7 +336,7 @@ test("a note no longer than before deletes nothing", async () => {
 
 test("a refused Vectorize delete retains its safe diagnostics for the pass log", async () => {
   const store = memoryStore({
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "gone.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "gone.md": "v1" } }),
   });
   const fetchImpl = async (url) => url.endsWith("/get_by_ids")
     ? new Response(JSON.stringify({ success: true, result: [] }), { status: 200 })
@@ -359,10 +359,10 @@ test("a refused Vectorize delete retains its safe diagnostics for the pass log",
 });
 
 test("a pass that fails part-way keeps the notes that already landed", async () => {
-  // Twelve passages a note, read eight notes at a time, so the first three
+  // Twelve passages a note under the current layout, read eight notes at a time, so the first three
   // groups (twenty-four notes) fill one held batch and the second batch's
   // upsert is the one that is refused.
-  const long = "word ".repeat(3_200);
+  const long = "word ".repeat(1_200);
   const files = {};
   const census = new Map();
   for (let i = 0; i < 30; i += 1) {
@@ -396,7 +396,7 @@ test("a listing cut short removes nothing from the part it did not reach", async
   const store = memoryStore({ "a/one.md": "one" });
   store.objects.set(
     MEANING_STATE_KEY,
-    JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "a/one.md": "v1", "a/gone.md": "v1", "b/unlisted.md": "v1" } }),
+    JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "a/one.md": "v1", "a/gone.md": "v1", "b/unlisted.md": "v1" } }),
   );
   const index = fakeIndex();
   const pass = await meaningPass(store, {
@@ -458,6 +458,7 @@ test("a map written under the old twelve-passage cap re-embeds the notes that fi
     [MEANING_STATE_KEY]: JSON.stringify({
       v: 1,
       generation: "g1",
+      layout: MEANING_PASSAGE_LAYOUT,
       notes: { "meetings/grant.md": "v1", "notes/short.md": "v1", "meetings/gone.md": "v1" },
     }),
   });
@@ -490,6 +491,32 @@ test("a map written under the old twelve-passage cap re-embeds the notes that fi
   assert.equal(again.upserts.length, 0);
 });
 
+/**
+ * 2026-12-05: the passage layout changed (600/100 for the head, 1,500/150 for
+ * the tail). A map with no layout was cut under the old one, so every note it
+ * holds is embedded again, once; a note the census no longer has is deleted.
+ */
+test("a map cut under another passage layout embeds every note again, once", async () => {
+  const store = memoryStore({ "a.md": "# A\n\nalpha", "b.md": "# B\n\nbravo" });
+  store.objects.set(
+    MEANING_STATE_KEY,
+    JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "a.md": "v1", "b.md": "v1", "gone.md": "v1" } }),
+  );
+  const census = new Map([["a.md", "v1"], ["b.md", "v1"]]);
+  const index = fakeIndex({ present: new Set((await meaningIdsFor("gone.md")).slice(0, 12)) });
+  const pass = await meaningPass(store, { client: index, embed, census, visibilityOf: team, generation: "g1" });
+  assert.equal(pass.failure, null);
+  assert.equal(pass.embedded, 2);
+  assert.deepEqual(index.deletes, (await meaningIdsFor("gone.md")).slice(0, 12));
+  assert.equal(stateOf(store).layout, MEANING_PASSAGE_LAYOUT);
+  assert.deepEqual(Object.keys(stateOf(store).notes).sort(), ["a.md", "b.md"]);
+
+  const again = fakeIndex();
+  const next = await meaningPass(store, { client: again, embed, census, visibilityOf: team, generation: "g1" });
+  assert.equal(next.embedded, 0);
+  assert.equal(again.upserts.length, 0);
+});
+
 test("a note the listing gave no size for counts as big when the cap grows", async () => {
   const store = memoryStore({
     "a.md": "# A\n\nalpha",
@@ -508,7 +535,7 @@ test("a note the listing gave no size for counts as big when the cap grows", asy
 test("a map already at the current cap sends nothing round again", async () => {
   const store = memoryStore({
     "big.md": `# Big\n\n${"word ".repeat(20_000)}`,
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, notes: { "big.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "big.md": "v1" } }),
   });
   const pass = await meaningPass(store, {
     client: fakeIndex(),

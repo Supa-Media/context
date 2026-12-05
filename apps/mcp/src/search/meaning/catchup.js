@@ -64,10 +64,10 @@ function isRefusedInput(error) {
 import { isNoteId } from "../../store/noteIdKeys.js";
 import {
   MEANING_MAX_PASSAGES,
-  MEANING_PASSAGE_CHARS,
-  MEANING_PASSAGE_OVERLAP,
+  MEANING_PASSAGE_LAYOUT,
   deleteStaleTails,
   meaningChangeFor,
+  meaningPassageStart,
   removePassages,
   repathPassages,
 } from "./project.js";
@@ -75,7 +75,7 @@ import {
 export const MEANING_STATE_KEY = `${SEARCH_PREFIX}meaning/v1/state.json`;
 
 /**
- * Notes one pass may embed. 48 passages each at most, 32 to a model call.
+ * Notes one pass may embed. 64 passages each at most, 32 to a model call.
  * Each pass also lists the bucket for its census, so a pass does enough
  * embedding to make that listing worth it: a 9,000-note workspace is about
  * ninety passes, inside one chain of `MEANING_PASS_CHAIN`.
@@ -106,9 +106,13 @@ export async function readMeaningState(store, generation) {
   return (await readState(store, generation)).notes;
 }
 
-/** The map, the path each id's passages carry, and the passage cap it was written under. */
+/**
+ * The map, the path each id's passages carry, the passage cap it was written
+ * under, and the passage layout (`undefined` for a map written before layouts
+ * were recorded).
+ */
 async function readState(store, generation) {
-  const none = { notes: new Map(), paths: new Map(), passages: MEANING_MAX_PASSAGES };
+  const none = { notes: new Map(), paths: new Map(), passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT };
   try {
     const object = await store.get(MEANING_STATE_KEY);
     if (!object) return none;
@@ -134,21 +138,24 @@ async function readState(store, generation) {
       if (notes.has(key) && isNoteId(key) && typeof path === "string" && path) paths.set(key, path);
     }
     const passages = Number.isInteger(parsed.passages) && parsed.passages > 0 ? parsed.passages : LEGACY_MAP_PASSAGES;
-    return { notes, paths, passages };
+    const layout = typeof parsed.layout === "string" ? parsed.layout : undefined;
+    return { notes, paths, passages, layout };
   } catch {
     return none;
   }
 }
 
 /**
- * Bytes a note can be and still have fit a cap of `passages` whole. A passage
- * advances by its length less the overlap, and the title, headings and front
- * matter are not body, so a note smaller than this did not reach the cap's
- * last passage; one this size or over may have, and is embedded again. Bytes
- * are never fewer than characters, so this only ever over-counts.
+ * Bytes a note can be and still have fit a cap of `passages` whole: the offset
+ * the first passage past the cap would start at (`meaningPassageStart`). A
+ * note smaller than this did not reach the cap's last passage; one this size
+ * or over may have, and is embedded again. The title, headings and front
+ * matter are not body, and bytes are never fewer than characters, so this
+ * only ever over-counts. A map written under an older, wider layout gives a
+ * larger number than its passages really reached, which is the safe side.
  */
 export function bytesThatFit(passages) {
-  return passages * (MEANING_PASSAGE_CHARS - MEANING_PASSAGE_OVERLAP);
+  return meaningPassageStart(passages);
 }
 
 const byKey = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0);
@@ -162,6 +169,7 @@ async function writeMeaningState(store, generation, notes, paths) {
       v: STATE_VERSION,
       generation,
       passages: MEANING_MAX_PASSAGES,
+      layout: MEANING_PASSAGE_LAYOUT,
       notes: Object.fromEntries(sorted),
       ...(held.length > 0 ? { paths: Object.fromEntries(held) } : {}),
     }),
@@ -261,7 +269,7 @@ export async function meaningPass(
     sizeOf = () => null,
   },
 ) {
-  const { notes, paths, passages: mapPassages } = await readState(store, generation);
+  const { notes, paths, passages: mapPassages, layout: mapLayout } = await readState(store, generation);
   const diffOf = () => meaningDiff(census, notes, regionComplete, { pathOf, paths, complete: indexPending === 0 });
   const result = { embedded: 0, repathed: 0, deleted: 0, failure: null, failureCause: null, failureOperation: null, providerCodes: [], probeStatus: null, inputChars: null };
   let dirty = false;
@@ -319,13 +327,24 @@ export async function meaningPass(
   let adopted = [];
   let removed = [];
   try {
-    // A map written under a smaller passage cap: the notes big enough to
-    // have filled it forget their version, so they are embedded again, whole.
-    // Sizes come from the census's own listing, so this costs no request.
-    // Only paths the census still has: one that is gone keeps its entry and
-    // is deleted below with every id it can have. Once; then the map says
-    // the new cap. A size the listing did not report counts as big.
-    if (mapPassages < MEANING_MAX_PASSAGES) {
+    // A map without a layout was written under the 1,500/150 layout, and a
+    // map under another layout cut its passages at other offsets. Changing
+    // the layout is a full re-embed (the backfill), paced by the pass's note
+    // cap like any other embed. Every key keeps its entry but forgets its
+    // version, so each census note is embedded again, and a key the census no
+    // longer has is still deleted below. Resetting every key, not only the
+    // census's, also stops a path key from being adopted from passages cut
+    // the old way.
+    if (mapLayout !== MEANING_PASSAGE_LAYOUT) {
+      for (const key of notes.keys()) notes.set(key, "");
+      dirty = true;
+    } else if (mapPassages < MEANING_MAX_PASSAGES) {
+      // A map written under a smaller passage cap: the notes big enough to
+      // have filled it forget their version, so they are embedded again, whole.
+      // Sizes come from the census's own listing, so this costs no request.
+      // Only paths the census still has: one that is gone keeps its entry and
+      // is deleted below with every id it can have. Once; then the map says
+      // the new cap. A size the listing did not report counts as big.
       const fit = bytesThatFit(mapPassages);
       for (const key of [...notes.keys()]) {
         if (!census.has(key)) continue;

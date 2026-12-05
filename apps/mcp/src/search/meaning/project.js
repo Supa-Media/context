@@ -19,10 +19,29 @@
  * It was 12 (about 16,000 characters) until 2026-10-10, which cut a recorded
  * meeting off a little past its half-hour mark: the owner searched "leaving
  * the team" for a 51-minute call where someone talks about not doing their
- * role anymore, and that part of the transcript was never in the index. 48
- * covers about 65,000 characters, a call of an hour and a half. Raising it
- * again is safe the same way: the catch-up pass re-embeds the notes that
- * filled the old cap (`catchup.js`, `passages` in its map).
+ * role anymore, and that part of the transcript was never in the index. Then
+ * 48 passages of 1,500 characters covered about 65,000 characters, a call of
+ * an hour and a half. Raising it again is safe the same way: the catch-up pass
+ * re-embeds the notes that filled the old cap (`catchup.js`, `passages` in its
+ * map).
+ *
+ * ## Head passages are short
+ *
+ * The first `MEANING_HEAD_PASSAGES` (24) passages are about a paragraph each,
+ * `MEANING_PASSAGE_CHARS` (600) with `MEANING_PASSAGE_OVERLAP` (100), so they
+ * cover about the first 12,000 characters of body. A passage holds one fact,
+ * and two sibling notes that share a title are told apart by the fact a
+ * question asks about. After that, passages are `MEANING_TAIL_PASSAGE_CHARS`
+ * (1,500) with `MEANING_TAIL_PASSAGE_OVERLAP` (150), so the cap of 64 still
+ * reaches about 66,000 characters (12,000 + 39 * 1,350 + 1,500), at least the
+ * 65,000 the 48 x 1,500 layout reached, and a 51-minute call stays covered.
+ * This was an A/B experiment on 2026-12-05 for Enterprise RAG first-hit, with
+ * near-duplicate sibling notes as the case it was run for.
+ *
+ * Ids stay enumerable: the list is a fixed `MEANING_MAX_PASSAGES` long
+ * whatever the layout. Removals still delete the first `REMOVE_HEAD` unasked
+ * and the rest only where present. The catch-up map records
+ * `MEANING_PASSAGE_LAYOUT`, so a change to the layout re-embeds every note.
  *
  * ## Ids carry no path
  *
@@ -47,9 +66,30 @@ import { chunkText } from "../d1/project.js";
 import { indexableText } from "../../encryption.js";
 import { isNoteId } from "../../store/noteIdKeys.js";
 
-export const MEANING_PASSAGE_CHARS = 1_500;
-export const MEANING_PASSAGE_OVERLAP = 150;
-export const MEANING_MAX_PASSAGES = 48;
+export const MEANING_PASSAGE_CHARS = 600;
+export const MEANING_PASSAGE_OVERLAP = 100;
+export const MEANING_HEAD_PASSAGES = 24;
+export const MEANING_TAIL_PASSAGE_CHARS = 1_500;
+export const MEANING_TAIL_PASSAGE_OVERLAP = 150;
+export const MEANING_MAX_PASSAGES = 64;
+
+/** The layout a map records, so a change to any of the numbers above re-embeds every note. */
+export const MEANING_PASSAGE_LAYOUT = `${MEANING_PASSAGE_CHARS}/${MEANING_PASSAGE_OVERLAP}x${MEANING_HEAD_PASSAGES}+${MEANING_TAIL_PASSAGE_CHARS}/${MEANING_TAIL_PASSAGE_OVERLAP}`;
+
+const HEAD_STRIDE = MEANING_PASSAGE_CHARS - MEANING_PASSAGE_OVERLAP;
+const TAIL_STRIDE = MEANING_TAIL_PASSAGE_CHARS - MEANING_TAIL_PASSAGE_OVERLAP;
+const HEAD_END = MEANING_HEAD_PASSAGES * HEAD_STRIDE;
+
+/**
+ * Where passage `index` starts, in characters of the trimmed body. Passages
+ * `0` to `MEANING_HEAD_PASSAGES - 1` are the short head; the rest the long tail.
+ */
+export function meaningPassageStart(index) {
+  if (!Number.isInteger(index) || index < 0) return 0;
+  return index < MEANING_HEAD_PASSAGES
+    ? index * HEAD_STRIDE
+    : HEAD_END + (index - MEANING_HEAD_PASSAGES) * TAIL_STRIDE;
+}
 
 /** The tier one visibility's passages are written at, or `undefined`. */
 export function meaningTierFor(visibility) {
@@ -90,6 +130,19 @@ export async function meaningIdsFor(key) {
 }
 
 /**
+ * The slices of a trimmed body one note's passages are cut from, in passage
+ * order: the head at `MEANING_PASSAGE_CHARS`, then the tail at
+ * `MEANING_TAIL_PASSAGE_CHARS`. Passage `i` starts at `meaningPassageStart(i)`.
+ */
+export function meaningBodyParts(body) {
+  if (body.length === 0) return [""];
+  const head = chunkText(body.slice(0, HEAD_END + MEANING_PASSAGE_OVERLAP), MEANING_PASSAGE_CHARS, MEANING_PASSAGE_OVERLAP);
+  if (body.length <= HEAD_END + MEANING_PASSAGE_OVERLAP) return head;
+  const tail = chunkText(body.slice(HEAD_END), MEANING_TAIL_PASSAGE_CHARS, MEANING_TAIL_PASSAGE_OVERLAP);
+  return [...head, ...tail];
+}
+
+/**
  * The texts to fingerprint for one note, in passage order.
  *
  * Always at least one when the note has a title or any words, so a note with
@@ -104,7 +157,7 @@ export function meaningPassages(path, content) {
   const title = typeof fields.title === "string" ? fields.title.trim() : "";
   const body = typeof fields.body === "string" ? fields.body.trim() : "";
   if (!title && !body) return [];
-  const bodies = body ? chunkText(body, MEANING_PASSAGE_CHARS, MEANING_PASSAGE_OVERLAP) : [""];
+  const bodies = body ? meaningBodyParts(body) : [""];
   return bodies
     .slice(0, MEANING_MAX_PASSAGES)
     .map((part) => [title, part].filter((piece) => piece.length > 0).join("\n\n"));
@@ -138,7 +191,7 @@ function passageMetadata(path, noteId, chunk, tier) {
 
 /**
  * Ids asked for at once when re-pathing: one `get_by_ids` request's worth,
- * which holds every passage of a note of up to about 27,000 characters.
+ * which holds every passage of a note of up to about 10,100 characters.
  */
 const REPATH_FIRST = 20;
 

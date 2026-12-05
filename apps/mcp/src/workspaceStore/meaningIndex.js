@@ -29,7 +29,7 @@
 
 import { effectiveVisibility } from "../privacy/engine.js";
 import { isIndexableNote } from "../search/indexable.js";
-import { meaningPassages, meaningTierFor } from "../search/meaning/project.js";
+import { MEANING_PASSAGE_LAYOUT, meaningPassages, meaningTierFor } from "../search/meaning/project.js";
 import { EMBED_BATCH, MEANING_DIMENSIONS } from "../search/meaning/embed.js";
 import { parsedRules } from "./serve.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
@@ -53,8 +53,12 @@ export const QUERY_TOP_K = 50;
 /** Passages scored by their bytes after the bits' scan. */
 export const CANDIDATES = 400;
 const WORDS = MEANING_DIMENSIONS / 32;
-/** The index's own layout; an index from an earlier one is emptied and built again. */
-const LAYOUT = "1";
+/**
+ * The index's own layout; an index from an earlier one is emptied and built again. It carries the passage layout
+ * (`MEANING_PASSAGE_LAYOUT`), so a change to how notes are cut into passages rebuilds every object's index rather than
+ * leaving passages cut the old way, whose chunk numbers would point snippets at the wrong words.
+ */
+const LAYOUT = `2:${MEANING_PASSAGE_LAYOUT}`;
 const TIERS = ["private", "team"];
 /** Ids per `IN (...)`: a Durable Object binds at most 100 parameters a statement. */
 const IN_BATCH = 90;

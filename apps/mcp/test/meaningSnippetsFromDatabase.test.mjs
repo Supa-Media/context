@@ -94,13 +94,15 @@ test("one statement, no note read: snippets for every note the words missed", as
 
 test("a later passage shows its own words, as reading the note would", async () => {
   assert.deepEqual(chunkForPassage(0), { ord: 0, at: 0 });
-  assert.equal(chunkForPassage(5).ord, 1);
+  // Passage 5 starts at 2,500 characters, still in the first chunk; passage 8 at 4,000, in the second.
+  assert.equal(chunkForPassage(5).ord, 0);
+  assert.deepEqual(chunkForPassage(8), { ord: 1, at: 200 });
   const notes = { "logs/field.md": LONG };
   const fromDatabase = world(notes);
   const fromBucket = world(notes, { state: null });
   delete fromBucket.store.searchIndex;
   try {
-    for (const chunk of [0, 2, 5, 7]) {
+    for (const chunk of [0, 2, 5, 8, 20]) {
       const [database, bucket] = await Promise.all([
         meaningOnly(fromDatabase.store, [match("logs/field.md", 0.8, chunk)]),
         meaningOnly(fromBucket.store, [match("logs/field.md", 0.8, chunk)]),

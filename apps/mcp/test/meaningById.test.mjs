@@ -24,7 +24,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MEANING_DIMENSIONS } from "../src/search/meaning/embed.js";
 import { MEANING_STATE_KEY, meaningPass } from "../src/search/meaning/catchup.js";
-import { meaningIdsFor, meaningKeyOf, repathPassages } from "../src/search/meaning/project.js";
+import { MEANING_MAX_PASSAGES, MEANING_PASSAGE_LAYOUT, meaningIdsFor, meaningKeyOf, repathPassages } from "../src/search/meaning/project.js";
 import { attachMeaningIndex, writeMeaningNote } from "../src/search/meaning/store.js";
 import { followChangeAfterResponse } from "../src/search/writeProjection.js";
 import { listNoteObjects } from "../src/search/shards/listing.js";
@@ -190,7 +190,7 @@ const team = () => "team";
 test("the catch-up re-paths a renamed note from its stored vectors", async () => {
   const store = passStore({
     "b/two.md": "# One\n\nwords",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { [ALPHA]: "v1" }, paths: { [ALPHA]: "a/one.md" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { [ALPHA]: "v1" }, paths: { [ALPHA]: "a/one.md" } }),
   });
   const index = fakeVectorize();
   const [id] = await meaningIdsFor(ALPHA);
@@ -220,7 +220,7 @@ test("the catch-up re-paths a renamed note from its stored vectors", async () =>
 test("a map of paths moves over to ids without a gap, and without the model", async () => {
   const store = passStore({
     "a/one.md": "# One\n\nwords",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { "a/one.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "a/one.md": "v1" } }),
   });
   const index = fakeVectorize();
   const [oldId] = await meaningIdsFor("a/one.md");
@@ -255,7 +255,7 @@ test("a map of paths moves over to ids without a gap, and without the model", as
 test("a note changed since the path map is embedded under its id, and the path's passages go after", async () => {
   const store = passStore({
     "a/one.md": "# One\n\nnew words",
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { "a/one.md": "v1" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { "a/one.md": "v1" } }),
   });
   const index = fakeVectorize();
   const [oldId] = await meaningIdsFor("a/one.md");
@@ -285,7 +285,7 @@ test("a note changed since the path map is embedded under its id, and the path's
 
 test("an id a cut-short listing did not reach is kept", async () => {
   const store = passStore({
-    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: 48, notes: { [ALPHA]: "v1" }, paths: { [ALPHA]: "a/one.md" } }),
+    [MEANING_STATE_KEY]: JSON.stringify({ v: 1, generation: "g1", passages: MEANING_MAX_PASSAGES, layout: MEANING_PASSAGE_LAYOUT, notes: { [ALPHA]: "v1" }, paths: { [ALPHA]: "a/one.md" } }),
   });
   const deletes = [];
   const client = {
