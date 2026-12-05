@@ -11,6 +11,9 @@
  *   each pick is the page's own property write (`choose`).
  * - **Area**: the area the project serves, picked as the page picks it.
  *
+ * Under Rank, "Set by" says who last set the rank and when, from the note's
+ * stamp (`rankedBy`), as a read-only row with the bot's own face when it is one.
+ *
  * A member sees the three as words, with nothing to press.
  */
 
@@ -23,10 +26,14 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FolderItem } from "../model";
 import { NEW_FRONT_NOTE } from "../model";
+import { OwnerFace } from "../Glyphs";
 import { PropertyValue } from "../PropertyValue";
 import { percentOf, rankOf } from "../taskProps";
-import { textOf } from "../items";
+import { faceFor } from "../taskFace";
+import { textOf, type ItemActions } from "../items";
 import { planGroupDrop, runGroupDrop, type GroupDropRun } from "../projects/dropPlans";
+import { rankedBy } from "../projects/rankMoves";
+import { daysAgo } from "../projects/projectFilters";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
 
@@ -37,6 +44,8 @@ export const PERCENT_STEPS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as con
 export interface PanelProjectWrites {
   /** Every project in the folder (the Backlog folder left out): the ranks are the folder's. */
   readonly items: readonly FolderItem[];
+  /** The viewer's handle, stamped as who set a rank (`rankMoves.ts`); null where the page does not know it. */
+  readonly viewer: string | null;
   /** Several writes as one change with one undo (`useTaskActions`'s `performMany`); null for who may not write. */
   readonly performMany: GroupDropRun["performMany"];
   /** The areas the project can serve (`useAreaChoices`); absent where there are none to offer. */
@@ -47,11 +56,16 @@ export function PanelProjectRows({
   item,
   write,
   projects,
+  actions,
+  now,
 }: {
   item: FolderItem;
   /** Null for somebody who may not write: the rows are then words. */
   write: ((key: string, value: string | null) => void) | null;
   projects: PanelProjectWrites;
+  /** The faces a "Set by" name is drawn with (`faceFor`). */
+  actions: Pick<ItemActions, "faceOf" | "owners">;
+  now: number;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [percentAt, setPercentAt] = useState<Anchor | undefined>(undefined);
@@ -65,10 +79,26 @@ export function PanelProjectRows({
   );
   const at = ranked.findIndex((each) => each.path === item.path);
   const run = (group: "ranked" | "unranked", before: string | null) => {
-    const plan = planGroupDrop({ by: "rank", items: projects.items, dragged: item.path, group, before, onHeader: false, groupEmpty: false, write: null });
+    const plan = planGroupDrop({
+      by: "rank",
+      items: projects.items,
+      dragged: item.path,
+      group,
+      before,
+      onHeader: false,
+      groupEmpty: false,
+      write: null,
+      stamp: { by: projects.viewer, now },
+    });
     runGroupDrop(plan, { performMany: projects.performMany, write: null, say: null });
   };
   const canMove = write !== null && projects.performMany !== null;
+  const stamped = rankedBy(item.properties);
+  const face = stamped === null ? null : faceFor(actions, stamped.by);
+  const setBy =
+    stamped === null || face === null
+      ? null
+      : `${face.kind === "bot" || face.kind === "person" ? face.name : stamped.by}${stamped.at === null ? "" : ` · ${daysAgo(stamped.at, now)}`}`;
   return (
     <>
       <Row label="Rank" testID="task-panel-rank">
@@ -102,6 +132,16 @@ export function PanelProjectRows({
           </View>
         )}
       </Row>
+      {face === null || setBy === null ? null : (
+        <Row label="Set by" testID="task-panel-ranked-by">
+          <View style={styles.wrap}>
+            <OwnerFace face={face} size={16} />
+            <Text variant="tree" style={styles.value}>
+              {setBy}
+            </Text>
+          </View>
+        </Row>
+      )}
       <Row label="Percent" testID="task-panel-percent">
         {write === null ? (
           <Text variant="tree" style={percent === null ? styles.muted : styles.value}>

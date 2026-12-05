@@ -35,7 +35,7 @@ function note(title: string, properties: Record<string, Value>, words: string): 
 const DAY = 24 * 60 * 60_000;
 
 /**
- * The Projects redesign's folder (`redesign=1`, the plan, step 12): six ranked projects, four unranked ones with
+ * The Projects redesign's folder (`redesign=1`, the plan, step 12): seven ranked projects, four unranked ones with
  * different days since they changed, a risk, a stalled one, a long name, percents, areas, and owners that are two
  * people and two bots, one of them with no picture. Fake names only.
  */
@@ -53,6 +53,8 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
     ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "4", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
     ranked(`${PROJECTS}/website-refresh/overview.md`, 20, { status: "to do", priority: "5", owner: ["@ada", "@bo"], percent: "0", area: "Marketing" }, "Website refresh", "New photos and a new menu page."),
     ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "6", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
+    // A bot moved this rank a day ago from 5: the List's marker and Undo, and the panel's "Set by" (the stamp is fake).
+    ranked(`${PROJECTS}/menu-costing.md`, 1, { status: "to do", priority: "7", owner: "@ada", "ranked-by": "Lint Bot", "ranked-at": new Date(Date.now() - DAY).toISOString(), "ranked-from": "5" }, "Menu costing", "Price every dish against this month's supplier invoices."),
     [`${PROJECTS}/courtyard.md`, note("Courtyard seating", { status: "to do", owner: "@ada", percent: "20" }, "Chairs and tables for the yard."), 1],
     [`${PROJECTS}/rota.md`, note("Staff rota for spring", { status: "finished" }, "Done in the spring."), 6],
     [`${PROJECTS}/training.md`, note("Training for the new till", { status: "to do", owner: "Mail Bot" }, "Walk every shift through the till."), 9],

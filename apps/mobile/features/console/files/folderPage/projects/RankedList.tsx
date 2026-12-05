@@ -30,6 +30,8 @@ import type { FolderItem } from "../model";
 import { faceFor } from "../taskFace";
 import { areaLabelOf, daysAgo, filterProjects, groupProjects, healthOf, NO_AREA, type ProjectFilter, type ProjectGroup, type ProjectGroupBy } from "./projectFilters";
 import { planGroupDrop, type GroupDropPlan } from "./dropPlans";
+import { botRankChange, rankUndoPlan, undoneRank } from "./rankMoves";
+import { wroteMessage } from "../tasks/taskEdits";
 import { percentOf, ownersOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
@@ -53,6 +55,8 @@ export interface RankedListProps {
   readonly filter: ProjectFilter;
   readonly onState: (next: { by: ProjectGroupBy; filter: ProjectFilter }) => void;
   readonly now: number;
+  /** The viewer's handle, stamped as who sets a rank (`rankMoves.ts`); null where the page does not know it. */
+  readonly viewer: string | null;
   readonly owners?: OwnerChoice;
   readonly faceOf?: (owner: string) => Face;
   /** Whether this somebody may write: a drop and a write are offered only then. */
@@ -101,6 +105,7 @@ export function RankedList(props: RankedListProps) {
     setFilter({ ...filter, [kind]: next });
   };
 
+  const stamp = { by: props.viewer, now };
   const drop = (path: string, group: ProjectGroup<FolderItem>, before: string | null, onHeader: boolean, groupEmpty: boolean) => {
     const plan: GroupDropPlan = planGroupDrop({
       by,
@@ -111,10 +116,16 @@ export function RankedList(props: RankedListProps) {
       onHeader,
       groupEmpty,
       write: writeOf(group, by),
+      stamp,
     });
     if (plan.kind === "write") void props.performMany?.(plan.planned, plan.message);
     else if (plan.kind === "field") props.write?.(plan.item, plan.key, plan.value);
     else if (plan.kind === "refuse") void props.performMany?.([{ ok: false, problem: plan.note }], () => "");
+  };
+
+  /** Puts a bot's rank change back to the rank it had, as one rank write with its own stamp (`rankUndoPlan`). */
+  const undo = (item: FolderItem) => {
+    void props.performMany?.([rankUndoPlan(item, stamp)], () => wroteMessage(item.target, [["priority", undoneRank(item)]]));
   };
 
   const menuItems =
@@ -184,6 +195,7 @@ export function RankedList(props: RankedListProps) {
                   faceOf={props.faceOf}
                   owners={props.owners}
                   onOpen={props.onOpen}
+                  onUndo={() => undo(item)}
                   onDrop={(path, zone) => {
                     const next = group.items[index + 1]?.path ?? null;
                     drop(path, group, zone === "below" ? next : item.path, false, false);
@@ -257,6 +269,7 @@ function RankedRow({
   faceOf,
   owners,
   onOpen,
+  onUndo,
   onDrop,
 }: {
   item: FolderItem;
@@ -267,13 +280,14 @@ function RankedRow({
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
   onOpen: (item: FolderItem) => void;
+  onUndo: () => void;
   onDrop: (path: string, zone: "above" | "middle" | "below") => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [lifted, setLifted] = useState(false);
   const card = useCardDrag({ path: item.path, enabled: canWrite, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: (zone) => onDrop(item.path, zone) });
-  const trail = <RankedTrail item={item} now={now} narrow={narrow} faceOf={faceOf} owners={owners} />;
+  const trail = <RankedTrail item={item} now={now} narrow={narrow} canWrite={canWrite} faceOf={faceOf} owners={owners} onUndo={onUndo} />;
   return (
     <View ref={card as never} style={lifted ? styles.lifted : undefined}>
       <View ref={rowDrop as never}>
@@ -294,17 +308,23 @@ function RankedTrail({
   item,
   now,
   narrow,
+  canWrite,
   faceOf,
   owners,
+  onUndo,
 }: {
   item: FolderItem;
   now: number;
   narrow: boolean;
+  canWrite: boolean;
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
+  onUndo: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const health = healthOf(item, now);
+  // A bot's rank change from the last 7 days says so, with an Undo; on a phone the words go and the Undo stays.
+  const mark = botRankChange(item.properties, now);
   const owner = ownersOf(item.properties)[0];
   const percent = percentOf(item.properties);
   const face = faceFor({ ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) }, owner);
@@ -316,6 +336,12 @@ function RankedTrail({
           {health.label}
         </Pill>
       )}
+      {mark === null || narrow ? null : (
+        <Text variant="meta" numberOfLines={1} style={styles.owner} testID="projects-rank-mark">
+          {`${mark.name} changed rank`}
+        </Text>
+      )}
+      {mark === null || !canWrite ? null : <Button label="Undo" kind="quiet" size="sm" onPress={onUndo} testID="projects-undo-rank" />}
       {narrow || owner === undefined ? null : (
         <Text variant="meta" numberOfLines={1} style={styles.owner} testID="projects-owner">
           {ownerLabel(owners, owner)}

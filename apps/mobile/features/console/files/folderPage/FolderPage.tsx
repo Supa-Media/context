@@ -44,6 +44,7 @@ import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
 import { columnDropFor } from "./projects/dropPlans";
+import { viewerHandle } from "./projects/rankMoves";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
@@ -266,6 +267,8 @@ export function FolderPage({
   const siblingsInUse = useMemo(() => ownersInUse(siblings), [siblings]);
   // The viewer's own words are asked about only where a List can say "Mine": a projects folder.
   const me = isProjectsFolder(folder) ? host?.me : undefined;
+  // Who a rank write is stamped as (`ranked-by`): the viewer's handle, as the page holds it.
+  const viewer = viewerHandle(me);
   const ownerWords = useMemo(() => [...inUse, ...siblingsInUse, ...(me ?? [])], [inUse, siblingsInUse, me]);
   const resolved = useOwnerLabels(host?.source.resolveOwners, ownerWords);
   // The bots folder beside the Areas folder, and each bot's folder in it, is drawn as the bots (`areas/useBotsFolder.ts`).
@@ -306,6 +309,8 @@ export function FolderPage({
   const edits = useStatusEdits(loaded, folder, statuses, summary === null ? null : { target: summary.target, creates: summary.creates });
   const [editing, setEditing] = useState(false);
   const [tidyProblem, setTidyProblem] = useState<string | null>(null);
+  /** The ranked List's drawn width, measured; 0 before its first layout. */
+  const [rankedDrawn, setRankedDrawn] = useState(0);
   // The whole about note, in a sheet where the side panel has no room.
   const [sheet, setSheet] = useState<string | null>(null);
   const toneOf = useCallback((status: string) => groupOfStatus(status, list) ?? ("unplaced" as const), [list]);
@@ -360,7 +365,7 @@ export function FolderPage({
   // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
   const projectWrites = drawsRedesign
-    ? { items: projectItems, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
+    ? { items: projectItems, viewer, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
     : null;
 
   if (host === undefined) {
@@ -462,7 +467,7 @@ export function FolderPage({
           performMany: tasks.controls?.performMany ?? null,
           write: tasks.choose,
           say: (message) => host.tasks?.say(message),
-        });
+        }, { by: viewer, now });
   // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
   // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
   // project's main note and stays a row (the owner, 2026-11-17).
@@ -482,6 +487,8 @@ export function FolderPage({
   const wideBoard = compact || pageWidth <= 0 || !boardLike ? null : boardWidth(columnCount, bands.length, pageWidth);
   // The ranked List on a wide page keeps its own width, and an open panel takes the rest.
   const rankedWide = ranked && !compact && pageWidth >= NARROW_BELOW ? RANKED_WIDTH : null;
+  // The ranked List's drawn width (it stops at its widest row), so an open panel starts right after it.
+  const rankedMain = rankedWide === null ? null : rankedDrawn > 0 ? Math.min(rankedDrawn, rankedWide) : rankedWide;
   // The Areas chart spreads like the Board: one column per area, plus its "Add area".
   const chartColumns = seats && view === "chart" && !compact && pageWidth > 0 ? areaTree(folder, areasFolderNow(), notes ?? NO_NOTES).areas.length + 1 : 0;
   // Each column is 232 wide with 20 between (the owner's board, 2026-11-24).
@@ -615,7 +622,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedWide} panelWidth={seats ? AREA_PANEL_WIDTH : null} style={styles.contents}>
+      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : null} keepMain={rankedMain !== null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
         ) : seats ? (
@@ -654,7 +661,7 @@ export function FolderPage({
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
-                <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]}>
+                <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
                   {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
                   <View style={listPanel === null ? undefined : styles.hidden}>
                   <RankedList
@@ -664,6 +671,7 @@ export function FolderPage({
                     filter={projectLook.look.filter}
                     onState={projectLook.choose}
                     now={now}
+                    viewer={viewer}
                     owners={owners}
                     faceOf={faceOf}
                     canWrite={tasks.choose !== null}

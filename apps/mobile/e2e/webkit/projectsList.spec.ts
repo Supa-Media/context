@@ -115,11 +115,11 @@ async function openRedesign(page: Page, query = "") {
   await page.getByTestId("projects-ranked").waitFor();
 }
 
-test("the redesign's List is ranked: Ranked first with its six, then Needs a rank", async ({ page }) => {
+test("the redesign's List is ranked: Ranked first with its seven, then Needs a rank", async ({ page }) => {
   await openRedesign(page);
   const heads = page.getByTestId("projects-group-head");
   await expect(heads.first()).toContainText("Ranked");
-  await expect(heads.first()).toContainText("6");
+  await expect(heads.first()).toContainText("7");
   await expect(heads.nth(1)).toContainText("Needs a rank");
   // A stalled project and a risk say so; a project changed today and one six days ago say when.
   await expect(page.getByTestId("projects-health").filter({ hasText: "Stalled" })).toHaveCount(1);
@@ -128,6 +128,9 @@ test("the redesign's List is ranked: Ranked first with its six, then Needs a ran
   // The owners are people and bots by their names, never a handle in lower case.
   await expect(page.getByTestId("projects-owner").filter({ hasText: "Lint Bot" })).toHaveCount(1);
   await expect(page.getByTestId("projects-owner").filter({ hasText: "Mail Bot" })).toHaveCount(1);
+  // A bot's rank change from the last week says so, with an Undo.
+  await expect(page.getByTestId("projects-rank-mark").filter({ hasText: "Lint Bot changed rank" })).toHaveCount(1);
+  await expect(page.getByTestId("projects-undo-rank")).toHaveCount(1);
 });
 
 test("Lanes draws one column per owner, bots by name, nobody's last", async ({ page }) => {

@@ -645,3 +645,15 @@ a drop changes a project's status, owner or area **only** on a group's head or
 into an empty group (among cards it re-ranks), and every write says which note
 it wrote, by its path, with Undo. If staff keep it, this exception becomes the
 Projects page's rule; if not, turning the flag off removes it.
+
+A rank write records who made it. Every write of `priority` from a drop, the
+Board, the List, or the side panel's Up, Down, Remove rank and Rank it last also
+sets `ranked-by` (the viewer's handle as the page holds it, or a bot's name),
+`ranked-at` (UTC, ISO 8601) and `ranked-from` (the rank the note had, cleared
+where it had none), each changed note getting its own stamp. The panel reads
+them as "Set by", and the List marks a bot's change from the last seven days
+with its Undo, which puts `priority` back to `ranked-from` as one more stamped
+write. An agent that sets a rank through the door sets the same three keys, so its
+change reads and undoes the same way. The stamp is what makes a
+bot's rank change visible to a person, which is why it is written on every
+rank write rather than only the ones a bot makes.

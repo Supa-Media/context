@@ -81,7 +81,7 @@ export type Toast = { message: string; undo?: () => void };
  */
 export function host(
   writes: Write[] | null,
-  options: { notes?: ListNote[]; files?: string[]; toasts?: Toast[]; bodies?: Record<string, string>; reads?: string[] } = {},
+  options: { notes?: ListNote[]; files?: string[]; toasts?: Toast[]; bodies?: Record<string, string>; reads?: string[]; me?: string[] } = {},
 ): FolderPageHost {
   const notes = options.notes ?? NOTES;
   const bodies = options.bodies ?? BODIES;
@@ -106,7 +106,7 @@ export function host(
   return {
     workspaceId: "ws_test",
     people: ["Seyi", "Sayo"],
-    me: ["Seyi"],
+    me: options.me ?? ["Seyi"],
     ...(tasks === undefined ? {} : { tasks }),
     source: {
       load: async () => ({ notes, complete: true }),

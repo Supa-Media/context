@@ -31,6 +31,7 @@ export function PanelBeside({
   wide,
   mainWidth = null,
   panelWidth = null,
+  keepMain = false,
   style,
   children,
 }: {
@@ -44,12 +45,14 @@ export function PanelBeside({
   mainWidth?: number | null;
   /** A panel of a fixed width (the Areas panel's) rather than about half the page; null for that half. */
   panelWidth?: number | null;
+  /** The list keeps its place and width (`mainWidth`), and the panel takes the room at its right (`peekLayout`). */
+  keepMain?: boolean;
   style: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
   const screen = useWindowDimensions();
-  const peek = panel === null ? null : peekLayout(pageWidth > 0 ? pageWidth : screen.width, noteColumnWidth, wide, mainWidth, panelWidth);
+  const peek = panel === null ? null : peekLayout(pageWidth > 0 ? pageWidth : screen.width, noteColumnWidth, wide, mainWidth, panelWidth, keepMain);
   if (panel === null || peek === null) {
     return (
       <View style={style}>
