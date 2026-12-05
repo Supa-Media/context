@@ -39,7 +39,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mcp/src/sheets/csv.js": "60ffca2ea6dd57936c93e28b834feb71d1aa7b4fde975e49f06f855b54ec4e7d",
   "apps/mobile/features/chaos/figureGeometry.ts": "6c5eb71ecd98d5fc8361d7163a2a9d7d48c7582fc98f1d36bff7cea57c963be5",
   "apps/mobile/features/chaos/texMarkDom.ts": "7d5e5237f620fc9dd3edac368c605ec1b9332209a0b980b5336c62c9947ff5ba",
-  "apps/mobile/features/console/faces/botIdentity.ts": "df7184f45b082a637cba2e6109abc4122399700619ada04baa892660f4f3db1d",
+  "apps/mobile/features/console/faces/botIdentity.ts": "5cd78e606dc001a14a6dc8add323d4fc80d3fa02522161676fc922651c6de547",
   "apps/mobile/features/console/faces/defaultFace.ts": "d972b3dc29783816949cc83822f3c9c927d78c0c1a5cabbb7c5dcde5b1dd7662",
   "apps/mobile/features/console/faces/faceDom.ts": "fc1d75c0f4edd94cc949fb82db965001af168cbb50e13b438d41098b5480a04b",
   "apps/mobile/features/console/faces/faceLogo.ts": "cebe3d642ae8b0be944765770d2c743cb0449b2cb6cf773d1c33f408b5275762",
