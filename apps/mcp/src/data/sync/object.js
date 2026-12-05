@@ -131,7 +131,7 @@ const unstopped = (said) => said.replace(/\.$/, "");
  * run. `now` is accepted for future use. Words and numbers only.
  */
 export function syncLine(source, now) {
-  if (!source) return "Not syncing: this source hasn't been started. An owner or editor starts it from the Data page.";
+  if (!source) return "Not syncing: this source hasn't been started. An owner or editor starts it from the Data page, or asks their AI to.";
   const synced = syncedOf(source);
   const since = synced ? ` · last synced ${whenOf(synced.at)}${Number.isFinite(synced.rows) ? ` · ${rowsWords(synced.rows)}` : ""}` : "";
   const last = source.last ?? null;

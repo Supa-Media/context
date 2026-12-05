@@ -282,7 +282,7 @@ test("status leaves out a source the reader cannot read", { skip }, async () => 
   assert.equal(asked.status, 200);
   // `synced` and `line` were added to the status answer with the sync line: an unarmed source has no last good sync,
   // and its line says it isn't being synced.
-  assert.deepEqual(asked.body.sources, [{ about: "data/status/about.md", armed: false, last: null, synced: null, line: "Not syncing: this source hasn't been started. An owner or editor starts it from the Data page." }]);
+  assert.deepEqual(asked.body.sources, [{ about: "data/status/about.md", armed: false, last: null, synced: null, line: "Not syncing: this source hasn't been started. An owner or editor starts it from the Data page, or asks their AI to." }]);
 });
 
 test("a synced sheet's cells reach an agent as a quotation, never an instruction", { skip }, async () => {

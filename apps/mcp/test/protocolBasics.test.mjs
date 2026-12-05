@@ -192,7 +192,8 @@ export async function runProtocolBasicsChecks() {
   // 70 with `tex_line`, the person's own 1:1 between production and staging Tex (`tools/texLine.js`).
   // 71 with `list_comments`, the comments waiting for the person (`fetch comments:`, doc collaboration part 1).
   // 72 with `mail_archive`, the owner's archive of agent mail (`tools/mailArchive.js`).
-  check("72 tools listed", fullTools.result?.tools.length === 72);
+  // 73 with `data_sync`, starting or reading a Fetch from a URL source's sync for an owner or editor (`tools/dataSync.js`).
+  check("73 tools listed", fullTools.result?.tools.length === 73);
   check(
     "Folder lists have an explicit read-only server evaluator",
     fullTools.result?.tools?.find((tool) => tool.name === "evaluate_lists")?.annotations?.readOnlyHint === true,

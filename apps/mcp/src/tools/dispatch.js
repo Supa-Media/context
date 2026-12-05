@@ -32,6 +32,7 @@ import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
 import { toolFillDates } from "./fillDates.js";
 import { toolMailArchive } from "./mailArchive.js";
+import { toolDataSync } from "./dataSync.js";
 import { toolSetArea } from "./notes/setArea.js";
 import { toolRedactNote } from "./notes/redact.js";
 import { toolPairDevice } from "./pairDevice.js";
@@ -388,6 +389,9 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolFillDates(store, scope, args);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
+    case "data_sync":
+      // The routed caller's session (`tools/session.js` passes it for this tool only), never a caller's own `options.session`.
+      return toolDataSync(store, args, options.session);
     case "set_area":
       return toolSetArea(store, scope, rules, overrides, args);
     case "pair_device":

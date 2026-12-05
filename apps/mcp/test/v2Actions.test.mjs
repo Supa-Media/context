@@ -190,6 +190,7 @@ const MANAGE = [
   ["dream_now", "dream_now", {}],
   ["fill_dates", "fill_dates", { after: "a.md" }],
   ["mail_archive", "mail_archive", { dry_run: true, prefixes: ["areas/devops/mail/"] }],
+  ["data_sync", "data_sync", { op: "status", about: "data/status/about.md" }],
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@nora", reach: "webhook" } }],
   ["pair_device", "pair_device", { code: "KQ7-4MP" }],
   ["tex_line", "tex_line", { to: "staging" }],
