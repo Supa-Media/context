@@ -377,6 +377,7 @@ test/emulators.test.mjs
 test/sectionReads.test.mjs
 test/sectionWrites.test.mjs
 test/sectionCap.test.mjs
+test/sheetCacheBudget.test.mjs
 test/sheets.test.mjs
 test/fileKinds.test.mjs
 test/orientSheets.test.mjs
