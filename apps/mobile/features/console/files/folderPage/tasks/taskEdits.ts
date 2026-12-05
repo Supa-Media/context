@@ -201,7 +201,7 @@ async function undoAll(together: readonly Undo[], inTurn: readonly Undo[]): Prom
 }
 
 /**
- * The Projects page's toast for a property write (Urkel, 2026-12-05): what was
+ * The Projects page's toast for a property write (2026-12-05): what was
  * written, to which note, and any others a rank moved (`extra`, after a dot).
  * A cleared value reads as "none".
  */

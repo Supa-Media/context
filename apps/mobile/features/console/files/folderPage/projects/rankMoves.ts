@@ -1,5 +1,5 @@
 /**
- * What a drag on the Projects List means (Urkel's plan, 2026-12-05). Pure: no
+ * What a drag on the Projects List means (the plan, 2026-12-05). Pure: no
  * React, no storage.
  *
  * - `renumber` works out where a dropped project lands among the ranked ones

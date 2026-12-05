@@ -240,7 +240,7 @@ describe("who may", () => {
 });
 
 describe("the Projects toast, with the redesign on", () => {
-  // Urkel's wording (2026-12-05): what was written, to which note, and how many others a rank moved.
+  // Wording from the plan (2026-12-05): what was written, to which note, and how many others a rank moved.
   test("says what was written and to which note", () => {
     expect(wroteMessage("projects/x/about.md", [["priority", "3"]])).toBe("Wrote priority: 3 to projects/x/about.md");
   });

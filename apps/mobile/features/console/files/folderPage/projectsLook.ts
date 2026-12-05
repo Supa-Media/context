@@ -1,7 +1,7 @@
 /**
  * The Projects page redesign (Urkel, 2026-12-04; doc:
  * projects/standardized-ui/projects-page-redesign.md in @supa), behind the
- * `projects.redesign` feature flag while Seyi tries it. On, a Board column
+ * `projects.redesign` feature flag while it is tried. On, a Board column
  * says its count plainly, and a card or row shows its rank (`priority: 3`,
  * 1 = top) as a Pill, its percent (`percent: 80`) as text and its owner's
  * face, ranked projects first.

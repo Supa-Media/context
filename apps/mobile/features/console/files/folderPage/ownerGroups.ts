@@ -1,5 +1,5 @@
 /**
- * The Projects page's owner grouping (Steve Jobs, 2026-12-04; `groupByOwner`).
+ * The Projects page's owner grouping (2026-12-04; `groupByOwner`).
  * Pure: no React, no storage. Kept for the Lanes view, which groups its bands
  * by owner; the Board's In progress column is no longer grouped by owner.
  *

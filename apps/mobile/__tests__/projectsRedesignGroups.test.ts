@@ -1,5 +1,5 @@
 /**
- * The Projects page redesign's owner grouping (Steve Jobs, 2026-12-04):
+ * The Projects page redesign's owner grouping (2026-12-04):
  * groups by first owner, biggest first, nobody last; and the List's rank
  * order (`rankOrder.ts`).
  */

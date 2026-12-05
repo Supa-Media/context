@@ -1,5 +1,5 @@
 /**
- * The Projects List's filter and grouping (Urkel's plan, 2026-12-05): which
+ * The Projects List's filter and grouping (the plan, 2026-12-05): which
  * projects show, how they are grouped under "Group: X", each project's health
  * word, and how long ago a day was. Pure: no React, no storage.
  *
