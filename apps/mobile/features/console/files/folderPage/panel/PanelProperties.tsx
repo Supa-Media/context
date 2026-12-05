@@ -24,7 +24,8 @@ import { NEW_FRONT_NOTE, type FolderItem } from "../model";
 import { OwnerPicker } from "../OwnerPicker";
 import { PropertyValue } from "../PropertyValue";
 import { faceFor } from "../taskFace";
-import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, priorityWord, tagsOf, allTagsOf } from "../taskProps";
+import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, percentOf, priorityWord, rankOf, tagsOf, allTagsOf } from "../taskProps";
+import { projectsLook } from "../projectsLook";
 import { estimateChoices } from "../EstimateCell";
 import { DuePanel, TagPanel, type Anchor } from "../tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../tasks/taskWords";
@@ -65,6 +66,9 @@ export function PanelProperties({
   const written = allTagsOf(item).filter((tag) => !tags.some((each) => each.toLowerCase() === tag.toLowerCase()));
   const due = dueOf(item.properties);
   const estimate = estimateOf(item.properties);
+  // With the Projects redesign on, a project ranked `priority: 3` says "#3" (1 = top), and its `percent:` has a row.
+  const rank = projectsLook.redesign ? rankOf(item.properties) : null;
+  const percent = projectsLook.redesign ? percentOf(item.properties) : null;
   const label = (owner: string) => isolateForDisplay(ownerLabel(actions.owners, owner));
   const open = (kind: MenuKind) => (anchor: Anchor) => setMenu({ kind, anchor });
   const suggest = actions.owners === undefined ? undefined : ownerChoiceFor(actions.owners, target).suggest;
@@ -87,13 +91,25 @@ export function PanelProperties({
         />
       </Row>
       <Row label="Priority" testID="task-panel-priority">
-        <Value editable={write !== null} onOpen={open("priority")} label={`Change priority, ${priorityWord(item.priority)}`} testID="task-panel-priority-button">
-          <PriorityGlyph priority={item.priority} />
+        <Value
+          editable={write !== null}
+          onOpen={open("priority")}
+          label={`Change priority, ${rank === null ? priorityWord(item.priority) : `rank ${rank}`}`}
+          testID="task-panel-priority-button"
+        >
+          {rank === null ? <PriorityGlyph priority={item.priority} /> : null}
           <Text variant="tree" style={styles.value}>
-            {priorityWord(item.priority)}
+            {rank === null ? priorityWord(item.priority) : `#${rank}`}
           </Text>
         </Value>
       </Row>
+      {projectsLook.redesign ? (
+        <Row label="Percent" testID="task-panel-percent">
+          <Text variant="tree" style={[styles.flat, percent === null ? styles.muted : styles.value]}>
+            {percent === null ? "No % yet" : `${percent}%`}
+          </Text>
+        </Row>
+      ) : null}
       <Row label="Estimate" testID="task-panel-estimate">
         <Value
           editable={write !== null}
@@ -320,6 +336,7 @@ const makeStyles = (colors: Colors) =>
     wrap: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
     value: { flexDirection: "row", alignItems: "center", gap: space.x2, color: colors.text },
     muted: { color: colors.chromeMuted },
+    flat: { paddingVertical: 4 },
     press: { flexDirection: "row", alignItems: "center", gap: space.x2, alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: space.x2, marginLeft: -space.x2, borderRadius: radii.sm },
     pressHover: { backgroundColor: colors.surface3 },
     chip: { flexDirection: "row", alignItems: "center", gap: space.x1 + 2, minWidth: 0 },
