@@ -463,7 +463,12 @@ synced sheet says it is kept up to date (08),
   usage, mail and metric sources, and connecting an app, stay app steps. A
   Tex group chat's grant is refused, so a group never arms on its sponsor's
   standing; the person starts it from their own chat. `status` answers for
-  the sources the caller can read. Why: the app's only extra was the person
+  the sources the caller can read. The agent path refuses `arm` when the
+  turn's egress ledger is marked untrusted (`session.egress.ledger.untrusted`),
+  so an injected turn cannot write an about.md whose address carries data in
+  its query and arm it hourly (Steve Jobs, product, 2026-12-05); `status` is
+  unchanged, and the app's route is unchanged, since a person pressing Sync
+  now is not a model turn. Why: the app's only extra was the person
   pressing a button, and every run already re-checks the armer's live edit
   role and re-runs the fetch lock, so the click proved nothing the run does
   not; Tex had to send people to the app for a step it could take as them.
@@ -472,7 +477,8 @@ synced sheet says it is kept up to date (08),
   editor's standing, within the same once-a-minute and 25-address caps.
   Letting a member, a guest, a read-only grant or a group chat's sponsor arm
   would let a reader make the gateway fetch on someone else's standing; the
-  tests are `apps/mcp/test/dataSyncAgent.test.mjs`.
+  tests are `apps/mcp/test/dataSyncAgent.test.mjs`, with "an untrusted turn
+  cannot arm, and a trusted editor still can" for the untrusted turn.
 - **Every run re-checks everything, by note id.** The armer must still be an
   owner or editor of the workspace; the about.md must still exist (deleted, the
   source stops and is forgotten), still sit in a source folder of the Data

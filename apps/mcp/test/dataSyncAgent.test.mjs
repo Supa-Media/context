@@ -109,6 +109,35 @@ test("a member and a read-only grant cannot arm, and nothing reaches the object"
   assert.equal(direct.net.calls.length, 0);
 });
 
+test("an untrusted turn cannot arm, and a trusted editor still can", { skip }, async () => {
+  const UNTRUSTED = "This turn read something untrusted, so it can't start a source's sync. Press Sync now on the source's page in the Context app, or ask again in a new turn that hasn't.";
+  const w = await world();
+  const reached = countDataReaches(w);
+  const store = { env: w.env, objectReading: null };
+  const editor = { workspaceId: "pAlice", actorUserId: "uAlice", actorClientId: "claude", role: "editor", scopes: ["context:read", "context:write"] };
+  const untrusted = { ...editor, egress: { ledger: { untrusted: true } } };
+  const refused = await toolDataSync(store, { op: "arm", about: "data/status/about.md" }, untrusted);
+  assert.equal(refused.isError, true);
+  assert.equal(wordsOf(refused), UNTRUSTED);
+  assert.deepEqual(reached, [], "nothing reached the sync object");
+  assert.equal(w.data.objects.size, 0, "no sync object was asked");
+  assert.equal(w.net.calls.length, 0, "nothing was fetched");
+  assert.equal(await sheetOf(w.alice), "", "no sheet was written");
+  // Only the boolean on this turn's ledger counts: false, or no ledger at all, is not refused for being untrusted.
+  for (const session of [{ ...editor, egress: { ledger: { untrusted: false } } }, editor, { ...editor, egress: {} }]) {
+    const answer = await toolDataSync(store, { op: "arm", about: "data/status/about.md" }, session);
+    assert.notEqual(wordsOf(answer), UNTRUSTED);
+  }
+  // And a trusted editor's AI client still arms, as the editor test does.
+  const ok = await world();
+  await roleOf(ok, ok.alice, "editor");
+  const okReached = countDataReaches(ok);
+  const armed = await armAs(ok, ok.alice.aiToken);
+  assert.notEqual(armed.isError, true, wordsOf(armed));
+  assert.match(wordsOf(armed), /^Started syncing data\/status\/about\.md hourly\./);
+  assert.ok(okReached.includes(dataObjectName("pAlice")), "the arm reached the sync object");
+});
+
 test("another workspace's AI client cannot arm a source in Alice's workspace", { skip }, async () => {
   const w = await world();
   const bob = await workspace(w, { pwid: "pBob", user: "uBob", slug: "bob" });

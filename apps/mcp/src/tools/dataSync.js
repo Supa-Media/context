@@ -7,6 +7,8 @@
  * - **Group chats are refused** (`context_texts_group`): a source is a person's own step, from their own chat with Tex.
  * - **Arming is an owner's or editor's, with write**, acting for themselves (`session.actorUserId` is who the run is
  *   recorded as). A member, a guest or a read-only grant gets the same words and nothing reaches the object.
+ * - **An untrusted turn cannot arm**: when this turn's egress ledger is marked untrusted (it read a page or an email's
+ *   words), arming is refused before anything is read; status still answers. The app's route is unaffected.
  * - **The source is judged as this person reads it**: its about.md must be a note they can read. Anything they cannot
  *   read answers exactly as what is not there.
  * - **Usage and agent mail sources** are started on their page in the app (their arming has its own owner rules there).
@@ -33,6 +35,8 @@ const NOT_FROM_GROUP =
   "A source is started from a person's own chat with Tex, not a group chat: ask them to text Tex directly, or press Sync now on its page in the Context app.";
 const ONLY_URL =
   "Only a Fetch from a URL source can be started from here; Context usage and agent mail sources are started on their page in the Context app.";
+const UNTRUSTED_TURN =
+  "This turn read something untrusted, so it can't start a source's sync. Press Sync now on the source's page in the Context app, or ask again in a new turn that hasn't.";
 
 /** A path a caller sent, as the app's route reads one: a string of at most 1024 characters with no NUL, normalised. */
 function pathOf(value) {
@@ -77,6 +81,10 @@ export async function toolDataSync(store, args = {}, session = null) {
   if (asked.error) return toolError(asked.error);
   // Before anything is read, so a call that may not arm never reaches the object.
   if (asked.op === "arm" && !mayArm(session)) return toolError(ARM_REFUSED);
+  // An injected turn could write an about.md whose public address carries data in its query and arm it hourly, so a
+  // turn whose egress ledger is marked untrusted may not arm (status stays open). The app's route is a person's press,
+  // not a model turn, so the check lives here and not in `arm.js`. A missing ledger is trusted.
+  if (asked.op === "arm" && session.egress?.ledger?.untrusted === true) return toolError(UNTRUSTED_TURN);
 
   const stub = dataSyncStub(store?.env, session.workspaceId);
   if (stub === null) return toolError("This deployment doesn't sync sources.");
