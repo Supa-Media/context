@@ -41,6 +41,7 @@ import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
 import { ProjectCounts } from "./ProjectCounts";
+import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
 
@@ -127,6 +128,7 @@ export function FolderPage({
   titleActions,
   files,
   listings,
+  onRanks,
 }: {
   folder: string;
   /** The listing as `FolderView` draws it: placeholder dropped, in the tree's order. */
@@ -158,6 +160,8 @@ export function FolderPage({
   files: ReactNode;
   /** The file browser's listings: the Areas page finds the data folder's metrics by them. */
   listings?: RowNesting;
+  /** With the Projects redesign on, the ranks the List sorts its rows by (`rankOrder.ts`); null when it draws the tree's order. */
+  onRanks?: (ranks: ReadonlyMap<string, number> | null) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const loaded = useFolderNotes(host, folder);
@@ -200,6 +204,14 @@ export function FolderPage({
     [described, folder],
   );
   const { items, skipped } = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
+  // The List draws the listing in the tree's order: with the redesign on, it is told the ranks to put first.
+  const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
+  const ranksSaid = ranks === null ? null : ranksKey(ranks);
+  useEffect(() => {
+    onRanks?.(ranks);
+    // Told again only when the ranks change, not on every new map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ranksSaid, onRanks]);
   // The folder's status list says what its children's statuses mean; its parent's, what its own means.
   const statuses = useMemo(() => folderStatuses(folder, notes ?? []), [folder, notes]);
   const parentFolder = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";

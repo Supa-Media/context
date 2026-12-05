@@ -28,7 +28,8 @@ function countOf(group: FolderGroup, tone: StatusTone, now: number): number {
 
 function labelOf(group: FolderGroup, tone: StatusTone, compact: boolean): string {
   if (tone !== "done") return compact ? group.label.toLowerCase() : group.label;
-  return compact ? `${group.label.toLowerCase()} in ${RECENT_DAYS} days` : `${group.label}, ${RECENT_DAYS} days`;
+  // Steve Jobs, 2026-12-04: "label the tile 'Done, last 7 days'", whatever the folder calls its done column.
+  return compact ? `done in ${RECENT_DAYS} days` : `Done, last ${RECENT_DAYS} days`;
 }
 
 export function ProjectCounts({ bands, parked, compact, now }: { bands: readonly StatusBand[]; parked: BoardParked | null; compact: boolean; now: number }) {
