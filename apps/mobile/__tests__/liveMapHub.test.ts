@@ -38,13 +38,13 @@ import { fakeCanvas, para, palette } from "./liveMapFixture";
 
 const NOW = Date.UTC(2026, 9, 10, 12, 0, 0);
 
-const graphs = () => [para("ws-a", "Personal", 30), para("ws-b", "Supa", 24), para("ws-c", "Public Worship", 18)];
+const graphs = () => [para("ws-a", "Personal", 30), para("ws-b", "Supa", 24), para("ws-c", "Harbor Choir", 18)];
 
 const HUB: MapHub = {
   workspaces: { "ws-a": { people: 1, faces: [] }, "ws-b": { people: 13, faces: ["@maya", "@jo", "@ade", "@kim", "@lu"] }, "ws-c": { people: 2, faces: ["@pat"] } },
   agents: [
     { id: "agent:finance", name: "Finance", bot: "finance", workspaceIds: ["ws-a", "ws-b"] },
-    { id: "agent:@seyi", name: "@seyi", workspaceIds: ["ws-b"] },
+    { id: "agent:@nora", name: "@nora", workspaceIds: ["ws-b"] },
   ],
 };
 
@@ -99,11 +99,11 @@ describe("all workspaces round you", () => {
     const { calls, text } = frame(data());
     expect(text).not.toContain("You");
     expect(text).toContain("Finance");
-    // An agent on @seyi's grant with no bot is named "@seyi (unbound)", never @seyi himself (Seyi, 2026-12-05).
-    expect(text).toContain("@seyi (unbound)");
-    expect(text).not.toContain("@seyi");
+    // An agent on @nora's grant with no bot is named "@nora (unbound)", never @nora himself (Seyi, 2026-12-05).
+    expect(text).toContain("@nora (unbound)");
+    expect(text).not.toContain("@nora");
     expect(calls.some((c) => c.op === "stroke" && c.strokeStyle === palette.zoneLine)).toBe(false);
-    for (const name of ["Finance", "@seyi"]) {
+    for (const name of ["Finance", "@nora"]) {
       const tint = botTint(name, { palette, font: "", faceFor: null, look: DEFAULT_LOOK });
       expect(calls.some((c) => c.op === "stroke" && c.strokeStyle === tint)).toBe(true);
     }
@@ -190,7 +190,7 @@ describe("all workspaces round you", () => {
 
 describe("the hub from the console's data", () => {
   const contexts = [
-    { id: "ws-a", slug: "seyi" },
+    { id: "ws-a", slug: "nora" },
     { id: "ws-b", slug: "supa" },
   ];
   // Every tool at work in both workspaces: these tests are about which are tools at all.
@@ -203,8 +203,8 @@ describe("the hub from the console's data", () => {
       working: [
         ...allBusy("Finance"),
         { name: "Finance", bot: "finance", workspaceId: "ws-a" },
-        { name: "@seyi", workspaceId: "ws-b" },
-        { name: "@seyi's Context (this app)", workspaceId: "ws-a" },
+        { name: "@nora", workspaceId: "ws-b" },
+        { name: "@nora's Context (this app)", workspaceId: "ws-a" },
         { name: "Billy", workspaceId: "ws-gone" },
       ],
       members: new Map(),
@@ -212,7 +212,7 @@ describe("the hub from the console's data", () => {
     expect(hub.agents).toEqual([
       { id: "agent:Finance", name: "Finance", workspaceIds: ["ws-a", "ws-b"] },
       { id: "agent:finance", name: "Finance", bot: "finance", workspaceIds: ["ws-a"] },
-      { id: "agent:@seyi", name: "@seyi", workspaceIds: ["ws-b"] },
+      { id: "agent:@nora", name: "@nora", workspaceIds: ["ws-b"] },
     ]);
   });
 
@@ -221,8 +221,8 @@ describe("the hub from the console's data", () => {
       contexts,
       working: [],
       members: new Map([
-        ["ws-a", [{ userId: "u1", name: "@seyi", isMe: true }]],
-        ["ws-b", [{ userId: "u1", name: "@seyi", isMe: true }, { userId: "u2", name: "@maya", isMe: false }, { userId: "u3", isMe: false }]],
+        ["ws-a", [{ userId: "u1", name: "@nora", isMe: true }]],
+        ["ws-b", [{ userId: "u1", name: "@nora", isMe: true }, { userId: "u2", name: "@maya", isMe: false }, { userId: "u3", isMe: false }]],
       ]),
     });
     expect(hub.workspaces).toEqual({ "ws-a": { people: 1, faces: [] }, "ws-b": { people: 3, faces: ["@maya", "u3"] } });
@@ -249,7 +249,7 @@ describe("the hub from the console's data", () => {
       { kind: "agent" as const, name: "Claude", workspaceId: "ws-a", self: true, at: now - 60_000 },
       { kind: "agent" as const, name: "Codex", workspaceId: "ws-a", self: true, at: now - AGENT_AT_WORK_MS - 1 },
       { kind: "agent" as const, name: "@maya's Cursor", workspaceId: "ws-b", at: now },
-      { kind: "person" as const, name: "@seyi", workspaceId: "ws-a", self: true, at: now },
+      { kind: "person" as const, name: "@nora", workspaceId: "ws-a", self: true, at: now },
     ];
     expect(agentsAtWork(actors, { now })).toEqual([{ name: "Claude", workspaceId: "ws-a" }]);
     // A replay's actors are already the ones at the playhead, and say nothing of whose.

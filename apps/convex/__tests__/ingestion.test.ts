@@ -347,15 +347,15 @@ describe("updating", () => {
       {
         workspaceId,
         allowedSenders: [
-          "Seyi <SEYI@Example.TEST>",
-          "seyi@example.test",
+          "Nora <NORA@Example.TEST>",
+          "nora@example.test",
           "  other@example.test  ",
         ],
         allowedDomains: ["Choir.EXAMPLE", "@choir.example", "other.test."],
       },
     );
 
-    expect(result.allowedSenders).toEqual(["seyi@example.test", "other@example.test"]);
+    expect(result.allowedSenders).toEqual(["nora@example.test", "other@example.test"]);
     expect(result.allowedDomains).toEqual(["choir.example", "other.test"]);
   });
 
@@ -375,10 +375,10 @@ describe("updating", () => {
 
     for (const entry of [
       "not-an-address",
-      "seyi@@example.test",
-      "seyi@localhost",
-      "seyi@example.test, attacker@evil.test",
-      '"seyi@example.test" <attacker@evil.test>, more@evil.test',
+      "nora@@example.test",
+      "nora@localhost",
+      "nora@example.test, attacker@evil.test",
+      '"nora@example.test" <attacker@evil.test>, more@evil.test',
       "",
     ]) {
       const error = await captureError(() =>
@@ -413,7 +413,7 @@ describe("updating", () => {
   test("a malformed domain is refused, including an address in the domain list", async () => {
     const { t, ownerId, workspaceId } = await scenario();
 
-    for (const entry of ["*.example.test", "seyi@example.test", "localhost", "", "  "]) {
+    for (const entry of ["*.example.test", "nora@example.test", "localhost", "", "  "]) {
       const error = await captureError(() =>
         asUser(t, ownerId).mutation(api.functions.ingestion.updateIngestionSettings, {
           workspaceId,
@@ -481,13 +481,13 @@ describe("updating", () => {
     const { t, ownerId, workspaceId } = await scenario();
     await asUser(t, ownerId).mutation(api.functions.ingestion.updateIngestionSettings, {
       workspaceId,
-      allowedSenders: ["Seyi <SEYI@Example.test>"],
+      allowedSenders: ["Nora <NORA@Example.test>"],
       allowedDomains: ["Choir.EXAMPLE"],
     });
 
     const settings = await get(t, ownerId, workspaceId);
     expect(settings).not.toBeNull();
-    expect(senderIsAllowed("seyi@example.test", settings!)).toBe(true);
+    expect(senderIsAllowed("nora@example.test", settings!)).toBe(true);
     expect(senderIsAllowed("anyone@choir.example", settings!)).toBe(true);
     expect(senderIsAllowed("anyone@evil.choir.example", settings!)).toBe(false);
     expect(senderIsAllowed("anyone@notchoir.example", settings!)).toBe(false);
@@ -665,7 +665,7 @@ async function storedPolicy(t: TestConvex, workspaceId: Id<"workspaces">) {
 /**
  * The attachment policy.
  *
- * Seyi asked for this to sit beside the sender allowlist — "the same way where
+ * Nora asked for this to sit beside the sender allowlist — "the same way where
  * people set emails and things that are allowed to send, they could also set
  * the policy for attachments". So it is the same shape: owner-only, optional in
  * every argument, refused rather than repaired, and audited.

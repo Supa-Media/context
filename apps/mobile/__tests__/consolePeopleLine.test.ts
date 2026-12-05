@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe("the panel's line block", () => {
   it("shows the 1:1 and each group where Tex has them, with the button that moves each the other way", () => {
-    const html = panel({ ok: true, routes: [{ kind: "group", groupKey: KEY, to: "staging", by: "@seyi", at: 1 }] });
+    const html = panel({ ok: true, routes: [{ kind: "group", groupKey: KEY, to: "staging", by: "@nora", at: 1 }] });
     expect(html).toContain("Tex: production or staging");
     expect(html).toMatch(/Their 1:1 with Tex<\/span><span class="pill ">production<\/span><button class="ghost" data-act="line" data-phone="\+15550100142" data-to="staging">Move to staging/);
     expect(html).toMatch(/Pupusa Patrol<\/span><span class="pill warn">staging<\/span><button class="ghost" data-act="line" data-key="b{64}" data-to="production">Back to production/);

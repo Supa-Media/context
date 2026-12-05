@@ -15,14 +15,14 @@ import { keyedBucket, PARA_SEEDS, textAt } from "./keyedFixture.fileops1.helpers
  */
 describe("a memo saved through the control plane", () => {
   const owner = clearanceOf("private");
-  const AREA = '---\nowner: "@shyoh"\ndelegate: billy\n---\n\n# Product\n';
+  const AREA = '---\nowner: "@wren"\ndelegate: billy\n---\n\n# Product\n';
   const MEMO = "---\nread_only: true\n---\n\n# Memo\n\n```mail\n- 2026-11-30T10:00:00.000Z billy to everyone: Launch is Monday.\n```\n";
   const withLine = MEMO.replace(/```\n$/, "- 2026-11-30T11:00:00.000Z @kim to everyone: Tuesday?\n```\n");
 
   async function seeded() {
     const f = await keyedBucket(PARA_SEEDS);
     await writeFile(f.store, { path: "2-areas/product/about.md", text: AREA, clearance: owner, now: NOW });
-    const made = await writeFile(f.store, { path: "2-areas/product/mail/memo.md", text: MEMO, clearance: owner, now: NOW, actorName: "shyoh" });
+    const made = await writeFile(f.store, { path: "2-areas/product/mail/memo.md", text: MEMO, clearance: owner, now: NOW, actorName: "wren" });
     return { f, etag: made.etag };
   }
 
@@ -32,13 +32,13 @@ describe("a memo saved through the control plane", () => {
       writeFile(f.store, { path: "2-areas/product/mail/memo.md", text: withLine, expectedEtag: etag, clearance: owner, now: NOW, actorName: "kim" }),
     );
     expect(error.code).toBe("MAIL_READ_ONLY");
-    expect(error.message).toMatch(/only @shyoh and billy can post here/);
+    expect(error.message).toMatch(/only @wren and billy can post here/);
     expect(await textAt(f, "2-areas/product/mail/memo.md")).toBe(MEMO);
   });
 
   test("the area's owner posts", async () => {
     const { f, etag } = await seeded();
-    await writeFile(f.store, { path: "2-areas/product/mail/memo.md", text: withLine, expectedEtag: etag, clearance: owner, now: NOW, actorName: "shyoh" });
+    await writeFile(f.store, { path: "2-areas/product/mail/memo.md", text: withLine, expectedEtag: etag, clearance: owner, now: NOW, actorName: "wren" });
     expect(await textAt(f, "2-areas/product/mail/memo.md")).toBe(withLine);
   });
 

@@ -22,7 +22,7 @@ describe("whose code is it", () => {
   // Sabotage: drop the /tex line in handleCode.ts and this fails.
   test("a computer's pairing code on the Tex page is never auth's", () => {
     expect(shouldHandleAuthCode("/tex")).toBe(false);
-    expect(shouldHandleAuthCode("/tex/seyi")).toBe(false);
+    expect(shouldHandleAuthCode("/tex/nora")).toBe(false);
     expect(shouldHandleAuthCode("/texts/tok")).toBe(true);
     expect(shouldHandleAuthCode("/text")).toBe(true);
   });

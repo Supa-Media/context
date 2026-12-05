@@ -10,7 +10,7 @@ import { recentItems } from "../features/console/files/palette";
  *  - Each Recent row says what the person did: "You edited 9:12", "You opened Mon".
  *  - ⌘K's untyped search lists the same Recent, saying the same.
  *  - Their agents' work is said on the note instead: "Finance changed this at
- *    9:31" (its bot), else "@seyi changed this" (Seyi, 2026-12-05: never the
+ *    9:31" (its bot), else "@nora changed this" (Seyi, 2026-12-05: never the
  *    app's name), only when it was not their own hand.
  *
  * ## Sabotage record
@@ -26,7 +26,7 @@ const at = (h: number, m = 0) => new Date(2026, 9, 17, h, m).getTime();
 const NOW = at(12);
 
 function entry(over: Partial<ActivityEntry>): ActivityEntry {
-  return { at: new Date(at(9, 31)).toISOString(), kind: "revised", paths: ["a.md"], n: 1, vis: "team", by: "@seyi", via: null, note: null, ...over };
+  return { at: new Date(at(9, 31)).toISOString(), kind: "revised", paths: ["a.md"], n: 1, vis: "team", by: "@nora", via: null, note: null, ...over };
 }
 
 describe("Recent rows say what you did", () => {
@@ -72,39 +72,39 @@ describe("Recent rows say what you did", () => {
 describe("the note says who changed it last, when it was not you", () => {
   // Seyi, 2026-12-05: their own unbound agent is named as them, never by the app; a bot by its own name.
   test("their own agent is named as its bot, else as them, never by the app", () => {
-    expect(lastChangeOf([entry({ via: "Claude" })], "a.md", "@seyi", NOW)?.text).toBe("@seyi changed this at 9:31");
-    expect(lastChangeOf([entry({ via: "Claude", bot: "Finance" })], "a.md", "@seyi", NOW)?.text).toBe("Finance changed this at 9:31");
+    expect(lastChangeOf([entry({ via: "Claude" })], "a.md", "@nora", NOW)?.text).toBe("@nora changed this at 9:31");
+    expect(lastChangeOf([entry({ via: "Claude", bot: "Finance" })], "a.md", "@nora", NOW)?.text).toBe("Finance changed this at 9:31");
   });
 
   test("a teammate, or a teammate's AI, is named as theirs", () => {
-    expect(lastChangeOf([entry({ by: "@sayo" })], "a.md", "@seyi", NOW)?.text).toBe("@sayo changed this at 9:31");
+    expect(lastChangeOf([entry({ by: "@tess" })], "a.md", "@nora", NOW)?.text).toBe("@tess changed this at 9:31");
     // Their AI is named as them, never by the app (Seyi, 2026-12-03).
-    expect(lastChangeOf([entry({ by: "@sayo", via: "ChatGPT" })], "a.md", "@seyi", NOW)?.text).toBe(
-      "@sayo changed this at 9:31",
+    expect(lastChangeOf([entry({ by: "@tess", via: "ChatGPT" })], "a.md", "@nora", NOW)?.text).toBe(
+      "@tess changed this at 9:31",
     );
   });
 
   test("their own hand says nothing, the app included", () => {
-    expect(lastChangeOf([entry({})], "a.md", "@seyi", NOW)).toBeNull();
-    expect(lastChangeOf([entry({ via: "Context (this app)" })], "a.md", "@seyi", NOW)).toBeNull();
+    expect(lastChangeOf([entry({})], "a.md", "@nora", NOW)).toBeNull();
+    expect(lastChangeOf([entry({ via: "Context (this app)" })], "a.md", "@nora", NOW)).toBeNull();
   });
 
   test("the newest change speaks", () => {
     const older = entry({ via: "Claude", at: new Date(at(8)).toISOString() });
     const mine = entry({ at: new Date(at(10)).toISOString() });
-    expect(lastChangeOf([older, mine], "a.md", "@seyi", NOW)).toBeNull();
-    expect(lastChangeOf([mine, entry({ via: "Tex", at: new Date(at(11)).toISOString() })], "a.md", "@seyi", NOW)?.text).toBe(
+    expect(lastChangeOf([older, mine], "a.md", "@nora", NOW)).toBeNull();
+    expect(lastChangeOf([mine, entry({ via: "Tex", at: new Date(at(11)).toISOString() })], "a.md", "@nora", NOW)?.text).toBe(
       "Tex changed this at 11:00",
     );
   });
 
   test("a move is not a change of what it says, and other notes are not this one", () => {
-    expect(lastChangeOf([entry({ via: "Claude", kind: "moved" })], "a.md", "@seyi", NOW)).toBeNull();
-    expect(lastChangeOf([entry({ via: "Claude", paths: ["b.md"] })], "a.md", "@seyi", NOW)).toBeNull();
+    expect(lastChangeOf([entry({ via: "Claude", kind: "moved" })], "a.md", "@nora", NOW)).toBeNull();
+    expect(lastChangeOf([entry({ via: "Claude", paths: ["b.md"] })], "a.md", "@nora", NOW)).toBeNull();
   });
 
   test("an earlier day says the day", () => {
     const monday = new Date(2026, 9, 12, 15).toISOString();
-    expect(lastChangeOf([entry({ via: "Claude", at: monday })], "a.md", "@seyi", NOW)?.text).toBe("@seyi changed this on Monday");
+    expect(lastChangeOf([entry({ via: "Claude", at: monday })], "a.md", "@nora", NOW)?.text).toBe("@nora changed this on Monday");
   });
 });

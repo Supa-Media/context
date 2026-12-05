@@ -4,11 +4,11 @@
 
 /**
  * People and agents are never confused in the activity bar, its popover, its face stacks and a note's presence pile
- * (Seyi, 2026-12-05, on the live "5 agents active" list: "@seyi Read 2 notes", "@seyi Read 30 notes" and "@shyoh
+ * (Seyi, 2026-12-05, on the live "5 agents active" list: "@nora Read 2 notes", "@nora Read 30 notes" and "@wren
  * Wrote workhorse" were bots on a person's grant, drawn as that person, and the foot's stack showed his own face: "I'm
  * not an agent, I keep raising this, nobody tests it").
  *
- *  - An agent with no bot is drawn unbound: its person's face inside the unbound mark, named "@seyi (unbound)". It is
+ *  - An agent with no bot is drawn unbound: its person's face inside the unbound mark, named "@nora (unbound)". It is
  *    never the person's plain face or bare handle, in the list, the foot's stack, or a note's pile.
  *  - A bot-bound agent is its bot, never its person.
  *  - The bar counts people and agents apart; a person is never in the agents number, an agent never in the people one.
@@ -39,7 +39,7 @@ afterEach(() => clearBots());
 
 const agent = (overrides: Partial<ActiveAgent> = {}): ActiveAgent => ({
   id: "a:1",
-  name: "@seyi",
+  name: "@nora",
   color: null,
   at: NOW - 4_000,
   kind: "read",
@@ -65,12 +65,12 @@ function mount(element: ReturnType<typeof createElement>): { container: HTMLElem
 }
 
 describe("an agent is never drawn as a person", () => {
-  test("an unbound agent's row is '@seyi (unbound)' with the mark around his face, never his bare handle", () => {
+  test("an unbound agent's row is '@nora (unbound)' with the mark around his face, never his bare handle", () => {
     const { container, done } = mount(createElement(AgentList, { agents: [agent()], now: NOW, onOpen: () => {} }));
     try {
       const row = container.querySelector('[data-testid="agent-row-a:1"]')!;
-      expect(row.textContent).toContain("@seyi (unbound)");
-      expect(row.getAttribute("aria-label") ?? "").toContain("@seyi (unbound)");
+      expect(row.textContent).toContain("@nora (unbound)");
+      expect(row.getAttribute("aria-label") ?? "").toContain("@nora (unbound)");
       expect(row.querySelector('[data-testid="agent-unbound-mark"]')).not.toBeNull();
       // Every face in the row is inside the mark: none is the person's plain face.
       const faces = [...row.querySelectorAll('[data-testid="person-face"]')];
@@ -89,7 +89,7 @@ describe("an agent is never drawn as a person", () => {
     try {
       const row = container.querySelector('[data-testid="agent-row-a:1"]')!;
       expect(row.textContent).toContain("Workhorse");
-      expect(row.textContent).not.toContain("@seyi");
+      expect(row.textContent).not.toContain("@nora");
       expect(row.querySelector('[data-testid="person-face"]')).toBeNull();
       expect(row.querySelector('[data-testid="agent-unbound-mark"]')).toBeNull();
     } finally {
@@ -99,7 +99,7 @@ describe("an agent is never drawn as a person", () => {
 
   test("the foot's stack never shows a person's plain face for an agent", () => {
     const { container, done } = mount(
-      createElement(AgentStack, { agents: [agent(), agent({ id: "a:2", name: "@shyoh", kind: "write", writes: 1, doing: "edit" })] }),
+      createElement(AgentStack, { agents: [agent(), agent({ id: "a:2", name: "@wren", kind: "write", writes: 1, doing: "edit" })] }),
     );
     try {
       const faces = [...container.querySelectorAll('[data-testid="person-face"]')];
@@ -113,7 +113,7 @@ describe("an agent is never drawn as a person", () => {
   test("the answer marks a botless agent unbound, and a bot's not", () => {
     const view = decodeAgentActivity({
       agents: [
-        { id: "a:1", name: "@seyi", kind: "read", path: "a.md", at: 1 },
+        { id: "a:1", name: "@nora", kind: "read", path: "a.md", at: 1 },
         { id: "a:2", name: "Workhorse", bot: "workhorse", kind: "write", path: "b.md", at: 2 },
       ],
     });
@@ -141,12 +141,12 @@ describe("people and agents are counted apart", () => {
 
   test("a note's pile counts and names its people and agents apart", () => {
     const person = { id: "p1", name: "@ana", color: null, anchor: null, head: null, canWrite: true, isAgent: false, isYou: false };
-    const bot = { ...person, id: "a1", name: "@seyi", isAgent: true };
+    const bot = { ...person, id: "a1", name: "@nora", isAgent: true };
     expect(hereCount([person, bot, { ...bot, id: "a2" }])).toBe("1 other, 2 agents");
     expect(hereCount([bot])).toBe("1 agent");
-    expect(memberName(bot)).toBe("@seyi (unbound)");
+    expect(memberName(bot)).toBe("@nora (unbound)");
     expect(memberName(person)).toBe("@ana");
-    expect(presenceLabel({ phase: "live", summary: "2 here", members: [person, bot] })).toBe("@ana, @seyi (unbound) · 1 other, 1 agent here");
+    expect(presenceLabel({ phase: "live", summary: "2 here", members: [person, bot] })).toBe("@ana, @nora (unbound) · 1 other, 1 agent here");
     expect(presenceListTitle({ members: [bot] })).toBe("1 agent here now");
   });
 });

@@ -21,20 +21,20 @@ import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
 const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
-const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@seyi\"\nreach: webhook\n---\n\n# Grok Bot\n";
+const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@nora\"\nreach: webhook\n---\n\n# Grok Bot\n";
 
 async function world(bots) {
   const base = createMemoryStore();
   await base.put("bots/grok-bot/about.md", CARD);
-  await base.put("areas/about.md", "---\nowner: \"@seyi\"\ndelegate: Grok Bot\n---\n\n# Areas\n");
-  await base.put("areas/operations/about.md", "---\nowner: \"@seyi\"\ndelegate: Muse\n---\n\n# Operations\n");
+  await base.put("areas/about.md", "---\nowner: \"@nora\"\ndelegate: Grok Bot\n---\n\n# Areas\n");
+  await base.put("areas/operations/about.md", "---\nowner: \"@nora\"\ndelegate: Muse\n---\n\n# Operations\n");
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
   });
-  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Grok · @seyi", clientName: "Grok", grantId: "grant-1", role: "editor", name: "@seyi" };
+  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Grok · @nora", clientName: "Grok", grantId: "grant-1", role: "editor", name: "@nora" };
   const served = store.treeFacts;
   store.treeFacts = async (request) =>
     request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
@@ -59,7 +59,7 @@ test("seatNoteOf moves only a seated bot's note named for itself, and never its 
   const bots = [{ bot: "grok-bot", name: "Grok Bot", seat: "areas" }];
   assert.deepEqual(seatNoteOf(bots, "areas/operations/mail/grok-bot.md"), { path: "areas/operations/mail/areas.md", bot: "grok-bot", seat: "areas" });
   assert.deepEqual(seatNoteOf(bots, "bots/muse/mail/grok-bot.md"), { path: "bots/muse/mail/areas.md", bot: "grok-bot", seat: "areas" });
-  assert.equal(seatNoteOf(bots, "areas/operations/mail/seyi.md"), null, "a note named for someone else stays");
+  assert.equal(seatNoteOf(bots, "areas/operations/mail/nora.md"), null, "a note named for someone else stays");
   assert.equal(seatNoteOf(bots, "areas/mail/grok-bot.md"), null, "its own seat's mail stays");
   assert.equal(seatNoteOf([{ bot: "grok-bot", name: "Grok Bot" }], "areas/operations/mail/grok-bot.md"), null, "no seat, nothing moves");
   assert.equal(seatNoteOf(bots, "areas/operations/notes.md"), null, "not mail");

@@ -35,7 +35,7 @@ async function census(w: PinnedWorld) {
 
 async function visibleCount(w: PinnedWorld): Promise<number> {
   // Only the notes the fixture seeds; the census also walks `index.md` and the form's response file.
-  return (await visibleToPerson(w, w.sayo)).length;
+  return (await visibleToPerson(w, w.tess)).length;
 }
 
 describe("pin reach census", () => {
@@ -79,7 +79,7 @@ describe("pin reach census", () => {
     const answer = await census(w);
     if (!answer.pinned) throw new Error("pinned workspace missing");
     expect(answer.sensitive["areas/tex-bugs"]).toBe(1);
-    expect(await visibleToPerson(w, w.sayo)).toContain(OLD_BUG);
+    expect(await visibleToPerson(w, w.tess)).toContain(OLD_BUG);
   });
 
   test("the answer names no note and no id", async () => {
@@ -88,7 +88,7 @@ describe("pin reach census", () => {
     const text = JSON.stringify(await w.t.run(async (ctx) => await pinReach(ctx)));
     expect(text).not.toMatch(/\.md/);
     expect(text).not.toContain(w.pinned);
-    expect(text).not.toContain(w.sayo);
+    expect(text).not.toContain(w.tess);
   });
 
   /**

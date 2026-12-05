@@ -80,7 +80,7 @@ describe("choosing Set icon… opens the folder's dialog", () => {
     const dialogs: Dialog[] = [];
     const context = {
       files: {} as FileBrowser,
-      contextLabel: "@seyi",
+      contextLabel: "@nora",
       select: () => {},
       setDialog: (dialog: Dialog) => dialogs.push(dialog),
       writeClipboard: () => {},

@@ -83,7 +83,7 @@ describe("a folder's children as items", () => {
   const entries = [folder("p/web"), folder("p/backlog"), folder("p/do this"), file("p/loose.md"), file("p/overview.md"), file("p/logo.png")];
   const notes = [
     note("p/overview.md", { status: "active" }),
-    note("p/web/overview.md", { status: "active", owner: "Seyi" }, { updatedAt: 50 }),
+    note("p/web/overview.md", { status: "active", owner: "Nora" }, { updatedAt: 50 }),
     note("p/web/dns/overview.md", { status: "done" }, { updatedAt: 10 }),
     note("p/web/certs.md", { status: "planned" }, { updatedAt: 20 }),
     note("p/backlog/idea.md", {}, { updatedAt: 70 }),
@@ -100,7 +100,7 @@ describe("a folder's children as items", () => {
     const { items } = folderItems("p", entries, notes);
     const web = items.find((item) => item.path === "p/web")!;
     expect(web).toMatchObject({ kind: "folder", target: "p/web/overview.md", creates: false, status: "active", updatedAt: 50 });
-    expect(web.properties.owner).toBe("Seyi");
+    expect(web.properties.owner).toBe("Nora");
     const backlog = items.find((item) => item.path === "p/backlog")!;
     expect(backlog).toMatchObject({ target: "p/backlog/about.md", creates: true, status: "", updatedAt: 70 });
     const loose = items.find((item) => item.path === "p/loose.md")!;

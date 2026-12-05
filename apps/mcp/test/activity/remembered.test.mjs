@@ -21,16 +21,16 @@ export async function runActivityRememberedChecks(check) {
   const three = [
     remembered("3-resources/working-preferences.md", iso(0)),
     remembered("3-resources/working-preferences.md", iso(60_000)),
-    remembered("2-areas/about-sayo.md", iso(2 * 60_000)),
+    remembered("2-areas/about-tess.md", iso(2 * 60_000)),
   ].reduce((entries, entry) => applyEntry(entries, entry) || entries, []);
   check("one app's facts across folders are one line", three.length === 1);
   check("and the line counts facts, not notes", three[0].n === 3);
   check("and names both notes", three[0].paths.length === 2);
 
-  const otherApp = applyEntry(three, remembered("2-areas/about-sayo.md", iso(3 * 60_000), { name: "@sayo", client: "ChatGPT" }));
+  const otherApp = applyEntry(three, remembered("2-areas/about-tess.md", iso(3 * 60_000), { name: "@tess", client: "ChatGPT" }));
   check("another app's facts are their own line", otherApp.length === 2);
 
-  const nextDay = applyEntry(three, remembered("2-areas/about-sayo.md", iso(7 * 60 * 60_000)));
+  const nextDay = applyEntry(three, remembered("2-areas/about-tess.md", iso(7 * 60 * 60_000)));
   check("past the working stretch, a new line", nextDay.length === 2);
 
   const sentence = describeEntry(three[0]);

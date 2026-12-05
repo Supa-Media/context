@@ -12,7 +12,7 @@ import { ownPersonalContext, viewerIdentity } from "../features/console/identity
 
 const own = { slug: "fixture-person-1", kind: "personal", role: "owner" };
 const guestPersonal = { slug: "fixture-person-5", kind: "personal", role: "member" };
-const guestShared = { slug: "public-worship", kind: "shared", role: "editor" };
+const guestShared = { slug: "harbor-choir", kind: "shared", role: "editor" };
 
 describe("ownPersonalContext", () => {
   test("kind alone is not ownership", () => {

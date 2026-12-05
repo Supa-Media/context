@@ -141,15 +141,15 @@ group("the editor's view of the file", () => {
 group("deleting a comment", () => {
   const THREADED = NOTE.replace(
     "- 2026-09-27T07:30:12Z Codex: This seems a little unprofessional.\n",
-    "- 2026-09-27T07:30:12Z Codex: This seems a little unprofessional.\n- 2026-09-27T07:31:40Z @dev2: eh\n- 2026-09-27T07:32:00Z @sayo: agreed\n",
+    "- 2026-09-27T07:30:12Z Codex: This seems a little unprofessional.\n- 2026-09-27T07:31:40Z @dev2: eh\n- 2026-09-27T07:32:00Z @tess: agreed\n",
   );
   const said = (doc: string) => parseComments(doc).threads[0]!.events.filter((e) => e.kind === "comment");
 
   test("a person deletes their own comments; an owner deletes anybody's; nobody signed in deletes nothing", () => {
     expect(mayDelete("@dev2", "@dev2", false)).toBe(true);
-    expect(mayDelete("@sayo", "@dev2", false)).toBe(false);
+    expect(mayDelete("@tess", "@dev2", false)).toBe(false);
     expect(mayDelete("Codex", "@dev2", false)).toBe(false);
-    expect(mayDelete("@sayo", "@dev2", true)).toBe(true);
+    expect(mayDelete("@tess", "@dev2", true)).toBe(true);
     expect(mayDelete("@dev2", null, true)).toBe(false);
   });
 

@@ -274,10 +274,10 @@ describe("accepting lands in the context that was joined", () => {
       resolveInviteListView({
         auth: AUTHED,
         invitations: [],
-        decision: { kind: "accepted", slug: "public-worship" },
+        decision: { kind: "accepted", slug: "harbor-choir" },
         now: NOW,
       }),
-    ).toEqual({ kind: "joined", slug: "public-worship", href: "/console/@public-worship" });
+    ).toEqual({ kind: "joined", slug: "harbor-choir", href: "/console/@harbor-choir" });
   });
 });
 

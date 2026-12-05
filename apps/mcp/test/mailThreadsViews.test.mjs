@@ -26,7 +26,7 @@ const OPEN_ID = "0199a000-0000-7000-8000-0000000000b1";
 const SECRET_ID = "0199a000-0000-7000-8000-0000000000b2";
 const DEEP_ID = "0199a000-0000-7000-8000-0000000000b3";
 const OPEN = "areas/devops/mail/billy.md";
-const SECRET = "areas/devops/mail/seyi.md";
+const SECRET = "areas/devops/mail/nora.md";
 const DEEP = "areas/devops/mail/old/x.md";
 const HELD = {
   etag: "m.1",
@@ -44,7 +44,7 @@ const LINES = [
   "- 2026-12-02T09:30:00.000Z billy (Grok) to everyone [used 0%]: [topic: Done thing] x",
   "- 2026-12-02T09:31:00.000Z billy (Grok) to everyone [close] [used 0%] [re 2026-12-02T09:30:00.000Z]: shipped",
 ];
-const SECRET_LINES = ["- 2026-12-02T13:00:00.000Z @seyi to workhorse: [topic: Salary review] private words"];
+const SECRET_LINES = ["- 2026-12-02T13:00:00.000Z @nora to workhorse: [topic: Salary review] private words"];
 
 async function world() {
   const { sql, transact } = durableSqlite();
@@ -94,7 +94,7 @@ test("a thread in a note the reader may not open counts, and says nothing (Q5)",
   assert.equal(hidden[0].folder, "areas/devops/mail/");
   assert.deepEqual(Object.keys(hidden[0].threads[0]).sort(), ["auto", "id", "kind", "lastAt", "private", "since", "state"]);
   assert.equal(hidden[0].threads[0].id, null);
-  assert.doesNotMatch(JSON.stringify(answer), /Salary|private words|seyi\.md|@seyi/);
+  assert.doesNotMatch(JSON.stringify(answer), /Salary|private words|nora\.md|@nora/);
 });
 
 test("a malformed ask is refused, and only mail folders are read", async () => {
@@ -195,13 +195,13 @@ test("a refusal is fixed when the sender's next line in that note is filed, and 
   assert.deepEqual([rows.get("n1").refused, rows.get("n1").filed, rows.get("n1").fixed, rows.get("n1").again], [1, 1, 1, 0]);
   assert.deepEqual([rows.get("n2").refused, rows.get("n2").fixed, rows.get("n2").again], [2, 0, 1]);
   assert.equal(rows.get("n3").fixed, 0, "a retry past the window is not this refusal's");
-  assert.equal(ledger.record("n1", { sender: "@seyi", outcome: "filed" }), false, "a person's line is not a bot's");
+  assert.equal(ledger.record("n1", { sender: "@nora", outcome: "filed" }), false, "a person's line is not a bot's");
   assert.equal(ledger.record("n1", { sender: "grok-bot", outcome: "sent" }), false);
 });
 
 test("the tally is judged as a read: a sender's lines in a note the reader may not open are left out", async () => {
   const { ask } = await world();
-  // Recorded by the owner, who may open every note; read back by a member, who may not open seyi.md.
+  // Recorded by the owner, who may open every note; read back by a member, who may not open nora.md.
   for (const path of [OPEN, OPEN, SECRET, DEEP]) {
     const answer = await ask(MAIL_OPS.FILED, { path, sender: "grok-bot", client: "relay", outcome: "would_refuse", ...OWNER });
     assert.deepEqual([answer.served, answer.recorded], [true, true]);
@@ -211,7 +211,7 @@ test("the tally is judged as a read: a sender's lines in a note the reader may n
   await ask(MAIL_OPS.FILED, { path: OPEN, sender: "workhorse", outcome: "filed", ...TEAM });
   const all = await ask(MAIL_OPS.TALLY, { since: 0, ...TEAM });
   assert.deepEqual(all.rows.map((row) => [row.path, row.sender, row.wouldRefuse, row.filed]).sort(), [[OPEN, "grok-bot", 2, 0], [OPEN, "workhorse", 0, 1]]);
-  assert.doesNotMatch(JSON.stringify(all), /seyi\.md/);
+  assert.doesNotMatch(JSON.stringify(all), /nora\.md/);
   const narrow = await ask(MAIL_OPS.TALLY, { since: 0, prefixes: ["areas/growth/mail/"], ...TEAM });
   assert.deepEqual(narrow.rows, []);
   const bad = await ask(MAIL_OPS.FILED, { path: OPEN, sender: "grok-bot", outcome: "nope", ...TEAM });

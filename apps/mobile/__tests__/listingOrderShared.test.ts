@@ -95,7 +95,7 @@ function mountListing() {
         entry: FOLDER,
         listing: LISTING,
         canSetVisibility: true,
-        contextLabel: "Seyi",
+        contextLabel: "Nora",
         onSelect: () => {},
       } as never),
     );

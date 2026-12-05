@@ -7,7 +7,7 @@
  * root. Right now it doesn't do anything."**
  *
  * The lit pill at the head of the phone's band is documented as the way up and
- * pressed to `browseHref(slug)` — `/console/@seyi`, no `?note=` — which is
+ * pressed to `browseHref(slug)` — `/console/@nora`, no `?note=` — which is
  * exactly right and had no visible effect for as long as `noteAddress.ts` read
  * a URL that had lost its note as *stale* rather than as an instruction. The
  * mirror re-addressed the open note within the same tick, so the press went out
@@ -51,7 +51,7 @@ import { createRoot } from "react-dom/client";
 const HIS = "1-projects/pilot.md";
 const THEIRS = "3-resources/gateway.md";
 
-const mockParams: { slug: string; note?: string } = { slug: "@seyi" };
+const mockParams: { slug: string; note?: string } = { slug: "@nora" };
 const mockAddressed: (string | undefined)[] = [];
 let mockSetNote: (note: string | undefined) => void = () => {};
 /** Every `router.replace`/`push` the route itself asked for, name and href. */
@@ -116,7 +116,7 @@ const ContextBrowseRoute = (
 ).default;
 
 const CONTEXTS = [
-  { id: "w1", slug: "seyi", displayName: "Seyi", role: "owner", kind: "personal", status: "ok" },
+  { id: "w1", slug: "nora", displayName: "Nora", role: "owner", kind: "personal", status: "ok" },
   { id: "w2", slug: "supa", displayName: "Supa", role: "editor", kind: "shared", status: "ok" },
 ];
 
@@ -153,7 +153,7 @@ function mount(): () => void {
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
 
   function Harness(): ReactNode {
-    const [slug, setSlug] = useState("seyi");
+    const [slug, setSlug] = useState("nora");
     const [note, setNote] = useState<string | undefined>(HIS);
     const [selectedContextId, setSelected] = useState<string | null>("w1");
     const [contextId, setContextId] = useState<string | null>("w1");
@@ -245,7 +245,7 @@ describe("pressing the context you are in", () => {
   beforeEach(async () => {
     mockAddressed.length = 0;
     mockRouterCalls.length = 0;
-    mockParams.slug = "@seyi";
+    mockParams.slug = "@nora";
     mockParams.note = HIS;
     closes = 0;
     refuseClose = false;
@@ -270,7 +270,7 @@ describe("pressing the context you are in", () => {
     await settle();
     expect(selected).toBe(HIS);
 
-    await act(async () => go(browseHref("seyi")));
+    await act(async () => go(browseHref("nora")));
     await settle();
 
     expect(closes).toBe(1);
@@ -307,7 +307,7 @@ describe("pressing the context you are in", () => {
 
     await act(async () => {
       remountRoute();
-      go(browseHref("seyi"));
+      go(browseHref("nora"));
     });
     await settle();
 
@@ -357,12 +357,12 @@ describe("pressing the context you are in", () => {
   test("and the device stops remembering that note", async () => {
     unmount = mount();
     await settle();
-    expect(await recallPlaces(mockStore)).toEqual([{ slug: "seyi", note: HIS }]);
+    expect(await recallPlaces(mockStore)).toEqual([{ slug: "nora", note: HIS }]);
 
-    await act(async () => go(browseHref("seyi")));
+    await act(async () => go(browseHref("nora")));
     await settle();
 
-    expect(await recallPlaces(mockStore)).toEqual([{ slug: "seyi", note: null }]);
+    expect(await recallPlaces(mockStore)).toEqual([{ slug: "nora", note: null }]);
   });
 
   /**
@@ -378,13 +378,13 @@ describe("pressing the context you are in", () => {
     unmount = mount();
     await settle();
 
-    await act(async () => go(browseHref("seyi")));
+    await act(async () => go(browseHref("nora")));
     await settle();
 
     expect(closes).toBe(1);
     expect(selected).toBe(HIS);
     expect(mockAddressed).toEqual([HIS]);
-    expect(await recallPlaces(mockStore)).toEqual([{ slug: "seyi", note: HIS }]);
+    expect(await recallPlaces(mockStore)).toEqual([{ slug: "nora", note: HIS }]);
   });
 
   /**
@@ -411,6 +411,6 @@ describe("pressing the context you are in", () => {
     expect(closes).toBe(0);
     const places = await recallPlaces(mockStore);
     expect(places[0]).toEqual({ slug: "supa", note: THEIRS });
-    expect(places).toContainEqual({ slug: "seyi", note: HIS });
+    expect(places).toContainEqual({ slug: "nora", note: HIS });
   });
 });

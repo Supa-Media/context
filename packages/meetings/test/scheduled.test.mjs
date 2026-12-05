@@ -18,12 +18,12 @@
 
 import { callKindOf, callNameOf, joinUrlOf, mergeScheduled, nextMeeting, safeJoinUrl, scheduledMeetingOf } from "../src/scheduled.js";
 
-const ME = { email: "seyi@example.test", self: true, responseStatus: "accepted" };
+const ME = { email: "tess@example.test", self: true, responseStatus: "accepted" };
 const ZAY = { email: "zay@example.test", name: "Zay" };
 
 function google(overrides = {}) {
   return {
-    account: "seyi@example.test",
+    account: "tess@example.test",
     calendarId: "primary",
     eventId: "e1",
     title: "Leadership Weekly",
@@ -73,7 +73,7 @@ export function runScheduledChecks(check) {
   check("a call with a guest is a meeting", meeting !== null && meeting.conferenceUrl === "https://meet.google.com/abc-defg-hij");
   check("its times are instants", meeting?.startsAt === "2026-10-28T18:00:00.000Z" && meeting?.endsAt === "2026-10-28T19:00:00.000Z");
   check("its guests carry their names and who is me", meeting?.attendees.length === 2 && meeting.attendees[0].self === true && meeting.attendees[1].name === "Zay");
-  check("it keeps the account it came from", meeting?.account === "seyi@example.test" && meeting?.id === "seyi@example.test:e1");
+  check("it keeps the account it came from", meeting?.account === "tess@example.test" && meeting?.id === "tess@example.test:e1");
   check("an all-day event is not a meeting", scheduledMeetingOf(google({ start: { date: "2026-10-28" }, end: { date: "2026-10-29" } })) === null);
   check("a cancelled event is not a meeting", scheduledMeetingOf(google({ status: "cancelled" })) === null);
   check("a declined event is not a meeting", scheduledMeetingOf(google({ attendees: [{ ...ME, responseStatus: "declined" }, ZAY] })) === null);
@@ -92,13 +92,13 @@ export function runScheduledChecks(check) {
   const twin = scheduledMeetingOf(google({ account: "other@example.test", eventId: "z", start: { dateTime: "2026-10-28T16:00:00Z" }, end: { dateTime: "2026-10-28T17:00:00Z" } }));
   const outside = scheduledMeetingOf(google({ eventId: "c", start: { dateTime: "2026-10-30T13:00:00Z" }, end: { dateTime: "2026-10-30T14:00:00Z" } }));
   const day = mergeScheduled([a, twin, outside, b], { from: Date.parse("2026-10-28T04:00:00Z"), to: Date.parse("2026-10-29T04:00:00Z") });
-  check("the day is soonest first", day.map((m) => m.id).join(",") === "seyi@example.test:b,other@example.test:z");
+  check("the day is soonest first", day.map((m) => m.id).join(",") === "tess@example.test:b,other@example.test:z");
   check("one meeting both accounts were invited to shows once", day.length === 2);
 
   /* ----------------------------- next up -------------------------------- */
   const at = (iso) => Date.parse(iso);
   check("nothing is next an hour before", nextMeeting(day, at("2026-10-28T12:00:00Z")) === null);
-  check("the meeting 5 minutes away is next", nextMeeting(day, at("2026-10-28T12:55:00Z"))?.id === "seyi@example.test:b");
-  check("the meeting under way is next", nextMeeting(day, at("2026-10-28T13:10:00Z"))?.id === "seyi@example.test:b");
+  check("the meeting 5 minutes away is next", nextMeeting(day, at("2026-10-28T12:55:00Z"))?.id === "tess@example.test:b");
+  check("the meeting under way is next", nextMeeting(day, at("2026-10-28T13:10:00Z"))?.id === "tess@example.test:b");
   check("a finished meeting is not next", nextMeeting(day, at("2026-10-28T13:40:00Z")) === null);
 }

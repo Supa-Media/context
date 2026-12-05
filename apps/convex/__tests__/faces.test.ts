@@ -55,16 +55,16 @@ for (let i = 0; i < PHOTO.length; i += 1) PHOTO[i] = i;
 
 async function fixture() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.invalid");
+  const nora = await createUser(t, "nora@example.invalid");
   const shay = await createUser(t, "shay@example.invalid");
   const stranger = await createUser(t, "stranger@example.invalid");
-  const seyiHome = await createWorkspace(t, seyi, "seyi");
+  const noraHome = await createWorkspace(t, nora, "nora");
   const shayHome = await createWorkspace(t, shay, "shay");
   await createWorkspace(t, stranger, "stranger");
-  const team = await createWorkspace(t, seyi, "atlas-crew", { kind: "shared" });
-  await addMember(t, team, shay, "member", seyi);
-  await asUser(t, seyi).mutation(api.functions.workspaces.setWorkspaceIcon, {
-    workspaceId: seyiHome,
+  const team = await createWorkspace(t, nora, "atlas-crew", { kind: "shared" });
+  await addMember(t, team, shay, "member", nora);
+  await asUser(t, nora).mutation(api.functions.workspaces.setWorkspaceIcon, {
+    workspaceId: noraHome,
     emoji: "🧠",
   });
   await asUser(t, stranger).mutation(api.functions.workspaces.setWorkspaceIcon, {
@@ -73,7 +73,7 @@ async function fixture() {
     ))!._id,
     emoji: "🦊",
   });
-  return { t, seyi, shay, stranger, seyiHome, shayHome, team };
+  return { t, nora, shay, stranger, noraHome, shayHome, team };
 }
 
 type F = Awaited<ReturnType<typeof fixture>>;
@@ -104,20 +104,20 @@ async function shayWorkspacePhoto(f: F) {
 describe("who you see", () => {
   test("a co-member's workspace emoji, by their handle", async () => {
     const f = await fixture();
-    expect(await faceOfHandle(f, f.shay, "@seyi")).toEqual({ kind: "emoji", emoji: "🧠" });
-    expect(await faceOfHandle(f, f.seyi, "@shay")).toEqual({ kind: "none" });
+    expect(await faceOfHandle(f, f.shay, "@nora")).toEqual({ kind: "emoji", emoji: "🧠" });
+    expect(await faceOfHandle(f, f.nora, "@shay")).toEqual({ kind: "none" });
   });
 
   test("your own face is in the answer, with whether you uploaded it", async () => {
     const f = await fixture();
-    const mine = await peopleAs(f, f.seyi);
-    expect(mine.me).toEqual({ person: f.seyi, face: { kind: "emoji", emoji: "🧠" }, uploaded: false });
-    expect(mine.people.map((row) => row.handle)).toContain("@seyi");
+    const mine = await peopleAs(f, f.nora);
+    expect(mine.me).toEqual({ person: f.nora, face: { kind: "emoji", emoji: "🧠" }, uploaded: false });
+    expect(mine.people.map((row) => row.handle)).toContain("@nora");
   });
 
   test("a stranger is never named, however their face is set", async () => {
     const f = await fixture();
-    const handles = (await peopleAs(f, f.seyi)).people.map((row) => row.handle);
+    const handles = (await peopleAs(f, f.nora)).people.map((row) => row.handle);
     expect(handles).not.toContain("@stranger");
     const theirs = (await peopleAs(f, f.stranger)).people.map((row) => row.handle);
     expect(theirs).toEqual(["@stranger"]);
@@ -132,22 +132,22 @@ describe("who you see", () => {
 describe("an uploaded photo", () => {
   test("wins over the workspace icon, and clearing it brings the icon back", async () => {
     const f = await fixture();
-    await asUser(f.t, f.seyi).action(api.functions.faces.setMyPhoto, {
+    await asUser(f.t, f.nora).action(api.functions.faces.setMyPhoto, {
       bytes: PHOTO.buffer,
       contentType: "image/jpeg",
     });
-    const face = await faceOfHandle(f, f.shay, "@seyi");
+    const face = await faceOfHandle(f, f.shay, "@nora");
     expect(face?.kind).toBe("photo");
-    expect((await peopleAs(f, f.seyi)).me?.uploaded).toBe(true);
+    expect((await peopleAs(f, f.nora)).me?.uploaded).toBe(true);
 
-    await asUser(f.t, f.seyi).mutation(api.functions.faces.clearMyPhoto, {});
-    expect(await faceOfHandle(f, f.shay, "@seyi")).toEqual({ kind: "emoji", emoji: "🧠" });
+    await asUser(f.t, f.nora).mutation(api.functions.faces.clearMyPhoto, {});
+    expect(await faceOfHandle(f, f.shay, "@nora")).toEqual({ kind: "emoji", emoji: "🧠" });
   });
 
   test("replacing it deletes the old object", async () => {
     const f = await fixture();
     for (let i = 0; i < 2; i += 1) {
-      await asUser(f.t, f.seyi).action(api.functions.faces.setMyPhoto, {
+      await asUser(f.t, f.nora).action(api.functions.faces.setMyPhoto, {
         bytes: PHOTO.buffer,
         contentType: "image/png",
       });
@@ -163,7 +163,7 @@ describe("an uploaded photo", () => {
   ])("%s is refused before anything is stored", async (_label, bytes, contentType, code) => {
     const f = await fixture();
     const error = await captureError(() =>
-      asUser(f.t, f.seyi).action(api.functions.faces.setMyPhoto, {
+      asUser(f.t, f.nora).action(api.functions.faces.setMyPhoto, {
         bytes: (bytes as Uint8Array).buffer as ArrayBuffer,
         contentType: contentType as string,
       }),
@@ -191,9 +191,9 @@ describe("a workspace icon photo", () => {
   test("is named by leaf in the list, and read by person", async () => {
     const f = await fixture();
     const leaf = await shayWorkspacePhoto(f);
-    const row = (await peopleAs(f, f.seyi)).people.find((p) => p.handle === "@shay");
+    const row = (await peopleAs(f, f.nora)).people.find((p) => p.handle === "@shay");
     expect(row?.face).toEqual({ kind: "workspacePhoto", leaf });
-    const read = await asUser(f.t, f.seyi).action(api.functions.faces.workspacePhoto, {
+    const read = await asUser(f.t, f.nora).action(api.functions.faces.workspacePhoto, {
       person: row!.person,
     });
     expect(new Uint8Array(read.bytes)).toEqual(PHOTO);
@@ -222,7 +222,7 @@ describe("a workspace icon photo", () => {
     ).toBeNull();
     expect(
       await f.t.query(internal.functions.faces.workspacePhotoSource, {
-        actorUserId: f.seyi,
+        actorUserId: f.nora,
         person: f.shay,
       }),
     ).not.toBeNull();

@@ -69,7 +69,7 @@ describe("the side panel", () => {
     expect(strip(one("task-panel-title").textContent)).toBe("Get the kitchen ready");
     expect(value("status")).toContain("in progress");
     expect(value("priority")).toContain("High");
-    expect(value("owners")).toMatch(/@sayo.*@seyi/);
+    expect(value("owners")).toMatch(/@tess.*@nora/);
     expect(value("tags")).toMatch(/Kitchen.*Suppliers/);
     expect(value("due")).toContain("No due date");
     expect(strip(panel().textContent)).not.toMatch(/\bp[0-3]\b|frontmatter|markdown/i);
@@ -147,9 +147,9 @@ describe("the side panel", () => {
     const writes: Write[] = [];
     await openTask("Get the kitchen ready", writes);
     const remove = all("task-panel-owner-remove");
-    expect(remove.map((node) => node.getAttribute("aria-label"))).toEqual(["Remove @sayo", "Remove @seyi"]);
+    expect(remove.map((node) => node.getAttribute("aria-label"))).toEqual(["Remove @tess", "Remove @nora"]);
     await press(remove[1]);
-    expect(writes).toEqual([[`${CAFE}/kitchen/overview.md`, "owner", "@sayo", undefined]]);
+    expect(writes).toEqual([[`${CAFE}/kitchen/overview.md`, "owner", "@tess", undefined]]);
   });
 
   test("the notes in a task are listed, and one opens here in its place", async () => {
@@ -210,7 +210,7 @@ describe("the side panel", () => {
   test("a member reads every value, with nothing that writes", async () => {
     await openTask("Get the kitchen ready", null);
     expect(value("priority")).toContain("High");
-    expect(value("owners")).toMatch(/@sayo.*@seyi/);
+    expect(value("owners")).toMatch(/@tess.*@nora/);
     for (const control of ["task-panel-tick", "task-panel-add-subtask", "task-panel-add-note", "task-panel-priority-button", "task-panel-estimate-button", "task-panel-due-button", "task-panel-tag-remove", "task-panel-owner-remove", "task-panel-status-button"]) {
       expect(all(control)).toHaveLength(0);
     }

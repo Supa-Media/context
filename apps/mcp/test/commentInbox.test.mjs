@@ -168,15 +168,15 @@ test("the app's mention check names who can't be mentioned, and says nothing abo
 });
 
 test("a bound bot's reply where it holds a person's item is signed '<bot> for @person'", async () => {
-  const items = [{ path: "projects/plan.md", thread: "k7f2", via: "@seyi" }, { path: "projects/plan.md", thread: "q1b3", via: null }];
+  const items = [{ path: "projects/plan.md", thread: "k7f2", via: "@nora" }, { path: "projects/plan.md", thread: "q1b3", via: null }];
   const asked = [];
   const store = (bots) => ({
-    actor: { name: "@seyi", userId: "u_seyi", grantId: `grant-${bots.length}`, client: "Cursor" },
-    objectReading: { client: { mail: { bound: async () => ({ served: true, bots }) } }, home: "object", behind: false, scope: "team", names: [], workspaceId: "ws_fake", userId: "u_seyi" },
+    actor: { name: "@nora", userId: "u_nora", grantId: `grant-${bots.length}`, client: "Cursor" },
+    objectReading: { client: { mail: { bound: async () => ({ served: true, bots }) } }, home: "object", behind: false, scope: "team", names: [], workspaceId: "ws_fake", userId: "u_nora" },
     objectComments: { inbox: async (reader) => (asked.push(reader), { items, counts: {}, subscriptions: [] }) },
   });
   const bound = store([{ bot: "grok-bot", name: "Grok Bot" }]);
-  assert.equal(await delegateAuthor(bound, "projects/plan.md", "k7f2", comments.sanitizeAuthor), "Grok Bot for @seyi");
+  assert.equal(await delegateAuthor(bound, "projects/plan.md", "k7f2", comments.sanitizeAuthor), "Grok Bot for @nora");
   // The object is asked as the bot, from the binding, never from an argument.
   assert.equal(asked[0].bot, "grok-bot");
   // No person's item in that thread, another note, or no binding: signed as any agent.

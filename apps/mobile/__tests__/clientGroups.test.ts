@@ -3,7 +3,7 @@
  *
  * Every machine, browser profile and re-auth mints its own grant, so the
  * Connected list on a real workspace was seventeen rows each saying "Claude ·
- * @seyi · team access · read & write · last used 17 hours ago" with a Revoke
+ * @nora · team access · read & write · last used 17 hours ago" with a Revoke
  * beside it. The count is the useful fact at rest; the individual grants
  * matter only when somebody is cutting one off.
  *
@@ -20,7 +20,7 @@ function client(overrides: Partial<ConsoleClient> = {}): ConsoleClient {
   return {
     id: "grant_1",
     name: "Claude",
-    context: "@seyi",
+    context: "@nora",
     detail: "last used 5 minutes ago",
     mine: true,
     status: "ok",
@@ -58,11 +58,11 @@ describe("grouping", () => {
 
   test("a group names every context it reaches, because revoking it is ambiguous otherwise", () => {
     const [group] = groupClients([client({ id: "a" }), client({ id: "b", context: "@supa" })]);
-    expect(group!.contexts).toBe("@seyi and @supa");
+    expect(group!.contexts).toBe("@nora and @supa");
   });
 
   test("...and a group in one context names just that one", () => {
-    expect(groupClients([client()])[0]!.contexts).toBe("@seyi");
+    expect(groupClients([client()])[0]!.contexts).toBe("@nora");
   });
 
   test("a grant that is somebody else's marks the whole group, so Revoke is never a surprise", () => {

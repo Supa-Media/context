@@ -51,11 +51,11 @@ const allRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("messageReads").c
 describe("in-app message answers", () => {
   test("an account-wide answer holds on every device of that person only", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const jon = await createUser(t, "jon@example.invalid");
-    expect(await asUser(t, seyi).query(reads, {})).toEqual([]);
-    await asUser(t, seyi).mutation(mark, { message: "beta-notice" });
-    const mine = await asUser(t, seyi).query(reads, {});
+    expect(await asUser(t, nora).query(reads, {})).toEqual([]);
+    await asUser(t, nora).mutation(mark, { message: "beta-notice" });
+    const mine = await asUser(t, nora).query(reads, {});
     expect(mine).toEqual([
       { message: "beta-notice", workspaceId: null, variant: null, seenAt: expect.any(Number) },
     ]);
@@ -71,9 +71,9 @@ describe("in-app message answers", () => {
 
   test("only messages on the list, in their own scope, with a label for a variant", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const ws = await createWorkspace(t, seyi, "seyi");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const ws = await createWorkspace(t, nora, "nora");
+    const as = asUser(t, nora);
     await expect(as.mutation(mark, { message: "anything-at-all" })).rejects.toThrow();
     // Answered on their own rows, never through this table.
     await expect(as.mutation(mark, { message: "setup-checklist", workspaceId: ws })).rejects.toThrow();
@@ -92,9 +92,9 @@ describe("in-app message answers", () => {
 
   test("the folder messages are answered once per workspace, and not for the whole account", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const ws = await createWorkspace(t, seyi, "seyi");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const ws = await createWorkspace(t, nora, "nora");
+    const as = asUser(t, nora);
     await expect(as.mutation(mark, { message: "missing-folders" })).rejects.toThrow();
     await expect(as.mutation(mark, { message: "business-workspace" })).rejects.toThrow();
     await as.mutation(mark, { message: "missing-folders", workspaceId: ws });
@@ -107,9 +107,9 @@ describe("in-app message answers", () => {
 
   test("a variant only where the message takes one, and never an endless list", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const ws = await createWorkspace(t, seyi, "seyi");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const ws = await createWorkspace(t, nora, "nora");
+    const as = asUser(t, nora);
     await expect(
       as.mutation(mark, { message: "track-by-status", workspaceId: ws, variant: "member" }),
     ).rejects.toThrow();
@@ -117,7 +117,7 @@ describe("in-app message answers", () => {
     await t.run(async (ctx) => {
       for (let index = 0; index < 1000; index += 1) {
         await ctx.db.insert("messageReads", {
-          userId: seyi,
+          userId: nora,
           message: "context-intro",
           workspaceId: ws,
           variant: `v-${String.fromCharCode(97 + (index % 26))}${index}`.replace(/[0-9]/g, "x"),
@@ -131,16 +131,16 @@ describe("in-app message answers", () => {
 
   test("an older client asking about the early-beta notice hears a newer client's answer", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(mark, { message: "beta-notice" });
-    expect(await asUser(t, seyi).query(api.functions.telemetry.betaNoticeSeen, {})).toBe(true);
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(mark, { message: "beta-notice" });
+    expect(await asUser(t, nora).query(api.functions.telemetry.betaNoticeSeen, {})).toBe(true);
   });
 
   test("a workspace answer needs the caller to be in that workspace", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const jon = await createUser(t, "jon@example.invalid");
-    const ws = await createWorkspace(t, seyi, "seyi");
+    const ws = await createWorkspace(t, nora, "nora");
     await expect(
       asUser(t, jon).mutation(mark, { message: "track-by-status", workspaceId: ws }),
     ).rejects.toThrow();
@@ -150,15 +150,15 @@ describe("in-app message answers", () => {
     expect(await asUser(t, jon).query(reads, {})).toEqual([
       { message: "track-by-status", workspaceId: ws, variant: null, seenAt: expect.any(Number) },
     ]);
-    // Seyi's answers are Seyi's: Jon's does not answer it for the owner.
-    expect(await asUser(t, seyi).query(reads, {})).toEqual([]);
+    // Nora's answers are Nora's: Jon's does not answer it for the owner.
+    expect(await asUser(t, nora).query(reads, {})).toEqual([]);
   });
 
   test("answering twice keeps one row and the first time", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const ws = await createWorkspace(t, seyi, "seyi");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const ws = await createWorkspace(t, nora, "nora");
+    const as = asUser(t, nora);
     await as.mutation(mark, { message: "storage-layout-offer", workspaceId: ws });
     const [first] = await allRows(t);
     await as.mutation(mark, { message: "storage-layout-offer", workspaceId: ws });
@@ -169,8 +169,8 @@ describe("in-app message answers", () => {
 
   test("a message that may be asked again moves its time forward", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     await as.mutation(mark, { message: "resume-storage" });
     const [first] = await allRows(t);
     await t.run((ctx) => ctx.db.patch(first!._id, { seenAt: first!.seenAt - 1000 }));
@@ -182,32 +182,32 @@ describe("in-app message answers", () => {
 
   test("an early-beta answer kept before this still counts", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(api.functions.telemetry.markBetaNoticeSeen, {});
-    expect(await asUser(t, seyi).query(reads, {})).toEqual([
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(api.functions.telemetry.markBetaNoticeSeen, {});
+    expect(await asUser(t, nora).query(reads, {})).toEqual([
       { message: "beta-notice", workspaceId: null, variant: null, seenAt: expect.any(Number) },
     ]);
   });
 
   test("answers go with the account", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const ws = await createWorkspace(t, seyi, "seyi");
-    await asUser(t, seyi).mutation(mark, { message: "beta-notice" });
-    await asUser(t, seyi).mutation(mark, { message: "track-by-status", workspaceId: ws });
-    await asUser(t, seyi).mutation(api.functions.account.deleteAccount, {});
+    const nora = await createUser(t, "nora@example.invalid");
+    const ws = await createWorkspace(t, nora, "nora");
+    await asUser(t, nora).mutation(mark, { message: "beta-notice" });
+    await asUser(t, nora).mutation(mark, { message: "track-by-status", workspaceId: ws });
+    await asUser(t, nora).mutation(api.functions.account.deleteAccount, {});
     expect(await allRows(t)).toEqual([]);
   });
 
   test("a workspace's answers go with the workspace", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const jon = await createUser(t, "jon@example.invalid");
-    const ws = await createWorkspace(t, seyi, "ourteam", { kind: "shared" });
+    const ws = await createWorkspace(t, nora, "ourteam", { kind: "shared" });
     await addMember(t, ws, jon, "member");
     await asUser(t, jon).mutation(mark, { message: "context-intro", workspaceId: ws, variant: "member" });
     await asUser(t, jon).mutation(mark, { message: "beta-notice" });
-    await asUser(t, seyi).mutation(api.functions.account.deleteWorkspace, {
+    await asUser(t, nora).mutation(api.functions.account.deleteWorkspace, {
       workspaceId: ws as Id<"workspaces">,
       confirmSlug: "ourteam",
     });

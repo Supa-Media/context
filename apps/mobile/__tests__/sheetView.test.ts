@@ -41,7 +41,7 @@ function mount(options: { text?: string; readOnly?: boolean; say?: (m: string) =
       path: "subs.csv",
       text,
       readOnly,
-      people: ["Seyi", "Ada"],
+      people: ["Nora", "Ada"],
       ...(options.say ? { say: options.say } : {}),
       ...(options.keptBy ? { keptBy: options.keptBy } : {}),
       onChangeText: (next: string) => {
@@ -248,7 +248,7 @@ describe("the gaps found on 2026-11-24", () => {
     expect(menu).not.toBeNull();
     // Drawn into the body, not inside the grid's rows, which clip and cover it.
     expect($('[data-testid="sheet-grid"]')?.contains(menu)).toBe(false);
-    expect(menu.textContent).toBe("SeyiAda");
+    expect(menu.textContent).toBe("NoraAda");
     const field = fieldIn($('[data-testid="sheet-cell-editor"]') as HTMLElement);
     key(field, "ArrowDown");
     key(field, "ArrowDown");

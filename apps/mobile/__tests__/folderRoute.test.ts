@@ -52,7 +52,7 @@ import type { FolderListing, OpenNote } from "../features/console/files/types";
  * an unanswerable one as *nothing selected* and drew "Choose a note to read or
  * edit it".
  *
- * Which means `/console/@seyi?note=3-resources/books` showed one of two
+ * Which means `/console/@nora?note=3-resources/books` showed one of two
  * completely different screens for the same URL, decided by what the person had
  * happened to tap in the sidebar earlier in the session. A link somebody was
  * sent, a restored tab, or a reload with the tree collapsed got the empty
@@ -135,7 +135,7 @@ const OWN_LISTING: FolderListing = {
 function consoleWith(files: Partial<FileBrowser>): ConsoleData {
   return {
     loading: false,
-    contexts: [{ id: "w1", slug: "seyi", displayName: "seyi", role: "owner" }],
+    contexts: [{ id: "w1", slug: "nora", displayName: "nora", role: "owner" }],
     selectedContextId: "w1",
     selectContext: () => {},
     storage: { status: "connected" },

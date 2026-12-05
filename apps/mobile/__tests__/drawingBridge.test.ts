@@ -116,7 +116,7 @@ describe("the page that sent it is the page we loaded", () => {
   });
 
   test("another path on our own origin is not the editor", () => {
-    expect(isEditorPageUrl(`${OURS}/console/@seyi`, PAGE)).toBe(false);
+    expect(isEditorPageUrl(`${OURS}/console/@nora`, PAGE)).toBe(false);
     expect(isEditorPageUrl(`${OURS}/drawing-assets/editor/other.html`, PAGE)).toBe(false);
   });
 

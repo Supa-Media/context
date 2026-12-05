@@ -96,7 +96,7 @@ export function FirstRunStorageFixture({
     <WelcomeChrome step="storage" shape={{}}>
       <StorageStepBody
         connectState={{ kind: "idle" }}
-        contextName="@seyi"
+        contextName="@ada"
         connect={async () => ({ status: "ok" })}
         managed={managed}
         storageReady={false}

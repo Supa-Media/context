@@ -16,7 +16,7 @@ type Sent = { to: string; subject: string; text: string };
 async function fixture(cap: number) {
   const t = setupTest();
   const owner = await createUser(t, "owner@example.invalid");
-  const workspaceId = await createWorkspace(t, owner, "seyi");
+  const workspaceId = await createWorkspace(t, owner, "nora");
   const shareId = await t.run((ctx) =>
     ctx.db.insert("noteShares", {
       workspaceId,

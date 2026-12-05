@@ -94,7 +94,7 @@ jest.mock("expo-router", () => ({
     replace: (href: string) => mockReplaced.push(href),
     push: (href: string) => mockPushed.push(href),
   }),
-  usePathname: () => "/console/@seyi",
+  usePathname: () => "/console/@nora",
 }));
 
 jest.mock("@convex-dev/auth/react", () => ({
@@ -194,9 +194,9 @@ function mockConsoleData(): never {
 
   return {
     demo: false,
-    viewer: { name: "@seyi", detail: "seyi@example.invalid", initial: "S" },
+    viewer: { name: "@nora", detail: "nora@example.invalid", initial: "S" },
     contexts: [
-      { id: "w1", slug: "seyi", displayName: "Seyi", role: "owner", kind: "personal", status: "ok" },
+      { id: "w1", slug: "nora", displayName: "Nora", role: "owner", kind: "personal", status: "ok" },
       { id: "w2", slug: "supa", displayName: "Supa", role: "editor", kind: "shared", status: "ok" },
       { id: "w3", slug: "acme", displayName: "Acme", role: "member", kind: "shared", status: "ok" },
     ],
@@ -375,7 +375,7 @@ describe("choosing a workspace on a phone goes back to where you were in it", ()
   test("a remembered context opens at the note that was open in it", async () => {
     await seedLog([
       { slug: "supa", note: "1-projects/gateway.md" },
-      { slug: "seyi", note: "2-areas/reading.md" },
+      { slug: "nora", note: "2-areas/reading.md" },
     ]);
 
     const app = await mountConsole();
@@ -444,9 +444,9 @@ describe("choosing a workspace on a phone goes back to where you were in it", ()
 
     const app = await mountConsole();
 
-    expect(app.pills()).toEqual(["seyi", "supa", "acme"]);
+    expect(app.pills()).toEqual(["nora", "supa", "acme"]);
     // The one you are in is ticked rather than lifted out.
-    expect(app.find("switcher-context-seyi")!.getAttribute("aria-checked")).toBe("true");
+    expect(app.find("switcher-context-nora")!.getAttribute("aria-checked")).toBe("true");
   });
 
   test("…and a log that remembers nothing does not change it either", async () => {
@@ -454,7 +454,7 @@ describe("choosing a workspace on a phone goes back to where you were in it", ()
 
     const app = await mountConsole();
 
-    expect(app.pills()).toEqual(["seyi", "supa", "acme"]);
+    expect(app.pills()).toEqual(["nora", "supa", "acme"]);
   });
 
   test("a path the device should not have been holding does not reach the URL", async () => {
@@ -496,10 +496,10 @@ function probe<T>(use: () => T): { seen: T[] } {
 }
 
 describe("the hooks behind it", () => {
-  const CONTEXTS = [{ slug: "seyi" }, { slug: "supa" }];
+  const CONTEXTS = [{ slug: "nora" }, { slug: "supa" }];
 
   test("the log the strip is ordered by is what the device holds", async () => {
-    await seedLog([{ slug: "supa", note: "a.md" }, { slug: "seyi", note: null }]);
+    await seedLog([{ slug: "supa", note: "a.md" }, { slug: "nora", note: null }]);
     const { seen } = probe(useContextPlaces);
     // Empty for the tick the read takes — the strip draws the control plane's
     // order rather than nothing, which is why this is not an error state.
@@ -507,7 +507,7 @@ describe("the hooks behind it", () => {
     await settle();
     expect(seen[seen.length - 1]).toEqual([
       { slug: "supa", note: "a.md" },
-      { slug: "seyi", note: null },
+      { slug: "nora", note: null },
     ]);
   });
 
@@ -620,7 +620,7 @@ describe("the log is live within a session, and only within one", () => {
   test("a navigation moves the strip's log now, not on the next launch", async () => {
     await seedLog([
       { slug: "supa", note: "1-projects/gateway.md" },
-      { slug: "seyi", note: null },
+      { slug: "nora", note: null },
     ]);
     const { seen } = probe(useContextPlaces);
     await settle();
@@ -633,14 +633,14 @@ describe("the log is live within a session, and only within one", () => {
     expect(seen[seen.length - 1]).toEqual([
       { slug: "acme", note: "3-resources/onboarding.md" },
       { slug: "supa", note: "1-projects/gateway.md" },
-      { slug: "seyi", note: null },
+      { slug: "nora", note: null },
     ]);
 
     // And the device caught up, which is the copy that survives the process.
     expect(await recallPlaces(mockStore)).toEqual([
       { slug: "acme", note: "3-resources/onboarding.md" },
       { slug: "supa", note: "1-projects/gateway.md" },
-      { slug: "seyi", note: null },
+      { slug: "nora", note: null },
     ]);
   });
 
@@ -691,7 +691,7 @@ describe("the log is live within a session, and only within one", () => {
   test("the device is read once per session, not once per mount", async () => {
     await seedLog([
       { slug: "supa", note: "1-projects/gateway.md" },
-      { slug: "seyi", note: null },
+      { slug: "nora", note: null },
     ]);
 
     const read: string[] = [];
@@ -717,7 +717,7 @@ describe("the log is live within a session, and only within one", () => {
 
     expect(second.seen[second.seen.length - 1]).toEqual([
       { slug: "supa", note: "1-projects/gateway.md" },
-      { slug: "seyi", note: null },
+      { slug: "nora", note: null },
     ]);
     // Both mounts are looking at one list, which is what makes it a session's
     // answer rather than a component's.

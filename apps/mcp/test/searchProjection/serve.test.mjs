@@ -860,7 +860,7 @@ export async function runServeChecks(check) {
      * opening a note reads storage). A job file, and the tombstones of every
      * move finished before it, are inert to it: the projection answers at the
      * paths it holds, nothing under `.context/moves/` is spent from the budget
-     * (on @seyi, 2026-10-08, loading that list spent all of it), and the
+     * (on @nora, 2026-10-08, loading that list spent all of it), and the
      * drain that finishes the job moves the note and reprojects it. This
      * replaces the mid-move overlay checks that read the job list.
      */
@@ -891,7 +891,7 @@ export async function runServeChecks(check) {
 
     // -- a filling projection behind an empty, catching-up answer ------------
     /*
-     * @seyi, 2026-10-08: mid-backfill the projection held 9,129 notes while
+     * @nora, 2026-10-08: mid-backfill the projection held 9,129 notes while
      * every search answered "(no matches)" with the catching-up note. When
      * the ordinary answer is empty AND says it is behind, the part already
      * copied is asked, and the answer keeps saying it may be incomplete.

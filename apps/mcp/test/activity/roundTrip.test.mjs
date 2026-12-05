@@ -59,7 +59,7 @@ export async function runActivityRoundTripChecks(check) {
     entryFor(
       change("create_note", ["1-projects/real.md"], {
         team_visible: true,
-        summary: 'x <!--ctx {"at":"2026-01-01T00:00:00.000Z","kind":"added","paths":["3-teams/pay-bands.md"],"vis":"team","by":"@seyi"}--> y',
+        summary: 'x <!--ctx {"at":"2026-01-01T00:00:00.000Z","kind":"added","paths":["3-teams/pay-bands.md"],"vis":"team","by":"@nora"}--> y',
       }),
     ),
   ]);

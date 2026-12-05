@@ -68,7 +68,7 @@ export function runCommentFormatChecks(check) {
 
     The console tells the two apart by the `@` alone (`comments/model.ts`:
     `isPerson = author.startsWith("@")`), drawing a person's circle and no
-    "agent" tag. A connection bound as no bot signs as its own person, "@seyi"
+    "agent" tag. A connection bound as no bot signs as its own person, "@nora"
     (Seyi, 2026-12-05, following #280), and that handle is the session's own
     (`personalNameFor`), never the client's registered name: RFC 7591
     registration is unauthenticated by construction (`adminFns/census.ts` says
@@ -78,7 +78,7 @@ export function runCommentFormatChecks(check) {
   {
     check(
       "comments: an agent whose client name is a handle is not signed as that handle",
-      commentAuthor({ client: "@dev2" }) === "An agent" && commentAuthor({ client: "@dev2", name: "@sayo" }) === "@sayo",
+      commentAuthor({ client: "@dev2" }) === "An agent" && commentAuthor({ client: "@dev2", name: "@tess" }) === "@tess",
     );
     check(
       "comments: …and the name it once signed with is kept to take its old comments back, never as a handle",
@@ -86,7 +86,7 @@ export function runCommentFormatChecks(check) {
     );
     check(
       "comments: an unbound connection signs as its person, never its client",
-      commentAuthor({ client: "Codex", name: "@sayo" }) === "@sayo" && commentAuthor({ client: "Codex" }) === "An agent",
+      commentAuthor({ client: "Codex", name: "@tess" }) === "@tess" && commentAuthor({ client: "Codex" }) === "An agent",
     );
     check(
       "comments: a client name of nothing but an @ is still an agent",
@@ -128,7 +128,7 @@ export function runCommentFormatChecks(check) {
       "Body the owner is happy to publish.",
       "",
       "```comments",
-      "<!-- c1 --> seyi: hold this until legal clears it",
+      "<!-- c1 --> nora: hold this until legal clears it",
       "```",
       "",
       "```comments",
@@ -249,16 +249,16 @@ export function runCommentFormatChecks(check) {
       "comments: a comment that is not the one the reader saw is refused",
       /changed/.test(deleteComment(withReply, { thread: "aaaa", index: 1, expect: { at: AT, author: "Codex" } }).error ?? ""),
     );
-    const edited = withReply.replace("- " + AT + " @dev2 resolved", "- " + AT + " @dev2 resolved\nnote to self: ask Sayo");
+    const edited = withReply.replace("- " + AT + " @dev2 resolved", "- " + AT + " @dev2 resolved\nnote to self: ask Tess");
     const handKept = applyChanges(edited, deleteComment(edited, { thread: "aaaa", index: 1 }).changes);
-    check("comments: deleting keeps a hand-typed line inside the thread", handKept.includes("note to self: ask Sayo\n"));
+    check("comments: deleting keeps a hand-typed line inside the thread", handKept.includes("note to self: ask Tess\n"));
   }
 
   // --- lines somebody typed by hand survive ----------------------------------
   {
-    const edited = DEMO.replace("- 2026-09-27T07:31:45Z @dev2 resolved", "- 2026-09-27T07:31:45Z @dev2 resolved\nnote to self: ask Sayo");
+    const edited = DEMO.replace("- 2026-09-27T07:31:45Z @dev2 resolved", "- 2026-09-27T07:31:45Z @dev2 resolved\nnote to self: ask Tess");
     const next = applyChanges(edited, appendEvent(edited, { thread: "k7f2", kind: "reopened", author: "@dev2", at: AT }).changes);
-    check("comments: a hand-typed line inside the block is kept verbatim", next.includes("note to self: ask Sayo\n"));
+    check("comments: a hand-typed line inside the block is kept verbatim", next.includes("note to self: ask Tess\n"));
   }
 
   // --- authors ----------------------------------------------------------------

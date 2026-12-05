@@ -30,7 +30,7 @@ function group(over: Partial<ConsoleGroup> = {}): ConsoleGroup {
     label: "leads",
     createdAt: 0,
     members: [
-      { userId: "u1", name: "seyi", live: true },
+      { userId: "u1", name: "nora", live: true },
       { userId: "u2", name: "kola", live: true },
     ],
     ...over,
@@ -40,7 +40,7 @@ function group(over: Partial<ConsoleGroup> = {}): ConsoleGroup {
 describe("what a group's membership reads as", () => {
   test("the count is the people it reaches", () => {
     expect(groupSummary(group())).toBe("2 people");
-    expect(groupSummary(group({ members: [{ userId: "u1", name: "seyi", live: true }] }))).toBe(
+    expect(groupSummary(group({ members: [{ userId: "u1", name: "nora", live: true }] }))).toBe(
       "1 person",
     );
   });
@@ -54,7 +54,7 @@ describe("what a group's membership reads as", () => {
     const summary = groupSummary(
       group({
         members: [
-          { userId: "u1", name: "seyi", live: true },
+          { userId: "u1", name: "nora", live: true },
           { userId: "u2", name: "kola", live: true },
           { userId: "u3", name: "dayo", live: false },
         ],
@@ -69,7 +69,7 @@ describe("what a group's membership reads as", () => {
       groupSummary(
         group({
           members: [
-            { userId: "u1", name: "seyi", live: true },
+            { userId: "u1", name: "nora", live: true },
             { userId: "u2", name: "kola", live: false },
             { userId: "u3", name: "dayo", live: false },
           ],
@@ -118,7 +118,7 @@ describe("who can still be added", () => {
   test("...and not somebody whose name is already there but dangling", () => {
     const withDangling = group({
       members: [
-        { userId: "u1", name: "seyi", live: true },
+        { userId: "u1", name: "nora", live: true },
         { userId: "u3", name: "dayo", live: false },
       ],
     });
@@ -148,7 +148,7 @@ describe("what the form will let you submit", () => {
 
 describe("how somebody is named in a chip", () => {
   test("the name, then the address, then the id — whichever exists first", () => {
-    expect(memberLabel({ userId: "u1", name: "seyi", email: "s@x.invalid", live: true })).toBe("seyi");
+    expect(memberLabel({ userId: "u1", name: "nora", email: "s@x.invalid", live: true })).toBe("nora");
     expect(memberLabel({ userId: "u1", email: "s@x.invalid", live: true })).toBe("s@x.invalid");
     expect(memberLabel({ userId: "u1", live: true })).toBe("u1");
   });

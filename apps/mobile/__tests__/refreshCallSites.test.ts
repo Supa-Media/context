@@ -212,7 +212,7 @@ describe("opening the tree down to a selected note", () => {
   test("a refused ancestor listing says so", async () => {
     /*
       The effect that keeps the tree open down to `selectedPath`. It is reached
-      on a cold load from a team link — `/console/@seyi?note=1-projects/x.md` —
+      on a cold load from a team link — `/console/@nora?note=1-projects/x.md` —
       where nothing is expanded and the ancestors have to be fetched. Nobody
       awaits that one either.
     */

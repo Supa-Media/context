@@ -59,7 +59,7 @@ test("a comment call to a bot's webhook names the note and thread, never the wor
 
 const CARDS = new Map([
   ["grok-bot", { slug: "grok-bot", path: "areas/bots/grok-bot/about.md", props: { holder: "Grok Bot", bot: "grok" } }],
-  ["muse-shyoh", { slug: "muse", path: "areas/bots/shyoh/muse/about.md", props: { holder: "Muse", bot: "muse", mail_name: "muse-shyoh" } }],
+  ["muse-wren", { slug: "muse", path: "areas/bots/wren/muse/about.md", props: { holder: "Muse", bot: "muse", mail_name: "muse-wren" } }],
 ]);
 
 function world() {
@@ -68,7 +68,7 @@ function world() {
   let clock = NOW;
   const { sql } = durableSqlite();
   const pings = commentPings(sql, { now: () => clock });
-  const added = () => pings.itemsOf(["grok-bot", "muse-shyoh"]);
+  const added = () => pings.itemsOf(["grok-bot", "muse-wren"]);
   const watch = commentTagWatch(sql, {
     rows: { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null) },
     objects: {
@@ -105,9 +105,9 @@ test("a tag reaches the bot's check-in and its webhook, once, with the thread", 
   save("n1", "projects/plan.md", first.text.replace("Monday", "Tuesday"));
   assert.equal(told.length, 1);
   // A reply that tags another bot by its card's mail name tells that bot only.
-  const replied = reply(first.text, { thread: first.id, author: "@ada", body: "and @muse-shyoh too", at: iso(NOW - 30_000) });
+  const replied = reply(first.text, { thread: first.id, author: "@ada", body: "and @muse-wren too", at: iso(NOW - 30_000) });
   save("n1", "projects/plan.md", replied);
-  assert.deepEqual(told.map((each) => each.bot), ["grok-bot", "muse-shyoh"]);
+  assert.deepEqual(told.map((each) => each.bot), ["grok-bot", "muse-wren"]);
 });
 
 // A comment dated later than now (a 2099 typed date) must not move the note's stored time past now, or every real
@@ -181,14 +181,14 @@ test("a delegate's check-in says whose mention it holds, and when it is overdue"
     objectBots: {
       check: async () => ({
         previousAt: NOW - 60_000,
-        items: [{ kind: "comment", note: "projects/plan.md", from: "@kim", at: NOW - 5 * 60 * 60 * 1000, ask: true, thread: "k7f2", text: "@seyi approve?", via: "@seyi", overdue: true }],
+        items: [{ kind: "comment", note: "projects/plan.md", from: "@kim", at: NOW - 5 * 60 * 60 * 1000, ask: true, thread: "k7f2", text: "@nora approve?", via: "@nora", overdue: true }],
       }),
     },
   };
   const said = (await botCheckAnswer(store, "Grok Bot", null, NOW, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
-  assert.match(said, /mentioned in a comment for @seyi \(you are their delegate\) by @kim/);
+  assert.match(said, /mentioned in a comment for @nora \(you are their delegate\) by @kim/);
   assert.match(said, /OVERDUE/);
-  assert.match(said, /answer it yourself only when you are highly confident of what @seyi would say/);
+  assert.match(said, /answer it yourself only when you are highly confident of what @nora would say/);
 });
 
 const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@ada\"\n---\n";

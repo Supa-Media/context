@@ -39,9 +39,9 @@ const NOTE = [
 ].join("\n");
 
 const NOTES: ListNote[] = [
-  { path: "1-projects/website.md", updatedAt: 3, properties: { status: "active", owner: "Seyi", title: "Website folder" } },
+  { path: "1-projects/website.md", updatedAt: 3, properties: { status: "active", owner: "Nora", title: "Website folder" } },
   { path: "1-projects/mobile.md", updatedAt: 5, properties: { status: "active", owner: "Ada" } },
-  { path: "1-projects/old.md", updatedAt: 9, properties: { status: "done", owner: "Seyi" } },
+  { path: "1-projects/old.md", updatedAt: 9, properties: { status: "done", owner: "Nora" } },
 ];
 
 function hostWith(overrides: Partial<ListHostContext> = {}): ListHostContext {
@@ -110,7 +110,7 @@ describe("what a drawn list shows", () => {
     const { dom } = draw(hostWith());
     await flush();
     const rows = [...dom.querySelectorAll(".cm-lp-list-row")].map((row) => row.textContent);
-    expect(rows).toEqual(["mobileAda", "Website folderSeyi"]);
+    expect(rows).toEqual(["mobileAda", "Website folderNora"]);
     expect(dom.querySelector(".cm-lp-list-cap")?.textContent).toBe("projects · status is active");
   });
 
@@ -441,7 +441,7 @@ describe("the popover's suggestions", () => {
 
   test("values are the ones a property takes, list items included", () => {
     const notes: ListNote[] = [...NOTES, { path: "1-projects/x.md", properties: { owner: ["Bo", "Ada"] } }];
-    expect(propertyValues(notes, "owner")).toEqual(["Ada", "Bo", "Seyi"]);
+    expect(propertyValues(notes, "owner")).toEqual(["Ada", "Bo", "Nora"]);
   });
 
   test("a draft becomes a config without its unfinished conditions", () => {

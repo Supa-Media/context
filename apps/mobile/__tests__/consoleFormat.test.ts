@@ -147,8 +147,8 @@ describe("contextKindFor", () => {
 
 describe("names and counts", () => {
   test("slugs are addressed with an @, and never double-prefixed", () => {
-    expect(atName("seyi")).toBe("@seyi");
-    expect(atName("@seyi")).toBe("@seyi");
+    expect(atName("nora")).toBe("@nora");
+    expect(atName("@nora")).toBe("@nora");
   });
 
   test("counts get thousands separators", () => {

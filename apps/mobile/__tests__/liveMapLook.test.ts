@@ -12,7 +12,7 @@ import { boardColors, lightColors, lightMapColors } from "../features/design/tok
  * THE MAP'S SETTINGS — `look.ts`, read by the engine and kept on the account
  * (`useMapLook`, Convex `mapLookPreferences`; Dev2, 2026-11-04).
  *
- * The defaults are the look @shyoh set on their account, made everyone's by Dev2. A stored record is read
+ * The defaults are the look @wren set on their account, made everyone's by Dev2. A stored record is read
  * back through `lookOf`, so a value from an older or a hand-edited record never
  * reaches the drawing out of range.
  *
@@ -22,7 +22,7 @@ import { boardColors, lightColors, lightMapColors } from "../features/design/tok
  */
 
 describe("the map's look", () => {
-  test("defaults to the look @shyoh set, which Dev2 made everyone's (2026-11-04)", () => {
+  test("defaults to the look @wren set, which Dev2 made everyone's (2026-11-04)", () => {
     expect(DEFAULT_LOOK).toMatchObject({
       board: "auto",
       sketch: 1,

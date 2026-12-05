@@ -99,7 +99,7 @@ describe("the read is bounded", () => {
     // The negative control for the deadline. Without it, a hook hard-wired to
     // `null` would pass the test above and have removed the feature.
     // The stored shape is a log, most recent first; the landing reads its head.
-    mockGet = async () => JSON.stringify([{ slug: "seyi", note: "3-resources/books/x.md" }]);
+    mockGet = async () => JSON.stringify([{ slug: "nora", note: "3-resources/books/x.md" }]);
 
     const { seen, root, container } = mount();
     mounted = { root, container };
@@ -107,7 +107,7 @@ describe("the read is bounded", () => {
       for (let i = 0; i < 4; i += 1) await Promise.resolve();
     });
 
-    expect(seen[seen.length - 1]).toEqual({ slug: "seyi", note: "3-resources/books/x.md" });
+    expect(seen[seen.length - 1]).toEqual({ slug: "nora", note: "3-resources/books/x.md" });
   });
 
   test("a late answer does not overwrite the deadline's", async () => {
@@ -130,7 +130,7 @@ describe("the read is bounded", () => {
     expect(seen[seen.length - 1]).toBeNull();
 
     await act(async () => {
-      answer?.(JSON.stringify([{ slug: "seyi", note: "late.md" }]));
+      answer?.(JSON.stringify([{ slug: "nora", note: "late.md" }]));
       await Promise.resolve();
     });
     expect(seen[seen.length - 1]).toBeNull();

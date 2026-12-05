@@ -9,7 +9,7 @@
  *    connection. A real member's MCP connection holds no granted names, so before the migration it cannot read that.
  *  - `1-projects/secret.md` at `private`, and an old bug report at `areas/tex-bugs/user/old.md` opened to `team`.
  *
- * Sayo reaches it through the pin alone; Mel is a real member. Both have an ordinary MCP grant on their own personal
+ * Tess reaches it through the pin alone; Mel is a real member. Both have an ordinary MCP grant on their own personal
  * workspace, which is how every AI client reaches the pin. Every value is fake, and every body carries the one word
  * the search tests look for, so a note that is found and should not be is a failure rather than a coincidence.
  */
@@ -45,7 +45,7 @@ export const BENCH = "areas/ai/bench.md";
 export const OLD_BUG = "areas/tex-bugs/user/old.md";
 export const NOTES = [GUIDE, FORM, PLAN, SECRET, BENCH, OLD_BUG] as const;
 
-export const SAYO_TOKEN = token("pin_sayo");
+export const TESS_TOKEN = token("pin_tess");
 export const MEL_TOKEN = token("pin_mel");
 const CLIENT = "mcp_client_pinned";
 const BUCKET = "pinned-readers";
@@ -71,7 +71,7 @@ export interface PinnedWorld {
   /** A real member of the pinned workspace. */
   mel: Id<"users">;
   /** Reaches the pinned workspace through the pin alone. */
-  sayo: Id<"users">;
+  tess: Id<"users">;
   pinned: Id<"workspaces">;
   backend: MemoryS3;
 }
@@ -85,8 +85,8 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
   const mel = await createUser(t, "mel@example.invalid");
   const melOwn = await createWorkspace(t, mel, "mel");
   await addMember(t, pinned, mel, "member", staff);
-  const sayo = await createUser(t, "sayo@example.invalid");
-  const sayoOwn = await createWorkspace(t, sayo, "sayo");
+  const tess = await createUser(t, "tess@example.invalid");
+  const tessOwn = await createWorkspace(t, tess, "tess");
 
   const backend = memoryS3(BUCKET);
   backend.seed("index.md", "# Context\n");
@@ -105,7 +105,7 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
     else await ctx.db.patch(privacy._id, authorityRow);
   });
 
-  const w: PinnedWorld = { t, staff, mel, sayo, pinned, backend };
+  const w: PinnedWorld = { t, staff, mel, tess, pinned, backend };
   await setRow(w, "guides", "team");
   await setRow(w, PLAN, "private", [{ kind: "members", role: "view" }]);
   await setRow(w, "areas", "private", [{ kind: "members", role: "view" }]);
@@ -115,7 +115,7 @@ export async function pinnedWorld(): Promise<PinnedWorld> {
   await asUser(t, staff).action(api.functions.files.writeNote, { workspaceId: pinned, path: FORM, text: FORM_BLOCK });
 
   await registerClient(t, CLIENT);
-  await seedConnectedClient(t, { workspaceId: sayoOwn, userId: sayo, clientId: CLIENT, accessToken: SAYO_TOKEN, scopes: ["context:read", "context:write"] });
+  await seedConnectedClient(t, { workspaceId: tessOwn, userId: tess, clientId: CLIENT, accessToken: TESS_TOKEN, scopes: ["context:read", "context:write"] });
   await seedConnectedClient(t, { workspaceId: melOwn, userId: mel, clientId: CLIENT, accessToken: MEL_TOKEN, scopes: ["context:read", "context:write"] });
   return w;
 }

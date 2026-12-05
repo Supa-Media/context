@@ -50,8 +50,8 @@ describe("a task's own properties", () => {
   });
 
   test("owner may name one or several, and nobody twice", () => {
-    expect(ownersOf({ owner: "@sayo" })).toEqual(["@sayo"]);
-    expect(ownersOf({ owner: ["@sayo", "Claude", "@Sayo", " "] })).toEqual(["@sayo", "Claude"]);
+    expect(ownersOf({ owner: "@tess" })).toEqual(["@tess"]);
+    expect(ownersOf({ owner: ["@tess", "Claude", "@Tess", " "] })).toEqual(["@tess", "Claude"]);
     expect(ownersOf({ owner: "  " })).toEqual([]);
     expect(ownersOf({})).toEqual([]);
   });
@@ -90,19 +90,19 @@ describe("a task's own properties", () => {
 const CAFE = "1-projects/cafe";
 const CAFE_NOTES: ListNote[] = [
   note(`${CAFE}/overview.md`, { status: "in progress" }),
-  note(`${CAFE}/lease.md`, { status: "to do", priority: "p0", owner: "@seyi", tags: ["setup"], due: "2026-10-02", estimate: "M" }, 5),
+  note(`${CAFE}/lease.md`, { status: "to do", priority: "p0", owner: "@nora", tags: ["setup"], due: "2026-10-02", estimate: "M" }, 5),
   note(`${CAFE}/photos.md`, { status: "to do", priority: "p2" }, 9),
   note(`${CAFE}/post.md`, { status: "to do", priority: "p3", owner: "Claude" }, 7),
   note(`${CAFE}/later.md`, { status: "backlog" }, 3),
   note(`${CAFE}/Someday.md`, { status: "Backlog", owner: "any agent" }, 4),
-  note(`${CAFE}/kitchen/overview.md`, { status: "in progress", priority: "p1", owner: ["@sayo", "@seyi"], tags: ["kitchen"], estimate: "xl" }, 6),
-  note(`${CAFE}/kitchen/oven.md`, { status: "finished", owner: "@sayo", tags: "kitchen" }, 6),
+  note(`${CAFE}/kitchen/overview.md`, { status: "in progress", priority: "p1", owner: ["@tess", "@nora"], tags: ["kitchen"], estimate: "xl" }, 6),
+  note(`${CAFE}/kitchen/oven.md`, { status: "finished", owner: "@tess", tags: "kitchen" }, 6),
   note(`${CAFE}/kitchen/fridge.md`, { status: "finished", owner: "@shay's Claude" }, 6),
   note(`${CAFE}/kitchen/inspection.md`, { status: "to do", estimate: "S" }, 6),
   note(`${CAFE}/kitchen/layout.md`, {}, 6),
   note(`${CAFE}/opened.md`, { status: "finished" }, 2),
   note(`${CAFE}/budget.md`, {}, 8),
-  note(`${CAFE}/research.md`, { owner: "@sayo" }, 1),
+  note(`${CAFE}/research.md`, { owner: "@tess" }, 1),
 ];
 const CAFE_ENTRIES = [
   entry("file", `${CAFE}/overview.md`),

@@ -617,7 +617,7 @@ export async function runIpcCensusChecks(check) {
 
     await ipc.handlers.get(BRIDGE_CHANNELS.agentAsk)(sender(), {
       question: "what did I decide about pricing?",
-      place: { context: "seyi", note: { path: "1-projects/pricing.md", visibility: "private", readable: true, unsaved: true }, meetingLive: false },
+      place: { context: "nora", note: { path: "1-projects/pricing.md", visibility: "private", readable: true, unsaved: true }, meetingLive: false },
       // Planted: a field the page might one day keep on its own object. It
       // must not ride along, for `features/agent/gateway.ts`'s reason — what
       // leaves for a model is decided in one place, not by a spread.

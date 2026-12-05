@@ -115,16 +115,16 @@ export async function runTenancyRegistrationAndPkceChecks(check, harness) {
     persian.stored === "\u0645\u06cc\u200c\u0631\u0648\u062f"
   );
 
-  const emoji = await registerNamed("Context on Seyi's \u{1F468}\u200D\u{1F4BB}");
+  const emoji = await registerNamed("Context on Nora's \u{1F468}\u200D\u{1F4BB}");
   check(
     "an emoji sequence is not taken apart by the normaliser",
-    emoji.stored === "Context on Seyi's \u{1F468}\u200D\u{1F4BB}"
+    emoji.stored === "Context on Nora's \u{1F468}\u200D\u{1F4BB}"
   );
 
-  const ordinary = await registerNamed("  Claude Code (v2.1) — Seyi's laptop  ");
+  const ordinary = await registerNamed("  Claude Code (v2.1) — Nora's laptop  ");
   check(
     "an ordinary name with punctuation and accents is kept as written",
-    ordinary.stored === "Claude Code (v2.1) — Seyi's laptop"
+    ordinary.stored === "Claude Code (v2.1) — Nora's laptop"
   );
 
   // The map draws the app's own console as the person and the texting
@@ -142,10 +142,10 @@ export async function runTenancyRegistrationAndPkceChecks(check, harness) {
 
     The map does not read the whole name. It takes the part after the **last**
     `"'s "` (`toolNameOf` in `map/live/agentKind.ts`) because the app itself
-    prefixes the owner: `presenceActor` sends `"@seyi's <client name>"` and
+    prefixes the owner: `presenceActor` sends `"@nora's <client name>"` and
     `historyActor` builds the same. So a client that registers its own
     possessive \u2014 `"x's Context (this app)"` \u2014 arrives as
-    `"@seyi's x's Context (this app)"`, whose tool part is exactly the console's
+    `"@nora's x's Context (this app)"`, whose tool part is exactly the console's
     name, and is drawn as a person's face rather than as a tool. Marking the
     front of the name does not help either: the mark has to land on the tool
     part, or the possessive still carries it.
@@ -156,8 +156,8 @@ export async function runTenancyRegistrationAndPkceChecks(check, harness) {
   };
   for (const taken of [
     "x's Context (this app)",
-    "@seyi's texts (imessage)",
-    "@seyi's Tex",
+    "@nora's texts (imessage)",
+    "@nora's Tex",
     "Anything at all's Context (this app)",
   ]) {
     const posing = await registerNamed(taken);

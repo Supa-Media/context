@@ -105,8 +105,8 @@ import type { FolderListing, OpenNote } from "../features/console/files/types";
 
 const WORKSPACE = {
   workspaceId: "w1",
-  slug: "seyi",
-  displayName: "seyi",
+  slug: "nora",
+  displayName: "nora",
   kind: "personal",
   role: "owner",
 };
@@ -239,7 +239,7 @@ describe("what `/console` resolves to, with nothing answering", () => {
     // Left `true` here, `landingStep` answers `wait` and the screen is blank —
     // which is the same blank the root fix removed one route earlier.
     expect(data.loading).toBe(false);
-    expect(data.contexts.map((context) => context.slug)).toEqual(["seyi"]);
+    expect(data.contexts.map((context) => context.slug)).toEqual(["nora"]);
   });
 
   test("and it sends the person to that context rather than to the Map", async () => {
@@ -249,7 +249,7 @@ describe("what `/console` resolves to, with nothing answering", () => {
 
     expect(landingStep(data.contexts, null, !data.loading)).toEqual({
       action: "redirect",
-      href: "/console/@seyi",
+      href: "/console/@nora",
     });
   });
 

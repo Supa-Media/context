@@ -160,7 +160,7 @@ const CALLERS: Who[] = [
     caller: { userId: "user-kola", emails: ["Partner@Example.test"] },
   },
   // Somebody reaching the pinned workspace through the pin alone (`lib/pinnedReaders.ts`).
-  { name: "pin reader", audience: "guest", scope: "team", caller: { userId: "user-sayo", account: true } },
+  { name: "pin reader", audience: "guest", scope: "team", caller: { userId: "user-tess", account: true } },
 ];
 
 const PROBES = [

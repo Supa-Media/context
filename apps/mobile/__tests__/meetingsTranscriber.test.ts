@@ -147,7 +147,7 @@ describe("the cloud transcriber", () => {
    */
   test("a speaker the engine never heard is refused", async () => {
     const { segments } = await cloudTranscriber(
-      stubClient([{ ...SEGMENT, speaker: "Seyi" }]),
+      stubClient([{ ...SEGMENT, speaker: "Nora" }]),
     ).transcribe(CHUNK);
     expect(segments[0].speaker).toBeNull();
   });

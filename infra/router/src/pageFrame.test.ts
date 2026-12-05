@@ -45,27 +45,27 @@ function get(url: string, assets = exportAssets(FILES)) {
 
 describe("the page runtime on the sites domain", () => {
   it("serves the runtime's files on any label, before any lookup", async () => {
-    const page = await get("https://seyi.ctxlc.site/_page/index.html");
+    const page = await get("https://nora.ctxlc.site/_page/index.html");
     expect(page.status).toBe(200);
     expect(page.headers.get("Content-Type")).toMatch(/^text\/html/);
     expect(await page.text()).toContain('<main id="page"');
     expect(page.headers.get("X-Frame-Options")).toBeNull();
     const script = await get("https://whoever.ctxlc.site/_page/frame.js");
     expect(script.headers.get("Content-Type")).toMatch(/^text\/javascript/);
-    expect((await get("https://seyi.ctxlc.site/_page/box.html")).status).toBe(200);
-    expect((await get("https://seyi.ctxlc.site/_page/box.js")).status).toBe(200);
+    expect((await get("https://nora.ctxlc.site/_page/box.html")).status).toBe(200);
+    expect((await get("https://nora.ctxlc.site/_page/box.js")).status).toBe(200);
     // No workspace was looked up for any of them.
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("answers nothing but those four files", async () => {
     for (const path of ["/_page/", "/_page/../index.html", "/_page/editor.js", "/_page/index.html/x"]) {
-      expect((await get(`https://seyi.ctxlc.site${path}`)).status).toBe(404);
+      expect((await get(`https://nora.ctxlc.site${path}`)).status).toBe(404);
     }
   });
 
   it("never the console, if the export is missing the runtime", async () => {
-    const response = await get("https://seyi.ctxlc.site/_page/index.html", exportAssets({}));
+    const response = await get("https://nora.ctxlc.site/_page/index.html", exportAssets({}));
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("console");
   });

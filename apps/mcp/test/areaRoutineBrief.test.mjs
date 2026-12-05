@@ -1,5 +1,5 @@
 /**
- * A bot sent an area's routine reads everything the run needs with the note, worked out at its own clearance (Seyi,
+ * A bot sent an area's routine reads everything the run needs with the note, worked out at its own clearance (Nora,
  * 2026-11-26, the area routines backlog): the metric's value now and its readings, the seat, sub-areas, the area
  * above, the budget and where heavy lifting goes (`src/orient/areaContext.js`, `areaMetrics.js`, `routineBrief.js`).
  * Pulse checks write an area's routines from templates (`src/tools/notes/areaPulse.js`), and one routine can run at
@@ -38,13 +38,13 @@ const FOLDERS = RULES.map(({ prefix, vis }) => ({ prefix, visibility: vis }));
 const today = new Date().toISOString().slice(0, 10);
 
 const NOTES = {
-  "areas/about.md": "---\nowner: \"@seyi\"\ndelegate: Grok Bot\n---\n# Areas\n",
+  "areas/about.md": "---\nowner: \"@nora\"\ndelegate: Grok Bot\n---\n# Areas\n",
   "areas/finance/about.md": "---\nowner: Finance\nmodes: [Manager, Doer]\nmetrics: [Monthly cost · target under $600]\n---\n# Finance\n\nKeeps spending in check.\n",
-  "areas/finance/payroll/about.md": "---\nowner: \"@seyi\"\ndelegate: Finance\nmetrics: [Payroll cost · target under $5000]\n---\n# Payroll\n",
+  "areas/finance/payroll/about.md": "---\nowner: \"@nora\"\ndelegate: Finance\nmetrics: [Payroll cost · target under $5000]\n---\n# Payroll\n",
   "areas/finance/routines/daily/check.md": "---\nat: 9am, 3pm\nmode: Manager\n---\nCheck the spend.\n",
   "areas/finance/metrics.csv": "week:date,value:number\n2026-11-16,1\n",
-  "bots/finance/about.md": "---\nholder: Finance\nbot: grok\nbelongs_to: \"@seyi\"\nworks_in: [areas/finance · 20%]\n---\n",
-  "areas/people/seyi.md": "---\nheavy_lifting: Claude Code\n---\n# Seyi\n",
+  "bots/finance/about.md": "---\nholder: Finance\nbot: grok\nbelongs_to: \"@nora\"\nworks_in: [areas/finance · 20%]\n---\n",
+  "areas/people/nora.md": "---\nheavy_lifting: Claude Code\n---\n# Nora\n",
   "data/metrics/monthly-cost.md": "---\nmetric: Monthly cost\nformula: sum(costs/charges.usd)\nevery: month\nformat: $0.00\n---\n# Monthly cost\n",
   "data/metrics/payroll-cost.md": "---\nmetric: Payroll cost\nformula: sum(payroll/runs.usd)\nevery: month\nformat: $0.00\n---\n# Payroll cost\n",
   "data/costs/charges.csv": `date:date,usd:usd\n${today},120\n${today},30.5\n`,
@@ -76,7 +76,7 @@ test("orient area works the metric out now, for the area and each sub-area, with
   const out = said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
   assert.match(out, /## The metric now\n- Metric: Monthly cost · target under \$600\n  - Now \(this month\): \$150\.50\n  - Defined in data\/metrics\/monthly-cost\.md: Sum of usd in costs\/charges, each month/);
   assert.match(out, /Recorded readings: `areas\/finance\/metrics\.csv`/);
-  assert.match(out, /- areas\/finance\/payroll\/ — owner @seyi, delegate Finance · mail `areas\/finance\/payroll\/mail\/`[^\n]*\n  - Metric: Payroll cost · target under \$5000\n    - Now \(this month\): \$4,?000\.00/);
+  assert.match(out, /- areas\/finance\/payroll\/ — owner @nora, delegate Finance · mail `areas\/finance\/payroll\/mail\/`[^\n]*\n  - Metric: Payroll cost · target under \$5000\n    - Now \(this month\): \$4,?000\.00/);
 });
 
 test("a sheet this connection can't read makes the value hidden, never a number or a reason", async () => {
@@ -91,10 +91,10 @@ test("a sheet this connection can't read makes the value hidden, never a number 
 test("the area above, and heavy lifting as its person said it, or the default when nobody did", async () => {
   const { store } = await world();
   const out = said(await toolOrient(store, "team", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
-  assert.match(out, /## Above this area\n- areas\/ — owner @seyi, delegate Grok Bot \(ask Grok Bot first\) · mail `areas\/mail\/<your name>\.md`/);
-  assert.match(out, /## Heavy lifting\nCode changes, long research and big file work go through Claude Code \(said in `areas\/people\/seyi\.md`\)/);
-  const { store: bare } = await world({ ...NOTES, "areas/people/seyi.md": "# Seyi\n" });
-  assert.match(said(await toolOrient(bare, "team", RULES, new PrivacyOverrides(), { area: "areas/finance" })), /Nobody has said where heavy lifting goes for @seyi, so use Claude Code if the person has it, otherwise Codex\./);
+  assert.match(out, /## Above this area\n- areas\/ — owner @nora, delegate Grok Bot \(ask Grok Bot first\) · mail `areas\/mail\/<your name>\.md`/);
+  assert.match(out, /## Heavy lifting\nCode changes, long research and big file work go through Claude Code \(said in `areas\/people\/nora\.md`\)/);
+  const { store: bare } = await world({ ...NOTES, "areas/people/nora.md": "# Nora\n" });
+  assert.match(said(await toolOrient(bare, "team", RULES, new PrivacyOverrides(), { area: "areas/finance" })), /Nobody has said where heavy lifting goes for @nora, so use Claude Code if the person has it, otherwise Codex\./);
 });
 
 test("fetching a routine note brings its run brief after the note; another note doesn't", async () => {

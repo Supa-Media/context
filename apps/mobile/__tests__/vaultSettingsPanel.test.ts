@@ -182,7 +182,7 @@ function fakes(listed: VaultEntry[]) {
     calls: {
       describe: async (token) => {
         calls.push(["describe", token]);
-        const workspace = { handle: "seyi", name: "Seyi", kind: "personal" as const };
+        const workspace = { handle: "nora", name: "Nora", kind: "personal" as const };
         if (token === "tok-add") return { kind: "add", workspace, grantee: null, entry: null, expiresAt: 1 };
         const entry = entries.find((e) => token === `tok-view-${e.entryId}`)!;
         const fields = entry.type === "login" ? [] : [{ name: "API_KEY", perEnv: false, set: ["_"] }];

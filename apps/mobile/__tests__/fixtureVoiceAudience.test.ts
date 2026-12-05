@@ -45,7 +45,7 @@ import type { ConsoleData } from "../features/console/types";
 
 /** The fixture's own files pane, as `useDemoConsoleData` hands it over. */
 function fixtureFiles(): ConsoleData["files"] {
-  const tree = demoTreeFor("seyi");
+  const tree = demoTreeFor("nora");
   return {
     selectedPath: tree.defaultSelection,
     listings: tree.listings,
@@ -53,11 +53,11 @@ function fixtureFiles(): ConsoleData["files"] {
   } as unknown as ConsoleData["files"];
 }
 
-const PERSONAL = { slug: "seyi", kind: "personal" as const, role: "owner" as const };
+const PERSONAL = { slug: "nora", kind: "personal" as const, role: "owner" as const };
 
 describe("the fixture console's voice page", () => {
   test("carries the visibility of the note it is showing", () => {
-    const tree = demoTreeFor("seyi");
+    const tree = demoTreeFor("nora");
     const entry = Object.values(tree.listings)
       .flatMap((listing) => listing.entries)
       .find((candidate) => candidate.path === tree.defaultSelection);
@@ -71,7 +71,7 @@ describe("the fixture console's voice page", () => {
   });
 
   test("so the sheet does not say 'Only you.' over a note the workspace reads", () => {
-    const tree = demoTreeFor("seyi");
+    const tree = demoTreeFor("nora");
     const page = fixtureVoicePage(fixtureFiles(), PERSONAL);
 
     const { audience } = offerDictation({

@@ -19,15 +19,15 @@ import { noteProperties, setNoteProperty } from "../src/lists.js";
 
 export function runSetPropertyChecks(check) {
   const set = (text, key, value) => setNoteProperty(text, key, value);
-  const note = "---\ntitle: Website\nstatus: planned # soon\nowner: Seyi\n---\n\n# Website\n\nstatus: not frontmatter\n";
+  const note = "---\ntitle: Website\nstatus: planned # soon\nowner: Nora\n---\n\n# Website\n\nstatus: not frontmatter\n";
 
   {
     const { text } = set(note, "status", "active");
     check("a property is changed on its own line", text === note.replace("status: planned # soon", "status: active"));
     check("…and reads back", noteProperties(text).status === "active");
   }
-  check("a missing property is added as the frontmatter's last line", set(note, "due", "Oct 3").text === note.replace("owner: Seyi\n---", "owner: Seyi\ndue: Oct 3\n---"));
-  check("null removes a property", set(note, "owner", null).text === note.replace("owner: Seyi\n", ""));
+  check("a missing property is added as the frontmatter's last line", set(note, "due", "Oct 3").text === note.replace("owner: Nora\n---", "owner: Nora\ndue: Oct 3\n---"));
+  check("null removes a property", set(note, "owner", null).text === note.replace("owner: Nora\n", ""));
   check("removing one that is not there changes nothing", set(note, "due", null).text === note);
   check("the body is never read as frontmatter", set(note, "status", "done").text.endsWith("status: not frontmatter\n"));
   check("a note with no frontmatter gets one", set("# Hi\n\nText", "status", "active").text === "---\nstatus: active\n---\n\n# Hi\n\nText");
@@ -39,7 +39,7 @@ export function runSetPropertyChecks(check) {
     check("line endings and a byte-order mark are kept", text === "\uFEFF---\r\nstatus: active\r\n---\r\nbody\r\n");
   }
   {
-    const listed = "---\nowner:\n  - Seyi\n  - Ada\ntags: [a]\n---\n";
+    const listed = "---\nowner:\n  - Nora\n  - Ada\ntags: [a]\n---\n";
     const { text } = set(listed, "owner", "Ada");
     check("a block list is replaced whole", text === "---\nowner: Ada\ntags: [a]\n---\n");
   }
@@ -47,7 +47,7 @@ export function runSetPropertyChecks(check) {
 
   /* ------------------------------ quoting ------------------------------ */
   const roundTrips = (value) => noteProperties(set(note, "owner", value).text).owner === value;
-  check("an agent's name is written plainly", set(note, "owner", "Seyi's Codex").text.includes("owner: Seyi's Codex\n") && roundTrips("Seyi's Codex"));
+  check("an agent's name is written plainly", set(note, "owner", "Nora's Codex").text.includes("owner: Nora's Codex\n") && roundTrips("Nora's Codex"));
   check("a colon is quoted so it reads back", roundTrips("Q4: launch"));
   check("a leading quote is quoted", roundTrips("'maybe'"));
   check("a word YAML would read as a boolean is quoted", set(note, "owner", "yes").text.includes('owner: "yes"'));

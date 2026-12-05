@@ -47,7 +47,7 @@ const NOTE = [
   "",
   "```comments",
   'k7f2 "cake"',
-  "- 2026-11-19T10:00:00Z @sayo: who's picking up the cake?",
+  "- 2026-11-19T10:00:00Z @tess: who's picking up the cake?",
   "- 2026-11-19T10:01:00Z @dev2: @Tex who's picking up the cake?",
   "```",
   "",
@@ -56,7 +56,7 @@ const NOTE = [
 /** The same note with Tex's answer and suggestion already in the thread. */
 const WITH_SUGGESTION = NOTE.replace(
   "```\n",
-  [`- ${AT} Tex: Sayo said he would.`, `- ${AT} Tex suggests: "cake, Saturday at 5"`, "```", ""].join("\n"),
+  [`- ${AT} Tex: Tess said he would.`, `- ${AT} Tex suggests: "cake, Saturday at 5"`, "```", ""].join("\n"),
 );
 
 type Item = NoteRunEvent | { wait: Promise<void> };
@@ -139,7 +139,7 @@ describe("which messages go to Tex", () => {
 
   test("a message that names someone else stays with them even when Tex is in the thread", () => {
     const thread = threadOf(WITH_SUGGESTION);
-    expect(shouldAskTex(thread, "@sayo can you take this?")).toBe(false);
+    expect(shouldAskTex(thread, "@tess can you take this?")).toBe(false);
   });
 
   test("a thread Tex has not joined takes a plain message as a plain message", () => {
@@ -187,7 +187,7 @@ describe("a run", () => {
     const { host, running, done } = harness([
       { type: "step", id: "s1", label: "Reading the note", state: "running" },
       { type: "step", id: "s1", label: "Reading the note", state: "done", ms: 40 },
-      { type: "answer", text: "Sayo said he would pick it up on Saturday." },
+      { type: "answer", text: "Tess said he would pick it up on Saturday." },
       { type: "edit", replace: "cake, Saturday at 5" },
       { type: "done", runId: "run_1", sources: [] },
     ]);
@@ -196,7 +196,7 @@ describe("a run", () => {
     await waitFor(() => !runs(view).has("k7f2"));
 
     const doc = view.state.doc.toString();
-    expect(doc).toMatch(/- \S+ Tex: Sayo said he would pick it up on Saturday\./);
+    expect(doc).toMatch(/- \S+ Tex: Tess said he would pick it up on Saturday\./);
     // Nothing to accept: no suggestion line, no pending edit, no Keep or Undo.
     expect(doc).not.toContain("Tex suggests");
     expect(threadOf(doc).pending).toBeNull();
@@ -224,7 +224,7 @@ describe("a run", () => {
   test("a rewrite keeps another thread's markers inside the words", async () => {
     const nested = NOTE.replace("<!--c:k7f2-->cake<!--/c:k7f2-->", "<!--c:k7f2-->the <!--c:b2b2-->cake<!--/c:b2b2--><!--/c:k7f2-->").replace(
       "```\n",
-      ["", 'b2b2 "cake"', "- 2026-11-19T10:00:30Z @sayo: which one?", "```", ""].join("\n"),
+      ["", 'b2b2 "cake"', "- 2026-11-19T10:00:30Z @tess: which one?", "```", ""].join("\n"),
     );
     const { host } = harness([{ type: "edit", replace: "a birthday cake" }, { type: "done", runId: "run_n", sources: [] }]);
     const view = mount(nested, host);
@@ -236,7 +236,7 @@ describe("a run", () => {
   });
 
   test("markers and a comments block in Tex's edit are never written into the note", async () => {
-    const copied = "<!--c:k7f2-->cake<!--/c:k7f2-->, Saturday at 5\n\n```comments\nk7f2 \"cake\"\n- 2026-11-19T10:00:00Z @sayo: who?\n```";
+    const copied = "<!--c:k7f2-->cake<!--/c:k7f2-->, Saturday at 5\n\n```comments\nk7f2 \"cake\"\n- 2026-11-19T10:00:00Z @tess: who?\n```";
     const { host } = harness([{ type: "edit", replace: copied }, { type: "done", runId: "run_m", sources: [] }]);
     const view = mount(NOTE, host);
     startTexRun(view, "k7f2", "add the time");
@@ -258,7 +258,7 @@ describe("a run", () => {
   });
 
   test("an answer alone is one undo step too, and undo never leaves Tex's line without its thread", async () => {
-    const { host } = harness([{ type: "answer", text: "Sayo is." }, { type: "done", runId: "run_ua", sources: [] }]);
+    const { host } = harness([{ type: "answer", text: "Tess is." }, { type: "done", runId: "run_ua", sources: [] }]);
     const view = mount(NOTE, host, "@dev2", [history()]);
     startTexRun(view, "k7f2", "who?");
     await waitFor(() => !runs(view).has("k7f2"));
@@ -277,12 +277,12 @@ describe("a run", () => {
   });
 
   test("an answer with no edit writes only the answer", async () => {
-    const { host } = harness([{ type: "answer", text: "Sayo is." }, { type: "done", runId: "run_a", sources: [] }]);
+    const { host } = harness([{ type: "answer", text: "Tess is." }, { type: "done", runId: "run_a", sources: [] }]);
     const view = mount(NOTE, host);
     startTexRun(view, "k7f2", "who?");
     await waitFor(() => !runs(view).has("k7f2"));
     const doc = view.state.doc.toString();
-    expect(doc).toMatch(/- \S+ Tex: Sayo is\./);
+    expect(doc).toMatch(/- \S+ Tex: Tess is\./);
     expect(doc).toContain("Pick up the <!--c:k7f2-->cake<!--/c:k7f2--> on Saturday.");
   });
 
@@ -320,7 +320,7 @@ describe("a run", () => {
     expect(request!.anchor.after).toBe(" on Saturday.\n");
     expect(request!.ask).toBe("who's picking up the cake?");
     expect(request!.history).toEqual([
-      { who: "@sayo", body: "who's picking up the cake?" },
+      { who: "@tess", body: "who's picking up the cake?" },
       { who: "@dev2", body: "@Tex who's picking up the cake?" },
     ]);
     expect(JSON.stringify(request)).not.toContain("<!--");
@@ -410,7 +410,7 @@ describe("Keep and Undo", () => {
 
 describe("the Keep, Undo or Kept line under a Tex answer", () => {
   const T1 = `- ${AT} @dev2: @Tex who's picking up?`;
-  const TEX = `- ${AT} Tex: Sayo said he would.`;
+  const TEX = `- ${AT} Tex: Tess said he would.`;
   const SUG_A = `- ${AT} Tex suggests: "cake, Saturday at 5"`;
   const SUG_B = `- ${AT} Tex suggests: "cake, Saturday at 6"`;
   const KEPT = `- ${AT} @dev2 kept`;

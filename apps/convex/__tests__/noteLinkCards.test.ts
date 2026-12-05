@@ -15,7 +15,7 @@ import { noteCardHandler, notePreviewHandler, signedNoteCard } from "../function
 import { noteCardElement } from "../functions/lib/noteCardArt";
 
 const SECRET = "test-gateway-secret-0123456789";
-const LINK = { slug: "seyi", path: "areas/spirit/bible-study/1-timothy-1.md", title: "1 Timothy 1" };
+const LINK = { slug: "nora", path: "areas/spirit/bible-study/1-timothy-1.md", title: "1 Timothy 1" };
 const NULLS = { title: null, description: null, card: null };
 
 async function keyFor(link: { slug: string; path: string; title: string }, secret = SECRET): Promise<string> {
@@ -44,7 +44,7 @@ describe("POST /note/preview", () => {
 
   it("reads the workspace as the key signs it, in any case", async () => {
     const key = await keyFor(LINK);
-    expect(await signedNoteCard({ ...LINK, slug: "Seyi", key })).not.toBeNull();
+    expect(await signedNoteCard({ ...LINK, slug: "Nora", key })).not.toBeNull();
   });
 
   it.each([
@@ -86,7 +86,7 @@ describe("POST /note/preview", () => {
   });
 
   it("names a note the card faces cannot draw, and says there is no card for it", async () => {
-    const link = { slug: "seyi", path: "notes/plan.md", title: "計画" };
+    const link = { slug: "nora", path: "notes/plan.md", title: "計画" };
     const response = await notePreviewHandler({} as never, post({ ...link, key: await keyFor(link) }));
     expect(await response.json()).toEqual({ title: "計画", description: "Notes", card: false });
   });
@@ -115,7 +115,7 @@ describe("POST /note/card", () => {
 
   it("draws nothing for a name its faces cannot draw", async () => {
     const { ctx, runAction } = ctxRendering();
-    const link = { slug: "seyi", path: "notes/plan.md", title: "計画" };
+    const link = { slug: "nora", path: "notes/plan.md", title: "計画" };
     expect((await noteCardHandler(ctx, post({ ...link, key: await keyFor(link) }))).status).toBe(404);
     expect(runAction).not.toHaveBeenCalled();
   });
@@ -129,14 +129,14 @@ describe("POST /note/card", () => {
 describe("the picture Tex texts ahead of a note link", () => {
   it("is the same card when the texting Worker names the note's path", async () => {
     const { ctx, runAction } = ctxRendering();
-    const response = await agentTextsNoteCardHandler(ctx, { title: "1 Timothy 1", slug: "seyi", path: LINK.path });
+    const response = await agentTextsNoteCardHandler(ctx, { title: "1 Timothy 1", slug: "nora", path: LINK.path });
     expect(response.status).toBe(200);
     expect(runAction).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ title: "1 Timothy 1", folder: "Spirit · Bible study", pose: "reading" }));
   });
 
   it("refuses a path that is not a note's", async () => {
     const { ctx, runAction } = ctxRendering();
-    expect((await agentTextsNoteCardHandler(ctx, { title: "Plan", slug: "seyi", path: "../x.md" })).status).toBe(404);
+    expect((await agentTextsNoteCardHandler(ctx, { title: "Plan", slug: "nora", path: "../x.md" })).status).toBe(404);
     expect(runAction).not.toHaveBeenCalled();
   });
 });

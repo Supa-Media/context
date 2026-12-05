@@ -110,7 +110,7 @@ describe("following", () => {
     engine.follow(claude.id);
     engine.renderAt(NOW);
     const state = engine.getFollow()!;
-    expect(state).toMatchObject({ actorId: claude.id, name: "Seyi's Claude", kind: "agent", doing: "read" });
+    expect(state).toMatchObject({ actorId: claude.id, name: "Nora's Claude", kind: "agent", doing: "read" });
     expect(state.reads.map((r) => r.path)).toEqual([inbox[2], inbox[0], plan]);
     expect(state.at?.path).toBe(plan);
     expect(follows.at(-1)?.reads.map((r) => r.path)).toEqual([inbox[2], inbox[0], plan]);

@@ -27,7 +27,7 @@ describe("landingFor", () => {
   });
 
   test("anything else is not a landing page", () => {
-    for (const pathname of ["/d", "/e", "/f", "/A", "/ab", "/pricing", "/@seyi", "/a/b"]) expect(landingFor({ pathname })).toBeNull();
+    for (const pathname of ["/d", "/e", "/f", "/A", "/ab", "/pricing", "/@nora", "/a/b"]) expect(landingFor({ pathname })).toBeNull();
   });
 });
 

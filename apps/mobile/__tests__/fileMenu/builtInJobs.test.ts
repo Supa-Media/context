@@ -158,7 +158,7 @@ describe("Move up and Move down", () => {
     const calls: [string, string][] = [];
     const context = {
       files: { moveFolder: (path: string, direction: string) => calls.push([path, direction]) } as unknown as FileBrowser,
-      contextLabel: "@seyi",
+      contextLabel: "@nora",
       select: () => {},
       setDialog: () => {},
       writeClipboard: () => {},

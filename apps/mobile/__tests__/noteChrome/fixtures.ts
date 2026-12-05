@@ -12,7 +12,7 @@
  * middle — and names the note with an inline title *inside the document*, which
  * is why its first screen of text scrolls up behind the chrome.
  *
- * Ours spent two: a bar carrying a `@seyi personal` chip, and a breadcrumb row
+ * Ours spent two: a bar carrying a `@nora personal` chip, and a breadcrumb row
  * under it carrying a path and a `team · inherited` chip (the chip is gone now). Each of the three
  * things that row carried had to go somewhere rather than be deleted, and this
  * file is the proof that each of them arrived:
@@ -104,7 +104,7 @@ jest.mock("expo-router", () => ({
   },
   Redirect: () => null,
   useRouter: () => ({ replace: () => {}, push: () => {} }),
-  usePathname: () => "/console/@seyi",
+  usePathname: () => "/console/@nora",
 }));
 
 jest.mock("@convex-dev/auth/react", () => ({
@@ -262,8 +262,8 @@ export function dataWith(
     contexts: [
       {
         id: "w1",
-        slug: "seyi",
-        displayName: "seyi",
+        slug: "nora",
+        displayName: "nora",
         role: "owner",
         kind: "personal",
         status: "ok",

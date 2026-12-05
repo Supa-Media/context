@@ -169,8 +169,8 @@ const likesPushpins: Answerer = (_question, criteria) =>
 
 async function fixture(answer: Answerer = likesPushpins, fail: "never" | "once" | "always" = "never"): Promise<Fixture> {
   const t = setupTest();
-  const owner = await createUser(t, "seyi@example.invalid");
-  const editor = await createUser(t, "sayo@example.invalid");
+  const owner = await createUser(t, "nora@example.invalid");
+  const editor = await createUser(t, "tess@example.invalid");
   const member = await createUser(t, "john@example.invalid");
   const workspaceId = await createWorkspace(t, owner, "atlas", { kind: "shared" });
   await addMember(t, workspaceId, editor, "editor", owner);

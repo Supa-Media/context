@@ -118,7 +118,7 @@ describe("/gateway/binding — the meaning index", () => {
   });
 
   test("the owner's switch rides apart from the index's health, and carries no credential", async () => {
-    // @seyi, 2026-11-02 to 11-04: a failed Vectorize row sent no `meaningIndex`, and the gateway asked no index at all,
+    // @nora, 2026-11-02 to 11-04: a failed Vectorize row sent no `meaningIndex`, and the gateway asked no index at all,
     // its workspace object's own included. `meaningOn` says the owner's switch alone.
     const { t, aliceWs } = await twoConnectedTenants();
     await configureD1(t);

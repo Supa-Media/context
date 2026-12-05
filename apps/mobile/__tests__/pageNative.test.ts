@@ -43,7 +43,7 @@ describe("what the view loads", () => {
     expect(pageLoadAllowed("https://context.lc/drawing-assets/page/box", true, URLS)).toBe(false);
     expect(pageLoadAllowed("https://context.lc/drawing-assets/page/", false, URLS)).toBe(false);
     expect(pageLoadAllowed("https://context.lc/app", true, URLS)).toBe(false);
-    expect(pageLoadAllowed("https://seyi.ctxlc.site/_page/", true, URLS)).toBe(false);
+    expect(pageLoadAllowed("https://nora.ctxlc.site/_page/", true, URLS)).toBe(false);
     expect(pageLoadAllowed("https://evil.example/drawing-assets/page/", true, URLS)).toBe(false);
   });
 });

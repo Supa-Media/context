@@ -336,7 +336,7 @@ describe("the bare /invite list", () => {
       auth: AUTHED,
       invitations: [
         invitation({ token: "a", slug: "ignite", createdAt: NOW - 3 * DAY }),
-        invitation({ token: "b", slug: "public-worship", createdAt: NOW - DAY }),
+        invitation({ token: "b", slug: "harbor-choir", createdAt: NOW - DAY }),
       ],
       decision: IDLE,
       now: NOW,
@@ -347,7 +347,7 @@ describe("the bare /invite list", () => {
       expect(screen.q(`invite-decline-${token}`)).not.toBeNull();
     }
     expect(screen.text).toContain("@ignite");
-    expect(screen.text).toContain("@public-worship");
+    expect(screen.text).toContain("@harbor-choir");
     for (const token of ["a", "b"]) {
       expectDeclineThenLitAccept(screen.q(`invite-decline-${token}`), screen.q(`invite-accept-${token}`));
     }

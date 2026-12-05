@@ -51,7 +51,7 @@ export const RECORD = "/gateway/ingest/record";
  * A person with a personal context whose storage is connected — everything an
  * inbound message needs in order to be captured.
  */
-export async function ready(slug = "seyi"): Promise<{
+export async function ready(slug = "nora"): Promise<{
   t: TestConvex;
   ownerId: Id<"users">;
   workspaceId: Id<"workspaces">;

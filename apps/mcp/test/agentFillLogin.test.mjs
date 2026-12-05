@@ -13,7 +13,7 @@ import { FILL_LOGIN_DEFINITION, FILL_LOGIN_TOOL, MAX_FILLS_PER_TURN, fillLoginTo
 import { newEntryId, siteMatches, writeEntry } from "../src/vault/entries.js";
 
 const PASSWORD = "hunter2-correct-horse";
-const USERNAME = "seyi@example.test";
+const USERNAME = "nora@example.test";
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
 
 function memoryStore() {

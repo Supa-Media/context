@@ -72,8 +72,8 @@ function mount(props: Parameters<typeof AccountBlock>[0]): HTMLElement {
 }
 
 const BASE = {
-  name: "@seyi",
-  detail: "seyi@example.invalid",
+  name: "@nora",
+  detail: "nora@example.invalid",
   initial: "S",
   onSignOut: () => {},
 };
@@ -98,7 +98,7 @@ describe("the way into settings is on screen", () => {
     // does before anybody does it.
     const trigger = host.querySelector('[data-testid="account-menu"]');
     expect(trigger).not.toBeNull();
-    expect(trigger!.getAttribute("aria-label")).toBe("@seyi — account menu");
+    expect(trigger!.getAttribute("aria-label")).toBe("@nora — account menu");
     expect(trigger!.getAttribute("role")).toBe("button");
     expect(trigger!.getAttribute("aria-haspopup")).toBe("menu");
     expect(trigger!.getAttribute("aria-expanded")).toBe("false");

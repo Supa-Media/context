@@ -64,7 +64,7 @@ describe("every context this account can reach is on the screen", () => {
   const reachable = (app: ReturnType<typeof mountConsole>) =>
     Array.from(app.container.querySelectorAll('[role="button"]'))
       .map((node) => `${node.getAttribute("aria-label") ?? ""} ${node.textContent ?? ""}`)
-      .filter((label) => label.includes("@public-worship")).length;
+      .filter((label) => label.includes("@harbor-choir")).length;
 
   /**
    * **This was `a phone offers every context, on the strip`.** The strip went
@@ -84,9 +84,9 @@ describe("every context this account can reach is on the screen", () => {
 
     app.press(app.find("account-menu"));
     expect(app.find("menu-sheet")).not.toBeNull();
-    expect(app.find("switcher-context-public-worship")).not.toBeNull();
+    expect(app.find("switcher-context-harbor-choir")).not.toBeNull();
     // The one you are in is ticked; "yours" marks your own.
-    expect(app.find("switcher-context-seyi")!.getAttribute("aria-checked")).toBe("true");
+    expect(app.find("switcher-context-nora")!.getAttribute("aria-checked")).toBe("true");
 
     app.unmount();
   });
@@ -105,7 +105,7 @@ describe("every context this account can reach is on the screen", () => {
     expect(app.find("account-switcher")).not.toBeNull();
 
     app.press(app.find("account-switcher"));
-    expect(app.find("switcher-context-public-worship")).not.toBeNull();
+    expect(app.find("switcher-context-harbor-choir")).not.toBeNull();
 
     app.unmount();
   });
@@ -354,11 +354,11 @@ describe("the phone's account sheet", () => {
   test("the tick is at the row's right edge, after the name", () => {
     const app = mountConsole(390);
     app.press(app.find("account-menu"));
-    const row = within(app, "switcher-context-seyi")!;
+    const row = within(app, "switcher-context-nora")!;
     expect(row.getAttribute("aria-checked")).toBe("true");
-    const label = within(app, "sheet-label-ctx:seyi")!;
-    const tick = within(app, "sheet-tick-ctx:seyi")!;
-    expect(label.textContent).toContain("@seyi");
+    const label = within(app, "sheet-label-ctx:nora")!;
+    const tick = within(app, "sheet-tick-ctx:nora")!;
+    expect(label.textContent).toContain("@nora");
     // The tick follows the name, and is the last thing in the row.
     expect(label.compareDocumentPosition(tick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row.lastElementChild).toBe(tick);

@@ -14,8 +14,8 @@ const NOW = Date.parse("2026-10-21T12:00:00Z");
 
 test("the change from the owner's chat reads as a day and a time", () => {
   assert.equal(
-    calendarCopy({ action: "create", title: "Emmanuela/Sayo", start: "2026-10-21T19:00:00-04:00", end: "2026-10-21T20:00:00-04:00" }, NOW),
-    "Add to your Google Calendar:\nEmmanuela/Sayo\nWednesday, October 21, 7 to 8 pm",
+    calendarCopy({ action: "create", title: "Emmanuela/Tess", start: "2026-10-21T19:00:00-04:00", end: "2026-10-21T20:00:00-04:00" }, NOW),
+    "Add to your Google Calendar:\nEmmanuela/Tess\nWednesday, October 21, 7 to 8 pm",
   );
 });
 

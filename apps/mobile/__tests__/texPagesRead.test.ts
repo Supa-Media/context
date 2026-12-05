@@ -7,8 +7,8 @@ import { readPages } from "../features/tex/pages/pagesRead";
 
 describe("the pages a chat's turns wrote", () => {
   test("keeps well formed pages in order", () => {
-    expect(readPages({ pages: [{ context: "seyi", path: "trips/lisbon.page.md", title: "Lisbon", at: 5 }] })).toEqual([
-      { context: "seyi", path: "trips/lisbon.page.md", title: "Lisbon", at: 5 },
+    expect(readPages({ pages: [{ context: "nora", path: "trips/lisbon.page.md", title: "Lisbon", at: 5 }] })).toEqual([
+      { context: "nora", path: "trips/lisbon.page.md", title: "Lisbon", at: 5 },
     ]);
   });
 
@@ -16,8 +16,8 @@ describe("the pages a chat's turns wrote", () => {
     expect(
       readPages({
         pages: [
-          { context: "seyi", path: "a.md", title: "A", at: 1 },
-          { context: "seyi", path: "../a.page.md", title: "A", at: 1 },
+          { context: "nora", path: "a.md", title: "A", at: 1 },
+          { context: "nora", path: "../a.page.md", title: "A", at: 1 },
           { context: "Bad Slug", path: "a.page.md", title: "A", at: 1 },
           "nope",
         ],

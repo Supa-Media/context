@@ -15,7 +15,7 @@ const ENV = { EXPO_ORIGIN: "https://context.expo.app", CONVEX_ORIGIN: "https://e
 const CTX = { waitUntil: (promise: Promise<unknown>) => void promise, passThroughOnException: () => {} } as unknown as ExecutionContext;
 const IMESSAGE = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0";
 const KEY = "AbCdEfGhIjKlMnOpQrSt_-";
-const LINK = `https://context.lc/note/@seyi/areas/spirit/1-timothy-1.md?t=1%20Timothy%201&k=${KEY}`;
+const LINK = `https://context.lc/note/@nora/areas/spirit/1-timothy-1.md?t=1%20Timothy%201&k=${KEY}`;
 
 let preview: () => Response;
 let card: () => Response;
@@ -56,8 +56,8 @@ describe("a signed note link's tags", () => {
     expect(page).toContain('<meta property="og:title" content="1 Timothy 1">');
     expect(page).toContain('<meta property="og:description" content="Spirit">');
     const image = /<meta property="og:image" content="([^"]+)">/.exec(page)?.[1]?.replace(/&amp;/g, "&");
-    expect(image).toBe(noteCardUrl({ slug: "seyi", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY }));
-    expect(asked.find((call) => call.path === "/note/preview")?.body).toEqual({ slug: "seyi", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY });
+    expect(image).toBe(noteCardUrl({ slug: "nora", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY }));
+    expect(asked.find((call) => call.path === "/note/preview")?.body).toEqual({ slug: "nora", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY });
   });
 
   it("are the frozen note card when the control plane refuses the key", async () => {
@@ -86,7 +86,7 @@ describe("a signed note link's tags", () => {
   });
 
   it("escape the name", async () => {
-    const link = `https://context.lc/note/@seyi/a.md?t=${encodeURIComponent('<script>"x"')}&k=${KEY}`;
+    const link = `https://context.lc/note/@nora/a.md?t=${encodeURIComponent('<script>"x"')}&k=${KEY}`;
     preview = () => Response.json({ title: '<script>"x"', description: "", card: false });
     const page = await html(link);
     expect(page).not.toContain("<script>\"x\"");
@@ -95,11 +95,11 @@ describe("a signed note link's tags", () => {
 
   it("are not asked for at all for a link without a well-formed key, or one into plumbing", async () => {
     for (const link of [
-      "https://context.lc/note/@seyi/a.md?t=A",
-      "https://context.lc/note/@seyi/a.md?t=A&k=short",
-      `https://context.lc/note/@seyi/.context/a.md?t=A&k=${KEY}`,
-      `https://context.lc/note/@seyi/files/a.png?t=A&k=${KEY}`,
-      `https://context.lc/note/@seyi/a.md?t=${"x".repeat(201)}&k=${KEY}`,
+      "https://context.lc/note/@nora/a.md?t=A",
+      "https://context.lc/note/@nora/a.md?t=A&k=short",
+      `https://context.lc/note/@nora/.context/a.md?t=A&k=${KEY}`,
+      `https://context.lc/note/@nora/files/a.png?t=A&k=${KEY}`,
+      `https://context.lc/note/@nora/a.md?t=${"x".repeat(201)}&k=${KEY}`,
     ]) {
       expect(await html(link)).toContain('<meta property="og:title" content="A note in Context">');
     }
@@ -107,25 +107,25 @@ describe("a signed note link's tags", () => {
   });
 
   it("read a page's link the same way", () => {
-    expect(signedNoteLinkFrom(new URL(`https://context.lc/p/@Seyi/site/home.page.md?t=Home&k=${KEY}`))).toEqual({ slug: "seyi", path: "site/home.page.md", title: "Home", key: KEY });
+    expect(signedNoteLinkFrom(new URL(`https://context.lc/p/@Nora/site/home.page.md?t=Home&k=${KEY}`))).toEqual({ slug: "nora", path: "site/home.page.md", title: "Home", key: KEY });
   });
 });
 
 describe("a signed note link's card", () => {
-  const cardUrl = noteCardUrl({ slug: "seyi", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY });
+  const cardUrl = noteCardUrl({ slug: "nora", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY });
 
   it("is the control plane's PNG, asked with the checked link, and kept", async () => {
     const response = await crawl(cardUrl);
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("image/png");
-    expect(asked.filter((call) => call.path === "/note/card")).toEqual([{ path: "/note/card", body: { slug: "seyi", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY } }]);
+    expect(asked.filter((call) => call.path === "/note/card")).toEqual([{ path: "/note/card", body: { slug: "nora", path: "areas/spirit/1-timothy-1.md", title: "1 Timothy 1", key: KEY } }]);
     await crawl(cardUrl);
     expect(asked.filter((call) => call.path === "/note/card")).toHaveLength(1);
   });
 
   it("is one cache entry however the query is written", async () => {
     await crawl(cardUrl);
-    const shuffled = `https://context.lc/og/note.png?k=${KEY}&t=1+Timothy+1&p=areas%2Fspirit%2F1-timothy-1.md&s=SEYI&x=1`;
+    const shuffled = `https://context.lc/og/note.png?k=${KEY}&t=1+Timothy+1&p=areas%2Fspirit%2F1-timothy-1.md&s=NORA&x=1`;
     expect((await crawl(shuffled)).status).toBe(200);
     expect(asked.filter((call) => call.path === "/note/card")).toHaveLength(1);
     expect([...stored.keys()]).toEqual([cardUrl]);
@@ -140,7 +140,7 @@ describe("a signed note link's card", () => {
   });
 
   it("asks nothing for a card address missing a part", async () => {
-    const response = await crawl(`https://context.lc/og/note.png?s=seyi&p=a.md&t=A`);
+    const response = await crawl(`https://context.lc/og/note.png?s=nora&p=a.md&t=A`);
     expect(asked.some((call) => call.path === "/note/card")).toBe(false);
     expect(response.headers.get("Content-Type")).not.toBe("image/png");
   });

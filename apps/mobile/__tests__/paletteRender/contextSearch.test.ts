@@ -133,7 +133,7 @@ describe("the palette's whole-context search", () => {
  */
 describe("where the answer came from", () => {
   const FOUND: PaletteItem[] = [
-    { id: "2-areas/people/layomi.md", label: "Layomi", detail: "2-areas/people", kind: "note" },
+    { id: "2-areas/people/juno.md", label: "Juno", detail: "2-areas/people", kind: "note" },
   ];
 
   test("a notice is drawn above the list, under the device's own heading", () => {
@@ -146,7 +146,7 @@ describe("where the answer came from", () => {
         heading: "On this device",
       },
     });
-    palette.type("layomi");
+    palette.type("juno");
     expect(palette.find("palette-search-notice")?.textContent).toBe(
       "Searched the copy on this device.",
     );
@@ -156,7 +156,7 @@ describe("where the answer came from", () => {
 
   test("nothing is drawn when the bucket answered", () => {
     const palette = mount(DESKTOP, { search: { onQuery: () => {}, items: FOUND, state: "ready" } });
-    palette.type("layomi");
+    palette.type("juno");
     expect(palette.find("palette-search-notice")).toBeNull();
     palette.unmount();
   });

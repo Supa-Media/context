@@ -167,7 +167,7 @@ describe("useContextSearch carries the shed-note field", () => {
         reducedRecallNotes: ["0-inbox/email/name-at-example-com/2026-09-07.md"],
       }),
     );
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
@@ -182,7 +182,7 @@ describe("useContextSearch carries the shed-note field", () => {
     const probe = mount(async () =>
       answer({ reducedRecallNotes: ["0-inbox/email/x/2026-09-07.md"] }),
     );
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(1);
     });
@@ -195,7 +195,7 @@ describe("useContextSearch carries the shed-note field", () => {
 
   test("a search that times out claims nothing — a dead uplink is not evidence of shedding", async () => {
     const probe = mount(() => new Promise<SearchAnswer>(() => {}));
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(10_000);
     });
@@ -208,7 +208,7 @@ describe("useContextSearch carries the shed-note field", () => {
     const probe = mount(async () => {
       throw new Error("the action refused");
     });
-    type(probe, "layomi");
+    type(probe, "juno");
     await act(async () => {
       jest.advanceTimersByTime(1);
     });

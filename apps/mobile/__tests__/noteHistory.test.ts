@@ -333,7 +333,7 @@ describe("history covers every kind of destination", () => {
       notePlace("2-areas/spirit/kings.md"),
       appPlace("search"),
       settingsPlace("storage"),
-      notePlace("0-inbox/sayo-seyi.md"),
+      notePlace("0-inbox/tess-nora.md"),
     ];
     let state = walkPlaces(...route);
     for (let index = route.length - 1; index > 0; index -= 1) {
@@ -448,7 +448,7 @@ describe("reading the place off the screen", () => {
 
   test("the reported sequence, end to end through the derivation", () => {
     /*
-      Seyi's report, replayed as the screen states that produce it rather than
+      Nora's report, replayed as the screen states that produce it rather than
       as places handed straight to `visited`: in Settings, open a note, press
       back. The assertion is that the first step lands in Settings — which is
       what it did not do.

@@ -12,26 +12,26 @@ import { registerClient, seedConnectedClient, token } from "./controlPlane/fixtu
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi-carry@example.invalid");
+  const nora = await createUser(t, "nora-carry@example.invalid");
   const ana = await createUser(t, "ana-carry@example.invalid");
-  const supa = await createWorkspace(t, seyi, "supa-carry", { kind: "shared" });
+  const supa = await createWorkspace(t, nora, "supa-carry", { kind: "shared" });
   await addMember(t, supa, ana, "editor");
   await registerClient(t, "mcp_client_cursor");
   const GROK = token("grok_carry");
   const ANA = token("ana_carry");
-  await seedConnectedClient(t, { workspaceId: supa, userId: seyi, clientId: "mcp_client_cursor", accessToken: GROK });
+  await seedConnectedClient(t, { workspaceId: supa, userId: nora, clientId: "mcp_client_cursor", accessToken: GROK });
   await seedConnectedClient(t, { workspaceId: supa, userId: ana, clientId: "mcp_client_cursor", accessToken: ANA });
   const door = async (accessToken: string) =>
     await (await gatewayPost(t, "/gateway/bots/hook", { accessToken, expectedWorkspaceId: String(supa), action: "carried" })).json();
-  return { t, seyi, supa, GROK, ANA, door };
+  return { t, nora, supa, GROK, ANA, door };
 }
 
 describe("carrying a bot login into its workspace's object", () => {
   test("only that connection reads its old binding", async () => {
-    const { t, seyi, supa, GROK, ANA, door } = await world();
+    const { t, nora, supa, GROK, ANA, door } = await world();
     expect(await door(GROK)).toEqual({ bot: null });
     await t.run(async (ctx) => {
-      const grant = (await ctx.db.query("oauthGrants").collect()).find((row) => row.userId === seyi)!;
+      const grant = (await ctx.db.query("oauthGrants").collect()).find((row) => row.userId === nora)!;
       await ctx.db.insert("botLogins", { grantId: grant._id, workspaceId: supa, bot: "grok-bot", name: "Grok Bot", at: 1 });
     });
     expect(await door(GROK)).toEqual({ bot: "grok-bot", name: "Grok Bot" });

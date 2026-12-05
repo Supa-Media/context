@@ -31,16 +31,16 @@ async function issue(t: TestConvex, workspaceId: Id<"workspaces">, userId: Id<"u
 }
 
 async function world(t: TestConvex) {
-  const seyi = await createUser(t, "seyi@example.invalid");
-  const personal = await createWorkspace(t, seyi, "seyi-linear", { kind: "personal" });
-  return { seyi, personal };
+  const nora = await createUser(t, "nora@example.invalid");
+  const personal = await createWorkspace(t, nora, "nora-linear", { kind: "personal" });
+  return { nora, personal };
 }
 
-async function connect(t: TestConvex, w: { seyi: Id<"users">; personal: Id<"workspaces"> }) {
-  const { token } = await issue(t, w.personal, w.seyi);
-  const started = await asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token });
+async function connect(t: TestConvex, w: { nora: Id<"users">; personal: Id<"workspaces"> }) {
+  const { token } = await issue(t, w.personal, w.nora);
+  const started = await asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token });
   const state = new URL(started.authorizeUrl).searchParams.get("state")!;
-  const done = await asUser(t, w.seyi).action(api.functions.connections.completeProviderConnect, {
+  const done = await asUser(t, w.nora).action(api.functions.connections.completeProviderConnect, {
     provider: "linear",
     state,
     code: "code-1",
@@ -50,11 +50,11 @@ async function connect(t: TestConvex, w: { seyi: Id<"users">; personal: Id<"work
   return { started, done };
 }
 
-function call(t: TestConvex, w: { seyi: Id<"users">; personal: Id<"workspaces"> }, method: string, args: Record<string, unknown>, clientId = "context_texts") {
+function call(t: TestConvex, w: { nora: Id<"users">; personal: Id<"workspaces"> }, method: string, args: Record<string, unknown>, clientId = "context_texts") {
   return t.action(internal.functions.connectionApps.callApp, {
     provider: "linear",
     workspaceId: w.personal,
-    actorUserId: w.seyi,
+    actorUserId: w.nora,
     clientId,
     method,
     args,
@@ -66,8 +66,8 @@ describe("connecting an app through its MCP server", () => {
     const t = setupTest();
     const seen = stubLinear();
     const w = await world(t);
-    const { token } = await issue(t, w.personal, w.seyi);
-    const started = await asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token });
+    const { token } = await issue(t, w.personal, w.nora);
+    const started = await asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token });
     const url = new URL(started.authorizeUrl);
     expect(url.origin + url.pathname).toBe("https://mcp.linear.app/authorize");
     expect(url.searchParams.get("client_id")).toBe("dcr-client-1");
@@ -79,7 +79,7 @@ describe("connecting an app through its MCP server", () => {
     expect(JSON.parse(registration.body)).toMatchObject({ redirect_uris: [`${APP}/connect/linear`], token_endpoint_auth_method: "none" });
 
     // A second person's start reuses the one registration.
-    await asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token: (await issue(t, w.personal, w.seyi)).token });
+    await asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token: (await issue(t, w.personal, w.nora)).token });
     expect(seen.filter((s) => s.url === "https://mcp.linear.app/register")).toHaveLength(1);
   });
 
@@ -90,7 +90,7 @@ describe("connecting an app through its MCP server", () => {
     stubLinear({ scopes: () => offered });
     const w = await world(t);
     const scopeOf = async () => {
-      const started = await asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token: (await issue(t, w.personal, w.seyi)).token });
+      const started = await asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token: (await issue(t, w.personal, w.nora)).token });
       return new URL(started.authorizeUrl).searchParams.get("scope");
     };
     expect(await scopeOf()).toBe("read");
@@ -108,7 +108,7 @@ describe("connecting an app through its MCP server", () => {
     const form = new URLSearchParams(exchange.body);
     expect(form.get("code_verifier")).toMatch(/^[A-Za-z0-9_-]{43,128}$/);
     expect(form.get("resource")).toBe(SERVER);
-    const state = await asUser(t, w.seyi).query(api.functions.connections.connectionState, { provider: "linear", since: done.pending! });
+    const state = await asUser(t, w.nora).query(api.functions.connections.connectionState, { provider: "linear", since: done.pending! });
     expect(state).toBe("connected");
     // Sealed at rest: the token never sits in the row as itself.
     const rows = await t.run((ctx) => ctx.db.query("providerConnections").collect());
@@ -121,11 +121,11 @@ describe("connecting an app through its MCP server", () => {
     const t = setupTest();
     stubLinear();
     const w = await world(t);
-    const { token } = await issue(t, w.personal, w.seyi);
-    const started = await asUser(t, w.seyi).action(api.functions.connections.startProviderConnect, { token });
+    const { token } = await issue(t, w.personal, w.nora);
+    const started = await asUser(t, w.nora).action(api.functions.connections.startProviderConnect, { token });
     const state = new URL(started.authorizeUrl).searchParams.get("state")!;
     const error = await captureError(() =>
-      asUser(t, w.seyi).action(api.functions.connections.completeProviderConnect, {
+      asUser(t, w.nora).action(api.functions.connections.completeProviderConnect, {
         provider: "linear",
         state,
         code: "code-1",
@@ -180,10 +180,10 @@ describe("calling a connected app", () => {
     stubLinear();
     const w = await world(t);
     await connect(t, w);
-    const apps = await t.query(internal.functions.connectionApps.appsForPerson, { workspaceId: w.personal, actorUserId: w.seyi, clientId: "context_texts" });
+    const apps = await t.query(internal.functions.connectionApps.appsForPerson, { workspaceId: w.personal, actorUserId: w.nora, clientId: "context_texts" });
     expect(apps.find((a) => a.app === "linear")).toMatchObject({ state: "connected", via: "mcp" });
     expect(apps.find((a) => a.app === "planning-center")).toMatchObject({ state: "not_connected" });
-    const group = await t.query(internal.functions.connectionApps.appsForPerson, { workspaceId: w.personal, actorUserId: w.seyi, clientId: "context_texts_group" });
+    const group = await t.query(internal.functions.connectionApps.appsForPerson, { workspaceId: w.personal, actorUserId: w.nora, clientId: "context_texts_group" });
     expect(group.every((a) => a.state === "not_available")).toBe(true);
   });
 });

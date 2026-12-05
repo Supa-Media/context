@@ -38,17 +38,17 @@ import {
 } from "../features/console/nav";
 import { formerHandleRedirect } from "../features/console/formerHandles";
 
-const CONTEXTS = [{ id: "w1", slug: "seyi" }];
+const CONTEXTS = [{ id: "w1", slug: "nora" }];
 
 describe("the team link", () => {
   test("names the context and the note", () => {
-    expect(noteHref("seyi", "1-projects/plan.md")).toBe(
-      "/console/@seyi?note=1-projects%2Fplan.md",
+    expect(noteHref("nora", "1-projects/plan.md")).toBe(
+      "/console/@nora?note=1-projects%2Fplan.md",
     );
   });
 
   test("accepts a slug written either way", () => {
-    expect(noteHref("@seyi", "a.md")).toBe(noteHref("seyi", "a.md"));
+    expect(noteHref("@nora", "a.md")).toBe(noteHref("nora", "a.md"));
   });
 
   /**
@@ -56,7 +56,7 @@ describe("the team link", () => {
    * leak, because there is nothing in it that grants anything.
    */
   test("carries no capability", () => {
-    const href = noteHref("seyi", "1-projects/plan.md");
+    const href = noteHref("nora", "1-projects/plan.md");
     expect(href).not.toMatch(/[0-9a-f]{32}/);
     expect(href).not.toContain("token");
   });
@@ -68,8 +68,8 @@ describe("the team link", () => {
    * same Browse route it did before notes were addressable.
    */
   test("does not disturb the route it decorates", () => {
-    expect(routeForPath(noteHref("seyi", "1-projects/plan.md"))).toEqual(
-      routeForPath(browseHref("seyi")),
+    expect(routeForPath(noteHref("nora", "1-projects/plan.md"))).toEqual(
+      routeForPath(browseHref("nora")),
     );
   });
 });
@@ -174,18 +174,18 @@ describe("somebody who was invited and has not accepted", () => {
    */
   test("is sent to their invitation, not to the map", () => {
     const resolution = resolveContextRoute({
-      route: routeForPath(noteHref("seyi", "a.md")),
+      route: routeForPath(noteHref("nora", "a.md")),
       contexts: [{ id: "w2", slug: "somewhere-else" }],
       selectedContextId: "w2",
       loading: false,
-      invitations: [{ slug: "seyi", token: "tok" }],
+      invitations: [{ slug: "nora", token: "tok" }],
     });
     expect(resolution).toEqual({ action: "redirect", href: "/invite/tok" });
   });
 
   test("an invitation to a different context does not answer this one", () => {
     const resolution = resolveContextRoute({
-      route: routeForPath(noteHref("seyi", "a.md")),
+      route: routeForPath(noteHref("nora", "a.md")),
       contexts: [{ id: "w2", slug: "somewhere-else" }],
       selectedContextId: "w2",
       loading: false,
@@ -201,11 +201,11 @@ describe("somebody who was invited and has not accepted", () => {
   test("a member goes straight to the context", () => {
     expect(
       resolveContextRoute({
-        route: routeForPath(noteHref("seyi", "a.md")),
+        route: routeForPath(noteHref("nora", "a.md")),
         contexts: CONTEXTS,
         selectedContextId: null,
         loading: false,
-        invitations: [{ slug: "seyi", token: "tok" }],
+        invitations: [{ slug: "nora", token: "tok" }],
       }),
     ).toEqual({ action: "select", contextId: "w1" });
   });

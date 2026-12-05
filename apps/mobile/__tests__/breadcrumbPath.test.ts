@@ -11,8 +11,8 @@
  *
  * The second half of that is this file. The band drew the **ancestors** of the
  * open note and stopped — `1-projects/october-trip.md` rendered as
- * `@seyi / 1-projects`, and a note at the root (`index.md`, which is every
- * context's front page) rendered as `@seyi` and nothing else, over an open
+ * `@nora / 1-projects`, and a note at the root (`index.md`, which is every
+ * context's front page) rendered as `@nora` and nothing else, over an open
  * editor. So the one line whose job is saying where you are said it about the
  * folder above you, and on the most common note in the product said nothing at
  * all.
@@ -70,7 +70,7 @@ describe("the path of the place you are in", () => {
   });
 
   /**
-   * The second screenshot: `@public-worship` lit, no path at all, and the open
+   * The second screenshot: `@harbor-choir` lit, no path at all, and the open
    * note is that context's `index.md`. Every context has one and it is the
    * first thing anybody opens, so the empty answer was not an edge case.
    *

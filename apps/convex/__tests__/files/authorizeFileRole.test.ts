@@ -30,7 +30,7 @@
  *     workspace grants nothing" fails.
  *  4. `grantedNamesFor` never proves addresses (`emails` always `[]`). → "every role answers as before" fails.
  *  5. `blendedSearch` switched back to `authorizeFileAccess` → "role-only callers ask the narrow query" fails.
- *  6. `resolveFileRole` skips the pin check. → "a pin reader ... answer as before" fails (Sayo is refused).
+ *  6. `resolveFileRole` skips the pin check. → "a pin reader ... answer as before" fails (Tess is refused).
  *  7. `treeRowOf` reads afresh in a query too. → "a listing reads the tree's row once" fails (one listing read it
  *     fourteen times before this change).
  */
@@ -311,7 +311,7 @@ describe("authorizeFileAccess answers as before", () => {
     const outsider = await createUser(w.t, "outsider@example.invalid");
     for (const phase of ["before", "after"] as const) {
       if (phase === "after") await migrate(w);
-      for (const actorUserId of [w.sayo, w.mel, w.staff, outsider]) {
+      for (const actorUserId of [w.tess, w.mel, w.staff, outsider]) {
         for (const minimum of MINIMUMS) {
           const args = { actorUserId, workspaceId: w.pinned, minimum };
           const before = await w.t.run(async (ctx) => await outcome(() => previousResolveFileAccess(ctx, args)));
@@ -324,11 +324,11 @@ describe("authorizeFileAccess answers as before", () => {
       }
     }
     // The pin reader is let in at `member`, as a guest, once the migration has run; refused a write as before.
-    const sayo = await w.t.query(internal.functions.files.authorizeFileAccess, { actorUserId: w.sayo, workspaceId: w.pinned, minimum: "member" });
-    expect(sayo).toMatchObject({ role: PINNED_CONTEXT_ROLE, scope: "team", actorName: null });
-    expect(sayo.grantedNames.length).toBeGreaterThan(0);
+    const tess = await w.t.query(internal.functions.files.authorizeFileAccess, { actorUserId: w.tess, workspaceId: w.pinned, minimum: "member" });
+    expect(tess).toMatchObject({ role: PINNED_CONTEXT_ROLE, scope: "team", actorName: null });
+    expect(tess.grantedNames.length).toBeGreaterThan(0);
     await expect(
-      w.t.query(internal.functions.files.authorizeFileRole, { actorUserId: w.sayo, workspaceId: w.pinned, minimum: "editor" }),
+      w.t.query(internal.functions.files.authorizeFileRole, { actorUserId: w.tess, workspaceId: w.pinned, minimum: "editor" }),
     ).rejects.toThrow();
   });
 

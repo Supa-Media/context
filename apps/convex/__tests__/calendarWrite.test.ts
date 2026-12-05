@@ -248,19 +248,19 @@ describe("changing the person's own calendar", () => {
   test("a new event invites its guests with a Google Meet only as the change the person said yes to", async () => {
     const calls = calendar();
     const { t, aliceWs } = await connected();
-    const invite = { ...CREATE, guests: ["seyi@example.invalid"], meet: true };
+    const invite = { ...CREATE, guests: ["nora@example.invalid"], meet: true };
     expect(await change(t, ACCESS_A, aliceWs, invite)).toEqual({ ok: false, refused: "invalid" });
     expect(await change(t, ACCESS_A, aliceWs, { ...invite, notify_guests: true }, { check: true })).toEqual({
       ok: true,
       calendar: "alice@gmail.example",
-      guests: ["seyi@example.invalid"],
+      guests: ["nora@example.invalid"],
     });
     expect(calls).toHaveLength(0);
     expect(await change(t, ACCESS_A, aliceWs, { ...invite, notify_guests: true })).toEqual({ ok: true, calendar: "alice@gmail.example", meet: "https://meet.google.com/abc-defg-hij" });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe("https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all&conferenceDataVersion=1");
     const body = calls[0]!.body as Record<string, any>;
-    expect(body.attendees).toEqual([{ email: "seyi@example.invalid" }]);
+    expect(body.attendees).toEqual([{ email: "nora@example.invalid" }]);
     expect(body.conferenceData.createRequest.conferenceSolutionKey).toEqual({ type: "hangoutsMeet" });
     expect(typeof body.conferenceData.createRequest.requestId).toBe("string");
   });
@@ -352,12 +352,12 @@ describe("what a change may be", () => {
 
   test("only a create invites, 1 to 10 distinct addresses", () => {
     const yes = { ...CREATE, notify_guests: true };
-    expect(readCalendarChange({ ...yes, guests: ["seyi@example.invalid"] })?.guests).toEqual(["seyi@example.invalid"]);
+    expect(readCalendarChange({ ...yes, guests: ["nora@example.invalid"] })?.guests).toEqual(["nora@example.invalid"]);
     expect(readCalendarChange({ ...yes, guests: [] })).toBeNull();
-    expect(readCalendarChange({ ...yes, guests: ["Seyi <seyi@example.invalid>"] })).toBeNull();
+    expect(readCalendarChange({ ...yes, guests: ["Nora <nora@example.invalid>"] })).toBeNull();
     expect(readCalendarChange({ ...yes, guests: ["a@example.invalid", "A@example.invalid"] })).toBeNull();
     expect(readCalendarChange({ ...yes, guests: Array.from({ length: 11 }, (_, i) => `p${i}@example.invalid`) })).toBeNull();
-    expect(readCalendarChange({ ...MOVE, notify_guests: true, guests: ["seyi@example.invalid"] })).toBeNull();
+    expect(readCalendarChange({ ...MOVE, notify_guests: true, guests: ["nora@example.invalid"] })).toBeNull();
     expect(readCalendarChange({ ...CREATE, meet: true })?.meet).toBe(true);
     expect(readCalendarChange({ ...CREATE, meet: "yes" })).toBeNull();
     expect(readCalendarChange({ ...CANCEL, meet: true })).toBeNull();
@@ -436,7 +436,7 @@ describe("a create is safe to send again", () => {
     expect(String(calls[0]!.body?.id)).toMatch(GOOGLE_EVENT_ID);
   });
 
-  test("a whole-day event is added, once, under an id Google takes (@shyoh, 2026-10-25: a birthday)", async () => {
+  test("a whole-day event is added, once, under an id Google takes (@wren, 2026-10-25: a birthday)", async () => {
     const { made, calls } = keepingCalendar();
     const { t, aliceWs } = await connected();
     const birthday = { action: "create", title: "Tabi's birthday", start: "2026-10-25", end: "2026-10-26" };

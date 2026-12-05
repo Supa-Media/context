@@ -15,7 +15,7 @@
  * The address moves first. `router.replace` lands `/console/@supa`, the layout
  * selects `@supa` in its own effect a commit later, and `useFileBrowser` resets
  * a commit after that. In between, `slug` is `@supa` and the open note is
- * `@seyi`'s — and the writer paired them, so `@supa`'s entry on the device came
+ * `@nora`'s — and the writer paired them, so `@supa`'s entry on the device came
  * to hold a path `@supa` has never had. The URL recovers from that on the next
  * navigation; a device does not. Every later switch to `@supa` restored that
  * path, opened it as a link, and got the editor's "That file does not exist".
@@ -52,7 +52,7 @@ const HIS = "1-projects/pilot.md";
 const THEIRS = "1-projects/gateway.md";
 
 /** The URL, as the router would hand it to the route. */
-const mockParams: { slug: string; note?: string } = { slug: "@seyi" };
+const mockParams: { slug: string; note?: string } = { slug: "@nora" };
 /** Every `setParams` the route made — the `?note=` mirror writing back. */
 const mockAddressed: (string | undefined)[] = [];
 let mockSetNote: (note: string | undefined) => void = () => {};
@@ -110,7 +110,7 @@ const ContextBrowseRoute = (
 ).default;
 
 const CONTEXTS = [
-  { id: "w1", slug: "seyi", displayName: "Seyi", role: "owner", kind: "personal", status: "ok" },
+  { id: "w1", slug: "nora", displayName: "Nora", role: "owner", kind: "personal", status: "ok" },
   { id: "w2", slug: "supa", displayName: "Supa", role: "editor", kind: "shared", status: "ok" },
 ];
 
@@ -134,7 +134,7 @@ function mount(): () => void {
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
 
   function Harness(): ReactNode {
-    const [slug, setSlug] = useState("seyi");
+    const [slug, setSlug] = useState("nora");
     const [note, setNote] = useState<string | undefined>(HIS);
     const [selectedContextId, setSelected] = useState<string | null>("w1");
     const [contextId, setContextId] = useState<string | null>("w1");
@@ -159,7 +159,7 @@ function mount(): () => void {
       tree, selection and open note.
 
       The first pass is skipped because the state this mounts in is a console
-      that has *already* settled: `@seyi` selected, its note open, exactly what
+      that has *already* settled: `@nora` selected, its note open, exactly what
       somebody is looking at when they press another context. A cold start is
       the other suite's subject (`linkedNote.test.ts` drives the real browser
       through it), and starting there would spend three commits reaching the
@@ -219,7 +219,7 @@ describe("what a switch writes to the device", () => {
 
   beforeEach(async () => {
     mockAddressed.length = 0;
-    mockParams.slug = "@seyi";
+    mockParams.slug = "@nora";
     mockParams.note = HIS;
     resetPlaceCacheForTests();
     for (const key of await mockStore.keys()) await mockStore.remove(key);
@@ -236,7 +236,7 @@ describe("what a switch writes to the device", () => {
     unmount = mount();
     await settle();
 
-    expect(await recallPlaces(mockStore)).toEqual([{ slug: "seyi", note: HIS }]);
+    expect(await recallPlaces(mockStore)).toEqual([{ slug: "nora", note: HIS }]);
   });
 
   test("not the note from the context being left", async () => {
@@ -244,19 +244,19 @@ describe("what a switch writes to the device", () => {
     await settle();
 
     // The rail: `/console/@supa`, no note. The layout has not selected it yet
-    // and the browser is still holding `@seyi`'s note.
+    // and the browser is still holding `@nora`'s note.
     await act(async () => switchTo("supa", undefined));
     await settle();
 
     expect(browserContextId).toBe("w2");
     /*
       The bug: `{ slug: "supa", note: "1-projects/pilot.md" }` — a path from
-      `@seyi` filed under `@supa`, which the strip and the cold-launch redirect
+      `@nora` filed under `@supa`, which the strip and the cold-launch redirect
       both read back as somewhere to return to.
     */
     expect(await recallPlaces(mockStore)).toEqual([
       { slug: "supa", note: null },
-      { slug: "seyi", note: HIS },
+      { slug: "nora", note: HIS },
     ]);
     // …and the URL was not written to on the way, either.
     expect(mockAddressed).toEqual([]);
@@ -266,8 +266,8 @@ describe("what a switch writes to the device", () => {
     /*
       The phone's version of the same commit: the strip restores the path
       `@supa` was last left at, so the URL arrives carrying `@supa`'s note while
-      everything else still says `@seyi`. Written then, the entry would name
-      `@seyi` and hold a path that belongs to `@supa` — the same swap, in the
+      everything else still says `@nora`. Written then, the entry would name
+      `@nora` and hold a path that belongs to `@supa` — the same swap, in the
       direction the strip makes easy.
     */
     unmount = mount();
@@ -277,7 +277,7 @@ describe("what a switch writes to the device", () => {
     await settle();
 
     const places = await recallPlaces(mockStore);
-    expect(places.find((place) => place.slug === "seyi")).toEqual({ slug: "seyi", note: HIS });
+    expect(places.find((place) => place.slug === "nora")).toEqual({ slug: "nora", note: HIS });
     expect(places[0]).toEqual({ slug: "supa", note: THEIRS });
   });
 });

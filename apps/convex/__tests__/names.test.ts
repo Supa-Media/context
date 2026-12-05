@@ -1,7 +1,7 @@
 /**
  * The one global namespace.
  *
- * `@lk` and `@shared-thing` are addressed identically in `@name/path`, so a
+ * `@juno` and `@shared-thing` are addressed identically in `@name/path`, so a
  * username and a workspace slug colliding would make an access-control-bearing
  * address ambiguous. These tests pin that they cannot.
  */
@@ -26,7 +26,7 @@ import {
 
 describe("validateName (pure rules)", () => {
   test("accepts ordinary names", () => {
-    for (const name of ["lk", "atlas", "shared-thing", "a1", "x-9-y"]) {
+    for (const name of ["juno", "atlas", "shared-thing", "a1", "x-9-y"]) {
       expect(validateName(name)).toEqual({ ok: true, normalized: name });
     }
   });
@@ -661,8 +661,8 @@ describe("a reserved name cannot be claimed", () => {
     const t = setupTest();
     const user = await createUser(t, "someone@example.invalid");
     const created = await asUser(t, user).mutation(api.functions.workspaces.createWorkspace, {
-      slug: "seyi",
-      displayName: "Seyi",
+      slug: "nora",
+      displayName: "Nora",
       kind: "personal" as const,
     });
     expect(created.workspaceId).toBeTruthy();

@@ -94,13 +94,13 @@ describe("the history's lines", () => {
   test("a group names who sent each text, and says what a reply answers, a reaction and a picture", () => {
     const entries: LedgerEntry[] = [
       { id: "c3", at: at(2, 18, 15), kind: "text", event: "reaction", from: { kind: "person", name: "@mom" }, text: "👍" },
-      { id: "c2", at: at(2, 18, 14), kind: "text", eid: "w2", replyTo: "w1", from: { kind: "person", name: "Seyi" }, text: "I'll do the rice." },
+      { id: "c2", at: at(2, 18, 14), kind: "text", eid: "w2", replyTo: "w1", from: { kind: "person", name: "Nora" }, text: "I'll do the rice." },
       { id: "c1", at: at(2, 18, 12), kind: "text", eid: "w1", event: "picture", from: { kind: "person", name: "Ada" }, text: "the list" },
     ];
     const lines = historyDays(entries, NOW, { group: true }).flatMap((d) => d.turns.flatMap((t) => t.lines));
     expect(lines.map((l) => [l.who, l.text, l.replyTo ?? null, l.reactions ?? null])).toEqual([
       ["Ada", "(sent a picture) the list", null, null],
-      ["Seyi", "I'll do the rice.", "Ada: (sent a picture) the list", "👍 mom"],
+      ["Nora", "I'll do the rice.", "Ada: (sent a picture) the list", "👍 mom"],
     ]);
   });
 
@@ -136,14 +136,14 @@ describe("the history's lines", () => {
       { id: "r5", at: at(2, 12, 5), kind: "text", event: "reaction", from: { kind: "person", name: "Ada" }, text: 'took back ❤️ on the message "Will do. I\'ll text you"' },
       { id: "r4", at: at(2, 12, 4), kind: "text", event: "reaction", from: { kind: "person", name: "Ada" }, text: '❤️ on the message "Will do. I\'ll text you"' },
       { id: "r3", at: at(2, 12, 3), kind: "text", event: "reaction", from: { kind: "person", name: "Mom" }, text: '👍 (yes) on Tex\'s message "Will do. I\'ll text you"' },
-      { id: "r2", at: at(2, 12, 2), kind: "text", event: "reaction", from: { kind: "person", name: "Seyi" }, text: "👍" },
+      { id: "r2", at: at(2, 12, 2), kind: "text", event: "reaction", from: { kind: "person", name: "Nora" }, text: "👍" },
       { id: "r1", at: at(2, 12, 1), kind: "text", turn: "t1", from: { kind: "tex" }, text: "Will do. I'll text you Saturday." },
-      { id: "r0", at: at(2, 12, 0), kind: "text", from: { kind: "person", name: "Seyi" }, text: "remind me Saturday" },
+      { id: "r0", at: at(2, 12, 0), kind: "text", from: { kind: "person", name: "Nora" }, text: "remind me Saturday" },
     ];
     const lines = historyDays(entries, NOW, { group: true }).flatMap((d) => d.turns.flatMap((t) => t.lines));
     expect(lines.map((l) => [l.who, l.text, l.reactions ?? null])).toEqual([
-      ["Seyi", "remind me Saturday", null],
-      ["Tex", "Will do. I'll text you Saturday.", "👍 Seyi, Mom"],
+      ["Nora", "remind me Saturday", null],
+      ["Tex", "Will do. I'll text you Saturday.", "👍 Nora, Mom"],
     ]);
   });
 
@@ -275,7 +275,7 @@ describe("the history file opened in the app", () => {
     expect(PARTS.tex_history.length).toBeGreaterThan(0);
   });
 
-  const own = { id: "ws_me", slug: "seyi" };
+  const own = { id: "ws_me", slug: "nora" };
   test("the file names its chat: the viewer's own, a group home's, or none", () => {
     expect(historyFileChat("tex/history.ledger.json", own, own)).toEqual({ kind: "me" });
     expect(historyFileChat("tex/history.ledger.json", { id: "ws_ada", slug: "ada" }, own)).toEqual({ kind: "none" });
@@ -334,7 +334,7 @@ describe("the history file's view", () => {
         return { kind: "ok", value: { ...r.value, chats: [{ key: "me", name: "Just you" }, { key: "g-team", name: "Team Night", home: { context: "@context-lc", folder: "tex/groups/blue-lake-fox" } }] } };
       },
     };
-    const own = { id: "ws_me", slug: "seyi" };
+    const own = { id: "ws_me", slug: "nora" };
     act(() => root.render(createElement(HistoryFileView, { path: "tex/history.ledger.json", workspace: own, own })));
     await tick();
     expect(asked).toEqual(["me"]);
@@ -367,7 +367,7 @@ describe("the history file's view", () => {
     // Dev, 2026-11-03: "start scrolled all the way to the bottom of the page ... keep the filters sticky".
     const base = fixtureSource();
     mockSource = { ...base, ledger: (chat, q) => base.ledger(chat, { ...q, day: undefined }) };
-    const own = { id: "ws_me", slug: "seyi" };
+    const own = { id: "ws_me", slug: "nora" };
     act(() => root.render(createElement(HistoryFileView, { path: "tex/history.ledger.json", workspace: own, own })));
     await tick();
     const scroll = document.querySelector('[data-testid="history-file-scroll"]')!;
@@ -382,7 +382,7 @@ describe("the history file's view", () => {
   test("scrolled up, a Latest button goes back down; at the newest line there is none", async () => {
     const base = fixtureSource();
     mockSource = { ...base, ledger: (chat, q) => base.ledger(chat, { ...q, day: undefined }) };
-    const own = { id: "ws_me", slug: "seyi" };
+    const own = { id: "ws_me", slug: "nora" };
     act(() => root.render(createElement(HistoryFileView, { path: "tex/history.ledger.json", workspace: own, own })));
     await tick();
     expect(document.querySelector('[data-testid="history-file-latest"]')).toBeNull();
@@ -423,7 +423,7 @@ describe("the history file's view", () => {
         return { close: () => void (patch = null), watch: () => {} } as never;
       },
     };
-    const own = { id: "ws_me", slug: "seyi" };
+    const own = { id: "ws_me", slug: "nora" };
     act(() => root.render(createElement(HistoryFileView, { path: "tex/history.ledger.json", workspace: own, own })));
     await tick();
     expect(patch).not.toBeNull();

@@ -45,7 +45,7 @@ function fakeListed() {
       },
     ],
     groups: [
-      { groupId: "g_staff", name: "Staff", people: [{ userId: "u_seyi", name: "@seyi" }] },
+      { groupId: "g_staff", name: "Staff", people: [{ userId: "u_nora", name: "@nora" }] },
       { groupId: "g_friends", name: "Friends of Tex", people: [{ userId: "u_noor", name: "<i>noor</i>" }] },
     ],
     retired: [],
@@ -142,7 +142,7 @@ describe("Flags page: render", () => {
   it("lists the tester groups with their people and an add box per group", () => {
     const html = flagsPage.render!(asD(fakeData()));
     expect(html).toContain('data-k="fl-groups"');
-    expect(html).toContain('data-act="rmgp" data-id="g_staff" data-v="u_seyi"');
+    expect(html).toContain('data-act="rmgp" data-id="g_staff" data-v="u_nora"');
     expect(html).toContain('data-act="addgp" data-id="g_staff"');
     expect(html).toContain('data-act="addppl">New group');
   });
@@ -243,8 +243,8 @@ describe("Flags page: acts", () => {
 
   it("rmgp removes a person from a group", async () => {
     const d = fakeData();
-    await acts.rmgp!(el({ id: "g_staff", v: "u_seyi" }), asD(d));
-    expect(d.removeGroupPerson).toHaveBeenCalledWith({ groupId: "g_staff", userId: "u_seyi" });
+    await acts.rmgp!(el({ id: "g_staff", v: "u_nora" }), asD(d));
+    expect(d.removeGroupPerson).toHaveBeenCalledWith({ groupId: "g_staff", userId: "u_nora" });
   });
 
   it("addppl opens the group form and addcancel closes it", () => {

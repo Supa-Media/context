@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
  * THE MARK, WHEN ITS WORKSPACE HAS CHOSEN A FACE.
  *
  * `WorkspaceMark` drew one letter off the slug, which stops distinguishing
- * anything the moment somebody holds `@seyi` and `@supa`: two **S**es in the
+ * anything the moment somebody holds `@nora` and `@supa`: two **S**es in the
  * same square, in the same colour, in the control that exists to tell contexts
  * apart. An owner can now choose a photo or an emoji.
  *
@@ -138,26 +138,26 @@ function Mark({ ctx }: { ctx: ConsoleContext }) {
 
 describe("what the mark draws", () => {
   test("a workspace that has chosen nothing still draws its letter", () => {
-    const container = mount(createElement(Mark, { ctx: context({ slug: "seyi" }) }));
-    expect(container.textContent).toBe("S");
+    const container = mount(createElement(Mark, { ctx: context({ slug: "nora" }) }));
+    expect(container.textContent).toBe("N");
   });
 
   test("an emoji replaces the letter, and the letter is not also drawn", () => {
     const container = mount(
       createElement(Mark, {
-        ctx: context({ slug: "seyi", icon: { kind: "emoji", emoji: "🧠" } }),
+        ctx: context({ slug: "nora", icon: { kind: "emoji", emoji: "🧠" } }),
       }),
     );
     expect(container.textContent).toBe("🧠");
     // The bug this pins is a mark that draws both, which at 18pt is a smudge.
-    expect(container.textContent).not.toContain("S");
+    expect(container.textContent).not.toContain("N");
   });
 
   test("two workspaces that share a letter no longer share a mark", () => {
     // The whole reason the feature exists, asserted as the difference it makes.
-    const seyi = mount(
+    const nora = mount(
       createElement(Mark, {
-        ctx: context({ slug: "seyi", icon: { kind: "emoji", emoji: "🧠" } }),
+        ctx: context({ slug: "nora", icon: { kind: "emoji", emoji: "🧠" } }),
       }),
     );
     const supa = mount(
@@ -165,18 +165,18 @@ describe("what the mark draws", () => {
         ctx: context({ slug: "supa", icon: { kind: "emoji", emoji: "🏗" } }),
       }),
     );
-    expect(seyi.textContent).not.toBe(supa.textContent);
+    expect(nora.textContent).not.toBe(supa.textContent);
   });
 
   test("a photo is drawn, and no letter is drawn under it", async () => {
-    const ctx = await held("seyi", "icon-drawn.png");
+    const ctx = await held("nora", "icon-drawn.png");
     const container = mount(createElement(Mark, { ctx }));
     expect(container.querySelector("img")?.getAttribute("src")).toContain("data:image/png;base64,");
     expect(container.textContent).toBe("");
   });
 
   test("the photo does not fill the square, so the status ring survives", async () => {
-    const ctx = await held("seyi", "icon-inset.png");
+    const ctx = await held("nora", "icon-inset.png");
     const container = mount(createElement(Mark, { ctx }));
     const mark = container.firstElementChild as HTMLElement;
     const photo = mark.firstElementChild as HTMLElement;
@@ -198,7 +198,7 @@ describe("what the mark draws", () => {
   });
 
   test("the tone still reaches the mark when a photo covers its fill", async () => {
-    const base = await held("seyi", "icon-tone.png");
+    const base = await held("nora", "icon-tone.png");
     const fill = (status: ConsoleContext["status"]) => {
       const container = mount(
         createElement(Mark, { ctx: { ...base, status } }),
@@ -219,10 +219,10 @@ describe("what the mark draws", () => {
   test("a photo that has not arrived is the letter, not a blank square", () => {
     const container = mount(
       createElement(Mark, {
-        ctx: context({ slug: "seyi", icon: { kind: "photo", leaf: "icon-never-fetched.png" } }),
+        ctx: context({ slug: "nora", icon: { kind: "photo", leaf: "icon-never-fetched.png" } }),
       }),
     );
-    expect(container.textContent).toBe("S");
+    expect(container.textContent).toBe("N");
     expect(container.querySelector("img")).toBeNull();
   });
 });
@@ -240,7 +240,7 @@ describe("drawing a mark needs no backend", () => {
     expect(() =>
       mount(
         createElement(Mark, {
-          ctx: context({ slug: "seyi", icon: { kind: "emoji", emoji: "🧠" } }),
+          ctx: context({ slug: "nora", icon: { kind: "emoji", emoji: "🧠" } }),
         }),
       ),
     ).not.toThrow();
@@ -248,9 +248,9 @@ describe("drawing a mark needs no backend", () => {
 
   test("the account card draws four workspaces with no provider in the tree", () => {
     const contexts = [
-      context({ slug: "seyi", kind: "personal", icon: { kind: "emoji", emoji: "🧠" } }),
+      context({ slug: "nora", kind: "personal", icon: { kind: "emoji", emoji: "🧠" } }),
       context({ slug: "supa", role: "editor", icon: { kind: "emoji", emoji: "🏗" } }),
-      context({ slug: "public-worship", role: "member" }),
+      context({ slug: "harbor-choir", role: "member" }),
       // A photo nobody has fetched: the card must not reach for it itself.
       context({ slug: "context-lc", role: "member", icon: { kind: "photo", leaf: "icon-b.png" } }),
     ];
@@ -262,13 +262,13 @@ describe("drawing a mark needs no backend", () => {
     mount(createElement(Probe));
     if (base === null) throw new Error("the demo console did not resolve");
     const data: ConsoleData = { ...(base as ConsoleData), contexts };
-    mount(createElement(SwitcherMenu, { data, label: "@seyi", onOpenContext: () => {} }));
+    mount(createElement(SwitcherMenu, { data, label: "@nora", onOpenContext: () => {} }));
     const trigger = document.body.querySelector<HTMLElement>('[data-testid="account-switcher"]');
     if (trigger === null) throw new Error("no account button");
     act(() => {
       trigger.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    for (const slug of ["seyi", "supa", "public-worship", "context-lc"]) {
+    for (const slug of ["nora", "supa", "harbor-choir", "context-lc"]) {
       expect(document.body.querySelector(`[data-testid="switcher-context-${slug}"]`)?.textContent).toContain(
         `@${slug}`,
       );

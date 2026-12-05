@@ -33,7 +33,7 @@ import Route from "../app/(app)/console/[slug]/settings";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const redirected: string[] = [];
-let mockSlug: string | undefined = "@seyi";
+let mockSlug: string | undefined = "@nora";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {} }),
@@ -45,7 +45,7 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("../features/console/ConsoleDataContext", () => ({
-  useConsoleData: () => ({ contexts: [{ id: "w1", slug: "seyi", role: "owner" }] }),
+  useConsoleData: () => ({ contexts: [{ id: "w1", slug: "nora", role: "owner" }] }),
 }));
 
 function render(): void {
@@ -62,11 +62,11 @@ function render(): void {
 
 describe("the settings path somebody already has", () => {
   test("still lands on settings, as the parameter form", () => {
-    mockSlug = "@seyi";
+    mockSlug = "@nora";
     render();
-    // Not `/console/@seyi` — that is Browse with settings closed, which is the
+    // Not `/console/@nora` — that is Browse with settings closed, which is the
     // dead page this redirect exists to avoid.
-    expect(redirected).toEqual(["/console/@seyi?settings=home"]);
+    expect(redirected).toEqual(["/console/@nora?settings=home"]);
   });
 
   test("does not invent a context when the URL names none", () => {

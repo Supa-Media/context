@@ -121,7 +121,7 @@ function mount(managed: ManagedOffer | null, storageReady = false): HTMLElement 
     root.render(
       createElement(StorageStepBody, {
         connectState: { kind: "idle" },
-        contextName: "@seyi",
+        contextName: "@nora",
         connect: async () => ({ status: "ok" }),
         managed,
         storageReady,
@@ -223,7 +223,7 @@ describe("the screen before Stripe", () => {
 
   test("and that it covers this context and nothing else", () => {
     const words = confirming().textContent ?? "";
-    expect(words).toContain("@seyi");
+    expect(words).toContain("@nora");
     expect(words).toContain("nothing else");
     expect(words).toContain("Every other workspace");
   });

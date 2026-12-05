@@ -155,8 +155,8 @@ function context(over: Partial<ConsoleContext> & { slug: string }): ConsoleConte
 /** A workspace of your own, a personal one somebody shared, and two shared. */
 function contexts(): ConsoleContext[] {
   return [
-    context({ slug: "seyi" }),
-    context({ slug: "sayo", role: "member" }),
+    context({ slug: "nora" }),
+    context({ slug: "tess", role: "member" }),
     context({ slug: "acme", kind: "shared", role: "editor" }),
     context({ slug: "supa", kind: "shared", role: "owner" }),
   ];
@@ -168,7 +168,7 @@ function mountStrip(over: Partial<Parameters<typeof ContextStrip>[0]> = {}): Mou
   return mount(
     createElement(ContextStrip, {
       contexts: contexts(),
-      currentSlug: "seyi",
+      currentSlug: "nora",
       recent: [],
       loading: false,
       onOpen: () => {},
@@ -199,8 +199,8 @@ describe("the strip is where you can go, not where you are", () => {
    * halves of the same claim, in the two rooms.
    */
   test("the context you are in is not on the strip at all", () => {
-    const order = stripOrder(contexts(), "acme", [{ slug: "supa" }, { slug: "seyi" }]);
-    expect(order.map((entry) => entry.slug)).toEqual(["supa", "seyi", "sayo"]);
+    const order = stripOrder(contexts(), "acme", [{ slug: "supa" }, { slug: "nora" }]);
+    expect(order.map((entry) => entry.slug)).toEqual(["supa", "nora", "tess"]);
     expect(order.map((entry) => entry.slug)).not.toContain("acme");
   });
 
@@ -211,15 +211,15 @@ describe("the strip is where you can go, not where you are", () => {
    * below is not in alphabetical order.
    */
   test("and they are most recently visited, never alphabetical", () => {
-    const order = stripOrder(contexts(), "seyi", [
-      { slug: "seyi" },
+    const order = stripOrder(contexts(), "nora", [
+      { slug: "nora" },
       { slug: "supa" },
-      { slug: "sayo" },
+      { slug: "tess" },
       { slug: "acme" },
     ]);
-    expect(order.map((entry) => entry.slug)).toEqual(["supa", "sayo", "acme"]);
+    expect(order.map((entry) => entry.slug)).toEqual(["supa", "tess", "acme"]);
     // The alphabetical answer, spelled out, so a reader can see the two differ.
-    expect(order.map((entry) => entry.slug)).not.toEqual(["acme", "sayo", "supa"]);
+    expect(order.map((entry) => entry.slug)).not.toEqual(["acme", "tess", "supa"]);
   });
 
   /**
@@ -228,7 +228,7 @@ describe("the strip is where you can go, not where you are", () => {
    */
   test("a context this device has never seen sorts after every one it has", () => {
     const order = stripOrder(contexts(), null, [{ slug: "supa" }]);
-    expect(order.map((entry) => entry.slug)).toEqual(["supa", "seyi", "sayo", "acme"]);
+    expect(order.map((entry) => entry.slug)).toEqual(["supa", "nora", "tess", "acme"]);
   });
 
   test("with nothing remembered it is the control plane's own order", () => {
@@ -236,25 +236,25 @@ describe("the strip is where you can go, not where you are", () => {
     // the store would be empty for a tick on the surface that is the whole of
     // navigation; this is the same list, unordered by recency.
     const order = stripOrder(contexts(), null, []);
-    expect(order.map((entry) => entry.slug)).toEqual(["seyi", "sayo", "acme", "supa"]);
+    expect(order.map((entry) => entry.slug)).toEqual(["nora", "tess", "acme", "supa"]);
   });
 
   test("a log naming contexts that are gone does not drop or reorder the rest", () => {
     // Somebody removed from `@acme` still has an entry for it on this device.
-    const order = stripOrder(contexts(), "seyi", [
+    const order = stripOrder(contexts(), "nora", [
       { slug: "removed-long-ago" },
       { slug: "supa" },
     ]);
-    expect(order.map((entry) => entry.slug)).toEqual(["supa", "sayo", "acme"]);
+    expect(order.map((entry) => entry.slug)).toEqual(["supa", "tess", "acme"]);
   });
 
   test("every context the viewer can reach but the one they are in", () => {
     // Workspaces and workspaces undivided — the rail's two headed groups are one
     // row here, and the kind is the dot.
-    const order = stripOrder(contexts(), "seyi", []);
+    const order = stripOrder(contexts(), "nora", []);
     expect(order).toHaveLength(contexts().length - 1);
     expect(new Set(order.map((entry) => entry.slug))).toEqual(
-      new Set(["sayo", "acme", "supa"]),
+      new Set(["tess", "acme", "supa"]),
     );
   });
 
@@ -270,11 +270,11 @@ describe("the kind is a colour, and it is not an alarm", () => {
   /**
    * SABOTAGE: `toneForKind` reading `role` instead of `kind` — the tempting
    * near-miss, since a workspace is a context you own. Fails here on `@supa`, a
-   * shared workspace the viewer owns, and on `@sayo`, a personal one they do not.
+   * shared workspace the viewer owns, and on `@tess`, a personal one they do not.
    */
   test("a personal workspace and a shared one are told apart without a heading", () => {
-    expect(toneForKind(context({ slug: "seyi", kind: "personal" }))).toBe("ok");
-    expect(toneForKind(context({ slug: "sayo", kind: "personal", role: "member" }))).toBe("ok");
+    expect(toneForKind(context({ slug: "nora", kind: "personal" }))).toBe("ok");
+    expect(toneForKind(context({ slug: "tess", kind: "personal", role: "member" }))).toBe("ok");
     expect(toneForKind(context({ slug: "acme", kind: "shared" }))).toBe("neutral");
     expect(toneForKind(context({ slug: "supa", kind: "shared", role: "owner" }))).toBe("neutral");
   });
@@ -301,7 +301,7 @@ describe("an empty row is not drawn", () => {
       there is nothing to switch to — and the name is on the screen anyway, at
       the head of the breadcrumb. The band goes back to the note.
     */
-    expect(stripEntries([context({ slug: "seyi" })], "seyi", [], NO_ENDS)).toBeNull();
+    expect(stripEntries([context({ slug: "nora" })], "nora", [], NO_ENDS)).toBeNull();
     expect(stripEntries([], null, [], NO_ENDS)).toBeNull();
   });
 
@@ -320,7 +320,7 @@ describe("an empty row is not drawn", () => {
    * the render case below.
    */
   test("but one context and somewhere to go is a strip of the somewhere", () => {
-    const entries = stripEntries([context({ slug: "seyi" })], "seyi", [], {
+    const entries = stripEntries([context({ slug: "nora" })], "nora", [], {
       claim: false,
       create: true,
     });
@@ -335,8 +335,8 @@ describe("an empty row is not drawn", () => {
   });
 
   test("two contexts is a strip of the one you are not in", () => {
-    const two = [context({ slug: "seyi" }), context({ slug: "supa", kind: "shared" })];
-    expect(stripEntries(two, "seyi", [], NO_ENDS)?.map((entry) => entry.slug)).toEqual(["supa"]);
+    const two = [context({ slug: "nora" }), context({ slug: "supa", kind: "shared" })];
+    expect(stripEntries(two, "nora", [], NO_ENDS)?.map((entry) => entry.slug)).toEqual(["supa"]);
   });
 });
 
@@ -347,8 +347,8 @@ describe("an empty row is not drawn", () => {
 describe("what is on the strip", () => {
   test("a pill per context, in the order the rules decided", () => {
     const strip = mountStrip({ recent: [{ slug: "supa" }] });
-    // `@seyi` is the current context: it is in the breadcrumb, not here.
-    for (const slug of ["sayo", "acme", "supa"]) {
+    // `@nora` is the current context: it is in the breadcrumb, not here.
+    for (const slug of ["tess", "acme", "supa"]) {
       expect(strip.find(`context-strip-${slug}`)).not.toBeNull();
     }
     // Document order is the strip's order.
@@ -357,8 +357,8 @@ describe("what is on the strip", () => {
       .map((node) => node.dataset.testid)
       .filter((id) => id !== undefined && !id.endsWith("-scroll") && !id.endsWith("-fade"))
       .map((id) => id!.replace("context-strip-", ""));
-    // `@seyi` is the current context and is drawn in the breadcrumb instead.
-    expect(drawn).toEqual(["supa", "sayo", "acme"]);
+    // `@nora` is the current context and is drawn in the breadcrumb instead.
+    expect(drawn).toEqual(["supa", "tess", "acme"]);
   });
 
   /**
@@ -370,7 +370,7 @@ describe("what is on the strip", () => {
   test("every pill carries a real name, and every one is somewhere to go", () => {
     const strip = mountStrip();
     expect(strip.need("context-strip-supa").getAttribute("aria-label")).toBe("Open @supa");
-    expect(strip.need("context-strip-sayo").getAttribute("aria-label")).toBe("Open @sayo");
+    expect(strip.need("context-strip-tess").getAttribute("aria-label")).toBe("Open @tess");
     // And the dot beside it says nothing to a reader, which is why the label
     // has to carry the whole message.
     for (const node of strip.all("[data-testid^='context-strip-']")) {
@@ -468,7 +468,7 @@ describe("what is on the strip", () => {
    */
   test("a pill clears the touch floor, because it is how a phone changes context", () => {
     const strip = mountStrip();
-    for (const testID of ["context-strip-sayo", "context-strip-supa"]) {
+    for (const testID of ["context-strip-tess", "context-strip-supa"]) {
       const height = Number.parseFloat(styleOf(strip.need(testID), "height"));
       expect(height).toBeGreaterThanOrEqual(layout.minTouchTarget);
     }
@@ -487,7 +487,7 @@ describe("what is on the strip", () => {
       should stay that way.
     */
     const strip = mountStrip();
-    for (const testID of ["context-strip-sayo", "context-strip-supa"]) {
+    for (const testID of ["context-strip-tess", "context-strip-supa"]) {
       // `min-width` rather than `width`: a long slug's pill is legitimately
       // wider than the floor, so what is being held is the floor itself.
       const floor = Number.parseFloat(styleOf(strip.need(testID), "min-width"));
@@ -517,8 +517,8 @@ describe("what is on the strip", () => {
    */
   test("a pill's mark is smaller than the thumb that presses it, and squarer", () => {
     const strip = mountStrip();
-    const target = strip.need("context-strip-sayo");
-    const mark = target.querySelector<HTMLElement>('[data-testid="mark-context-strip-sayo"]');
+    const target = strip.need("context-strip-tess");
+    const mark = target.querySelector<HTMLElement>('[data-testid="mark-context-strip-tess"]');
     expect(mark).not.toBeNull();
 
     const targetHeight = Number.parseFloat(styleOf(target, "height"));
@@ -543,7 +543,7 @@ describe("what is on the strip", () => {
   test("a pill is as wide as its name, and never truncates", () => {
     const strip = mountStrip({
       contexts: [
-        context({ slug: "seyi" }),
+        context({ slug: "nora" }),
         context({ slug: "acme-engineering-platform", kind: "shared" }),
       ],
     });
@@ -586,7 +586,7 @@ describe("what is on the strip", () => {
     // a column for height it does not have.
     expect(styleOf(band, "flex-grow")).not.toBe("1");
     // The pills are what refuse to shrink; the scroller absorbs the overflow.
-    expect(styleOf(strip.need("context-strip-sayo"), "flex-shrink")).toBe("0");
+    expect(styleOf(strip.need("context-strip-tess"), "flex-shrink")).toBe("0");
   });
 
   /**
@@ -626,7 +626,7 @@ describe("the ends of the list", () => {
   /**
    * SABOTAGE: dropped the `offerOwnContext` call and offered the claim
    * whenever the callback was present. Fails here — the viewer in this fixture
-   * owns `@seyi`, so the entry must be absent.
+   * owns `@nora`, so the entry must be absent.
    */
   test("Claim your @name only for somebody who has no workspace of their own", () => {
     const withOwn = mountStrip({ onClaimContext: () => {} });
@@ -681,7 +681,7 @@ describe("the ends of the list", () => {
 
   test("one context and New workspace still draws a strip", () => {
     const strip = mountStrip({
-      contexts: [context({ slug: "seyi" })],
+      contexts: [context({ slug: "nora" })],
       onCreateWorkspace: () => {},
     });
     expect(strip.find("context-strip")).not.toBeNull();
@@ -689,7 +689,7 @@ describe("the ends of the list", () => {
   });
 
   test("and one context with nothing offered draws none", () => {
-    const strip = mountStrip({ contexts: [context({ slug: "seyi" })] });
+    const strip = mountStrip({ contexts: [context({ slug: "nora" })] });
     expect(strip.find("context-strip")).toBeNull();
   });
 });

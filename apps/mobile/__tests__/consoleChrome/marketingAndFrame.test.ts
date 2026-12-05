@@ -90,6 +90,6 @@ describe("the console is mounted in the application frame", () => {
     expect(app.find("explorer-resizer")).toBeNull();
 
     app.unmount();
-    mockConsoleState.pathname = "/console/@seyi";
+    mockConsoleState.pathname = "/console/@nora";
   });
 });

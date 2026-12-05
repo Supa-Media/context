@@ -136,7 +136,7 @@ export function typeInto(field: HTMLInputElement | HTMLTextAreaElement, text: st
  */
 export const RECORDED_INTO = {
   kind: "personalInbox",
-  contextSlug: "seyi",
+  contextSlug: "nora",
   folder: "0-inbox/meetings",
 } as const;
 

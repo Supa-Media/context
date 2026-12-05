@@ -69,7 +69,7 @@ export function fakeNoteRunFetch(options: { stepMs?: number } = {}): TexInNoteFi
           line({ type: "edit", replace });
           line({ type: "answer", text: answer });
         }
-        runs.unshift({ runId, who: "@seyi", ask: body.ask ?? "", out: answer, sources: [body.path ?? "this note"], at: new Date().toISOString(), private: false });
+        runs.unshift({ runId, who: "@nora", ask: body.ask ?? "", out: answer, sources: [body.path ?? "this note"], at: new Date().toISOString(), private: false });
         line({ type: "done", runId, sources: [body.path ?? "this note"] });
         controller.close();
       },

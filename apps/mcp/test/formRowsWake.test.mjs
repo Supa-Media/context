@@ -409,7 +409,7 @@ function memoryStore(files) {
   let n = 0;
   const etags = new Map([...files.keys()].map((path) => [path, `m${(n += 1)}`]));
   const store = {
-    actor: { name: "@seyi", role: "owner" },
+    actor: { name: "@nora", role: "owner" },
     capabilities: { conditionalWrite: true },
     async get(path) {
       if (!files.has(path)) return null;

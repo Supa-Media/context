@@ -158,7 +158,7 @@ export async function runLinkToolChecks(check) {
     });
     // A key, so an encrypted note can really be written here — see the
     // encrypted-note check under "publishing without the link tools".
-    controlPlane.addWorkspace("ws_links", "seyi", {
+    controlPlane.addWorkspace("ws_links", "nora", {
       ...binding("LINKS_BUCKET"),
       encryptionKey: { current: "k1", keys: { k1: "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=" } },
     });
@@ -170,7 +170,7 @@ export async function runLinkToolChecks(check) {
       role: "owner",
       scopes: ["context:read", "context:write", "context:private"],
       clientId: "mcp_client_links_owner",
-      userId: "user_seyi",
+      userId: "user_nora",
     });
     await controlPlane.addGrant({
       accessToken: READONLY_TOKEN,
@@ -178,7 +178,7 @@ export async function runLinkToolChecks(check) {
       role: "owner",
       scopes: ["context:read", "context:private"],
       clientId: "mcp_client_links_readonly",
-      userId: "user_seyi",
+      userId: "user_nora",
     });
     await controlPlane.addGrant({
       accessToken: MEMBER_TOKEN,
@@ -194,7 +194,7 @@ export async function runLinkToolChecks(check) {
       role: "owner",
       scopes: ["context:read", "context:write"],
       clientId: "mcp_client_links_team_tier",
-      userId: "user_seyi",
+      userId: "user_nora",
     });
     await controlPlane.addGrant({
       accessToken: CONSOLE_TOKENS.get(OWNER_TOKEN),
@@ -202,7 +202,7 @@ export async function runLinkToolChecks(check) {
       role: "owner",
       scopes: ["context:read", "context:write", "context:private"],
       clientId: "context_console",
-      userId: "user_seyi",
+      userId: "user_nora",
     });
     await controlPlane.addGrant({
       accessToken: EDITOR_TOKEN,
@@ -288,7 +288,7 @@ export async function runLinkToolChecks(check) {
       path: "1-projects/intake.md",
       short: "Intake",
     });
-    check("a short name is claimed, lowercased", named.text.includes("/@seyi/intake"));
+    check("a short name is claimed, lowercased", named.text.includes("/@nora/intake"));
     check(
       "...and the agent is told a short name is guessable, which the long one is not",
       /guessable by anyone who types it/.test(named.text),
@@ -423,7 +423,7 @@ export async function runLinkToolChecks(check) {
       share: "anyone",
       share_short: "Signup",
     });
-    check("a short name can be claimed on the same call", namedShare.text.includes("/@seyi/signup"));
+    check("a short name can be claimed on the same call", namedShare.text.includes("/@nora/signup"));
 
     const membersShare = await call(env, OWNER_TOKEN, "write_note", {
       path: "1-projects/members-only.md",
@@ -507,7 +507,7 @@ export async function runLinkToolChecks(check) {
     check("a form in a private folder publishes with one call", !intake.isError);
     check(
       "...and comes back with its short link",
-      intake.text.includes("short link: ") && intake.text.includes("/@seyi/new-client"),
+      intake.text.includes("short link: ") && intake.text.includes("/@nora/new-client"),
     );
     check("...and it takes answers", /taking answers: yes/.test(intake.text));
     check(

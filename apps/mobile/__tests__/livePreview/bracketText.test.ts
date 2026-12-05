@@ -4,9 +4,9 @@ import { decorationsFor, stateFor, visibleText } from "./fixtures";
 /*
   WORDS IN SQUARE BRACKETS ARE NOT A LINK.
 
-  Reported with two screenshots side by side: `seyi [at] supa [dot] media` in
-  the editor read "seyi at supa dot media" with "at" and "dot" underlined as
-  links, while the published page read `seyi [at] supa [dot] media`. The page
+  Reported with two screenshots side by side: `nora [at] supa [dot] media` in
+  the editor read "nora at supa dot media" with "at" and "dot" underlined as
+  links, while the published page read `nora [at] supa [dot] media`. The page
   was right. Lezer parses `[at]` as a *shortcut reference* link — a link only
   if the note also defines `[at]: https://…` somewhere — so hiding its
   brackets and painting it as a link showed a link that goes nowhere and
@@ -26,12 +26,12 @@ function linkedText(doc: string, cursor = doc.length): string[] {
 
 describe("bracketed words are drawn as the text they are", () => {
   test("the brackets stay on screen", () => {
-    const doc = "Email me: seyi [at] supa [dot] media\n\nend";
+    const doc = "Email me: nora [at] supa [dot] media\n\nend";
     expect(visibleText(doc, doc.length)).toBe(doc);
   });
 
   test("and the words are not painted as links", () => {
-    expect(linkedText("Email me: seyi [at] supa [dot] media\n\nend")).toEqual([]);
+    expect(linkedText("Email me: nora [at] supa [dot] media\n\nend")).toEqual([]);
   });
 
   test("a real link beside them is still a link", () => {

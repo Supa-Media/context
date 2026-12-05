@@ -85,8 +85,8 @@ async function press(node: HTMLElement) {
 const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 const PEOPLE = [
-  { value: "@sayo", name: "Sayo Adé", isMe: true },
-  { value: "@seyi", name: "Seyi Okafor", isMe: false },
+  { value: "@tess", name: "Tess Adé", isMe: true },
+  { value: "@nora", name: "Nora Okafor", isMe: false },
 ];
 function owners(asked: string[] = []) {
   return {
@@ -107,7 +107,7 @@ describe("the task composer", () => {
   test("draws its parts in the owner's words, with the tip", async () => {
     await mount({ onAdd: () => null, owners: owners(), groupLabel: "To do" });
     const shown = text();
-    for (const words of ["New task in To do", "Priority", "Owner", "+ Tag", "Due date", "Cancel", "Add task", "Tip: you can also type @Sayo to assign while you write."]) {
+    for (const words of ["New task in To do", "Priority", "Owner", "+ Tag", "Due date", "Cancel", "Add task", "Tip: you can also type @Tess to assign while you write."]) {
       expect(shown).toContain(words);
     }
     expect(shown).not.toMatch(/P0|frontmatter|folder|markdown/i);
@@ -166,11 +166,11 @@ describe("the task composer", () => {
   test("@name assigns the one owner it names and leaves the title without it", async () => {
     const added: QuickAddTask[] = [];
     await mount({ onAdd: (task) => (added.push(task), null), owners: owners() });
-    await type("quick-add-title", "Order the beans @Sayo");
+    await type("quick-add-title", "Order the beans @Tess");
     await wait(200);
-    expect(one("quick-add-owner").textContent).toContain("@sayo");
+    expect(one("quick-add-owner").textContent).toContain("@tess");
     await key("quick-add-title", "Enter");
-    expect(added[0]).toMatchObject({ title: "Order the beans", owners: ["@sayo"] });
+    expect(added[0]).toMatchObject({ title: "Order the beans", owners: ["@tess"] });
   });
 
   test("@name is resolved at Enter even when typed faster than the lookup", async () => {
@@ -243,10 +243,10 @@ describe("the task composer", () => {
     expect(all("quick-add-compact")).toHaveLength(1);
     expect(all("quick-add-priority")).toHaveLength(0);
     expect(all("quick-add-tip")).toHaveLength(0);
-    await type("quick-add-title", "Preheat @seyi");
+    await type("quick-add-title", "Preheat @nora");
     await key("quick-add-title", "Enter");
     await wait(0);
-    expect(added[0]).toMatchObject({ title: "Preheat", owners: ["@seyi"] });
+    expect(added[0]).toMatchObject({ title: "Preheat", owners: ["@nora"] });
     expect((one("quick-add-title") as HTMLInputElement).value).toBe("");
   });
 });

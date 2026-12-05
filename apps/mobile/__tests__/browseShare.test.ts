@@ -221,7 +221,7 @@ function dataWith(over: Partial<FileBrowser> = {}, entry: Partial<FolderListing[
 
   const data = {
     loading: false,
-    contexts: [{ id: "w1", slug: "seyi", displayName: "seyi", role: "owner" }],
+    contexts: [{ id: "w1", slug: "nora", displayName: "nora", role: "owner" }],
     selectedContextId: "w1",
     selectContext: () => {},
     storage: { status: "connected" },
@@ -661,7 +661,7 @@ describe("the unlisted link has a control of its own", () => {
     pane.render(
       dataWith({
         shares: [
-          { ...openShare, shareId: "s-person", audience: "name", recipient: "@lk" },
+          { ...openShare, shareId: "s-person", audience: "name", recipient: "@juno" },
           openShare,
         ],
         revokeShare: (id: string) => revoked.push(id),
@@ -815,7 +815,7 @@ describe("who does not get it", () => {
 
 describe("a URL that names a note does not say 'choose a note' first", () => {
   /**
-   * **Reported from a hard refresh of `/console/@seyi?note=…`: an ugly
+   * **Reported from a hard refresh of `/console/@nora?note=…`: an ugly
    * flicker.**
    *
    * The note opens only once the workspace list has landed and the file browser

@@ -78,7 +78,7 @@ describe("an owner line", () => {
     expect(parseAgentOwner("@illuminate's codex", list)).toEqual({ agent: "Codex", whose: "@illuminate", note: null });
     expect(parseAgentOwner("'s Claude", list)).toBeNull();
     expect(parseAgentOwner("Cursor", list)).toBeNull();
-    expect(parseAgentOwner("@seyi", list)).toBeNull();
+    expect(parseAgentOwner("@nora", list)).toBeNull();
   });
 
   test("keeps the thread an agent noted after it, and is shown without it", () => {
@@ -88,7 +88,7 @@ describe("an owner line", () => {
       whose: null,
       note: "faster CI/CD project thread",
     });
-    expect(parseAgentOwner("Seyi's Codex (release)", list)).toEqual({ agent: "Codex", whose: "Seyi", note: "release" });
+    expect(parseAgentOwner("Nora's Codex (release)", list)).toEqual({ agent: "Codex", whose: "Nora", note: "release" });
     expect(agentShown("Claude (faster CI/CD project thread)", list)).toBe("Claude");
     expect(agentShown("Claude", list)).toBeNull();
     // A person's bracket is theirs to write; only an agent's note is hidden.
@@ -101,7 +101,7 @@ describe("an owner line", () => {
 describe("the picker's rows", () => {
   const results: OwnerResults = {
     people: [
-      { value: "@seyi", isMe: true },
+      { value: "@nora", isMe: true },
       { value: "@shay", isMe: false },
     ],
     agents: ["Claude", "Codex"],
@@ -127,7 +127,7 @@ describe("the picker's rows", () => {
   test("whose: the agent alone first, then each person's, the current one checked", () => {
     expect(whoseRows("Claude", "@shay's Claude", results)).toEqual([
       { kind: "choice", value: "Claude", label: "Just Claude", detail: "anyone’s", checked: false },
-      { kind: "choice", value: "@seyi's Claude", label: "@seyi's Claude", detail: "you", checked: false },
+      { kind: "choice", value: "@nora's Claude", label: "@nora's Claude", detail: "you", checked: false },
       { kind: "choice", value: "@shay's Claude", label: "@shay's Claude", checked: true },
     ]);
   });

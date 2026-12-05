@@ -48,7 +48,7 @@ jest.mock("expo-router", () => ({
 jest.mock("convex/react", () => ({
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: mockAuth.signedIn }),
   useAction: () => async () => null,
-  useQuery: () => (mockAuth.signedIn ? [{ workspaceId: "ws_seyi", slug: "seyi", kind: "personal", role: "owner" }] : undefined),
+  useQuery: () => (mockAuth.signedIn ? [{ workspaceId: "ws_nora", slug: "nora", kind: "personal", role: "owner" }] : undefined),
 }));
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => async () => ({ accessToken: "t" }) }));
 jest.mock("../features/tex/useTexComputer", () => ({ useTexComputer: () => ({ phase: "idle" }) }));
@@ -152,7 +152,7 @@ describe("/tex/group/<words>", () => {
 */
 describe("‹ Notes on the hub", () => {
   test("opened from the app, goes back to where it was opened", async () => {
-    await open({ handle: "@seyi" });
+    await open({ handle: "@nora" });
     await press("tex-exit");
     expect(mockNav.backs).toBe(1);
     expect(mockNav.replaced).toEqual([]);
@@ -160,7 +160,7 @@ describe("‹ Notes on the hub", () => {
 
   test("with nothing behind it (a link from a text), goes to the notes", async () => {
     mockNav.canGoBack = false;
-    await open({ handle: "@seyi" });
+    await open({ handle: "@nora" });
     await press("tex-exit");
     expect(mockNav.backs).toBe(0);
     expect(mockNav.replaced).toEqual(["/console"]);
@@ -168,7 +168,7 @@ describe("‹ Notes on the hub", () => {
 
   test("with Tex pages behind it, leaves Tex instead of walking them", async () => {
     mockNav.index = 2;
-    await open({ handle: "@seyi" });
+    await open({ handle: "@nora" });
     await press("tex-exit");
     expect(mockNav.backs).toBe(0);
     expect(mockNav.replaced).toEqual(["/console"]);
@@ -177,11 +177,11 @@ describe("‹ Notes on the hub", () => {
 
 describe("/tex/@<handle>", () => {
   test("a sub-page is a path, and moving around writes paths", async () => {
-    await open({ handle: "@seyi", rest: ["advisor"] });
+    await open({ handle: "@nora", rest: ["advisor"] });
     expect(byTestId("tex-advisor-page")).not.toBeNull();
     expect(new Set(asked)).toEqual(new Set(["me"]));
-    await open({ handle: "@seyi" });
+    await open({ handle: "@nora" });
     await press("tex-behind-mailcheck");
-    expect(mockPushed).toEqual(["/tex/@seyi/mailcheck"]);
+    expect(mockPushed).toEqual(["/tex/@nora/mailcheck"]);
   });
 });

@@ -101,7 +101,7 @@ function browser(): FileBrowser {
 
 describe("the map's address", () => {
   test("is ?map=1 on the workspace, and nothing else opens it", () => {
-    expect(mapHref("seyi")).toBe("/console/@seyi?map=1");
+    expect(mapHref("nora")).toBe("/console/@nora?map=1");
     expect(mapFromQuery("1")).toBe(true);
     expect(mapFromQuery(["1"])).toBe(true);
     for (const value of [undefined, "", "0", "true", "yes"]) expect(mapFromQuery(value)).toBe(false);
@@ -201,7 +201,7 @@ describe("the map on a phone", () => {
   test("has no place on Home", () => {
     mount(
       createElement(PhoneHome, {
-        title: "Seyi",
+        title: "Nora",
         source: { notes: [], folders: [], shared: new Set<string>() },
         pins: [],
         opened: [],

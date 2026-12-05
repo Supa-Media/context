@@ -41,9 +41,9 @@ const block = (...body) => ["```list", ...body, "```"].join("\n");
 const parse = (...body) => parseListBlocks(block(...body))[0];
 
 const NOTES = [
-  { path: "1-projects/website.md", updatedAt: 300, properties: { status: "active", owner: "Seyi", title: "Website folder" } },
+  { path: "1-projects/website.md", updatedAt: 300, properties: { status: "active", owner: "Nora", title: "Website folder" } },
   { path: "1-projects/mobile.md", updatedAt: 500, properties: { status: "active", owner: "Ada", tags: ["ios", "Expo"] } },
-  { path: "1-projects/old.md", updatedAt: 900, properties: { status: "done", owner: "Seyi" } },
+  { path: "1-projects/old.md", updatedAt: 900, properties: { status: "done", owner: "Nora" } },
   { path: "1-projects/idea.md", updatedAt: 100, properties: {} },
   { path: "1-projects/deep/nested.md", updatedAt: 700, properties: { status: "active" } },
   { path: "1-projects/index.md", updatedAt: 50, properties: {} },
@@ -170,10 +170,10 @@ export async function runListChecks(check) {
     check("`is` matches case-insensitively", pick("status is ACTIVE") === "mobile,Website folder");
     check("`is not` keeps notes without the property", pick("status is not active") === "idea,index,old");
     check("`is` on a list matches an item", pick("tags is expo") === "mobile");
-    check("`contains` matches part of a value", pick("owner contains sey") === "old,Website folder");
+    check("`contains` matches part of a value", pick("owner contains nor") === "old,Website folder");
     check("`is set` needs a value", pick("owner is set") === "mobile,old,Website folder");
     check("`is not set` is the rest", pick("owner is not set") === "idea,index");
-    check("conditions all have to hold", pick("status is active", "owner is Seyi") === "Website folder");
+    check("conditions all have to hold", pick("status is active", "owner is Nora") === "Website folder");
   }
 
   {
@@ -240,9 +240,9 @@ export async function runListChecks(check) {
         "tags: [ios, 'Expo']",
         "people:",
         "  - Ada",
-        "  - Seyi",
+        "  - Nora",
         "team:",
-        "  owner: Sayo",
+        "  owner: Tess",
         "updated: 2026-09-24T10:30",
         "__proto__: polluted",
         "---",
@@ -252,7 +252,7 @@ export async function runListChecks(check) {
     );
     check("a quoted scalar loses its quotes and keeps its colon", p.title === "Launch: part two");
     check("an inline list is a list", Array.isArray(p.tags) && p.tags.join() === "ios,Expo");
-    check("a block list is a list", Array.isArray(p.people) && p.people.join() === "Ada,Seyi");
+    check("a block list is a list", Array.isArray(p.people) && p.people.join() === "Ada,Nora");
     check("a nested map is skipped, not flattened", p.owner === undefined);
     check("a value with a colon survives", p.updated === "2026-09-24T10:30");
     check("the body is not frontmatter", p.status === "active");

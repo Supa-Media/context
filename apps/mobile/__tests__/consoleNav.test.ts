@@ -33,9 +33,9 @@ import { DEFAULT_SETTINGS_SECTION } from "../features/console/settings/sections"
  */
 
 const contexts = [
-  { id: "w1", slug: "seyi", role: "owner" },
-  { id: "w2", slug: "lk", role: "member" },
-  { id: "w3", slug: "public-worship", role: "editor" },
+  { id: "w1", slug: "nora", role: "owner" },
+  { id: "w2", slug: "juno", role: "member" },
+  { id: "w3", slug: "harbor-choir", role: "editor" },
 ];
 
 describe("the route table", () => {
@@ -104,22 +104,22 @@ describe("the route table", () => {
    * **A context you own**, and the first of the list only when you own none.
    * See `defaultContext`: this used to be the first of the list outright, and
    * that list is ordered by nothing a person would recognise — so an account
-   * that owns `@agent` and was invited into `@seyi` was redirected into
-   * `@seyi`, and `resolveContextRoute` then selected it over the top of a
+   * that owns `@agent` and was invited into `@nora` was redirected into
+   * `@nora`, and `resolveContextRoute` then selected it over the top of a
    * correct default, because the URL wins.
    */
   test("the landing resolves to a context you own", () => {
-    expect(landingHref(contexts)).toBe("/console/@seyi");
+    expect(landingHref(contexts)).toBe("/console/@nora");
     // The same list with ownership somewhere other than the front, which is
     // the arrangement that shipped broken.
     expect(
       landingHref([
-        { slug: "lk", role: "member" },
+        { slug: "juno", role: "member" },
         { slug: "agent", role: "owner" },
       ]),
     ).toBe("/console/@agent");
-    expect(landingHref([{ slug: "public-worship", role: "editor" }])).toBe(
-      "/console/@public-worship",
+    expect(landingHref([{ slug: "harbor-choir", role: "editor" }])).toBe(
+      "/console/@harbor-choir",
     );
   });
 
@@ -143,10 +143,10 @@ describe("the route table", () => {
   });
 
   test("a context is addressed by its @name, and Browse is its default view", () => {
-    expect(browseHref("seyi")).toBe("/console/@seyi");
-    expect(routeForPath("/console/@seyi")).toEqual({
+    expect(browseHref("nora")).toBe("/console/@nora");
+    expect(routeForPath("/console/@nora")).toEqual({
       kind: "context",
-      slug: "seyi",
+      slug: "nora",
       view: "browse",
     });
   });
@@ -158,18 +158,18 @@ describe("the route table", () => {
     // closing it had to guess whether to return to the context root or to
     // whatever note was open. As a parameter there is nothing to guess.
     // No section named is a plain open: the home (S-B3).
-    expect(settingsHref("public-worship")).toBe(
-      "/console/@public-worship?settings=home",
+    expect(settingsHref("harbor-choir")).toBe(
+      "/console/@harbor-choir?settings=home",
     );
-    expect(settingsHref("public-worship", "integrations")).toBe(
-      "/console/@public-worship?settings=integrations",
+    expect(settingsHref("harbor-choir", "integrations")).toBe(
+      "/console/@harbor-choir?settings=integrations",
     );
     // The old path stays a context route, because it is in the wild — the
     // The search nudge rows link to it — and
     // `app/(app)/console/[slug]/settings.tsx` redirects it to the parameter.
-    expect(routeForPath("/console/@public-worship/settings")).toEqual({
+    expect(routeForPath("/console/@harbor-choir/settings")).toEqual({
       kind: "context",
-      slug: "public-worship",
+      slug: "harbor-choir",
       view: "settings",
     });
   });
@@ -240,8 +240,8 @@ describe("the route table", () => {
       { kind: "landing" },
       { kind: "app", section: "map" },
       { kind: "app", section: "connections" },
-      { kind: "context", slug: "seyi", view: "browse" },
-      { kind: "context", slug: "public-worship", view: "settings" },
+      { kind: "context", slug: "nora", view: "browse" },
+      { kind: "context", slug: "harbor-choir", view: "settings" },
     ];
     for (const route of routes) {
       expect(routeForPath(hrefFor(route))).toEqual(route);
@@ -252,30 +252,30 @@ describe("the route table", () => {
 describe("parsing a console URL", () => {
   test("a trailing slash is not a different place", () => {
     expect(routeForPath("/console/")).toEqual(LANDING_ROUTE);
-    expect(routeForPath("/console/@lk/")).toEqual({
+    expect(routeForPath("/console/@juno/")).toEqual({
       kind: "context",
-      slug: "lk",
+      slug: "juno",
       view: "browse",
     });
-    expect(routeForPath("/console/@lk/settings/")).toEqual({
+    expect(routeForPath("/console/@juno/settings/")).toEqual({
       kind: "context",
-      slug: "lk",
+      slug: "juno",
       view: "settings",
     });
   });
 
   test("a percent-encoded @ is the same context", () => {
-    expect(routeForPath("/console/%40seyi")).toEqual({
+    expect(routeForPath("/console/%40nora")).toEqual({
       kind: "context",
-      slug: "seyi",
+      slug: "nora",
       view: "browse",
     });
   });
 
   test("a query string or fragment does not change the route", () => {
-    expect(routeForPath("/console/@seyi?from=email")).toEqual({
+    expect(routeForPath("/console/@nora?from=email")).toEqual({
       kind: "context",
-      slug: "seyi",
+      slug: "nora",
       view: "browse",
     });
     expect(routeForPath("/console/connections#grants")).toEqual({
@@ -285,9 +285,9 @@ describe("parsing a console URL", () => {
   });
 
   test("an unrecognised view inside a context is still that context's Browse", () => {
-    expect(routeForPath("/console/@seyi/nope")).toEqual({
+    expect(routeForPath("/console/@nora/nope")).toEqual({
       kind: "context",
-      slug: "seyi",
+      slug: "nora",
       view: "browse",
     });
   });
@@ -320,18 +320,18 @@ describe("parsing a console URL", () => {
 
 describe("@names", () => {
   test("the @ lives in the URL and nowhere else", () => {
-    expect(contextSegment("seyi")).toBe("@seyi");
-    expect(slugFromSegment("@seyi")).toBe("seyi");
+    expect(contextSegment("nora")).toBe("@nora");
+    expect(slugFromSegment("@nora")).toBe("nora");
   });
 
   test("prefixing is idempotent, so a slug that already has one is left alone", () => {
-    expect(contextSegment("@seyi")).toBe("@seyi");
-    expect(slugFromSegment("seyi")).toBe("seyi");
+    expect(contextSegment("@nora")).toBe("@nora");
+    expect(slugFromSegment("nora")).toBe("nora");
   });
 });
 
 describe("the settings sheet opens and closes over Browse", () => {
-  const browsing: ConsoleRoute = { kind: "context", slug: "seyi", view: "browse" };
+  const browsing: ConsoleRoute = { kind: "context", slug: "nora", view: "browse" };
 
   test("it starts closed", () => {
     expect(isSettingsOpen(browsing)).toBe(false);
@@ -339,9 +339,9 @@ describe("the settings sheet opens and closes over Browse", () => {
 
   test("opening it stays in the same context", () => {
     const opened = openSettings(browsing);
-    expect(opened).toEqual({ kind: "context", slug: "seyi", view: "settings" });
+    expect(opened).toEqual({ kind: "context", slug: "nora", view: "settings" });
     expect(isSettingsOpen(opened)).toBe(true);
-    expect(routeContextSlug(opened)).toBe("seyi");
+    expect(routeContextSlug(opened)).toBe("nora");
   });
 
   test("closing it returns to that context's Browse, never to the map", () => {
@@ -377,17 +377,17 @@ describe("the settings sheet opens and closes over Browse", () => {
 
 describe("selecting a context in the rail", () => {
   test("lands on Browse, which is a context's default view", () => {
-    expect(selectContextRoute("lk")).toEqual({ kind: "context", slug: "lk", view: "browse" });
+    expect(selectContextRoute("juno")).toEqual({ kind: "context", slug: "juno", view: "browse" });
   });
 
   test("never carries the previous context's settings across", () => {
     const wasInSettings: ConsoleRoute = {
       kind: "context",
-      slug: "seyi",
+      slug: "nora",
       view: "settings",
     };
     expect(isSettingsOpen(wasInSettings)).toBe(true);
-    expect(isSettingsOpen(selectContextRoute("lk"))).toBe(false);
+    expect(isSettingsOpen(selectContextRoute("juno"))).toBe(false);
   });
 });
 
@@ -406,7 +406,7 @@ describe("resolving a URL against the contexts you can actually reach", () => {
   test("the URL wins: a context route selects the context it names", () => {
     expect(
       resolveContextRoute({
-        route: routeForPath("/console/@public-worship"),
+        route: routeForPath("/console/@harbor-choir"),
         contexts,
         selectedContextId: "w1",
         loading: false,
@@ -417,7 +417,7 @@ describe("resolving a URL against the contexts you can actually reach", () => {
   test("settings for a context selects that context too", () => {
     expect(
       resolveContextRoute({
-        route: routeForPath("/console/@lk/settings"),
+        route: routeForPath("/console/@juno/settings"),
         contexts,
         selectedContextId: "w1",
         loading: false,
@@ -428,7 +428,7 @@ describe("resolving a URL against the contexts you can actually reach", () => {
   test("an agreeing URL does not re-select and loop", () => {
     expect(
       resolveContextRoute({
-        route: routeForPath("/console/@lk"),
+        route: routeForPath("/console/@juno"),
         contexts,
         selectedContextId: "w2",
         loading: false,
@@ -450,7 +450,7 @@ describe("resolving a URL against the contexts you can actually reach", () => {
   test("'not loaded yet' is not 'not yours'", () => {
     expect(
       resolveContextRoute({
-        route: routeForPath("/console/@seyi"),
+        route: routeForPath("/console/@nora"),
         contexts: [],
         selectedContextId: null,
         loading: true,
@@ -461,7 +461,7 @@ describe("resolving a URL against the contexts you can actually reach", () => {
   test("an account with no contexts at all waits rather than bouncing", () => {
     expect(
       resolveContextRoute({
-        route: routeForPath("/console/@seyi"),
+        route: routeForPath("/console/@nora"),
         contexts: [],
         selectedContextId: null,
         loading: false,
@@ -474,8 +474,8 @@ describe("sameRoute", () => {
   test("distinguishes the views of one context", () => {
     expect(
       sameRoute(
-        { kind: "context", slug: "seyi", view: "browse" },
-        { kind: "context", slug: "seyi", view: "settings" },
+        { kind: "context", slug: "nora", view: "browse" },
+        { kind: "context", slug: "nora", view: "settings" },
       ),
     ).toBe(false);
   });
@@ -483,8 +483,8 @@ describe("sameRoute", () => {
   test("distinguishes two contexts on the same view", () => {
     expect(
       sameRoute(
-        { kind: "context", slug: "seyi", view: "browse" },
-        { kind: "context", slug: "lk", view: "browse" },
+        { kind: "context", slug: "nora", view: "browse" },
+        { kind: "context", slug: "juno", view: "browse" },
       ),
     ).toBe(false);
   });
@@ -492,7 +492,7 @@ describe("sameRoute", () => {
   test("matches identical routes across scopes", () => {
     expect(sameRoute(MAP_ROUTE, { kind: "app", section: "map" })).toBe(true);
     expect(sameRoute(MAP_ROUTE, { kind: "app", section: "connections" })).toBe(false);
-    expect(sameRoute(MAP_ROUTE, { kind: "context", slug: "seyi", view: "browse" })).toBe(
+    expect(sameRoute(MAP_ROUTE, { kind: "context", slug: "nora", view: "browse" })).toBe(
       false,
     );
   });

@@ -36,7 +36,7 @@ test("answers 404 when no token, or a malformed one, is configured", async () =>
 });
 
 test("a workspace-prefixed path is a context, not the domain", async () => {
-  const response = await get("/@seyi/.well-known/openai-apps-challenge", { OPENAI_APPS_CHALLENGE: TOKEN });
+  const response = await get("/@nora/.well-known/openai-apps-challenge", { OPENAI_APPS_CHALLENGE: TOKEN });
   assert.notEqual(await response.text(), TOKEN);
 });
 

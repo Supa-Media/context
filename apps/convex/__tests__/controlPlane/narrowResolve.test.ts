@@ -17,7 +17,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { internal } from "../../_generated/api";
 import { hashToken } from "../../functions/lib/crypto";
 import { ACCESS_A, removeMembership, twoConnectedTenants } from "./fixtures.helpers";
-import { MEL_TOKEN, SAYO_TOKEN, migrate, pinnedWorld } from "../pinnedReaders.helpers";
+import { MEL_TOKEN, TESS_TOKEN, migrate, pinnedWorld } from "../pinnedReaders.helpers";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -31,7 +31,7 @@ const withoutNames = (rows: Row[]) => rows.map(({ grantedNames: _names, ...rest 
 
 for (const [who, accessToken] of [
   ["a real member of the pin", MEL_TOKEN],
-  ["a pin reader", SAYO_TOKEN],
+  ["a pin reader", TESS_TOKEN],
 ] as const) {
   test(`${who}: the same rows, the selected row exactly, and no other row carries names`, async () => {
     const w = await pinnedWorld();

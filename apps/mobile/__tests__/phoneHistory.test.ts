@@ -15,7 +15,7 @@ import { previousPage, resetPhoneHistory, visitPage } from "../features/console/
 
 afterEach(resetPhoneHistory);
 
-const DEEP = "2-areas/public-worship/kings/kings-20.md";
+const DEEP = "2-areas/harbor-choir/kings/kings-20.md";
 const walk = (...keys: string[]) => keys.forEach((key) => visitPage(key, "w1"));
 const back = (selected: string | null, view: "inbox" | "folders" = "inbox") => {
   const levels = phoneBackLevels(selected, false, view, false, previousPage());
@@ -30,10 +30,10 @@ describe("the phone's ‹", () => {
   });
 
   test("goes back one page at a time, the way it came", () => {
-    walk("", FOLDERS_PAGE, "2-areas", "2-areas/public-worship", DEEP);
-    expect(back(DEEP)?.folder).toBe("2-areas/public-worship");
-    walk("2-areas/public-worship");
-    expect(back("2-areas/public-worship")?.folder).toBe("2-areas");
+    walk("", FOLDERS_PAGE, "2-areas", "2-areas/harbor-choir", DEEP);
+    expect(back(DEEP)?.folder).toBe("2-areas/harbor-choir");
+    walk("2-areas/harbor-choir");
+    expect(back("2-areas/harbor-choir")?.folder).toBe("2-areas");
     walk("2-areas");
     expect(back("2-areas")).toEqual({ folder: null, label: "Folders", view: "folders" });
   });
@@ -45,7 +45,7 @@ describe("the phone's ‹", () => {
 
   test("with nothing before it, it still goes up a level", () => {
     walk(DEEP);
-    expect(back(DEEP)?.folder).toBe("2-areas/public-worship/kings");
+    expect(back(DEEP)?.folder).toBe("2-areas/harbor-choir/kings");
   });
 
   test("a new workspace starts a new history", () => {
@@ -85,6 +85,6 @@ describe("pressing it", () => {
       if (levels.length === 0) break;
       goToLevel(levels[levels.length - 1]!, files(log));
     }
-    expect(log).toEqual(["2-areas/public-worship/kings", "2-areas/public-worship", "2-areas", ""]);
+    expect(log).toEqual(["2-areas/harbor-choir/kings", "2-areas/harbor-choir", "2-areas", ""]);
   });
 });

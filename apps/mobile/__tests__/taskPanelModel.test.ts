@@ -109,8 +109,8 @@ describe("ticking a subtask", () => {
 describe("what a panel writes and says", () => {
   test("owners: none clears the line, one is a line, several are a list", () => {
     expect(ownersValue([])).toBeNull();
-    expect(ownersValue(["@sayo"])).toBe("@sayo");
-    expect(ownersValue(["@sayo", "Claude"])).toEqual(["@sayo", "Claude"]);
+    expect(ownersValue(["@tess"])).toBe("@tess");
+    expect(ownersValue(["@tess", "Claude"])).toEqual(["@tess", "Claude"]);
   });
 
   test("a due day in full, with the year only when it isn't this one", () => {

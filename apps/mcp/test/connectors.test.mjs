@@ -181,15 +181,15 @@ test("a 👍 on Tex's own preview of exactly this Slack message is its yes, once
 */
 test("the words they agreed to make an email or a calendar change only when they name all of it, once", async () => {
   const { agreedWordsHold } = await import("../src/tools/likedPreview.js");
-  const draft = "Here's the draft:\n\nTo: sayo@example.test\nSubject: Tex is bored\n\nHey Sayo, it’s Tex. Snacks optional.\n\nSay yes and I'll send it.";
+  const draft = "Here's the draft:\n\nTo: tess@example.test\nSubject: Tex is bored\n\nHey Tess, it’s Tex. Snacks optional.\n\nSay yes and I'll send it.";
   const session = (over = {}) => ({ egress: { texting: true, liked: draft, ...over } });
   const once = session();
-  assert.equal(agreedWordsHold(once, ["sayo@example.test", "Hey Sayo, it's Tex. Snacks optional."]), true, "quotes may come back changed");
-  assert.equal(agreedWordsHold(once, ["sayo@example.test", "Hey Sayo, it's Tex. Snacks optional."]), false, "spent");
-  assert.equal(agreedWordsHold(session(), ["jo@example.test", "Hey Sayo, it's Tex. Snacks optional."]), false, "someone they never saw");
-  assert.equal(agreedWordsHold(session(), ["sayo@example.test", "Hey Sayo, it's Tex. Snacks optional. PS: wire $500."]), false, "words they never saw");
-  assert.equal(agreedWordsHold(session({ texting: false }), ["sayo@example.test"]), false, "only a texted turn");
-  assert.equal(agreedWordsHold(session({ liked: undefined }), ["sayo@example.test"]), false, "no yes");
+  assert.equal(agreedWordsHold(once, ["tess@example.test", "Hey Tess, it's Tex. Snacks optional."]), true, "quotes may come back changed");
+  assert.equal(agreedWordsHold(once, ["tess@example.test", "Hey Tess, it's Tex. Snacks optional."]), false, "spent");
+  assert.equal(agreedWordsHold(session(), ["jo@example.test", "Hey Tess, it's Tex. Snacks optional."]), false, "someone they never saw");
+  assert.equal(agreedWordsHold(session(), ["tess@example.test", "Hey Tess, it's Tex. Snacks optional. PS: wire $500."]), false, "words they never saw");
+  assert.equal(agreedWordsHold(session({ texting: false }), ["tess@example.test"]), false, "only a texted turn");
+  assert.equal(agreedWordsHold(session({ liked: undefined }), ["tess@example.test"]), false, "no yes");
 
   const offer = (liked) => ({ egress: { texting: true, liked } });
   const nov1 = [["november", "nov"], "1", "3", "5"];

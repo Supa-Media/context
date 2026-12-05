@@ -2,11 +2,11 @@
  * Search by meaning in a workspace whose notes live in its object is gated by
  * the owner's switch, never by the health of the control plane's Vectorize row.
  *
- * Production, 2026-11-02 to 2026-11-04: @seyi's Vectorize row stopped saying
+ * Production, 2026-11-02 to 2026-11-04: @nora's Vectorize row stopped saying
  * `ready` (nothing was written to that index after 2026-11-02 20:03 UTC), so
  * `/gateway/binding` sent no `meaningIndex`, and `meaningSearchable` said no to
  * every search there, the object's own index included, which stood built from
- * the notes it holds. Every search in @seyi was words only.
+ * the notes it holds. Every search in @nora was words only.
  *
  * ## Sabotage record
  *

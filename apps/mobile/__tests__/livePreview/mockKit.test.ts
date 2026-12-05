@@ -91,6 +91,6 @@ describe("the look kit", () => {
     expect(sandbox.ContextUI!.tokens.faceGrounds).toEqual(DEFAULT_FACE_GROUNDS);
     expect(Array.isArray(sandbox.ContextUI!.avatars)).toBe(true);
     // The kit's own copy of faceIndex, run on handles, answers as the app's does.
-    for (const handle of ["@seyi", "seyi", "@Shyoh", "sayo", "jon", "shay", "layomi", "grok-bot", ""]) expect([handle, sandbox.ContextUI!.faceIndex(handle)]).toEqual([handle, faceIndex(handle)]);
+    for (const handle of ["@nora", "nora", "@Wren", "tess", "jon", "shay", "juno", "grok-bot", ""]) expect([handle, sandbox.ContextUI!.faceIndex(handle)]).toEqual([handle, faceIndex(handle)]);
   });
 });

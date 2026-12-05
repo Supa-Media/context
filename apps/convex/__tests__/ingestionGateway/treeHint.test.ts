@@ -24,7 +24,7 @@ describe("a capture reaches an open console", () => {
       asUser(t, ownerId).query(api.functions.treeSignals.treeSignal, { workspaceId });
     expect(await hint()).toBeNull();
 
-    await ingestPost(t, RECORD, { ticket: await resolvedTicket(t, "seyi"), outcome: "captured", bytes: 1 });
+    await ingestPost(t, RECORD, { ticket: await resolvedTicket(t, "nora"), outcome: "captured", bytes: 1 });
 
     expect(await hint()).not.toBeNull();
     const rows = await t.run((ctx) => ctx.db.query("treeSignals").collect());
@@ -33,7 +33,7 @@ describe("a capture reaches an open console", () => {
 
   test("a duplicate and an invented ticket move nothing", async () => {
     const { t } = await ready();
-    await ingestPost(t, RECORD, { ticket: await resolvedTicket(t, "seyi"), outcome: "duplicate", bytes: 1 });
+    await ingestPost(t, RECORD, { ticket: await resolvedTicket(t, "nora"), outcome: "duplicate", bytes: 1 });
     await ingestPost(t, RECORD, { ticket: "not-a-ticket", outcome: "captured", bytes: 1 });
     expect(await t.run((ctx) => ctx.db.query("treeSignals").collect())).toEqual([]);
   });

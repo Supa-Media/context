@@ -97,7 +97,7 @@ function mountListing(drag?: FolderDrag) {
         entry: FOLDER,
         listing: LISTING,
         canSetVisibility: true,
-        contextLabel: "Seyi",
+        contextLabel: "Nora",
         onSelect: () => {},
         drag,
       } as never),

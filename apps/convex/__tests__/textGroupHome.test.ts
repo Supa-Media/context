@@ -300,7 +300,7 @@ describe("what the chat's session carries in the pin", () => {
     // Another chat, somebody else's, with its own home.
     const other = await w.t.run(async (ctx) => {
       const chat = await ctx.db.insert("textGroups", { groupKey: "e".repeat(64), lastSeenAt: 1 });
-      return await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.sayo], w.sayo);
+      return await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
     });
     expect(other).toMatch(/^tex\/groups\//);
     const setup = (await resolves(w.t, answer.accessToken as string))?.workspaces.find((entry) => entry.homeOnly === true);

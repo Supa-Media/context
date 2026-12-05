@@ -46,8 +46,8 @@ describe("naming who acted", () => {
 
   test("an email wins over everything else", () => {
     expect(
-      auditActorLabel(event({ actorEmail: "seyi@example.com", actorClientId: "claude" })),
-    ).toBe("seyi@example.com");
+      auditActorLabel(event({ actorEmail: "nora@example.com", actorClientId: "claude" })),
+    ).toBe("nora@example.com");
   });
 
   // Seyi, 2026-12-05: never the app's name or a client id; the bot when the gateway said so.

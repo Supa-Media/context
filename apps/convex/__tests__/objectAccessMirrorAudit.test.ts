@@ -103,7 +103,7 @@ describe("objectAccessMirror.access with a visibility audit", () => {
     await w.t.run(async (ctx) => {
       const now = Date.now();
       const personal = await ctx.db.insert("workspaces", {
-        slug: "seyi-personal",
+        slug: "nora-personal",
         displayName: "personal",
         createdBy: w.owner,
         kind: "personal",
@@ -124,7 +124,7 @@ describe("objectAccessMirror.access with a visibility audit", () => {
       },
     });
     const line = runFileOperations(await pendingJobs(w.t)).find((job) => job.args.operation?.kind === "visibilityLine");
-    expect(line?.args).toMatchObject({ actorName: "@seyi-personal", operation: { teamVisible: true, to: "team" } });
+    expect(line?.args).toMatchObject({ actorName: "@nora-personal", operation: { teamVisible: true, to: "team" } });
   });
 
   test("a record without audit writes no audit and schedules nothing", async () => {

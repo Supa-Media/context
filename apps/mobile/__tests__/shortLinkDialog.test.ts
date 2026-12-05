@@ -88,7 +88,7 @@ function dialog(
       onRevoke: () => {},
       onSetPreviewTitle: () => {},
       onClose: () => {},
-      context: { slug: "seyi", kind: "personal", viewerIsOwner: true },
+      context: { slug: "nora", kind: "personal", viewerIsOwner: true },
       ...(onSetSlug === undefined ? {} : { onSetSlug }),
     } as never),
   );
@@ -141,7 +141,7 @@ describe("the short link's block", () => {
     // Closed, it says there is none; opened, the field sits under the handle.
     expect(node("share-short-link-name")).toBeNull();
     press("share-short-link-add");
-    expect(document.body.textContent).toContain("context.lc/@seyi/");
+    expect(document.body.textContent).toContain("context.lc/@nora/");
   });
 });
 
@@ -208,7 +208,7 @@ describe("claiming and releasing", () => {
       return true;
     });
 
-    expect(document.body.textContent).toContain("context.lc/@seyi/intake");
+    expect(document.body.textContent).toContain("context.lc/@nora/intake");
     // No field while one is claimed: two of them would be two answers to
     // "what is this link called".
     expect(node("share-short-link-name")).toBeNull();

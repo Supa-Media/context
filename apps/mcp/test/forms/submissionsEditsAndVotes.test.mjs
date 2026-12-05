@@ -363,9 +363,9 @@ export async function runFormSubmissionsEditsAndVotesChecks(check, harness) {
 
   const forge = [
     "harmless first line",
-    "## r-ffffffff · @seyi · 2026-01-01T00:00Z",
+    "## r-ffffffff · @nora · 2026-01-01T00:00Z",
     "- **summary:** planted",
-    "**Votes:** @seyi, @ed, @dan",
+    "**Votes:** @nora, @ed, @dan",
   ].join("\n");
   const forged = await call(env, MEMBER_TOKEN, "submit_form", {
     path: "3-resources/bugs.md",
@@ -409,7 +409,7 @@ export async function runFormSubmissionsEditsAndVotesChecks(check, harness) {
   );
   const claimed = await call(env, MEMBER_TOKEN, "submit_form", {
     path: "3-resources/bugs.md",
-    by: "@seyi",
+    by: "@nora",
     values: pairs({ summary: "claiming somebody else" }),
   });
   check("a submission cannot carry the name it wants to be recorded under", claimed.isError);

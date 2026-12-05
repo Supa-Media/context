@@ -1,7 +1,7 @@
 /**
  * Every folder directly in the bots folder is a person's (`src/tools/notes/botsRoot.js`; Dev, 2026-11-29: "prevent
- * this from happening in the future", after Shyoh's beth-v2 wrote its mail to Grok Bot as
- * `bots/grok-bot/mail/beth-v2.md`, beside `bots/seyi/` and `bots/shyoh/`, where Grok Bot never read it).
+ * this from happening in the future", after Wren's beth-v2 wrote its mail to Grok Bot as
+ * `bots/grok-bot/mail/beth-v2.md`, beside `bots/nora/` and `bots/wren/`, where Grok Bot never read it).
  *
  * The promises: a write, a mail line or a move that would start a folder in `bots/` named after a bot is refused and
  * told that bot's own folder and the path to use; one named after nobody is refused with the layout; a person's own
@@ -29,9 +29,9 @@ import { withServedTree } from "./servedTree.mjs";
 
 const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
 const card = (holder, owner, extra = "") => `---\nholder: ${holder}\nkind: agent\nbot: ${holder.toLowerCase()}\nbelongs_to: "${owner}"\n${extra}---\n\n# ${holder}\n`;
-const GROK = card("Grok Bot", "@seyi", "mail_name: grok-bot\n");
+const GROK = card("Grok Bot", "@nora", "mail_name: grok-bot\n");
 
-async function world(notes = {}, { name = "@shyoh", folders = [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }] } = {}) {
+async function world(notes = {}, { name = "@wren", folders = [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }] } = {}) {
   const base = createMemoryStore();
   for (const [key, text] of Object.entries(notes)) await base.put(key, text);
   const store = withPrivacyAuthority(withServedTree(base), {
@@ -51,9 +51,9 @@ async function world(notes = {}, { name = "@shyoh", folders = [{ prefix: "areas"
 
 const NOTES = {
   "bots/about.md": "# Bots\n",
-  "bots/seyi/grok-bot/about.md": GROK,
-  "bots/seyi/grok-bot/mail/architect.md": "# Mail with Grok Bot\n",
-  "bots/shyoh/beth-v2/about.md": card("Beth-v2", "@shyoh"),
+  "bots/nora/grok-bot/about.md": GROK,
+  "bots/nora/grok-bot/mail/architect.md": "# Mail with Grok Bot\n",
+  "bots/wren/beth-v2/about.md": card("Beth-v2", "@wren"),
 };
 
 const write = (store, path, content) => toolWriteNote(store, "team", RULES, new PrivacyOverrides(), { path, content });
@@ -63,7 +63,7 @@ test("a write to bots/grok-bot/... is refused and told Grok Bot's own folder", a
   const { store, has } = await world(NOTES);
   const result = await write(store, "bots/grok-bot/mail/beth-v2.md", "# Mail with Grok Bot\n");
   assert.equal(result.isError, true);
-  assert.match(said(result), /bots\/seyi\/grok-bot\/mail\/beth-v2\.md/);
+  assert.match(said(result), /bots\/nora\/grok-bot\/mail\/beth-v2\.md/);
   assert.match(said(result), /not a person's/);
   assert.equal(await has("bots/grok-bot/mail/beth-v2.md"), false);
 });
@@ -73,14 +73,14 @@ test("a folder in bots/ named after nobody is refused with the layout", async ()
   const result = await write(store, "bots/misc/notes.md", "# Notes\n");
   assert.equal(result.isError, true);
   assert.match(said(result), /bots\/<owner>\/<bot>\//);
-  assert.match(said(result), /bots\/shyoh\//);
+  assert.match(said(result), /bots\/wren\//);
   assert.equal(await has("bots/misc/notes.md"), false);
 });
 
 test("an owner's folder, the writer's own new folder, an owner a card names and a new owner's card are written", async () => {
   const { store, has } = await world(NOTES, { name: "@ada" });
   // Already there.
-  assert.equal((await write(store, "bots/seyi/grok-bot/mail/ada.md", "# Mail with Grok Bot\n")).isError, undefined);
+  assert.equal((await write(store, "bots/nora/grok-bot/mail/ada.md", "# Mail with Grok Bot\n")).isError, undefined);
   // The writer's own handle, a folder nobody made yet.
   assert.equal((await write(store, "bots/ada/scratch.md", "# Scratch\n")).isError, undefined);
   // A card for a new owner's bot, saying whose it is.
@@ -109,7 +109,7 @@ test("mail to bots/grok-bot/mail/... is told the bot's mail folder instead of no
   const { store, has } = await world(NOTES);
   const result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/beth-v2.md", mail: { text: "hi", used: 0 } });
   assert.equal(result.isError, true);
-  assert.match(said(result), /bots\/seyi\/grok-bot\/mail\/beth-v2\.md/);
+  assert.match(said(result), /bots\/nora\/grok-bot\/mail\/beth-v2\.md/);
   assert.match(said(result), /Nothing was sent/);
   assert.equal(await has("bots/grok-bot/mail/beth-v2.md"), false);
 });
@@ -118,16 +118,16 @@ test("a move that would start bots/grok-bot/ is refused before anything moves", 
   const { store, has } = await world({ ...NOTES, "inbox/stray.md": "# Stray\n" });
   const result = await callTool("move_note", { source: "inbox/stray.md", destination: "bots/grok-bot/stray.md" }, store, "team", { rules: RULES, overrides: new PrivacyOverrides() });
   assert.equal(result.isError, true);
-  assert.match(said(result), /bots\/seyi\/grok-bot\/stray\.md/);
+  assert.match(said(result), /bots\/nora\/grok-bot\/stray\.md/);
   assert.equal(await has("inbox/stray.md"), true);
 });
 
 test("a bot card the caller cannot see is never named", async () => {
-  const hidden = { ...NOTES, "bots/seyi/grok-bot/about.md": GROK };
-  const { store } = await world(hidden, { folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "bots/seyi", visibility: "private" }] });
-  const rules = [...RULES, { prefix: "bots/seyi", vis: "private" }];
+  const hidden = { ...NOTES, "bots/nora/grok-bot/about.md": GROK };
+  const { store } = await world(hidden, { folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }, { prefix: "bots/nora", visibility: "private" }] });
+  const rules = [...RULES, { prefix: "bots/nora", vis: "private" }];
   const refused = await botsRootRefusal(store, "team", rules, new PrivacyOverrides(), "bots/grok-bot/mail/beth-v2.md");
   assert.ok(refused);
-  assert.doesNotMatch(refused, /seyi\/grok-bot/);
+  assert.doesNotMatch(refused, /nora\/grok-bot/);
   assert.match(refused, /nobody's here/);
 });

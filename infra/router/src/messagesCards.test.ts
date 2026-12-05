@@ -136,7 +136,7 @@ describe("a card's own address opened in a browser", () => {
     }
     // A person's page, a group's page and the threads view are not cards.
     // An ask's card is the app's own page, answered signed in (`apps/mobile/app/tex/ask.tsx`).
-    for (const path of ["/tex/ask", "/tex/@seyi", "/tex/group/blue-fox", "/tex/threads", "/tex/asking"]) {
+    for (const path of ["/tex/ask", "/tex/@nora", "/tex/group/blue-fox", "/tex/threads", "/tex/asking"]) {
       const url = new URL(`https://context.lc${path}`);
       expect(messagesCardResponse(new Request(url), url)).toBeNull();
     }

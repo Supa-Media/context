@@ -25,7 +25,7 @@ import { emailCopy, readEmail } from "../src/tools/email.js";
 import { EVERY_CHAT, createPending, disarmRecords, listPending } from "../src/tools/approvals.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 
-const EMAIL = { to: ["jo@example.com"], subject: "Thursday", body: "Hi Jo,\n\nThursday at 3 works for me.\n\nSeyi" };
+const EMAIL = { to: ["jo@example.com"], subject: "Thursday", body: "Hi Jo,\n\nThursday at 3 works for me.\n\nNora" };
 
 export async function runEmailGateChecks(check) {
   const world = await createEgressWorld();

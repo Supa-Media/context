@@ -25,7 +25,7 @@ let mockAuthState = { isLoading: false, isAuthenticated: true };
 let mockMintCalls: { requestId: string }[] = [];
 let mockMintAnswer: (args: { requestId: string }) => Promise<unknown> = async () => ({
   redirectTo: "http://127.0.0.1:53411/context-hook/callback?code=fake&state=fake",
-  workspaceSlug: "seyi",
+  workspaceSlug: "nora",
 });
 
 jest.mock("convex/react", () => ({
@@ -56,7 +56,7 @@ beforeEach(() => {
   mockMintCalls = [];
   mockMintAnswer = async () => ({
     redirectTo: "http://127.0.0.1:53411/context-hook/callback?code=fake&state=fake",
-    workspaceSlug: "seyi",
+    workspaceSlug: "nora",
   });
 });
 
@@ -162,7 +162,7 @@ describe("this machine connects itself when its owner is already signed in", () 
     expect(shell.approvals).toEqual([{ requestId: "req_this_mac", approved: true }]);
     // And the card says which context this machine may now write to — the slug
     // the control plane resolved, never the one the console happens to show.
-    expect(mounted.container.textContent).toContain("This machine can write to @seyi.");
+    expect(mounted.container.textContent).toContain("This machine can write to @nora.");
 
     mounted.unmount();
   });

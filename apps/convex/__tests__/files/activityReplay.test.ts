@@ -109,7 +109,7 @@ describe("activitySince", () => {
     paths: [`1-projects/n${index}.md`],
     n: 1,
     vis: "team",
-    by: "@sayo",
+    by: "@tess",
     via: null,
     note: null,
   }));

@@ -39,39 +39,39 @@ describe("the caller's own switches", () => {
 
   test("nothing is stored until the person chooses", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    expect(await asUser(t, seyi).query(api.functions.telemetry.myTelemetryPreferences, {})).toBeNull();
+    const nora = await createUser(t, "nora@example.invalid");
+    expect(await asUser(t, nora).query(api.functions.telemetry.myTelemetryPreferences, {})).toBeNull();
   });
 
   test("a choice is read back, with when it was made", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const before = Date.now();
-    await asUser(t, seyi).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
-    const stored = await asUser(t, seyi).query(api.functions.telemetry.myTelemetryPreferences, {});
+    await asUser(t, nora).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
+    const stored = await asUser(t, nora).query(api.functions.telemetry.myTelemetryPreferences, {});
     expect(stored).toMatchObject(OFF);
     expect(stored!.updatedAt).toBeGreaterThanOrEqual(before);
   });
 
   test("another person's choice is invisible and untouched", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const jon = await createUser(t, "jon@example.invalid");
-    await asUser(t, seyi).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
+    await asUser(t, nora).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
     expect(await asUser(t, jon).query(api.functions.telemetry.myTelemetryPreferences, {})).toBeNull();
     await asUser(t, jon).mutation(api.functions.telemetry.setMyTelemetryPreferences, {
       crashReports: true,
       screenCounts: true,
       recordings: true,
     });
-    expect(await asUser(t, seyi).query(api.functions.telemetry.myTelemetryPreferences, {})).toMatchObject(OFF);
+    expect(await asUser(t, nora).query(api.functions.telemetry.myTelemetryPreferences, {})).toMatchObject(OFF);
   });
 
   test("a new choice replaces the last, in one row", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
-    await asUser(t, seyi).mutation(api.functions.telemetry.setMyTelemetryPreferences, {
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
+    await asUser(t, nora).mutation(api.functions.telemetry.setMyTelemetryPreferences, {
       crashReports: true,
       screenCounts: false,
       recordings: false,
@@ -85,8 +85,8 @@ describe("the caller's own switches", () => {
 describe("only a choice is ever stored", () => {
   test("a partial, a non-boolean or an extra field is refused", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     const set = api.functions.telemetry.setMyTelemetryPreferences;
     await expect(as.mutation(set, { crashReports: false } as never)).rejects.toThrow();
     await expect(as.mutation(set, { ...OFF, recordings: "no" } as never)).rejects.toThrow();
@@ -96,8 +96,8 @@ describe("only a choice is ever stored", () => {
 
   test("a client stuck in a loop is stopped", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    const as = asUser(t, seyi);
+    const nora = await createUser(t, "nora@example.invalid");
+    const as = asUser(t, nora);
     const set = api.functions.telemetry.setMyTelemetryPreferences;
     for (let i = 0; i < 60; i++) {
       await as.mutation(set, { ...OFF, crashReports: i % 2 === 0 });
@@ -109,9 +109,9 @@ describe("only a choice is ever stored", () => {
 describe("leaving", () => {
   test("the row goes with the account", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
-    await asUser(t, seyi).mutation(api.functions.account.deleteAccount, {});
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(api.functions.telemetry.setMyTelemetryPreferences, OFF);
+    await asUser(t, nora).mutation(api.functions.account.deleteAccount, {});
     expect(await t.run((ctx) => ctx.db.query("telemetryPreferences").collect())).toEqual([]);
   });
 });

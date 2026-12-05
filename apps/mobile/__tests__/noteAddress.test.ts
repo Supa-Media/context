@@ -176,11 +176,11 @@ describe("the rule that keeps ?note= and the open note in step", () => {
      * URL with `/console/@supa` — no `?note=` — and that lands a commit before
      * the console selects `@supa` and the browser resets under it. Every value
      * this rule reads in that commit is honest and the pair is not: the `note`
-     * is `@supa`'s (there is none) and the `selected` is still `@seyi`'s.
+     * is `@supa`'s (there is none) and the `selected` is still `@nora`'s.
      *
      * Without the URL's own context in the inputs, the rule read that as "the
      * URL merely lost its note" and re-addressed the open one — writing
-     * `?note=<a @seyi path>` onto `/console/@supa`, which then opened as a link
+     * `?note=<a @nora path>` onto `/console/@supa`, which then opened as a link
      * into a context that has never had that file. "I'll change between
      * workspaces and it will say file not found."
      */
@@ -202,7 +202,7 @@ describe("the rule that keeps ?note= and the open note in step", () => {
     /*
       The phone's half of the same commit. Its strip restores the path that
       context was last left at (`contextHrefFor`), so the URL arrives carrying
-      `@supa`'s note while the browser is still `@seyi` — and `select` there is
+      `@supa`'s note while the browser is still `@nora` — and `select` there is
       a read of one context's path against the other's bucket.
     */
     const seen: Reconciled = { contextId: CTX, note: A, selected: A, navigations: 0 };
@@ -362,7 +362,7 @@ describe("the rule that keeps ?note= and the open note in step", () => {
      * The case the symmetry must not swallow, and the one that makes "changed"
      * load-bearing rather than decorative.
      *
-     * Somebody standing at `/console/@seyi` taps a note. The selection moves;
+     * Somebody standing at `/console/@nora` taps a note. The selection moves;
      * the URL has not been written yet, so `note` is `null` — as it was last
      * time, which is what tells the two apart. Reading *that* as a close would
      * shut every note the moment it was opened, one commit after it opened.

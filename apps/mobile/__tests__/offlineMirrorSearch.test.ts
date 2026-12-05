@@ -98,14 +98,14 @@ describe("folding text for comparison", () => {
 describe("what a search over the device finds", () => {
   test("a word in a body comes back in the server's own shape", async () => {
     await put([
-      { path: "2-areas/people/layomi.md", text: "# Layomi\n\nMet at the design review.\nLikes tea." },
+      { path: "2-areas/people/juno.md", text: "# Juno\n\nMet at the design review.\nLikes tea." },
       { path: "1-projects/garden.md", text: "# Garden\n\nTomatoes." },
     ]);
     const answer = await searchMirror(store, "private", WS, "design review");
     expect(answer.hits).toEqual([
       {
-        path: "2-areas/people/layomi.md",
-        title: "Layomi",
+        path: "2-areas/people/juno.md",
+        title: "Juno",
         snippets: ["Met at the design review."],
       },
     ]);

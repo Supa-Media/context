@@ -57,8 +57,8 @@ export {
 export const T0 = Date.parse("2026-09-19T10:00:00.000Z");
 export const iso = (offsetMs) => new Date(T0 + offsetMs).toISOString();
 
-export const claude = { name: "@sayo", client: "Claude" };
-export const seyi = { name: "@seyi", client: null };
+export const claude = { name: "@tess", client: "Claude" };
+export const nora = { name: "@nora", client: null };
 
 export function change(action, paths, details = {}, actor = claude, at = iso(0)) {
   return { action, paths, details, actor, at };

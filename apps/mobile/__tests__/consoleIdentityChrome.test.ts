@@ -39,7 +39,7 @@ const mockReplaced: string[] = [];
 /** What the console asked the browser to make, as `<kind>:<folder>`. */
 const mockCreated: string[] = [];
 let mockQuickParams: { quickAction?: string } = {};
-let mockPathname = "/console/@seyi";
+let mockPathname = "/console/@nora";
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => mockInsets,
@@ -112,8 +112,8 @@ let shape: Shape = {};
 
 const OWN_CONTEXT: ConsoleContext = {
   id: "w1",
-  slug: "seyi",
-  displayName: "Seyi",
+  slug: "nora",
+  displayName: "Nora",
   role: "owner",
   kind: "personal",
   status: "ok",
@@ -141,8 +141,8 @@ const WORKSPACE_CONTEXT: ConsoleContext = {
 /** A workspace somebody let the viewer into. */
 const WORKSPACE_GUEST: ConsoleContext = {
   id: "w4",
-  slug: "public-worship",
-  displayName: "Public Worship",
+  slug: "harbor-choir",
+  displayName: "Harbor Choir",
   role: "editor",
   kind: "shared",
   status: "ok",
@@ -336,7 +336,7 @@ describe("the widget note command is consumed", () => {
     mockQuickParams = { quickAction: "note" };
     const first = mountConsole();
     expect(mockCreated).toEqual(["note:inbox"]);
-    expect(mockReplaced).toEqual(["/console/@seyi"]);
+    expect(mockReplaced).toEqual(["/console/@nora"]);
     /*
       And no prompt on the way. Asserted by the sentence the prompt used to
       print rather than by "there is no input": this layout draws the explorer,
@@ -348,7 +348,7 @@ describe("the widget note command is consumed", () => {
 
     const returned = mountConsole();
     expect(mockCreated).toEqual(["note:inbox"]);
-    expect(mockReplaced).toEqual(["/console/@seyi"]);
+    expect(mockReplaced).toEqual(["/console/@nora"]);
     returned.unmount();
   });
 });
@@ -480,7 +480,7 @@ describe("the one context list, rendered", () => {
     */
     expect(text).not.toContain("Shared with you");
     // Every row is still a reachable entry.
-    expect(app.find("switcher-context-seyi")).not.toBeNull();
+    expect(app.find("switcher-context-nora")).not.toBeNull();
     expect(app.find("switcher-context-lk")).not.toBeNull();
     expect(app.find("switcher-context-acme-eng")).not.toBeNull();
 
@@ -502,11 +502,11 @@ describe("the one context list, rendered", () => {
       .map((node) => node.getAttribute("data-testid") ?? "")
       .filter((id) => id.startsWith("switcher-context-"));
 
-    expect(rows[0]).toBe("switcher-context-seyi");
+    expect(rows[0]).toBe("switcher-context-nora");
     // A pin and not a sort: the rest keep the order they came in.
     expect(rows).toEqual([
-      "switcher-context-seyi",
-      "switcher-context-public-worship",
+      "switcher-context-nora",
+      "switcher-context-harbor-choir",
       "switcher-context-acme-eng",
       "switcher-context-lk",
     ]);
@@ -524,7 +524,7 @@ describe("the one context list, rendered", () => {
     app.openSwitcher();
     expect((document.body.textContent ?? "").match(/yours/g)?.length ?? 0).toBe(1);
 
-    expect(app.find("switcher-context-seyi")?.textContent).toContain("yours");
+    expect(app.find("switcher-context-nora")?.textContent).toContain("yours");
     // Not on somebody else's personal context, and not on a shared workspace
     // the viewer created — `WORKSPACE_CONTEXT` is `role: "owner"`, which is the
     // half of the test that fails if the mark is derived from role alone.
@@ -537,7 +537,7 @@ describe("the one context list, rendered", () => {
   test("an account in no shared workspace still gets the new-workspace entry", () => {
     const app = mountConsole({ contexts: [OWN_CONTEXT] });
     app.openSwitcher();
-    expect(app.find("switcher-context-seyi")).not.toBeNull();
+    expect(app.find("switcher-context-nora")).not.toBeNull();
     expect(app.find("switcher-new")).not.toBeNull();
     app.unmount();
   });
@@ -574,7 +574,7 @@ describe("the one context list, rendered", () => {
     // …and it leads the list, ahead of the workspace they were let into. The
     // slot is `railGroup`'s rule — the claim stands in for the row that would
     // be first — and it survived the move into the menu.
-    const entry = app.find("switcher-context-public-worship");
+    const entry = app.find("switcher-context-harbor-choir");
     expect(entry).not.toBeNull();
     expect(
       claim!.compareDocumentPosition(entry!) & Node.DOCUMENT_POSITION_FOLLOWING,

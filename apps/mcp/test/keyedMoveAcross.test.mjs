@@ -50,7 +50,7 @@ function workspace({ keyed, answer, files = {} }) {
   return { store, writes, asked };
 }
 
-const SOURCE = { scope: "private", workspaceId: "ws_source", workspaceSlug: "seyi" };
+const SOURCE = { scope: "private", workspaceId: "ws_source", workspaceSlug: "nora" };
 const DESTINATION = { scope: "private", workspaceId: "ws_destination", workspaceSlug: "supa" };
 const NOTE = { "1-projects/plan.md": { body: "# Plan\n", etag: "e1" } };
 
@@ -68,7 +68,7 @@ test("a keyed note moves through the engine, and the gateway writes nothing", as
   const { text, isError } = await move(source, destination, "e1");
 
   assert.equal(isError, false);
-  assert.match(text, /^moved: @seyi\/1-projects\/plan\.md → @supa\/1-projects\/plan\.md/);
+  assert.match(text, /^moved: @nora\/1-projects\/plan\.md → @supa\/1-projects\/plan\.md/);
   assert.match(text, /trash/);
   assert.deepEqual(source.asked, [{ destinationWorkspaceId: "ws_destination", from: "1-projects/plan.md", to: "1-projects/plan.md" }]);
   assert.deepEqual(source.writes, []);
@@ -96,10 +96,10 @@ test("a version the caller read that is no longer current stops the move before 
 
 test("the engine's refusals come back as errors, never as a move", async () => {
   const cases = [
-    [null, /^permission denied: moving a note out of @seyi needs owner access/],
+    [null, /^permission denied: moving a note out of @nora needs owner access/],
     [{ status: "failed", movedObjects: 0, skipped: [], error: "Something already exists at 1-projects/plan.md." }, /^not moved: Something already exists/],
     [{ status: "complete", movedObjects: 0, skipped: [{ path: "1-projects/plan.md", reason: "encrypted" }] }, /^not moved: .*encrypted/],
-    [new Error("socket hang up"), /^the move could not be confirmed; check @seyi\/1-projects\/plan\.md and @supa\/1-projects\/plan\.md/],
+    [new Error("socket hang up"), /^the move could not be confirmed; check @nora\/1-projects\/plan\.md and @supa\/1-projects\/plan\.md/],
   ];
   for (const [answer, expected] of cases) {
     const source = workspace({ keyed: true, files: NOTE, answer });

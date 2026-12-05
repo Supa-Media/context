@@ -130,7 +130,7 @@ describe("reading a standing off the two subscriptions", () => {
 
 describe("the (app) gate", () => {
   test("sends a genuinely empty account to onboarding, from anywhere", () => {
-    for (const pathname of ["/console", "/console/connections", "/console/@seyi/settings"]) {
+    for (const pathname of ["/console", "/console/connections", "/console/@nora/settings"]) {
       expect(needsOnboarding({ standing: NOTHING, pathname })).toEqual({
         action: "redirect",
         href: WELCOME_ROUTE,
@@ -262,7 +262,7 @@ describe("the welcome screen's own gate", () => {
   });
 
   test("still runs for somebody who has accepted an invitation but owns nothing", () => {
-    // The lock-out this replaced: accepting Seyi's invitation gave them a
+    // The lock-out this replaced: accepting Nora's invitation gave them a
     // workspace, the old rule read that as "already onboarded", and there was
     // no path left to claiming a name or connecting a bucket. Ever.
     expect(

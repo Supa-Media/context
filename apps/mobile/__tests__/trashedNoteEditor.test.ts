@@ -89,7 +89,7 @@ function mount(width: number, trashed?: TrashedView, readOnly = false): HTMLDivE
       createElement(NoteEditor, {
         state: stateFor(readOnly),
         canEdit: true,
-        commenter: "@seyi",
+        commenter: "@nora",
         trashed,
         onChange: () => {},
         onSave: () => {},

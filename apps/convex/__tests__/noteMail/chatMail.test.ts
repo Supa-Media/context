@@ -21,7 +21,7 @@ import { TEXTS_GROUP_CLIENT_ID } from "../../functions/textGroups";
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
 const LINE = "+15555550001";
 const GROUP = "9D3E4F5A-C7D9-4A1B-8E3F-4C5D6E7F8091";
-const SEYI = "+15555550120";
+const NORA = "+15555550120";
 const DAD = "+15555550131";
 const FULL = ["context:read", "context:write", "context:private"];
 const DAD_BOT = token("dad_bot");
@@ -48,21 +48,21 @@ async function texter(t: T, name: string, phone: string) {
   return { userId, workspaceId };
 }
 
-/** Seyi and Dad in one chat; Seyi owns @harbor-care and Dad edits it. Returns the chat's grant token from a turn. */
+/** Nora and Dad in one chat; Nora owns @harbor-care and Dad edits it. Returns the chat's grant token from a turn. */
 async function world() {
   const t = setupTest();
-  const seyi = await texter(t, "seyi", SEYI);
+  const nora = await texter(t, "nora", NORA);
   const dad = await texter(t, "dad", DAD);
-  const care = await createWorkspace(t, seyi.userId, "harbor-care", { kind: "shared" });
+  const care = await createWorkspace(t, nora.userId, "harbor-care", { kind: "shared" });
   await addMember(t, care, dad.userId, "editor");
   await registerClient(t, "mcp_dad");
   await seedConnectedClient(t, { workspaceId: care, userId: dad.userId, clientId: "mcp_dad", accessToken: DAD_BOT, scopes: FULL });
-  const ready = await agentPost(t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender: SEYI, participants: [SEYI, DAD, LINE], mint: true });
+  const ready = await agentPost(t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender: NORA, participants: [NORA, DAD, LINE], mint: true });
   expect(ready.status).toBe("ready");
   const chatToken = ready.accessToken as string;
   const chat = await t.run(async (ctx) => (await ctx.db.query("textGroups").first())!);
   const grant = await t.run(async (ctx) => (await ctx.db.query("oauthGrants").collect()).find((row) => row.clientId === TEXTS_GROUP_CLIENT_ID)!);
-  return { t, seyi, dad, care, chatToken, chat, grant };
+  return { t, nora, dad, care, chatToken, chat, grant };
 }
 
 async function seat(t: T, accessToken: string, workspaceId: Id<"workspaces">, path = PATH) {

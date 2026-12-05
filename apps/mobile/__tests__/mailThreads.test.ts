@@ -68,22 +68,22 @@ import { all, one, press, strip, windowOf } from "./projectPage/fixtures";
 const ROWS: MailNoteRow[] = [
   { path: "bots/grok-bot/mail/pipeline.md", count: 4, threads: 1, joined: ["pipeline", "grok-bot"], last: { at: "2026-11-28T19:20:00.000Z", from: "pipeline", to: "everyone", used: 0, text: "2 PM watch is green." } },
   { path: "bots/pipeline/mail/grok-bot.md", count: 1, threads: 0, joined: ["grok-bot"], last: { at: "2026-11-27T21:00:00.000Z", from: "grok-bot", to: "everyone", used: 1, text: "PIP-7 is paused under the cap." } },
-  { path: "bots/grok-bot/mail/seyi.md", count: 1, joined: ["@seyi", "grok-bot"], last: { at: "2026-11-25T19:12:00.000Z", from: "grok-bot", to: "everyone", used: 1, text: "Logo updated." } },
+  { path: "bots/grok-bot/mail/nora.md", count: 1, joined: ["@nora", "grok-bot"], last: { at: "2026-11-25T19:12:00.000Z", from: "grok-bot", to: "everyone", used: 1, text: "Logo updated." } },
   { path: "areas/devops/mail/architect.md", count: 2, joined: ["architect", "pipeline", "grok-bot"], last: { at: "2026-11-28T18:00:00.000Z", from: "grok-bot", to: "everyone", used: 1, text: "Three of us here." } },
   { path: "products/search/speed-plan.md", count: 2, joined: ["builder", "reviewer"], last: { at: "2026-11-25T18:20:00.000Z", from: "reviewer", to: "builder", used: null, text: "Cold path ok." } },
 ];
 
 describe("one card per group of mailboxes", () => {
   test("a mail folder's note is between its own mailbox, the one it is named for, and any other agent that wrote", () => {
-    const [grokPipeline, , seyi, devops, plan] = conversationsOf(ROWS, "areas", "@seyi");
+    const [grokPipeline, , nora, devops, plan] = conversationsOf(ROWS, "areas", "@nora");
     expect(mailboxesOf(grokPipeline!)).toEqual(["grok-bot", "pipeline"]);
-    expect(mailboxesOf(seyi!)).toEqual(["grok-bot", "seyi"]);
+    expect(mailboxesOf(nora!)).toEqual(["grok-bot", "nora"]);
     expect(mailboxesOf(devops!)).toEqual(["devops", "architect", "pipeline", "grok-bot"]);
     expect(mailboxesOf(plan!)).toBeNull();
   });
 
   test("the notes between the same mailboxes are one conversation, whichever of them each line was written in", () => {
-    const gathered = gatherMailboxes(conversationsOf(ROWS, "areas", "@seyi"), "@seyi");
+    const gathered = gatherMailboxes(conversationsOf(ROWS, "areas", "@nora"), "@nora");
     expect(gathered.map((each) => each.title)).toEqual(["Grok Bot ↔ Pipeline", "Architect, Devops, Grok Bot and Pipeline", "You ↔ Grok Bot", "Speed Plan"]);
     const pair = gathered[0]!;
     expect(pair.paths).toEqual(["bots/grok-bot/mail/pipeline.md", "bots/pipeline/mail/grok-bot.md"]);
@@ -142,17 +142,17 @@ describe("one mailbox's mail (Dev2, 2026-11-28: \"see my poke bot and check whic
     expect(mailQueryOf("from:Poke  invoice")).toEqual({ from: "poke", to: null, words: "invoice" });
     expect(mailQueryOf("to:socials from:poke")).toEqual({ from: "poke", to: "socials", words: "" });
     expect(mailQueryOf("invoice")).toEqual({ from: null, to: null, words: "invoice" });
-    expect(mailQueryTitle(mailQueryOf("from:poke "), "@seyi")).toBe("Mail Poke sent");
-    expect(mailQueryTitle(mailQueryOf("to:@seyi"), "@seyi")).toBe("Mail sent to you");
-    expect(mailQueryTitle(mailQueryOf("invoice"), "@seyi")).toBeNull();
+    expect(mailQueryTitle(mailQueryOf("from:poke "), "@nora")).toBe("Mail Poke sent");
+    expect(mailQueryTitle(mailQueryOf("to:@nora"), "@nora")).toBe("Mail sent to you");
+    expect(mailQueryTitle(mailQueryOf("invoice"), "@nora")).toBeNull();
   });
 
   test("typing a mailbox's name offers it, never once the search names one, and never 'everyone'", () => {
-    const names = mailboxNames([{ joined: ["poke", "socials", "everyone", "@seyi"] }, { joined: ["poke", "pipeline"] }]);
+    const names = mailboxNames([{ joined: ["poke", "socials", "everyone", "@nora"] }, { joined: ["poke", "pipeline"] }]);
     expect(names).not.toContain("everyone");
-    expect(suggestedMailboxes("pok", names, "@seyi")).toEqual(["poke"]);
-    expect(suggestedMailboxes("from:poke", names, "@seyi")).toEqual([]);
-    expect(suggestedMailboxes("", names, "@seyi")).toEqual([]);
+    expect(suggestedMailboxes("pok", names, "@nora")).toEqual(["poke"]);
+    expect(suggestedMailboxes("from:poke", names, "@nora")).toEqual([]);
+    expect(suggestedMailboxes("", names, "@nora")).toEqual([]);
   });
 });
 
@@ -184,7 +184,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@seyi", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     await act(async () => {
       root.render(createElement(MailPage, { route, compact, onOpen: () => {}, onClose: () => {} }));
     });
@@ -224,8 +224,8 @@ describe("the page", () => {
     await press(one("mail-thread-send"));
     await settle();
     expect(mockWrites.map((write) => write.path)).toEqual(["bots/grok-bot/mail/pipeline.md", "bots/grok-bot/mail/pipeline.md"]);
-    expect(mockWrites[0]!.text).toMatch(new RegExp(`@seyi to everyone \\[re ${ROOT.replace(/\./g, "\\.")}\\]: Thanks both\\.`));
-    expect(mockWrites[1]!.text).toMatch(/@seyi to everyone: Thanks both\.\n```/);
+    expect(mockWrites[0]!.text).toMatch(new RegExp(`@nora to everyone \\[re ${ROOT.replace(/\./g, "\\.")}\\]: Thanks both\\.`));
+    expect(mockWrites[1]!.text).toMatch(/@nora to everyone: Thanks both\.\n```/);
   });
 
   test("search asks the gateway, and a hit in a reply opens its conversation with the thread open at it", async () => {

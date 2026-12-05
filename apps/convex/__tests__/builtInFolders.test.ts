@@ -92,7 +92,7 @@ describe("built-in folders stay where they are", () => {
 });
 
 /**
- * @shyoh's workspace, 2026-10-14: an agent made `projects` beside `Projects`,
+ * @wren's workspace, 2026-10-14: an agent made `projects` beside `Projects`,
  * and both were locked, so the empty duplicate could not be removed. One
  * folder per role is protected (the one `rolesIn` files into); its duplicate
  * is an ordinary folder.

@@ -2,7 +2,7 @@
  * A website page, list or stylesheet edited moments ago is drawn as published,
  * even while the tree's facts for it are still being read.
  *
- * Reported 2026-10-28 on @shyoh's site. A note edited and published again went
+ * Reported 2026-10-28 on @wren's site. A note edited and published again went
  * missing from the homepage's list while its own page still rendered, and for
  * three publishes the site drew none of its stylesheet. The facts fill runs
  * after a change, not with it (for a write through the gateway, up to the

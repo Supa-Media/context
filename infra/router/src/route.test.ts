@@ -377,9 +377,9 @@ describe("route: a short link's card is an image, not a page", () => {
     // a crawler would 404 for a browser opening the picture directly — and one
     // that only resolved for a browser would never reach an unfurler at all.
     for (const ua of [undefined, BROWSER_UA, SLACKBOT_UA]) {
-      expect(at("https://context.lc/og/n/@seyi/intake.png?v=abcd1234", ua)).toEqual({
+      expect(at("https://context.lc/og/n/@nora/intake.png?v=abcd1234", ua)).toEqual({
         kind: "short-link-card",
-        handle: "seyi",
+        handle: "nora",
         slug: "intake",
       });
     }
@@ -389,10 +389,10 @@ describe("route: a short link's card is an image, not a page", () => {
     // Never a card, and therefore never an upstream POST. A crawler still gets
     // preview tags for it, which is the existing behaviour for any path that
     // is not one of the special cases.
-    expect(at("https://context.lc/og/n/seyi/intake.png", BROWSER_UA)).not.toMatchObject({
+    expect(at("https://context.lc/og/n/nora/intake.png", BROWSER_UA)).not.toMatchObject({
       kind: "short-link-card",
     });
-    expect(at("https://context.lc/og/n/@seyi/a/b.png", BROWSER_UA)).not.toMatchObject({
+    expect(at("https://context.lc/og/n/@nora/a/b.png", BROWSER_UA)).not.toMatchObject({
       kind: "short-link-card",
     });
   });
@@ -400,13 +400,13 @@ describe("route: a short link's card is an image, not a page", () => {
   it("the short link itself still routes to a preview, not to its card", () => {
     // A website page is asked about first, as the app resolves the address;
     // the short link is the fallback at the same address.
-    expect(at("https://context.lc/@seyi/intake", SLACKBOT_UA)).toEqual({
+    expect(at("https://context.lc/@nora/intake", SLACKBOT_UA)).toEqual({
       kind: "site-preview",
-      handle: "seyi",
+      handle: "nora",
       routePath: "/intake",
       legacySlug: "intake",
       origin: "https://context.lc",
-      prefix: "/@seyi",
+      prefix: "/@nora",
     });
   });
 });

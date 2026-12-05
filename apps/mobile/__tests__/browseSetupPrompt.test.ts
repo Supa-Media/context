@@ -118,7 +118,7 @@ function emptyContextConsole(over: {
 
   return {
     demo: false,
-    viewer: { name: "Seyi", handle: "@seyi" },
+    viewer: { name: "Nora", handle: "@nora" },
     contexts: [
       {
         id: "w1",

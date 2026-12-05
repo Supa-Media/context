@@ -32,7 +32,7 @@ describe("a context with no bucket says so", () => {
 
 describe("visibility is a clearance decision, and clearance belongs to the owner", () => {
   /**
-   * The live breach, pinned. Seyi invited a test agent as an editor and
+   * The live breach, pinned. Nora invited a test agent as an editor and
    * watched it flip his private folders to `team` — at which point it could
    * read everything in them. An editor changing visibility is an editor
    * deciding their own clearance; `resetPrivacy` had already written that

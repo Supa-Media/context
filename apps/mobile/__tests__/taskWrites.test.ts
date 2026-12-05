@@ -89,16 +89,16 @@ function recorder(failOn?: (call: string) => boolean, withRemove = true) {
 
 describe("a new task's note", () => {
   test("frontmatter the list reader reads back, then the title as its heading", () => {
-    const made = newTaskText({ title: "Order the coffee beans", status: "to do", priority: "p1", owners: ["@sayo"], tags: ["setup", "bug"], due: "2026-10-03" });
+    const made = newTaskText({ title: "Order the coffee beans", status: "to do", priority: "p1", owners: ["@tess"], tags: ["setup", "bug"], due: "2026-10-03" });
     expect("text" in made).toBe(true);
     const text = (made as { text: string }).text;
-    expect(text).toBe('---\nstatus: to do\npriority: p1\nowner: "@sayo"\ntags: [setup, bug]\ndue: 2026-10-03\n---\n\n# Order the coffee beans\n');
-    expect(noteProperties(text)).toEqual({ status: "to do", priority: "p1", owner: "@sayo", tags: ["setup", "bug"], due: "2026-10-03" });
+    expect(text).toBe('---\nstatus: to do\npriority: p1\nowner: "@tess"\ntags: [setup, bug]\ndue: 2026-10-03\n---\n\n# Order the coffee beans\n');
+    expect(noteProperties(text)).toEqual({ status: "to do", priority: "p1", owner: "@tess", tags: ["setup", "bug"], due: "2026-10-03" });
   });
 
   test("several owners are a list; one is a line; nothing unset is written", () => {
-    const two = (newTaskText({ title: "x", status: "to do", owners: ["@sayo", "Claude", "@SAYO"] }) as { text: string }).text;
-    expect(noteProperties(two).owner).toEqual(["@sayo", "Claude"]);
+    const two = (newTaskText({ title: "x", status: "to do", owners: ["@tess", "Claude", "@TESS"] }) as { text: string }).text;
+    expect(noteProperties(two).owner).toEqual(["@tess", "Claude"]);
     const bare = (newTaskText({ title: "x", status: "to do", owners: [], tags: [], priority: null, due: null }) as { text: string }).text;
     expect(bare).toBe("---\nstatus: to do\n---\n\n# x\n");
   });
@@ -110,7 +110,7 @@ describe("a new task's note", () => {
     expect(newTaskText({ title: "x", status: "to do", due: "2026-02-30" })).toHaveProperty("problem");
     expect(newTaskText({ title: "x", status: "to do", tags: ["a, b"] })).toHaveProperty("problem");
     // An agent owner with an apostrophe cannot sit in a list the reader splits.
-    expect(newTaskText({ title: "x", status: "to do", owners: ["@sayo", "@shay's Claude"] })).toHaveProperty("problem");
+    expect(newTaskText({ title: "x", status: "to do", owners: ["@tess", "@shay's Claude"] })).toHaveProperty("problem");
   });
 
   test("a title that tries to write frontmatter or a second line stays one heading", () => {

@@ -288,24 +288,24 @@ describe("a readable team link", () => {
    */
   it("is recognised only in the shape the console actually produces", () => {
     expect(
-      consoleNoteFrom(new URL("https://context.lc/console/@seyi?note=1-projects/a.md")),
-    ).toEqual({ slug: "seyi", path: "1-projects/a.md" });
+      consoleNoteFrom(new URL("https://context.lc/console/@nora?note=1-projects/a.md")),
+    ).toEqual({ slug: "nora", path: "1-projects/a.md" });
     expect(
-      consoleNoteFrom(new URL("https://context.lc/console/%40seyi?note=a.md")),
-    ).toEqual({ slug: "seyi", path: "a.md" });
+      consoleNoteFrom(new URL("https://context.lc/console/%40nora?note=a.md")),
+    ).toEqual({ slug: "nora", path: "a.md" });
   });
 
   it.each([
-    ["https://context.lc/console/@seyi", "no note"],
-    ["https://context.lc/console/@seyi/settings?note=a.md", "not the browse route"],
+    ["https://context.lc/console/@nora", "no note"],
+    ["https://context.lc/console/@nora/settings?note=a.md", "not the browse route"],
     ["https://context.lc/console?note=a.md", "no context"],
-    ["https://context.lc/console/@seyi?note=/etc/passwd", "rooted"],
-    ["https://context.lc/console/@seyi?note=../../privacy.md", "traversal"],
-    ["https://context.lc/console/@seyi?note=1-projects/../../x.md", "traversal inside"],
-    ["https://context.lc/console/@seyi?note=.history/a.md", "history"],
-    ["https://context.lc/console/@seyi?note=privacy.md", "the access map"],
-    ["https://context.lc/console/@Seyi?note=a.md", "not a handle shape"],
-    ["https://context.lc/@seyi?note=a.md", "not a console URL"],
+    ["https://context.lc/console/@nora?note=/etc/passwd", "rooted"],
+    ["https://context.lc/console/@nora?note=../../privacy.md", "traversal"],
+    ["https://context.lc/console/@nora?note=1-projects/../../x.md", "traversal inside"],
+    ["https://context.lc/console/@nora?note=.history/a.md", "history"],
+    ["https://context.lc/console/@nora?note=privacy.md", "the access map"],
+    ["https://context.lc/console/@Nora?note=a.md", "not a handle shape"],
+    ["https://context.lc/@nora?note=a.md", "not a console URL"],
   ])("%s is not one (%s)", (href) => {
     expect(consoleNoteFrom(new URL(href))).toBeNull();
   });
@@ -322,8 +322,8 @@ describe("a readable team link", () => {
    */
   it("routes a folder the owner named", () => {
     expect(
-      consoleNoteFrom(new URL("https://context.lc/console/@seyi?note=1-projects/pilot")),
-    ).toEqual({ slug: "seyi", path: "1-projects/pilot" });
+      consoleNoteFrom(new URL("https://context.lc/console/@nora?note=1-projects/pilot")),
+    ).toEqual({ slug: "nora", path: "1-projects/pilot" });
   });
 
   /** ...and the five it did not. */
@@ -331,7 +331,7 @@ describe("a readable team link", () => {
     "does not route %s, which every workspace has",
     (path) => {
       expect(
-        consoleNoteFrom(new URL(`https://context.lc/console/@seyi?note=${path}`)),
+        consoleNoteFrom(new URL(`https://context.lc/console/@nora?note=${path}`)),
       ).toBeNull();
     },
   );
@@ -348,7 +348,7 @@ describe("a readable team link", () => {
     ["1-projects/plan.md", "a note inside one"],
   ])("%s is still routed (%s)", (path) => {
     expect(
-      consoleNoteFrom(new URL(`https://context.lc/console/@seyi?note=${path}`)),
+      consoleNoteFrom(new URL(`https://context.lc/console/@nora?note=${path}`)),
     ).not.toBeNull();
   });
 
@@ -364,8 +364,8 @@ describe("a readable team link", () => {
    * it did not have: delete `path === "scopes.yml"` and it fails.
    */
   it.each([
-    ["https://context.lc/console/@seyi?note=scopes.yml", "the legacy scope map"],
-    ["https://context.lc/console/@seyi?note=.images/a.md", "the image store"],
+    ["https://context.lc/console/@nora?note=scopes.yml", "the legacy scope map"],
+    ["https://context.lc/console/@nora?note=.images/a.md", "the image store"],
   ])("%s is not one (%s)", (href) => {
     expect(consoleNoteFrom(new URL(href))).toBeNull();
   });
@@ -403,29 +403,29 @@ describe("a readable team link", () => {
     "4-archive",
   ])("%s is a name anybody can guess, so it is not routed", (note) => {
     expect(
-      consoleNoteFrom(new URL(`https://context.lc/console/@seyi?note=${note}`)),
+      consoleNoteFrom(new URL(`https://context.lc/console/@nora?note=${note}`)),
     ).toBeNull();
   });
 
   it("while a name the owner chose is routed", () => {
     expect(
       consoleNoteFrom(
-        new URL("https://context.lc/console/@seyi?note=1-projects/acme-migration.md"),
+        new URL("https://context.lc/console/@nora?note=1-projects/acme-migration.md"),
       ),
-    ).toEqual({ slug: "seyi", path: "1-projects/acme-migration.md" });
+    ).toEqual({ slug: "nora", path: "1-projects/acme-migration.md" });
   });
 
   it("is routed when the extension is upper case, which is still a note", () => {
     expect(
-      consoleNoteFrom(new URL("https://context.lc/console/@seyi?note=1-projects/UPPER.MD")),
-    ).toEqual({ slug: "seyi", path: "1-projects/UPPER.MD" });
+      consoleNoteFrom(new URL("https://context.lc/console/@nora?note=1-projects/UPPER.MD")),
+    ).toEqual({ slug: "nora", path: "1-projects/UPPER.MD" });
   });
 
   it("routes a crawler to the lookup, and a person to the app", () => {
-    const url = new URL("https://context.lc/console/@seyi?note=1-projects/a.md");
+    const url = new URL("https://context.lc/console/@nora?note=1-projects/a.md");
     expect(route(url, "Slackbot 1.0")).toEqual({
       kind: "note-preview",
-      slug: "seyi",
+      slug: "nora",
       path: "1-projects/a.md",
     });
     expect(
@@ -456,7 +456,7 @@ describe("a readable team link", () => {
   );
 
   it("a console URL with no note is still frozen", () => {
-    for (const pathname of ["/console/@seyi", "/console/@seyi/settings", "/console"]) {
+    for (const pathname of ["/console/@nora", "/console/@nora/settings", "/console"]) {
       expect(previewHtml(pathname)).toBe(previewHtml("/@alice"));
     }
   });
@@ -466,7 +466,7 @@ describe("a readable team link", () => {
     expect(html).toContain('<link rel="canonical" href="https://context.lc/">');
     expect(meta(html, "name", "robots")).toEqual(["noindex, nofollow"]);
     // The title, and nothing else about the context.
-    expect(html).not.toContain("seyi");
+    expect(html).not.toContain("nora");
     expect(html).not.toContain("1-projects");
   });
 

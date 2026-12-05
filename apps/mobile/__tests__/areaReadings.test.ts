@@ -9,11 +9,11 @@ import { trendGeometry } from "../features/console/files/folderPage/areas/Trend"
 
 const SHEET = [
   "date:date,metric,value,source,by",
-  "2026-11-02,Monthly cost,$540,csv,@seyi",
-  "2026-11-23,Monthly cost,$512,csv,@seyi",
-  "2026-11-09,Monthly cost,\"$1,020\",csv,@seyi",
+  "2026-11-02,Monthly cost,$540,csv,@nora",
+  "2026-11-23,Monthly cost,$512,csv,@nora",
+  "2026-11-09,Monthly cost,\"$1,020\",csv,@nora",
   "2026-11-23,PR time to ship,2.4 days,webhook,github",
-  "2026-11-23,,ignored,csv,@seyi",
+  "2026-11-23,,ignored,csv,@nora",
 ].join("\n");
 
 const at = (value: string) => ({ value, date: "", series: [] as number[] });

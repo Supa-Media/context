@@ -24,7 +24,7 @@ const addRequest: VaultRequest = { kind: "add", workspace: personal, grantee: nu
 const shareRequest: VaultRequest = {
   kind: "share",
   workspace: team,
-  grantee: "sayo",
+  grantee: "tess",
   entry: { type: "login", name: "Netflix", sites: ["netflix.com"], fields: [] },
   expiresAt: 1,
 };
@@ -86,7 +86,7 @@ describe("the vault link", () => {
     expect(view(shown(shareRequest))).toEqual({
       kind: "share",
       workspace: team,
-      grantee: "sayo",
+      grantee: "tess",
       entry: shareRequest.entry,
       busy: false,
       problem: null,
@@ -105,10 +105,10 @@ describe("the vault link", () => {
       chatLabel: null,
     });
     expect(view(shown(addRequest), { kind: "saved", name: "Stripe", site: "", type: "secret" })).toMatchObject({ type: "secret" });
-    expect(view(shown(shareRequest), { kind: "shared", name: "Netflix", grantee: "sayo" })).toEqual({
+    expect(view(shown(shareRequest), { kind: "shared", name: "Netflix", grantee: "tess" })).toEqual({
       kind: "shared",
       name: "Netflix",
-      grantee: "sayo",
+      grantee: "tess",
       type: "login",
     });
     expect(view(shown(shareRequest), { kind: "declined" })).toEqual({ kind: "declined" });
@@ -181,7 +181,7 @@ describe("the vault link", () => {
   });
 
   test("a grantee is named by handle, with a plain fallback", () => {
-    expect(atHandle("sayo")).toBe("@sayo");
+    expect(atHandle("tess")).toBe("@tess");
     expect(atHandle(null)).toBe("them");
   });
 

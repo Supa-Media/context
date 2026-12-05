@@ -16,7 +16,7 @@ import { openForFill } from "../src/vault/fill.js";
 import { actorMayUse } from "../src/vault/access.js";
 import { newPassword, randomBelow, PASSWORD_LENGTH } from "../src/vault/newPassword.js";
 
-const USERNAME = "seyi.new@example.test";
+const USERNAME = "nora.new@example.test";
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
 const ORIGIN = "https://www.shop.example.test";
 const HOST = "shop.example.test";

@@ -2,7 +2,7 @@
  * The auto-merge sweep's own decisions (`.github/workflows/auto-merge-on-ready.yml`), run as the workflow runs them.
  *
  * The sweep holds `GH_ADMIN_TOKEN` and turns auto-merge on for every ready pull request into main that is not held, so
- * what counts as held is a control a person relies on (CLAUDE.md: "Skip a pull request Seyi said to hold"). That rule
+ * what counts as held is a control a person relies on (CLAUDE.md: "Skip a pull request Nora said to hold"). That rule
  * was rewritten twice in one evening — #272 ignored switch-offs by the sweep's own login, #276 found that the token
  * shares an account with people and agents and decided by the **label state at each switch-off** instead — and it had
  * no test either time. This is that test.

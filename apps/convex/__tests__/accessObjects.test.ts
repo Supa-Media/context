@@ -69,7 +69,7 @@ describe("access switch record", () => {
     const t = convexTest(schema, modules);
     const { workspaceId, userId } = await t.run(async (ctx) => {
       const userId = await ctx.db.insert("users", {} as never);
-      const workspaceId = await ctx.db.insert("workspaces", { slug: "seyi", displayName: "S", createdBy: userId, kind: "personal", structureTemplate: "para", createdAt: 1, updatedAt: 1 } as never);
+      const workspaceId = await ctx.db.insert("workspaces", { slug: "nora", displayName: "S", createdBy: userId, kind: "personal", structureTemplate: "para", createdAt: 1, updatedAt: 1 } as never);
       await ctx.db.insert("workspaceMembers", { workspaceId, userId, role: "owner", joinedAt: 1 });
       return { workspaceId, userId };
     });

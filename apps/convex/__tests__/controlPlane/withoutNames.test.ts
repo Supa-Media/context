@@ -25,7 +25,7 @@ import * as pinnedReaders from "../../functions/lib/pinnedReaders";
 import { setAccessRow } from "../../functions/lib/nodes/setAccess";
 import { addMember, asUser, createUser, createWorkspace } from "../fixtures.helpers";
 import { registerClient, seedConnectedClient, token } from "./fixtures.helpers";
-import { GUIDE, MEL_TOKEN, SAYO_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "../pinnedReaders.helpers";
+import { GUIDE, MEL_TOKEN, TESS_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "../pinnedReaders.helpers";
 
 vi.mock("../../functions/lib/grantedNames", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../functions/lib/grantedNames")>();
@@ -76,7 +76,7 @@ const stripped = (rows: Row[]) => rows.map(({ grantedNames: _names, ...rest }) =
 
 /**
  * Mel holds names every way there is: a member of the pin and of a shared workspace, in a group in each, named on a
- * row of the pin, with a handle. Sayo reaches the pin as a reader. Ada and Bo text Tex in a group chat that shares a
+ * row of the pin, with a handle. Tess reaches the pin as a reader. Ada and Bo text Tex in a group chat that shares a
  * workspace, which gives a home-only grant and a chat home in the pin.
  */
 async function world() {
@@ -101,8 +101,8 @@ async function world() {
   const melOwn = await w.t.run(async (ctx) => (await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", "mel")).unique())!._id);
   await registerClient(w.t, BG_CLIENT);
   // A background client of the pin reader: it holds no names of its own, but the pin reader's names are read for every client.
-  const sayoOwn = await w.t.run(async (ctx) => (await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", "sayo")).unique())!._id);
-  await seedConnectedClient(w.t, { workspaceId: sayoOwn, userId: w.sayo, clientId: BG_CLIENT, accessToken: BG_TOKEN });
+  const tessOwn = await w.t.run(async (ctx) => (await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", "tess")).unique())!._id);
+  await seedConnectedClient(w.t, { workspaceId: tessOwn, userId: w.tess, clientId: BG_CLIENT, accessToken: BG_TOKEN });
 
   const ada = await texter(w.t, "ada", ADA);
   const bo = await texter(w.t, "bo", BO);
@@ -129,7 +129,7 @@ async function grants(w: Awaited<ReturnType<typeof world>>): Promise<Array<[stri
   };
   return [
     ["an AI client of a person who holds names", byToken(MEL_TOKEN)],
-    ["a pin reader", byToken(SAYO_TOKEN)],
+    ["a pin reader", byToken(TESS_TOKEN)],
     ["a Context background client", byToken(BG_TOKEN)],
     ["a home-only group grant", byToken(w.homeOnlyToken)],
     ["a Texts group grant, its chat's home in the pin", groupGrant(chat._id)],
@@ -174,7 +174,7 @@ test("reads no names with the option, and the same names as before without it", 
     const expected: Record<string, number> = {
       // Mel's own, the pin and ember-co each read once; the pin is a membership, so no pin reader names.
       "an AI client of a person who holds names": 3,
-      // Sayo's own, then the pin as a reader.
+      // Tess's own, then the pin as a reader.
       "a pin reader": 2,
       // A background client holds no names of its own; the pin's reader names are read for every client.
       "a Context background client": 1,

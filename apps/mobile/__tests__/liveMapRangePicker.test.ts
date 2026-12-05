@@ -57,9 +57,9 @@ function pageWith(extra: Record<string, unknown> = {}) {
     custom: null,
     replay: null,
     historyLoading: false,
-    selected: { id: "ws-a", slug: "seyi", displayName: "seyi", kind: "personal" },
+    selected: { id: "ws-a", slug: "nora", displayName: "nora", kind: "personal" },
     workspaces: [
-      { id: "ws-a", slug: "seyi", displayName: "seyi", kind: "personal" },
+      { id: "ws-a", slug: "nora", displayName: "nora", kind: "personal" },
       { id: "ws-b", slug: "supa", displayName: "Supa", kind: "shared" },
     ],
     engineRef: { current: null },
@@ -183,7 +183,7 @@ describe("the map's settings", () => {
 
   test("Find lists notes whose names hold the words, and a pick goes to it", async () => {
     const graphs = [
-      { workspaceId: "ws-a", slug: "seyi", name: "seyi", kind: "personal", edges: [], nodes: [
+      { workspaceId: "ws-a", slug: "nora", name: "nora", kind: "personal", edges: [], nodes: [
         { path: "areas/bible/Romans 8.md", title: "Romans 8" },
         { path: "areas/bible/Romans 12.md", title: "Romans 12" },
         { path: "inbox/groceries.md", title: "Groceries" },
@@ -230,7 +230,7 @@ describe("the workspace menu", () => {
     const { page } = pageWith();
     const picked: string[] = [];
     const host = await mount(createElement(WorkspaceMenu, { page, camera: createCameraStore(), onSelectWorkspace: (id: string) => picked.push(id) }));
-    expect(find(host, "map-scope")!.textContent).toContain("seyi");
+    expect(find(host, "map-scope")!.textContent).toContain("nora");
     await press(find(host, "map-scope"));
     expect(find(document.body, "map-scope-ws-supa")).not.toBeNull();
     await press(find(document.body, "map-scope-ws-supa"));

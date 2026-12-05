@@ -47,14 +47,14 @@ test("only a real mail block counts as mail", () => {
 test("one reader is one row, its newest read, newest reader first", { skip }, () => {
   let clock = 1_000;
   const reads = mailReads(sqlOf(), { now: () => clock });
-  assert.equal(reads.record("n1", { reader: "person:u1", name: "@seyi", by: "person" }), true);
+  assert.equal(reads.record("n1", { reader: "person:u1", name: "@nora", by: "person" }), true);
   clock = 2_000;
-  assert.equal(reads.record("n1", { reader: "ai:u1:c1", name: "@seyi", by: "ai", clientName: "Claude Code" }), true);
+  assert.equal(reads.record("n1", { reader: "ai:u1:c1", name: "@nora", by: "ai", clientName: "Claude Code" }), true);
   clock = 3_000;
-  reads.record("n1", { reader: "person:u1", name: "@seyi", by: "person" });
+  reads.record("n1", { reader: "person:u1", name: "@nora", by: "person" });
   assert.deepEqual(reads.of("n1"), [
-    { name: "@seyi", by: "person", clientName: null, at: new Date(3_000).toISOString() },
-    { name: "@seyi", by: "ai", clientName: "Claude Code", at: new Date(2_000).toISOString() },
+    { name: "@nora", by: "person", clientName: null, at: new Date(3_000).toISOString() },
+    { name: "@nora", by: "ai", clientName: "Claude Code", at: new Date(2_000).toISOString() },
   ]);
   assert.deepEqual(reads.of("n2"), []);
 });
@@ -82,13 +82,13 @@ test("a workspace keeps which bot each connection is, one row per connection", {
   assert.ok(bots.bind("g2", { bot: "ok", name: "" }).error);
 });
 
-// Poke, 2026-11-29: Seyi's Poke was bound as `poke`, Sayo's Poke's mail name, so its check-ins carried Sayo's mail.
+// Poke, 2026-11-29: Nora's Poke was bound as `poke`, Tess's Poke's mail name, so its check-ins carried Tess's mail.
 test("a bind can drop a name this same connection held, and only for that connection", { skip }, () => {
   const bots = mailBots(sqlOf(), { now: () => 1000 });
   bots.bind("g1", { bot: "poke", name: "Poke" });
   bots.bind("g2", { bot: "poke", name: "Poke · Delegate for Growth" });
-  assert.deepEqual(bots.bind("g1", { bot: "poke-seyi", name: "Poke", drop: ["poke", "Not A Slug", "poke-seyi"] }), { ok: true, logins: [] });
-  assert.deepEqual(bots.of("g1"), [{ bot: "poke-seyi", name: "Poke" }]);
+  assert.deepEqual(bots.bind("g1", { bot: "poke-nora", name: "Poke", drop: ["poke", "Not A Slug", "poke-nora"] }), { ok: true, logins: [] });
+  assert.deepEqual(bots.of("g1"), [{ bot: "poke-nora", name: "Poke" }]);
   assert.deepEqual(bots.of("g2"), [{ bot: "poke", name: "Poke · Delegate for Growth" }]);
 });
 
@@ -114,7 +114,7 @@ test("the object binds and answers a connection's bot, with no note named", { sk
 });
 
 /** A store whose object keeps what is recorded. */
-function storeOf(actor = { userId: "u1", clientId: "c1", clientName: "Claude Code", name: "@seyi" }) {
+function storeOf(actor = { userId: "u1", clientId: "c1", clientName: "Claude Code", name: "@nora" }) {
   const kept = [];
   const deferred = [];
   return {
@@ -131,10 +131,10 @@ const answer = (text) => ({ content: [{ type: "text", text }] });
 
 test("an AI read of a note with mail is that client's receipt, for the person whose client it is", async () => {
   const { store, kept, deferred } = storeOf();
-  countAiMailRead("read_note", { path: "bots/grok/mail/seyi.md" }, store, answer("# Mail\n\n```mail\n- 2026-11-26T00:00:00.000Z @seyi to everyone: yo\n```\n"));
+  countAiMailRead("read_note", { path: "bots/grok/mail/nora.md" }, store, answer("# Mail\n\n```mail\n- 2026-11-26T00:00:00.000Z @nora to everyone: yo\n```\n"));
   await Promise.all(deferred);
   assert.equal(kept.length, 1);
-  assert.deepEqual({ path: kept[0].path, by: kept[0].by, reader: kept[0].reader, name: kept[0].name, clientName: kept[0].clientName }, { path: "bots/grok/mail/seyi.md", by: "ai", reader: "ai:u1:c1", name: "@seyi", clientName: "Claude Code" });
+  assert.deepEqual({ path: kept[0].path, by: kept[0].by, reader: kept[0].reader, name: kept[0].name, clientName: kept[0].clientName }, { path: "bots/grok/mail/nora.md", by: "ai", reader: "ai:u1:c1", name: "@nora", clientName: "Claude Code" });
   assert.equal(kept[0].scope, "team", "judged as a read is");
   assert.equal(kept[0].bot, undefined, "an unbound client marks no bot's mail read");
 });
@@ -144,7 +144,7 @@ test("a bound bot's login reads as the bot, not as the app it connects through",
   const { store, kept, deferred } = storeOf();
   store.objectReading.client.mail.bound = async ({ grantId }) => ({ served: true, bots: grantId === "g1" ? [{ bot: "grok-bot", name: "Grok Bot" }] : [] });
   store.actor.grantId = "g1";
-  countAiMailRead("read_note", { path: "bots/grok/mail/seyi.md" }, store, answer("# Mail\n\n```mail\n- 2026-11-26T00:00:00.000Z @seyi to everyone: yo\n```\n"));
+  countAiMailRead("read_note", { path: "bots/grok/mail/nora.md" }, store, answer("# Mail\n\n```mail\n- 2026-11-26T00:00:00.000Z @nora to everyone: yo\n```\n"));
   await Promise.all(deferred);
   assert.equal(kept[0].clientName, "Grok Bot");
   // Only a bound login names the bot whose waiting mail it marks read (`workspaceStore/botInbox.js` `read`).
@@ -169,11 +169,11 @@ test("reading a note's mail by itself is a read of it", async () => {
 
 test("a person's open of a note with mail is their receipt; never without a handle", async () => {
   const { store, kept, deferred } = storeOf();
-  countPersonMailRead(store, "plan.md", { userId: "u1", name: "@seyi", text: "```mail\n- x\n```\n" });
+  countPersonMailRead(store, "plan.md", { userId: "u1", name: "@nora", text: "```mail\n- x\n```\n" });
   countPersonMailRead(store, "plan.md", { userId: "u1", name: null, text: "```mail\n- x\n```\n" });
-  countPersonMailRead(store, "todo.md", { userId: "u1", name: "@seyi", text: "# Todo\n" });
+  countPersonMailRead(store, "todo.md", { userId: "u1", name: "@nora", text: "# Todo\n" });
   await Promise.all(deferred);
-  assert.deepEqual(kept.map((fields) => [fields.path, fields.reader, fields.name]), [["plan.md", "person:u1", "@seyi"]]);
+  assert.deepEqual(kept.map((fields) => [fields.path, fields.reader, fields.name]), [["plan.md", "person:u1", "@nora"]]);
 });
 
 test("a store whose notes are not in an object keeps nothing and never throws", () => {

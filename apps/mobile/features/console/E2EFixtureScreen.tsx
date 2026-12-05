@@ -55,7 +55,7 @@ import type { VoicePage } from "../voice/VoiceButton";
  * wrong — not about effort but about what this screen is. Measured in a
  * browser: at 1440×900 this fixture answered three `[role=button]` elements in
  * the whole console — an avatar, one breadcrumb crumb, and the save pill —
- * while the same fixture at 390×844 drew `@lk` and `@public-worship` above the
+ * while the same fixture at 390×844 drew `@kim` and `@town-choir` above the
  * path (a phone reaches them from Home's workspace mark now). A person could not reach another context on the larger screen at all.
  *
  * That is not what the product does. `BrowsePane` draws `NavBand` at compact
@@ -214,8 +214,8 @@ export function E2EFixtureScreen({
   /*
     Slug in, id out — the resolution `Landing.tsx` and the console layout both
     run against a route before touching `selectContext`, which takes a
-    *context id*. The two are the same string for `@seyi` and `@lk` and are
-    not for `@public-worship` (id `pw`), so passing a slug straight through
+    *context id*. The two are the same string for `@ada` and `@kim` and are
+    not for `@town-choir` (id `pw`), so passing a slug straight through
     silently failed to switch to exactly the context whose binding is the
     unhealthy one — the row the settings list draws an amber dot beside.
   */

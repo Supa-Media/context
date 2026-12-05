@@ -134,14 +134,14 @@ function openDetails(body: HTMLElement): HTMLElement {
 
 describe("the binding is a list of what this binding is", () => {
   test("each field is a row carrying its own label and value", () => {
-    const body = openDetails(storagePane({ provider: "r2", bucket: "seyi-workspace" }));
+    const body = openDetails(storagePane({ provider: "r2", bucket: "nora-workspace" }));
     const binding = find(body, "storage-binding");
     expect(binding).not.toBeNull();
 
     const bucket = find(body, "storage-field-bucket");
     expect(bucket).not.toBeNull();
     expect(bucket!.textContent).toContain("Bucket");
-    expect(bucket!.textContent).toContain("seyi-workspace");
+    expect(bucket!.textContent).toContain("nora-workspace");
   });
 
   /*

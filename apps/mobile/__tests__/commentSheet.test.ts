@@ -112,7 +112,7 @@ describe("the thread sheet", () => {
 
   test("the reply box has the margin's @ list, and a mention of someone who can't open the note never sends", () => {
     const people = [
-      { handle: "@sayo", name: "Sayo", delegate: "Billy" },
+      { handle: "@tess", name: "Tess", delegate: "Billy" },
       { handle: "@ada", name: "Ada", cantOpen: true },
     ];
     const host = { run: async function* () {}, runs: async () => [], note: () => null, people: () => people };

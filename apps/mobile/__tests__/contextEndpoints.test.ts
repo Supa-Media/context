@@ -58,13 +58,13 @@ const CONSOLE_SOURCE = readFileSync(
 
 describe("the endpoint for one context", () => {
   test("names the context in the path, the way the gateway reads it", () => {
-    expect(endpointForContext(ENDPOINT, "seyi")).toBe("https://mcp.context.test/@seyi/mcp");
+    expect(endpointForContext(ENDPOINT, "nora")).toBe("https://mcp.context.test/@nora/mcp");
     // A shared context is addressed by its slug like any other.
-    expect(endpointForContext(ENDPOINT, "public-worship")).toBe(
-      "https://mcp.context.test/@public-worship/mcp",
+    expect(endpointForContext(ENDPOINT, "harbor-choir")).toBe(
+      "https://mcp.context.test/@harbor-choir/mcp",
     );
     // Already-decorated slugs are tolerated rather than doubled.
-    expect(endpointForContext(ENDPOINT, "@seyi")).toBe("https://mcp.context.test/@seyi/mcp");
+    expect(endpointForContext(ENDPOINT, "@nora")).toBe("https://mcp.context.test/@nora/mcp");
   });
 
   /**
@@ -76,7 +76,7 @@ describe("the endpoint for one context", () => {
    * somebody's notes being the wrong somebody's.
    */
   test("refuses anything the gateway would not read as a context", () => {
-    for (const slug of ["a", "SEYI", "has space", "under_score", "x".repeat(33), ""]) {
+    for (const slug of ["a", "NORA", "has space", "under_score", "x".repeat(33), ""]) {
       expect(endpointForContext(ENDPOINT, slug)).toBeNull();
     }
     // Routes, not contexts. `t` and `.well-known` are already refused by shape.
@@ -185,26 +185,26 @@ describe("the endpoint for one context", () => {
     // The gateway reads the *first* path segment as the slug, so a deployment
     // behind a prefix cannot take a named URL at all. Guessing one for it is
     // this screen inventing somebody else's routing.
-    expect(endpointForContext("https://example.test/gateway/mcp", "seyi")).toBeNull();
-    expect(endpointForContext("not a url", "seyi")).toBeNull();
+    expect(endpointForContext("https://example.test/gateway/mcp", "nora")).toBeNull();
+    expect(endpointForContext("not a url", "nora")).toBeNull();
   });
 
   test("a context it cannot name is left out, never padded with the bare URL", () => {
     const rows = contextEndpoints(ENDPOINT, [
-      { id: "a", slug: "seyi" },
+      { id: "a", slug: "nora" },
       { id: "b", slug: "x" },
-      { id: "c", slug: "lk" },
+      { id: "c", slug: "juno" },
     ]);
     expect(rows.map((row) => [row.label, row.url])).toEqual([
-      ["@seyi", "https://mcp.context.test/@seyi/mcp"],
-      ["@lk", "https://mcp.context.test/@lk/mcp"],
+      ["@nora", "https://mcp.context.test/@nora/mcp"],
+      ["@juno", "https://mcp.context.test/@juno/mcp"],
     ]);
   });
 });
 
 const CONTEXTS = [
-  { id: "seyi", slug: "seyi", displayName: "seyi", role: "owner", kind: "personal", status: "ok" },
-  { id: "lk", slug: "lk", displayName: "lk", role: "member", kind: "personal", status: "ok" },
+  { id: "nora", slug: "nora", displayName: "nora", role: "owner", kind: "personal", status: "ok" },
+  { id: "juno", slug: "juno", displayName: "juno", role: "member", kind: "personal", status: "ok" },
 ] as unknown as ConsoleData["contexts"];
 
 function paneWith(
@@ -254,20 +254,20 @@ function paneWith(
 
 describe("the Connections pane offers the URL that reaches each context", () => {
   test("two contexts get the bare endpoint first and a named one each", () => {
-    const html = paneWith(CONTEXTS, "seyi");
+    const html = paneWith(CONTEXTS, "nora");
     // The bare URL leads, because it is the one that reaches everything.
     expect(html).toContain(ENDPOINT);
-    expect(html).toContain("https://mcp.context.test/@seyi/mcp");
-    expect(html).toContain("https://mcp.context.test/@lk/mcp");
+    expect(html).toContain("https://mcp.context.test/@nora/mcp");
+    expect(html).toContain("https://mcp.context.test/@juno/mcp");
     expect(html).toContain("One connection reaches every context you belong to");
     // And the named ones are offered as a starting point, never as the way in.
     expect(html).toContain("start it in a particular context");
   });
 
   test("one context is left exactly as it was", () => {
-    const html = paneWith(CONTEXTS.slice(0, 1), "seyi");
+    const html = paneWith(CONTEXTS.slice(0, 1), "nora");
     expect(html).toContain(ENDPOINT);
-    expect(html).not.toContain("@seyi/mcp");
+    expect(html).not.toContain("@nora/mcp");
     expect(html).not.toContain("start it in a particular context");
   });
 
@@ -278,8 +278,8 @@ describe("the Connections pane offers the URL that reaches each context", () => 
    * front of the person is the reported surprise moved to a different screen.
    */
   test("the connect rows carry the selected context, and only it", () => {
-    const panel = paneWith(CONTEXTS, "lk", "claude");
-    expect(panel).toContain("https://mcp.context.test/@lk/mcp");
-    expect(panel).not.toContain("https://mcp.context.test/@seyi/mcp");
+    const panel = paneWith(CONTEXTS, "juno", "claude");
+    expect(panel).toContain("https://mcp.context.test/@juno/mcp");
+    expect(panel).not.toContain("https://mcp.context.test/@nora/mcp");
   });
 });

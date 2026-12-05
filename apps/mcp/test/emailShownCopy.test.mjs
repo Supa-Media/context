@@ -120,7 +120,7 @@ test("a text showing two emails gives back only the first that opens and ends li
 
 /* ---------------- 2026-11-26: a shown body, whatever Tex asked around it ---------------- */
 
-/** Sayo's group email: Tex showed the draft and asked which Gmail, with no "Send?" and no offer wording. */
+/** Tess's group email: Tex showed the draft and asked which Gmail, with no "Send?" and no offer wording. */
 const ASKED_SENDER = `Draft: "${BODY}"\n${BRAM} is the right address. Which Gmail should it go from, ada@gmail.example or ada@work.example?`;
 
 test("a body Tex showed whole in its last twelve turns is shown, whatever its text asked; a partial or older one is not", () => {

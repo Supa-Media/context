@@ -5,7 +5,14 @@
  * `features/e2e/` was swept to fake names (Ada, Grace, Lin, Jon and others) on
  * 2026-12-05 (context#307), and the demo data the landing page and the e2e
  * console read (`features/console/placeholderData/`, `useDemoConsoleData.ts`,
- * `e2eFixtureData.ts`) the same day, to the same names; this keeps them out.
+ * `e2eFixtureData.ts`) the same day, to the same names (context#310). The
+ * tests and fixtures everywhere else in the repository followed (Nora, Tess,
+ * Wren, Juno and Harbor Choir, names nothing else here uses, so no test's two
+ * people became one). This keeps them all out.
+ *
+ * One thing may still name a real person: a credit for a dated decision, such
+ * as `(Seyi, 2026-12-03)` or `Sayo through Billy, 2026-12-04`. That names them
+ * on purpose, as the docs do. A handle (`@seyi`, `user_seyi`) never passes.
  *
  * SABOTAGE: put `@seyi` back in any file below and this fails, naming the file
  * and line.
@@ -36,6 +43,45 @@ function files(path: string): string[] {
     return statSync(child).isDirectory() ? files(child) : /\.(ts|tsx)$/.test(name) ? [child] : [];
   });
 }
+
+/** Everything under these that is a test or a fixture. */
+const REPO = join(APP, "..", "..");
+const TEST_ROOTS = ["apps", "infra", "packages", "scripts"].map((name) => join(REPO, name));
+const SKIP_DIR = /^(node_modules|dist|build|\.expo|\.wrangler|coverage|ios|android)$/;
+const TEST_FILE = /(\/__tests__\/|\/test\/|\/e2e\/|\.test\.|\.spec\.|fixture)/i;
+
+/**
+ * The real people and workspace the tests once named, inside any word too (`user_seyi`, `SAYO_TOKEN`), any case.
+ * `john` and `lk` are too common here. `lilseyi` is the repository's own account in the app's config, not a fixture.
+ */
+const REAL_IN_TESTS = /(seyi|sayo|shyoh|layomi|keianna|charisma|kansi)|public.worship/i;
+const ACCOUNT = /lilseyi/g;
+/** A credit for a dated decision: the person's name, then (perhaps through someone) the date. */
+const CREDIT =
+  /\b(Seyi|Sayo|Shyoh|Layomi)(, (?:through|via) \w+, |, | (?:through|via|and) \w+, |'s chat, | took that limit on )?20\d\d-\d\d-\d\d/g;
+
+function testFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return SKIP_DIR.test(name) ? [] : testFiles(path);
+    return /\.(ts|tsx|js|mjs|cjs|json)$/.test(name) && TEST_FILE.test(path) ? [path] : [];
+  });
+}
+
+describe("tests and fixtures across the repository", () => {
+  test("name only fake people, but in dated credits", () => {
+    const found: string[] = [];
+    for (const path of TEST_ROOTS.flatMap(testFiles)) {
+      if (path === __filename) continue;
+      readFileSync(path, "utf8")
+        .split("\n")
+        .forEach((line, index) => {
+          if (REAL_IN_TESTS.test(line.replace(ACCOUNT, "").replace(CREDIT, ""))) found.push(`${relative(REPO, path)}:${index + 1}`);
+        });
+    }
+    expect(found).toEqual([]);
+  });
+});
 
 describe("e2e fixtures and demo data", () => {
   test.each(ROOTS.map((root) => [relative(APP, root), root]))("%s names only fake people", (_name, root) => {

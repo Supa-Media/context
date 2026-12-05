@@ -26,7 +26,7 @@ import {
 } from "../features/console/privacy/audience";
 
 const supa: AudienceContext = { slug: "supa", kind: "shared", viewerIsOwner: true };
-const mine: AudienceContext = { slug: "seyi", kind: "personal", viewerIsOwner: true };
+const mine: AudienceContext = { slug: "nora", kind: "personal", viewerIsOwner: true };
 const theirs: AudienceContext = { slug: "lk", kind: "personal", viewerIsOwner: false };
 const loading: AudienceContext = { slug: null, kind: null, viewerIsOwner: false };
 

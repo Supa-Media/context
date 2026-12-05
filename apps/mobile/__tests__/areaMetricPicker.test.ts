@@ -71,7 +71,7 @@ const NOTES: ListNote[] = [
   note("data/metrics/revenue-per-ai-dollar.md", { metric: "Revenue per AI dollar", formula: "sum(stripe/revenue.usd) / sum(cloudflare/ai-spend.usd)", every: "month", format: "$0.00" }),
   note("areas/about.md"),
   note("areas/finance/about.md", { owner: "@dev", metrics: ["revenue per AI dollar · target over $5"] }),
-  note("areas/design/about.md", { owner: "@seyi" }),
+  note("areas/design/about.md", { owner: "@nora" }),
 ];
 
 const SHEETS: Record<string, string> = {
@@ -195,7 +195,7 @@ describe("an area's metric on the Areas page", () => {
     await press(one("menu-item-metric"));
     const picker = one("metric-picker");
     expect(strip(picker.textContent)).toContain("Design metric");
-    expect(strip(picker.textContent)).toContain("Design · seyi");
+    expect(strip(picker.textContent)).toContain("Design · nora");
     expect(strip(picker.textContent)).toContain("Saved in areas/design/about.md");
     const option = one("metric-option-data/metrics/revenue-per-ai-dollar.md");
     expect(strip(option.textContent)).toContain("Stripe + Cloudflare · used by Finance");

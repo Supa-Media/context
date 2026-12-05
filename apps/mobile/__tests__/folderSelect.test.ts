@@ -110,7 +110,7 @@ function mount(width: number, options: { menu?: boolean; askSelect?: false | { p
         entry: folder,
         listing: listing([entry("alpha.md"), entry("beta.md"), entry("gamma.md")]),
         canSetVisibility: true,
-        contextLabel: "@seyi",
+        contextLabel: "@nora",
         onSelect: (path: string) => {
           opened.push(path);
         },

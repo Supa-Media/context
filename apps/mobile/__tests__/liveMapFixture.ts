@@ -15,7 +15,7 @@ export const palette = mapPalette(lightColors, lightMapColors);
 export const WHO: Record<"maya" | "jon" | "claude" | "sorter", ActorRef> = {
   maya: { id: "u:maya", kind: "person", name: "Maya" },
   jon: { id: "u:jon", kind: "person", name: "Jon" },
-  claude: { id: "a:claude", kind: "agent", name: "Seyi's Claude" },
+  claude: { id: "a:claude", kind: "agent", name: "Nora's Claude" },
   sorter: { id: "a:sorter", kind: "agent", name: "Inbox sorter" },
 };
 

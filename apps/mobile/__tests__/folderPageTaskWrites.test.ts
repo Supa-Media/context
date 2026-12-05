@@ -73,10 +73,10 @@ const note = (name: string, properties: ListNote["properties"], heading?: string
 });
 const NOTES: ListNote[] = [
   note("overview.md", { status: "in progress" }, "Café opening"),
-  note("lease.md", { status: "to do", priority: "p0", owner: "@seyi", tags: ["Setup"] }, "Sign the lease"),
+  note("lease.md", { status: "to do", priority: "p0", owner: "@nora", tags: ["Setup"] }, "Sign the lease"),
   note("photos.md", { status: "to do" }, "Take photos for the menu"),
   note("later.md", { status: "backlog" }, "Loyalty cards"),
-  note("kitchen/overview.md", { status: "in progress", owner: "@sayo" }, "Get the kitchen ready"),
+  note("kitchen/overview.md", { status: "in progress", owner: "@tess" }, "Get the kitchen ready"),
   note("kitchen/oven.md", { status: "finished" }, "Order the oven"),
   note("budget.md", {}, "Opening budget"),
   { path: "projects/menu/overview.md", properties: { status: "to do" }, updatedAt: 1, heading: "Summer menu" },
@@ -127,18 +127,18 @@ function host({ member = false, statuses }: { member?: boolean; statuses?: Recor
     seen,
     page: {
       workspaceId: "ws_test",
-      people: ["Seyi", "Sayo"],
-      me: ["Seyi", "seyi@example.com"],
+      people: ["Nora", "Tess"],
+      me: ["Nora", "nora@example.com"],
       source: {
         load: async () => ({ notes, complete: true }),
         resolveOwners: async (words: readonly string[]) =>
-          words.includes("seyi@example.com") ? [{ word: "seyi@example.com", value: "@seyi" }] : [],
+          words.includes("nora@example.com") ? [{ word: "nora@example.com", value: "@nora" }] : [],
         ...(member
           ? {}
           : {
               setProperty,
               setProperties,
-              searchOwners: async () => ({ people: [{ value: "@sayo", name: "Sayo", isMe: false }], agents: [], truncated: false }),
+              searchOwners: async () => ({ people: [{ value: "@tess", name: "Tess", isMe: false }], agents: [], truncated: false }),
             }),
       },
       ...(member ? {} : { tasks }),
@@ -163,7 +163,7 @@ async function mount(page: FolderPageHost) {
           entry: entry("folder", CAFE),
           listing: LISTING,
           canSetVisibility: true,
-          contextLabel: "@seyi",
+          contextLabel: "@nora",
           onSelect: () => {},
           page,
         }),

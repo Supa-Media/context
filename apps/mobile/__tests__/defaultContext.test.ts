@@ -8,7 +8,7 @@ import { defaultContext, landingHref } from "../features/console/nav";
  *
  * It was "the first of the list", and the list is ordered by nothing a person
  * would recognise. So an account that owns `@agent` and was invited into
- * `@seyi` signed in and got **`@seyi`**: a context they are a guest in,
+ * `@nora` signed in and got **`@nora`**: a context they are a guest in,
  * filtered to team level, with a "Team access — notes marked private are not
  * shown here" line across the top and their own workspace nowhere on the screen.
  * Every part of that is working as designed and the whole of it is the wrong
@@ -33,7 +33,7 @@ describe("the context the console opens on", () => {
   test("prefers one you own over one you were invited into", () => {
     expect(
       defaultContext([
-        { id: "seyi", role: "member" },
+        { id: "nora", role: "member" },
         { id: "agent", role: "owner" },
       ])?.id,
     ).toBe("agent");
@@ -44,7 +44,7 @@ describe("the context the console opens on", () => {
     expect(
       defaultContext([
         { id: "agent", role: "owner" },
-        { id: "seyi", role: "member" },
+        { id: "nora", role: "member" },
       ])?.id,
     ).toBe("agent");
   });
@@ -59,7 +59,7 @@ describe("the context the console opens on", () => {
     expect(
       defaultContext([
         { id: "lk", role: "editor" },
-        { id: "seyi", role: "member" },
+        { id: "nora", role: "member" },
       ])?.id,
     ).toBe("lk");
   });
@@ -86,7 +86,7 @@ describe("the context the console opens on", () => {
     // right and `/console` redirected over the top of it.
     expect(
       landingHref([
-        { slug: "seyi", role: "member" },
+        { slug: "nora", role: "member" },
         { slug: "agent", role: "owner" },
       ]),
     ).toBe("/console/@agent");

@@ -159,7 +159,7 @@ describe("previewForNote: a folder link names what is inside it", () => {
     );
     expect(html).toContain('<link rel="canonical" href="https://context.lc/">');
     expect(meta(html, "name", "robots")).toEqual(["noindex, nofollow"]);
-    expect(html).not.toContain("seyi");
+    expect(html).not.toContain("nora");
     expect(html).not.toContain("1-projects");
   });
 
@@ -235,29 +235,29 @@ describe("a title from upstream is stripped, not only shortened", () => {
 
 
 /* ────────────────────────────────────────────────────────────────────────────
- * SHORT LINKS — `/@seyi/intake`
+ * SHORT LINKS — `/@nora/intake`
  * ──────────────────────────────────────────────────────────────────────────── */
 
 describe("a short link's address", () => {
   it("a handle and a name parse", () => {
-    expect(shortLinkFrom(new URL("https://context.lc/@seyi/intake"))).toEqual({
-      handle: "seyi",
+    expect(shortLinkFrom(new URL("https://context.lc/@nora/intake"))).toEqual({
+      handle: "nora",
       slug: "intake",
     });
-    expect(shortLinkFrom(new URL("https://context.lc/@seyi/intake/"))).toEqual({
-      handle: "seyi",
+    expect(shortLinkFrom(new URL("https://context.lc/@nora/intake/"))).toEqual({
+      handle: "nora",
       slug: "intake",
     });
   });
 
   it.each([
-    ["https://context.lc/@seyi", "the handle alone, which stays frozen"],
-    ["https://context.lc/seyi/intake", "no @, so it is an ordinary page"],
-    ["https://context.lc/@seyi/intake/extra", "a third segment"],
-    ["https://context.lc/@Seyi/intake", "an uppercase handle never claimed"],
-    ["https://context.lc/@seyi/Intake", "an uppercase name never claimed"],
-    ["https://context.lc/@seyi/../etc/passwd", "traversal"],
-    ["https://context.lc/@seyi/%2e%2e", "encoded traversal"],
+    ["https://context.lc/@nora", "the handle alone, which stays frozen"],
+    ["https://context.lc/nora/intake", "no @, so it is an ordinary page"],
+    ["https://context.lc/@nora/intake/extra", "a third segment"],
+    ["https://context.lc/@Nora/intake", "an uppercase handle never claimed"],
+    ["https://context.lc/@nora/Intake", "an uppercase name never claimed"],
+    ["https://context.lc/@nora/../etc/passwd", "traversal"],
+    ["https://context.lc/@nora/%2e%2e", "encoded traversal"],
     ["https://context.lc/@/intake", "no handle at all"],
   ])("%s is not a short link (%s)", (href: string) => {
     expect(shortLinkFrom(new URL(href))).toBeNull();
@@ -275,7 +275,7 @@ describe("a short link's address", () => {
    */
   it("the shape agrees with the control plane's copy, case for case", () => {
     for (const item of shortLinkSlugCases.cases) {
-      const url = new URL(`https://context.lc/@seyi/${item.segment}`);
+      const url = new URL(`https://context.lc/@nora/${item.segment}`);
       expect(
         shortLinkFrom(url) !== null,
         `${JSON.stringify(item.segment)} parses`,
@@ -305,9 +305,9 @@ describe("what a short link unfurls with", () => {
       which is what this now checks, including that no 64-hex token appears
       anywhere in the URL.
     */
-    const url = previewForShortLink("New project intake", "seyi", "intake", "abcd1234")
+    const url = previewForShortLink("New project intake", "nora", "intake", "abcd1234")
       .imageUrl;
-    expect(url).toBe("https://context.lc/og/n/@seyi/intake.png?v=abcd1234");
+    expect(url).toBe("https://context.lc/og/n/@nora/intake.png?v=abcd1234");
     expect(url).not.toMatch(/[0-9a-f]{64}/);
   });
 
@@ -317,7 +317,7 @@ describe("what a short link unfurls with", () => {
     // All of them are the same absence a revoked link gives.
     for (const version of [null, undefined, "", "nothex!!", "abcd123"]) {
       expect(
-        previewForShortLink("New project intake", "seyi", "intake", version).imageUrl,
+        previewForShortLink("New project intake", "nora", "intake", version).imageUrl,
       ).toBe(GENERIC_PREVIEW.imageUrl);
     }
   });
@@ -327,12 +327,12 @@ describe("what a short link unfurls with", () => {
     // would not send anything else" is the assumption that turns a path built
     // by concatenation into a redirect.
     for (const [handle, slug] of [
-      ["seyi/../..", "intake"],
-      ["seyi", "in take"],
-      ["SEYI", "intake"],
-      ["seyi", "-intake"],
+      ["nora/../..", "intake"],
+      ["nora", "in take"],
+      ["NORA", "intake"],
+      ["nora", "-intake"],
       ["", "intake"],
-      ["seyi", ""],
+      ["nora", ""],
     ] as const) {
       expect(
         previewForShortLink("New project intake", handle, slug, "abcd1234").imageUrl,
@@ -343,7 +343,7 @@ describe("what a short link unfurls with", () => {
   it("every absence is the generic card, byte for byte", () => {
     for (const title of [null, undefined, "", "   "]) {
       expect(previewForShortLink(title)).toEqual(GENERIC_PREVIEW);
-      expect(previewForShortLink(title, "seyi", "intake", "abcd1234")).toEqual(
+      expect(previewForShortLink(title, "nora", "intake", "abcd1234")).toEqual(
         GENERIC_PREVIEW,
       );
     }
@@ -352,8 +352,8 @@ describe("what a short link unfurls with", () => {
 
 describe("shortLinkCardFrom", () => {
   it("reads the two halves of a card address", () => {
-    expect(shortLinkCardFrom("/og/n/@seyi/intake.png")).toEqual({
-      handle: "seyi",
+    expect(shortLinkCardFrom("/og/n/@nora/intake.png")).toEqual({
+      handle: "nora",
       slug: "intake",
     });
   });
@@ -364,15 +364,15 @@ describe("shortLinkCardFrom", () => {
     // request, so hammering this address costs a regex rather than a round
     // trip somebody can time.
     for (const path of [
-      "/og/n/seyi/intake.png",
-      "/og/n/@seyi/intake",
-      "/og/n/@seyi.png",
-      "/og/n/@seyi/intake/extra.png",
-      "/og/n/@seyi/IN TAKE.png",
-      "/og/n/@SEYI/intake.png",
-      "/og/n/@seyi/-intake.png",
+      "/og/n/nora/intake.png",
+      "/og/n/@nora/intake",
+      "/og/n/@nora.png",
+      "/og/n/@nora/intake/extra.png",
+      "/og/n/@nora/IN TAKE.png",
+      "/og/n/@NORA/intake.png",
+      "/og/n/@nora/-intake.png",
       "/og/n/@/intake.png",
-      "/og/s/@seyi/intake.png",
+      "/og/s/@nora/intake.png",
       "/og/card.png",
     ]) {
       expect(shortLinkCardFrom(path), path).toBeNull();
@@ -383,7 +383,7 @@ describe("shortLinkCardFrom", () => {
     // The two halves are written in different files and read in a third. A
     // builder and a parser that disagree is a card address that 404s for a
     // link that works, which is the generic image with extra steps.
-    expect(shortLinkCardFrom(shortLinkCardPath("seyi", "intake", "abcd1234").split("?")[0]!))
-      .toEqual({ handle: "seyi", slug: "intake" });
+    expect(shortLinkCardFrom(shortLinkCardPath("nora", "intake", "abcd1234").split("?")[0]!))
+      .toEqual({ handle: "nora", slug: "intake" });
   });
 });

@@ -26,7 +26,7 @@ describe("Context as a sender", () => {
   });
 
   test("is not a bot or agent that merely signs from another app, nor another name", () => {
-    expect(isContextSender("context", "Cursor · @seyi")).toBe(false);
+    expect(isContextSender("context", "Cursor · @nora")).toBe(false);
     expect(isContextSender("contextual", "Context")).toBe(false);
     expect(isContextSender("speed", "Context")).toBe(false);
   });

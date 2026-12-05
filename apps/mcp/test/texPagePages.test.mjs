@@ -30,26 +30,26 @@ test("lists each page once, newest first, in the workspace the call named or the
     tool(4, "write", { action: "save", path: "trips/lisbon.page.md" }),
     tool(5, "fetch", { path: "trips/other.page.md" }),
   ]);
-  const { pages } = await pagesView(ledger, "texts", "seyi");
+  const { pages } = await pagesView(ledger, "texts", "nora");
   assert.deepEqual(pages.map((page) => [page.context, page.path, page.title]), [
-    ["seyi", "trips/lisbon.page.md", "Lisbon"],
+    ["nora", "trips/lisbon.page.md", "Lisbon"],
     ["supa", "projects/venues.page.md", "Venues"],
   ]);
   assert.equal(pages[0].at, 1_700_000_000_004);
 });
 
 test("a write that failed, an archive, a path that climbs, or no workspace to name is not a page", () => {
-  assert.equal(pageWritten(tool(1, "write", { path: "a.page.md" }, false), "seyi"), null);
-  assert.equal(pageWritten(tool(1, "write", { action: "archive", path: "a.page.md" }), "seyi"), null);
-  assert.equal(pageWritten(tool(1, "write", { path: "../a.page.md" }), "seyi"), null);
+  assert.equal(pageWritten(tool(1, "write", { path: "a.page.md" }, false), "nora"), null);
+  assert.equal(pageWritten(tool(1, "write", { action: "archive", path: "a.page.md" }), "nora"), null);
+  assert.equal(pageWritten(tool(1, "write", { path: "../a.page.md" }), "nora"), null);
   assert.equal(pageWritten(tool(1, "write", { path: "a.page.md" }), ""), null);
-  assert.deepEqual(pageWritten(tool(1, "write", { path: "/a.page.md" }), "seyi"), { context: "seyi", path: "a.page.md" });
+  assert.deepEqual(pageWritten(tool(1, "write", { path: "/a.page.md" }), "nora"), { context: "nora", path: "a.page.md" });
 });
 
 test("reads back through the ledger a page at a time", async () => {
   const entries = Array.from({ length: 1200 }, (_, i) => tool(i + 1, "search_web", { q: "x" }));
   entries[10] = tool(11, "write", { path: "old/plan.page.md" });
-  const { pages } = await pagesView(ledgerOf(entries), "texts", "seyi");
+  const { pages } = await pagesView(ledgerOf(entries), "texts", "nora");
   assert.deepEqual(pages.map((page) => page.path), ["old/plan.page.md"]);
 });
 

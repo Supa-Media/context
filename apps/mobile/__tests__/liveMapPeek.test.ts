@@ -129,7 +129,7 @@ describe("who is on the note", () => {
   });
 
   test("you are not listed on your own card", () => {
-    expect(peekPresence([actor({ self: true, kind: "person", name: "Seyi" })], NOTE)).toEqual({ writers: [], readers: [] });
+    expect(peekPresence([actor({ self: true, kind: "person", name: "Nora" })], NOTE)).toEqual({ writers: [], readers: [] });
   });
 
   test("somebody both writing and reading is only writing", () => {

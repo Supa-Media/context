@@ -129,7 +129,7 @@ describe("a pending root domain says what is done and what is left", () => {
   });
   const apex = (over: Partial<DomainView> = {}): DomainView => ({
     ...base,
-    hostname: "seyi.co",
+    hostname: "nora.co",
     apex: true,
     records: [
       rec("routing", "ALIAS", "@", false),
@@ -142,7 +142,7 @@ describe("a pending root domain says what is done and what is left", () => {
   test("nothing found: count the records and ask for them", () => {
     const domain = apex({ checkingSince: now });
     expect(pendingSentence(domain, now)).toBe(
-      "Add these three records where you manage seyi.co's DNS. We check on our own, so you can close this page.",
+      "Add these three records where you manage nora.co's DNS. We check on our own, so you can close this page.",
     );
     expect(domainPill(domain).label).toBe("Add records");
     expect(domain.records.map((record) => recordStatus(domain, record, now).label)).toEqual([
@@ -164,7 +164,7 @@ describe("a pending root domain says what is done and what is left", () => {
       ],
     });
     expect(pendingSentence(domain, now)).toBe(
-      "seyi.co is yours. If you've added the ALIAS and _cf-custom-hostname TXT records, there's nothing more to do. Connecting usually takes under 30 minutes, and you can close this page.",
+      "nora.co is yours. If you've added the ALIAS and _cf-custom-hostname TXT records, there's nothing more to do. Connecting usually takes under 30 minutes, and you can close this page.",
     );
     expect(domainPill(domain).label).toBe("Connecting");
     expect(domain.records.map((record) => recordStatus(domain, record, now))).toEqual([

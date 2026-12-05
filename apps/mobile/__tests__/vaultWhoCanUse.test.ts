@@ -35,7 +35,7 @@ const personal = { handle: "ada", name: "Ada", kind: "personal" as const };
 const chat: VaultChat = {
   label: "Group chat with Segun, Mom and Dad",
   people: [
-    { name: "You", handle: "seyi", status: "you" },
+    { name: "You", handle: "nora", status: "you" },
     { name: "Segun", handle: "segun", status: "member" },
     { name: "Mom", handle: "mom", status: "not_member" },
     { name: "Dad", handle: "dad", status: "not_member" },

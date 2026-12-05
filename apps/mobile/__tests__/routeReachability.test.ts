@@ -521,7 +521,7 @@ describe("every route is reachable, or says why not", () => {
     expect(exempt.map((entry) => entry.route).sort()).toEqual([
       "/+not-found",
       /*
-        A short link, `/@seyi/intake`. Unreachable from inside the app by
+        A short link, `/@nora/intake`. Unreachable from inside the app by
         construction and for the same reason `/s/[token]` is: it is a URL
         somebody was handed, and the product that hands it out is the share
         dialog rather than a rail entry. Reaching it from a menu would mean

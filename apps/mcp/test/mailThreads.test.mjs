@@ -153,7 +153,7 @@ test("never refused: a reply, a close, people's mail, and any note outside agent
   assert.deepEqual(fileLine({ ...base, mailKind: "close", replyTo: id, text: "shipped" }), { replyTo: at(0), text: "shipped" });
   // A message's own time still works as reply_to, and a reply's time files under its opener.
   assert.equal(rootOf(events, at(0)), at(0));
-  assert.deepEqual(fileLine({ ...base, mailKind: "note", replyTo: null, from: "@seyi", bot: false }), { replyTo: null, text: "a" });
+  assert.deepEqual(fileLine({ ...base, mailKind: "note", replyTo: null, from: "@nora", bot: false }), { replyTo: null, text: "a" });
   assert.deepEqual(fileLine({ ...base, mailKind: "note", replyTo: null, bot: false }), { replyTo: null, text: "a" }, "a person's own AI client");
   assert.deepEqual(fileLine({ ...base, mailKind: "note", replyTo: null, path: "projects/launch/plan.md" }), { replyTo: null, text: "a" }, "a job note's mail");
   // An ack or a close always names its thread.
@@ -226,8 +226,8 @@ before(async () => {
   bucket.set("privacy.md", { body: manifest(), etag: "p0" });
   bucket.set("1-projects/caps/about.md", { body: "---\nowner: Capabilities\n---\n\n# Caps\n", etag: "a0" });
   const write = ["context:read", "context:write"];
-  await controlPlane.addGrant({ workspaceId: "ws_threads", role: "owner", userId: "user_seyi", accessToken: TOKEN, scopes: write, clientId: "c_lead", clientName: "Claude" });
-  await controlPlane.addGrant({ workspaceId: "ws_threads", role: "editor", userId: "user_sayo", accessToken: TOKEN_OTHER, scopes: write, clientId: "c_other", clientName: "Codex" });
+  await controlPlane.addGrant({ workspaceId: "ws_threads", role: "owner", userId: "user_nora", accessToken: TOKEN, scopes: write, clientId: "c_lead", clientName: "Claude" });
+  await controlPlane.addGrant({ workspaceId: "ws_threads", role: "editor", userId: "user_tess", accessToken: TOKEN_OTHER, scopes: write, clientId: "c_other", clientName: "Codex" });
 });
 
 async function send(token, args) {
@@ -282,10 +282,10 @@ test("through the worker: open with a topic, answer by thread id, ack, rename an
 });
 
 test("through the worker: an unbound connection's line without a topic goes through (people are never refused)", async () => {
-  const sent = await send(TOKEN_OTHER, { args: { text: "Quick one from Sayo's own Claude.", used: 0 } });
+  const sent = await send(TOKEN_OTHER, { args: { text: "Quick one from Tess's own Claude.", used: 0 } });
   assert.ok(!sent.isError, sent.text);
   assert.equal(lines().at(-1).topic, null);
-  assert.equal(threads.titleOf(threads.threadsOf(mail.parseMail(bucket.get(AREA_BOX).body).events).at(-1)), "Quick one from Sayo's own Claude.");
+  assert.equal(threads.titleOf(threads.threadsOf(mail.parseMail(bucket.get(AREA_BOX).body).events).at(-1)), "Quick one from Tess's own Claude.");
 });
 
 /**

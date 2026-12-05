@@ -114,7 +114,7 @@ export function aisByPerson(entry: VaultEntry): { rows: Map<string, VaultClient[
   return { rows, others: [...others.values()] };
 }
 
-/** Initials for a face: "Sayo Adeyemi" is "SA", "everyone" is the workspace's first letter. */
+/** Initials for a face: "Tess Abbott" is "TA", "everyone" is the workspace's first letter. */
 export function initialsOf(name: string): string {
   const words = name.replace(/^@/, "").split(/[\s._-]+/).filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);

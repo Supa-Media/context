@@ -161,7 +161,7 @@ describe("a built-in folder is renamed and moved, never put away", () => {
     expect(find(menu({ kind: "row", row: dir("1-projects/archive") }), "delete")?.disabled).toBeUndefined();
   });
 
-  /** @shyoh's `projects` beside `Projects` (2026-10-14): the duplicate is an ordinary folder. */
+  /** @wren's `projects` beside `Projects` (2026-10-14): the duplicate is an ordinary folder. */
   test("with the root loaded, a duplicate of the role's folder can be trashed", () => {
     const root = { topLevelFolders: ["Projects", "projects", "Areas"] };
     const duplicate = menu({ kind: "row", row: dir("projects") }, root);

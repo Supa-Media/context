@@ -33,18 +33,18 @@ const note = (path, updatedAt, properties = {}, heading) => ({ path, updatedAt, 
 
 const NOTES = [
   // A folder project with sub-projects: two notes and a folder.
-  note("1-projects/web/overview.md", 100, { status: "active", owner: "Seyi" }, "Website folder"),
-  note("1-projects/web/renderer.md", 400, { status: "done", owner: "Seyi" }, "Public renderer"),
-  note("1-projects/web/members.md", 200, { status: "active", owner: "Seyi's Codex" }),
+  note("1-projects/web/overview.md", 100, { status: "active", owner: "Nora" }, "Website folder"),
+  note("1-projects/web/renderer.md", 400, { status: "done", owner: "Nora" }, "Public renderer"),
+  note("1-projects/web/members.md", 200, { status: "active", owner: "Nora's Codex" }),
   note("1-projects/web/list-block/overview.md", 150, { status: "planned", owner: "any agent" }),
   note("1-projects/web/list-block/deep/idea.md", 900, { status: "active" }),
   note("1-projects/web/agent-alignment.md", 600, {}),
   note("1-projects/web/.context/cache.md", 5000, { status: "active" }),
   // Front note order: overview beats README.
   note("1-projects/domains/README.md", 50, { status: "done" }),
-  note("1-projects/domains/overview.md", 60, { status: "paused", owner: "Sayo", title: "Custom domains" }),
+  note("1-projects/domains/overview.md", 60, { status: "paused", owner: "Tess", title: "Custom domains" }),
   // A one-note project.
-  note("1-projects/incident.md", 700, { status: "done", owner: "Seyi" }),
+  note("1-projects/incident.md", 700, { status: "done", owner: "Nora" }),
   // Not projects: a folder with no front note, a note with no status, plumbing.
   note("1-projects/backlog/thing.md", 800, { status: "active" }),
   note("1-projects/idea.md", 300, {}),
@@ -108,7 +108,7 @@ export async function runProjectListChecks(check) {
 
   /* ------------------------ filters keep parents with children ------------------------ */
   {
-    const { rows } = selectListRows(cfg('where: owner is "Seyi\'s Codex"'), NOTES);
+    const { rows } = selectListRows(cfg('where: owner is "Nora\'s Codex"'), NOTES);
     check("a parent is kept when a sub-project matches", rows.length === 1 && rows[0].title === "Website folder");
     check("it carries only the matching sub-projects", rows[0].children.length === 1 && rows[0].children[0].title === "members");
     check("progress still counts every sub-project", rows[0].progress.total === 3 && rows[0].progress.done === 1);

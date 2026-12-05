@@ -254,11 +254,11 @@ describe("treeSignal answers as before", () => {
   test("a pin reader reads as a guest, a real member and the owner as before, before and after the migration", async () => {
     const w = await pinnedWorld();
     const outsider = await createUser(w.t, "outsider@example.invalid");
-    const people = { staff: w.staff, mel: w.mel, sayo: w.sayo, outsider, nobody: null };
+    const people = { staff: w.staff, mel: w.mel, tess: w.tess, outsider, nobody: null };
     for (const phase of ["before", "after"] as const) {
       if (phase === "after") await migrate(w);
-      const guestNames = await runAs(w.t, w.sayo, async (ctx) =>
-        (await resolveFileAccess(ctx, { actorUserId: w.sayo, workspaceId: w.pinned, minimum: "member" })).grantedNames,
+      const guestNames = await runAs(w.t, w.tess, async (ctx) =>
+        (await resolveFileAccess(ctx, { actorUserId: w.tess, workspaceId: w.pinned, minimum: "member" })).grantedNames,
       );
       if (phase === "after") expect(guestNames.map((name) => `@${name}`)).toContain(READS_AS_GUEST);
       const audiences = ["private", "team", READS_AS_GUEST, ...guestNames.map((name) => `@${name}`)];

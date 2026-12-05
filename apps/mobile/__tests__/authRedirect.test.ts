@@ -168,8 +168,8 @@ describe("safeNextRoute", () => {
  * `/authorize?request_id=…`, and sending a signed-out visitor to a bare
  * `/login` drops the request id, so the client's attempt fails with nothing to
  * retry. A **team link** is the second, and it is the one people actually send
- * each other — `teamShareLink` builds `/console/@seyi?note=…`, and the note is
- * the whole reason that URL exists rather than `/console/@seyi`.
+ * each other — `teamShareLink` builds `/console/@nora?note=…`, and the note is
+ * the whole reason that URL exists rather than `/console/@nora`.
  */
 describe("coming back after signing in", () => {
   test("a plain login link when there is nowhere in particular to return to", () => {
@@ -220,7 +220,7 @@ describe("coming back after signing in", () => {
       other half of the bug and is pinned in `appLayoutGate.test.ts` — that is
       where the pathname was being passed instead of the href.
     */
-    const link = "/console/@seyi?note=3-resources/engineering/note.md";
+    const link = "/console/@nora?note=3-resources/engineering/note.md";
     const href = loginHref(link);
     expect(href).toBe(`/login?next=${encodeURIComponent(link)}`);
     expect(resolveAuthRoute(signedIn, link)).toEqual({ action: "redirect", href: link });

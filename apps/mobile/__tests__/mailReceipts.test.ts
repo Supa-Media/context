@@ -7,16 +7,16 @@ import { readByWords, receiptsFor, readerOf, type MailRead } from "../features/c
 
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 26, 18, minute)).toISOString();
 const MESSAGES = [
-  { from: "@seyi", app: null, at: at(0) },
-  { from: "@seyi", app: null, at: at(1) },
-  { from: "grok-bot", app: "Cursor · @seyi", at: at(3) },
-  { from: "@seyi", app: null, at: at(10) },
+  { from: "@nora", app: null, at: at(0) },
+  { from: "@nora", app: null, at: at(1) },
+  { from: "grok-bot", app: "Cursor · @nora", at: at(3) },
+  { from: "@nora", app: null, at: at(10) },
 ];
-const grok = (minute: number): MailRead => ({ name: "@seyi", by: "ai", clientName: "Cursor", at: at(minute) });
+const grok = (minute: number): MailRead => ({ name: "@nora", by: "ai", clientName: "Cursor", at: at(minute) });
 
 describe("read receipts", () => {
   it("a reader's receipt sits under the newest message it read, never its own", () => {
-    const receipts = receiptsFor(MESSAGES, [grok(4)], "@seyi");
+    const receipts = receiptsFor(MESSAGES, [grok(4)], "@nora");
     const under = receipts.get(1);
     expect(under).not.toBe("unread");
     expect(under !== undefined && under !== "unread" && under.readers.map((reader) => reader.label)).toEqual(["Grok Bot"]);
@@ -24,34 +24,34 @@ describe("read receipts", () => {
   });
 
   it("moves down as the reader reads on, and the last word is then read", () => {
-    const receipts = receiptsFor(MESSAGES, [grok(12)], "@seyi");
+    const receipts = receiptsFor(MESSAGES, [grok(12)], "@nora");
     expect(receipts.get(1)).toBeUndefined();
     const last = receipts.get(3);
     expect(last !== undefined && last !== "unread" && last.readers[0]?.label).toBe("Grok Bot");
   });
 
   it("your own newest word nobody has read yet says so", () => {
-    expect(receiptsFor(MESSAGES, [grok(4)], "@seyi").get(3)).toBe("unread");
-    expect(receiptsFor(MESSAGES.slice(0, 3), [], "@seyi").get(2)).toBeUndefined();
+    expect(receiptsFor(MESSAGES, [grok(4)], "@nora").get(3)).toBe("unread");
+    expect(receiptsFor(MESSAGES.slice(0, 3), [], "@nora").get(2)).toBeUndefined();
   });
 
   it("your own reads are never shown", () => {
-    const receipts = receiptsFor(MESSAGES, [{ name: "@seyi", by: "person", clientName: null, at: at(20) }], "@seyi");
+    const receipts = receiptsFor(MESSAGES, [{ name: "@nora", by: "person", clientName: null, at: at(20) }], "@nora");
     expect([...receipts.values()]).toEqual(["unread"]);
   });
 
   it("several readers share one receipt, newest first, with the newest time", () => {
-    const shyoh: MailRead = { name: "@shyoh", by: "person", clientName: null, at: at(15) };
-    const last = receiptsFor(MESSAGES, [grok(12), shyoh], "@seyi").get(3);
-    expect(last !== undefined && last !== "unread" && last.readers.map((reader) => reader.label)).toEqual(["@shyoh", "Grok Bot"]);
+    const wren: MailRead = { name: "@wren", by: "person", clientName: null, at: at(15) };
+    const last = receiptsFor(MESSAGES, [grok(12), wren], "@nora").get(3);
+    expect(last !== undefined && last !== "unread" && last.readers.map((reader) => reader.label)).toEqual(["@wren", "Grok Bot"]);
     expect(last !== undefined && last !== "unread" && last.at).toBe(Date.parse(at(15)));
   });
 
-  // Seyi, 2026-12-05: "Read by @shyoh", never "@shyoh's Claude Code". Sabotage: naming `${name}'s ${client}` fails this.
+  // Seyi, 2026-12-05: "Read by @wren", never "@wren's Claude Code". Sabotage: naming `${name}'s ${client}` fails this.
   it("an AI client that never wrote here is its person, by their own face, never the app", () => {
-    const reader = readerOf({ name: "@shyoh", by: "ai", clientName: "Claude Code", at: at(5) }, MESSAGES);
-    expect(reader.label).toBe("@shyoh");
-    expect(reader.face).toEqual({ name: "@shyoh", app: null });
+    const reader = readerOf({ name: "@wren", by: "ai", clientName: "Claude Code", at: at(5) }, MESSAGES);
+    expect(reader.label).toBe("@wren");
+    expect(reader.face).toEqual({ name: "@wren", app: null });
   });
 
   it("names many readers briefly", () => {

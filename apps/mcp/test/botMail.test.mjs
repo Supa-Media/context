@@ -64,44 +64,44 @@ function world({ owner = "Finance", delegate } = {}) {
 }
 
 test("which notes are an area's mail", () => {
-  assert.equal(areaOfMailNote("areas/finance/mail/seyi.md"), "areas/finance");
+  assert.equal(areaOfMailNote("areas/finance/mail/nora.md"), "areas/finance");
   assert.equal(areaOfMailNote("areas/finance/budget.md"), null);
   assert.equal(areaOfMailNote("areas/finance/mail/picture.png"), null);
 });
 
 test("a person's new line tells the area's bot once, and never the bot's own reply", { skip }, () => {
   const { told, save } = world();
-  let text = withMail("# Mail with Finance\n", { from: "@seyi", text: "Can you check the budget?", at: "2026-11-25T03:00:00.000Z" });
-  save("n1", "areas/finance/mail/seyi.md", text);
-  assert.deepEqual(untagged(told), [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/seyi.md", from: "@seyi" }]);
+  let text = withMail("# Mail with Finance\n", { from: "@nora", text: "Can you check the budget?", at: "2026-11-25T03:00:00.000Z" });
+  save("n1", "areas/finance/mail/nora.md", text);
+  assert.deepEqual(untagged(told), [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora" }]);
   // Saved again with a heading edit: the newest line is the same, so nobody is told.
-  save("n1", "areas/finance/mail/seyi.md", text.replace("# Mail with Finance", "# Mail with the Finance bot"));
+  save("n1", "areas/finance/mail/nora.md", text.replace("# Mail with Finance", "# Mail with the Finance bot"));
   assert.equal(told.length, 1);
   // The bot answers in the note: not told about itself.
   text = withMail(text, { from: "finance", app: "Grok", text: "Done: we're under.", at: "2026-11-25T03:01:00.000Z" });
-  save("n1", "areas/finance/mail/seyi.md", text);
+  save("n1", "areas/finance/mail/nora.md", text);
   assert.equal(told.length, 1);
   // The person writes back: told again.
-  text = withMail(text, { from: "@seyi", text: "Thanks", at: "2026-11-25T03:02:00.000Z" });
-  save("n1", "areas/finance/mail/seyi.md", text);
+  text = withMail(text, { from: "@nora", text: "Thanks", at: "2026-11-25T03:02:00.000Z" });
+  save("n1", "areas/finance/mail/nora.md", text);
   assert.equal(told.length, 2);
 });
 
 test("a person's area tells its one delegate bot, never Tex or a person", { skip }, () => {
-  // The owner, 2026-11-25: "does mailing a bot attached to an area work?" with @seyi owning Finance and the Finance
+  // The owner, 2026-11-25: "does mailing a bot attached to an area work?" with @nora owning Finance and the Finance
   // bot as its delegate.
-  const delegated = world({ owner: "@seyi", delegate: "Finance" });
+  const delegated = world({ owner: "@nora", delegate: "Finance" });
   delegated.save("n1", "areas/finance/mail/kim.md", withMail("", { from: "@kim", text: "How much are we spending?", at: "2026-11-25T03:00:00.000Z" }));
   assert.deepEqual(untagged(delegated.told), [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/kim.md", from: "@kim" }]);
   for (const delegate of ["Tex", "@ana"]) {
-    const other = world({ owner: "@seyi", delegate });
+    const other = world({ owner: "@nora", delegate });
     other.save("n1", "areas/finance/mail/kim.md", withMail("", { from: "@kim", text: "hi", at: "2026-11-25T03:00:00.000Z" }));
     assert.equal(other.told.length, 0, delegate);
   }
 });
 
 test("a person's area, a note outside mail, and a note with no mail tell nobody", { skip }, () => {
-  const person = world({ owner: "@seyi" });
+  const person = world({ owner: "@nora" });
   person.save("n1", "areas/finance/mail/kim.md", withMail("", { from: "@kim", text: "hi", at: "2026-11-25T03:00:00.000Z" }));
   assert.equal(person.told.length, 0);
   const bot = world();
@@ -115,7 +115,7 @@ test("mail in a bot's own folder tells that bot, named by its card", { skip }, (
   // The owner, 2026-11-25: "maybe even talk to a bot directly inside of context". `bots/<bot>/about.md` is its card.
   const notes = new Map();
   const told = [];
-  const card = { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@seyi" };
+  const card = { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@nora" };
   const watch = botMailWatch(durableSql(), {
     rows: { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null) },
     objects: { get: (key) => {
@@ -126,10 +126,10 @@ test("mail in a bot's own folder tells that bot, named by its card", { skip }, (
     tell: (message) => told.push(message),
     defer: () => {},
   });
-  notes.set("n1", { path: "areas/bots/grok-bot/mail/seyi.md", text: withMail("", { from: "@seyi", text: "Refresh your logo please", at: "2026-11-25T21:00:00.000Z" }) });
+  notes.set("n1", { path: "areas/bots/grok-bot/mail/nora.md", text: withMail("", { from: "@nora", text: "Refresh your logo please", at: "2026-11-25T21:00:00.000Z" }) });
   watch.noted("notes/n1.md", { changed: true });
   watch.drain();
-  assert.deepEqual(untagged(told), [{ bot: "grok-bot", area: "areas/bots/grok-bot", note: "areas/bots/grok-bot/mail/seyi.md", from: "@seyi" }]);
+  assert.deepEqual(untagged(told), [{ bot: "grok-bot", area: "areas/bots/grok-bot", note: "areas/bots/grok-bot/mail/nora.md", from: "@nora" }]);
 });
 
 test("a bot's own folder names the bot by its folder, whatever its card's holder words say", { skip }, () => {
@@ -137,7 +137,7 @@ test("a bot's own folder names the bot by its folder, whatever its card's holder
   // mail name is not the `tex-quality` its webhook is saved under.
   const notes = new Map();
   const told = [];
-  const card = { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@seyi" };
+  const card = { holder: "Tex Quality · Tex reply quality", kind: "agent", bot: "grok", belongs_to: "@nora" };
   const watch = botMailWatch(durableSql(), {
     rows: { byNoteId: (id) => (notes.has(id) ? { path: notes.get(id).path } : null) },
     objects: { get: (key) => {
@@ -148,27 +148,27 @@ test("a bot's own folder names the bot by its folder, whatever its card's holder
     tell: (message) => told.push(message),
     defer: () => {},
   });
-  notes.set("n1", { path: "bots/tex-quality/mail/seyi.md", text: withMail("", { from: "@seyi", text: "Please check your card", at: "2026-11-26T15:47:34.182Z" }) });
+  notes.set("n1", { path: "bots/tex-quality/mail/nora.md", text: withMail("", { from: "@nora", text: "Please check your card", at: "2026-11-26T15:47:34.182Z" }) });
   watch.noted("notes/n1.md", { changed: true });
   watch.drain();
-  assert.deepEqual(untagged(told), [{ bot: "tex-quality", area: "bots/tex-quality", note: "bots/tex-quality/mail/seyi.md", from: "@seyi" }]);
+  assert.deepEqual(untagged(told), [{ bot: "tex-quality", area: "bots/tex-quality", note: "bots/tex-quality/mail/nora.md", from: "@nora" }]);
   // Its own reply, signed with the folder's name, tells nobody.
-  notes.set("n1", { path: "bots/tex-quality/mail/seyi.md", text: withMail(notes.get("n1").text, { from: "tex-quality", text: "Done", at: "2026-11-26T15:50:00.000Z" }) });
+  notes.set("n1", { path: "bots/tex-quality/mail/nora.md", text: withMail(notes.get("n1").text, { from: "tex-quality", text: "Done", at: "2026-11-26T15:50:00.000Z" }) });
   watch.noted("notes/n1.md", { changed: true });
   watch.drain();
   assert.equal(told.length, 1);
 });
 
-// Dev2, 2026-11-28: bots grouped by owner. Two Muses: Seyi's signs `muse` (its folder's name, as every bot had), and
-// Shyoh's, in `bots/shyoh/muse/`, signs `muse-shyoh` as its card says. Each one's mail reaches its own webhook.
+// Dev2, 2026-11-28: bots grouped by owner. Two Muses: Nora's signs `muse` (its folder's name, as every bot had), and
+// Wren's, in `bots/wren/muse/`, signs `muse-wren` as its card says. Each one's mail reaches its own webhook.
 function ownersWorld() {
   const notes = new Map();
   const told = [];
   const props = {
-    "areas/growth/AEO/about.md": { owner: "Muse (@shyoh)" },
-    "areas/operations/about.md": { owner: "@seyi", delegate: "Muse" },
-    "bots/seyi/muse/about.md": { holder: "Muse", kind: "agent", bot: "muse", belongs_to: "@seyi" },
-    "bots/shyoh/muse/about.md": { holder: "Muse", kind: "agent", bot: "grok", mail_name: "muse-shyoh" },
+    "areas/growth/AEO/about.md": { owner: "Muse (@wren)" },
+    "areas/operations/about.md": { owner: "@nora", delegate: "Muse" },
+    "bots/nora/muse/about.md": { holder: "Muse", kind: "agent", bot: "muse", belongs_to: "@nora" },
+    "bots/wren/muse/about.md": { holder: "Muse", kind: "agent", bot: "grok", mail_name: "muse-wren" },
   };
   const tree = Object.keys(props).map((path) => ({ path }));
   const watch = botMailWatch(durableSql(), {
@@ -193,34 +193,34 @@ function ownersWorld() {
   return { told, save };
 }
 
-test("an owner line naming Shyoh's Muse reaches muse-shyoh; plain Muse reaches the one it always did", { skip }, () => {
+test("an owner line naming Wren's Muse reaches muse-wren; plain Muse reaches the one it always did", { skip }, () => {
   const { told, save } = ownersWorld();
-  save("n1", "areas/growth/AEO/mail/seyi.md", withMail("", { from: "@seyi", text: "AEO numbers?", at: "2026-11-28T03:00:00.000Z" }));
+  save("n1", "areas/growth/AEO/mail/nora.md", withMail("", { from: "@nora", text: "AEO numbers?", at: "2026-11-28T03:00:00.000Z" }));
   save("n2", "areas/operations/mail/kim.md", withMail("", { from: "@kim", text: "Ops?", at: "2026-11-28T03:00:00.000Z" }));
-  assert.deepEqual(told.map(({ bot, area }) => [bot, area]), [["muse-shyoh", "areas/growth/AEO"], ["muse", "areas/operations"]]);
+  assert.deepEqual(told.map(({ bot, area }) => [bot, area]), [["muse-wren", "areas/growth/AEO"], ["muse", "areas/operations"]]);
 });
 
 test("mail and helpers in a bot's own owner folder wake that bot by its card's mail name", { skip }, () => {
   const { told, save } = ownersWorld();
-  save("n1", "bots/shyoh/muse/mail/seyi.md", withMail("", { from: "@seyi", text: "Hi Muse", at: "2026-11-28T03:00:00.000Z" }));
-  save("n2", "bots/seyi/muse/mail/kim.md", withMail("", { from: "@kim", text: "Hi Muse", at: "2026-11-28T03:00:00.000Z" }));
-  save("n3", "bots/shyoh/muse/helpers/2026-11-28-aeo.md", withMail("", { from: "claude-via-muse", text: "done", at: "2026-11-28T03:00:00.000Z" }));
-  assert.deepEqual(told.map(({ bot, area }) => [bot, area]), [["muse-shyoh", "bots/shyoh/muse"], ["muse", "bots/seyi/muse"], ["muse-shyoh", "bots/shyoh/muse"]]);
+  save("n1", "bots/wren/muse/mail/nora.md", withMail("", { from: "@nora", text: "Hi Muse", at: "2026-11-28T03:00:00.000Z" }));
+  save("n2", "bots/nora/muse/mail/kim.md", withMail("", { from: "@kim", text: "Hi Muse", at: "2026-11-28T03:00:00.000Z" }));
+  save("n3", "bots/wren/muse/helpers/2026-11-28-aeo.md", withMail("", { from: "claude-via-muse", text: "done", at: "2026-11-28T03:00:00.000Z" }));
+  assert.deepEqual(told.map(({ bot, area }) => [bot, area]), [["muse-wren", "bots/wren/muse"], ["muse", "bots/nora/muse"], ["muse-wren", "bots/wren/muse"]]);
 });
 
 test("a bot is told the thread and topic a line is in; an ack, a close or a rename tells nobody (draft 3)", { skip }, () => {
   const { told, save } = world();
   const opener = "2026-11-25T03:00:00.000Z";
-  let text = withMail("# Mail with Finance\n", { from: "@seyi", text: "[topic: Budget check] Can you check the budget?", at: opener });
-  save("n9", "areas/finance/mail/seyi.md", text);
+  let text = withMail("# Mail with Finance\n", { from: "@nora", text: "[topic: Budget check] Can you check the budget?", at: opener });
+  save("n9", "areas/finance/mail/nora.md", text);
   const thread = mail.threadIdOf(opener);
-  assert.deepEqual(told, [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/seyi.md", from: "@seyi", thread, topic: "Budget check" }]);
-  text = withMail(text, { from: "@seyi", text: "Also last month?", replyTo: opener, at: "2026-11-25T03:02:00.000Z" });
-  save("n9", "areas/finance/mail/seyi.md", text);
-  assert.deepEqual(told[1], { bot: "finance", area: "areas/finance", note: "areas/finance/mail/seyi.md", from: "@seyi", thread, topic: "Budget check" });
+  assert.deepEqual(told, [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora", thread, topic: "Budget check" }]);
+  text = withMail(text, { from: "@nora", text: "Also last month?", replyTo: opener, at: "2026-11-25T03:02:00.000Z" });
+  save("n9", "areas/finance/mail/nora.md", text);
+  assert.deepEqual(told[1], { bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora", thread, topic: "Budget check" });
   for (const [mailKind, words, minute] of [["ack", "thanks", "03"], ["close", "done", "04"], ["topic", "Budget, Nov and Oct", "05"]]) {
-    text = withMail(text, { from: "@seyi", text: words, mailKind, replyTo: opener, at: `2026-11-25T03:${minute}:30.000Z` });
-    save("n9", "areas/finance/mail/seyi.md", text);
+    text = withMail(text, { from: "@nora", text: words, mailKind, replyTo: opener, at: `2026-11-25T03:${minute}:30.000Z` });
+    save("n9", "areas/finance/mail/nora.md", text);
   }
   assert.equal(told.length, 2, "silent lines wake nobody");
 });

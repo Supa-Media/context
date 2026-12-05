@@ -26,7 +26,7 @@ import {
 
 const NOTES: ListNote[] = [
   { path: "projects/about.md", properties: { "statuses-not-started": ["Not started"], "statuses-in-progress": ["In progress", "building"], "statuses-done": ["Done"] } },
-  { path: "projects/stripe-sync/about.md", properties: { status: "In progress", owner: "@seyi", area: "areas/finance" } },
+  { path: "projects/stripe-sync/about.md", properties: { status: "In progress", owner: "@nora", area: "areas/finance" } },
   { path: "projects/stripe-sync/task-a/about.md", properties: { status: "Done", area: "areas/design" } },
   { path: "projects/stripe-sync/task-b/about.md", properties: { status: "In progress" } },
   { path: "projects/cut-spend/about.md", properties: { status: "building", area: "Areas/Finance/Payroll/" } },

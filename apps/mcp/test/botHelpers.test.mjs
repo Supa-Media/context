@@ -28,13 +28,13 @@ import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
 
 const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }];
-const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@seyi\"\nreach: webhook\n---\n\n# Grok Bot\n";
+const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@nora\"\nreach: webhook\n---\n\n# Grok Bot\n";
 const HELPER = Object.freeze({ helperId: "hlp_0123456789abcdef", workspaceId: "ws-test", bot: "grok-bot", botName: "Grok Bot", name: "Claude", mail: "claude-via-grok-bot-0123", note: "bots/grok-bot/helpers/2026-11-27-fix-search.md" });
 
 async function world({ bound = true, helper = null, ...actor } = {}) {
   const base = createMemoryStore();
   await base.put("bots/grok-bot/about.md", CARD);
-  await base.put("bots/grok-bot/mail/seyi.md", "# Mail with Grok Bot\n");
+  await base.put("bots/grok-bot/mail/nora.md", "# Mail with Grok Bot\n");
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
     async setAccess(change) {
@@ -48,7 +48,7 @@ async function world({ bound = true, helper = null, ...actor } = {}) {
     client: helper ? "Claude via Grok Bot" : "Cursor",
     grantId: "grant-1",
     role: "editor",
-    name: "@seyi",
+    name: "@nora",
     ...(helper ? { helper } : {}),
     ...actor,
   };
@@ -149,7 +149,7 @@ test("a helper's mail is signed as itself, 'Claude via Grok Bot', never as the b
   assert.equal(sent.isError, undefined, said(sent));
   const [line] = mail.parseMail(await text(HELPER.note)).events.filter((event) => event.kind === "mail");
   assert.equal(line.from, "claude-via-grok-bot-0123");
-  assert.equal(line.app, "Claude via Grok Bot · @seyi");
+  assert.equal(line.app, "Claude via Grok Bot · @nora");
   const posing = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: HELPER.note, mail: { text: "hi", as: "grok-bot" } });
   assert.equal(posing.isError, true);
   const joining = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: HELPER.note, mail: { join: "grok-bot" } });
@@ -163,7 +163,7 @@ test("a connection that is not the helper can't join as a helper's mail name; th
   const posing = await world({ bound: false });
   const posingJoins = [];
   posing.store.mail = { join: async (path, name) => (posingJoins.push(name), { mailbox: { mailboxId: "mb_posing", name } }) };
-  const refused = await toolMailNote(posing.store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/seyi.md", mail: { join: "claude-via-pablo-0000" } });
+  const refused = await toolMailNote(posing.store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/nora.md", mail: { join: "claude-via-pablo-0000" } });
   assert.equal(refused.isError, true);
   assert.match(said(refused), /refused: "claude-via-pablo-0000" is shaped like a bot helper's name \(<name> via <bot>\)/);
   assert.deepEqual(posingJoins, [], "the refusal comes before the mailbox is joined");
@@ -213,10 +213,10 @@ test("a helper in the session is honoured only whole and well formed", () => {
   const raw = { grantId: "g1", clientId: "c1", actorUserId: "u1", scopes: ["context:read"], defaultWorkspaceId: "ws-1", workspaces: [{ workspaceId: "ws-1", role: "editor", kind: "shared", slug: "supa" }] };
   assert.equal(normalizeSession(raw).helper, undefined);
   assert.deepEqual({ ...normalizeSession({ ...raw, helper: HELPER }).helper }, { ...HELPER });
-  for (const note of ["bots/seyi/architect/helpers/2026-11-28-x.md", "areas/eng/bots/grok-bot/helpers/x.md"]) {
+  for (const note of ["bots/nora/architect/helpers/2026-11-28-x.md", "areas/eng/bots/grok-bot/helpers/x.md"]) {
     assert.equal(normalizeSession({ ...raw, helper: { ...HELPER, note } }).helper.note, note);
   }
-  for (const note of ["bots/a/b/c/helpers/x.md", "../bots/grok-bot/helpers/x.md", "bots/seyi/../grok-bot/helpers/x.md", "x/../bots/grok-bot/helpers/x.md", "bots/Seyi/grok-bot/helpers/x.md"]) {
+  for (const note of ["bots/a/b/c/helpers/x.md", "../bots/grok-bot/helpers/x.md", "bots/nora/../grok-bot/helpers/x.md", "x/../bots/grok-bot/helpers/x.md", "bots/Nora/grok-bot/helpers/x.md"]) {
     assert.throws(() => normalizeSession({ ...raw, helper: { ...HELPER, note } }), /invalid_token/, note);
   }
   for (const broken of [{ ...HELPER, note: "areas/x.md" }, { ...HELPER, helperId: "nope" }, { ...HELPER, mail: "Has Caps" }, { ...HELPER, name: "" }, "Claude"]) {
@@ -251,11 +251,11 @@ test("a helper's note is mail to its bot, and only inside a bot's own folder", (
   assert.equal(areaOfMailNote("bots/grok-bot/helpers/2026-11-27-fix.md"), "bots/grok-bot");
   assert.equal(helperOfNote("areas/finance/helpers/x.md"), null);
   assert.equal(areaOfMailNote("areas/finance/helpers/x.md"), null);
-  assert.equal(areaOfMailNote("areas/finance/mail/seyi.md"), "areas/finance");
+  assert.equal(areaOfMailNote("areas/finance/mail/nora.md"), "areas/finance");
 });
 
 test("every bot's setup holds the helper rule itself, not only a tool's answer", () => {
-  const prompt = areaBots.setupPrompt({ bot: "Grok Bot", kind: "grok", whose: "@seyi", workspace: "@supa", reach: "webhook" });
+  const prompt = areaBots.setupPrompt({ bot: "Grok Bot", kind: "grok", whose: "@nora", workspace: "@supa", reach: "webhook" });
   assert.match(prompt, /start_helper/);
   assert.match(prompt, /Claude via <your name>/);
   assert.equal(botHelpers.helperShownName("Claude", "Pablo · Social Strategist"), "Claude via Pablo");

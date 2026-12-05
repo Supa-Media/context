@@ -39,7 +39,7 @@ import { TILES_WAIT_MS, useTexPage } from "../features/tex/page/useTexPage";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const METRICS: Metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
-const HANDLE = "seyi";
+const HANDLE = "nora";
 
 let container: HTMLDivElement;
 let root: Root;

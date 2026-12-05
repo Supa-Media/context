@@ -8,7 +8,7 @@
  *
  * The exception is narrow and the tests below are what keep it narrow:
  *
- *  1. **A share token is not a guessable path.** `/@seyi` is guessable, which
+ *  1. **A share token is not a guessable path.** `/@nora` is guessable, which
  *     is why it stays frozen. A token is 32 CSPRNG bytes the owner handed to
  *     somebody. Nothing here may accept anything *but* a token.
  *  2. **One shape, always.** Unknown, revoked, expired, disabled, untitled —
@@ -42,9 +42,9 @@ const NOTE = "1-projects/transition/implementation-handoff.md";
 
 async function scenario(t: TestConvex) {
   const ownerId = await createUser(t, "owner@example.invalid");
-  const lkId = await createUser(t, "lk@example.invalid");
+  const lkId = await createUser(t, "juno@example.invalid");
   const workspaceId = await createWorkspace(t, ownerId, "owner-workspace");
-  await createWorkspace(t, lkId, "lk");
+  await createWorkspace(t, lkId, "juno");
   return { ownerId, lkId, workspaceId };
 }
 
@@ -57,7 +57,7 @@ async function shareWith(
   const { path, ...rest } = extra;
   const { token } = await asUser(t, ownerId).mutation(
     api.functions.shares.createShare,
-    { workspaceId, path: path ?? NOTE, recipient: "@lk", ...rest },
+    { workspaceId, path: path ?? NOTE, recipient: "@juno", ...rest },
   );
   return token;
 }
@@ -73,7 +73,7 @@ describe("deriving a title from a path", () => {
       "Implementation handoff",
     );
     expect(titleFromPath("overview.md")).toBe("Overview");
-    expect(titleFromPath("2-areas/public_worship/org-chart.md")).toBe("Org chart");
+    expect(titleFromPath("2-areas/harbor_choir/org-chart.md")).toBe("Org chart");
   });
 
   test("a PARA-style numeric prefix on the filename is dropped", () => {
@@ -81,12 +81,12 @@ describe("deriving a title from a path", () => {
   });
 
   /**
-   * Only the first letter. Title-casing every word turns `q3-budget-for-lk`
+   * Only the first letter. Title-casing every word turns `q3-budget-for-juno`
    * into something nobody wrote, and this string goes on a card with the
    * owner's name nowhere near it to explain the difference.
    */
   test("only the first letter is capitalised", () => {
-    expect(titleFromPath("q3-budget-for-lk.md")).toBe("Q3 budget for lk");
+    expect(titleFromPath("q3-budget-for-juno.md")).toBe("Q3 budget for juno");
   });
 
   test("a filing code is not a title", () => {
@@ -148,11 +148,11 @@ describe("what an unauthenticated crawler is told", () => {
     const t = setupTest();
     const { ownerId, workspaceId } = await scenario(t);
     const token = await shareWith(t, ownerId, workspaceId, {
-      previewTitle: "Chapter transition — for LK",
+      previewTitle: "Chapter transition — for Juno",
     });
 
     expect(await preview(t, token)).toEqual({
-      title: "Chapter transition — for LK",
+      title: "Chapter transition — for Juno",
       openToAnyone: false,
     });
   });
@@ -188,7 +188,7 @@ describe("what an unauthenticated crawler is told", () => {
     const serialised = JSON.stringify(result);
     expect(serialised).not.toContain("owner-workspace");
     expect(serialised).not.toContain("1-projects");
-    expect(serialised).not.toContain("lk");
+    expect(serialised).not.toContain("juno");
   });
 });
 

@@ -20,18 +20,18 @@ describe("the bar's gateway search", () => {
     expect(appSearchUrl("https://mcp.example.test/mcp")).toBe("https://mcp.example.test/app/search");
     expect(appSearchUrl("not a url")).toBeNull();
     expect(appSearchUrl("ftp://x.test/mcp")).toBeNull();
-    expect(appSearchBody("plan", "seyi")).toEqual({ query: "plan", workspaces: ["@seyi"] });
-    expect(appSearchBody("plan", "seyi", "projects/")).toEqual({ query: "plan", workspaces: ["@seyi"], prefix: "projects/" });
+    expect(appSearchBody("plan", "nora")).toEqual({ query: "plan", workspaces: ["@nora"] });
+    expect(appSearchBody("plan", "nora", "projects/")).toEqual({ query: "plan", workspaces: ["@nora"], prefix: "projects/" });
   });
 
   test("keeps only this workspace's hits, field by field", () => {
     const read = readAppSearch(
       answer([
-        { workspace: "@seyi", path: "a.md", title: "A", snippet: "about a", meaningOnly: true, secret: "x" },
+        { workspace: "@nora", path: "a.md", title: "A", snippet: "about a", meaningOnly: true, secret: "x" },
         { workspace: "@other", path: "b.md", title: "B", snippet: "" },
-        { workspace: "@seyi", path: "c.md", title: "C", snippet: "" },
+        { workspace: "@nora", path: "c.md", title: "C", snippet: "" },
       ], { incomplete: true }),
-      "seyi",
+      "nora",
     );
     expect(read).toEqual({
       hits: [
@@ -43,8 +43,8 @@ describe("the bar's gateway search", () => {
       reducedRecall: false,
       reducedRecallNotes: [],
     });
-    expect(readAppSearch({ hits: [{ path: 1 }] }, "seyi")).toBeNull();
-    expect(readAppSearch("nope", "seyi")).toBeNull();
+    expect(readAppSearch({ hits: [{ path: 1 }] }, "nora")).toBeNull();
+    expect(readAppSearch("nope", "nora")).toBeNull();
   });
 
   test("a refused grant is replaced once, never in a loop", async () => {
@@ -54,11 +54,11 @@ describe("the bar's gateway search", () => {
       url: "https://mcp.example.test/app/search",
       token: async (refresh) => (tokens.push(refresh), refresh === false ? "old" : "new"),
       query: "plan",
-      slug: "seyi",
+      slug: "nora",
       fetchImpl: (async (_url: string, init: RequestInit) => {
         const auth = String((init.headers as Record<string, string>).Authorization);
         sent.push(auth);
-        return auth.endsWith("old") ? ok({ error: "forbidden" }, 403) : ok(answer([{ workspace: "@seyi", path: "p.md", title: "P", snippet: "" }]));
+        return auth.endsWith("old") ? ok({ error: "forbidden" }, 403) : ok(answer([{ workspace: "@nora", path: "p.md", title: "P", snippet: "" }]));
       }) as unknown as typeof fetch,
     });
     expect(found?.hits.map((hit) => hit.path)).toEqual(["p.md"]);
@@ -68,7 +68,7 @@ describe("the bar's gateway search", () => {
 
   test("anything but an answer is null, so the bar asks the control plane", async () => {
     const ask = (fetchImpl: unknown) =>
-      searchThroughGateway({ url: "https://mcp.example.test/app/search", token: async () => "t", query: "plan", slug: "seyi", fetchImpl: fetchImpl as typeof fetch });
+      searchThroughGateway({ url: "https://mcp.example.test/app/search", token: async () => "t", query: "plan", slug: "nora", fetchImpl: fetchImpl as typeof fetch });
     expect(await ask(async () => ok({ error: "unavailable" }, 503))).toBeNull();
     expect(await ask(async () => { throw new Error("offline"); })).toBeNull();
     expect(await ask(async () => new Response("not json", { status: 200 }))).toBeNull();
@@ -77,19 +77,19 @@ describe("the bar's gateway search", () => {
 
   test("every workspace in one answer, in the gateway's order, each row named by its workspace", async () => {
     const contexts = [
-      { workspaceId: "ws_a", slug: "shyoh", displayName: "Shyoh" },
+      { workspaceId: "ws_a", slug: "wren", displayName: "Wren" },
       { workspaceId: "ws_b", slug: "v2l", displayName: "V2L" },
     ];
     const read = readAppSearchEverywhere(
       answer([
-        { workspace: "@shyoh", path: "bible/deuteronomy-23.md", title: "Deuteronomy 23", snippet: "" },
+        { workspace: "@wren", path: "bible/deuteronomy-23.md", title: "Deuteronomy 23", snippet: "" },
         { workspace: "@stranger", path: "x.md", title: "X", snippet: "" },
         { workspace: "@v2l", path: "meetings/a.md", title: "A", snippet: "s", loose: true },
       ]),
       contexts,
     );
     expect(read?.results.map((row) => [row.workspaceId, row.slug, row.path, row.loose ?? false])).toEqual([
-      ["ws_a", "shyoh", "bible/deuteronomy-23.md", false],
+      ["ws_a", "wren", "bible/deuteronomy-23.md", false],
       ["ws_b", "v2l", "meetings/a.md", true],
     ]);
     expect(read?.cursor).toBeNull();
@@ -103,7 +103,7 @@ describe("the bar's gateway search", () => {
       fetchImpl: (async (_url: string, init: RequestInit) => (sent.push(JSON.parse(String(init.body))), ok(answer([])))) as unknown as typeof fetch,
     });
     expect(found?.results).toEqual([]);
-    expect(sent).toEqual([{ query: "Deut 23", workspaces: ["@shyoh", "@v2l"] }]);
+    expect(sent).toEqual([{ query: "Deut 23", workspaces: ["@wren", "@v2l"] }]);
     expect(await searchEverywhereThroughGateway({ url: "https://x.test/app/search", token: async () => "t", query: "q", contexts: [] })).toBeNull();
   });
 });

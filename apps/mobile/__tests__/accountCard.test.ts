@@ -79,7 +79,7 @@ function mount(element: ReturnType<typeof createElement>) {
 
 const ada = ctx("ada", { kind: "personal", role: "owner" });
 const supa = ctx("supa");
-const worship = ctx("public-worship", { hasNewActivity: true });
+const worship = ctx("harbor-choir", { hasNewActivity: true });
 
 describe("the account button", () => {
   test("carries you, and the workspace you are in under your name", () => {
@@ -166,8 +166,8 @@ describe("the account button", () => {
     // Activity where you already are is not news.
     const here = mount(
       createElement(SwitcherMenu, {
-        data: data([ada, worship], "public-worship"),
-        label: "@public-worship",
+        data: data([ada, worship], "harbor-choir"),
+        label: "@harbor-choir",
         onOpenContext: () => {},
       }),
     );

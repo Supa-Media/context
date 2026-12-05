@@ -2,8 +2,8 @@
  * @jest-environment jsdom
  *
  * Tex writing for somebody else in the note (Dev2's mock, "Co-write with
- * Sayo"): the room's frames, the roster, the pieces this editor sends, and
- * the "Sayo’s Tex" caret the others draw.
+ * Mira"): the room's frames, the roster, the pieces this editor sends, and
+ * the "Mira’s Tex" caret the others draw.
  *
  * Sabotage (2026-11-21): dropping the offset check in the reducer splices a
  * piece that arrives out of order into the words, and the "out of order"
@@ -33,13 +33,13 @@ const NOTE = [
   "",
   "```comments",
   'k7f2 "18 confirmed"',
-  "- 2026-11-19T10:01:00Z @sayo: @Tex update the count",
+  "- 2026-11-19T10:01:00Z @mira: @Tex update the count",
   "```",
   "",
 ].join("\n");
 
-function sayo(extra: Partial<PresenceMember> = {}): PresenceMember {
-  return { id: "m-sayo", name: "Sayo", color: null, anchor: null, head: null, canWrite: true, isAgent: false, isYou: false, ...extra };
+function mira(extra: Partial<PresenceMember> = {}): PresenceMember {
+  return { id: "m-mira", name: "Mira", color: null, anchor: null, head: null, canWrite: true, isAgent: false, isYou: false, ...extra };
 }
 
 function roomWith(member: PresenceMember): PresenceState {
@@ -68,7 +68,7 @@ function mount(send: ((...args: unknown[]) => void) | null = null): EditorView {
     parent,
     state: EditorState.create({
       doc: NOTE,
-      extensions: [comments({ author: () => "@seyi" }), texInNote(), texRelaySend.of(send as never), hostSlot.of(texInNoteHost.of(null))],
+      extensions: [comments({ author: () => "@nora" }), texInNote(), texRelaySend.of(send as never), hostSlot.of(texInNoteHost.of(null))],
     }),
   });
   views.push(view);
@@ -78,32 +78,32 @@ function mount(send: ((...args: unknown[]) => void) | null = null): EditorView {
 describe("the room's Tex frames", () => {
   test("a frame is the shape the room relays, and a bad one is dropped", () => {
     expect(JSON.parse(texFrame("k7f2", "run", 3, "abc"))).toEqual({ t: "tex", th: "k7f2", s: "run", o: 3, x: "abc" });
-    expect(texFrom("m-sayo", "k7f2", "run", 0, "20")).toEqual({ t: "tex", id: "m-sayo", thread: "k7f2", state: "run", offset: 0, text: "20" });
+    expect(texFrom("m-mira", "k7f2", "run", 0, "20")).toEqual({ t: "tex", id: "m-mira", thread: "k7f2", state: "run", offset: 0, text: "20" });
     expect(decodeServerFrame(JSON.stringify({ t: "tex", id: "m", th: "BAD!", s: "run", o: 0, x: "" }))).toBeNull();
     expect(decodeServerFrame(JSON.stringify({ t: "tex", id: "m", th: "k7f2", s: "run", o: -1, x: "" }))).toBeNull();
   });
 
   test("pieces build up the peer's words, and the end takes them down", () => {
-    let state = roomWith(sayo());
-    state = apply(state, texFrom("m-sayo", "k7f2", "run", 0, ""));
+    let state = roomWith(mira());
+    state = apply(state, texFrom("m-mira", "k7f2", "run", 0, ""));
     expect(state.members[0]!.tex).toEqual({ thread: "k7f2", text: "" });
-    state = apply(state, texFrom("m-sayo", "k7f2", "run", 0, "20 conf"));
-    state = apply(state, texFrom("m-sayo", "k7f2", "run", 7, "irmed"));
+    state = apply(state, texFrom("m-mira", "k7f2", "run", 0, "20 conf"));
+    state = apply(state, texFrom("m-mira", "k7f2", "run", 7, "irmed"));
     expect(state.members[0]!.tex).toEqual({ thread: "k7f2", text: "20 confirmed" });
-    state = apply(state, texFrom("m-sayo", "k7f2", "end", 0, ""));
+    state = apply(state, texFrom("m-mira", "k7f2", "end", 0, ""));
     expect(state.members[0]!.tex).toBeNull();
   });
 
   test("a piece that does not follow on is dropped rather than spliced in out of order", () => {
-    let state = roomWith(sayo());
-    state = apply(state, texFrom("m-sayo", "k7f2", "run", 0, "20"));
-    const after = apply(state, texFrom("m-sayo", "k7f2", "run", 9, "zzz"));
+    let state = roomWith(mira());
+    state = apply(state, texFrom("m-mira", "k7f2", "run", 0, "20"));
+    const after = apply(state, texFrom("m-mira", "k7f2", "run", 9, "zzz"));
     expect(after.members[0]!.tex).toEqual({ thread: "k7f2", text: "20" });
   });
 
   test("only other people's runs are drawn, never this person's own windows", () => {
-    expect(peerRunsOf([sayo({ tex: { thread: "k7f2", text: "20" } }), sayo({ id: "me2", isYou: true, tex: { thread: "k7f2", text: "x" } }), sayo({ id: "m3" })])).toEqual([
-      { thread: "k7f2", text: "20", who: "Sayo" },
+    expect(peerRunsOf([mira({ tex: { thread: "k7f2", text: "20" } }), mira({ id: "me2", isYou: true, tex: { thread: "k7f2", text: "x" } }), mira({ id: "m3" })])).toEqual([
+      { thread: "k7f2", text: "20", who: "Mira" },
     ]);
   });
 });
@@ -126,7 +126,7 @@ describe("the pieces this editor sends", () => {
     const host: TexInNoteHost = {
       async *run() {
         yield { type: "step", id: "1", label: "Editing", state: "running" };
-        yield { type: "edit", replace: "20 confirmed (18 + Sayo's 2)" };
+        yield { type: "edit", replace: "20 confirmed (18 + Mira's 2)" };
         yield { type: "answer", text: "Changed it." };
         yield { type: "done", runId: "r1", sources: [] };
       },
@@ -140,7 +140,7 @@ describe("the pieces this editor sends", () => {
     while (!sent.some((args) => args[1] === "end") && Date.now() - start < 4000) await new Promise((resolve) => setTimeout(resolve, 20));
     expect(sent[0]).toEqual(["k7f2", "run", 0, ""]);
     const words = sent.filter((args) => args[1] === "run").map((args) => args[3] as string).join("");
-    expect("20 confirmed (18 + Sayo's 2)".startsWith(words)).toBe(true);
+    expect("20 confirmed (18 + Mira's 2)".startsWith(words)).toBe(true);
     expect(sent.at(-1)).toEqual(["k7f2", "end", 0, ""]);
   });
 });
@@ -148,10 +148,10 @@ describe("the pieces this editor sends", () => {
 describe("what the others see", () => {
   test("a peer's run draws its words with a caret named for whose Tex is writing", () => {
     const view = mount();
-    view.dispatch({ effects: setPeerTexRuns.of([{ thread: "k7f2", text: "20 confirmed", who: "Sayo" }]) });
+    view.dispatch({ effects: setPeerTexRuns.of([{ thread: "k7f2", text: "20 confirmed", who: "Mira" }]) });
     const ins = view.contentDOM.querySelector(".cm-tex-ins") as HTMLElement;
     expect(ins.textContent).toBe("20 confirmed");
-    expect((ins.querySelector(".cm-tex-caret") as HTMLElement).dataset.who).toBe("Sayo’s Tex");
+    expect((ins.querySelector(".cm-tex-caret") as HTMLElement).dataset.who).toBe("Mira’s Tex");
     // Typed in place, as plain words: the old ones give way, nothing struck or tinted.
     expect(view.contentDOM.querySelector(".cm-tex-del")).toBeNull();
     expect(view.contentDOM.textContent).not.toContain("18 confirmed");
@@ -160,7 +160,7 @@ describe("what the others see", () => {
 
   test("before any new words, only the caret shows and nothing is struck", () => {
     const view = mount();
-    view.dispatch({ effects: setPeerTexRuns.of([{ thread: "k7f2", text: "", who: "Sayo" }]) });
+    view.dispatch({ effects: setPeerTexRuns.of([{ thread: "k7f2", text: "", who: "Mira" }]) });
     expect(view.contentDOM.querySelector(".cm-tex-caret")).not.toBeNull();
     expect(view.contentDOM.querySelector(".cm-tex-del")).toBeNull();
   });
@@ -168,9 +168,9 @@ describe("what the others see", () => {
 
 describe("the caret's name", () => {
   test("is the asker's Tex, with a curly apostrophe, and a name ending in s takes the apostrophe alone", () => {
-    expect(texOf("Sayo")).toBe("Sayo’s Tex");
+    expect(texOf("Mira")).toBe("Mira’s Tex");
     expect(texOf("James")).toBe("James’ Tex");
     expect(texOf("CHRIS")).toBe("CHRIS’ Tex");
-    expect(possessive("Seyi")).toBe("Seyi’s");
+    expect(possessive("Nora")).toBe("Nora’s");
   });
 });

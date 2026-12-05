@@ -157,10 +157,10 @@ async function workspace(ns, env, { pwid, user, slug, notes, notesHome = "object
 const mailBlock = (...lines) => `\n\n\`\`\`mail\n${lines.join("\n")}\n\`\`\`\n`;
 const ALICE_NOTES = {
   "areas/finance/about.md": "---\nowner: Finance\n---\n# Finance\n",
-  "areas/finance/mail/seyi.md": `# Mail with Finance${mailBlock("- 2026-11-25T20:00:00.000Z @seyi to everyone: How much this month?", "- 2026-11-25T20:01:00.000Z finance (Grok) to everyone [used 2%]: $512 so far.")}`,
-  "bots/grok-bot/mail/seyi.md": `# Mail with Grok Bot${mailBlock("- 2026-11-25T19:10:00.000Z @seyi to everyone: Please check your card.")}`,
+  "areas/finance/mail/nora.md": `# Mail with Finance${mailBlock("- 2026-11-25T20:00:00.000Z @nora to everyone: How much this month?", "- 2026-11-25T20:01:00.000Z finance (Grok) to everyone [used 2%]: $512 so far.")}`,
+  "bots/grok-bot/mail/nora.md": `# Mail with Grok Bot${mailBlock("- 2026-11-25T19:10:00.000Z @nora to everyone: Please check your card.")}`,
   "products/plan.md": `# Plan\n\nThe plan.${mailBlock("- 2026-11-25T18:00:00.000Z builder (Claude) joined", "- 2026-11-25T18:02:00.000Z builder (Claude) to reviewer [ask]: Can you check the cold path?")}`,
-  "areas/secret.md": `# Secret${mailBlock("- 2026-11-25T21:00:00.000Z @seyi to everyone: Only owners.")}`,
+  "areas/secret.md": `# Secret${mailBlock("- 2026-11-25T21:00:00.000Z @nora to everyone: Only owners.")}`,
   "todo.md": "# Todo\n\nNo mail here, though it says ```mail once in passing.\n",
 };
 
@@ -206,9 +206,9 @@ test("every note with mail comes back, newest message first, from the object", {
   assert.equal(status, 200, JSON.stringify(body));
   assert.equal(body.kind, "mailNotes");
   assert.equal(body.complete, true);
-  assert.deepEqual(paths(body), ["areas/secret.md", "areas/finance/mail/seyi.md", "bots/grok-bot/mail/seyi.md", "products/plan.md"]);
-  const finance = body.notes.find((note) => note.path === "areas/finance/mail/seyi.md");
-  assert.deepEqual(finance, { path: "areas/finance/mail/seyi.md", count: 2, threads: 0, joined: ["@seyi", "finance"], apps: { finance: "Grok" }, last: { at: "2026-11-25T20:01:00.000Z", from: "finance", to: "everyone", used: 2, text: "$512 so far." }, waiting: null });
+  assert.deepEqual(paths(body), ["areas/secret.md", "areas/finance/mail/nora.md", "bots/grok-bot/mail/nora.md", "products/plan.md"]);
+  const finance = body.notes.find((note) => note.path === "areas/finance/mail/nora.md");
+  assert.deepEqual(finance, { path: "areas/finance/mail/nora.md", count: 2, threads: 0, joined: ["@nora", "finance"], apps: { finance: "Grok" }, last: { at: "2026-11-25T20:01:00.000Z", from: "finance", to: "everyone", used: 2, text: "$512 so far." }, waiting: null });
   assert.ok(w.ns.ops.includes("ws.facts"), w.ns.ops.join(", "));
 });
 
@@ -228,7 +228,7 @@ test("a new message is read again, and a note whose mail is gone drops out", { s
   await w.alice.object.store.objects.put(`notes/${id(4)}.md`, `# Plan${mailBlock("- 2026-11-25T22:00:00.000Z reviewer to builder: Cold path ok.")}`);
   await w.alice.object.store.objects.put(`notes/${id(3)}.md`, "# Mail with Grok Bot\n");
   const { body } = await ask(w, w.alice, {});
-  assert.deepEqual(paths(body), ["products/plan.md", "areas/secret.md", "areas/finance/mail/seyi.md"]);
+  assert.deepEqual(paths(body), ["products/plan.md", "areas/secret.md", "areas/finance/mail/nora.md"]);
   assert.equal(body.notes[0].last.text, "Cold path ok.");
 });
 
@@ -313,15 +313,15 @@ test("a request that is not one is refused", { skip }, async () => {
 //  4. `hasMailBlock` check dropped from `ws.mail.read` → "a note without mail keeps no receipts" fails.
 test("opening a conversation keeps the reader's read and answers who has read it", { skip }, async () => {
   const w = await world();
-  const { status, body } = await ask(w, w.alice, { read: "bots/grok-bot/mail/seyi.md" });
+  const { status, body } = await ask(w, w.alice, { read: "bots/grok-bot/mail/nora.md" });
   assert.equal(status, 200, JSON.stringify(body));
   assert.equal(body.kind, "mailReads");
-  assert.equal(body.path, "bots/grok-bot/mail/seyi.md");
+  assert.equal(body.path, "bots/grok-bot/mail/nora.md");
   assert.equal(body.reads.length, 1);
   assert.deepEqual({ ...body.reads[0], at: undefined }, { name: "@alice", by: "person", clientName: null, at: undefined });
   assert.ok(Number.isFinite(Date.parse(body.reads[0].at)));
   // A second open moves the same reader's read, never adds a reader.
-  const again = await ask(w, w.alice, { read: "bots/grok-bot/mail/seyi.md" });
+  const again = await ask(w, w.alice, { read: "bots/grok-bot/mail/nora.md" });
   assert.equal(again.body.reads.length, 1);
 });
 
@@ -379,7 +379,7 @@ test("the list is asked of the object once more when a restart drops the first a
   failingFacts(w, 1);
   const { status, body } = await ask(w, w.alice, {});
   assert.equal(status, 200, JSON.stringify(body));
-  assert.deepEqual(paths(body), ["areas/secret.md", "areas/finance/mail/seyi.md", "bots/grok-bot/mail/seyi.md", "products/plan.md"]);
+  assert.deepEqual(paths(body), ["areas/secret.md", "areas/finance/mail/nora.md", "bots/grok-bot/mail/nora.md", "products/plan.md"]);
 });
 
 test("an object that fails twice is unavailable: one more ask, never a loop", { skip }, async () => {
@@ -392,11 +392,11 @@ test("an object that fails twice is unavailable: one more ask, never a loop", { 
 // Agent Mail's Waiting state (`mail.cjs` `openAsk`, Dev, 2026-11-28): an ask waits until the one it went to answers.
 test("an ask waits until the one it went to answers, and an ask to everyone until anybody else does", () => {
   const events = (...lines) => mail.parseMail(`# M${mailBlock(...lines)}`).events;
-  const ask = "- 2026-11-28T05:04:00.000Z muse to grok-bot [ask]: Take these four to Seyi?";
+  const ask = "- 2026-11-28T05:04:00.000Z muse to grok-bot [ask]: Take these four to Nora?";
   assert.deepEqual(mail.openAsk(events(ask)), { at: "2026-11-28T05:04:00.000Z", from: "muse", to: "grok-bot" });
   assert.notEqual(mail.openAsk(events(ask, "- 2026-11-28T05:05:00.000Z finance to everyone: unrelated")), null, "someone else's line answers nothing");
-  assert.equal(mail.openAsk(events(ask, "- 2026-11-28T05:06:00.000Z grok-bot to muse: Done, Seyi said yes.")), null);
-  assert.equal(mail.openAsk(events(ask, "- 2026-11-28T05:06:00.000Z grok-bot to everyone: Seyi said yes.")), null);
+  assert.equal(mail.openAsk(events(ask, "- 2026-11-28T05:06:00.000Z grok-bot to muse: Done, Nora said yes.")), null);
+  assert.equal(mail.openAsk(events(ask, "- 2026-11-28T05:06:00.000Z grok-bot to everyone: Nora said yes.")), null);
   const all = "- 2026-11-28T05:04:00.000Z muse to everyone [ask]: Who has the invoice?";
   assert.notEqual(mail.openAsk(events(all, "- 2026-11-28T05:05:00.000Z muse to everyone: Anyone?")), null, "the asker's own line answers nothing");
   assert.equal(mail.openAsk(events(all, "- 2026-11-28T05:06:00.000Z finance to everyone: I do.")), null);
@@ -408,13 +408,13 @@ test("search finds the lines a word is in, replies' threads named, never in a no
   const w = await world();
   await w.alice.object.store.objects.put(
     `notes/${id(2)}.md`,
-    `# Mail with Finance${mailBlock("- 2026-11-25T20:00:00.000Z @seyi to everyone: How much this month?", "- 2026-11-25T20:01:00.000Z finance (Grok) to everyone [used 2%] [re 2026-11-25T20:00:00.000Z]: $512 so far, Cloudflare included.")}`,
+    `# Mail with Finance${mailBlock("- 2026-11-25T20:00:00.000Z @nora to everyone: How much this month?", "- 2026-11-25T20:01:00.000Z finance (Grok) to everyone [used 2%] [re 2026-11-25T20:00:00.000Z]: $512 so far, Cloudflare included.")}`,
   );
   const { status, body } = await ask(w, w.alice, { q: "cloudflare" });
   assert.equal(status, 200, JSON.stringify(body));
   // The card counts the messages with replies.
-  assert.equal(body.notes.find((note) => note.path === "areas/finance/mail/seyi.md").threads, 1);
-  assert.deepEqual(body.hits, [{ path: "areas/finance/mail/seyi.md", at: "2026-11-25T20:01:00.000Z", from: "finance", to: "everyone", replyTo: "2026-11-25T20:00:00.000Z", text: "$512 so far, Cloudflare included." }]);
+  assert.equal(body.notes.find((note) => note.path === "areas/finance/mail/nora.md").threads, 1);
+  assert.deepEqual(body.hits, [{ path: "areas/finance/mail/nora.md", at: "2026-11-25T20:01:00.000Z", from: "finance", to: "everyone", replyTo: "2026-11-25T20:00:00.000Z", text: "$512 so far, Cloudflare included." }]);
   // A sender's name finds their lines too.
   const byName = await ask(w, w.alice, { q: "builder" });
   assert.deepEqual(byName.body.hits.map((hit) => hit.path), ["products/plan.md"]);
@@ -425,8 +425,8 @@ test("search finds the lines a word is in, replies' threads named, never in a no
   assert.deepEqual((await ask(w, w.alice, { q: "FROM:Finance cloudflare" })).body.hits.length, 1);
   assert.deepEqual((await ask(w, w.alice, { q: "from:finance invoice" })).body.hits, []);
   assert.deepEqual((await ask(w, w.alice, { q: "from:fin" })).body.hits, [], "a name is a whole name");
-  assert.ok((await ask(w, w.alice, { q: "from:@seyi" })).body.hits.every((hit) => hit.from === "@seyi"));
-  assert.deepEqual((await ask(w, w.alice, { q: "from:@seyi month" })).body.hits.map((hit) => hit.text), ["How much this month?"]);
+  assert.ok((await ask(w, w.alice, { q: "from:@nora" })).body.hits.every((hit) => hit.from === "@nora"));
+  assert.deepEqual((await ask(w, w.alice, { q: "from:@nora month" })).body.hits.map((hit) => hit.text), ["How much this month?"]);
   assert.deepEqual((await ask(w, w.alice, { q: "to:reviewer" })).body.hits.map((hit) => hit.from), ["builder"]);
   // A member who may not see the owners' note never hears of a hit in it.
   w.alice.object.store.members.put("members", [{ userId: w.alice.user, personalWorkspaceId: w.alice.pwid, role: "member", groups: [], at: 1 }]);

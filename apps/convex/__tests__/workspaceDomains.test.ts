@@ -26,9 +26,9 @@ import { normalizeDomain } from "../functions/lib/emailDomains";
 afterEach(() => vi.unstubAllEnvs());
 
 async function world(t: TestConvex) {
-  const seyi = await createUser(t, "ada@choir-org.example");
-  const team = await createWorkspace(t, seyi, "pw", { kind: "shared" });
-  return { seyi, team };
+  const nora = await createUser(t, "ada@choir-org.example");
+  const team = await createWorkspace(t, nora, "pw", { kind: "shared" });
+  return { nora, team };
 }
 
 const add = (t: TestConvex, userId: Id<"users">, workspaceId: Id<"workspaces">, domain: string) =>
@@ -49,12 +49,12 @@ async function membership(t: TestConvex, workspaceId: Id<"workspaces">, userId: 
 describe("the owner's card", () => {
   test("adds a domain they sign in with; Can read by default; lists what else could be added", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
+    const { nora, team } = await world(t);
     await t.run(async (ctx) => {
-      await ctx.db.insert("signInEmails", { userId: seyi, email: "fixture-user-1@gmail.com", addedAt: Date.now() });
+      await ctx.db.insert("signInEmails", { userId: nora, email: "fixture-user-1@gmail.com", addedAt: Date.now() });
     });
-    await add(t, seyi, team, "@Choir-Org.example");
-    const card = await asUser(t, seyi).query(api.functions.workspaceDomains.listWorkspaceDomains, {
+    await add(t, nora, team, "@Choir-Org.example");
+    const card = await asUser(t, nora).query(api.functions.workspaceDomains.listWorkspaceDomains, {
       workspaceId: team,
     });
     expect(card.domains).toEqual([{ domain: "choir-org.example", role: "member", enabled: true, joined: 0 }]);
@@ -66,25 +66,25 @@ describe("the owner's card", () => {
 
   test("refuses a domain the owner does not sign in with, a personal mail service, and a personal workspace", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
-    expect(errorCode(await captureError(() => add(t, seyi, team, "supa.media")))).toBe("NOT_YOUR_DOMAIN");
+    const { nora, team } = await world(t);
+    expect(errorCode(await captureError(() => add(t, nora, team, "supa.media")))).toBe("NOT_YOUR_DOMAIN");
     const gmail = await createUser(t, "fixture-user-2@gmail.com");
     const theirs = await createWorkspace(t, gmail, "gteam", { kind: "shared" });
     expect(errorCode(await captureError(() => add(t, gmail, theirs, "gmail.com")))).toBe("PERSONAL_DOMAIN");
-    const own = await createWorkspace(t, seyi, "seyi", { kind: "personal" });
-    expect(errorCode(await captureError(() => add(t, seyi, own, "choir-org.example")))).toBe("NOT_SHARED");
-    expect(errorCode(await captureError(() => add(t, seyi, team, "not a domain")))).toBe("INVALID_DOMAIN");
+    const own = await createWorkspace(t, nora, "nora", { kind: "personal" });
+    expect(errorCode(await captureError(() => add(t, nora, own, "choir-org.example")))).toBe("NOT_SHARED");
+    expect(errorCode(await captureError(() => add(t, nora, team, "not a domain")))).toBe("INVALID_DOMAIN");
   });
 
   test("only the owner manages domains", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
+    const { nora, team } = await world(t);
     const editor = await createUser(t, "ed@choir-org.example");
     await t.run((ctx) =>
       ctx.db.insert("workspaceMembers", { workspaceId: team, userId: editor, role: "editor", joinedAt: Date.now() }),
     );
     expect(await captureError(() => add(t, editor, team, "choir-org.example"))).toBeDefined();
-    await add(t, seyi, team, "choir-org.example");
+    await add(t, nora, team, "choir-org.example");
     expect(
       await captureError(() =>
         asUser(t, editor).mutation(api.functions.workspaceDomains.updateWorkspaceDomain, {
@@ -100,8 +100,8 @@ describe("the owner's card", () => {
 describe("joining", () => {
   test("someone at the domain joins with the role picked, and is counted", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
-    await add(t, seyi, team, "choir-org.example");
+    const { nora, team } = await world(t);
+    await add(t, nora, team, "choir-org.example");
     const kayla = await createUser(t, "kim@choir-org.example");
     expect(await asUser(t, kayla).query(api.functions.workspaceDomains.myDomainWorkspaces, {})).toEqual([
       { slug: "pw", name: "pw", domain: "choir-org.example" },
@@ -110,15 +110,15 @@ describe("joining", () => {
     expect((await membership(t, team, kayla))?.role).toBe("member");
     expect((await membership(t, team, kayla))?.viaDomain).toBe("choir-org.example");
     expect(await asUser(t, kayla).query(api.functions.workspaceDomains.myDomainWorkspaces, {})).toEqual([]);
-    const card = await asUser(t, seyi).query(api.functions.workspaceDomains.listWorkspaceDomains, { workspaceId: team });
+    const card = await asUser(t, nora).query(api.functions.workspaceDomains.listWorkspaceDomains, { workspaceId: team });
     expect(card.domains[0]!.joined).toBe(1);
   });
 
   test("Can edit, when the owner picks it", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
-    await add(t, seyi, team, "choir-org.example");
-    await asUser(t, seyi).mutation(api.functions.workspaceDomains.updateWorkspaceDomain, {
+    const { nora, team } = await world(t);
+    await add(t, nora, team, "choir-org.example");
+    await asUser(t, nora).mutation(api.functions.workspaceDomains.updateWorkspaceDomain, {
       workspaceId: team,
       domain: "choir-org.example",
       role: "editor",
@@ -130,8 +130,8 @@ describe("joining", () => {
 
   test("everybody else is told there is no such workspace, the same way", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
-    await add(t, seyi, team, "choir-org.example");
+    const { nora, team } = await world(t);
+    await add(t, nora, team, "choir-org.example");
     const eve = await createUser(t, "eve@elsewhere.example");
     expect(await asUser(t, eve).query(api.functions.workspaceDomains.myDomainWorkspaces, {})).toEqual([]);
     const open = await captureError(() => join(t, eve, "pw"));
@@ -143,19 +143,19 @@ describe("joining", () => {
 
   test("an address that was never confirmed does not count", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
-    await add(t, seyi, team, "choir-org.example");
+    const { nora, team } = await world(t);
+    await add(t, nora, team, "choir-org.example");
     const unconfirmed = await t.run((ctx) => ctx.db.insert("users", { email: "x@choir-org.example" }));
     expect(errorCode(await captureError(() => join(t, unconfirmed, "pw")))).toBe("WORKSPACE_NOT_FOUND");
   });
 
   test("switched off: nobody new joins, the people already in stay", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
-    await add(t, seyi, team, "choir-org.example");
+    const { nora, team } = await world(t);
+    await add(t, nora, team, "choir-org.example");
     const kayla = await createUser(t, "kim@choir-org.example");
     await join(t, kayla, "pw");
-    await asUser(t, seyi).mutation(api.functions.workspaceDomains.updateWorkspaceDomain, {
+    await asUser(t, nora).mutation(api.functions.workspaceDomains.updateWorkspaceDomain, {
       workspaceId: team,
       domain: "choir-org.example",
       enabled: false,
@@ -167,8 +167,8 @@ describe("joining", () => {
 
   test("an added work email is enough, and removing it means leaving", async () => {
     const t = setupTest();
-    const { seyi, team } = await world(t);
-    await add(t, seyi, team, "choir-org.example");
+    const { nora, team } = await world(t);
+    await add(t, nora, team, "choir-org.example");
     const kayla = await createUser(t, "fixture-user-3@gmail.com");
     await t.run(async (ctx) => {
       await ctx.db.insert("signInEmails", { userId: kayla, email: "kim@choir-org.example", addedAt: Date.now() });
@@ -196,16 +196,16 @@ describe("the invite-only gate", () => {
   test("lets in an address at an open domain, and nobody at a closed one", async () => {
     const t = setupTest();
     vi.stubEnv("OPEN_SIGNUP", "");
-    const { seyi, team } = await world(t);
+    const { nora, team } = await world(t);
     await t.run(async (ctx) => {
       expect(await isAdmitted(ctx.db, "kim@choir-org.example")).toBe(false);
     });
-    await add(t, seyi, team, "choir-org.example");
+    await add(t, nora, team, "choir-org.example");
     await t.run(async (ctx) => {
       expect(await isAdmitted(ctx.db, "Kayla@Choir-Org.example")).toBe(true);
       expect(await isAdmitted(ctx.db, "kim@choir-org.example.evil.example")).toBe(false);
     });
-    await asUser(t, seyi).mutation(api.functions.workspaceDomains.updateWorkspaceDomain, {
+    await asUser(t, nora).mutation(api.functions.workspaceDomains.updateWorkspaceDomain, {
       workspaceId: team,
       domain: "choir-org.example",
       enabled: false,

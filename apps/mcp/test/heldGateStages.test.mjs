@@ -108,7 +108,7 @@ test("a held calendar change that would tell a guest carries stages.check and st
   store.actor = { userId: "user_1" };
   store.calendar = { check: async () => ({ ok: true, guests: ["Blessing Aodu"] }) };
   const session = { actorUserId: "user_1", actorClientId: "claude_client", workspaceId: "ws_1", scope: "private", scopes: [], egress: {} };
-  const move = { action: "move", title: "Sayo / Seyi", start: "2026-10-22T19:00:00-04:00", new_start: "2026-10-22T21:00:00-04:00", new_end: "2026-10-22T22:00:00-04:00" };
+  const move = { action: "move", title: "Tess / Nora", start: "2026-10-22T19:00:00-04:00", new_start: "2026-10-22T21:00:00-04:00", new_end: "2026-10-22T22:00:00-04:00" };
   const result = await calendarGate(move, { store, session, target: { workspaceId: "ws_1" } });
   assert.equal(result?.held, true);
   assert.ok(isSettled(result.stages?.check));

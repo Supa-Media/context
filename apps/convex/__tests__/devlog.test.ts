@@ -202,10 +202,10 @@ describe("exploring is never a promise", () => {
 describe("the reader's place", () => {
   test("signed out reads nothing; a read week never moves backwards", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     expect(await t.query(api.functions.devlog.devlogSeenWeek, {})).toBeNull();
 
-    const me = asUser(t, seyi);
+    const me = asUser(t, nora);
     expect(await me.query(api.functions.devlog.devlogSeenWeek, {})).toBeNull();
     await me.mutation(api.functions.devlog.markDevlogSeen, { week: 5 });
     expect(await me.query(api.functions.devlog.devlogSeenWeek, {})).toBe(5);
@@ -217,17 +217,17 @@ describe("the reader's place", () => {
 
   test("one person's place is not another's", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
+    const nora = await createUser(t, "nora@example.invalid");
     const shay = await createUser(t, "shay@example.invalid");
-    await asUser(t, seyi).mutation(api.functions.devlog.markDevlogSeen, { week: 5 });
+    await asUser(t, nora).mutation(api.functions.devlog.markDevlogSeen, { week: 5 });
     expect(await asUser(t, shay).query(api.functions.devlog.devlogSeenWeek, {})).toBeNull();
   });
 
   test("the row goes with the account", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "seyi@example.invalid");
-    await asUser(t, seyi).mutation(api.functions.devlog.markDevlogSeen, { week: 5 });
-    await asUser(t, seyi).mutation(api.functions.account.deleteAccount, {});
+    const nora = await createUser(t, "nora@example.invalid");
+    await asUser(t, nora).mutation(api.functions.devlog.markDevlogSeen, { week: 5 });
+    await asUser(t, nora).mutation(api.functions.account.deleteAccount, {});
     const rows = await t.run((ctx) => ctx.db.query("devlogReads").collect());
     expect(rows).toEqual([]);
   });

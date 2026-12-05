@@ -72,7 +72,7 @@ function session(over: Partial<MeetingSession> = {}): MeetingSession {
       title: "Design review",
       startedAt: STARTED,
       source: { kind: "in-person" },
-      device: { platform: "ios", name: "Seyi's phone" },
+      device: { platform: "ios", name: "Nora's phone" },
       transcription: "on-device",
     }),
     state: "finalizing",
@@ -224,7 +224,7 @@ describe("a meeting reaches the bucket through the path a note takes", () => {
     // The seam this product discloses: a reader can tell whether the audio left
     // the machine, from the note, eight months later.
     expect(parsed.frontmatter.transcription).toBe("on-device");
-    expect(parsed.frontmatter.device).toBe("Seyi's phone (ios)");
+    expect(parsed.frontmatter.device).toBe("Nora's phone (ios)");
   });
 
   test("the folder the sheet chose is where the note goes", async () => {

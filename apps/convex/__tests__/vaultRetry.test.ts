@@ -32,11 +32,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.test");
-  const sayo = await createUser(t, "sayo@example.test");
-  await t.run((ctx) => ctx.db.insert("names", { name: "sayo", kind: "user", userId: sayo, claimedBy: sayo, claimedAt: Date.now() }));
-  const team = await createWorkspace(t, seyi, "team-retry", { kind: "shared" });
-  await addMember(t, team, sayo, "member", seyi);
+  const nora = await createUser(t, "nora@example.test");
+  const tess = await createUser(t, "tess@example.test");
+  await t.run((ctx) => ctx.db.insert("names", { name: "tess", kind: "user", userId: tess, claimedBy: tess, claimedAt: Date.now() }));
+  const team = await createWorkspace(t, nora, "team-retry", { kind: "shared" });
+  await addMember(t, team, tess, "member", nora);
   const bucket = { refusing: false };
   const backend = memoryS3(FAKE_STORAGE.bucket, {
     refuseWrite: (key) => bucket.refusing && key.startsWith(".context/vault/"),
@@ -44,12 +44,12 @@ async function world() {
   vi.stubGlobal("fetch", backend.fetchImpl);
   await seedStorageBinding(t, {
     workspaceId: team,
-    boundBy: seyi,
+    boundBy: nora,
     status: "connected",
     capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
   });
   const vaultKeys = () => [...backend.objects.keys()].filter((key) => key.startsWith(".context/vault/"));
-  return { t, seyi, sayo, team, bucket, backend, vaultKeys };
+  return { t, nora, tess, team, bucket, backend, vaultKeys };
 }
 
 async function issue(
@@ -68,8 +68,8 @@ async function audits(t: T, action: string) {
 describe("saving through a vault link", () => {
   test("a failed write leaves the link usable: a reload still describes it, a retry saves, a second save is refused", async () => {
     const w = await world();
-    const me = asUser(w.t, w.seyi);
-    const token = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
+    const me = asUser(w.t, w.nora);
+    const token = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
 
     w.bucket.refusing = true;
     const failed = await captureError(() => me.action(api.functions.vault.saveVaultLogin, { token, ...SAVE }));
@@ -95,8 +95,8 @@ describe("saving through a vault link", () => {
 
   test("two saves at once spend the link once and write one entry", async () => {
     const w = await world();
-    const me = asUser(w.t, w.seyi);
-    const token = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
+    const me = asUser(w.t, w.nora);
+    const token = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
     const results = await Promise.allSettled([
       me.action(api.functions.vault.saveVaultLogin, { token, ...SAVE }),
       me.action(api.functions.vault.saveVaultLogin, { token, ...SAVE }),
@@ -110,8 +110,8 @@ describe("saving through a vault link", () => {
 
   test("a retry after a failed write saves to the entry the link reserved, not a second one", async () => {
     const w = await world();
-    const me = asUser(w.t, w.seyi);
-    const token = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" });
+    const me = asUser(w.t, w.nora);
+    const token = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" });
     w.bucket.refusing = true;
     await captureError(() => me.action(api.functions.vault.saveVaultLogin, { token, ...SAVE }));
     const [reserved] = await w.t.run((ctx) => ctx.db.query("vaultRequests").collect());
@@ -126,23 +126,23 @@ describe("saving through a vault link", () => {
 describe("the entry an add link writes", () => {
   test("is never somebody else's: a row naming another person's entry overwrites nothing", async () => {
     const w = await world();
-    await asUser(w.t, w.seyi).action(api.functions.vault.saveVaultLogin, {
-      token: await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" }),
+    await asUser(w.t, w.nora).action(api.functions.vault.saveVaultLogin, {
+      token: await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" }),
       ...SAVE,
     });
     const [key] = w.vaultKeys();
     const before = w.backend.snapshot()[key];
-    const seyisEntry = /(v[0-9a-f]{24})\.json$/.exec(key)![1];
+    const norasEntry = /(v[0-9a-f]{24})\.json$/.exec(key)![1];
 
-    // Sayo's add link, pointed at Seyi's entry: no code path writes this, so
+    // Tess's add link, pointed at Nora's entry: no code path writes this, so
     // the row is forged directly, as a future change could forge it.
-    const token = await issue(w.t, { workspaceId: w.team, userId: w.sayo, kind: "add" });
+    const token = await issue(w.t, { workspaceId: w.team, userId: w.tess, kind: "add" });
     await w.t.run(async (ctx) => {
-      const row = (await ctx.db.query("vaultRequests").collect()).find((r) => r.userId === w.sayo)!;
-      await ctx.db.patch(row._id, { entryId: seyisEntry });
+      const row = (await ctx.db.query("vaultRequests").collect()).find((r) => r.userId === w.tess)!;
+      await ctx.db.patch(row._id, { entryId: norasEntry });
     });
-    const sayo = asUser(w.t, w.sayo);
-    const refused = await captureError(() => sayo.action(api.functions.vault.saveVaultLogin, { token, ...SAVE, password: "fake-takeover" }));
+    const tess = asUser(w.t, w.tess);
+    const refused = await captureError(() => tess.action(api.functions.vault.saveVaultLogin, { token, ...SAVE, password: "fake-takeover" }));
     expect(errorCode(refused)).toBe("VAULT_LINK_DEAD");
     expect(w.backend.snapshot()[key]).toBe(before);
     expect(w.vaultKeys()).toEqual([key]);
@@ -152,10 +152,10 @@ describe("the entry an add link writes", () => {
 describe("sharing through a vault link", () => {
   test("a failed write leaves the share link usable, and it is spent by the share that lands", async () => {
     const w = await world();
-    const me = asUser(w.t, w.seyi);
-    await me.action(api.functions.vault.saveVaultLogin, { token: await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "add" }), ...SAVE });
+    const me = asUser(w.t, w.nora);
+    await me.action(api.functions.vault.saveVaultLogin, { token: await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "add" }), ...SAVE });
     const entryId = /(v[0-9a-f]{24})\.json$/.exec(w.vaultKeys()[0])![1];
-    const token = await issue(w.t, { workspaceId: w.team, userId: w.seyi, kind: "share", entryId, handle: "sayo" });
+    const token = await issue(w.t, { workspaceId: w.team, userId: w.nora, kind: "share", entryId, handle: "tess" });
 
     w.bucket.refusing = true;
     expect(errorCode(await captureError(() => me.action(api.functions.vault.confirmVaultShare, { token })))).toBe("VAULT_STORAGE_FAILED");
@@ -163,7 +163,7 @@ describe("sharing through a vault link", () => {
     expect((await me.action(api.functions.vault.describeVaultRequest, { token })).kind).toBe("share");
 
     w.bucket.refusing = false;
-    expect(await me.action(api.functions.vault.confirmVaultShare, { token })).toEqual({ name: "Netflix", grantee: "sayo" });
+    expect(await me.action(api.functions.vault.confirmVaultShare, { token })).toEqual({ name: "Netflix", grantee: "tess" });
     expect(await audits(w.t, "vault.shared")).toHaveLength(1);
     expect(errorCode(await captureError(() => me.action(api.functions.vault.confirmVaultShare, { token })))).toBe("VAULT_LINK_DEAD");
   });

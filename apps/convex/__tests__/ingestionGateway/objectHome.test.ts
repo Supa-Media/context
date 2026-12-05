@@ -10,7 +10,7 @@ import { BINDING, ready, resolvedTicket } from "./fixtures.helpers";
 describe("the email worker's binding names the notes' home", () => {
   test("absent while the notes live in the bucket", async () => {
     const { t } = await ready();
-    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
     expect(body.binding).not.toBeNull();
     expect(body.binding.notesHome).toBeUndefined();
   });
@@ -20,7 +20,7 @@ describe("the email worker's binding names the notes' home", () => {
     await t.run(async (ctx) => {
       await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "object", since: Date.now(), backfilledAt: 1 });
     });
-    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "seyi") })).json();
+    const body = await (await ingestPost(t, BINDING, { ticket: await resolvedTicket(t, "nora") })).json();
     expect(body.binding.notesHome).toBe("object");
     expect(body.binding.notesBackfilledAt).toBe(1);
   });

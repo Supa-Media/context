@@ -617,7 +617,7 @@ describe("a browser that refuses storage", () => {
    * would, with the same `defineProperty` device `redirected()` above uses.
    */
   test("the stored shell carries no note path in its own url", async () => {
-    const opened = `${ORIGIN}/console/@seyi?note=1-projects/pay-review.md`;
+    const opened = `${ORIGIN}/console/@nora?note=1-projects/pay-review.md`;
     /*
       `url` is set on the clone as well as on the original, because `store()`
       caches `response.clone()` and a clone of a Node-built `Response` reports
@@ -647,7 +647,7 @@ describe("a browser that refuses storage", () => {
 
     const stored = worker.caches.stores.get("context-app-shell-v1")!.get("/")!;
     expect(stored.url).not.toContain("pay-review");
-    expect(stored.url).not.toContain("@seyi");
+    expect(stored.url).not.toContain("@nora");
     // And the shell is still a usable shell: the point is to drop the label,
     // not the document.
     expect(await stored.clone().text()).toBe("<!doctype html>the shell");

@@ -86,7 +86,7 @@ function mount(options: { known?: Record<string, FolderListing>; nesting?: boole
         entry: at("folder", ROOT),
         listing: known[ROOT],
         canSetVisibility: false,
-        contextLabel: "@seyi",
+        contextLabel: "@nora",
         onSelect: (path: string) => void selected.push(path),
         ...(options.nesting === false ? {} : { nesting }),
       }),

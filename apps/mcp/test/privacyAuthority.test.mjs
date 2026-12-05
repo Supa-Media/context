@@ -235,7 +235,7 @@ test("recording what the rows already say sends the row's inherit, and a real ch
 });
 
 /*
-  @shyoh, 2026-10-19: every read of one workspace failed with "Your bucket did
+  @wren, 2026-10-19: every read of one workspace failed with "Your bucket did
   not complete that request". The held rules named a row the file's parser
   refuses (a non-Markdown note, a `#` in a name, a dot folder), so rendering
   privacy.md for a read threw "would not read back" and took every read with

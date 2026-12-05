@@ -9,7 +9,7 @@
  *
  * Getting YouVersion Linker running took ten interactions: install, open the
  * permission form, tick four boxes, Approve, Start, then find the command.
- * Seyi: *"enabling a plugin is so many steps, its like enable all the
+ * Nora: *"enabling a plugin is so many steps, its like enable all the
  * permissions and then start command? its weird."*
  *
  * Two of those steps existed because the console made somebody **perform** a

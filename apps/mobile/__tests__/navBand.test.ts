@@ -38,8 +38,8 @@ import type { ConsoleContext } from "../features/console/types";
 
 function context(over: Partial<ConsoleContext> = {}): ConsoleContext {
   return {
-    id: `ws_${over.slug ?? "seyi"}`,
-    slug: "seyi",
+    id: `ws_${over.slug ?? "nora"}`,
+    slug: "nora",
     kind: "personal",
     role: "owner",
     status: "ok",
@@ -120,7 +120,7 @@ function bandElement(over: BandOver = {}, onOpenRoot: () => void = () => {}): Re
   const current =
     over.current === undefined
       ? createElement(CurrentContextPill, {
-          context: context({ slug: "seyi" }),
+          context: context({ slug: "nora" }),
           onOpenRoot,
           onSelect: () => {},
         })
@@ -146,9 +146,9 @@ describe("the context you are in", () => {
    */
   test("is drawn in the band, as a button", () => {
     const band = mountBand();
-    const pill = band.need("nav-context-seyi");
+    const pill = band.need("nav-context-nora");
     expect(pill.getAttribute("role")).toBe("button");
-    expect(band.text()).toContain("@seyi");
+    expect(band.text()).toContain("@nora");
   });
 
   /**
@@ -175,28 +175,28 @@ describe("the context you are in", () => {
   test("presses call the handler once, whatever it does", () => {
     const opened: number[] = [];
     const band = mountBand({}, () => opened.push(1));
-    band.press("nav-context-seyi");
+    band.press("nav-context-nora");
     expect(opened).toHaveLength(1);
   });
 
   /**
    * The name says where you are AND what the press does. On the strip the
-   * label was "@seyi, the context you are in", which was true of a pill whose
+   * label was "@nora, the context you are in", which was true of a pill whose
    * press went nowhere visible. This one navigates, so a screen reader is told.
    *
    * SABOTAGE: reverted the label to the strip's. Fails here.
    */
   test("says what it is and what pressing it does", () => {
     const band = mountBand();
-    expect(band.need("nav-context-seyi").getAttribute("aria-label")).toBe(
-      "@seyi, the context you are in — open its root",
+    expect(band.need("nav-context-nora").getAttribute("aria-label")).toBe(
+      "@nora, the context you are in — open its root",
     );
   });
 
   test("is absent outside a context, where there is no root to open", () => {
     // Map, Connections and Settings with nothing selected.
     const band = mountBand({ current: null });
-    expect(band.find("nav-context-seyi")).toBeNull();
+    expect(band.find("nav-context-nora")).toBeNull();
   });
 });
 
@@ -213,7 +213,7 @@ describe("the band's two rows", () => {
     const path = createElement("span", { "data-testid": "stub-path" }, "/ 1-projects");
     const band = mountBand({ path });
     const trail = band.need("nav-band-trail");
-    expect(trail.contains(band.need("nav-context-seyi"))).toBe(true);
+    expect(trail.contains(band.need("nav-context-nora"))).toBe(true);
     expect(trail.contains(band.need("stub-path"))).toBe(true);
   });
 
@@ -310,7 +310,7 @@ describe("the band's two rows", () => {
     */
     const band = mountBand({ contexts: null });
     expect(band.find("nav-band")).not.toBeNull();
-    expect(band.find("nav-context-seyi")).not.toBeNull();
+    expect(band.find("nav-context-nora")).not.toBeNull();
   });
 
   /**
@@ -346,7 +346,7 @@ describe("the band's two rows", () => {
     const stripMark = strip.need("mark-context-strip-supa");
 
     const band = mountBand();
-    const headMark = band.need("mark-nav-context-seyi");
+    const headMark = band.need("mark-nav-context-nora");
 
     const stripHeight = Number.parseFloat(getComputedStyle(stripMark).height);
     const headHeight = Number.parseFloat(getComputedStyle(headMark).height);

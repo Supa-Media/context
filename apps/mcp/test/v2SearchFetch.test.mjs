@@ -545,7 +545,7 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
     const bucket = createBucket();
     const controlPlane = createControlPlaneStub();
     restore = controlPlane.install();
-    controlPlane.addWorkspace("ws_v2sf", "seyi", {
+    controlPlane.addWorkspace("ws_v2sf", "nora", {
       provider: "r2-binding",
       bindingName: "V2SF_BUCKET",
       capabilities: { conditionalWrite: true, conditionalCreate: true },
@@ -557,7 +557,7 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
       role: "owner",
       scopes: ["context:read", "context:write", "context:private"],
       clientId: "mcp_client_v2sf_owner",
-      userId: "user_seyi",
+      userId: "user_nora",
     });
     // Team tier: no private grant, so a `private` note is not theirs to see.
     await controlPlane.addGrant({
@@ -566,7 +566,7 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
       role: "owner",
       scopes: ["context:read", "context:write"],
       clientId: "mcp_client_v2sf_team",
-      userId: "user_seyi",
+      userId: "user_nora",
     });
     await controlPlane.addGrant({
       accessToken: GPT_TOKEN,
@@ -575,7 +575,7 @@ describe("end to end through callToolForSession", { concurrency: false }, () => 
       scopes: ["context:read", "context:write", "context:private"],
       clientId: "mcp_client_v2sf_gpt",
       clientName: "ChatGPT",
-      userId: "user_seyi",
+      userId: "user_nora",
     });
     env = {
       CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace,

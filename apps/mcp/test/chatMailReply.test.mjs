@@ -24,7 +24,7 @@ const PATH = "areas/growth/mail/tex-group-chats.md";
 const CHAT = "mb_abcdefgh12";
 const RULES = [{ prefix: "areas", vis: "team" }];
 
-const line = (fields = {}) => ({ path: PATH, at: "2026-11-29T10:00:00.000Z", from: "architect", app: "Architect (@seyi)", to: "tex-group-chats", toOwner: null, mailKind: "note", text: "status?", ...fields });
+const line = (fields = {}) => ({ path: PATH, at: "2026-11-29T10:00:00.000Z", from: "architect", app: "Architect (@nora)", to: "tex-group-chats", toOwner: null, mailKind: "note", text: "status?", ...fields });
 const chatBox = { mailboxId: CHAT, name: "tex-group-chats", chat: true, own: false };
 
 /** A delivery env whose texting Worker must never be asked: a chat's line goes to its check-in, not a job. */
@@ -81,7 +81,7 @@ test("a refused or failing wake delivers nothing and never fails the send", asyn
 /** A note on a memory store, served as a shared workspace's, with the actor and mail seat the test sets. */
 async function world(clientId) {
   const base = createMemoryStore();
-  await base.put("areas/about.md", "---\nowner: \"@seyi\"\n---\n\n# Areas\n");
+  await base.put("areas/about.md", "---\nowner: \"@nora\"\n---\n\n# Areas\n");
   await base.put(PATH, "---\nrole: mail\n---\n\n# Tex group chats\n");
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }], notes: [] },
@@ -104,7 +104,7 @@ test("a group chat's Tex sending unjoined keeps its chat mailbox on the note, on
 
 test("a 1:1 Tex sending as tex does not take the group chat's seat (existing behaviour)", async () => {
   const { store, seats } = await world("context_texts");
-  store.actor.name = "@seyi";
+  store.actor.name = "@nora";
   await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: PATH, mail: { text: "hi", to: "architect" } });
   assert.deepEqual(seats, []);
 });

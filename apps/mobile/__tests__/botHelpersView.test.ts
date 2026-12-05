@@ -43,7 +43,7 @@ import { all, entry, host, mount, one, press, strip, unmountAll, windowOf } from
 const NOW = Date.parse("2026-11-27T19:20:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const later = (hours: number) => new Date(NOW + hours * 3_600_000).toISOString();
-const CARD: ListNote = { path: "bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@seyi" } };
+const CARD: ListNote = { path: "bots/grok-bot/about.md", properties: { holder: "Grok Bot", kind: "agent", bot: "grok", belongs_to: "@nora" } };
 // As the gateway writes a helper's note (`@context/shared/src/botHelpers.cjs` `helperNote`), then as it goes.
 const helper = (slug: string, properties: Record<string, string>): ListNote => ({
   path: `bots/grok-bot/helpers/2026-11-27-${slug}.md`,
@@ -52,7 +52,7 @@ const helper = (slug: string, properties: Record<string, string>): ListNote => (
 const NOTES: ListNote[] = [
   { path: "areas/about.md", properties: { agents: ["Grok Bot", "Architect"] } },
   CARD,
-  { path: "bots/architect/about.md", properties: { holder: "Architect", kind: "agent", bot: "grok", belongs_to: "@seyi" } },
+  { path: "bots/architect/about.md", properties: { holder: "Architect", kind: "agent", bot: "grok", belongs_to: "@nora" } },
   helper("fix-search", { task: "Fix the reading-list search miss", progress: "Opened PR #3744, CI running" }),
   helper("calendar-sync", { task: "Check the calendar sync", status: "waiting", started: ago(3), progress: "Asked Calendar about the token" }),
   helper("old", { task: "Tidy the scorecard", status: "done", ended: ago(120), progress: "Merged" }),

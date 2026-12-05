@@ -8,7 +8,7 @@ import { expect } from "vitest";
  * A handler has more than one `return` — the success path and an early answer
  * for a malformed body — and a field added to the quiet one reaches the same
  * anonymous crawler on every bad request. Pinning the last literal, or the
- * first, is pinning half a route: measured, `owner: "seyi", notes: 42` on
+ * first, is pinning half a route: measured, `owner: "nora", notes: 42` on
  * either handler's early return passed all 39 checks here and the whole 1543
  * convex suite.
  *

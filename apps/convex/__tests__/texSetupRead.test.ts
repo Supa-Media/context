@@ -53,7 +53,7 @@ function seenBy(held: Held, path: string): boolean {
   return canSee(path, "team", rules, overrides, new Set());
 }
 
-async function world(): Promise<PinnedWorld & { sayoOwn: string }> {
+async function world(): Promise<PinnedWorld & { tessOwn: string }> {
   const w = await pinnedWorld();
   const staff = asUser(w.t, w.staff);
   for (const path of [SETUP, SKILL, HELPER, BESIDE]) {
@@ -62,14 +62,14 @@ async function world(): Promise<PinnedWorld & { sayoOwn: string }> {
   // The staff folder is members-only `team`, as `ai/` is in production.
   await setRow(w, "ai", "team");
   await migrate(w);
-  const sayoOwn = (await w.t.run(async (ctx) => (await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", "sayo")).unique())!._id)) as string;
-  const sayoOwnId = sayoOwn as never;
-  await seedStorageBinding(w.t, { workspaceId: sayoOwnId, boundBy: w.sayo, bucket: "sayo-own-bucket" });
+  const tessOwn = (await w.t.run(async (ctx) => (await ctx.db.query("workspaces").withIndex("by_slug", (q) => q.eq("slug", "tess")).unique())!._id)) as string;
+  const tessOwnId = tessOwn as never;
+  await seedStorageBinding(w.t, { workspaceId: tessOwnId, boundBy: w.tess, bucket: "tess-own-bucket" });
   for (const clientId of ["context_texts", "context_heartbeat", "mcp_client_setup_app"]) await registerClient(w.t, clientId);
-  await seedConnectedClient(w.t, { workspaceId: sayoOwnId, userId: w.sayo, clientId: "context_texts", accessToken: TEX_TOKEN, scopes: ["context:read", "context:write"] });
-  await seedConnectedClient(w.t, { workspaceId: sayoOwnId, userId: w.sayo, clientId: "context_heartbeat", accessToken: GROUP_TOKEN, scopes: ["context:read"] });
-  await seedConnectedClient(w.t, { workspaceId: sayoOwnId, userId: w.sayo, clientId: "mcp_client_setup_app", accessToken: APP_TOKEN, scopes: ["context:read", "context:write"] });
-  return { ...w, sayoOwn };
+  await seedConnectedClient(w.t, { workspaceId: tessOwnId, userId: w.tess, clientId: "context_texts", accessToken: TEX_TOKEN, scopes: ["context:read", "context:write"] });
+  await seedConnectedClient(w.t, { workspaceId: tessOwnId, userId: w.tess, clientId: "context_heartbeat", accessToken: GROUP_TOKEN, scopes: ["context:read"] });
+  await seedConnectedClient(w.t, { workspaceId: tessOwnId, userId: w.tess, clientId: "mcp_client_setup_app", accessToken: APP_TOKEN, scopes: ["context:read", "context:write"] });
+  return { ...w, tessOwn };
 }
 
 async function binding(w: PinnedWorld, accessToken: string, workspaceId: string, setupRead: boolean) {
@@ -103,9 +103,9 @@ describe("Tex's setup read of the pin", () => {
 
   test("no workspace but the pin is opened by a setup read", async () => {
     const w = await world();
-    expect((await binding(w, TEX_TOKEN, w.sayoOwn, true)).binding).toBeNull();
+    expect((await binding(w, TEX_TOKEN, w.tessOwn, true)).binding).toBeNull();
     // And the same token's ordinary read of its own workspace still works.
-    expect((await binding(w, TEX_TOKEN, w.sayoOwn, false)).binding?.workspaceId).toBe(w.sayoOwn);
+    expect((await binding(w, TEX_TOKEN, w.tessOwn, false)).binding?.workspaceId).toBe(w.tessOwn);
   });
 });
 

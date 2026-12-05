@@ -2,7 +2,7 @@
  * A note's version names where the note is (`tools/etagPlace.js`).
  *
  * The incident (2026-11-17): a Tex job read `@harbor-care/projects/…`, then
- * wrote the bare path, which addressed its own `@seyi`, with the etag it had
+ * wrote the bare path, which addressed its own `@nora`, with the etag it had
  * read. It was told "conflict" four times and left a second copy. Here the
  * same shape: TOKEN_EDITOR owns `@mine` and edits `@theirs`, and both hold
  * `1-projects/shared-name.md`.

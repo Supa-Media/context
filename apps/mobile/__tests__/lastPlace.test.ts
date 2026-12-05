@@ -40,7 +40,7 @@ import {
 const LISTED = true;
 
 const CONTEXTS = [
-  { slug: "seyi", role: "owner" },
+  { slug: "nora", role: "owner" },
   { slug: "supa", role: "editor" },
 ];
 
@@ -85,10 +85,10 @@ describe("what a device remembers", () => {
     // that has not changed is the one that mattered: it is still one key, so
     // nothing accumulates on the device without bound.
     await rememberPlace(store, { slug: "supa", note: "a.md" });
-    await rememberPlace(store, { slug: "seyi", note: "b.md" });
-    expect(await recallPlace(store)).toEqual({ slug: "seyi", note: "b.md" });
+    await rememberPlace(store, { slug: "nora", note: "b.md" });
+    expect(await recallPlace(store)).toEqual({ slug: "nora", note: "b.md" });
     expect(await recallPlaces(store)).toEqual([
-      { slug: "seyi", note: "b.md" },
+      { slug: "nora", note: "b.md" },
       { slug: "supa", note: "a.md" },
     ]);
     expect(placeKeys(await store.keys())).toHaveLength(1);
@@ -102,12 +102,12 @@ describe("what a device remembers", () => {
       *every* entry rather than the head, because the log is where a future
       field would arrive unnoticed.
     */
-    await rememberPlace(store, { slug: "seyi", note: null });
+    await rememberPlace(store, { slug: "nora", note: null });
     await rememberPlace(store, { slug: "supa", note: "1-projects/a.md" });
     const [key] = placeKeys(await store.keys());
     expect(JSON.parse((await store.get(key!))!)).toEqual([
       { slug: "supa", note: "1-projects/a.md" },
-      { slug: "seyi", note: null },
+      { slug: "nora", note: null },
     ]);
   });
 });
@@ -145,7 +145,7 @@ describe("a record read back off a device is not trusted", () => {
   });
 
   test("a slug that would build a different URL than it names is refused", async () => {
-    for (const slug of ["../seyi", "supa/settings", "a?b", "@supa", "", "sup a"]) {
+    for (const slug of ["../nora", "supa/settings", "a?b", "@supa", "", "sup a"]) {
       await seed({ slug, note: null });
       expect(await recallPlace(store)).toBeNull();
     }
@@ -235,7 +235,7 @@ describe("where a remembered place sends somebody", () => {
     */
     expect(landingStep(CONTEXTS, { slug: "gone", note: "a.md" }, LISTED)).toEqual({
       action: "redirect",
-      href: "/console/@seyi",
+      href: "/console/@nora",
     });
   });
 
@@ -250,7 +250,7 @@ describe("where a remembered place sends somebody", () => {
     // first of the list.
     expect(landingStep(CONTEXTS, null, LISTED)).toEqual({
       action: "redirect",
-      href: "/console/@seyi",
+      href: "/console/@nora",
     });
   });
 
@@ -463,7 +463,7 @@ describe("the log is ordered by recency, and it is the strip's order", () => {
   });
 
   test("a file that is not a list answers empty rather than guessing", async () => {
-    await store.set("context.lc.place.v3.visits", JSON.stringify({ slug: "seyi", note: null }));
+    await store.set("context.lc.place.v3.visits", JSON.stringify({ slug: "nora", note: null }));
     expect(await recallPlaces(store)).toEqual([]);
     expect(await recallPlace(store)).toBeNull();
   });
@@ -486,25 +486,25 @@ describe("the log is ordered by recency, and it is the strip's order", () => {
     await store.set(
       "context.lc.place.v3.visits",
       JSON.stringify([
-        { slug: "seyi", note: "a.md" },
+        { slug: "nora", note: "a.md" },
         { slug: "supa", note: "../../etc/passwd" },
         { slug: "third", note: "/rooted.md" },
       ]),
     );
-    expect(await recallPlaces(store)).toEqual([{ slug: "seyi", note: "a.md" }]);
+    expect(await recallPlaces(store)).toEqual([{ slug: "nora", note: "a.md" }]);
   });
 });
 
 describe("where pressing a context sends somebody", () => {
   const PLACES = [
-    { slug: "seyi", note: "1-projects/a.md" },
+    { slug: "nora", note: "1-projects/a.md" },
     { slug: "supa", note: null },
   ];
 
   test("the path they had open there, not that context's root", () => {
-    expect(lastPathFor(PLACES, "seyi")).toBe("1-projects/a.md");
-    expect(contextHrefFor(PLACES, CONTEXTS, "seyi")).toBe(
-      "/console/@seyi?note=1-projects%2Fa.md",
+    expect(lastPathFor(PLACES, "nora")).toBe("1-projects/a.md");
+    expect(contextHrefFor(PLACES, CONTEXTS, "nora")).toBe(
+      "/console/@nora?note=1-projects%2Fa.md",
     );
   });
 
@@ -515,7 +515,7 @@ describe("where pressing a context sends somebody", () => {
   test("its root when nothing is remembered about it", () => {
     expect(lastPathFor(PLACES, "supa")).toBeNull();
     expect(contextHrefFor(PLACES, CONTEXTS, "supa")).toBe("/console/@supa");
-    expect(contextHrefFor([], CONTEXTS, "seyi")).toBe("/console/@seyi");
+    expect(contextHrefFor([], CONTEXTS, "nora")).toBe("/console/@nora");
   });
 
   /**
@@ -541,11 +541,11 @@ describe("where pressing a context sends somebody", () => {
    * stops the `resolves: () => false` half from passing by never having worked.
    */
   test("its root when the caller says the path is gone", () => {
-    expect(contextHrefFor(PLACES, CONTEXTS, "seyi", { resolves: () => false })).toBe(
-      "/console/@seyi",
+    expect(contextHrefFor(PLACES, CONTEXTS, "nora", { resolves: () => false })).toBe(
+      "/console/@nora",
     );
-    expect(contextHrefFor(PLACES, CONTEXTS, "seyi", { resolves: () => true })).toBe(
-      "/console/@seyi?note=1-projects%2Fa.md",
+    expect(contextHrefFor(PLACES, CONTEXTS, "nora", { resolves: () => true })).toBe(
+      "/console/@nora?note=1-projects%2Fa.md",
     );
   });
 
@@ -553,7 +553,7 @@ describe("where pressing a context sends somebody", () => {
     // The same rule the landing keeps: this produces a console URL and nothing
     // else. It mints no token, and the URL it produces is gated exactly as a
     // typed one is.
-    const href = contextHrefFor(PLACES, CONTEXTS, "seyi");
+    const href = contextHrefFor(PLACES, CONTEXTS, "nora");
     expect(href.startsWith("/console/")).toBe(true);
     expect(href).not.toMatch(/token|key|secret|Bearer/i);
   });

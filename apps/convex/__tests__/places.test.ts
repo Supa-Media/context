@@ -103,11 +103,11 @@ afterEach(() => {
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.invalid");
+  const nora = await createUser(t, "nora@example.invalid");
   const jon = await createUser(t, "jon@example.invalid");
-  const ws = await createWorkspace(t, seyi, "northwind", { kind: "shared" });
-  await addMember(t, ws, jon, "member", seyi);
-  return { t, seyi, jon, ws };
+  const ws = await createWorkspace(t, nora, "northwind", { kind: "shared" });
+  await addMember(t, ws, jon, "member", nora);
+  return { t, nora, jon, ws };
 }
 
 const allPins = (t: TestConvex) => t.run((ctx) => ctx.db.query("placePins").collect());
@@ -120,15 +120,15 @@ describe("pins", () => {
   });
 
   test("a pin is the pinner's alone, and goes last", async () => {
-    const { t, seyi, jon, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, jon, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
     await me.mutation(pin, { workspaceId: ws, path: "Projects/Launch plan.md", kind: "note" });
     expect((await me.query(listPins, { workspaceId: ws })).map((p) => [p.path, p.kind])).toEqual([
       ["Clients", "folder"],
       ["Projects/Launch plan.md", "note"],
     ]);
-    // Jon sees his own Home, not Seyi's.
+    // Jon sees his own Home, not Nora's.
     expect(await asUser(t, jon).query(listPins, { workspaceId: ws })).toEqual([]);
     await asUser(t, jon).mutation(pin, { workspaceId: ws, path: "Brand", kind: "folder" });
     expect((await me.query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual([
@@ -138,16 +138,16 @@ describe("pins", () => {
   });
 
   test("pinning twice keeps one row; a trailing slash is the same folder", async () => {
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
     await me.mutation(pin, { workspaceId: ws, path: "Clients/", kind: "folder" });
     expect(await allPins(t)).toHaveLength(1);
   });
 
   test("unpin removes only that pin", async () => {
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
     await me.mutation(pin, { workspaceId: ws, path: "Brand", kind: "folder" });
     await me.mutation(unpin, { workspaceId: ws, path: "Clients" });
@@ -157,8 +157,8 @@ describe("pins", () => {
   });
 
   test("reorder is exactly the order asked for", async () => {
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     for (const path of ["A", "B", "C"]) await me.mutation(pin, { workspaceId: ws, path, kind: "folder" });
     await me.mutation(reorderPins, { workspaceId: ws, paths: ["C", "A", "B"] });
     expect((await me.query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual(["C", "A", "B"]);
@@ -183,8 +183,8 @@ describe("pins", () => {
   });
 
   test("a path that is not a path is refused", async () => {
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     for (const path of ["", "/", "../x", "a/../b", "a\nb"]) {
       await expect(me.mutation(pin, { workspaceId: ws, path, kind: "folder" })).rejects.toThrow();
     }
@@ -192,12 +192,12 @@ describe("pins", () => {
   });
 
   test("there is a ceiling on pins in one workspace", async () => {
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await t.run(async (ctx) => {
       for (let i = 0; i < 60; i++) {
         await ctx.db.insert("placePins", {
-          userId: seyi,
+          userId: nora,
           workspaceId: ws,
           path: `n${i}.md`,
           kind: "note",
@@ -218,8 +218,8 @@ describe("opens", () => {
     vi.useFakeTimers();
     const start = Date.UTC(2026, 8, 1, 12);
     vi.setSystemTime(start);
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     for (let i = 0; i < 3; i++) await me.mutation(recordOpen, { workspaceId: ws, path: "Meetings" });
     await me.mutation(recordOpen, { workspaceId: ws, path: "Projects" });
     vi.setSystemTime(start + DAY);
@@ -238,8 +238,8 @@ describe("opens", () => {
     vi.useFakeTimers();
     const start = Date.UTC(2026, 8, 1, 12);
     vi.setSystemTime(start);
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     for (let i = 0; i < 5; i++) await me.mutation(recordOpen, { workspaceId: ws, path: "Old" });
     vi.setSystemTime(start + 20 * DAY);
     await me.mutation(recordOpen, { workspaceId: ws, path: "New" });
@@ -251,8 +251,8 @@ describe("opens", () => {
   });
 
   test("opens are the opener's alone", async () => {
-    const { t, seyi, jon, ws } = await world();
-    await asUser(t, seyi).mutation(recordOpen, { workspaceId: ws, path: "Clients" });
+    const { t, nora, jon, ws } = await world();
+    await asUser(t, nora).mutation(recordOpen, { workspaceId: ws, path: "Clients" });
     expect(await asUser(t, jon).query(mostOpened, { workspaceId: ws })).toEqual([]);
     expect(await t.query(mostOpened, { workspaceId: ws })).toEqual([]);
   });
@@ -265,12 +265,12 @@ describe("opens", () => {
   });
 
   test("the stalest row makes room at the ceiling", async () => {
-    const { t, seyi, ws } = await world();
+    const { t, nora, ws } = await world();
     const today = Math.floor(Date.now() / DAY);
     await t.run(async (ctx) => {
       for (let i = 0; i < 300; i++) {
         await ctx.db.insert("placeOpens", {
-          userId: seyi,
+          userId: nora,
           workspaceId: ws,
           path: `f${i}`,
           days: [{ day: today, n: 1 }],
@@ -278,7 +278,7 @@ describe("opens", () => {
         });
       }
     });
-    await asUser(t, seyi).mutation(recordOpen, { workspaceId: ws, path: "fresh" });
+    await asUser(t, nora).mutation(recordOpen, { workspaceId: ws, path: "fresh" });
     const paths = (await allOpens(t)).map((row) => row.path);
     expect(paths).toHaveLength(300);
     expect(paths).toContain("fresh");
@@ -288,9 +288,9 @@ describe("opens", () => {
 
 describe("places follow a move", () => {
   test("exact paths and everything under a folder, in that workspace only", async () => {
-    const { t, seyi, ws } = await world();
-    const other = await createWorkspace(t, seyi, "elsewhere");
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const other = await createWorkspace(t, nora, "elsewhere");
+    const me = asUser(t, nora);
     await me.mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
     await me.mutation(pin, { workspaceId: ws, path: "Clients/Acme/brief.md", kind: "note" });
     await me.mutation(pin, { workspaceId: ws, path: "Clients-old", kind: "folder" });
@@ -320,18 +320,18 @@ describe("places follow a move", () => {
   });
 
   test("a member who may not see where it went keeps the old path, and is never handed the new one", async () => {
-    // Seyi moves a folder into one Jon cannot see. Rewriting Jon's pin would
-    // hand him that folder's path; his stays put, and stops showing. Seyi's follows.
-    const { t, seyi, jon, ws } = await world();
+    // Nora moves a folder into one Jon cannot see. Rewriting Jon's pin would
+    // hand him that folder's path; his stays put, and stops showing. Nora's follows.
+    const { t, nora, jon, ws } = await world();
     await asUser(t, jon).mutation(pin, { workspaceId: ws, path: "Clients/brief.md", kind: "note" });
     await asUser(t, jon).mutation(recordOpen, { workspaceId: ws, path: "Clients" });
-    await asUser(t, seyi).mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
+    await asUser(t, nora).mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
     await retarget(t, ws, "Clients", "2-areas/hr/Clients");
     expect((await asUser(t, jon).query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual([
       "Clients/brief.md",
     ]);
     expect((await asUser(t, jon).query(mostOpened, { workspaceId: ws })).map((r) => r.path)).toEqual(["Clients"]);
-    expect((await asUser(t, seyi).query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual([
+    expect((await asUser(t, nora).query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual([
       "2-areas/hr/Clients",
     ]);
   });
@@ -349,15 +349,15 @@ describe("places follow a move", () => {
   });
 
   test("rules that do not parse move nobody's places", async () => {
-    const { t, seyi, ws } = await world();
-    await asUser(t, seyi).mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
+    const { t, nora, ws } = await world();
+    await asUser(t, nora).mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
     await retarget(t, ws, "Clients", "Work/Clients", { invalid: true, folders: [], notes: [] });
-    expect((await asUser(t, seyi).query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual(["Clients"]);
+    expect((await asUser(t, nora).query(listPins, { workspaceId: ws })).map((p) => p.path)).toEqual(["Clients"]);
   });
 
   test("landing on a place already there merges rather than duplicating", async () => {
-    const { t, seyi, ws } = await world();
-    const me = asUser(t, seyi);
+    const { t, nora, ws } = await world();
+    const me = asUser(t, nora);
     await me.mutation(pin, { workspaceId: ws, path: "A", kind: "folder" });
     await me.mutation(pin, { workspaceId: ws, path: "B", kind: "folder" });
     await me.mutation(recordOpen, { workspaceId: ws, path: "A" });
@@ -410,12 +410,12 @@ describe("places follow a move", () => {
 
 describe("places leave with their person", () => {
   test("removed from the workspace: that person's places go, everyone else's stay", async () => {
-    const { t, seyi, jon, ws } = await world();
+    const { t, nora, jon, ws } = await world();
     await asUser(t, jon).mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
     await asUser(t, jon).mutation(recordOpen, { workspaceId: ws, path: "Clients" });
-    await asUser(t, seyi).mutation(pin, { workspaceId: ws, path: "Brand", kind: "folder" });
-    await asUser(t, seyi).mutation(api.functions.workspaces.removeMember, { workspaceId: ws, userId: jon });
-    expect((await allPins(t)).map((row) => row.userId)).toEqual([seyi]);
+    await asUser(t, nora).mutation(pin, { workspaceId: ws, path: "Brand", kind: "folder" });
+    await asUser(t, nora).mutation(api.functions.workspaces.removeMember, { workspaceId: ws, userId: jon });
+    expect((await allPins(t)).map((row) => row.userId)).toEqual([nora]);
     expect(await allOpens(t)).toEqual([]);
   });
 
@@ -436,10 +436,10 @@ describe("places leave with their person", () => {
   });
 
   test("deleting the workspace takes every member's places in it", async () => {
-    const { t, seyi, jon, ws } = await world();
+    const { t, nora, jon, ws } = await world();
     await asUser(t, jon).mutation(pin, { workspaceId: ws, path: "Clients", kind: "folder" });
-    await asUser(t, seyi).mutation(recordOpen, { workspaceId: ws, path: "Clients" });
-    await asUser(t, seyi).mutation(api.functions.account.deleteWorkspace, {
+    await asUser(t, nora).mutation(recordOpen, { workspaceId: ws, path: "Clients" });
+    await asUser(t, nora).mutation(api.functions.account.deleteWorkspace, {
       workspaceId: ws,
       confirmSlug: "northwind",
     });

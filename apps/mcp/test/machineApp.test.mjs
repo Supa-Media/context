@@ -46,7 +46,7 @@ function setupWorld() {
     },
     async texMachineChatPeople(userId, groupKey) {
       // Mirrors `chatPeopleAs`: only one of the chat's people gets them.
-      const people = [{ userId: "user_owner", handle: "seyi" }, { userId: "user_ade", handle: "ade" }];
+      const people = [{ userId: "user_owner", handle: "nora" }, { userId: "user_ade", handle: "ade" }];
       return groupKey === CHAT && people.some((person) => person.userId === userId) ? people : null;
     },
     async texMachineChatDetach(userId, machineId, groupKey) {
@@ -196,7 +196,7 @@ test("an ask names who asked, never the chat's key", async () => {
 
 test("a chat's people come with their ids, only for one of them", async () => {
   const { ask } = await setup();
-  assert.deepEqual((await ask("/machines/app/chat-people", { chat: CHAT }, app("user_owner", "editor"))).body, { ok: true, people: [{ userId: "user_owner", handle: "seyi" }, { userId: "user_ade", handle: "ade" }] });
+  assert.deepEqual((await ask("/machines/app/chat-people", { chat: CHAT }, app("user_owner", "editor"))).body, { ok: true, people: [{ userId: "user_owner", handle: "nora" }, { userId: "user_ade", handle: "ade" }] });
   assert.deepEqual((await ask("/machines/app/chat-people", { chat: CHAT }, app("user_member", "member"))).body, { ok: false, code: "unknown_chat" });
 });
 

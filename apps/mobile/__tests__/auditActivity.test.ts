@@ -20,14 +20,14 @@ function event(partial: Partial<ConsoleAuditEvent>): ConsoleAuditEvent {
     eventId: `e${seq}`,
     action: "file.write",
     actorUserId: "u1",
-    actorEmail: "seyi@example.com",
+    actorEmail: "nora@example.com",
     paths: ["1-projects/board-update.md"],
     at: NOW - MINUTE,
     ...partial,
   };
 }
 const renewal = (at: number) => event({ action: "agent.session.renewed", paths: [], at });
-const names = new Map([["u1", "Seyi"]]);
+const names = new Map([["u1", "Nora"]]);
 
 describe("the activity page", () => {
   test("routine sign-ins are hidden by default and counted, so the page shows real changes", () => {
@@ -39,7 +39,7 @@ describe("the activity page", () => {
     expect(page.days).toHaveLength(1);
     expect(page.days[0]?.rows).toHaveLength(1);
     expect(page.days[0]?.rows[0]?.sentence).toEqual({
-      actor: "Seyi",
+      actor: "Nora",
       verb: "edited",
       subject: "board-update",
     });
@@ -72,7 +72,7 @@ describe("the activity page", () => {
     expect(page.days.map((day) => day.label)).toEqual(["Today", "Yesterday", "Tue, Sep 22"]);
     expect(page.days[1]?.rows[0]?.when).toBe("6:12 PM");
     expect(page.days[1]?.rows[0]?.sentence).toEqual({
-      actor: "Seyi",
+      actor: "Nora",
       verb: "invited somebody",
       subject: null,
     });
@@ -108,7 +108,7 @@ describe("the activity page", () => {
     expect(verbs("people")).toEqual(["shared"]);
     const shared = buildActivity([events[1]!], { filter: "all", showRoutine: false, now: NOW, names });
     expect(shared.days[0]?.rows[0]?.sentence).toEqual({
-      actor: "Seyi",
+      actor: "Nora",
       verb: "shared",
       subject: "board-update",
       rest: " with somebody",
@@ -143,7 +143,7 @@ describe("the activity page", () => {
       { filter: "all", showRoutine: false, now: NOW, names },
     );
     expect(inbox.days[0]?.rows[0]?.sentence).toEqual({
-      actor: "Seyi",
+      actor: "Nora",
       verb: "edited",
       subject: "3 notes",
       rest: " in 0-inbox",
@@ -154,7 +154,7 @@ describe("the activity page", () => {
       [event({ action: "file.move", paths: ["0-inbox/plan.md", "1-projects/plan.md"] })],
       { filter: "all", showRoutine: false, now: NOW, names },
     );
-    expect(moved.days[0]?.rows[0]?.sentence).toEqual({ actor: "Seyi", verb: "moved", subject: "plan" });
+    expect(moved.days[0]?.rows[0]?.sentence).toEqual({ actor: "Nora", verb: "moved", subject: "plan" });
     expect(moved.days[0]?.rows[0]?.detail).toBe("to 1-projects");
   });
 
@@ -203,11 +203,11 @@ describe("the person filter", () => {
       renewal(NOW - 4 * MINUTE),
     ];
     const everyone = buildActivity(trail, { filter: "all", showRoutine: false, now: NOW, names });
-    expect(everyone.people).toEqual(["Seyi", "lk@example.com", "Finance"]);
+    expect(everyone.people).toEqual(["Nora", "lk@example.com", "Finance"]);
 
     const lk = buildActivity(trail, { filter: "all", showRoutine: false, now: NOW, names, who: "lk@example.com" });
     expect(lk.days.flatMap((day) => day.rows.map((row) => row.actor.name))).toEqual(["lk@example.com"]);
-    // Seyi's hidden sign-in is not LK's to count.
+    // Nora's hidden sign-in is not LK's to count.
     expect(lk.hiddenRoutine).toBe(0);
     // The menu still lists everybody, so the pick can be changed.
     expect(lk.people).toEqual(everyone.people);
@@ -227,18 +227,18 @@ describe("the person filter", () => {
 
 describe("who the sentence names", () => {
   test("an event that carries only an address still gets the member's name", () => {
-    const byEmail = new Map([["seyi@example.com", "Seyi"]]);
-    expect(activityActor(event({ actorUserId: undefined, actorEmail: "Seyi@Example.com" }), byEmail).name).toBe(
-      "Seyi",
+    const byEmail = new Map([["nora@example.com", "Nora"]]);
+    expect(activityActor(event({ actorUserId: undefined, actorEmail: "Nora@Example.com" }), byEmail).name).toBe(
+      "Nora",
     );
   });
 
   // Seyi, 2026-12-05: the bot, else the person, else "An agent"; never the app or a client id.
   // Sabotage: `activityActor` naming the client id again fails this.
   test("the bot, then a member's name, then their email, then 'An agent', never an app or a raw id", () => {
-    expect(activityActor(event({}), names)).toEqual({ name: "Seyi", isAgent: false });
+    expect(activityActor(event({}), names)).toEqual({ name: "Nora", isAgent: false });
     expect(activityActor(event({ actorBot: "Finance", actorClientId: "Claude" }), names)).toEqual({ name: "Finance", isAgent: true });
-    expect(activityActor(event({ actorUserId: "u9" }), names).name).toBe("seyi@example.com");
+    expect(activityActor(event({ actorUserId: "u9" }), names).name).toBe("nora@example.com");
     expect(
       activityActor(event({ actorUserId: undefined, actorEmail: undefined, actorClientId: "Claude" }), names),
     ).toEqual({ name: "An agent", isAgent: true });

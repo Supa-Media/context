@@ -1,6 +1,6 @@
 /**
  * The person's own Tex history file, shared with someone by name, opens for them (Dev2, 2026-11-10: a history file
- * @shyoh shared showed in Shared with me and said "This note isn't shared with you any more" when opened).
+ * @wren shared showed in Shared with me and said "This note isn't shared with you any more" when opened).
  *
  * The history file is the one non-Markdown file a row may be shared by (`takesOwnVisibility`), so the grant read
  * takes it too: read only, with the ledger's JSON whole, and titled "Tex history" in the list. Any other file that is

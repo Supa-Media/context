@@ -208,7 +208,7 @@ describe("a projection pass the control plane runs itself", () => {
   test("fills from the bucket's own listing, with no R2 index at all", async () => {
     // The three stuck contexts were provisioned before any of this existed,
     // with no guarantee anybody ever searched them into having an index. The
-    // copy walked that index's docmap and built it first; on @seyi
+    // copy walked that index's docmap and built it first; on @nora
     // (2026-10-08) building it never converged and took every pass with it.
     // The census is the listing now, so no index is needed and none is built.
     const store = bucket();

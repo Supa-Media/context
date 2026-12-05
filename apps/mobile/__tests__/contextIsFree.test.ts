@@ -176,7 +176,7 @@ describe("choosing storage, while Context is free", () => {
       const root = mount(() =>
         createElement(SettingsStorageChoice, {
           workspaceId: "w1",
-          contextName: "@seyi",
+          contextName: "@nora",
           connect: async () => ({ status: "ok" }),
         }),
       );
@@ -196,7 +196,7 @@ describe("choosing storage, while Context is free", () => {
     const root = mount(() =>
       createElement(SettingsStorageChoice, {
         workspaceId: "w1",
-        contextName: "@seyi",
+        contextName: "@nora",
         connect: async () => ({ status: "ok" }),
       }),
     );
@@ -207,7 +207,7 @@ describe("choosing storage, while Context is free", () => {
     const root = mount(() =>
       createElement(ManagedSettling, {
         state: { paid: false, free: true, storageReady: false, slow: false },
-        contextName: "@seyi",
+        contextName: "@nora",
         onUseOwnStorage: () => {},
         onRetry: () => {},
       }),

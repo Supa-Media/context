@@ -320,8 +320,8 @@ describe("the readable half of a link", () => {
   describe("what a title becomes", () => {
     test("words are joined by hyphens, and the owner's case is kept", () => {
       expect(shareSlug("Chapter transition")).toBe("Chapter-transition");
-      expect(shareSlug("Onboarding — All Public Worship")).toBe(
-        "Onboarding-All-Public-Worship",
+      expect(shareSlug("Onboarding — All Harbor Choir")).toBe(
+        "Onboarding-All-Harbor-Choir",
       );
     });
 
@@ -707,8 +707,8 @@ describe("what the page actually renders", () => {
 
 describe("a short link's address", () => {
   test("the @ is stripped, so one form of the name exists downstream", () => {
-    expect(shortLinkAddress("@seyi", "intake")).toEqual({
-      handle: "seyi",
+    expect(shortLinkAddress("@nora", "intake")).toEqual({
+      handle: "nora",
       slug: "intake",
     });
   });
@@ -717,9 +717,9 @@ describe("a short link's address", () => {
     // This is the one failure the route may tell apart, and it is answered
     // without asking the server anything — so it says nothing about whether
     // any particular short link exists.
-    expect(shortLinkAddress("seyi", "intake")).toBeNull();
+    expect(shortLinkAddress("nora", "intake")).toBeNull();
     expect(shortLinkAddress(null, "intake")).toBeNull();
-    expect(shortLinkAddress("@seyi", null)).toBeNull();
+    expect(shortLinkAddress("@nora", null)).toBeNull();
   });
 
   test("the shape agrees with the router's and the control plane's copies", () => {
@@ -729,7 +729,7 @@ describe("a short link's address", () => {
       // The case is named in the value rather than in a message, because
       // jest's `expect` takes one argument and a bare `true`/`false` mismatch
       // says nothing about which case failed.
-      expect([item.segment, shortLinkAddress("@seyi", item.segment) !== null]).toEqual([
+      expect([item.segment, shortLinkAddress("@nora", item.segment) !== null]).toEqual([
         item.segment,
         item.parses,
       ]);
@@ -740,17 +740,17 @@ describe("a short link's address", () => {
   });
 
   test("the URL carries the @ back, with a note inside it in the query", () => {
-    const address = { handle: "seyi", slug: "intake" };
-    expect(shortLinkHref(address)).toBe("/@seyi/intake");
+    const address = { handle: "nora", slug: "intake" };
+    expect(shortLinkHref(address)).toBe("/@nora/intake");
     expect(shortLinkHref(address, "1-projects/plan.md")).toBe(
-      "/@seyi/intake?path=1-projects%2Fplan.md",
+      "/@nora/intake?path=1-projects%2Fplan.md",
     );
   });
 });
 
 describe("what the short-link page decides", () => {
   const auth = { isLoading: false, isAuthenticated: false };
-  const address = { handle: "seyi", slug: "intake" };
+  const address = { handle: "nora", slug: "intake" };
 
   test("a name that parsed is enough to ask with — there is no token here", () => {
     // The whole point: a short link's token is resolved on the server and
@@ -789,7 +789,7 @@ describe("what the short-link page decides", () => {
     });
     expect(view.kind).toBe("signIn");
     if (view.kind !== "signIn") return;
-    expect(view.href).toContain(encodeURIComponent("/@seyi/intake"));
+    expect(view.href).toContain(encodeURIComponent("/@nora/intake"));
     expect(view.href).not.toContain(SHARE_ROUTE + "/");
   });
 
@@ -814,7 +814,7 @@ describe("what the short-link page decides", () => {
     });
     expect(view.kind).toBe("signIn");
     if (view.kind !== "signIn") return;
-    expect(view.href).toContain(encodeURIComponent("/@seyi/intake"));
+    expect(view.href).toContain(encodeURIComponent("/@nora/intake"));
   });
 
   test("an open note renders, and the token path is unchanged by any of this", () => {

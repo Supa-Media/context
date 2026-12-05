@@ -86,7 +86,7 @@ function harness(over: Partial<ActionContext> = {}) {
   const copied: string[] = [];
   const context: ActionContext = {
     files: stubBrowser(calls),
-    contextLabel: "@seyi",
+    contextLabel: "@nora",
     select: (path) => opened.push(path),
     setDialog: (dialog) => dialogs.push(dialog),
     writeClipboard: (text) => copied.push(text),
@@ -292,7 +292,7 @@ describe("addresses", () => {
   test("copy @path carries the context so it addresses from outside", () => {
     const h = harness();
     h.run("copyAtPath", onRow(note("1-projects/plan.md")));
-    expect(h.copied).toEqual(["@seyi/1-projects/plan.md"]);
+    expect(h.copied).toEqual(["@nora/1-projects/plan.md"]);
   });
 });
 

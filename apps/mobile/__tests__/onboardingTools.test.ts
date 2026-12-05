@@ -117,7 +117,7 @@ describe("Connected apps", () => {
     });
     const clients = consoleClientsFrom(
       [active("context_console", "Context (this app)"), active("context_texts", "Tex"), active("client-claude", "Claude")] as never,
-      [{ id: "ws_1", slug: "seyi" }] as never,
+      [{ id: "ws_1", slug: "nora" }] as never,
       async () => null,
     );
     expect(clients.filter((client) => client.app === true).map((client) => client.name)).toEqual(["Context (this app)", "Tex"]);

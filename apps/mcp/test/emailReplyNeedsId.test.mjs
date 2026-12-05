@@ -9,7 +9,7 @@ import test from "node:test";
 import { REPLY_NEEDS_ID, readEmail, toolSendEmail, toolSaveEmailDraft } from "../src/tools/email.js";
 import { emailGate } from "../src/tools/emailGate.js";
 
-const BASE = { to: ["jo@example.com"], body: "Hi Jo,\n\nWhere does the review stand?\n\nSeyi" };
+const BASE = { to: ["jo@example.com"], body: "Hi Jo,\n\nWhere does the review stand?\n\nNora" };
 
 test("a Re: subject with no in_reply_to is refused, and says to search the email first", () => {
   for (const subject of ["Re: Plan recommended", "RE: Plan", "  re : plan", "Re:plan"]) {

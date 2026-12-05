@@ -43,7 +43,7 @@ const ADA = "+15555550100";
 const BO = "+15555550111";
 /** A guest: a number in the chat with no account. */
 const GUEST = "+15555550133";
-const SAYO_HOME_OTHER = "e".repeat(64);
+const TESS_HOME_OTHER = "e".repeat(64);
 
 type T = PinnedWorld["t"];
 
@@ -219,8 +219,8 @@ describe("what a home-only grant reads", () => {
     const w = await world();
     const answer = await turn(w.t, ADA, [ADA, BO, GUEST, LINE]);
     const other = await w.t.run(async (ctx) => {
-      const chat = await ctx.db.insert("textGroups", { groupKey: SAYO_HOME_OTHER, lastSeenAt: 1 });
-      return await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.sayo], w.sayo);
+      const chat = await ctx.db.insert("textGroups", { groupKey: TESS_HOME_OTHER, lastSeenAt: 1 });
+      return await ensureChatHome(ctx as unknown as MutationCtx, (await ctx.db.get(chat))!, [w.tess], w.tess);
     });
     expect(other).toMatch(/^tex\/groups\//);
     const session = await resolves(w.t, answer.accessToken as string);

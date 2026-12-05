@@ -169,15 +169,15 @@ describe("votes", () => {
 
 describe("pageFrameUrls", () => {
   test("production draws from the sites domain first, with the deployment's own copy as fallback", () => {
-    expect(pageFrameUrls({ hostname: "context.lc", origin: "https://context.lc" }, "seyi")).toEqual([
-      "https://seyi.ctxlc.site/_page/index.html",
+    expect(pageFrameUrls({ hostname: "context.lc", origin: "https://context.lc" }, "nora")).toEqual([
+      "https://nora.ctxlc.site/_page/index.html",
       "https://context.lc/drawing-assets/page/index.html",
     ]);
   });
 
   test("an odd slug never becomes a hostname; other deployments use their own copy", () => {
     expect(pageFrameUrls({ hostname: "tex.lc", origin: "https://tex.lc" }, "a.b/c")[0]).toBe("https://page.ctxlc.site/_page/index.html");
-    expect(pageFrameUrls({ hostname: "staging.context.lc", origin: "https://staging.context.lc" }, "seyi")).toEqual([
+    expect(pageFrameUrls({ hostname: "staging.context.lc", origin: "https://staging.context.lc" }, "nora")).toEqual([
       "https://staging.context.lc/drawing-assets/page/index.html",
     ]);
   });

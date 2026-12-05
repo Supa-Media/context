@@ -8,7 +8,7 @@ import { fieldSummaries, normalizeFields } from "../src/vault/fields.js";
 import { createVaultMethods } from "../src/controlPlane/vault.js";
 
 const PASSWORD = "hunter2-correct-horse";
-const USERNAME = "seyi@example.test";
+const USERNAME = "nora@example.test";
 const material = Buffer.from(new Uint8Array(32).fill(7)).toString("base64");
 const KEYS = { current: "k1", keys: { k1: material } };
 
@@ -139,7 +139,7 @@ test("no vault tool result ever carries a username or password", async () => {
   const results = [
     await toolVaultList(store),
     await toolVaultAddLink(store, { name: "Netflix", site: "netflix.com" }),
-    await toolVaultShareLink(store, { entry: id, with: "@sayo" }),
+    await toolVaultShareLink(store, { entry: id, with: "@tess" }),
   ];
   for (const result of results) {
     const text = resultText(result);
@@ -148,7 +148,7 @@ test("no vault tool result ever carries a username or password", async () => {
   }
   assert.match(resultText(results[0]), /Netflix/);
   assert.match(resultText(results[0]), new RegExp(id));
-  assert.deepEqual(requests[1], { kind: "share", entryId: id, handle: "sayo" });
+  assert.deepEqual(requests[1], { kind: "share", entryId: id, handle: "tess" });
   for (const request of requests) assert.equal(resultText(request).includes(PASSWORD), false);
 });
 
@@ -188,7 +188,7 @@ test("a personal workspace's logins are never offered for sharing", async () => 
   const { store, id } = await vaultWith({ workspaceKind: "personal" });
   let asked = false;
   Object.defineProperty(store, "vaultLinks", { value: { request: async () => ((asked = true), { url: "https://x.example/v" }) } });
-  const result = await toolVaultShareLink(store, { entry: id, with: "@sayo" });
+  const result = await toolVaultShareLink(store, { entry: id, with: "@tess" });
   assert.equal(result.isError, true);
   assert.equal(asked, false);
 });
@@ -197,7 +197,7 @@ test("an agent cannot ask to share a login it may not use", async () => {
   const { store, id } = await vaultWith({ people: ["user_a"], userId: "user_b" });
   let asked = false;
   Object.defineProperty(store, "vaultLinks", { value: { request: async () => ((asked = true), { url: "https://x.example/v" }) } });
-  const result = await toolVaultShareLink(store, { entry: id, with: "@sayo" });
+  const result = await toolVaultShareLink(store, { entry: id, with: "@tess" });
   assert.equal(result.isError, true);
   assert.equal(asked, false);
 });

@@ -15,7 +15,7 @@ const threads = (text: string) => cellThreadsOf(parseSheet(text) as never);
 
 describe("a cell's thread", () => {
   test("the first comment makes the comments column and is found by id at once", () => {
-    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@seyi", "@Tex is this right?");
+    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@nora", "@Tex is this right?");
     if ("error" in added) throw new Error(added.error);
     expect(added.text.split("\n")[0]).toBe("Name,Status,comments:comments");
     const found = threadInText(added.text, added.thread);
@@ -25,16 +25,16 @@ describe("a cell's thread", () => {
   });
 
   test("Tex's answer and its changes to other rows are one edit", () => {
-    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@seyi", "@Tex fix the sheet");
+    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@nora", "@Tex fix the sheet");
     if ("error" in added) throw new Error(added.error);
     const done = applyTexAnswer(added.text, added.thread, "Fixed.", { cells: [{ row: 1, column: "Status", value: "live ✅" }], append: [{ Name: "C" }], delete: [] }, "Tex");
     if (done.error !== undefined) throw new Error(done.error);
     expect(rows(done.text).map((r) => [r.Name, r.Status])).toEqual([["A", "live ✅"], ["B", "partial"], ["C", ""]]);
-    expect(threads(done.text)[0]!.thread.events.map((e) => e.author)).toEqual(["@seyi", "Tex"]);
+    expect(threads(done.text)[0]!.thread.events.map((e) => e.author)).toEqual(["@nora", "Tex"]);
   });
 
   test("a change naming an unknown column, or the comments column, is refused whole and the answer kept", () => {
-    const added = addCellThread(CSV, { row: 0, column: "Name" }, "@seyi", "@Tex go");
+    const added = addCellThread(CSV, { row: 0, column: "Name" }, "@nora", "@Tex go");
     if ("error" in added) throw new Error(added.error);
     for (const column of ["Nope", "comments"]) {
       const done = applyTexAnswer(added.text, added.thread, "Done.", { cells: [{ row: 1, column, value: "x" }], append: [], delete: [2] }, "Tex");
@@ -45,16 +45,16 @@ describe("a cell's thread", () => {
   });
 
   test("rows are deleted by the number Tex was shown, after the reply moved nothing", () => {
-    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@seyi", "@Tex drop row 1");
+    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@nora", "@Tex drop row 1");
     if ("error" in added) throw new Error(added.error);
     const done = applyTexAnswer(added.text, added.thread, "Dropped.", { cells: [], append: [], delete: [1] }, "Tex");
     expect(rows(done.text!).map((r) => r.Name)).toEqual(["B"]);
     expect(threads(done.text!)[0]!.row).toBe(0);
-    expect(addToCellThread(done.text!, added.thread, "resolved", "@seyi").error).toBeUndefined();
+    expect(addToCellThread(done.text!, added.thread, "resolved", "@nora").error).toBeUndefined();
   });
 
   test("the request names the cell and takes @Tex out of the ask", () => {
-    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@seyi", "@Tex is this right?");
+    const added = addCellThread(CSV, { row: 1, column: "Status" }, "@nora", "@Tex is this right?");
     if ("error" in added) throw new Error(added.error);
     const found = threadInText(added.text, added.thread)!;
     const request = cellRequest({ workspace: "@team", noteId: "n1", path: "p/s.csv" }, { row: 1, column: "Status", value: "partial" }, found.thread, "@Tex is this right?");

@@ -18,27 +18,27 @@ afterEach(() => {
 
 async function world() {
   const t = setupTest();
-  const seyi = await createUser(t, "seyi@example.invalid");
+  const nora = await createUser(t, "nora@example.invalid");
   const ana = await createUser(t, "ana@example.invalid");
-  const personal = await createWorkspace(t, seyi, "seyi-apps", { kind: "personal" });
+  const personal = await createWorkspace(t, nora, "nora-apps", { kind: "personal" });
   const anas = await createWorkspace(t, ana, "ana-apps", { kind: "personal" });
-  const band = await createWorkspace(t, seyi, "band-apps", { kind: "shared" });
-  return { t, seyi, ana, personal, anas, band };
+  const band = await createWorkspace(t, nora, "band-apps", { kind: "shared" });
+  return { t, nora, ana, personal, anas, band };
 }
 
 describe("apps in Settings", () => {
   test("Connect opens the one connect flow, and the connected app shows with its Disconnect", async () => {
     stubLinear();
-    const { t, seyi, personal } = await world();
-    const before = await asUser(t, seyi).query(api.functions.connectionSettings.myApps, { workspaceId: personal });
+    const { t, nora, personal } = await world();
+    const before = await asUser(t, nora).query(api.functions.connectionSettings.myApps, { workspaceId: personal });
     expect(before.find((a) => a.app === "linear")).toMatchObject({ state: "not_connected" });
     expect(before.find((a) => a.app === "planning-center")).toMatchObject({ state: "not_connected" });
 
-    const { token } = await asUser(t, seyi).action(api.functions.connectionSettings.startAppConnect, { workspaceId: personal, provider: "linear" });
-    expect(await asUser(t, seyi).query(api.functions.connections.connectLinkInfo, { token })).toMatchObject({ state: "ready", provider: "linear" });
-    const started = await asUser(t, seyi).action(api.functions.connections.startProviderConnect, { token });
+    const { token } = await asUser(t, nora).action(api.functions.connectionSettings.startAppConnect, { workspaceId: personal, provider: "linear" });
+    expect(await asUser(t, nora).query(api.functions.connections.connectLinkInfo, { token })).toMatchObject({ state: "ready", provider: "linear" });
+    const started = await asUser(t, nora).action(api.functions.connections.startProviderConnect, { token });
     const state = new URL(started.authorizeUrl).searchParams.get("state")!;
-    await asUser(t, seyi).action(api.functions.connections.completeProviderConnect, {
+    await asUser(t, nora).action(api.functions.connections.completeProviderConnect, {
       provider: "linear",
       state,
       code: "code-1",
@@ -46,31 +46,31 @@ describe("apps in Settings", () => {
     });
     await t.finishAllScheduledFunctions(() => {}, 20);
 
-    const after = await asUser(t, seyi).query(api.functions.connectionSettings.myApps, { workspaceId: personal });
+    const after = await asUser(t, nora).query(api.functions.connectionSettings.myApps, { workspaceId: personal });
     const linear = after.find((a) => a.app === "linear")!;
     expect(linear.state).toBe("connected");
-    await asUser(t, seyi).mutation(api.functions.connections.disconnectConnection, { connectionId: linear.connectionId! });
-    const gone = await asUser(t, seyi).query(api.functions.connectionSettings.myApps, { workspaceId: personal });
+    await asUser(t, nora).mutation(api.functions.connections.disconnectConnection, { connectionId: linear.connectionId! });
+    const gone = await asUser(t, nora).query(api.functions.connectionSettings.myApps, { workspaceId: personal });
     expect(gone.find((a) => a.app === "linear")).toMatchObject({ state: "not_connected" });
   });
 
   /** Sabotage: give Settings Tex's key again, and the first press here is refused. */
   test("Tex's spent link allowance never refuses the person's own Connect, which has its own", async () => {
-    const { t, seyi, personal } = await world();
+    const { t, nora, personal } = await world();
     await t.run(async (ctx) => {
-      await ctx.db.insert("rateLimits", { key: `connect.link:${seyi}`, windowStartedAt: Date.now(), count: CONNECT_LINK_LIMIT });
+      await ctx.db.insert("rateLimits", { key: `connect.link:${nora}`, windowStartedAt: Date.now(), count: CONNECT_LINK_LIMIT });
     });
-    const start = () => asUser(t, seyi).action(api.functions.connectionSettings.startAppConnect, { workspaceId: personal, provider: "linear" });
+    const start = () => asUser(t, nora).action(api.functions.connectionSettings.startAppConnect, { workspaceId: personal, provider: "linear" });
     for (let press = 0; press < SETTINGS_CONNECT_LIMIT; press++) await start();
     expect(await captureError(start)).not.toBeNull();
   });
 
   /** Sabotage: drop `mayConnect` from `issueLink`, and both refusals here pass a link. */
   test("Connect never makes a link for someone else's workspace or a shared one", async () => {
-    const { t, seyi, anas, band } = await world();
+    const { t, nora, anas, band } = await world();
     for (const workspaceId of [anas, band]) {
       const error = await captureError(() =>
-        asUser(t, seyi).action(api.functions.connectionSettings.startAppConnect, { workspaceId, provider: "linear" }),
+        asUser(t, nora).action(api.functions.connectionSettings.startAppConnect, { workspaceId, provider: "linear" }),
       );
       expect(error).not.toBeNull();
     }
@@ -78,8 +78,8 @@ describe("apps in Settings", () => {
   });
 
   test("a workspace that connects nothing shows no section, and another person's lists nothing of theirs", async () => {
-    const { t, seyi, anas, band } = await world();
-    expect(await asUser(t, seyi).query(api.functions.connectionSettings.myApps, { workspaceId: band })).toEqual([]);
-    expect(await asUser(t, seyi).query(api.functions.connectionSettings.myApps, { workspaceId: anas })).toEqual([]);
+    const { t, nora, anas, band } = await world();
+    expect(await asUser(t, nora).query(api.functions.connectionSettings.myApps, { workspaceId: band })).toEqual([]);
+    expect(await asUser(t, nora).query(api.functions.connectionSettings.myApps, { workspaceId: anas })).toEqual([]);
   });
 });

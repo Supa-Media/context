@@ -96,7 +96,7 @@ describe("the bring-over prompt", () => {
   });
 
   test("with nothing picked it still writes the sync report, so the check can pass", () => {
-    const prompt = bringPrompt("seyi", []);
+    const prompt = bringPrompt("nora", []);
     expect(prompt).not.toContain("From what you remember");
     expect(prompt).toContain("Sync report");
   });

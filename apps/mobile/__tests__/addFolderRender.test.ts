@@ -62,7 +62,7 @@ function tree(over: { files?: Record<string, unknown>; matches?: unknown; onAddF
   return createElement(ExplorerTree, {
     files: treeFiles(over.files),
     query: "",
-    contextLabel: "@seyi",
+    contextLabel: "@nora",
     matches: over.matches ?? null,
     rows: [],
     select: () => {},
@@ -109,7 +109,7 @@ describe("phone Folders' Add a folder button", () => {
   const source = { notes: [], folders: ["2-areas"], shared: new Set<string>() };
   function home(onAddFolder?: () => void) {
     return createElement(PhoneHome, {
-      title: "Seyi",
+      title: "Nora",
       source,
       pins: [],
       opened: [],
@@ -143,7 +143,7 @@ describe("the Add a folder sheet", () => {
       files,
       names,
       folders: [],
-      rootLabel: "Seyi",
+      rootLabel: "Nora",
       compact: false,
       onClose: () => {},
       ...extra,

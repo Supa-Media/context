@@ -16,7 +16,7 @@ import {
 } from "../features/console/files/access";
 
 const MEMBERS: AccessMember[] = [
-  { userId: "u1", role: "owner", name: "seyi", isMe: true },
+  { userId: "u1", role: "owner", name: "nora", isMe: true },
   { userId: "u2", role: "editor", name: "kola", isMe: false },
   { userId: "u3", role: "member", name: "rae", isMe: false },
 ];
@@ -24,7 +24,7 @@ const MEMBERS: AccessMember[] = [
 describe("who reaches a note", () => {
   test("a team note reaches everybody, and says the folder is why", () => {
     const rows = accessRows("team", false, MEMBERS);
-    expect(rows.map((row) => row.label)).toEqual(["seyi (you)", "kola", "rae"]);
+    expect(rows.map((row) => row.label)).toEqual(["nora (you)", "kola", "rae"]);
     expect(rows[1].reason).toMatch(/folder/i);
   });
 
@@ -39,12 +39,12 @@ describe("who reaches a note", () => {
    */
   test("a private note lists owners only, and the others are absent rather than dimmed", () => {
     const rows = accessRows("private", true, MEMBERS);
-    expect(rows.map((row) => row.label)).toEqual(["seyi (you)"]);
+    expect(rows.map((row) => row.label)).toEqual(["nora (you)"]);
   });
 
   test("a group rule is named rather than resolved to people it cannot see", () => {
     const rows = accessRows("@supa-leads", true, MEMBERS);
-    expect(rows.map((row) => row.label)).toEqual(["seyi (you)", "@supa-leads"]);
+    expect(rows.map((row) => row.label)).toEqual(["nora (you)", "@supa-leads"]);
     // Not "kola" — this console does not know who is in the group, and
     // guessing is the overstatement the whole privacy vocabulary forbids.
     expect(rows.map((row) => row.label)).not.toContain("kola");

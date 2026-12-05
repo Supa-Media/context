@@ -63,8 +63,8 @@ const BIN = process.env.CONTEXT_MACHINE_BIN ?? join(HERE, "../../../machine-runn
 const HAVE_BIN = existsSync(BIN);
 if (!HAVE_BIN && process.env.CI) throw new Error(`the runner is not built at ${BIN}: run cargo build in apps/machine-runner first`);
 
-const WORKSPACE = "ws_seyi";
-const OWNER = "user_seyi";
+const WORKSPACE = "ws_nora";
+const OWNER = "user_nora";
 /** The VM session's own Context connection: an MCP client's grant on the owner's personal workspace. */
 const MCP_TOKEN = "cat_vm_session_token";
 
@@ -106,7 +106,7 @@ function controlPlane() {
       const machineId = `mch_${(next += 1)}`;
       const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
       machines.set(grant, { machineId, workspaceId: p.workspaceId, ownerId: p.ownerId, name: p.name, revoked: false, mailOnly: p.mailOnly === true, pairedByGrant: p.pairedByGrant, expiresAt });
-      return { machineId, workspaceId: p.workspaceId, ownerId: p.ownerId, name: p.name, workspaceHandle: "seyi", mailOnly: p.mailOnly === true, expiresAt };
+      return { machineId, workspaceId: p.workspaceId, ownerId: p.ownerId, name: p.name, workspaceHandle: "nora", mailOnly: p.mailOnly === true, expiresAt };
     },
     async texMachineResolve(grant) {
       const m = machines.get(grant);
@@ -383,7 +383,7 @@ test("a Claude Code VM pairs through its own Context connection, shows up mail-o
   });
   assert.equal(device.mailOnly, true);
   assert.deepEqual(device.tools, [], "a mail-only device offers Tex no coding tool");
-  assert.equal(gw.object.machines.admit(device.id, { chat: "texts-user_seyi", fromOwner: true, askerId: OWNER, tool: "claude", folder: "/root/work" }, true)?.code, "mail_only", "and never takes a job");
+  assert.equal(gw.object.machines.admit(device.id, { chat: "texts-user_nora", fromOwner: true, askerId: OWNER, tool: "claude", folder: "/root/work" }, true)?.code, "mail_only", "and never takes a job");
   const status = JSON.parse((await vm.run(["status", "--json"])).stdout);
   assert.equal(status.machineId, device.id);
 

@@ -55,9 +55,9 @@ const skip = (t: TestConvex, userId: Id<"users">) => asUser(t, userId).mutation(
 const skipRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("phoneCheckSkips").collect());
 
 async function domainJoiner(t: TestConvex) {
-  const seyi = await createUser(t, "ada@choir.example");
-  const team = await createWorkspace(t, seyi, "pw", { kind: "shared" });
-  await asUser(t, seyi).mutation(api.functions.workspaceDomains.addWorkspaceDomain, { workspaceId: team, domain: "choir.example" });
+  const nora = await createUser(t, "ada@choir.example");
+  const team = await createWorkspace(t, nora, "pw", { kind: "shared" });
+  await asUser(t, nora).mutation(api.functions.workspaceDomains.addWorkspaceDomain, { workspaceId: team, domain: "choir.example" });
   const lee = await createUser(t, "lee@choir.example");
   await asUser(t, lee).mutation(api.functions.workspaceDomains.joinWithDomain, { slug: "pw" });
   return lee;
@@ -121,9 +121,9 @@ describe("a domain joiner", () => {
 
   test("a skip saved before joining through a domain no longer counts", async () => {
     const t = setupTest();
-    const seyi = await createUser(t, "ada@choir.example");
-    const team = await createWorkspace(t, seyi, "pw", { kind: "shared" });
-    await asUser(t, seyi).mutation(api.functions.workspaceDomains.addWorkspaceDomain, { workspaceId: team, domain: "choir.example" });
+    const nora = await createUser(t, "ada@choir.example");
+    const team = await createWorkspace(t, nora, "pw", { kind: "shared" });
+    await asUser(t, nora).mutation(api.functions.workspaceDomains.addWorkspaceDomain, { workspaceId: team, domain: "choir.example" });
     const lee = await createUser(t, "lee@choir.example");
     await skip(t, lee);
     expect((await check(t, lee)).required).toBe(false);

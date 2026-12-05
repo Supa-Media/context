@@ -347,7 +347,7 @@ test("a plain folder directly inside a job's folder is made in the object: a fol
   const cases = [
     ["a folder of the person's own in the Inbox", { from: "inbox/sub", to: "projects/sub" }, "row-inbox-sub"],
     ["a project folder into Archive", { from: "projects/box", to: "archive/projects/box" }, FOLDER_BOX],
-    ["a bot's folder regrouped under its owner", { from: "bots/speed", to: "bots/seyi/speed" }, "row-bot"],
+    ["a bot's folder regrouped under its owner", { from: "bots/speed", to: "bots/nora/speed" }, "row-bot"],
   ];
   for (const [label, move, rowId] of cases) {
     const { store, mirror } = await ready();

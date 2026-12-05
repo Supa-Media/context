@@ -164,7 +164,7 @@ describe("what comes back", () => {
       pages: [
         ["/console/:context", 90, 10],
         ["/note/@supa/1-projects/pay-review.md", 80, 1],
-        ["/console/seyi", 70, 1],
+        ["/console/nora", 70, 1],
         ["/", 30, 20],
         [null, 5, 1],
       ],

@@ -223,12 +223,12 @@ describe("finding somebody by their @name", () => {
   });
 
   test("an @name outside the workspace is offered only once the server says a person holds it", () => {
-    expect(recipientsFor("@seyi", PEOPLE, [], { handleFound: true })).toEqual([
-      expect.objectContaining({ kind: "handle", key: "@seyi", label: "@seyi" }),
+    expect(recipientsFor("@nora", PEOPLE, [], { handleFound: true })).toEqual([
+      expect.objectContaining({ kind: "handle", key: "@nora", label: "@nora" }),
     ]);
     // Nobody holds it, the answer has not come back yet, or nobody could ask: no row to press by mistake.
     expect(recipientsFor("@se", PEOPLE, [], { handleFound: false })).toEqual([]);
-    expect(recipientsFor("@seyi", PEOPLE, [], {})).toEqual([]);
+    expect(recipientsFor("@nora", PEOPLE, [], {})).toEqual([]);
   });
 
   test("an @name a member holds is that member, not a second row for the same person", () => {
@@ -242,13 +242,13 @@ describe("finding somebody by their @name", () => {
   });
 
   test("only something shaped like a name: no @ at all, one letter, spaces or an address are not offered as one", () => {
-    for (const query of ["seyi", "@s", "@se yi", "@-seyi", "@seyi@example.invalid", "@@seyi"]) {
+    for (const query of ["nora", "@s", "@se yi", "@-nora", "@nora@example.invalid", "@@nora"]) {
       expect(recipientsFor(query, [], [], { handleFound: true }).some((row) => row.kind === "handle")).toBe(false);
     }
   });
 
   test("an @name already on the note's list is not offered again", () => {
-    const rows = recipientsFor("@seyi", [], [], { reachingHandles: new Set(["seyi"]) });
+    const rows = recipientsFor("@nora", [], [], { reachingHandles: new Set(["nora"]) });
     expect(rows).toEqual([expect.objectContaining({ kind: "handle", reaches: true })]);
   });
 

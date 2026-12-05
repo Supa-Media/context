@@ -18,17 +18,17 @@ function jwt(expiresInMs: number, now: number): string {
 
 describe("pageAddressFrom", () => {
   test("reads the slug and the page's path, decoded", () => {
-    expect(pageAddressFrom("/p/@Seyi/projects/trip%20plan/plan.page.md")).toEqual({ slug: "seyi", path: "projects/trip plan/plan.page.md" });
+    expect(pageAddressFrom("/p/@Nora/projects/trip%20plan/plan.page.md")).toEqual({ slug: "nora", path: "projects/trip plan/plan.page.md" });
     expect(pageAddressFrom("/p/%40supa/x.page.md")).toEqual({ slug: "supa", path: "x.page.md" });
   });
 
   test("answers only a page", () => {
-    expect(pageAddressFrom("/p/@seyi/notes/plain.md")).toBeNull();
-    expect(pageAddressFrom("/note/@seyi/x.page.md")).toBeNull();
+    expect(pageAddressFrom("/p/@nora/notes/plain.md")).toBeNull();
+    expect(pageAddressFrom("/note/@nora/x.page.md")).toBeNull();
   });
 
   test("refuses a path that climbs out, an encoded slash, or a name that can't be a workspace", () => {
-    for (const path of ["/p/@seyi/../x.page.md", "/p/@seyi/a/./x.page.md", "/p/@seyi/a%2Fb.page.md", "/p/seyi/x.page.md", "/p/@BAD!/x.page.md", "/p/@seyi/%E0%A4%A.page.md"]) {
+    for (const path of ["/p/@nora/../x.page.md", "/p/@nora/a/./x.page.md", "/p/@nora/a%2Fb.page.md", "/p/nora/x.page.md", "/p/@BAD!/x.page.md", "/p/@nora/%E0%A4%A.page.md"]) {
       expect(pageAddressFrom(path)).toBeNull();
     }
   });
@@ -36,7 +36,7 @@ describe("pageAddressFrom", () => {
 
 describe("appLinkFor", () => {
   test("is the app's own link to the same note, and the app's front door for anything else", () => {
-    expect(appLinkFor({ slug: "seyi", path: "projects/trip plan/plan.page.md" })).toBe("/note/@seyi/projects/trip%20plan/plan.page.md");
+    expect(appLinkFor({ slug: "nora", path: "projects/trip plan/plan.page.md" })).toBe("/note/@nora/projects/trip%20plan/plan.page.md");
     expect(appLinkFor(null)).toBe("/app");
   });
 });

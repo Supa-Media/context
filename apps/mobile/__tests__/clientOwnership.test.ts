@@ -43,7 +43,7 @@ const MARK = "another member's";
 const BASE: ConsoleClient = {
   id: "g1",
   name: "Claude Desktop",
-  context: "@seyi",
+  context: "@nora",
   detail: "Full access · last used 4 minutes ago",
   mine: true,
   status: "ok",
@@ -70,7 +70,7 @@ describe("a connected client says whose it is", () => {
     const { text, labels } = renderRow(BASE);
     expect(text).toContain("Claude Desktop");
     expect(text).not.toContain(MARK);
-    expect(labels.join(" ")).toContain("Revoke Claude Desktop's access to @seyi");
+    expect(labels.join(" ")).toContain("Revoke Claude Desktop's access to @nora");
   });
 
   test("somebody else's row is marked, and its Revoke says so too", () => {

@@ -35,7 +35,7 @@ const PAGE = "<h1>Plans</h1><button>Choose Team</button>";
 const host = (read: MockHost["read"] = async () => PAGE): MockHost => ({ origin: ORIGIN, notePath: () => "projects/checkout.md", read });
 
 function pin(overrides: Partial<PinView> = {}): PinView {
-  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@seyi", at: "2026-12-03T10:20:00Z", text: "Default focus?", viewport: "desktop", ...overrides };
+  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@nora", at: "2026-12-03T10:20:00Z", text: "Default focus?", viewport: "desktop", ...overrides };
 }
 
 function mount(widget: MockFrameWidget): HTMLElement {
@@ -64,12 +64,12 @@ afterEach(() => {
 describe("the format, as the app reads it", () => {
   test("a pin round-trips: written by the shared format, read back as the app's pin", () => {
     const note = "# Checkout\n\n![[checkout.html]]\n";
-    const added = addPin(note, { embed: "checkout.html", x: 0.25, y: 0.75, hash: mockHash(PAGE), author: "@seyi", body: "Default focus?", at: "2026-12-03T10:20:00Z", id: "p3k9" });
+    const added = addPin(note, { embed: "checkout.html", x: 0.25, y: 0.75, hash: mockHash(PAGE), author: "@nora", body: "Default focus?", at: "2026-12-03T10:20:00Z", id: "p3k9" });
     const text = note + added.changes![0]!.insert;
     expect(pinViews(text, "checkout.html")).toEqual([pin({ x: 0.25, y: 0.75 })]);
     expect(pinViews(text, "other.html")).toEqual([]);
     // A resolved pin leaves the frame and the list, as a resolved thread leaves the margin.
-    const resolved = text.replace(/\n```\n$/, "\n- 2026-12-03T11:00:00Z @seyi resolved\n```\n");
+    const resolved = text.replace(/\n```\n$/, "\n- 2026-12-03T11:00:00Z @nora resolved\n```\n");
     expect(parsePins(resolved)).toHaveLength(1);
     expect(pinViews(resolved, "checkout.html")).toEqual([]);
   });
@@ -218,7 +218,7 @@ describe("in the editor", () => {
       update: (_value, tr) => decorationsFor(tr.state),
       provide: (field) => EditorView.decorations.from(field),
     });
-    const state = EditorState.create({ doc, extensions: [markdownLanguage(), mockHost.of(host()), comments({ author: () => "@seyi" }), decorations] });
+    const state = EditorState.create({ doc, extensions: [markdownLanguage(), mockHost.of(host()), comments({ author: () => "@nora" }), decorations] });
     ensureSyntaxTree(state, state.doc.length, 10_000);
     const parent = document.createElement("div");
     document.body.append(parent);
@@ -241,7 +241,7 @@ describe("in the editor", () => {
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     const [written] = parsePins(view.state.doc.toString());
     expect(written).toMatchObject({ embed: "inline:1", x: 0.75, y: 0.5, hash: mockHash(PAGE) });
-    expect(written!.thread.events[0]).toMatchObject({ author: "@seyi", text: "Make this the default focus." });
+    expect(written!.thread.events[0]).toMatchObject({ author: "@nora", text: "Make this the default focus." });
     // Drawn in place: the same block and the same frame, now with pin 1 in the frame and in the list.
     const after = view.dom.querySelector<HTMLElement>(".cm-lp-mock-block")!;
     expect(after).toBe(block);

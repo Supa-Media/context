@@ -20,7 +20,7 @@ export async function runInboxCaptureChecks() {
     external_id: "granola-note-123",
     source_url: "https://app.granola.ai/notes/granola-note-123",
     source_created_at: "2026-08-21T15:00:00Z",
-    attendees: ["Seyi", "Alex"],
+    attendees: ["Nora", "Alex"],
     metadata: { calendar_event: "Weekly Leadership Sync" },
   };
   const granolaRequest = () =>
@@ -38,7 +38,7 @@ export async function runInboxCaptureChecks() {
       granolaBody.path.startsWith("inbox/granola/") &&
       granolaNote.includes('source: "granola"') &&
       granolaNote.includes('external-id: "granola-note-123"') &&
-      granolaNote.includes("Seyi") &&
+      granolaNote.includes("Nora") &&
       granolaNote.includes("https://app.granola.ai/notes/granola-note-123") &&
       granolaNote.includes('"calendar_event": "Weekly Leadership Sync"')
   );

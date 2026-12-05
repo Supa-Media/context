@@ -84,11 +84,11 @@ async function op(w: PinnedWorld, scope: "private" | "team", grantedNames: strin
   });
 }
 
-/** A world with a home for Sayo, and a transcript and an about note written in it by the chat. */
+/** A world with a home for Tess, and a transcript and an about note written in it by the chat. */
 async function homeWorld(): Promise<PinnedWorld & { home: string }> {
   const w = await pinnedWorld();
   await migrate(w);
-  const home = await makeHome(w, [{ kind: "user", userId: w.sayo, role: "edit" }]);
+  const home = await makeHome(w, [{ kind: "user", userId: w.tess, role: "edit" }]);
   for (const path of [NOTE, ABOUT]) await op(w, "team", chatNames(home), { kind: "write", path, text: `# Chat\n\n${WORD}\n` });
   return { ...w, home };
 }
@@ -182,12 +182,12 @@ describe("an owner of the pinned workspace", () => {
     expect(trash.items.map((item) => item.path)).not.toContain(ABOUT);
     // The chat's write, recorded as the gateway records one, under the person who asked.
     await w.t.run(async (ctx) => {
-      await recordAudit(ctx as unknown as MutationCtx, { workspaceId: w.pinned, actorUserId: w.sayo, actorClientId: "context_texts_group", action: "file.write", paths: [NOTE] });
+      await recordAudit(ctx as unknown as MutationCtx, { workspaceId: w.pinned, actorUserId: w.tess, actorClientId: "context_texts_group", action: "file.write", paths: [NOTE] });
       await recordAudit(ctx as unknown as MutationCtx, { workspaceId: w.pinned, actorUserId: w.mel, action: "file.write", paths: ["guides/start.md"] });
     });
     const trail = await staff.query(api.functions.audit.listEvents, { workspaceId: w.pinned, limit: 100 });
     expect(trail.some((row) => row.paths.includes("guides/start.md"))).toBe(true);
-    expect(trail.some((row) => row.actorUserId === w.sayo)).toBe(false);
+    expect(trail.some((row) => row.actorUserId === w.tess)).toBe(false);
   });
 });
 
@@ -195,8 +195,8 @@ describe("the people named on a home", () => {
   test("read it through Shared with me, and nobody else does", async () => {
     const w = await homeWorld();
     const paths = [NOTE, ABOUT, HOME];
-    const sayo = await w.t.run(async (ctx) => await visibleGrantedPaths(ctx, { userId: w.sayo, workspaceId: w.pinned, paths }));
-    expect(sayo.sort()).toEqual([...paths].sort());
+    const tess = await w.t.run(async (ctx) => await visibleGrantedPaths(ctx, { userId: w.tess, workspaceId: w.pinned, paths }));
+    expect(tess.sort()).toEqual([...paths].sort());
     // A real member who is not in the chat.
     const mel = await clearanceOf(w, w.mel);
     const seen = await op(w, mel.scope, mel.grantedNames, { kind: "visiblePaths", paths });
@@ -222,8 +222,8 @@ describe("only a person opens a home", () => {
       { kind: "accounts", role: "view" },
     ]);
     const mel = await clearanceOf(w, w.mel);
-    const sayo = await clearanceOf(w, w.sayo);
-    for (const who of [mel, sayo]) {
+    const tess = await clearanceOf(w, w.tess);
+    for (const who of [mel, tess]) {
       const seen = await op(w, who.scope, who.grantedNames, { kind: "visiblePaths", paths: [HOME, NOTE] });
       expect(seen.kind === "visiblePaths" ? seen.paths : null).toEqual([]);
     }

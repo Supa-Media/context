@@ -38,12 +38,12 @@ export const note = (name: string, properties: ListNote["properties"], updatedAt
 
 export const NOTES: ListNote[] = [
   note("overview.md", { status: "in progress" }, 1, "Café opening"),
-  note("lease.md", { status: "to do", priority: "p0", owner: "@seyi", tags: ["Setup"], due: "2020-10-02" }, 5, "Sign the lease"),
+  note("lease.md", { status: "to do", priority: "p0", owner: "@nora", tags: ["Setup"], due: "2020-10-02" }, 5, "Sign the lease"),
   note("photos.md", { status: "to do", priority: "p2" }, 9, "Take photos for the menu"),
   note("post.md", { status: "to do", priority: "p3", owner: "Claude", tags: ["Writing"] }, 7, "Write the opening-day post"),
   note("later.md", { status: "backlog" }, 3, "Loyalty cards"),
-  note("kitchen/overview.md", { status: "in progress", priority: "p1", owner: ["@sayo", "@seyi"], tags: ["Kitchen", "Suppliers"] }, 6, "Get the kitchen ready"),
-  note("kitchen/oven.md", { status: "finished", owner: "@sayo" }, 6, "Order the oven"),
+  note("kitchen/overview.md", { status: "in progress", priority: "p1", owner: ["@tess", "@nora"], tags: ["Kitchen", "Suppliers"] }, 6, "Get the kitchen ready"),
+  note("kitchen/oven.md", { status: "finished", owner: "@tess" }, 6, "Order the oven"),
   note("kitchen/fridge.md", { status: "finished", owner: "Claude" }, 6, "Compare fridge prices"),
   note("kitchen/inspection.md", { status: "to do" }, 6, "Book the health inspection"),
   note("kitchen/layout.md", {}, 6, "Kitchen layout sketch"),
@@ -105,8 +105,8 @@ export function host(
         };
   return {
     workspaceId: "ws_test",
-    people: ["Seyi", "Sayo"],
-    me: options.me ?? ["Seyi"],
+    people: ["Nora", "Tess"],
+    me: options.me ?? ["Nora"],
     ...(tasks === undefined ? {} : { tasks }),
     source: {
       load: async () => ({ notes, complete: true }),
@@ -115,7 +115,7 @@ export function host(
         const text = bodies[path];
         return text === undefined ? null : { text, encrypted: false };
       },
-      searchOwners: async () => ({ people: [{ value: "@sayo", name: "Sayo", isMe: false }, { value: "@seyi", name: "Seyi", isMe: true }], agents: ["Claude"], truncated: false }),
+      searchOwners: async () => ({ people: [{ value: "@tess", name: "Tess", isMe: false }, { value: "@nora", name: "Nora", isMe: true }], agents: ["Claude"], truncated: false }),
       ...(writes === null
         ? {}
         : {
@@ -167,7 +167,7 @@ export async function mount(page: FolderPageHost, listing: FolderListing = LISTI
           entry: entry("folder", listing.path),
           listing,
           canSetVisibility: true,
-          contextLabel: "@seyi",
+          contextLabel: "@nora",
           onSelect: (path: string) => void selected.push(path),
           page,
         }))),

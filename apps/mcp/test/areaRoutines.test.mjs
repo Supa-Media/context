@@ -53,7 +53,7 @@ function world({ owner = "Grok Bot", delegate, worksIn, routineText = DAILY, rep
   const notes = new Map(); // noteId → {path, text}
   const props = new Map(); // path → properties
   props.set(`${AREA}/about.md`, { owner, ...(delegate === undefined ? {} : { delegate }) });
-  props.set(CARD, { bot: "grok", holder: "Grok Bot", belongs_to: "@seyi", ...(worksIn === undefined ? {} : { works_in: worksIn }) });
+  props.set(CARD, { bot: "grok", holder: "Grok Bot", belongs_to: "@nora", ...(worksIn === undefined ? {} : { works_in: worksIn }) });
   notes.set("r1", { path: ROUTINE, text: routineText });
   const told = [];
   const rows = {
@@ -266,7 +266,7 @@ test("an area with no cap number on its bot's card runs uncapped, by routine and
 });
 
 test("an area with no bot, or with Tex as its delegate, runs nothing", { skip }, () => {
-  for (const seat of [{ owner: "@seyi" }, { owner: "@seyi", delegate: "Tex" }]) {
+  for (const seat of [{ owner: "@nora" }, { owner: "@nora", delegate: "Tex" }]) {
     const w = world(seat);
     w.routines.run();
     w.at("2026-11-25T14:00:01.000Z");
@@ -276,7 +276,7 @@ test("an area with no bot, or with Tex as its delegate, runs nothing", { skip },
 });
 
 test("a person owner's delegate bot is sent the area's routines", { skip }, () => {
-  const w = world({ owner: "@seyi", delegate: "Grok Bot" });
+  const w = world({ owner: "@nora", delegate: "Grok Bot" });
   w.routines.run();
   w.at("2026-11-25T14:00:01.000Z");
   assert.deepEqual(w.routines.run(), [{ path: ROUTINE, outcome: "sent" }]);
@@ -379,7 +379,7 @@ test("only the routine's own bot answers it, in any of the area's mail notes", {
   // An hour on with nothing from its bot: missed.
   assert.equal(w.routines.state(() => true, Date.parse("2026-11-25T15:00:06.000Z")).routines[0].missed, true);
   w.at("2026-11-25T15:10:00.000Z");
-  w.save("m1", `${AREA}/mail/seyi.md`, withMail("", { from: "grok-bot", app: "Grok", text: "Run done.", at: "2026-11-25T15:10:00.000Z" }));
+  w.save("m1", `${AREA}/mail/nora.md`, withMail("", { from: "grok-bot", app: "Grok", text: "Run done.", at: "2026-11-25T15:10:00.000Z" }));
   const [row] = w.routines.state().routines;
   assert.equal(row.answeredAt, Date.parse("2026-11-25T15:10:00.000Z"));
   assert.equal(row.missed, false);

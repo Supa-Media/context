@@ -61,7 +61,7 @@ const host: TexInNoteHost = {
   runs: async () => [],
   note: () => null,
   people: () => [
-    { handle: "@sayo", name: "Sayo", delegate: "Billy" },
+    { handle: "@tess", name: "Tess", delegate: "Billy" },
     { handle: "@ada", name: "Ada", cantOpen: true },
   ],
 };
@@ -213,7 +213,7 @@ describe("the popover", () => {
     type("ask @");
     expect(menu().hidden).toBe(false);
     const names = [...menu().querySelectorAll("button .cm-mname")].map((node) => node.textContent);
-    expect(names).toEqual(["Tex", "Sayo", "Ada"]);
+    expect(names).toEqual(["Tex", "Tess", "Ada"]);
     // Where a mention goes, and who can't be picked (projects/doc-collaboration, part 1).
     const hints = [...menu().querySelectorAll(".cm-mhint")].map((node) => node.textContent);
     expect(hints).toEqual(["Goes to Billy first", "Can't open this note"]);
@@ -245,11 +245,11 @@ describe("the popover", () => {
   });
 
   test("a delegate's reply reads as the bot, for the person", () => {
-    const doc = WITH_TEX.replace("- 2026-09-27T07:31:40Z Tex: Here is a shorter version.", "- 2026-09-27T07:31:40Z Billy for @sayo: Sayo's view: no.");
+    const doc = WITH_TEX.replace("- 2026-09-27T07:31:40Z Tex: Here is a shorter version.", "- 2026-09-27T07:31:40Z Billy for @tess: Tess's view: no.");
     const { view, card } = mount(doc);
     view.dispatch({ effects: setActiveThread.of("k7f2") });
     const who = [...card()!.querySelectorAll(".cm-cwho")].map((node) => node.textContent);
-    expect(who).toContain("Billyfor Sayo");
+    expect(who).toContain("Billyfor Tess");
   });
 
   test("the send button is disabled while the field is empty", () => {
@@ -307,12 +307,12 @@ describe("the card's subtitle", () => {
   // message asks it, before Tex has written a word.
   const { buildCard } = jest.requireActual<typeof import("../features/console/files/comments/popoverDom")>("../features/console/files/comments/popoverDom");
   const thread = (text: string) =>
-    parseComments(`<!--c:abcd-->x<!--/c:abcd-->\n\n\`\`\`comments\nabcd "x"\n- 2026-11-20T10:00:00Z @seyi: ${text}\n\`\`\`\n`).threads[0]!;
+    parseComments(`<!--c:abcd-->x<!--/c:abcd-->\n\n\`\`\`comments\nabcd "x"\n- 2026-11-20T10:00:00Z @nora: ${text}\n\`\`\`\n`).threads[0]!;
   const model = (text: string) => ({
     draft: false,
     thread: thread(text),
     prefill: "",
-    viewer: "@seyi",
+    viewer: "@nora",
     editable: true,
     tex: true,
     people: [],
