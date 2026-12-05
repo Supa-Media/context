@@ -17,6 +17,7 @@ import {
   passwordAccount,
   sameHash,
 } from "./lib/reviewerPassword";
+import { stagingPersonaOf } from "./lib/stagingPersona";
 import { sendAccountMail } from "./lib/accountMail";
 import { teamInbox } from "./signupAlerts";
 
@@ -99,6 +100,25 @@ export const set = internalMutation({
  * derived from the password reaches a log, an artifact or mail (Billy,
  * 2026-11-30: not even sealed).
  */
+/**
+ * The staging test account's address and the persona Tex's staging Worker may act for are two settings
+ * (`TEX_LIVE_EMAIL` and `TEX_STAGING_PERSONA`, `lib/stagingPersona.ts`), and the code means them to name one account.
+ * A password is the stronger of the two capabilities: it signs a bot in unattended, whatever the persona door allows.
+ * So where the persona is set and an account already exists at the configured address, that account must be the
+ * persona's; a positive mismatch is a misconfigured deployment and is refused.
+ *
+ * Only a mismatch refuses. No account at the address yet is the ordinary first run — `store` makes it — and an unset
+ * persona leaves the staging door shut anyway, so neither is a reason to hold the password back.
+ */
+async function personaMismatch(ctx: MutationCtx, email: string): Promise<string | null> {
+  if (email !== texLiveEmail()) return null;
+  const persona = stagingPersonaOf(process.env);
+  if (persona === null) return null;
+  const existing = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique();
+  if (existing === null || existing._id === persona.userId) return null;
+  return "TEX_LIVE_EMAIL names an account that TEX_STAGING_PERSONA does not: set them to one account, and check the address for a typo.";
+}
+
 export const setFromVault = internalMutation({
   args: { email: v.string(), password: v.string() },
   returns: v.object({ expiresAt: v.number() }),
@@ -106,6 +126,8 @@ export const setFromVault = internalMutation({
     const email = passwordAccount(args.email);
     if (email === null || !isVaultAccount(email)) throw new Error("only directory-review's and tex-live's passwords are kept in 1Password");
     if (!VAULT_PASSWORD.test(args.password)) throw new Error(`the 1Password item must hold ${REVIEWER_PASSWORD_LENGTH} letters and digits`);
+    const mismatch = await personaMismatch(ctx, email);
+    if (mismatch !== null) throw new Error(mismatch);
     return { expiresAt: await store(ctx, email, args.password) };
   },
 });
