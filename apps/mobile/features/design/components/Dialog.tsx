@@ -46,6 +46,7 @@ export function Dialog({
   dismissable = true,
   badge,
   titleTestID,
+  scrimProps,
   testID,
 }: {
   title: string;
@@ -67,6 +68,8 @@ export function Dialog({
   /** A short mark beside the title: how many invitations are left. */
   badge?: ReactNode;
   titleTestID?: string;
+  /** Extra props for the scrim: the feedback dialog marks itself out of its own screenshot. */
+  scrimProps?: Record<string, unknown>;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -85,6 +88,7 @@ export function Dialog({
         accessibilityLabel={dismissable ? "Close" : undefined}
         onPress={dismissable ? onClose : undefined}
         {...(Platform.OS === "web" ? { onFocus: intoFirstField } : {})}
+        {...scrimProps}
       >
         {/* Swallow presses inside the card so the scrim only closes on the scrim. */}
         <Pressable

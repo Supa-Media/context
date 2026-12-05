@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Dialog, DialogActions } from "../design/components/Dialog";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
-import { radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { useReachability } from "../offline/reachability";
 import { formatActivity, recentActivity } from "../observability/activity";
@@ -93,50 +93,52 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   const dismissable = !editing || (message.trim() === "" && phase.kind === "editing");
 
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={dismissable ? onClose : () => {}}>
-      <Pressable
-        style={[styles.scrim, sheet ? styles.scrimSheet : null]}
-        accessibilityLabel="Close"
-        onPress={dismissable ? onClose : undefined}
-        {...EXCLUDE_FROM_SCREENSHOT}
-        testID="feedback-dialog"
-      >
-        <Pressable style={[styles.card, sheet ? styles.sheet : null]} onPress={() => {}}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-            {editing ? (
-              <FeedbackForm
-                title={report.errorEventId === undefined ? "Send feedback" : "Report this problem"}
-                message={message}
-                onMessage={setMessage}
-                aboutError={report.errorEventId !== undefined}
-                activity={activity}
-                includeActivity={includeActivity}
-                onIncludeActivity={setIncludeActivity}
-                shot={shot}
-                includeShot={includeShot}
-                onIncludeShot={setIncludeShot}
-                onShowText={showText}
-                sending={phase.kind === "sending"}
-                onCancel={onClose}
-                onSend={send}
-              />
-            ) : (
-              <Outcome
-                phase={phase}
-                onDone={onClose}
-                onRetry={send}
-                onLater={() => {
-                  void enqueue(draft()).then(onClose);
-                }}
-                onDelete={() => {
-                  void discard(clientReportId).then(onClose);
-                }}
-              />
-            )}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <Dialog
+      title={
+        editing
+          ? report.errorEventId === undefined
+            ? "Send feedback"
+            : "Report this problem"
+          : OUTCOME_COPY[phase.kind].title
+      }
+      onClose={onClose}
+      dismissable={dismissable}
+      sheet={sheet}
+      scrimProps={EXCLUDE_FROM_SCREENSHOT}
+      testID="feedback-dialog"
+    >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+        {editing ? (
+          <FeedbackForm
+            message={message}
+            onMessage={setMessage}
+            aboutError={report.errorEventId !== undefined}
+            activity={activity}
+            includeActivity={includeActivity}
+            onIncludeActivity={setIncludeActivity}
+            shot={shot}
+            includeShot={includeShot}
+            onIncludeShot={setIncludeShot}
+            onShowText={showText}
+            sending={phase.kind === "sending"}
+            onCancel={onClose}
+            onSend={send}
+          />
+        ) : (
+          <Outcome
+            phase={phase}
+            onDone={onClose}
+            onRetry={send}
+            onLater={() => {
+              void enqueue(draft()).then(onClose);
+            }}
+            onDelete={() => {
+              void discard(clientReportId).then(onClose);
+            }}
+          />
+        )}
+      </ScrollView>
+    </Dialog>
   );
 }
 
@@ -157,15 +159,12 @@ function Outcome({
   const copy = OUTCOME_COPY[phase.kind];
   return (
     <View style={styles.outcome} testID={`feedback-${phase.kind}`}>
-      <Text variant="paneTitle" role="heading" aria-level={2}>
-        {copy.title}
-      </Text>
       <Text variant="paneSub" style={phase.kind === "failed" || phase.kind === "rejected" ? styles.problem : null}>
         {phase.kind === "sent"
           ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
           : copy.body}
       </Text>
-      <View style={styles.buttons}>
+      <DialogActions>
         {phase.kind === "failed" ? (
           <>
             <Button label="Send later" variant="dialog" onPress={onLater} testID="feedback-later" />
@@ -179,7 +178,7 @@ function Outcome({
         ) : (
           <Button label="Done" variant="dialogPrimary" onPress={onDone} testID="feedback-done" />
         )}
-      </View>
+      </DialogActions>
     </View>
   );
 }
@@ -203,32 +202,7 @@ export const OUTCOME_COPY: Record<SubmitOutcome["kind"], { title: string; body: 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: {
-      flex: 1,
-      backgroundColor: colors.scrim,
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 24,
-    },
-    scrimSheet: { justifyContent: "flex-end", padding: 0 },
-    card: {
-      width: "100%",
-      maxWidth: 480,
-      maxHeight: "90%",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      boxShadow: "0 40px 100px -30px rgba(0,0,0,1)",
-    },
-    sheet: {
-      maxWidth: undefined,
-      borderBottomLeftRadius: 0,
-      borderBottomRightRadius: 0,
-      borderBottomWidth: 0,
-    },
     body: { paddingVertical: 20, paddingHorizontal: 20 },
     outcome: { gap: 12 },
     problem: { color: colors.critText },
-    buttons: { flexDirection: "row", gap: 10, justifyContent: "flex-end" },
   });

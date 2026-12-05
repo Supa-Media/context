@@ -5,13 +5,16 @@ import { LockNoteDialog } from "../console/encryption/LockNoteDialog";
 import { PassphraseActionDialog } from "../console/encryption/PassphraseActionDialog";
 import { PluginTextDialog } from "../console/plugins/PluginTextDialog";
 import type { RuntimeView } from "../console/plugins/runtime";
+import { ReportDialogView } from "../report/ReportDialog";
+import { AddEmojiDialog } from "../console/emoji/AddEmojiDialog";
+import type { EmojiHostContext } from "../console/files/emoji/host";
 
 /**
  * The shared Dialog's callers, one at a time over a page, for before/after
  * review of Standardized UI step 3 (Urkel checks each batch in light, dark and
  * at 390). Props-only dialogs: nothing here reads the control plane.
  *
- * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text`
+ * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji`
  */
 export function DialogsFixture({ at }: { at?: string }) {
   const colors = useColors();
@@ -40,6 +43,24 @@ export function DialogsFixture({ at }: { at?: string }) {
               actions: { dismissTextModal: none },
             } as unknown as RuntimeView
           }
+        />
+      ) : null}
+      {at === "report" ? (
+        <ReportDialogView
+          target={{ kind: "share", token: "fixture" }}
+          person={null}
+          onClose={none}
+          submit={() => new Promise(() => {})}
+        />
+      ) : null}
+      {at === "emoji" ? (
+        <AddEmojiDialog
+          initialQuery="party"
+          initialTab="upload"
+          taken={[]}
+          host={{} as EmojiHostContext}
+          upload={() => new Promise(() => {})}
+          onClose={none}
         />
       ) : null}
     </View>
