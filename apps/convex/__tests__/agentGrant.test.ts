@@ -8,6 +8,7 @@ import {
   createWorkspace,
   errorCode,
   gatewayPost,
+  seedGrant,
   setupTest,
 } from "./fixtures.helpers";
 import { hashToken } from "../functions/lib/crypto";
@@ -215,6 +216,32 @@ describe("one live grant, and it is revocable", () => {
 
     // The point of the single row: the older token is dead, in the same
     // transaction that issued the newer one.
+    expect(await resolves(t, second.accessToken)).toBe(true);
+    expect(await resolves(t, first.accessToken)).toBe(false);
+  });
+
+  /**
+   * The mint reads only the console client's live rows (Sentry
+   * CONTEXT-LC-MOBILE-19). The person's other clients, live or revoked, are
+   * neither reused nor changed, and the console row is still replaced.
+   */
+  test("the person's other clients' grants are neither reused nor touched", async () => {
+    const t = setupTest();
+    const ownerId = await createUser(t, "owner@example.invalid");
+    const workspaceId = await createWorkspace(t, ownerId, "nora");
+    const other = await seedGrant(t, workspaceId, ownerId, "client-other", "hash-other-not-real");
+    const revokedConsole = await seedGrant(t, workspaceId, ownerId, CONSOLE_CLIENT_ID, "hash-revoked-not-real");
+    await t.run((ctx) => ctx.db.patch(revokedConsole, { status: "revoked", revokedAt: Date.now() }));
+    const before = await t.run((ctx) => ctx.db.get(other));
+
+    const first = await mint(t, ownerId, workspaceId);
+    const second = await mint(t, ownerId, workspaceId);
+
+    const rows = await t.run((ctx) => ctx.db.query("oauthGrants").collect());
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((row) => row.clientId === CONSOLE_CLIENT_ID && row.status === "active")).toHaveLength(1);
+    expect(await t.run((ctx) => ctx.db.get(other))).toEqual(before);
+    expect((await t.run((ctx) => ctx.db.get(revokedConsole)))?.status).toBe("revoked");
     expect(await resolves(t, second.accessToken)).toBe(true);
     expect(await resolves(t, first.accessToken)).toBe(false);
   });

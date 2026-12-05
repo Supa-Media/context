@@ -43,12 +43,33 @@ import {
   TEST_GATEWAY_SECRET,
   type TestConvex,
 } from "./fixtures.helpers";
-import { MAX_BATCH_EVENTS, MAX_EVENT_COUNT } from "../functions/usage";
+import { MAX_BATCH_EVENTS, MAX_EVENT_COUNT, USAGE_SHARDS } from "../functions/usage";
 import { dayKey } from "../functions/lib/usage";
 import { withSession } from "./session.helpers";
 
-async function counters(t: TestConvex) {
+/** Every stored row, shards apart. */
+async function rawCounters(t: TestConvex) {
   return await t.run(async (ctx) => await ctx.db.query("usageDaily").collect());
+}
+
+/**
+ * One row per (day, metric, workspace), its shards summed: the shape every
+ * reader sees. `bump` splits a key over up to `USAGE_SHARDS` rows chosen at
+ * random, so the tests written against one row per key read through this.
+ */
+async function counters(t: TestConvex) {
+  const folded = new Map<string, Awaited<ReturnType<typeof rawCounters>>[number]>();
+  for (const row of await rawCounters(t)) {
+    const key = `${row.day}|${row.metric}|${row.workspaceId ?? ""}`;
+    const seen = folded.get(key);
+    if (seen === undefined) {
+      const { shard: _shard, ...rest } = row;
+      folded.set(key, rest);
+    } else {
+      seen.count += row.count;
+    }
+  }
+  return [...folded.values()];
 }
 
 /** A context with an owner, for tests that only need "some workspace". */
@@ -114,11 +135,14 @@ describe("what a counter may hold", () => {
       events: [{ metric: "search.query", workspaceId: ws }],
       surface: "mcp",
     });
-    const rows = await counters(t);
+    const rows = await rawCounters(t);
     // Asserted as an exact key set rather than "does not contain path",
     // because the failure mode is a *new* field arriving, and a denylist does
-    // not see one.
-    expect(Object.keys(rows[0]).sort()).toEqual([
+    // not see one. `shard` is a small integer, present on all but shard 0.
+    expect(rows).toHaveLength(1);
+    const { shard, ...rest } = rows[0];
+    expect(shard === undefined || (Number.isInteger(shard) && shard >= 1 && shard < USAGE_SHARDS)).toBe(true);
+    expect(Object.keys(rest).sort()).toEqual([
       "_creationTime",
       "_id",
       "count",
@@ -241,6 +265,85 @@ describe("active contexts are a cardinality, not a log", () => {
     expect(toolCalls?.total).toBe(42);
     expect(report.activeContexts.distinctInWindow).toBe(2);
     expect(report.activeContexts.points.at(-1)?.count).toBe(2);
+  });
+});
+
+describe("a counter split over shards (Sentry CONTEXT-LC-MOBILE-2D)", () => {
+  async function staffReport(t: TestConvex) {
+    process.env.ADMIN_EMAILS = "staff@example.com";
+    const admin = await createUser(t, "staff@example.com");
+    const report = await withSession(t, admin).query(api.functions.admin.usageReport, { days: 1 });
+    return (metric: string) => report.series.find((s) => s.metric === metric)?.total;
+  }
+
+  test("many reports for one key land on several rows, and the report total is every event", async () => {
+    const t = setupTest();
+    const ws = await newWorkspace(t, "alfa");
+    for (let i = 0; i < 40; i++) {
+      await t.mutation(internal.functions.usage.record, {
+        events: [{ metric: "mcp.tool_call", workspaceId: ws }],
+        surface: "mcp",
+      });
+    }
+    const rows = await rawCounters(t);
+    // Forty picks of eight all landing on one row is 8^-39: not a flake.
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.length).toBeLessThanOrEqual(USAGE_SHARDS);
+    // One row per shard, never two: the writer's read is the shard's exact key.
+    expect(new Set(rows.map((row) => row.shard ?? 0)).size).toBe(rows.length);
+    expect(rows.reduce((sum, row) => sum + row.count, 0)).toBe(40);
+    expect((await staffReport(t))("mcp.tool_call")).toBe(40);
+  });
+
+  test("a platform-wide counter splits the same way and sums the same way", async () => {
+    const t = setupTest();
+    for (let i = 0; i < 40; i++) {
+      await t.mutation(internal.functions.usage.record, { events: [{ metric: "web.visit", count: 2 }] });
+    }
+    const rows = await rawCounters(t);
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every((row) => row.workspaceId === undefined)).toBe(true);
+    expect((await staffReport(t))("web.visit")).toBe(80);
+  });
+
+  test("a row written before the split is shard 0, and new writes add to it or beside it", async () => {
+    const t = setupTest();
+    const ws = await newWorkspace(t, "alfa");
+    const day = dayKey(Date.now());
+    // The shape every row had before `shard` existed.
+    await t.run(async (ctx) => {
+      await ctx.db.insert("usageDaily", { day, metric: "mcp.tool_call", workspaceId: ws, count: 100, updatedAt: Date.now() });
+      await ctx.db.insert("usageDaily", { day, metric: "account.signin", count: 7, updatedAt: Date.now() });
+    });
+    for (let i = 0; i < 24; i++) {
+      await t.mutation(internal.functions.usage.record, {
+        events: [{ metric: "mcp.tool_call", workspaceId: ws }, { metric: "account.signin" }],
+        surface: "mcp",
+      });
+    }
+    const rows = await rawCounters(t);
+    // Shard 0 is still one row per key: the legacy row was found, not duplicated.
+    expect(rows.filter((row) => row.shard === undefined && row.metric === "mcp.tool_call")).toHaveLength(1);
+    expect(rows.filter((row) => row.shard === undefined && row.metric === "account.signin")).toHaveLength(1);
+    const total = await staffReport(t);
+    expect(total("mcp.tool_call")).toBe(124);
+    expect(total("account.signin")).toBe(31);
+  });
+
+  test("concurrent reports for one key do not throw and lose nothing", async () => {
+    const t = setupTest();
+    const ws = await newWorkspace(t, "alfa");
+    await Promise.all(
+      Array.from({ length: 20 }, () =>
+        t.mutation(internal.functions.usage.record, {
+          events: [{ metric: "mcp.tool_call", workspaceId: ws, count: 3 }, { metric: "web.visit" }],
+          surface: "mcp",
+        }),
+      ),
+    );
+    const folded = await counters(t);
+    expect(folded.find((row) => row.metric === "mcp.tool_call")?.count).toBe(60);
+    expect(folded.find((row) => row.metric === "web.visit")?.count).toBe(20);
   });
 });
 

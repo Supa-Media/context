@@ -265,11 +265,21 @@ async function applyConsoleGrantWork(
 
     Revoked is not reused. Somebody who pressed Disconnect gets a *new* row,
     so the revoked one stays in their trail as the record that they did.
+
+    Read on the console client's live rows alone. The checks below only ever
+    pick one of those, and the index orders them by creation time as
+    `by_workspace_user` did, so the row picked is the same. Reading every grant
+    of the person made each touch, mint or revoke of their other clients a
+    write conflict with this mint (Sentry CONTEXT-LC-MOBILE-19).
   */
   const existing = await ctx.db
     .query("oauthGrants")
-    .withIndex("by_workspace_user", (q) =>
-      q.eq("workspaceId", args.workspaceId).eq("userId", args.actorUserId),
+    .withIndex("by_workspace_user_client_status", (q) =>
+      q
+        .eq("workspaceId", args.workspaceId)
+        .eq("userId", args.actorUserId)
+        .eq("clientId", CONSOLE_CLIENT_ID)
+        .eq("status", "active"),
     )
     .collect();
   const reusable = existing.find(

@@ -408,7 +408,9 @@ own bucket, under `.audit/`, where they can read and delete it. Mining that for
 our dashboards would convert a customer-owned record into a product-analytics
 pipeline, which is the first non-negotiable spent on a chart.
 
-So `usageDaily` holds an integer per day per metric per optional workspace, and
+So `usageDaily` holds an integer per day per metric per optional workspace
+(split over up to eight rows that readers sum, so concurrent reports do not
+conflict on one row; Sentry CONTEXT-LC-MOBILE-2D, 2026-12-05), and
 `usageActiveDaily` one row per context per day per surface. There is
 **structurally no field** a path, a query, a note title or a sub-day timestamp
 could occupy, the metric name comes from a closed vocabulary and an

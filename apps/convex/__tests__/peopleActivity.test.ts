@@ -59,6 +59,29 @@ describe("a person's last 30 days", () => {
     expect(out.truncated).toBe(false);
   });
 
+  test("AI client calls split over shard rows are summed per person and day", async () => {
+    const t = setupTest();
+    const ada = await createUser(t, "ada@example.invalid");
+    const own = await createWorkspace(t, ada, "ada", { kind: "personal" });
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      const day = dayKey(now - DAY);
+      // A row from before the split (shard 0, no field) beside two shard rows of the same day.
+      await ctx.db.insert("usageDaily", { day, metric: "mcp.tool_call", workspaceId: own, count: 5, updatedAt: now });
+      await ctx.db.insert("usageDaily", { day, metric: "mcp.tool_call", workspaceId: own, shard: 3, count: 4, updatedAt: now });
+      await ctx.db.insert("usageDaily", { day, metric: "mcp.tool_call", workspaceId: own, shard: 7, count: 2, updatedAt: now });
+    });
+    for (let i = 0; i < 16; i++) {
+      await t.mutation(internal.functions.usage.record, { events: [{ metric: "mcp.tool_call", workspaceId: own }], surface: "mcp" });
+    }
+    const rows = await t.query(internal.functions.consolePeopleActivity.activityRows, { at: now });
+    const days = rows.people.find((p) => p.userId === ada)?.days ?? [];
+    expect(days.find((d) => d.day === dayKey(now - DAY))?.calls).toBe(11);
+    expect(days.find((d) => d.day === dayKey(now))?.calls).toBe(16);
+    expect(joinActivity(rows, [], now).people[0].calls).toBe(27);
+    expect(rows.truncated).toBe(false);
+  });
+
   test("notes and tokens come from the gateway's points by account id, split app and AI, and a failure is said", async () => {
     const now = Date.UTC(2026, 10, 28, 18);
     const days = activityDays(now);

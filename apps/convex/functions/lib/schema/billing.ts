@@ -33,6 +33,13 @@ export const billingTables = {
    * totals are per workspace too: the dashboard sums them, and one shared row
    * was a write every paying workspace conflicted on. A row with no workspace
    * is a platform-wide counter that is not attributed (a visit, a sign-in).
+   *
+   * **Several rows per key.** A (day, metric, workspace) counter is split over
+   * up to `USAGE_SHARDS` rows (`functions/usage.ts`), each write adding to one
+   * picked at random, because one row every concurrent report patched was a
+   * write conflict (Sentry CONTEXT-LC-MOBILE-2D). Shard 0 is stored with no
+   * `shard`, so every row written before the split is shard 0. Every reader
+   * sums the rows it finds, never assumes one per key.
    */
   usageDaily: defineTable({
     /** `YYYY-MM-DD`, UTC. The bucket, and half the identity of the row. */
@@ -41,11 +48,16 @@ export const billingTables = {
     metric: v.string(),
     /** Set only for per-context metrics; absent for platform-wide ones. */
     workspaceId: v.optional(v.id("workspaces")),
+    /** Which of the key's rows this is, 1 to `USAGE_SHARDS - 1`; absent for shard 0. */
+    shard: v.optional(v.number()),
     count: v.number(),
     updatedAt: v.number(),
   })
     .index("by_day_metric", ["day", "metric"])
     .index("by_day_metric_workspace", ["day", "metric", "workspaceId"])
+    // The writer's exact-key read: one shard's row, so a write to another
+    // shard is outside the range this mutation read and does not conflict.
+    .index("by_day_metric_workspace_shard", ["day", "metric", "workspaceId", "shard"])
     .index("by_metric_day", ["metric", "day"]),
 
   /**

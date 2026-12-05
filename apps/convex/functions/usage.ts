@@ -77,11 +77,37 @@ export interface UsageEvent {
 }
 
 /**
+ * How many rows one (day, metric, workspace) counter is split over.
+ *
+ * One row per key was a write every concurrent report patched, and Convex
+ * failed the losers after their retries (Sentry CONTEXT-LC-MOBILE-2D, 2.5k
+ * events on `record` and `recordHourly`). Each write now lands on one of these
+ * at random, so two concurrent reports collide one time in eight rather than
+ * every time. Readers sum every row, so the totals are the same sums; the cost
+ * is at most this many rows per key where there was one.
+ */
+export const USAGE_SHARDS = 8;
+
+/**
+ * Which shard this write adds to: 0 stored as absent, so the rows written
+ * before the split are shard 0 and nothing is migrated.
+ *
+ * `crypto.getRandomValues`, which Convex seeds per mutation, so concurrent
+ * mutations pick independently. 256 is a multiple of 8, so the pick is even.
+ */
+function pickShard(): number | undefined {
+  const shard = crypto.getRandomValues(new Uint8Array(1))[0] % USAGE_SHARDS;
+  return shard === 0 ? undefined : shard;
+}
+
+/**
  * Add `count` to one day's counter, creating the row if it is the day's first.
  *
  * Read-modify-write inside a Convex mutation, which is transactional, so two
  * concurrent reports do not lose an increment the way they would against a
- * store without one.
+ * store without one. The read is the exact key of one shard's row, never a
+ * range over the key's shards: a range would conflict with every shard's
+ * writes, which is the contention the shards exist to remove.
  */
 async function bump(
   ctx: MutationCtx,
@@ -90,18 +116,22 @@ async function bump(
   workspaceId: Id<"workspaces"> | undefined,
   count: number,
 ): Promise<void> {
+  const shard = pickShard();
+  // `first`, not `unique`: two rows on one exact key cannot be written by this
+  // code, and a counter must not fail its batch if one ever appears.
   const existing = await ctx.db
     .query("usageDaily")
-    .withIndex("by_day_metric_workspace", (q) =>
-      q.eq("day", day).eq("metric", metric).eq("workspaceId", workspaceId),
+    .withIndex("by_day_metric_workspace_shard", (q) =>
+      q.eq("day", day).eq("metric", metric).eq("workspaceId", workspaceId).eq("shard", shard),
     )
-    .unique();
+    .first();
 
   if (existing === null) {
     await ctx.db.insert("usageDaily", {
       day,
       metric,
       workspaceId,
+      ...(shard === undefined ? {} : { shard }),
       count,
       updatedAt: Date.now(),
     });
@@ -266,9 +296,9 @@ export const MAX_HOURLY_BATCH_EVENTS = 50;
  * `lib/premium.ts` reads.
  *
  * Token events also bump a `usageDaily` total for the agent's client family,
- * on that workspace's own row. The admin dashboard sums every row of the
- * metric, so the platform total is the same sum it was when one shared row
- * held it. One shared row was what every paying workspace patched, and those
+ * on that workspace's own rows (split like every counter, `USAGE_SHARDS`).
+ * The admin dashboard sums every row of the metric, so the platform total is
+ * the same sum it was when one shared row held it. One shared row was what every paying workspace patched, and those
  * writes conflicted (5.9k OCC failures on `recordHourly`, Oct 18 to Nov 17).
  */
 export const recordHourly = internalMutation({
