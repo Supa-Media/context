@@ -36,13 +36,6 @@ Bounds, measured on a laptop:
 - **Size:** the Worker bundle went from 407 KiB to 1,529 KiB gzipped (`wrangler deploy --dry-run`); the ranks are wrapped in a lazy initializer, so they are not evaluated at startup.
 - **Startup:** about 300 ms of CPU to build the encoder, once per isolate, on
   first use.
-- **Memory:** 16 MB of heap for the isolate's life. `js-tiktoken`'s own
-  constructor also builds a map from every rank to its bytes, which only
-  `decode` reads, and held 66 MB that way, half a Worker isolate's 128 MB
-  (measured 2026-12-05 with `node --expose-gc`; a `mail_archive` call on top of
-  it ended in "Worker exceeded memory limit"). `leanTokenizer` in
-  `src/mcp/tokens.js` builds the encoder without it; `test/tokens.test.mjs`
-  holds its counts to the stock encoder's and its memory under 24 MB.
 - **Large payloads:** text over 64 KB is estimated at 4 UTF-8 bytes per token and
   labelled `estimated`.
 - **Long runs:** text is encoded in chunks that break before whitespace (where

@@ -32,8 +32,7 @@ import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { archiveCovered, archiveRootFor, isArchivedPath, planArchive, threadCounts } from "../src/mail/archive.js";
-import { BYTE_BUDGET, DEFAULT_LIMIT, MEMORY_BUDGET, NOTE_KEPT_BYTES, NOTE_PEAK_FACTOR, TIME_BUDGET_MS, memoryEstimate, toolMailArchive } from "../src/tools/mailArchive.js";
-import { parseSkips, skipsPathOf } from "../src/mail/archiveSkips.js";
+import { BYTE_BUDGET, DEFAULT_LIMIT, TIME_BUDGET_MS, toolMailArchive } from "../src/tools/mailArchive.js";
 import { toolMailNote } from "../src/tools/notes/mail.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
@@ -163,13 +162,9 @@ function context(notes, { role = "owner", counts = true, clock = () => NOW } = {
     }
     return { notes: listed, truncated: false };
   };
-  // The request's `waitUntil`, as `requestStore.js` lays it on the store and on the bucket's backup writes.
-  const deferred = [];
   const store = {
     actor: { role },
     objectMail: { threads: async (prefixes, options) => listing(prefixes, options) },
-    defer: (work) => void deferred.push(Promise.resolve(work)),
-    backupBehind: { defer: (work) => void deferred.push(Promise.resolve(work)) },
   };
   const deps = {
     now: () => NOW,
@@ -193,7 +188,7 @@ function context(notes, { role = "owner", counts = true, clock = () => NOW } = {
     const said = answer.content[0].text;
     return { answer, said, json: answer.isError ? null : JSON.parse(said.slice(said.indexOf("\n\n") + 2)) };
   };
-  return { held, writes, records, reads, listings, run, store, deps, deferred };
+  return { held, writes, records, reads, listings, run, store };
 }
 
 test("dry run is the default and writes nothing, with the same counts", async () => {
@@ -453,8 +448,7 @@ test("a run stops at its time and at its limit, and always archives one note", a
   const one = await huge.run({ dry_run: false });
   assert.equal(one.json.totals.notes, 1);
   assert.equal(one.json.left, 1);
-  // Past the byte share and, at its size, past the memory share too, which is asked first.
-  assert.equal(one.json.stopped, "memory");
+  assert.equal(one.json.stopped, "size");
   assert.ok(DEFAULT_LIMIT <= 50, "the default limit stays small enough for one request");
 });
 
@@ -500,19 +494,18 @@ test("notes already archived are passed over without reading them or their archi
   }
   // The listing asked for counts, not every thread of every note.
   assert.ok(world.listings.every((options) => options?.counts === true && options?.all === true));
-  // A dry run passes them over the same way: it reads only the list of notes left as they are.
+  // A dry run passes them over the same way.
   world.reads.length = 0;
   const dry = await world.run({});
   assert.equal(dry.json.totals.notes, 0);
-  assert.deepEqual(world.reads, [skipsPathOf(ROOT)]);
+  assert.deepEqual(world.reads, []);
 });
 
 test("status reads no note and writes nothing; an object that answers threads, not counts, is counted the same", async () => {
   const notes = manyNotes(5);
   const world = context(notes);
   const { json, said } = await world.run({ status: true });
-  // No mail note: only the list of notes an earlier run left as they are.
-  assert.deepEqual(world.reads, [skipsPathOf(ROOT)]);
+  assert.deepEqual(world.reads, []);
   assert.equal(json.toArchive, 5);
   assert.equal(json.openAsks, 2);
   assert.match(said, /^5 mail notes still hold closed threads/);
@@ -564,129 +557,4 @@ test("the object lists a note by its counts and size, and a note the reader may 
   const { store } = await objectWorld();
   const hidden = threadsUnder(store, { sees: () => false }, { prefixes: ["areas/devops/mail/"], all: true, counts: true, now: NOW });
   assert.deepEqual(hidden.notes, [{ path: null, folder: "areas/devops/mail/", counts: { closed: 0, open: 4, waiting: 2 } }]);
-});
-
-// One call fits the gateway's memory (2026-12-05: a run of 6 on @supa ended in "Worker exceeded memory limit", the
-// isolate's 128 MB, and 19 other requests in that isolate died with it; runs of 1 and 2 always finished). Each note's
-// saves leave work behind the response (the bucket's backup copy of the history the object hands back, the audit and
-// activity records, the search projection), and a run used to hand all of its notes' work to `waitUntil` at once, so
-// what each held stayed in memory until the last of it landed. A run now finishes each note's work before it reads the
-// next. Measured on the gateway with its objects in one process (`node --expose-gc`, heap after `gc()` between notes,
-// 60 synthetic mail notes, 3.2 MB, every tenth 400 to 1,500 threads, editing history on, the backup bucket answering
-// in 100 ms): what a run held after each note grew by 0.10 to 0.35 MB a note before (a 197 KB note left 3.4 MB held
-// after it), and by 0.03 MB a note after, with nothing held after a large one. The live peak of one note, sampled with
-// `gc()` every 3 ms, was about 8 times its size (1.6 MB for a 197 KB note); `NOTE_PEAK_FACTOR` is four times that.
-// Sabotage record (applied, run, named test observed failing, reverted):
-// 13. The per-note `drain` dropped from the run loop → "a run at default args over many notes, some large, holds no
-//     note's work past the note" fails (held heap grows by each note's work).
-// 14. `stillLeft` always false (no note passed over) → "a note left as it is is remembered, and later runs pass it over
-//     unread until it changes" fails.
-// 15. The memory check dropped from the run loop → "a run stops at its share of memory by its own estimate" fails.
-
-const v8gc = async () => {
-  const v8 = await import("node:v8");
-  const vm = await import("node:vm");
-  v8.setFlagsFromString("--expose-gc");
-  return vm.runInNewContext("gc");
-};
-
-test("a run at default args over many notes, some large, holds no note's work past the note", async () => {
-  const gc = await v8gc();
-  const notes = {};
-  for (let n = 0; n < 24; n += 1) notes[`areas/a${String(n).padStart(3, "0")}/mail/billy.md`] = { text: bigMail(n, n % 6 === 0 ? 300 : 20 + n), visibility: "team" };
-  const world = context(notes);
-  // Each save leaves 2 MB of work behind the response for 150 ms, as the bucket's backup copy of its history does.
-  const HOLD = 2 * 1024 * 1024;
-  const write = world.deps.write;
-  world.deps.write = async (...args) => {
-    const answer = await write(...args);
-    const copy = new Uint8Array(HOLD).fill(1);
-    world.store.backupBehind.defer(new Promise((resolve) => setTimeout(() => resolve(copy.length), 150)));
-    return answer;
-  };
-  // The memory held when each note is first read, after a full collection.
-  const heldAt = [];
-  const read = world.deps.read;
-  world.deps.read = async (...args) => {
-    if (!isArchivedPath(args[4])) {
-      gc();
-      // An isolate's memory is its heap and its buffers both (node keeps a buffer's bytes off the heap).
-      const { heapUsed, arrayBuffers } = process.memoryUsage();
-      heldAt.push(heapUsed + arrayBuffers);
-    }
-    return await read(...args);
-  };
-  const { json } = await world.run({ dry_run: false });
-  assert.ok(json.totals.notes >= 10, `${json.totals.notes} archived in one call at default args`);
-  assert.equal(json.totals.skipped, 0);
-  // Every save's work went to the request's `waitUntil`, and each had landed before the next note was read.
-  assert.equal(world.deferred.length, json.totals.notes * 2);
-  const grown = heldAt.at(-1) - heldAt[0];
-  assert.ok(grown < 4 * HOLD, `held ${(grown / 1048576).toFixed(1)} MB more at the last note than at the first; ${json.totals.notes} notes each left ${2 * HOLD / 1048576} MB behind`);
-  assert.ok(json.spent.mb > 0 && json.spent.mb * 1048576 <= MEMORY_BUDGET, `spent ${json.spent.mb} MB by its estimate`);
-});
-
-test("a run stops at its share of memory by its own estimate, and any default run fits it", async () => {
-  // The largest run the byte share and the default limit allow is inside the memory share.
-  assert.ok(memoryEstimate({ archived: DEFAULT_LIMIT, largest: BYTE_BUDGET }) <= MEMORY_BUDGET);
-  assert.equal(memoryEstimate({ archived: 2, largest: 1000 }), 1000 * NOTE_PEAK_FACTOR + 2 * NOTE_KEPT_BYTES);
-  // A note whose peak alone would pass the memory share is never started after another note: it runs first in a call.
-  const big = bigMail(2, Math.ceil(MEMORY_BUDGET / NOTE_PEAK_FACTOR / 300));
-  assert.ok(Buffer.byteLength(big) * NOTE_PEAK_FACTOR > MEMORY_BUDGET);
-  const notes = { "areas/a/mail/billy.md": { text: TEXT, visibility: "team" }, "areas/b/mail/billy.md": { text: big, visibility: "team" } };
-  const world = context(notes);
-  const { json, said } = await world.run({ dry_run: false });
-  assert.equal(json.stopped, "memory");
-  assert.match(said, /stopped at its share of memory/);
-  assert.equal(json.totals.notes, 1);
-  assert.equal(json.left, 1);
-  assert.equal(json.spent.mb, Math.round((memoryEstimate({ archived: 1, largest: Buffer.byteLength(TEXT) }) / 1048576) * 10) / 10);
-  // The next call starts with it, alone, and finishes it.
-  const next = await world.run({ dry_run: false });
-  assert.equal(next.json.totals.notes, 1);
-  assert.equal(next.json.left, undefined);
-  assert.ok(next.json.spent.mb * 1048576 > MEMORY_BUDGET, "its own estimate says what it took");
-});
-
-test("a note left as it is is remembered, and later runs pass it over unread until it changes", async () => {
-  const twin = MAIL([
-    "- 2026-12-03T18:00:00.000Z billy to everyone: [topic: First] one",
-    "- 2026-12-03T18:00:00.000Z @seyi to workhorse: [topic: Second] two",
-    "- 2026-12-03T19:00:00.000Z billy to everyone [close] [re 2026-12-03T18:00:00.000Z]: closed",
-  ]);
-  const notes = { [PATH]: { text: twin, visibility: "team" }, ...manyNotes(3) };
-  const world = context(notes);
-  const first = await world.run({ dry_run: false });
-  assert.match(first.json.notes.find((note) => note.path === PATH).skipped, /^left as it is/);
-  assert.equal(first.json.remembered, 1);
-  // Kept in one private note under the month's root: the note's path, size, closed threads and why. No words of the mail.
-  const list = world.held.get(skipsPathOf(ROOT));
-  assert.equal(list.visibility, "private");
-  assert.deepEqual([...parseSkips(list.text).keys()], [PATH]);
-  assert.equal(/First|Second/.test(list.text), false);
-  const writesAfterFirst = world.writes.length;
-
-  world.reads.length = 0;
-  const second = await world.run({ dry_run: false });
-  assert.equal(second.json.leftAsIs, 1);
-  assert.equal(second.json.totals.skipped, 0);
-  assert.equal(world.reads.includes(PATH), false, "the note left as it is is not read again");
-  assert.equal(world.reads.includes(ARCHIVE), false, "nor its archive copy");
-  assert.equal(world.writes.length, writesAfterFirst, "and nothing is written");
-  const status = await statusOf(world.run);
-  assert.equal(status.toArchive, 0);
-  assert.equal(status.leftAsIs, 1);
-  // A dry run passes it over too.
-  world.reads.length = 0;
-  await world.run({});
-  assert.deepEqual(world.reads, [skipsPathOf(ROOT)]);
-
-  // New mail in it: it is tried again (and, still reading differently, left again and remembered at its new size).
-  world.held.set(PATH, { ...world.held.get(PATH), text: twin.replace("\n```\n", "\n- 2026-12-04T11:00:00.000Z billy to everyone: [topic: Third] three\n```\n"), etag: "e9" });
-  world.reads.length = 0;
-  const third = await world.run({ dry_run: false });
-  assert.equal(world.reads.includes(PATH), true);
-  assert.match(third.json.notes.find((note) => note.path === PATH).skipped, /^left as it is/);
-  assert.equal(parseSkips(world.held.get(skipsPathOf(ROOT)).text).get(PATH).bytes, Buffer.byteLength(world.held.get(PATH).text));
-  assert.equal(world.held.get(PATH).etag, "e9", "the note itself is still untouched");
 });

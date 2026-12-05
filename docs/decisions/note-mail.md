@@ -434,35 +434,4 @@ across the workspace's mail, which every call also reports before and after. The
 object to finish on its alarm: that would be a second writer of notes beside the save path, which this move uses so
 that history, backup, facts, search and audit follow each write as any save's do.
 
-**A call fits the gateway's memory, one note's saves at a time (2026-12-05).** The 1102 was memory, not CPU: in
-production a `{ dry_run: false, limit: 6 }` call ended in "Worker exceeded memory limit", the isolate's 128 MB, and
-the 19 other requests that isolate was serving died with it; calls of 1 and 2 notes always finished, of 3 or more
-never. Two things filled it, both found by measuring the whole save path locally (`node --expose-gc`, heap after
-`gc()` between notes, the gateway and its objects in one process, editing history on, a backup bucket that takes
-100 ms a call):
-
-- **A run's notes' saves all finished behind the response at once.** Each save leaves work behind the response: the
-  bucket's backup copy of every write the object hands back (the note, its history's state and versions), the audit
-  and activity records, the search projection. A run handed every note's to `waitUntil` as it went, so what each held
-  stayed in memory until the last of it landed: a 197 KB note left 3.4 MB held after it, and a run held 0.1 to 0.35 MB
-  more for each note. A run now finishes each note's work before it reads the next (`holdBehind` in
-  `tools/mailArchive.js`): every piece still goes to the request's `waitUntil`, and the response waits for none of
-  it. Held per note is now about 0.03 MB, and nothing after a large one. The object's meaning catch-up, one loop per
-  request, is never waited on: it is the object's work.
-- **The usage tokenizer held half the isolate.** `js-tiktoken`'s encoder held 66 MB for the isolate's life, built on
-  any call's first usage count. It is built now without the map only `decode` reads, 16 MB, with the same counts
-  (`observability/token-usage.md`).
-
-Each call also stops before a note that would take its own estimate of the memory it adds past 24 MB
-(`MEMORY_BUDGET`): the largest note's size times 32, one note's peak at a time (sampled at about 8 times its size;
-four times that for the peaks a sample misses and the history a real note has built up), plus 64 KB for each note
-archived. The estimate is in `spent.mb`. A default call (40 notes, 512 KB of mail) is always inside it, so the memory
-share only stops a call before a note of about 750 KB, which then runs first, alone, in the next call. The work stays
-in the gateway's save path rather than moving into the workspace object, which would make a second writer of notes.
-
-A note left as it is because its threads would read differently, or because an archive copy with other mail is
-already there, is remembered in one private note, `archive/mail-<yyyy>-<mm>/left-as-is.md`: its path, its size and
-closed threads when it was left, and why. Later calls, dry runs included, pass it over unread while the listing says
-the same size and closed count; one that took new mail or whose threads closed since is tried again, as is one whose
-line the owner deletes, and a new month starts an empty list. `status: true` reads that one note and no mail note, and
-reports `leftAsIs` beside `toArchive`, so a finished run reads `toArchive: 0`.
+2026-12-05: #297 reverted: production still ran out of memory at 1 note; limit 2 (#292) is the known-good setting until the cause is found.
