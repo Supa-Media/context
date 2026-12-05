@@ -146,7 +146,8 @@ describe("the live map", () => {
     });
     expect(hub.agents).toEqual([
       { id: "agent:finance", name: "Finance", bot: "finance", workspaceIds: ["ws-b", "ws-a"] },
-      { id: "agent:@seyi", name: "@seyi", workspaceIds: ["ws-a"] },
+      // An agent on @seyi's grant with no bot: one agent, keyed and drawn "@seyi (unbound)" (Seyi, 2026-12-05).
+      { id: "agent:@seyi (unbound)", name: "@seyi", workspaceIds: ["ws-a"] },
     ]);
   });
 });
