@@ -1,0 +1,91 @@
+/**
+ * What a drop on the Projects List's groups or rows writes (the plan, step 6,
+ * 2026-12-05). Pure: no React, no storage.
+ *
+ * A rank drop (`rank` grouping, or a drop inside the dragged row's own group)
+ * goes through `renumber` and `rankPlans`; a field drop (status, owner, area)
+ * is handed back to the page's one write road as a `field` for `choose`.
+ * `dropOutcome` (rankMoves.ts) decides which of the two a drop is.
+ */
+
+import type { Planned } from "../tasks/taskWrites";
+import { wroteMessage } from "../tasks/taskEdits";
+import type { FolderItem } from "../model";
+import { ownersOf, rankOf } from "../taskProps";
+import { areaLabelOf, type ProjectGroupBy } from "./projectFilters";
+import { dropOutcome, DROP_HEADER_NOTE, rankPlans, renumber } from "./rankMoves";
+
+export interface GroupDropInput {
+  readonly by: ProjectGroupBy;
+  /** Every project in the folder, the ones the filter hides included: ranks are the folder's. */
+  readonly items: readonly FolderItem[];
+  /** The dragged row's listing path. */
+  readonly dragged: string;
+  /** The group key the drop lands in (`groupProjects`'s key; "ranked" or "unranked" for rank). */
+  readonly group: string;
+  /** The row the drop lands before, or null for the group's header or its end. */
+  readonly before: string | null;
+  readonly onHeader?: boolean;
+  readonly groupEmpty?: boolean;
+  /** The value a field change writes: the group's status word, owner, or area folder; null to clear. */
+  readonly write: string | null;
+}
+
+export type GroupDropPlan =
+  /** Rank changes, sent as one change with one undo. `message` is the toast's words. */
+  | { readonly kind: "write"; readonly planned: readonly Planned[]; readonly message: (count: number) => string }
+  /** A field change, through the page's own `choose` (which says it with an undo). */
+  | { readonly kind: "field"; readonly key: "status" | "owner" | "area"; readonly value: string | null; readonly item: FolderItem }
+  /** Nothing to write; `note` is said on the page. */
+  | { readonly kind: "refuse"; readonly note: string }
+  | { readonly kind: "none" };
+
+/** The grouping key a project falls in, as `groupProjects` makes it (status word, lowercase owner, area label). */
+export function keyOf(item: FolderItem, by: ProjectGroupBy): string {
+  if (by === "status") return item.status;
+  if (by === "owner") return ownersOf(item.properties)[0]?.toLowerCase() ?? "";
+  if (by === "area") return areaLabelOf(item);
+  return rankOf(item.properties) === null ? "unranked" : "ranked";
+}
+
+function writesFor(dragged: FolderItem, changes: ReturnType<typeof renumber>): GroupDropPlan {
+  if (changes.length === 0) return { kind: "none" };
+  const own = changes.find((change) => change.path === dragged.path);
+  const others = changes.length - (own === undefined ? 0 : 1);
+  const to = own === undefined ? rankOf(dragged.properties) : own.to;
+  const extra = others > 0 ? `${others} other${others === 1 ? "" : "s"} renumbered` : undefined;
+  return {
+    kind: "write",
+    planned: rankPlans(changes),
+    message: () => wroteMessage(dragged.target, [["priority", to === null ? null : String(to)]], extra),
+  };
+}
+
+/** What a drop means and writes. Refusals are returned, not written: the page says them. */
+export function planGroupDrop(drop: GroupDropInput): GroupDropPlan {
+  const dragged = drop.items.find((item) => item.path === drop.dragged);
+  if (dragged === undefined) return { kind: "none" };
+  const onHeader = drop.onHeader === true;
+  const groupEmpty = drop.groupEmpty === true;
+
+  if (drop.by === "rank") {
+    // Unranked is a group, so a drop there takes the rank away; a drop on Ranked puts it in the order.
+    if (drop.group === "unranked") {
+      if (rankOf(dragged.properties) === null) return { kind: "none" };
+      return writesFor(dragged, renumber(drop.items, drop.dragged, null, true));
+    }
+    return writesFor(dragged, renumber(drop.items, drop.dragged, onHeader || groupEmpty ? null : drop.before, false));
+  }
+
+  const outcome = dropOutcome({
+    field: drop.by,
+    dragged: { path: drop.dragged, value: keyOf(dragged, drop.by) },
+    group: drop.group,
+    before: drop.before,
+    onHeader,
+    groupEmpty,
+  });
+  if (outcome.kind === "rank") return writesFor(dragged, renumber(drop.items, drop.dragged, outcome.before, false));
+  if (outcome.kind === "refuse") return { kind: "refuse", note: DROP_HEADER_NOTE };
+  return { kind: "field", key: outcome.field, value: drop.write, item: dragged };
+}

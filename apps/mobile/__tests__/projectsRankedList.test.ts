@@ -1,0 +1,192 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * The Projects List, ranked (`folderPage/projects/RankedList.tsx`): its
+ * groups and rows, what a drop on a group or row means (`dropPlans.ts`), and
+ * the health word, owner and "N days ago" a row ends with.
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPage/rowExtras";
+import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
+import { DROP_HEADER_NOTE } from "../features/console/files/folderPage/projects/rankMoves";
+import { planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
+import { RankedList } from "../features/console/files/folderPage/projects/RankedList";
+import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
+import type { ListNote } from "../features/console/files/listBlock/model";
+import type { FileEntry } from "../features/console/files/types";
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = new Date(2026, 11, 5, 12).getTime();
+const FOLDER = "projects/shop";
+
+const note = (name: string, properties: ListNote["properties"], updatedAt: number | null, heading: string): ListNote => ({
+  path: `${FOLDER}/${name}`,
+  properties,
+  updatedAt: updatedAt ?? undefined,
+  heading,
+});
+
+/** Ranked 1 to 3, two unranked with dates, one with no owner or status. */
+const NOTES: ListNote[] = [
+  note("alpha.md", { status: "in progress", priority: "1", owner: "@ada", percent: "80" }, NOW - DAY, "Alpha"),
+  note("bravo.md", { status: "to do", priority: "2", owner: "@bo", risk: "Supplier is late" }, NOW - 2 * DAY, "Bravo"),
+  note("charlie.md", { status: "Stalled", priority: "3" }, NOW - DAY, "Charlie"),
+  note("delta.md", { status: "to do" }, NOW - 20 * DAY, "Delta"),
+  note("echo.md", { status: "in progress", owner: "Lint Bot" }, NOW - 3 * DAY, "Echo"),
+  note("foxtrot.md", {}, null, "Foxtrot"),
+];
+
+const ENTRIES: FileEntry[] = NOTES.map((each) => ({
+  kind: "file",
+  path: each.path,
+  name: each.path.split("/").pop()!,
+  visibility: "team",
+  inherited: "team",
+  exception: false,
+  readOnly: false,
+}));
+
+const ITEMS: FolderItem[] = folderItems(FOLDER, ENTRIES, NOTES).items;
+const byName = (name: string) => ITEMS.find((item) => item.path === `${FOLDER}/${name}`)!;
+
+const roots: (() => void)[] = [];
+afterEach(() => {
+  while (roots.length > 0) roots.pop()!();
+  document.body.innerHTML = "";
+  setProjectsRedesign(null as unknown as boolean);
+  projectsLook.redesign = false;
+});
+
+beforeEach(() => windowOf(1280));
+
+function windowOf(width: number) {
+  Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
+  Object.defineProperty(document.documentElement, "clientHeight", { value: 800, configurable: true });
+  window.dispatchEvent(new Event("resize"));
+}
+
+async function mount(node: (items: FolderItem[]) => ReturnType<typeof createElement>) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
+  roots.push(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+  const extras = rowExtras(ITEMS, () => "not-started", () => ({ kind: "nobody" }));
+  await act(async () => {
+    root.render(createElement(SafeAreaProvider, { initialMetrics: { frame: { x: 0, y: 0, width: 1280, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }, children: createElement(RowExtrasProvider, { extras, children: node(ITEMS) }) }));
+  });
+  await act(async () => {});
+  return container;
+}
+
+const testIds = (container: HTMLElement, testID: string) => [...container.querySelectorAll<HTMLElement>(`[data-testid="${testID}"]`)];
+
+describe("planGroupDrop, by rank", () => {
+  const rank = (dragged: string, group: string, before: string | null, onHeader = false, groupEmpty = false) =>
+    planGroupDrop({ by: "rank", items: ITEMS, dragged: `${FOLDER}/${dragged}`, group, before: before === null ? null : `${FOLDER}/${before}`, onHeader, groupEmpty, write: null });
+
+  test("a ranked project dropped above another re-ranks, and the ranks come out 1..N", () => {
+    const plan = rank("charlie.md", "ranked", "alpha.md");
+    expect(plan.kind).toBe("write");
+    if (plan.kind !== "write") return;
+    expect(plan.planned.length).toBe(3);
+    expect(plan.message(plan.planned.length)).toContain("Wrote priority: 1 to projects/shop/charlie.md");
+  });
+
+  test("an unranked project dropped on the Ranked header goes last in the ranks", () => {
+    const plan = rank("delta.md", "ranked", null, true);
+    expect(plan.kind).toBe("write");
+    if (plan.kind !== "write") return;
+    expect(plan.message(1)).toContain("Wrote priority: 4 to projects/shop/delta.md");
+  });
+
+  test("a ranked project dropped on Needs a rank loses its rank", () => {
+    const plan = rank("bravo.md", "unranked", null, true);
+    expect(plan.kind).toBe("write");
+    if (plan.kind !== "write") return;
+    expect(plan.message(1)).toContain("Wrote priority: none to projects/shop/bravo.md");
+  });
+
+  test("an unranked project dropped on Needs a rank does nothing", () => {
+    expect(rank("delta.md", "unranked", null, true)).toEqual({ kind: "none" });
+  });
+});
+
+describe("planGroupDrop, by status", () => {
+  const status = (dragged: string, group: string, before: string | null, onHeader: boolean, groupEmpty = false, write: string | null = group) =>
+    planGroupDrop({
+      by: "status",
+      items: ITEMS,
+      dragged: `${FOLDER}/${dragged}`,
+      group,
+      before: before === null ? null : `${FOLDER}/${before}`,
+      onHeader,
+      groupEmpty,
+      write,
+    });
+
+  test("a row of another non-empty status is refused, with the note saying to use the header", () => {
+    expect(status("alpha.md", "to do", `${FOLDER}/delta.md`.slice(FOLDER.length + 1), false)).toEqual({ kind: "refuse", note: DROP_HEADER_NOTE });
+  });
+
+  test("the header of another status writes that status", () => {
+    expect(status("alpha.md", "to do", null, true)).toEqual({ kind: "field", key: "status", value: "to do", item: byName("alpha.md") });
+  });
+
+  test("an empty group takes the card as a field change", () => {
+    expect(status("alpha.md", "finished", null, false, true)).toEqual({ kind: "field", key: "status", value: "finished", item: byName("alpha.md") });
+  });
+
+  test("a drop inside its own group re-ranks it", () => {
+    const plan = status("charlie.md", "Stalled", "alpha.md", false);
+    expect(plan.kind).toBe("write");
+  });
+});
+
+describe("the ranked list", () => {
+  test("two groups, Ranked by rank then Needs a rank newest first, with the counts", async () => {
+    setProjectsRedesign(true);
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const heads = testIds(container, "projects-group-head");
+    expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
+    const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/⁦|⁩/g, ""));
+    expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/)?.[0])).toEqual(["alpha", "bravo", "charlie", "echo", "delta", "foxtrot"]);
+  });
+
+  test("a health word shows only when it is not on track, and the updated day sits at the end", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["At risk", "Stalled", "Quiet"]);
+    expect(testIds(container, "projects-updated").map((node) => node.textContent)).toContain("3 days ago");
+  });
+
+  test("under 880 wide the owner's name and the percent are dropped, the health word kept", async () => {
+    windowOf(800);
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 800 }));
+    expect(container.textContent).not.toContain("@ada");
+    expect(container.textContent).not.toContain("80%");
+    expect(container.textContent).toContain("At risk");
+  });
+
+  test("wide, the owner and the percent are drawn", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    expect(container.textContent).toContain("@ada");
+    expect(container.textContent).toContain("80%");
+  });
+
+  test("a filter that matches nothing says so", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: ["@nobody"], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    expect(testIds(container, "folder-row")).toHaveLength(0);
+    expect(testIds(container, "projects-empty")).toHaveLength(1);
+  });
+});

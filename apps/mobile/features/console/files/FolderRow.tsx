@@ -5,6 +5,7 @@
  * row changed in the move; the reasons below are the ones it was written with.
  */
 
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { PressRow } from "../../design/components/Button";
 import { useNoteIntent } from "./noteIntent";
@@ -53,6 +54,9 @@ export function FolderRow({
   expanded = false,
   onToggle,
   opening = false,
+  trail,
+  nameWidth,
+  nameLines = 1,
 }: {
   row: FileEntry;
   /**
@@ -95,6 +99,12 @@ export function FolderRow({
   phone?: PhoneRowMeta;
   /** The emoji this folder or note was given (or a built-in folder's default), drawn in place of its plain icon. `null` for the plain one. */
   folderIcon?: string | null;
+  /** What ends the row in place of the List's own extras (a ranked project's health, owner and date). */
+  trail?: ReactNode;
+  /** The name's width, so the trail after it lines up down a list; absent for the name's own width. */
+  nameWidth?: number;
+  /** Lines the name may take: two where a list is narrow and the row grows to fit. */
+  nameLines?: 1 | 2;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -160,7 +170,7 @@ export function FolderRow({
     <PressRow
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
-      style={[styles.row, roomy && styles.rowRoomy, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
+      style={[styles.row, roomy && styles.rowRoomy, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
       hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
@@ -256,7 +266,7 @@ export function FolderRow({
         </View>
       )}
       {home === null ? (
-        <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, done && styles.rowNameDone]} numberOfLines={1}>
+        <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, nameWidth !== undefined && { width: nameWidth, flexGrow: 0 }, done && styles.rowNameDone]} numberOfLines={nameLines}>
           {label}
         </Text>
       ) : (
@@ -302,7 +312,7 @@ export function FolderRow({
         standing fact. It leads because it is the one of the two a person may
         have to act on.
       */}
-      {extra === undefined ? null : <RowExtraTrail extra={extra} />}
+      {trail !== undefined ? trail : extra === undefined ? null : <RowExtraTrail extra={extra} />}
       {sync === null ? null : <SyncMarkDot mark={sync} />}
       {row.exception ? (
         <View
@@ -429,6 +439,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowHover: { backgroundColor: colors.surface3 },
   /** A projects List row on a pointer: the Areas list's 40-high row (`AreasList.areaRow`), 8 between its marks. */
   rowRoomy: { height: 40, gap: 8 },
+  /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
+  rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   /**
    * Under a drag that would land here. `FileTree`'s own wash, to the pixel.
    *
