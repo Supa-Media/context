@@ -13,6 +13,7 @@ import { Pill, Text, space, useThemedStyles, type Colors, type PillTone } from "
 import { useCompact } from "./AdminKit";
 import { ListRow, TableHead, TableRow, type Column } from "./AdminTable";
 import type { SetupStatus } from "./aiModel";
+import { StatStrip as SharedStatStrip, type Stat } from "../design/components/StatStrip";
 
 export { Primary } from "./AiViews";
 export type { Column } from "./AdminTable";
@@ -91,28 +92,11 @@ export function NextLine({ children, action, onAction, testID }: { children: Rea
   );
 }
 
-export interface Stat {
-  label: string;
-  value: string;
-  sub?: string;
-  tone?: "ok" | "warn" | "crit" | "neutral";
-}
+export type { Stat } from "../design/components/StatStrip";
 
-/** A strip of figures with a line under each, as the job page's head draws it. */
+/** A strip of figures with a line under each, as the job page's head draws it (`design/components/StatStrip.tsx`). */
 export function StatStrip({ stats, testID }: { stats: readonly Stat[]; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  const compact = useCompact();
-  return (
-    <View style={[styles.strip, compact && styles.stripCompact]} testID={testID}>
-      {stats.map((stat, index) => (
-        <View key={stat.label} style={[styles.stat, compact && styles.statCompact, index > 0 && !compact && styles.statRule]}>
-          <Text variant="eyebrow" numberOfLines={1}>{stat.label}</Text>
-          <Text variant="statValue" numberOfLines={1} style={stat.tone ? styles[stat.tone] : null}>{stat.value}</Text>
-          {stat.sub ? <Text variant="meta" numberOfLines={2}>{stat.sub}</Text> : null}
-        </View>
-      ))}
-    </View>
-  );
+  return <SharedStatStrip stats={stats} compact={useCompact()} {...(testID === undefined ? {} : { testID })} />;
 }
 
 const STATUS: Record<SetupStatus, { label: string; tone: PillTone }> = {
@@ -263,12 +247,6 @@ const makeStyles = (colors: Colors) =>
       borderLeftColor: colors.accent,
     },
     nextText: { flexShrink: 1, color: colors.text },
-    strip: { flexDirection: "row", borderWidth: 1, borderColor: colors.line, borderRadius: 10, backgroundColor: colors.surface },
-    // Two to a row on a phone: five stacked figures push the page's content off the first screen.
-    stripCompact: { flexWrap: "wrap" },
-    stat: { flex: 1, minWidth: 0, gap: space.x1, paddingVertical: space.x3, paddingHorizontal: space.x4 },
-    statCompact: { flexBasis: "50%", flexGrow: 0 },
-    statRule: { borderLeftWidth: 1, borderLeftColor: colors.line },
     ok: { color: colors.okText },
     warn: { color: colors.warnText },
     crit: { color: colors.critText },
