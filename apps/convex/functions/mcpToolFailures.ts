@@ -39,12 +39,21 @@ export const toolFailureValidator = v.object({
   model: v.optional(v.string()),
 });
 
-/** The reason as it is kept: one line, no values left in it, at most `MAX_WHY` characters. */
+/**
+ * The reason as it is kept: one line, no values left in it, at most `MAX_WHY` characters.
+ *
+ * A note's path is one of those values, and the one this product is about. The sentences come from the caller
+ * (`agent/toolFailures.js`, in Tex's repository), which takes its own values out — but "no values left in it" is this
+ * function's promise, and the report it feeds (`tex_dev tool_stats`) hands these sentences to a developer grant, so a
+ * path a caller left in must not survive here. Before the digit rule, so a folder that starts with a number
+ * (`2-areas/...`) is still one path rather than `<n>-areas/...`.
+ */
 export function keptWhy(why: string): string {
   const line = why
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/https?:\/\/\S+/gi, "<url>")
     .replace(/\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b/g, "<email>")
+    .replace(/[\w.-]+(?:\/[\w.-]+)+\.(?:md|csv|json|txt|pdf|png|jpe?g|webp|svg|html?)\b/gi, "<path>")
     .replace(/(^|[\s(\[])@[\w.-]+/g, "$1<@>")
     .replace(/\d+/g, "<n>")
     .replace(/(<n>[\s().:,/-]*)+<n>/g, "<n>")

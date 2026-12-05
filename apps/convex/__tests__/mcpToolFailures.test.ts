@@ -57,6 +57,13 @@ const rows = (t: T) => t.run(async (ctx) => await ctx.db.query("mcpToolFailures"
 describe("tool failures", () => {
   test("a reason loses any value the gateway left, and is one short line", () => {
     expect(keptWhy("No note at <path>.")).toBe("No note at <path>.");
+    // And a caller that left a real path in keeps none of it: "no values left in it" is this function's own promise,
+    // not the caller's. The sentences come from `agent/toolFailures.js`, which is in Tex's repository.
+    expect(keptWhy("No reader for projects/acquisition/term-sheet.md on this turn.")).toBe("No reader for <path> on this turn.");
+    expect(keptWhy("fetch of 2-areas/people/ada.md isn't available")).toBe("fetch of <path> isn't available");
+    expect(keptWhy("read_note refused inbox/notes.csv")).toBe("read_note refused <path>");
+    // Ordinary prose with a slash is not a path.
+    expect(keptWhy("pass read/write and/or owner")).toBe("pass read/write and/or owner");
     expect(keptWhy("tried 3 times for @ada at https://example.com/x ada@example.invalid")).toBe("tried <n> times for <@> at <url> <email>");
     expect(keptWhy("line one\nline two")).toBe("line one line two");
     expect(keptWhy("x".repeat(500)).length).toBe(160);
