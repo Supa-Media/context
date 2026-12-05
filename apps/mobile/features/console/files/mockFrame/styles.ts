@@ -12,7 +12,7 @@
  */
 
 import type { Colors } from "../../../design/theme";
-import { darkColors } from "../../../design/tokens";
+import { areasType, darkColors, darkShadows, pointerType, radii } from "../../../design/tokens";
 
 export type PinPalette = Pick<Colors, "accent" | "accentDim" | "surface" | "surface2" | "text" | "text2" | "muted" | "line" | "warn" | "warnText" | "warnWash" | "rowSelected" | "scrim" | "chipFill"> &
   Partial<Pick<Colors, "pageSurface" | "lineStrong">>;
@@ -46,18 +46,18 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-mock-expand:hover { background: ${colors.chipFill}; color: ${colors.text}; }
 .cm-lp-mock-expand[hidden], .cm-lp-mock-close[hidden] { display: none; }
 /* Desktop | Mobile (stage.ts): the app's segmented control (folderPage/Head.tsx ViewSwitch), at the header's size. */
-.cm-lp-mock-devices { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: ${colors.chipFill}; }
+.cm-lp-mock-devices { display: inline-flex; gap: 2px; padding: 2px; border-radius: ${radii.sm + 2}px; background: ${colors.chipFill}; }
 .cm-lp-mock-device {
-  height: 22px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent;
-  color: ${colors.muted}; ${family} font-size: 12px; font-weight: 500; cursor: pointer;
+  height: 22px; padding: 0 9px; border: 0; border-radius: ${radii.sm}px; background: transparent;
+  color: ${colors.muted}; ${family} font-size: ${pointerType.meta}px; font-weight: 500; cursor: pointer;
 }
 .cm-lp-mock-device:hover { color: ${colors.text2}; }
-.cm-lp-mock-device.is-selected { background: ${colors.pageSurface ?? colors.surface}; color: ${colors.text}; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.cm-lp-mock-device.is-selected { background: ${colors.pageSurface ?? colors.surface}; color: ${colors.text}; font-weight: 600; }
 /* The device's viewport, scaled (device.ts); a phone's bezel behind it. */
 .cm-lp-mock-body[data-device="desktop"], .cm-lp-mock-body[data-device="mobile"] { max-height: none; overflow: hidden; }
 .cm-lp-mock-body[data-device="mobile"] { background: transparent; }
 .cm-lp-mock-screen { overflow: hidden; background: ${colors.pageSurface ?? colors.surface}; }
-.cm-lp-mock-phone { position: absolute; box-sizing: border-box; background: #0b0b0c; border: 1px solid ${colors.lineStrong ?? colors.line}; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.cm-lp-mock-phone { position: absolute; box-sizing: border-box; background: ${darkColors.well}; border: 1px solid ${colors.lineStrong ?? colors.line}; box-shadow: ${darkShadows.window}; pointer-events: none; }
 .cm-lp-mock-count, .cm-lp-mock-panel { display: none; }
 .cm-lp-mock.is-commenting { border-color: ${colors.accent}; }
 .cm-lp-mock-backdrop { position: fixed; inset: 0; z-index: 2147483646; background: ${colors.scrim}; cursor: zoom-out; }
@@ -147,7 +147,7 @@ ${PHONE} {
     background: ${colors.surface2};
     grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   }
-  .cm-lp-mock-device { height: 30px; padding: 0 12px; font-size: 14px; }
+  .cm-lp-mock-device { height: 30px; padding: 0 12px; font-size: ${areasType.value}px; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-head { height: 52px; padding: env(safe-area-inset-top, 0) 12px 0 6px; box-sizing: content-box; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-state { display: none; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-name { margin-right: auto; }
