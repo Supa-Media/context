@@ -202,3 +202,27 @@ test("the override writes it; a switch already off, or turned on, needs none; ch
   const stays = fakeIo({ vault: { APP_ORIGIN: "o", MAIL_CONNECT_ENABLED: "false" }, github: ["MAIL_CONNECT_ENABLED"], live: { MAIL_CONNECT_ENABLED: "false" } });
   assert.equal((await syncVariables({ cfg: flagCfg, env: "staging", vault: "Context", io: stays.io })).ok, true);
 });
+
+// The preview environment takes only what a preview-bound job reads (2026-12-05). A required name
+// nothing there reads made every preview sync stop on a vault field nobody had a preview value for.
+test("every required secret the preview environment takes is read by a job bound to it", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dir = new URL("../.github/workflows/", import.meta.url);
+  const previewJobs = readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .map((name) => readFileSync(new URL(name, dir), "utf8"))
+    .filter((text) => /^\s+environment: preview\s*$/m.test(text))
+    .join("\n");
+  const unread = secretAllowlistFor(loadAllowlist(), "preview").required.filter(
+    (name) => !new RegExp(`secrets\\.${name}\\b`).test(previewJobs),
+  );
+  assert.deepEqual(unread, [], "add these to onlyIn without preview");
+});
+
+// A preview's Google is its emulators: convex-env.mjs sets the OAuth client itself and never copies one.
+test("the preview environment never takes the real Google OAuth client secret", async () => {
+  const { EMULATED_GOOGLE } = await import("../packages/sandbox/src/convex-env.mjs");
+  assert.ok("GOOGLE_OAUTH_CLIENT_SECRET" in EMULATED_GOOGLE);
+  const preview = secretAllowlistFor(loadAllowlist(), "preview");
+  assert.ok(![...preview.required, ...preview.optional].includes("GOOGLE_OAUTH_CLIENT_SECRET"));
+});
