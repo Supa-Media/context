@@ -16,7 +16,7 @@ import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, PriorityGlyph, StatusDot } from "../Glyphs";
 import { ownerChoiceFor, ownerLabel, type ItemActions } from "../items";

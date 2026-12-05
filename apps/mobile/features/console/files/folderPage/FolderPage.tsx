@@ -41,7 +41,7 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { FileEntry } from "../types";
 import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
-import { type ColumnSpot, FolderBoard } from "./Board";
+import { FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
 import { columnDropFor } from "./projects/dropPlans";
 import { laneBands } from "./projects/laneBands";
