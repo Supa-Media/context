@@ -16,11 +16,18 @@
  * Dry run is the default and writes nothing. A note already archived this month, with nothing closed left, is
  * skipped, so a second run changes nothing. One activity entry per run carries the counts, never a path or a word.
  *
+ * One call must fit one gateway request (2026-12-05: a run of 10 on @supa ended in Cloudflare's 1102, "Worker exceeded
+ * resource limits", after 2 notes). So the notes are listed by their thread counts only (`ws.mail.threads` with
+ * `counts`), never every thread of every note held for the whole run; a note with nothing closed is passed over without
+ * a read, its archive copy included; and a run stops before it starts a note once it archived `limit` notes, read
+ * `BYTE_BUDGET` of mail, or spent `TIME_BUDGET_MS`, naming the rest as `left` for the next call. `status: true` reads
+ * no note at all: how many are left, and the workspace's open asks, for watching a run go.
+ *
  * Only a workspace owner, from a connection with full access, as a person's own grant (never a group chat's).
  */
 
 import { recordChange } from "../activity/record.js";
-import { ARCHIVE_ROOT, archiveCovered, archiveRootFor, isAgentMailNote, planArchive } from "../mail/archive.js";
+import { ARCHIVE_ROOT, archiveCovered, archiveRootFor, isAgentMailNote, planArchive, threadCounts } from "../mail/archive.js";
 import { toolReadNote } from "./notes/read.js";
 import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
@@ -33,16 +40,26 @@ const MAX_PREFIXES = 400;
  * Notes one run archives before it answers (each is two saves through the whole save path, a control-plane round trip
  * among them): the rest are named as left, and the next run, which skips what is done, goes on with them.
  */
-export const DEFAULT_LIMIT = 50;
+export const DEFAULT_LIMIT = 40;
 export const MAX_LIMIT = 200;
+/**
+ * Mail one run archives, in bytes of the notes' own text, before it stops starting notes: each archived note is read
+ * three times and saved twice, and its cost grows with its size (measured 2026-12-05, `mailArchive.test.mjs` header).
+ * The first note of a run is always archived, however large, so every run gets on.
+ */
+export const BYTE_BUDGET = 512 * 1024;
+/** Time one run spends before it stops starting notes, well inside a request's limits. */
+export const TIME_BUDGET_MS = 20_000;
 
 /** The caller owns the context the call reached, as a person's own grant at the private tier. */
 const ownerOf = (store, scope) => scope === "private" && store?.actor?.role === "owner" && store.actor.groupChat !== true;
 
 function argsProblem(args) {
-  const known = new Set(["dry_run", "prefixes", "root", "limit"]);
+  const known = new Set(["dry_run", "prefixes", "root", "limit", "status"]);
   const unknown = Object.keys(args).filter((key) => !known.has(key));
-  if (unknown.length) return `mail_archive takes dry_run, prefixes, root and limit, not ${unknown.join(", ")}.`;
+  if (unknown.length) return `mail_archive takes dry_run, prefixes, root, limit and status, not ${unknown.join(", ")}.`;
+  if (args.status !== undefined && typeof args.status !== "boolean") return "status is true (say what is left and the open asks, read no note) or false.";
+  if (args.status === true && args.dry_run === false) return "status reads no note and writes nothing: leave out dry_run: false, or status.";
   if (args.limit !== undefined && (!Number.isInteger(args.limit) || args.limit < 1 || args.limit > MAX_LIMIT)) return `limit is how many notes one run archives, 1 to ${MAX_LIMIT}.`;
   if (args.dry_run !== undefined && typeof args.dry_run !== "boolean") return "dry_run is true (the default: count, write nothing) or false (archive).";
   if (args.prefixes !== undefined) {
@@ -75,6 +92,8 @@ const DEFAULTS = {
   write: (store, scope, rules, overrides, args) => toolWriteNote(store, scope, rules, overrides, args, { mailOwn: true }),
   record: recordChange,
   now: () => Date.now(),
+  /** The clock a run's time budget is kept by (the date the archive root is named from is `now`). */
+  clock: () => Date.now(),
 };
 
 /**
@@ -87,9 +106,10 @@ async function archiveOne(store, scope, rules, overrides, { path, archivePath, d
   if (source.missing || source.error) return { ...row, skipped: source.missing ? "not found" : `the note ${source.error}` };
   const plan = planArchive(source.text, { archivePath, now });
   Object.assign(row, { openBefore: plan.openBefore ?? 0, openAfter: plan.openAfter ?? plan.openBefore ?? 0, closedArchived: plan.closedArchived ?? 0 });
-  const archived = await deps.read(store, scope, rules, overrides, archivePath);
-  if (plan.skip) return { ...row, skipped: archived.text !== undefined ? "already archived" : plan.skip };
+  // Nothing closed (the listing said otherwise a moment ago): nothing to do, and the archive copy is not read.
+  if (plan.skip) return { ...row, skipped: plan.skip };
   if (plan.mismatch) return { ...row, openAfter: plan.openBefore, skipped: `left as it is: ${plan.mismatch}` };
+  const archived = await deps.read(store, scope, rules, overrides, archivePath);
   if (archived.error) return { ...row, openAfter: plan.openBefore, skipped: `the archive copy ${archived.error}` };
   // A copy already there is replaced only when the live note still holds every line it does.
   if (archived.text !== undefined && archived.text !== source.text && !archiveCovered(archived.text, source.text)) {
@@ -119,29 +139,72 @@ async function archiveOne(store, scope, rules, overrides, { path, archivePath, d
   return { ...row, archived: true };
 }
 
+/** A listed note's counts: as the object answered them, or counted from its threads (an object not yet asked `counts`). */
+const countsOf = (note) => note.counts ?? threadCounts(Array.isArray(note.threads) ? note.threads : []);
+
 export async function toolMailArchive(store, scope, rules, overrides, args = {}, deps = DEFAULTS) {
   const given = args && typeof args === "object" && !Array.isArray(args) ? args : {};
   const problem = argsProblem(given);
   if (problem) return toolError(problem);
   if (!ownerOf(store, scope)) return toolError(NOT_YOURS);
-  const dryRun = given.dry_run !== false;
+  const status = given.status === true;
+  const dryRun = status || given.dry_run !== false;
   const now = deps.now();
+  const started = deps.clock();
   const root = given.root ?? archiveRootFor(now);
-  const listed = (await store?.objectMail?.threads?.(given.prefixes ?? null, { all: true })) ?? null;
+  const listed = (await store?.objectMail?.threads?.(given.prefixes ?? null, { all: true, counts: true })) ?? null;
   if (listed === null) return toolError("Not run: this workspace's notes have not moved into its workspace object yet, or it could not be read just now. Nothing was changed.");
 
-  const paths = [...new Set(listed.notes.map((note) => note.path).filter((path) => isAgentMailNote(path) && !path.startsWith("tex/")))].sort();
-  const unreadable = listed.notes.filter((note) => note.path === null).length;
+  // Only what a run needs of the listing is kept: each mail note's counts and size, and the workspace's open asks.
+  const listedNotes = Array.isArray(listed.notes) ? listed.notes : [];
+  const truncated = listed.truncated === true;
+  const unreadable = listedNotes.filter((note) => note.path === null).length;
+  const openAsks = listedNotes.reduce((sum, note) => sum + countsOf(note).waiting, 0);
+  const mine = new Map();
+  for (const note of listedNotes) {
+    if (!isAgentMailNote(note.path) || note.path.startsWith("tex/") || mine.has(note.path)) continue;
+    mine.set(note.path, { closed: countsOf(note).closed, bytes: Number.isFinite(note.bytes) ? note.bytes : 0 });
+  }
+  const todo = [...mine.keys()].filter((path) => mine.get(path).closed > 0).sort();
+  const nothingToArchive = mine.size - todo.length;
+
+  if (status) {
+    const answer = { served: true, status: true, root, toArchive: todo.length, closedLeft: todo.reduce((sum, path) => sum + mine.get(path).closed, 0), nothingToArchive, openAsks, ...(truncated ? { truncated: true } : {}), ...(unreadable ? { unreadable } : {}) };
+    const head = `${todo.length} mail note${todo.length === 1 ? "" : "s"} still hold closed threads (${answer.closedLeft} in all), ${nothingToArchive} have none; open asks across the workspace's mail: ${openAsks}.`;
+    return toolText(`${head}\n\n${JSON.stringify(answer, null, 2)}`);
+  }
+
   const limit = given.limit ?? DEFAULT_LIMIT;
   const notes = [];
+  let archivedCount = 0;
+  let bytes = 0;
   let left = 0;
-  for (const path of paths) {
-    // A dry run writes nothing and reads every note; a run stops once it archived `limit` notes.
-    if (!dryRun && notes.filter((note) => note.archived).length >= limit) {
+  let stopped = null;
+  for (const path of todo) {
+    // A dry run writes nothing and reads every note left. A run stops before a note once it archived `limit`, or
+    // (having archived one) once its time is spent or the note would take it past its share of mail.
+    if (stopped === null && !dryRun) {
+      if (archivedCount >= limit) stopped = "limit";
+      else if (archivedCount > 0 && deps.clock() - started >= TIME_BUDGET_MS) stopped = "time";
+      else if (archivedCount > 0 && bytes + mine.get(path).bytes > BYTE_BUDGET) stopped = "size";
+    }
+    if (stopped !== null) {
       left += 1;
       continue;
     }
-    notes.push(await archiveOne(store, scope, rules, overrides, { path, archivePath: `${root}${path}`, dryRun, now }, deps));
+    const archivePath = `${root}${path}`;
+    let row;
+    try {
+      row = await archiveOne(store, scope, rules, overrides, { path, archivePath, dryRun, now }, deps);
+    } catch (error) {
+      // A save path that failed outright (the control plane away, an object busy) ends the run here, with what it did
+      // said; the note is as the next run finds it, which reads it again (an archive copy written is checked then).
+      row = { path, archivePath, openBefore: 0, openAfter: 0, closedArchived: 0, skipped: `not finished: the save failed (${String(error?.name ?? "Error").slice(0, 40)}); run again to go on` };
+      stopped = "error";
+    }
+    notes.push(row);
+    bytes += mine.get(path).bytes;
+    if (row.archived) archivedCount += 1;
   }
 
   const done = notes.filter((note) => (dryRun ? note.wouldArchive : note.archived));
@@ -152,17 +215,26 @@ export async function toolMailArchive(store, scope, rules, overrides, args = {},
     closedArchived: done.reduce((sum, note) => sum + note.closedArchived, 0),
     skipped: notes.length - done.length,
   };
+  // The workspace's open asks before this run and after it: what every view counts, the same unless a note was wrong.
+  const openAsksAfter = openAsks - totals.openBefore + totals.openAfter;
+  const spent = { ms: Math.max(0, deps.clock() - started), kb: Math.round(bytes / 1024) };
   if (!dryRun) {
-    await deps.record(store, "mail_archive", scope, [], { notes: totals.notes, open_before: totals.openBefore, open_after: totals.openAfter, closed_archived: totals.closedArchived, skipped: totals.skipped, team_visible: false }).catch(() => {});
+    await deps.record(store, "mail_archive", scope, [], { notes: totals.notes, open_before: totals.openBefore, open_after: totals.openAfter, closed_archived: totals.closedArchived, skipped: totals.skipped, left, team_visible: false }).catch(() => {});
   }
-  const answer = { served: true, dryRun, root, notes, totals, ...(left ? { left } : {}), ...(listed.truncated ? { truncated: true } : {}), ...(unreadable ? { unreadable } : {}) };
+  const answer = {
+    served: true, dryRun, root, notes, totals, openAsks: { before: openAsks, after: openAsksAfter }, nothingToArchive, spent,
+    ...(left ? { left, stopped } : stopped ? { stopped } : {}),
+    ...(truncated ? { truncated: true } : {}),
+    ...(unreadable ? { unreadable } : {}),
+  };
   const head = dryRun
     ? `Dry run, nothing written: ${totals.notes} mail note${totals.notes === 1 ? "" : "s"} would be archived to ${root}, ${totals.closedArchived} closed threads moved out, open asks ${totals.openBefore} before and ${totals.openAfter} after. Run it with args { dry_run: false } to archive.`
     : `Archived ${totals.notes} mail note${totals.notes === 1 ? "" : "s"} to ${root}: ${totals.closedArchived} closed threads moved out, open asks ${totals.openBefore} before and ${totals.openAfter} after.`;
   const more = [
+    ...(nothingToArchive ? [`${nothingToArchive} mail notes hold no closed threads (archived already, or nothing to move) and were not read.`] : []),
     ...(totals.skipped ? [`${totals.skipped} skipped (each says why below).`] : []),
-    ...(left ? [`${left} mail notes are left for the next run: call it again with the same args to go on.`] : []),
-    ...(listed.truncated ? ["More mail notes are left than one run reads: run it again, or name prefixes."] : []),
+    ...(left ? [`${left} mail notes are left for the next run (this one stopped at its ${stopped === "limit" ? "limit" : stopped === "time" ? "time" : stopped === "size" ? "share of mail" : "first failure"}): call it again with the same args to go on.`] : []),
+    ...(truncated ? ["More mail notes are left than one run reads: run it again, or name prefixes."] : []),
     ...(unreadable ? [`${unreadable} mail notes this connection may not open were left alone.`] : []),
   ];
   return toolText(`${[head, ...more].join(" ")}\n\n${JSON.stringify(answer, null, 2)}`);

@@ -42,6 +42,13 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-05",
+    text:
+      "manage action mail_archive takes status: true, which reads no note and writes nothing: how many mail notes still hold closed threads, and " +
+      "the open asks across the workspace's mail. A real run (dry_run: false) now stops by itself before it outgrows one call (40 notes at most, " +
+      "less when they are large) and names how many are left: call it again until none are.",
+  },
+  {
+    date: "2026-12-05",
     newTool: true,
     text:
       "manage action mail_archive (owner only; args { dry_run, prefixes?, root?, limit? }) archives agent mail and starts it fresh: each mail note is " +
@@ -627,7 +634,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "20897607";
+export const TOOL_SHAPE = "0739ebc3";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
