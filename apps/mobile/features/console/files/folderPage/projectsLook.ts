@@ -14,7 +14,7 @@
  * forces it on, with no account behind it to hold the flag.
  */
 
-import { useFlag } from "../../../flags/useFlag";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 
 export const PROJECTS_REDESIGN_FLAG = "projects.redesign";
 
@@ -27,6 +27,6 @@ export function setProjectsRedesign(on: boolean): void {
 
 /** Whether this page draws the redesign: the flag, unless a fixture forced it. */
 export function useProjectsRedesign(): boolean {
-  const flag = useFlag(PROJECTS_REDESIGN_FLAG);
+  const flag = useFlagWhereConnected(PROJECTS_REDESIGN_FLAG);
   return projectsLook.forced ?? flag;
 }
