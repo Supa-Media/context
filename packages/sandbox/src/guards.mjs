@@ -100,13 +100,15 @@ export const PREVIEW_WORKER_SECRET_NAMES = [
  * Tex's own keys on Tex's preview Worker (`context-agent-pr<N>`). Tex's repository deploys that Worker from its
  * main and sets these itself, from its own environment: the owner's and Architect's exceptions of 2026-11-29 in
  * CLAUDE.md (non-negotiable 1). Context's preview workflow never puts them, and its own Workers may not hold them
- * (P-24). `PREVIEW_INPUTS` is the digest Tex's deploy keeps to skip an unchanged redeploy, not a credential.
+ * (P-24). `TINYFISH_API_KEY` is the owner's exception of 2026-12-04 for Tex's web search chain, set the same way.
+ * `PREVIEW_INPUTS` is the digest Tex's deploy keeps to skip an unchanged redeploy, not a credential.
  */
 export const TEX_PREVIEW_WORKER_SECRET_NAMES = [
   "ANTHROPIC_CREDIT_KEY",
   "BRAVE_SEARCH_API_KEY",
   "GOOGLE_MAPS_KEY",
   "CLOUDFLARE_ANALYTICS_TOKEN",
+  "TINYFISH_API_KEY",
   "PREVIEW_INPUTS",
 ];
 
