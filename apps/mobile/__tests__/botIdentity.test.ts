@@ -116,7 +116,9 @@ const entry = (overrides: Partial<ActivityEntry>): ActivityEntry => ({
 
 describe("activity lines", () => {
   test("the sentence names the bot, not '@shyoh's Cursor'", () => {
-    expect(rowText(entry({})).title).toMatch(/^@shyoh's Cursor revised/);
+    // Unbound, it is its person, never the app (Seyi, 2026-12-03).
+    expect(rowText(entry({})).title).toMatch(/^@shyoh revised/);
+    expect(rowText(entry({})).title).not.toMatch(/Cursor/);
     expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy revised/);
   });
 

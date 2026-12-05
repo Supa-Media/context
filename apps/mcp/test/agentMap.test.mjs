@@ -312,7 +312,7 @@ export async function runAgentMapChecks(check) {
     const teamView = await ask(CONSOLE_TEAM);
     const ownerView = await ask(CONSOLE_OWNER);
     const teamJson = JSON.stringify(teamView);
-    const teamAgent = teamView.agents?.find((agent) => agent.name === "Claude" && agent.self);
+    const teamAgent = teamView.agents?.find((agent) => agent.name === "An agent" && agent.self);
     check(
       "a create and an edit by an agent arrive as such",
       teamView.events?.some((e) => e.kind === "create" && e.path === "1-projects/fresh.md") &&

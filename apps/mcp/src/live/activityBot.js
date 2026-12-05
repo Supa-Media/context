@@ -7,11 +7,13 @@
  * (`Pablo · Social Strategist` → `Pablo`). Some apps give all of a person's bots one connector, so one connection may
  * be several bots. In order: the bot its mailbox joined as, the bot whose folder the note is in, its only bot, then
  * the one bot whose card's `works_in` holds the note (the deepest area wins). Null when none of those says, and the
- * row keeps the app's name rather than guessing between bots. The caret on a note a bot is writing names it by the
+ * row shows its person ("@seyi") rather than guessing between bots, and never the app's name (Seyi, 2026-12-03). A
+ * login bound as no bot shows as one of its own person's bots where its mailbox or the note's folder names one
+ * (`ownBot`). The caret on a note a bot is writing names it by the
  * same rule (`writerActor`; Dev, 2026-11-27).
  */
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
-import { botCards } from "../tools/notes/botCards.js";
+import { botCards, speakersOf } from "../tools/notes/botCards.js";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import { botFor, boundBotsOf } from "../mail/boundBot.js";
 import { factJobs, factProps } from "../tree/facts.js";
@@ -21,7 +23,7 @@ import botHelpers from "../../../../packages/shared/src/botHelpers.cjs";
 const { helperShownName } = botHelpers;
 
 const { botCardPaths, botShortName, parseWorksIn } = areaRoutines;
-const { cardByMailName } = botFolders;
+const { cardByMailName, cardMailName, cardName, cardOwner, findBotCard, handleOf } = botFolders;
 
 /** The joined name of `mailboxId`, when it is one of this connection's; null otherwise. */
 async function mailboxName(store, mailboxId) {
@@ -60,13 +62,51 @@ async function botWorkingIn(store, bots, path) {
   return tied ? null : best;
 }
 
-/** `{ bot, name }` this call shows as, `name` its short name; null where it shows as its app. */
+/** Whether `path` is inside a bots folder (`bots/<bot>/…`, `bots/<owner>/<bot>/…`, or the Areas folder's `bots/`). */
+function inBotsFolder(path) {
+  return typeof path === "string" && /(?:^|\/)bots\/[^/]+\//.test(path);
+}
+
+/**
+ * The connection's own person's bot this unbound call is, or null (Seyi, 2026-12-03: a bot shows as its own name and
+ * picture, never as "@seyi's Cursor"). A login nobody bound is still its person's, so it may show as one of *their*
+ * bots, never anyone else's, and only where the call says so: the mailbox it joined under that bot's mail name, or a
+ * note inside that bot's own folder (`bots/<owner>/<bot>/`). Anywhere else it is the person, not a guess between bots.
+ */
+async function ownBot(store, { path = null, named = null } = {}) {
+  if ((typeof named !== "string" || named === "") && !inBotsFolder(path)) return null;
+  const speakers = speakersOf(store);
+  if (speakers.length === 0) return null;
+  const mine = new Set(speakers.map((handle) => handleOf(handle)));
+  const cards = (await botCards(store).catch(() => [])).filter((card) => mine.has(cardOwner(card)));
+  if (cards.length === 0) return null;
+  let card = null;
+  if (typeof named === "string" && named !== "") card = cardByMailName(cards, named) ?? findBotCard(cards, named)?.card ?? null;
+  if (card === null && typeof path === "string" && path !== "") {
+    const lower = path.toLowerCase();
+    const holding = cards.filter((each) => typeof each.folder === "string" && each.folder !== "" && lower.startsWith(`${each.folder.toLowerCase()}/`));
+    card = holding.sort((a, b) => b.folder.length - a.folder.length)[0] ?? null;
+  }
+  if (card === null) return null;
+  const bot = cardMailName(card);
+  const full = String(cardName(card) ?? "").replace(/^[@\s]+/, "").trim();
+  if (bot === "" || full === "") return null;
+  return { bot, name: botShortName(full) ?? full, own: true };
+}
+
+/** `{ bot, name }` this call shows as, `name` its short name; null where it shows as its person. */
 export async function activityBot(store, { path = null, mailbox = null } = {}) {
   // A bot's helper shows as itself, "Claude via Grok Bot", wherever it is (`tools/notes/botHelpers.js`).
   const helper = store?.actor?.helper;
   if (helper) return { bot: helper.mail, name: helperShownName(helper.name, helper.botName), helper: true };
   const bots = await boundBotsOf(store).catch(() => []);
-  if (bots.length === 0) return null;
+  if (bots.length === 0) {
+    // Only a call that names a bot (its mailbox) or works in a bots folder can be one: every other save is its person,
+    // and waits on nothing more.
+    if (!(typeof mailbox === "string" && mailbox !== "") && !inBotsFolder(path)) return null;
+    const joined = await mailboxName(store, mailbox).catch(() => null);
+    return ownBot(store, { path, named: joined }).catch(() => null);
+  }
   const named = await mailboxName(store, mailbox).catch(() => null);
   let chosen = named !== null && bots.some((each) => each.bot === named) ? botFor(bots, { named }).bot : botFor(bots, { path }).bot;
   if (chosen === undefined) chosen = await botWorkingIn(store, bots, path).catch(() => null);
@@ -81,5 +121,5 @@ export async function activityBot(store, { path = null, mailbox = null } = {}) {
 export async function writerActor(store, { path = null, mailbox = null } = {}) {
   const shown = await presenceActor(store?.actor);
   const bot = await activityBot(store, { path, mailbox }).catch(() => null);
-  return bot === null ? shown : { ...shown, name: bot.name };
+  return bot === null ? shown : { ...shown, name: bot.name, bot: bot.bot };
 }

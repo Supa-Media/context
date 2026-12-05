@@ -9,10 +9,10 @@ import { Text } from "../../design/components/Text";
 import { radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { MenuItem } from "../files/menuItem";
-import { Icon } from "../../design/components/Icon";
 import { FaceView } from "../faces/PersonFace";
 import { useFace } from "../faces/useFace";
 import { BotAvatar, useBotIdentity } from "../faces/BotAvatar";
+import { agentShown } from "../faces/botIdentity";
 import {
   memberWhere,
   pileFaces,
@@ -40,8 +40,9 @@ import type { PresenceMember } from "./protocol";
  * nothing when presence is unavailable. The faces are the colour the room gave
  * each person, the colour their caret is drawn in, under their face. People
  * are circles showing their face (`PersonFace`); agents are rounded squares
- * showing a robot, whoever owns them.
- * Never initials (Dev2, 2026-09-28).
+ * showing their bot's own logo, else their person's face (Seyi, 2026-12-03).
+ * A person is never initials (Dev2, 2026-09-28); a bot with no logo is its
+ * initial, because it still has a name.
  *
  * On the homepage a cast member can "click" a face (`presence.peek`): the list
  * opens as a press would open it, and closes itself after a moment.
@@ -169,11 +170,12 @@ function Face({
   ring?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  // An agent is a robot, never a person's face, its owner's included (Dev2,
-  // 2026-09-28): the robot is how you tell at a glance it is not a person.
-  const face = useFace(member.isAgent ? null : member.name);
-  // A login bound as a bot is named as that bot (`live/activityBot.js`), so it is drawn as one: its logo, never the robot.
-  const bot = useBotIdentity(member.isAgent ? member.name : null);
+  // An agent is its bot, by the bot's own logo (or initial), else the person its connection is for, by their own face:
+  // never the app it runs in, nor a robot (Seyi, 2026-12-03, replacing Dev2's robot of 2026-09-28).
+  useBotIdentity(null);
+  const shown = member.isAgent ? agentShown(member.name) : null;
+  const bot = shown?.kind === "bot" ? shown.bot : undefined;
+  const face = useFace(shown === null ? member.name : shown.kind === "person" ? shown.name : null);
   const size = sized?.face.width ?? FACE;
   return (
     <View
@@ -192,12 +194,10 @@ function Face({
     >
       {bot !== undefined ? (
         <BotAvatar bot={bot} size={size} />
-      ) : member.isAgent ? (
-        <Icon name="robot" size={Math.round(size * 0.6)} color={styles.robot.color} />
       ) : (
         <FaceView
           face={face}
-          name={member.name}
+          name={shown?.kind === "person" ? shown.name : member.name}
           size={size}
           testID="presence-face-inner"
         />
@@ -279,7 +279,6 @@ const makeStyles = (c: Colors) =>
     noColor: { backgroundColor: c.chromeMuted },
     more: { backgroundColor: c.surface3 },
     moreText: { color: c.muted, fontWeight: "700" },
-    robot: { color: c.ink },
     tex: { backgroundColor: c.surface, alignItems: "center", justifyContent: "center" },
     note: { color: c.muted },
   });

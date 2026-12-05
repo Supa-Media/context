@@ -48,6 +48,8 @@ export function decodeHistory(body: unknown): DecodedHistory | null {
       paths,
       by: typeof raw.by === "string" ? raw.by : null,
       via: typeof raw.via === "string" ? raw.via : null,
+      // The bot a line names, so the replay shows it by its own name and picture, never its app (Seyi, 2026-12-03).
+      ...(typeof raw.bot === "string" && raw.bot.trim() !== "" ? { bot: raw.bot.trim().slice(0, 80) } : {}),
       ...(moves && moves.length ? { moves } : {}),
       ...(raw.agent === true ? { agent: true } : {}),
     });

@@ -391,25 +391,26 @@ export async function runAgentActivityChecks(check) {
     );
     check(
       "...nor the agent whose only work was on it",
-      team.body.agents.every((agent) => !agent.name.endsWith("Claude")),
+      team.body.agents.length === 1 && team.body.agents.every((agent) => agent.self === true),
     );
     check(
       "the owner sees the private read, and whose it was",
       owner.body.marks.some((mark) => mark.path === "1-projects/rates.md" && mark.kind === "read") &&
-        // Whose it was is in the name: several people's agents share a workspace.
-        owner.body.agents.some((agent) => agent.name === "@agentacttest's Claude" && agent.self === true),
+        // Whose it was is in the name: an agent bound as no bot is its person, never its app (Seyi, 2026-12-03).
+        owner.body.agents.some((agent) => agent.name === "@agentacttest" && agent.self === true),
     );
     check(
       "the console opening a note is not an agent reading it",
       !JSON.stringify(owner.body).includes("console-only"),
     );
     check(
-      "an agent is named by its client, as the note room names it",
-      team.body.agents.some((agent) => agent.name === "Team Codex" && agent.id.startsWith("a:") && agent.self === true),
+      "an agent is never named by its app, here or in the note room",
+      team.body.agents.some((agent) => agent.name === "An agent" && agent.id.startsWith("a:") && agent.self === true) &&
+        !JSON.stringify(team.body).includes("Codex") && !JSON.stringify(owner.body).includes("Claude"),
     );
     check(
       "a teammate's agent is present but never marked as this viewer's",
-      owner.body.agents.some((agent) => agent.name === "Team Codex" && agent.self === false),
+      owner.body.agents.some((agent) => agent.name === "An agent" && agent.self === false),
     );
 
     check(
@@ -464,7 +465,7 @@ export async function runAgentActivityChecks(check) {
       "a tool's committed write tells the note room which agent made it",
       (() => {
         const body = JSON.parse(committed?.body ?? "null");
-        return typeof body?.actor?.id === "string" && body.actor.name === "Team Codex";
+        return typeof body?.actor?.id === "string" && body.actor.name === "An agent";
       })(),
     );
 

@@ -53,11 +53,13 @@ export function recordAgentActivity(store, entries, { mailbox = null } = {}) {
         typeof userId !== "string" || !userId
       ) return;
       const shown = await presenceActor(store.actor);
-      // A login bound as a bot here shows as that bot, never as "@seyi's Cursor" (`./activityBot.js`).
+      // A login that is a bot here shows as that bot, never as "@seyi's Cursor" (`./activityBot.js`).
       const bot = await activityBot(store, { path: entries[0]?.path ?? null, mailbox }).catch(() => null);
       const actor = {
         ...shown,
-        ...(bot === null ? {} : { name: bot.name }),
+        // The bot by its own name and its mail name, which is how the console finds its card and draws its picture
+        // (`faces/botIdentity.ts`); none, and the row is its person by their own face, never the app's name.
+        ...(bot === null ? {} : { name: bot.name, bot: bot.bot }),
         // A registered client can serve several accounts. Activity is one
         // grant, not one client, or two people's Claude calls collapse into a
         // single row whose name changes with the newest event. One grant bound

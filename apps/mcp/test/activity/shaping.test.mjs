@@ -46,10 +46,11 @@ export async function runActivityShapingChecks(check) {
   );
 
   check(
-    "a person and their client read as a possessive",
+    // Seyi, 2026-12-03: never the app's name; an unbound client is its person.
+    "a person's client reads as the person, never the app",
     describeEntry(
       entryFor(change("create_note", ["1-projects/alpha.md"], { team_visible: true })),
-    ).startsWith("@sayo's Claude added"),
+    ).startsWith("@sayo added"),
   );
 
   check(

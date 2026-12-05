@@ -134,8 +134,8 @@ const FIRST_PARTY_NAMES = new Set(["context (this app)", "tex", "texts (imessage
 /**
  * What the map reads as the tool: the part after the **last** `"'s "`
  * (`toolNameOf` in `map/live/agentKind.ts`). The app prefixes the owner itself
- * — `presenceActor` sends `"@seyi's <client name>"` and `historyActor` builds
- * the same — so a client that registers its own possessive,
+ * — `presenceActor` sent `"@seyi's <client name>"` until 2026-12-04, and
+ * lines and rooms from before then still carry it — so a client that registers its own possessive,
  * `"x's Context (this app)"`, arrives with the console's name as its tool part
  * and is drawn as a person's hand. Comparing the whole name misses that, and
  * marking only the front leaves the possessive carrying it.

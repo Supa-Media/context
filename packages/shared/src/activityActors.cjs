@@ -59,11 +59,14 @@ function botOf(bot) {
 }
 
 /**
- * Who a line is about, in the possessive form the meeting asked for.
+ * Who a line is about: the bot by its own name, else the person whose
+ * connection it was.
  *
- * "@sayo's Claude" rather than a client id, because the distinction that
- * matters to a reader is a person's own hand versus the assistant they pointed
- * at the context — "oh, Shyoh's Claude did this".
+ * Never the app it came through (Seyi, 2026-12-03: writing shows the bot's own
+ * name and picture, never "Claude" or "Cursor"), which replaces the possessive
+ * "@sayo's Claude" the meeting asked for. The app is still kept in the line's
+ * machine copy (`via`), so lines merge and the audit trail knows it; it is only
+ * not what a person reads. Tex is a bot of its own, so it keeps its name.
  */
 function actorLabel(entry) {
   // A login bound as a bot signs as the bot, by its own name: "Billy revised billy", never "@shyoh's Cursor" (Seyi,
@@ -72,9 +75,10 @@ function actorLabel(entry) {
   if (bot) return bot;
   const by = entry.by || null;
   const via = clientOf(entry.via);
-  if (by && via) return `${by}'s ${via}`;
+  // Tex is a bot of its own, whoever texted it: its own name, never "@seyi's Tex".
+  if (via === TEXTS_CLIENT_NAME) return via;
   if (by) return by;
-  if (via) return via;
+  if (via) return "An agent";
   return "Someone";
 }
 

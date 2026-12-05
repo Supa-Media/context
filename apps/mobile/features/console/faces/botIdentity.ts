@@ -126,3 +126,28 @@ export function botInitial(name: string): string {
   const letter = name.replace(/^@+/, "").trim().charAt(0);
   return letter === "" ? "?" : letter.toUpperCase();
 }
+
+/**
+ * Who an agent's activity is drawn as (Seyi, 2026-12-03: every surface shows a bot's own name and picture, never the app
+ * it runs in, never a generic robot or a colour square): the bot its key or its name is in this workspace; a bot the
+ * gateway named that this directory has not read yet, by its initial; else the person the connection is for, by their
+ * own face. An older gateway's "@jon's Claude" is @jon: the app's name is never drawn.
+ */
+export type AgentShown = { readonly kind: "bot"; readonly bot: BotIdentity } | { readonly kind: "person"; readonly name: string };
+
+const POSSESSIVE = /^(@[A-Za-z0-9][A-Za-z0-9_.-]*)['’]s .+$/;
+
+export function agentShown(name: string, bot?: string | null): AgentShown {
+  const said = name.trim();
+  const found = botIdentityFor(bot) ?? botIdentityFor(said);
+  if (found !== undefined) return { kind: "bot", bot: { name: said !== "" ? said : found.name, src: found.src } };
+  if (typeof bot === "string" && bot.trim() !== "") return { kind: "bot", bot: { name: said !== "" ? said : bot, src: null } };
+  if (said.startsWith("@")) return { kind: "person", name: POSSESSIVE.exec(said)?.[1] ?? said };
+  return { kind: "bot", bot: { name: said !== "" ? said : "An agent", src: null } };
+}
+
+/** The words an agent is called by beside its face: the bot's name, or its person's handle, never the app's. */
+export function agentShownName(name: string, bot?: string | null): string {
+  const shown = agentShown(name, bot);
+  return shown.kind === "person" ? shown.name : shown.bot.name;
+}

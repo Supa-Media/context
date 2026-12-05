@@ -96,7 +96,7 @@ const actor = { name: "@shyoh", client: "Cursor" };
 
 test("an activity line made by a bound login names the bot, not '@shyoh's Cursor'", () => {
   const plain = entryFor({ ...change, actor, at: "2026-12-04T04:00:00.000Z" });
-  assert.equal(actorLabel(plain), "@shyoh's Cursor");
+  assert.equal(actorLabel(plain), "@shyoh", "an unbound login is its person, never the app (Seyi, 2026-12-03)");
   const bot = entryFor({ ...change, actor, bot: "Billy", at: "2026-12-04T04:00:00.000Z" });
   assert.equal(bot.bot, "Billy");
   assert.equal(actorLabel(bot), "Billy");
@@ -114,7 +114,7 @@ test("one bot's saves merge, and a bot's line never merges with its app's", () =
   assert.equal(merged[0].bot, "Billy");
   const other = applyEntry(first, entryFor({ ...change, actor, at: at(21) }));
   assert.equal(other.length, 2);
-  assert.deepEqual(other.map((entry) => actorLabel(entry)), ["@shyoh's Cursor", "Billy"]);
+  assert.deepEqual(other.map((entry) => actorLabel(entry)), ["@shyoh", "Billy"]);
 });
 
 /*

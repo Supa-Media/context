@@ -9,7 +9,7 @@
  * as markup.
  */
 
-import { botNode, faceNode, robotNode } from "../../faces/faceDom";
+import { botNode, faceNode } from "../../faces/faceDom";
 import { botIdentityFor } from "../../faces/botIdentity";
 import { isPerson, whenLabel } from "./model";
 import { TEX_AUTHOR } from "./tex/contract";
@@ -25,14 +25,15 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: st
 
 /**
  * A person is their face (`faces/`), Tex its one mark, a bot its own logo (or its initial before the logo is read), any
- * other agent the robot. A comment signed "Steve Jobs" or "Billy for @sayo" is that bot's: the gateway signs a bot's
+ * other agent its initial, never the robot. A comment signed "Steve Jobs" or "Billy for @sayo" is that bot's: the gateway signs a bot's
  * comments with its own name (`tools/notes/comment.js`), never the app's.
  */
 export function avatar(author: string): HTMLElement {
   if (author === TEX_AUTHOR) return texMarkNode("cm-cmt-av", 22);
   if (isPerson(author)) return faceNode(author, "cm-cmt-av");
   const bot = botIdentityFor(delegateLabel(author).name);
-  return bot !== undefined ? botNode(bot, "cm-cmt-av cm-cmt-av-bot") : robotNode("cm-cmt-av cm-cmt-av-agent");
+  // Never the generic robot (Seyi, 2026-12-03): a signer no bot here answers to is drawn by its own initial.
+  return botNode(bot ?? { name: delegateLabel(author).name || author, src: null }, bot !== undefined ? "cm-cmt-av cm-cmt-av-bot" : "cm-cmt-av cm-cmt-av-agent");
 }
 
 /** A button that never takes the editor's selection away when pressed. */

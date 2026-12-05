@@ -55,9 +55,8 @@ import { StateEffect, StateField, RangeSetBuilder } from "@codemirror/state";
 import type { EditorState, Extension } from "@codemirror/state";
 import { clampToDocument, type PresenceMember } from "./protocol";
 import { cursorOffset } from "./sync";
-import { botNode, faceNode, robotNode } from "../faces/faceDom";
-import { botIdentityFor } from "../faces/botIdentity";
-import { agentName } from "./agentName";
+import { botNode, faceNode } from "../faces/faceDom";
+import { agentShown } from "../faces/botIdentity";
 import type * as Y from "yjs";
 import { darkColors } from "../../design/tokens";
 import { caretFlagFit, FLIP_CLASS, LIFT_PROPERTY, ROOM_PROPERTY } from "./caretFlagFit";
@@ -116,27 +115,28 @@ class CaretWidget extends WidgetType {
       label.className =
         this.labelled === "compact" ? "cm-presence-label cm-presence-label-compact" : "cm-presence-label";
       label.style.backgroundColor = this.color;
-      // A face, then the name: "@jon" is @jon's face and "@jon"; "@jon's
-      // Claude" is a robot and "Claude", because an agent is never drawn with
-      // a person's face, its owner's included (Dev2, 2026-09-28). The owner is
-      // still in the flag's title and in the pile's list. Never initials.
-      const { agent } = agentName(this.name);
-      // A login bound as a bot is named as that bot, so it wears the bot's logo, not the robot.
-      const bot = this.agent ? botIdentityFor(this.name) : undefined;
-      const face = this.agent
-        ? bot !== undefined
-          ? botNode(bot, "cm-presence-owner")
-          : robotNode("cm-presence-owner")
-        : this.name.startsWith("@")
-          ? faceNode(this.name, "cm-presence-owner")
-          : null;
+      // A face, then the name: "@jon" is @jon's face and "@jon". An agent is
+      // its bot, by the bot's own logo (or initial) and name, else the person
+      // its connection is for, by their face and handle: never the app it
+      // runs in, nor a robot (Seyi, 2026-12-03; `faces/botIdentity.ts`
+      // `agentShown`). An older gateway's "@jon's Claude" is drawn as @jon.
+      const shown = this.agent ? agentShown(this.name) : null;
+      const agent = shown === null ? this.name : shown.kind === "person" ? shown.name : shown.bot.name;
+      const face =
+        shown !== null
+          ? shown.kind === "bot"
+            ? botNode(shown.bot, "cm-presence-owner")
+            : faceNode(shown.name, "cm-presence-owner")
+          : this.name.startsWith("@")
+            ? faceNode(this.name, "cm-presence-owner")
+            : null;
       if (face !== null) {
         face.style.cssText +=
           "display: inline-block; width: 1.15em; height: 1.15em; border-radius: 50%; margin-right: 4px; vertical-align: -0.2em; line-height: 1.15em; text-align: center;";
         label.appendChild(face);
       }
       label.appendChild(document.createTextNode(agent));
-      label.title = this.name;
+      label.title = agent;
       caret.appendChild(label);
     }
     return caret;

@@ -154,6 +154,8 @@ export type HistoryEntry = {
   paths: readonly string[];
   by: string | null;
   via: string | null;
+  /** The bot the line names, by its own name, when a bot made it (`activityActors.cjs` `botOf`). */
+  bot?: string | null;
   /** `[from, to]` per note on a `moved` line, where the server sent them. */
   moves?: ReadonlyArray<ReadonlyArray<string>>;
   /**
@@ -165,20 +167,24 @@ export type HistoryEntry = {
 
 /**
  * Who did a history line, named as the activity feed names it
- * (`actorLabel` in `activity.cjs`): "@seyi's Claude" for a tool, "@seyi" for a person.
- * The line names a tool only by its client, so the id is the words: two lines
- * by the same hand are the same face on the replay.
+ * (`actorLabel` in `activity.cjs`): the bot by its own name ("Finance") where
+ * the line names one, else the person whose connection it was ("@seyi"), never
+ * the app it came through (Seyi, 2026-12-03). It is still an agent's hand, so
+ * the id keeps the client: two lines by the same hand are the same face on the
+ * replay, and a person's own lines are another face.
  *
  * A line the app's own console made names that console as its client, and it
- * is the person's hand: "@seyi" as a face, never "@seyi's Context (this app)"
- * as a robot.
+ * is the person's hand: "@seyi" as a person, never "@seyi's Context (this app)".
  */
-export function historyActor(entry: Pick<HistoryEntry, "by" | "via">): ActorRef {
+export function historyActor(entry: Pick<HistoryEntry, "by" | "via"> & { bot?: string | null }): ActorRef {
   const by = entry.by ?? null;
+  const bot = typeof entry.bot === "string" && entry.bot.trim() !== "" ? entry.bot.trim() : null;
+  if (bot !== null) return { id: `h:bot:${bot}`, kind: "agent", name: bot };
   // A line from before Tex took its name still names the old client.
   const via = entry.via === undefined || entry.via === null ? null : displayToolName(entry.via);
   if (via !== null && via !== CONSOLE_CLIENT_NAME) {
-    const name = by === null ? via : `${by}'s ${via}`;
+    // Tex is its own bot, whoever texted it.
+    const name = via === "Tex" ? via : (by ?? "An agent");
     return { id: `h:${by ?? ""}:${via}`, kind: "agent", name };
   }
   return { id: `h:${by ?? "someone"}`, kind: "person", name: by ?? "Someone" };

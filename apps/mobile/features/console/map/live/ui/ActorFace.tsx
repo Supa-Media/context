@@ -2,19 +2,24 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { useColors, useScheme } from "../../../../design/theme";
 import { darkMapColors, lightMapColors } from "../../../../design/tokens/colors";
+import { AgentIdentityFace } from "../../../faces/AgentIdentityFace";
 import { PersonFace } from "../../../faces/PersonFace";
 import { agentPaint } from "../agentKind";
 
 /**
  * Who, as the map draws them: a person is their face (`PersonFace` — a photo,
- * their emoji, or the Supa mark), an AI tool is a robot on a tile tinted by
- * which AI it is, and the texting assistant is a round teal badge with a
- * speech bubble (`agentKind.ts`). The same shapes and tints the canvas draws,
+ * their emoji, or the Supa mark), an agent is its bot's own picture or its
+ * person's face (`ActorFace`), and the texting assistant is a round teal badge
+ * with a speech bubble (`agentKind.ts`). `AgentFace` alone, a robot tinted by
+ * which AI it is, is for lists of connected apps (the vault), not attribution. The same shapes and tints the canvas draws,
  * so a line in the feed and a face on the map read as the same one.
  */
-export function ActorFace({ kind, name, size }: { kind: "person" | "agent"; name: string; size: number }) {
+export function ActorFace({ kind, name, bot, size }: { kind: "person" | "agent"; name: string; bot?: string | null; size: number }) {
   if (kind === "person") return <PersonFace name={name} size={size} />;
-  return <AgentFace name={name} size={size} />;
+  // Tex keeps its own badge; every other agent is its bot's own picture or its person's face, never a robot tinted
+  // by the app it runs in (Seyi, 2026-12-03; `faces/AgentIdentityFace.tsx`).
+  if (agentPaint(name, lightMapColors).shape === "bubble") return <AgentFace name={name} size={size} />;
+  return <AgentIdentityFace name={name} bot={bot} size={size} />;
 }
 
 export function AgentFace({ name, size }: { name: string; size: number }) {
