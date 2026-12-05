@@ -45,12 +45,12 @@ export function mockDecorations(state: EditorState, previews: readonly HtmlPrevi
     const widget =
       host === null
         ? new HtmlPreviewWidget(preview.html, preview.height)
-        : new MockFrameWidget("mock", { kind: "inline", html: preview.html }, host, preview.height, pinned(inlineName(fences, preview.from)));
+        : new MockFrameWidget("mock", { kind: "inline", html: preview.html }, host, preview.height, pinned(inlineName(fences, preview.from)), preview.device ?? null);
     ranges.push(Decoration.replace({ widget, block: true }).range(preview.from, preview.to));
   }
   if (host === null) return ranges;
   for (const embed of embeds) {
-    const widget = embed.path === null ? new MockGapWidget(embed.name) : new MockFrameWidget(embed.name, { kind: "file", path: embed.path }, host, undefined, pinned(embed.name));
+    const widget = embed.path === null ? new MockGapWidget(embed.name) : new MockFrameWidget(embed.name, { kind: "file", path: embed.path }, host, undefined, pinned(embed.name), embed.device);
     ranges.push(Decoration.replace({ widget, block: true }).range(embed.from, embed.to));
   }
   return ranges;

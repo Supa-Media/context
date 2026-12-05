@@ -1,0 +1,296 @@
+/*
+  The look kit's components: Context's own pieces as `.cx-*` classes, drawn
+  from the token variables `scripts/build-mock-kit.mjs` generates from the
+  app's source (--cx-<colour key>, --cx-type-<role>, --cx-space-*, --cx-radius-*).
+  Sizes are the real components' StyleSheet values (the file each mirrors is
+  named above its rules); a change there is a change here.
+
+  Everything is a class or sits under html[data-cx-ground], so a mock's own
+  styles, which come after this sheet, always win.
+*/
+
+/* The page ground, for a device mock (frame.js sets data-cx-ground): the editor region's colour, the interface face,
+   and a page as tall as its frame, so a mock never stops halfway down with blank below it. */
+html[data-cx-ground] {
+  height: 100%;
+  background: var(--cx-page-surface);
+  color: var(--cx-text);
+  color-scheme: var(--cx-scheme);
+  font-family: var(--cx-font-body);
+  font-size: var(--cx-type-ui);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-cx-ground] body { margin: 0; min-height: 100%; }
+/* Resets at zero specificity (:where), so every .cx-* rule below, and a mock's own, outranks them. */
+:where([class^="cx-"], [class*=" cx-"]) { box-sizing: border-box; }
+:where([class^="cx-"], [class*=" cx-"])::before, :where([class^="cx-"], [class*=" cx-"])::after { box-sizing: border-box; }
+:where(button[class^="cx-"], button[class*=" cx-"]) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
+
+/* Text variants (design/components/Text.tsx; pointer sizes, touch where the app uses them). */
+.cx-tree { font-size: 13px; line-height: 20.15px; color: var(--cx-text-2); }
+.cx-tree-meta { font-size: 11px; line-height: 17.05px; color: var(--cx-muted); }
+.cx-meta { font-size: 12px; line-height: 18.6px; color: var(--cx-muted); }
+.cx-hint { font-size: 12px; line-height: 19.2px; color: var(--cx-muted); }
+.cx-row-title { font-size: 13px; line-height: 20.15px; font-weight: 600; letter-spacing: -0.13px; color: var(--cx-text); }
+.cx-body { font-size: 15px; line-height: 23.25px; color: var(--cx-text); }
+.cx-note-title { font-family: var(--cx-font-display); font-size: 16px; line-height: 24.8px; font-weight: 600; letter-spacing: -0.32px; color: var(--cx-text); }
+.cx-pane-title { font-size: 23px; line-height: 35.65px; font-weight: 600; letter-spacing: -0.575px; color: var(--cx-text); margin: 0; }
+.cx-eyebrow { font-size: 11px; line-height: 17.05px; font-weight: 600; letter-spacing: 0.66px; text-transform: uppercase; color: var(--cx-muted); }
+.cx-list-group { font-size: 11px; line-height: 16.5px; font-weight: 600; letter-spacing: 0.55px; text-transform: uppercase; color: var(--cx-text-2); }
+.cx-mono { font-family: var(--cx-font-mono); font-size: 13px; line-height: 20.15px; color: var(--cx-text-2); }
+.cx-reading { font-family: var(--cx-font-reading); font-size: var(--cx-type-body); line-height: 1.6; color: var(--cx-text); }
+.cx-num { font-variant-numeric: tabular-nums; }
+.cx-quiet { color: var(--cx-chrome-muted); }
+
+/* Icons: the app's 24-unit set, as strokes in currentColor (design/components/Icon.tsx). */
+.cx-icon { display: inline-block; flex-shrink: 0; vertical-align: middle; }
+
+/* ── The app frame (features/app/appFrame, console/layout/chrome.tsx) ── */
+.cx-app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--cx-ground); color: var(--cx-text); overflow: hidden; }
+.cx-topbar { display: flex; align-items: center; gap: 12px; height: 45px; flex-shrink: 0; padding: 0 12px; background: var(--cx-chrome-surface); }
+.cx-topbar-title { font-size: 13px; font-weight: 600; color: var(--cx-text); }
+.cx-topbar-path { font-size: 13px; color: var(--cx-chrome-muted); }
+.cx-app-body { display: flex; flex: 1; min-height: 0; background: var(--cx-chrome-surface); }
+/* A mock with no shell (App's default): the page alone, on the note area's ground, as tall as the frame. */
+.cx-app.is-page { background: var(--cx-page-surface); }
+.cx-main { position: relative; flex: 1; min-width: 0; overflow: auto; background: var(--cx-page-surface); }
+
+/* The explorer (console/files/explorer/styles.ts, FileTree.tsx). */
+.cx-sidebar { width: 260px; flex-shrink: 0; overflow: auto; padding: 8px 6px; background: var(--cx-chrome-surface); }
+.cx-sidebar-head { padding: 12px 8px 4px; }
+.cx-tree-row { position: relative; display: flex; align-items: center; gap: 6px; height: 28px; margin-bottom: 1px; padding: 0 8px; border-radius: 6px; font-size: 13px; line-height: 20.15px; color: var(--cx-text-2); cursor: pointer; white-space: nowrap; width: 100%; }
+.cx-tree-row:hover { background: var(--cx-surface-3); }
+.cx-tree-row.is-selected { background: var(--cx-row-selected); color: var(--cx-text); font-weight: 500; }
+.cx-tree-row.is-selected::before { content: ""; position: absolute; left: 8px; top: 7px; width: 2px; height: 14px; border-radius: 999px; background: var(--cx-accent); z-index: 1; display: none; }
+.cx-tree-chev { width: 10px; display: inline-flex; justify-content: center; color: var(--cx-chrome-muted); }
+.cx-tree-glyph { width: 16px; margin-right: 4px; display: inline-flex; justify-content: center; color: var(--cx-chrome-muted); }
+.cx-tree-label { overflow: hidden; text-overflow: ellipsis; }
+
+/* The right rail (console/aside/AsideStrip.tsx). */
+.cx-rail { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 48px; flex-shrink: 0; padding-top: 8px; background: var(--cx-chrome-surface); }
+.cx-rail-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--cx-accent); }
+.cx-rail-btn:hover { background: var(--cx-chrome); }
+.cx-rail-btn.is-current { background: var(--cx-row-selected); }
+.cx-rail-rule { width: 24px; height: 1px; margin: 4px 0; background: var(--cx-line-strong); }
+
+/* The bottom status bar (appFrame/bottomEdge.tsx, design/components/StatusBar.tsx). */
+.cx-statusbar { display: flex; align-items: center; gap: 12px; height: 26px; flex-shrink: 0; padding: 0 16px; border-top: 1px solid var(--cx-line); background: var(--cx-surface-2); font-family: var(--cx-font-mono); font-size: 11px; line-height: 17.05px; color: var(--cx-muted); }
+.cx-statusbar-group { display: flex; align-items: center; gap: 16px; }
+.cx-statusbar-spacer { flex: 1; }
+.cx-status-seg { display: inline-flex; align-items: center; gap: 5px; }
+.cx-status-seg[data-tone="ok"] { color: var(--cx-ok-text); }
+.cx-status-seg[data-tone="warn"] { color: var(--cx-warn-text); }
+.cx-status-seg[data-tone="crit"] { color: var(--cx-crit-text); }
+.cx-status-pip { width: 6px; height: 6px; border-radius: 3px; background: currentColor; }
+
+/* The floating + (console/CreateButton.tsx). */
+.cx-fab { position: absolute; right: 24px; bottom: 25px; z-index: 5; width: 56px; height: 56px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--cx-hint-border); background: var(--cx-surface-3); color: var(--cx-accent); box-shadow: var(--cx-shadow-floating); cursor: pointer; }
+.cx-fab:active, .cx-fab.is-open { background: var(--cx-accent); border-color: var(--cx-accent); color: var(--cx-ink); }
+
+/* ── A folder page (folderPage/FolderPage.tsx, FolderView.tsx) ── */
+/* The note's measure is 800 of content (frame noteColumnWidth), so the column is 800 plus its padding. */
+.cx-page { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 832px; margin: 0 auto; padding: 16px; }
+.cx-page.is-wide { max-width: none; }
+
+/* The head (folderPage/Head.tsx, AboutBlock.tsx). */
+.cx-head { display: flex; flex-direction: column; gap: 8px; }
+.cx-head-row { display: flex; align-items: center; gap: 12px; }
+.cx-head-title { flex-grow: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cx-head-emoji { font-size: 18px; line-height: 22.5px; }
+.cx-head .cx-note-title { cursor: pointer; }
+.cx-head .cx-note-title:hover { text-decoration: underline; }
+.cx-lede { font-size: 15px; line-height: 23.25px; color: var(--cx-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cx-lede:hover { color: var(--cx-text-2); }
+.cx-propline { display: flex; flex-wrap: wrap; row-gap: 2px; font-size: 13px; line-height: 20.15px; color: var(--cx-text-2); }
+.cx-propline-sep { padding: 0 6px; color: var(--cx-chrome-muted); }
+.cx-rule { height: 1px; background: var(--cx-line); margin: 4px 0; }
+
+/* The List / Board switch (folderPage/Head.tsx ViewSwitch): the app's segmented control, its StyleSheet exactly:
+   switch { row, center, flexShrink 0, gap 4, padding 3, radius 8, chipFill }, segment { 4 by 12, radius 6 },
+   segmentOn { pageSurface, 0 1px 2px rgba(0,0,0,0.08) }, word { Text "tree": the body face, areasType.value 14 on 20,
+   muted }, wordHover text2, wordOn { text, 600 }. Compact (a phone): gap 2, segments 10 across. */
+.cx-switch { display: inline-flex; flex-direction: row; align-items: center; flex-shrink: 0; gap: 4px; padding: 3px; border-radius: 8px; background: var(--cx-chip-fill); }
+.cx-switch-seg { display: inline-flex; align-items: center; justify-content: center; padding: 4px 12px; border-radius: 6px; font-family: var(--cx-font-body); font-size: 14px; line-height: 20px; font-weight: 400; color: var(--cx-muted); white-space: nowrap; cursor: pointer; }
+.cx-switch-seg:hover { color: var(--cx-text-2); }
+.cx-switch-seg.is-selected, .cx-switch-seg[aria-selected="true"] { background: var(--cx-page-surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); color: var(--cx-text); font-weight: 600; }
+
+/* ── The List (FolderRow.tsx, rowExtras.tsx) ── */
+.cx-list { display: flex; flex-direction: column; margin-top: 12px; }
+.cx-list-head { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px 0 0; border-bottom: 1px solid var(--cx-line); margin-bottom: 4px; }
+.cx-list-col { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 16.5px; font-weight: 600; letter-spacing: 0.55px; text-transform: uppercase; color: var(--cx-chrome-muted); cursor: pointer; white-space: nowrap; }
+.cx-list-col:hover { color: var(--cx-text-2); }
+.cx-list-col.is-sorted { color: var(--cx-text-2); }
+.cx-list-col.is-name { flex-grow: 1; padding-left: 40px; }
+.cx-list-col[aria-sort="ascending"]::after { content: "↑"; }
+.cx-list-col[aria-sort="descending"]::after { content: "↓"; }
+.cx-row { display: flex; align-items: center; gap: 6px; height: 36px; padding-right: 12px; border-radius: 6px; cursor: pointer; width: 100%; }
+.cx-row.is-roomy { height: 40px; gap: 8px; }
+.cx-row:hover { background: var(--cx-surface-3); }
+.cx-row.is-selected { background: var(--cx-row-selected); }
+.cx-row-chev { width: 18px; display: inline-flex; justify-content: center; color: var(--cx-muted); flex-shrink: 0; }
+.cx-row-glyph { width: 16px; display: inline-flex; justify-content: center; color: var(--cx-chrome-muted); flex-shrink: 0; }
+.cx-row-name { flex-grow: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20.15px; color: var(--cx-text); }
+.cx-row.is-roomy .cx-row-name { line-height: 18px; font-weight: 600; }
+.cx-row.is-done .cx-row-name { color: var(--cx-chrome-muted); }
+.cx-row-trail { display: flex; align-items: center; gap: 12px; margin-left: auto; flex-shrink: 0; }
+.cx-area-tag { max-width: 140px; padding: 1px 6px; border-radius: 6px; background: var(--cx-chip-fill); font-size: 11px; line-height: 17.05px; color: var(--cx-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-fraction { font-size: 11px; line-height: 17.05px; color: var(--cx-chrome-muted); font-variant-numeric: tabular-nums; }
+.cx-faces { display: inline-flex; align-items: center; }
+.cx-faces > .cx-face + .cx-face { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--cx-page-surface); }
+.cx-pip { width: 7px; height: 7px; border-radius: 4px; background: var(--cx-muted); }
+.cx-pip[data-tone="team"] { background: var(--cx-accent); }
+.cx-pip[data-tone="group"] { background: var(--cx-shared-text); }
+
+/* Glyphs (folderPage/Glyphs.tsx). A status dot: a ring, half filled in progress, filled when done. */
+.cx-dot { position: relative; display: inline-block; width: 15px; height: 15px; flex-shrink: 0; border-radius: 999px; border: 1.5px solid var(--cx-tone, var(--cx-chrome-muted)); overflow: hidden; }
+.cx-dot[data-status="in-progress"]::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 50%; background: var(--cx-tone); }
+.cx-dot[data-status="done"] { background: var(--cx-tone); }
+.cx-dot[data-status="none"] { border-style: dashed; }
+[data-status="not-started"] { --cx-tone: var(--cx-chrome-muted); }
+[data-status="in-progress"] { --cx-tone: var(--cx-accent); }
+[data-status="done"] { --cx-tone: var(--cx-ok); }
+[data-status="unplaced"] { --cx-tone: var(--cx-warn); }
+[data-status="none"] { --cx-tone: var(--cx-chrome-muted); }
+.cx-priority { display: inline-flex; align-items: flex-end; gap: 2px; width: 16px; height: 13px; flex-shrink: 0; }
+.cx-priority > i { display: block; width: 3px; border-radius: 1px; background: var(--cx-line-strong); }
+.cx-priority > i:nth-child(1) { height: 5px; }
+.cx-priority > i:nth-child(2) { height: 9px; }
+.cx-priority > i:nth-child(3) { height: 13px; }
+.cx-priority > i.is-lit { background: var(--cx-text-2); }
+.cx-priority.is-urgent { width: 16px; height: 16px; align-items: center; justify-content: center; border-radius: 4px; background: var(--cx-text); color: var(--cx-ground); font-size: 13px; line-height: 16px; font-weight: 700; }
+.cx-priority.is-none { align-items: center; height: 16px; }
+.cx-priority.is-none > i { width: 8px; height: 1.5px; background: var(--cx-chrome-muted); opacity: 0.6; }
+/* Faces (folderPage/Glyphs.tsx OwnerFace, faces/PersonFace.tsx, faces/BotAvatar.tsx). A person is round: their
+   picture, else the Supa mark on the ground their handle picks (faces/defaultFace.ts), never initials. A bot is a
+   tile: its picture, else its initial on chipFill. Nobody is a dashed ring with "?". */
+.cx-face { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 999px; overflow: hidden; background: var(--cx-surface-3); }
+.cx-face > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cx-face.is-bot { border-radius: 6px; }
+.cx-face.is-bot.is-initial { background: var(--cx-chip-fill); border: 1px solid var(--cx-line); color: var(--cx-text-2); font-size: 11px; line-height: 1; font-weight: 700; }
+.cx-face.is-nobody { background: transparent; border: 1px dashed var(--cx-line-strong); color: var(--cx-chrome-muted); font-size: 11px; font-weight: 600; line-height: 1; }
+.cx-face.is-agent { border-radius: 7px; background: var(--cx-chip-fill); border: 1px solid var(--cx-line); color: var(--cx-text-2); }
+
+/* A status word with the app's marker swipe (folderPage/StatusPill.tsx). */
+.cx-status { position: relative; display: inline-flex; align-items: center; padding: 2px 6px; font-size: 12px; line-height: 18.6px; font-weight: 500; color: var(--cx-text); white-space: nowrap; isolation: isolate; }
+.cx-status::before { content: ""; position: absolute; z-index: -1; left: 2px; right: 2px; top: 34%; height: 36%; border-radius: 1px; background: var(--cx-tone, var(--cx-chrome-muted)); opacity: 0.4; transform: rotate(-0.6deg); }
+[data-theme="light"] .cx-status::before { opacity: 0.5; }
+.cx-status.is-none { color: var(--cx-chrome-muted); font-weight: 400; }
+.cx-status.is-none::before { display: none; }
+
+/* A progress meter (folderPage/ProgressMeter.tsx) and the card's bar (BoardCard.tsx). */
+.cx-meter { display: inline-flex; align-items: center; gap: 8px; }
+.cx-track { position: relative; width: 40px; height: 4px; border-radius: 2px; background: var(--cx-line-strong); overflow: hidden; }
+.cx-track > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--cx-accent); }
+.cx-track.is-full { width: 100%; }
+.cx-percent { font-size: 12px; line-height: 18.6px; color: var(--cx-chrome-muted); font-variant-numeric: tabular-nums; }
+
+/* ── The Board (folderPage/Board.tsx) ── */
+.cx-board { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.cx-board.is-wide { width: var(--cx-board-w); margin-left: calc((100% - var(--cx-board-w)) / 2); }
+.cx-backlog-row { display: flex; flex-direction: row; }
+.cx-backlog { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--cx-line-strong); font-size: 13px; line-height: 20.15px; color: var(--cx-text-2); cursor: pointer; }
+.cx-backlog:hover, .cx-backlog.is-open { background: var(--cx-surface-3); }
+.cx-columns { display: flex; gap: 16px; padding-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+.cx-columns::-webkit-scrollbar { display: none; }
+.cx-column { flex: 1 1 0; min-width: 200px; max-width: 280px; display: flex; flex-direction: column; }
+.cx-column-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-bottom: 8px; border-bottom: 2px solid var(--cx-tone, var(--cx-line-strong)); font-size: 13px; line-height: 20.15px; }
+.cx-column-head[data-status="not-started"] { border-bottom-color: var(--cx-line-strong); }
+.cx-column-name { font-weight: 600; color: var(--cx-tone, var(--cx-muted)); }
+.cx-column-head[data-status="not-started"] .cx-column-name { color: var(--cx-muted); }
+.cx-column-count { color: var(--cx-chrome-muted); }
+.cx-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; min-height: 64px; padding: 2px; border-radius: 10px; border: 1px solid transparent; }
+.cx-cards-empty { padding: 12px 0; text-align: center; font-size: 12px; color: var(--cx-chrome-muted); }
+.cx-more { padding: 8px 4px; font-size: 12px; color: var(--cx-muted); cursor: pointer; }
+
+/* A card (folderPage/BoardCard.tsx): chipFill on a line hairline. */
+.cx-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid var(--cx-line); background: var(--cx-chip-fill); cursor: pointer; text-align: left; width: 100%; }
+.cx-card:hover { border-color: var(--cx-line-strong); }
+.cx-card.is-selected { border-color: var(--cx-accent); }
+.cx-card-top { display: flex; align-items: center; gap: 8px; }
+.cx-card-top > .cx-spacer { flex: 1; }
+.cx-card-name { font-size: 15px; line-height: 23.25px; color: var(--cx-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cx-card.is-done .cx-card-name { color: var(--cx-muted); }
+.cx-card-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18.6px; color: var(--cx-muted); white-space: nowrap; min-width: 0; }
+.cx-card-foot > span { flex-shrink: 0; }
+.cx-card-foot > .cx-card-area { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cx-card-foot > .cx-spacer { flex: 1; }
+.cx-card-owner { font-weight: 500; color: var(--cx-text-2); white-space: nowrap; }
+.cx-tag { position: relative; display: inline-flex; padding: 2px 8px; font-size: 12px; line-height: 18.6px; color: var(--cx-text-2); background: var(--cx-tape-wash); white-space: nowrap; }
+.cx-estimate { padding: 0 5px; border: 1px solid var(--cx-line-strong); border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--cx-text-2); }
+
+/* ProjectCounts' strip (folderPage/ProjectCounts.tsx). */
+.cx-stats { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.cx-stat { flex: 1 1 0; min-width: 112px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--cx-line); background: var(--cx-chip-fill); }
+.cx-stat:first-child { border-color: var(--cx-line-strong); }
+.cx-stat-value { font-size: 23px; line-height: 35.65px; font-weight: 600; letter-spacing: -0.69px; font-variant-numeric: tabular-nums; color: var(--cx-tone, var(--cx-text)); }
+.cx-stat-label { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 18.6px; color: var(--cx-muted); }
+.cx-stat-label .cx-dot { width: 11px; height: 11px; }
+
+/* ── The detail panel (folderPage/panel: PanelBeside, TaskPanel, PanelHead, PanelProperties) ── */
+.cx-beside { display: flex; gap: 24px; align-items: flex-start; margin-top: 12px; }
+.cx-beside > .cx-beside-main { flex: 1; min-width: 0; }
+.cx-panel { position: sticky; top: 16px; width: clamp(430px, 50%, 720px); flex-shrink: 0; max-height: calc(100vh - 32px); overflow: auto; border-radius: 10px; border: 1px solid var(--cx-line); background: var(--cx-surface); }
+.cx-panel.is-over { position: absolute; right: 16px; top: 16px; z-index: 2; box-shadow: var(--cx-shadow-floating); }
+.cx-task { display: flex; flex-direction: column; gap: 20px; padding: 24px; }
+.cx-crumb { display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 17.05px; color: var(--cx-chrome-muted); }
+.cx-crumb > .cx-spacer { flex: 1; }
+.cx-crumb-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; font-size: 11px; color: var(--cx-chrome-muted); cursor: pointer; }
+.cx-crumb-btn:hover { background: var(--cx-surface-3); }
+.cx-fields { display: flex; flex-direction: column; gap: 4px; }
+.cx-field { display: flex; align-items: flex-start; gap: 12px; min-height: 32px; }
+.cx-field-key { width: 80px; flex-shrink: 0; padding-top: 5px; font-size: 13px; line-height: 20.15px; color: var(--cx-chrome-muted); }
+.cx-field-value { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 8px; margin-left: -8px; border-radius: 6px; font-size: 13px; color: var(--cx-text-2); }
+.cx-field-value:hover { background: var(--cx-surface-3); }
+.cx-section { display: flex; flex-direction: column; gap: 2px; }
+.cx-section-head { padding-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--cx-muted); }
+.cx-subtask { display: flex; align-items: center; gap: 12px; min-height: 32px; font-size: 13px; color: var(--cx-text-2); }
+.cx-subtask.is-done .cx-subtask-name { color: var(--cx-chrome-muted); text-decoration: line-through; }
+.cx-subtask-name { flex: 1; }
+.cx-panel-body { border-top: 1px solid var(--cx-line); padding-top: 20px; font-family: var(--cx-font-reading); font-size: var(--cx-type-body); line-height: 1.6; color: var(--cx-text); }
+.cx-panel-body p { margin: 0 0 12px; }
+
+/* ── Design components (design/components) ── */
+.cx-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--cx-line); background: var(--cx-surface-3); color: var(--cx-text-2); font-size: 12px; line-height: 18.6px; font-weight: 600; white-space: nowrap; }
+.cx-pill[data-tone="ok"] { background: var(--cx-ok-wash); border-color: var(--cx-ok-border); color: var(--cx-ok-text); }
+.cx-pill[data-tone="warn"] { background: var(--cx-warn-wash); border-color: var(--cx-warn-border); color: var(--cx-warn-text); }
+.cx-pill[data-tone="crit"] { background: var(--cx-crit-wash); border-color: var(--cx-crit-border); color: var(--cx-crit-text); }
+.cx-pill[data-tone="accent"] { background: var(--cx-accent-dim); border-color: var(--cx-hint-border); color: var(--cx-accent-text); }
+.cx-pill[data-tone="dashed"] { background: transparent; border-style: dashed; border-color: var(--cx-line-strong); }
+.cx-pill-dot { width: 7px; height: 7px; border-radius: 4px; background: currentColor; }
+.cx-box { border: 1px solid var(--cx-line); border-radius: 10px; background: var(--cx-surface-2); padding: 17px 18px; display: flex; flex-direction: column; gap: 13px; }
+.cx-box-row + .cx-box-row { padding-top: 10px; border-top: 1px solid var(--cx-line); }
+.cx-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--cx-line-strong); background: var(--cx-surface-3); color: var(--cx-text); font-size: 12px; line-height: 18.6px; font-weight: 600; cursor: pointer; }
+.cx-button:hover { border-color: var(--cx-line-strong); filter: brightness(1.08); }
+.cx-button:active { opacity: 0.82; }
+.cx-button[disabled] { opacity: 0.45; cursor: default; }
+.cx-button.is-accent { padding: 14px 27px; border-radius: 10px; border-color: var(--cx-accent); background: var(--cx-accent); color: var(--cx-ink); font-size: 15px; line-height: 23.25px; }
+.cx-button.is-ghost { border-color: transparent; background: transparent; color: var(--cx-text-2); }
+.cx-spacer { flex: 1; }
+
+/* ── A phone (under the app's narrow breakpoint: the Mobile device) ── */
+@media (max-width: 879px) {
+  .cx-sidebar, .cx-rail, .cx-statusbar, .cx-fab { display: none; }
+  .cx-page { padding: 8px 25px 24px; }
+  .cx-head-row { flex-wrap: wrap; row-gap: 8px; padding-top: 8px; }
+  /* On a phone the switch gets its own line under the large title (Head.tsx switchRow), as wide as its words. */
+  .cx-head-title { flex-basis: 100%; }
+  .cx-head-row > .cx-switch { order: 3; }
+  .cx-head .cx-note-title { font-size: 28px; line-height: 32.2px; font-weight: 700; letter-spacing: -0.56px; }
+  .cx-lede { -webkit-line-clamp: 3; }
+  .cx-switch { gap: 2px; }
+  .cx-switch-seg { padding: 4px 10px; }
+  .cx-list { background: var(--cx-card-surface); border-radius: 16px; overflow: hidden; }
+  .cx-list-head { padding-left: 16px; }
+  .cx-list-col.is-name { padding-left: 0; }
+  .cx-row, .cx-row.is-roomy { height: 48px; padding: 0 16px; border-radius: 0; gap: 10px; }
+  .cx-row + .cx-row { box-shadow: inset 16px 1px 0 -15px var(--cx-line); }
+  .cx-row-chev { display: none; }
+  .cx-row .cx-row-name { font-size: 16px; line-height: 22.4px; }
+  .cx-row .cx-area-tag, .cx-row .cx-fraction { display: none; }
+  .cx-board.is-wide { width: auto; margin-left: 0; }
+  .cx-column { flex: 0 0 264px; min-width: 264px; max-width: 264px; }
+  .cx-box { border-radius: 16px; }
+  .cx-beside { display: block; }
+  .cx-panel, .cx-panel.is-over { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 85vh; border-radius: 16px 16px 0 0; z-index: 10; box-shadow: var(--cx-shadow-rising); }
+}

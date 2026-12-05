@@ -12,7 +12,7 @@ import { embedPath } from "@context/shared/src/htmlMocks.cjs";
 import { inCode } from "../imageBlock/model";
 import { revealSelection } from "../livePreview/engagement";
 import { selectionTouches } from "../livePreview/reveal";
-import { mockEmbedName } from "./embedName";
+import { mockEmbedDevice, mockEmbedName } from "./embedName";
 
 export { mockEmbedName };
 
@@ -22,6 +22,8 @@ export interface MockEmbedLine {
   readonly to: number;
   readonly name: string;
   readonly path: string | null;
+  /** `![[name.html|mobile]]`: the device it is first drawn on. */
+  readonly device: "desktop" | "mobile" | null;
 }
 
 /** Every such line that should be drawn now, for the note at `notePath`. */
@@ -33,7 +35,7 @@ export function mockEmbedLines(state: EditorState, notePath: string | null, fron
     pos = line.to + 1;
     const name = line.text.includes("]]") ? mockEmbedName(line.text) : null;
     if (name !== null && !inCode(state, line.from + 1) && !selectionTouches({ from: line.from, to: line.to }, selection)) {
-      lines.push({ from: line.from, to: line.to, name, path: notePath === null ? null : embedPath(notePath, name) });
+      lines.push({ from: line.from, to: line.to, name, path: notePath === null ? null : embedPath(notePath, name), device: mockEmbedDevice(line.text) });
     }
     if (line.to >= state.doc.length) break;
   }

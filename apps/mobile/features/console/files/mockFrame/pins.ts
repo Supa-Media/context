@@ -31,6 +31,7 @@ import { authorShown, avatar, composer, el } from "../comments/dom";
 import { commentHost, commentSent } from "../comments/extension";
 import { whenLabel } from "../comments/model";
 import { bodyNodes } from "../comments/popoverDom";
+import { pinShows, type MockMode } from "./device";
 import { isStale, pinPoint, type PinView } from "./pinModel";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -59,12 +60,12 @@ function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "INPUT");
 }
 
-/** Write a pin on `embed` at (x, y) into the note, signed by this viewer. An error to show, or null. */
-export function sendPin(view: EditorView, embed: string, point: { x: number; y: number }, hash: string | null, body: string): string | null {
+/** Write a pin on `embed` at (x, y) of the `viewport` device into the note, signed by this viewer. An error to show, or null. */
+export function sendPin(view: EditorView, embed: string, point: { x: number; y: number }, hash: string | null, body: string, viewport: "desktop" | "mobile" = "desktop"): string | null {
   const author = view.state.facet(commentHost).author();
   if (author === null || view.state.readOnly) return "This note can't take comments here.";
   if (hash === null) return "Wait for the mock to load, then pin it.";
-  const result = addPin(view.state.doc.toString(), { embed, x: point.x, y: point.y, hash, author, body });
+  const result = addPin(view.state.doc.toString(), { embed, x: point.x, y: point.y, hash, author, body, viewport });
   if (result.error !== undefined) return result.error;
   view.dispatch({ changes: result.changes, userEvent: "input.comment" });
   for (const listener of view.state.facet(commentSent)) listener(view, { thread: result.id, before: null, body });
@@ -96,6 +97,8 @@ export class PinLayer {
     private readonly view: () => EditorView | null,
     /** Told when comment mode turns on or off, after the box says so (full screen lays the frame out again). */
     private readonly onMode: (on: boolean) => void = () => undefined,
+    /** The device the mock is drawn on: only the pins made there are drawn and listed, and a new pin records it. */
+    private viewport: MockMode = "desktop",
   ) {
     this.overlay = el("div", "cm-lp-mock-pins");
     this.overlay.hidden = true;
@@ -157,6 +160,19 @@ export class PinLayer {
     window.addEventListener("keydown", this.onWindowKey);
   }
 
+  /** The device the mock is drawn on now; a draft made on the other one is dropped, since it pointed at that page. */
+  setViewport(viewport: MockMode): void {
+    if (viewport === this.viewport) return;
+    this.viewport = viewport;
+    this.draft = null;
+    this.render();
+  }
+
+  /** The pins on the device the mock is drawn on. */
+  private get shown(): readonly PinView[] {
+    return this.pins.filter((pin) => pinShows(pin.viewport, this.viewport));
+  }
+
   /** The pins in the note now. */
   update(pins: readonly PinView[]): void {
     this.pins = pins;
@@ -204,7 +220,7 @@ export class PinLayer {
     this.toggle?.setAttribute("aria-pressed", String(this.on));
     this.toggle?.classList.toggle("is-on", this.on);
     this.overlay.querySelectorAll(".cm-lp-pin").forEach((node) => node.remove());
-    for (const pin of this.pins) this.overlay.append(this.pinNode(pin.id, pin.number, pin.x, pin.y, isStale(pin, this.current)));
+    for (const pin of this.shown) this.overlay.append(this.pinNode(pin.id, pin.number, pin.x, pin.y, isStale(pin, this.current)));
     if (this.draft !== null) this.overlay.append(this.pinNode(null, this.nextNumber(), this.draft.x, this.draft.y, false));
     this.renderList();
   }
@@ -231,11 +247,12 @@ export class PinLayer {
     const typed = focused?.value ?? "";
     const hadFocus = focused !== null && document.activeElement === focused;
     this.list.replaceChildren();
-    for (const pin of this.pins) this.list.append(this.row(pin));
+    const shown = this.shown;
+    for (const pin of shown) this.list.append(this.row(pin));
     if (this.draft !== null) this.list.append(this.draftRow(typed));
     this.list.hidden = this.list.childElementCount === 0;
-    // The counts the header and the full-screen panel show.
-    for (const node of this.block.querySelectorAll(".cm-lp-pin-total")) node.textContent = String(this.pins.length);
+    // The counts the header and the full-screen panel show: this device's pins.
+    for (const node of this.block.querySelectorAll(".cm-lp-pin-total")) node.textContent = String(shown.length);
     for (const node of this.block.querySelectorAll(".cm-lp-pin-next")) node.textContent = String(this.nextNumber());
     if (hadFocus) this.list.querySelector<HTMLTextAreaElement>(".cm-lp-pin-draft textarea")?.focus({ preventScroll: true });
   }
@@ -295,7 +312,7 @@ export class PinLayer {
         const view = this.view();
         const draft = this.draft;
         if (view === null || draft === null) return "This note can't take comments here.";
-        const error = sendPin(view, this.embed, draft, this.current, text);
+        const error = sendPin(view, this.embed, draft, this.current, text, this.viewport === "mobile" ? "mobile" : "desktop");
         if (error === null) {
           this.draft = null;
           this.render();

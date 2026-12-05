@@ -12,14 +12,28 @@
  * it says it is ready; nothing else is ever sent, and no token or session is in
  * reach of the frame.
  *
- * ## Height, and the reader's place
+ * ## The device, and the reader's place
  *
- * The body is given its height before anything loads: the fence's `height=`
- * when it has one (and then it stays), else what this mock last measured, else
- * the default, capped at 80% of the window. A mock that reports its size is
- * resized to it, clamped; when the frame is above what the reader is looking
- * at, the scroller moves by the same amount, so the line they are reading does
- * not move.
+ * A mock is drawn on a device (`device.ts`, `stage.ts`): Desktop, a 1440 by
+ * 900 viewport scaled to the note's column, or Mobile, a 390 by 844 phone; the
+ * fence's info string or the embed's `|mobile` picks the first one and the
+ * header's switch changes it. Its height in the note follows from the column's
+ * width, so it is known before anything loads and a mock never resizes itself
+ * under the reader.
+ *
+ * A fence with `height=` and no device word (a meeting summary's chart) is
+ * `plain`, the frame it always was: the note's width at that height, on a
+ * white ground. Neither kind follows the size the page reports (the shell
+ * still sends it, and it still counts as a heartbeat): resizing to the page is
+ * what moved the note under the reader, and a device's viewport is the
+ * device's.
+ *
+ * ## The look
+ *
+ * Every mock is written into the sandbox with Context's look kit ahead of it
+ * (`infra/embed-sandbox/kit`) and the viewer's theme on its `<html>`; a device
+ * mock's page is painted in the app's colours. A theme change is told to a
+ * running mock, which the kit applies; the frame is never reloaded for it.
  *
  * ## A mock that hangs, throws or leaves
  *
@@ -34,38 +48,29 @@
  */
 
 import { EditorView, WidgetType } from "@codemirror/view";
-import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, scrollCorrection } from "./bridge";
-import type { MockHost } from "./host";
+import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, themeMessage } from "./bridge";
+import type { MockDevice } from "./device";
+import { mockTheme, onMockTheme, type MockHost } from "./host";
 import { pageHash, pinsKey, type PinView } from "./pinModel";
 import { FullScreen } from "./fullscreen";
 import { PinLayer } from "./pins";
+import { DeviceStage, reservedDeviceHeight } from "./stage";
 
 /** Each drawn mock's pins, by its DOM, so new pins are drawn in place (`updateDOM`). */
 const layers = new WeakMap<HTMLElement, PinLayer>();
 
-/** The height each mock last measured, by its source, so a redraw reserves it and nothing below jumps. */
-const lastHeights = new Map<string, number>();
-const LAST_HEIGHTS_MAX = 200;
-
 /** Keyed by the DOM, for the reason `diagram.ts` gives: CodeMirror may destroy a different instance than it drew. */
 const teardowns = new WeakMap<HTMLElement, () => void>();
 
-/** A light ground for the author's page, which cannot inherit this console's palette; the page may override it. */
+/** A `plain` mock's light ground (the summaries' charts were drawn on white); the page may override it. */
 const PAGE_GROUND = "<style>html{color-scheme:light;background:white}</style>";
 
 export type MockSource = { kind: "inline"; html: string } | { kind: "file"; path: string };
 
-function rememberHeight(key: string, height: number): void {
-  if (lastHeights.size >= LAST_HEIGHTS_MAX && !lastHeights.has(key)) {
-    const oldest = lastHeights.keys().next().value;
-    if (oldest !== undefined) lastHeights.delete(oldest);
-  }
-  lastHeights.set(key, height);
-}
-
-function reservedHeight(key: string, fixed: number | undefined): number {
+/** A `plain` mock's height in the note: its fence's `height=`, capped at 80% of the window. */
+function reservedHeight(fixed: number | undefined): number {
   const cap = typeof window === "undefined" ? MAX_HEIGHT : Math.max(MIN_HEIGHT, Math.floor(window.innerHeight * 0.8));
-  return Math.min(cap, fixed ?? lastHeights.get(key) ?? DEFAULT_HEIGHT);
+  return Math.min(cap, fixed ?? DEFAULT_HEIGHT);
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -90,9 +95,11 @@ export class MockFrameWidget extends WidgetType {
     private readonly name: string,
     private readonly source: MockSource,
     private readonly host: MockHost,
-    /** The fence's own `height=`, which fixes the frame; `undefined` lets the mock size it. */
+    /** The fence's own `height=`, which fixes the frame of a `plain` mock (one with no device word). */
     private readonly height?: number,
     private readonly pinned: MockPins = NO_PINS,
+    /** The device the fence or embed names (`html-preview mobile`, `|mobile`); null leaves Desktop, or `plain` with a height. */
+    private readonly device: MockDevice | null = null,
   ) {
     super();
   }
@@ -103,7 +110,7 @@ export class MockFrameWidget extends WidgetType {
 
   /** Everything that needs a new frame when it changes; pins do not. */
   private get frameKey(): string {
-    return JSON.stringify([this.key, this.name, this.height ?? null, this.host.origin, this.pinned.embed, this.pinned.canPin]);
+    return JSON.stringify([this.key, this.name, this.height ?? null, this.device, this.host.origin, this.pinned.embed, this.pinned.canPin]);
   }
 
   /* Compared on what is drawn: a widget new on every keystroke would reload the mock under the reader. */
@@ -119,8 +126,12 @@ export class MockFrameWidget extends WidgetType {
     return true;
   }
 
+  private get plain(): boolean {
+    return this.device === null && this.height !== undefined;
+  }
+
   get estimatedHeight(): number {
-    return reservedHeight(this.key, this.height) + 36;
+    return (this.plain ? reservedHeight(this.height) : reservedDeviceHeight(this.device ?? "desktop")) + 36;
   }
 
   toDOM(): HTMLElement {
@@ -132,15 +143,30 @@ export class MockFrameWidget extends WidgetType {
     state.dataset.state = "live";
     head.append(state);
     const body = element("div", "cm-lp-mock-body");
-    body.style.height = `${reservedHeight(this.key, this.height)}px`;
     const stage = element("div", "cm-lp-mock-stage");
     stage.append(body);
     box.append(head, stage);
     block.append(box);
     block.dataset.frame = this.frameKey;
     let layer: PinLayer | null = null;
-    // Full screen restyles this same box; the frame is never moved, so it never reloads (fullscreen.ts).
+    // Full screen lays this same box over the whole window; the frame is never moved, so it never reloads (fullscreen.ts).
     let fullScreenOpen = false;
+    const device = new DeviceStage(this.key, this.device, this.height, (mode) => {
+      layer?.setViewport(mode);
+      relayout();
+      // The block's height in the note changed with the device: the editor measures it again.
+      EditorView.findFromDOM(block)?.requestMeasure();
+    });
+    box.dataset.mode = device.mode;
+    const relayout = (): void => {
+      box.dataset.mode = device.mode;
+      if (device.mode === "plain") {
+        if (!fullScreenOpen) body.style.height = `${reservedHeight(this.height)}px`;
+        device.apply(body, layer?.overlay ?? null, fullScreenOpen, false);
+        return;
+      }
+      device.apply(body, layer?.overlay ?? null, fullScreenOpen, layer?.commenting ?? false);
+    };
     const full = new FullScreen(
       block,
       box,
@@ -151,12 +177,14 @@ export class MockFrameWidget extends WidgetType {
           if (open) full.hold(layer.list);
           else block.append(layer.list);
         }
+        relayout();
       },
       () => layer?.commenting ?? false,
     );
     block.prepend(full.backdrop);
+    if (device.toggle !== null) head.append(device.toggle);
     if (this.pinned.embed !== "") {
-      layer = new PinLayer(block, box, this.pinned.embed, this.pinned.canPin, () => EditorView.findFromDOM(block), () => full.layout());
+      layer = new PinLayer(block, box, this.pinned.embed, this.pinned.canPin, () => EditorView.findFromDOM(block), () => relayout(), device.mode);
       stage.append(layer.overlay);
       if (layer.toggle !== null) head.append(layer.toggle);
       box.append(full.panel);
@@ -165,6 +193,12 @@ export class MockFrameWidget extends WidgetType {
       layers.set(block, layer);
     }
     head.append(full.expand, full.close);
+    relayout();
+    // The column's width decides the device's scale: lay it out again whenever the stage (or, full screen, the window) resizes.
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => relayout()) : null;
+    observer?.observe(stage);
+    const onWindowResize = (): void => relayout();
+    window.addEventListener("resize", onWindowResize);
 
     let stopped = false;
     let cleanup: (() => void) | null = null;
@@ -192,6 +226,7 @@ export class MockFrameWidget extends WidgetType {
       body.append(layer);
     };
 
+    let stopTheme: (() => void) | null = null;
     const run = (html: string): void => {
       body.replaceChildren();
       layer?.setPage(pageHash(html));
@@ -204,7 +239,9 @@ export class MockFrameWidget extends WidgetType {
       frame.setAttribute("referrerpolicy", "no-referrer");
       frame.setAttribute("title", `Live mock: ${this.name}`);
       frame.setAttribute("src", `${this.host.origin}${FRAME_PATH}`);
-      body.append(frame);
+      device.screen.replaceChildren(frame);
+      body.append(device.screen);
+      relayout();
 
       let rendered = false;
       let lastBeat = Date.now();
@@ -223,25 +260,14 @@ export class MockFrameWidget extends WidgetType {
           rendered = true;
           lastBeat = Date.now();
           // `*` because the frame's origin is opaque and matches no named target; the window is checked above.
-          frame.contentWindow?.postMessage(renderMessage(id, PAGE_GROUND + html), "*");
+          const plain = device.mode === "plain";
+          frame.contentWindow?.postMessage(renderMessage(id, plain ? PAGE_GROUND + html : html, { theme: mockTheme(), ground: !plain }), "*");
+          stopTheme?.();
+          stopTheme = onMockTheme((theme) => frame.contentWindow?.postMessage(themeMessage(theme), "*"));
           return;
         }
+        // A beat, or a size: the frame's size is the device's (or the fence's height=), never the page's word for it.
         lastBeat = Date.now();
-        // Full screen fills the viewport whatever the page measures; its height in the note is held for its return.
-        if (message.type === "size" && this.height === undefined && !fullScreenOpen) resize(message.height);
-      };
-      const resize = (height: number): void => {
-        const before = body.getBoundingClientRect();
-        const previous = before.height;
-        const next = reservedHeight("", height);
-        if (Math.abs(next - previous) < 1) return;
-        rememberHeight(this.key, height);
-        const scroller = block.closest(".cm-scroller");
-        const delta = next - previous;
-        const shift = scroller === null ? 0 : scrollCorrection(before.bottom, scroller.getBoundingClientRect().top, delta);
-        body.style.height = `${next}px`;
-        if (scroller !== null && shift !== 0) scroller.scrollTop += shift;
-        EditorView.findFromDOM(block)?.requestMeasure();
       };
       const onVisible = (): void => {
         // A hidden tab's timers are throttled: it is not the mock that stopped.
@@ -257,6 +283,8 @@ export class MockFrameWidget extends WidgetType {
       window.addEventListener("message", onMessage);
       document.addEventListener("visibilitychange", onVisible);
       cleanup = () => {
+        stopTheme?.();
+        stopTheme = null;
         clearInterval(watchdog);
         frame.removeEventListener("load", onLoad);
         window.removeEventListener("message", onMessage);
@@ -285,6 +313,8 @@ export class MockFrameWidget extends WidgetType {
     start();
     teardowns.set(block, () => {
       stopped = true;
+      observer?.disconnect();
+      window.removeEventListener("resize", onWindowResize);
       cleanup?.();
       cleanup = null;
       layer?.destroy();
@@ -305,7 +335,7 @@ export class MockFrameWidget extends WidgetType {
    */
   ignoreEvent(event: Event): boolean {
     // Full screen is a layer of its own: nothing in it, header included, reaches the editor or reveals the source.
-    return event.target instanceof Element && event.target.closest(".cm-lp-mock-pins, .cm-lp-mock-toggle, .cm-lp-pin-list, .cm-lp-mock-expand, .cm-lp-mock-close, .cm-lp-mock-backdrop, .cm-lp-mock-block.is-fullscreen") !== null;
+    return event.target instanceof Element && event.target.closest(".cm-lp-mock-pins, .cm-lp-mock-toggle, .cm-lp-mock-devices, .cm-lp-pin-list, .cm-lp-mock-expand, .cm-lp-mock-close, .cm-lp-mock-backdrop, .cm-lp-mock-block.is-fullscreen") !== null;
   }
 }
 
