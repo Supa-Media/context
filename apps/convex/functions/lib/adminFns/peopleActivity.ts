@@ -24,8 +24,14 @@ import { datasets, sql, type Fetcher, type Row, type TexStatsEnv } from "./texSt
 
 export const ACTIVITY_DAYS = 30;
 const DAY_MS = 86_400_000;
-/** Rows one read takes from each table; past it the answer says `truncated`, and the page says so. */
-export const ACTIVITY_SCAN = { turns: 8_000, calls: 2_000, active: 4_000 } as const;
+/**
+ * Rows one read takes from each table; past it the answer says `truncated`, and the page says so.
+ *
+ * `calls` reads `usageDaily`, where a workspace's day is split over up to `USAGE_SHARDS` rows (`functions/usage.ts`)
+ * that are summed below. It was 2,000 when a workspace-day was one row; at 12,000 the three reads take 24,000 of
+ * Convex's 32,000 documents per query, leaving the rest for the owner lookups.
+ */
+export const ACTIVITY_SCAN = { turns: 8_000, calls: 12_000, active: 4_000 } as const;
 const ACCOUNT_ID = /^[0-9a-f]{32}$/;
 
 /** The 30 UTC days the page shows, oldest first, ending today. */
@@ -93,6 +99,7 @@ export async function activityRowsHandler(ctx: QueryCtx, now: number): Promise<A
   for (const row of calls.slice(0, ACTIVITY_SCAN.calls)) {
     if (!row.workspaceId) continue;
     const userId = await ownerOf(row.workspaceId);
+    // Summed per row: one workspace-day may be several shard rows.
     if (userId) tallyOf(tally, userId, row.day).calls += row.count;
   }
 

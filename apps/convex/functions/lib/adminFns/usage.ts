@@ -82,7 +82,8 @@ export async function usageReportHandler(
   for (const metric of USAGE_METRICS) {
     const counts = new Map<string, number>(window.map((day) => [day, 0]));
     // Ranged on `by_metric_day` so the read is bounded by the window rather
-    // than by how long the platform has been running.
+    // than by how long the platform has been running. Every row is added: one
+    // (day, workspace) counter is split over up to `USAGE_SHARDS` rows.
     const rows = await ctx.db
       .query("usageDaily")
       .withIndex("by_metric_day", (q) =>

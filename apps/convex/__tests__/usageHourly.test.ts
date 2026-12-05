@@ -61,8 +61,21 @@ async function client(t: TestConvex, clientId: string, clientName: string) {
 
 const hourly = (t: TestConvex) =>
   t.run(async (ctx) => await ctx.db.query("usageHourly").collect());
-const daily = (t: TestConvex) =>
-  t.run(async (ctx) => await ctx.db.query("usageDaily").collect());
+/**
+ * `usageDaily` with each key's shard rows summed into one, as every reader
+ * sums them: `bump` splits a counter over rows picked at random.
+ */
+const daily = async (t: TestConvex) => {
+  const rows = await t.run(async (ctx) => await ctx.db.query("usageDaily").collect());
+  const folded = new Map<string, Omit<(typeof rows)[number], "shard">>();
+  for (const { shard: _shard, ...row } of rows) {
+    const key = `${row.day}|${row.metric}|${row.workspaceId ?? ""}`;
+    const seen = folded.get(key);
+    if (seen === undefined) folded.set(key, row);
+    else seen.count += row.count;
+  }
+  return [...folded.values()];
+};
 
 function event(
   workspaceId: Id<"workspaces">,

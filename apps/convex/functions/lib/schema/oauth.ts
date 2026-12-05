@@ -331,6 +331,11 @@ export const oauthTables = {
     // rows nothing sweeps (`grants.listGrants` with `activeOnly`).
     .index("by_workspace_status", ["workspaceId", "status"])
     .index("by_workspace_user_status", ["workspaceId", "userId", "status"])
+    // The console mint's read (`agentGrant.applyConsoleGrantWork`): one
+    // client's live rows for a person in a workspace, so another client's
+    // touch, mint or revoke is outside the range it read and does not
+    // conflict with it (Sentry CONTEXT-LC-MOBILE-19).
+    .index("by_workspace_user_client_status", ["workspaceId", "userId", "clientId", "status"])
     .index("by_refresh_token", ["hashedRefreshToken"])
     .index("by_access_token", ["hashedAccessToken"])
     .index("by_previous_refresh_token", ["previousHashedRefreshToken"])
