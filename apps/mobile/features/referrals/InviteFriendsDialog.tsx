@@ -11,8 +11,9 @@
  * fixtures and the homepage demo never subscribe.
  */
 
+import { Dialog, DialogActions } from "../design/components/Dialog";
 import { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@context/convex/_generated/api";
@@ -22,7 +23,7 @@ import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useFieldFont } from "../design/fieldFont";
 import { useThemedStyles, type Colors } from "../design/theme";
-import { pointerType as t, radii, space } from "../design/tokens";
+import { pointerType as t, radii } from "../design/tokens";
 import { blocker, describeInvite, dots, sendError, UNDO_SHOWN_MS, type Tone } from "./invites";
 
 type Notice = { tone: "ok" | "error"; text: string; undo?: Id<"referralInvites"> };
@@ -84,104 +85,101 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
-      <Pressable style={styles.scrim} accessibilityLabel="Close" onPress={onClose}>
-        <Pressable style={styles.card} onPress={() => {}} accessibilityLabel="Invite friends" testID="invite-friends">
-          <View style={styles.head}>
-            <Text variant="paneTitle" role="heading" aria-level={2}>
-              Invite friends
-            </Text>
-            {mine ? (
-              <View style={styles.dots} accessibilityLabel={`${mine.left} of ${mine.total} left`}>
-                {dots(mine).map((used, index) => (
-                  <View key={index} style={[styles.dot, used ? styles.dotUsed : null, mine.locked ? styles.dotLocked : null]} />
-                ))}
+    <Dialog
+      title="Invite friends"
+      onClose={onClose}
+      testID="invite-friends"
+      badge={
+        mine ? (
+          <View style={styles.dots} accessibilityLabel={`${mine.left} of ${mine.total} left`}>
+            {dots(mine).map((used, index) => (
+              <View key={index} style={[styles.dot, used ? styles.dotUsed : null, mine.locked ? styles.dotLocked : null]} />
+            ))}
+          </View>
+        ) : null
+      }
+    >
+      <Text variant="hint">Each invite works for one email, for 14 days.</Text>
+
+      {mine === undefined ? (
+        <View style={styles.skeleton} />
+      ) : stop !== null ? (
+        <Text style={styles.blocker} testID="invite-blocker">
+          {stop}
+        </Text>
+      ) : (
+        <View style={styles.field}>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            onSubmitEditing={() => void submit()}
+            placeholder="friend@example.com"
+            accessibilityLabel="Friend's email"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            inputMode="email"
+            autoFocus
+            style={[styles.input, fieldFont]}
+            testID="invite-email"
+          />
+          <Button
+            label={busy ? "Sending…" : "Send invite"}
+            onPress={() => void submit()}
+            variant="dialogPrimary"
+            disabled={!canSend}
+            testID="invite-send"
+          />
+        </View>
+      )}
+
+      {notice !== null ? (
+        <View style={styles.notice} role="status">
+          <Text variant={notice.tone === "error" ? "error" : "hint"} style={styles.flex}>
+            {notice.text}
+          </Text>
+          {notice.undo !== undefined ? (
+            <TextLink label="Undo" onPress={() => void undo(notice.undo!)} testID="invite-undo" />
+          ) : null}
+        </View>
+      ) : null}
+
+      {mine && mine.invites.length > 0 ? (
+        <ScrollView style={styles.list}>
+          {mine.invites.map((invite) => {
+            const said = describeInvite(invite);
+            return (
+              <View key={invite.id} style={styles.row} testID={`invite-row-${invite.status}`}>
+                <View style={styles.flex}>
+                  <Text variant="rowTitle" numberOfLines={1}>
+                    {invite.email}
+                  </Text>
+                  <Text variant="hint">{said.sub}</Text>
+                </View>
+                <View style={[styles.pill, pillTone(styles, said.tone)]}>
+                  <Text variant="mini" style={pillText(styles, said.tone)}>
+                    {said.pill}
+                  </Text>
+                </View>
+                {invite.status === "pending" ? (
+                  <TextLink
+                    label="Cancel"
+                    onPress={() => void cancelOne(invite.id as Id<"referralInvites">, invite.email)}
+                    testID="invite-cancel"
+                  />
+                ) : null}
               </View>
-            ) : null}
-          </View>
-          <Text variant="hint">Each invite works for one email, for 14 days.</Text>
+            );
+          })}
+        </ScrollView>
+      ) : mine ? (
+        <Text variant="hint">People you invite show up here.</Text>
+      ) : null}
 
-          {mine === undefined ? (
-            <View style={styles.skeleton} />
-          ) : stop !== null ? (
-            <Text style={styles.blocker} testID="invite-blocker">
-              {stop}
-            </Text>
-          ) : (
-            <View style={styles.field}>
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                onSubmitEditing={() => void submit()}
-                placeholder="friend@example.com"
-                accessibilityLabel="Friend's email"
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                inputMode="email"
-                autoFocus
-                style={[styles.input, fieldFont]}
-                testID="invite-email"
-              />
-              <Button
-                label={busy ? "Sending…" : "Send invite"}
-                onPress={() => void submit()}
-                variant="dialogPrimary"
-                disabled={!canSend}
-                testID="invite-send"
-              />
-            </View>
-          )}
-
-          {notice !== null ? (
-            <View style={styles.notice} role="status">
-              <Text variant={notice.tone === "error" ? "error" : "hint"} style={styles.flex}>
-                {notice.text}
-              </Text>
-              {notice.undo !== undefined ? (
-                <TextLink label="Undo" onPress={() => void undo(notice.undo!)} testID="invite-undo" />
-              ) : null}
-            </View>
-          ) : null}
-
-          {mine && mine.invites.length > 0 ? (
-            <ScrollView style={styles.list}>
-              {mine.invites.map((invite) => {
-                const said = describeInvite(invite);
-                return (
-                  <View key={invite.id} style={styles.row} testID={`invite-row-${invite.status}`}>
-                    <View style={styles.flex}>
-                      <Text variant="rowTitle" numberOfLines={1}>
-                        {invite.email}
-                      </Text>
-                      <Text variant="hint">{said.sub}</Text>
-                    </View>
-                    <View style={[styles.pill, pillTone(styles, said.tone)]}>
-                      <Text variant="mini" style={pillText(styles, said.tone)}>
-                        {said.pill}
-                      </Text>
-                    </View>
-                    {invite.status === "pending" ? (
-                      <TextLink
-                        label="Cancel"
-                        onPress={() => void cancelOne(invite.id as Id<"referralInvites">, invite.email)}
-                        testID="invite-cancel"
-                      />
-                    ) : null}
-                  </View>
-                );
-              })}
-            </ScrollView>
-          ) : mine ? (
-            <Text variant="hint">People you invite show up here.</Text>
-          ) : null}
-
-          <View style={styles.actions}>
-            <Button label="Done" onPress={onClose} variant="dialog" />
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      <DialogActions>
+        <Button label="Done" onPress={onClose} variant="dialog" />
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -195,28 +193,7 @@ function pillText(styles: Styles, tone: Tone) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: {
-      flex: 1,
-      backgroundColor: "rgba(3,3,4,.72)",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 16,
-    },
-    card: {
-      width: "100%",
-      maxWidth: 480,
-      maxHeight: "92%",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      paddingVertical: 22,
-      paddingHorizontal: 22,
-      gap: 12,
-      boxShadow: "0 40px 100px -30px rgba(0,0,0,1)",
-    },
-    head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-    dots: { flexDirection: "row", gap: 6 },
+    dots: { flexDirection: "row", gap: 6, marginLeft: "auto" },
     dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, borderColor: colors.accent },
     dotUsed: { backgroundColor: colors.accent },
     dotLocked: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
@@ -256,5 +233,4 @@ const makeStyles = (colors: Colors) =>
     textAttention: { color: colors.warnText },
     textNegative: { color: colors.critText },
     textNeutral: { color: colors.muted },
-    actions: { flexDirection: "row", justifyContent: "flex-end", marginTop: space.x1 },
   });

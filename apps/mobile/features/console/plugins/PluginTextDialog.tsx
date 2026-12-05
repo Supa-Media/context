@@ -1,11 +1,9 @@
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollView, StyleSheet } from "react-native";
+import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
-import { radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { RuntimeView } from "./runtime";
-import { densityFor } from "../../app/frame";
 
 /**
  * A plain dialog a running plugin asked to show, drawn by the console.
@@ -42,8 +40,6 @@ import { densityFor } from "../../app/frame";
  */
 export function PluginTextDialog({ runtime }: { runtime?: RuntimeView }) {
   const styles = useThemedStyles(makeStyles);
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   /*
     Optional for `PluginSuggestDialog`'s reason, which was a crash rather than
     a preference: a viewer who is not the owner has no runtime, and neither
@@ -54,98 +50,47 @@ export function PluginTextDialog({ runtime }: { runtime?: RuntimeView }) {
 
   if (modal === null) return null;
 
-  const touch = Platform.OS !== "web" || densityFor(width) === "compact";
-
   return (
-    <Modal
-      transparent
-      visible
-      animationType="fade"
-      onRequestClose={() => dismiss?.()}
+    <Dialog
+      title={modal.title === "" ? modal.pluginId : modal.title}
+      titleTestID={modal.title === "" ? undefined : "plugin-text-title"}
+      onClose={() => dismiss?.()}
       testID="plugin-text-dialog"
     >
-      <Pressable style={styles.scrim} onPress={() => dismiss?.()} accessibilityLabel="Close">
-        <View style={[styles.centre, touch ? styles.centreTouch : styles.centrePointer]}>
-          {/*
-            The panel swallows its own presses, so a press inside it is not a
-            dismiss. `onStartShouldSetResponder` rather than a nested Pressable,
-            which would make the Close button a double target.
-          */}
-          <View
-            style={[styles.panel, { paddingBottom: touch ? insets.bottom : 0 }]}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.head}>
-              {/* Who is showing this. A reader is being shown something by
-                  third-party code, and that is the first thing to say. */}
-              <Text variant="treeMeta" style={styles.who}>
-                {modal.pluginId}
-              </Text>
-              {modal.title === "" ? null : (
-                <Text variant="rowTitle" testID="plugin-text-title">
-                  {modal.title}
-                </Text>
-              )}
-            </View>
-            <ScrollView style={styles.body}>
-              {modal.text === "" ? (
-                /*
-                  Empty is a real state rather than a broken one: the dialog is
-                  sent the moment it opens, so a plugin fetching its content has
-                  a window where there is nothing to show. Saying so beats an
-                  empty box, and the text replaces this when it lands.
-                */
-                <Text variant="rowSub" style={styles.empty} testID="plugin-text-empty">
-                  Nothing to show yet.
-                </Text>
-              ) : (
-                <Text variant="rowSub" testID="plugin-text-body">
-                  {modal.text}
-                </Text>
-              )}
-            </ScrollView>
-            <View style={styles.foot}>
-              <Button label="Close" onPress={() => dismiss?.()} testID="plugin-text-close" />
-            </View>
-          </View>
-        </View>
-      </Pressable>
-    </Modal>
+      {/* Who is showing this. A reader is being shown something by
+          third-party code, and that is the first thing to say. */}
+      {modal.title === "" ? null : (
+        <Text variant="treeMeta" style={styles.who}>
+          {modal.pluginId}
+        </Text>
+      )}
+      <ScrollView style={styles.body}>
+        {modal.text === "" ? (
+          /*
+            Empty is a real state rather than a broken one: the dialog is
+            sent the moment it opens, so a plugin fetching its content has
+            a window where there is nothing to show. Saying so beats an
+            empty box, and the text replaces this when it lands.
+          */
+          <Text variant="rowSub" style={styles.empty} testID="plugin-text-empty">
+            Nothing to show yet.
+          </Text>
+        ) : (
+          <Text variant="rowSub" testID="plugin-text-body">
+            {modal.text}
+          </Text>
+        )}
+      </ScrollView>
+      <DialogActions>
+        <Button label="Close" variant="dialog" onPress={() => dismiss?.()} testID="plugin-text-close" />
+      </DialogActions>
+    </Dialog>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    // The literal the other overlays here use rather than `colors.scrim`, which
-    // no overlay in this codebase uses yet — see `Overlay`.
-    scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
-    centre: { flex: 1, alignItems: "center" },
-    centrePointer: { paddingTop: "12%" },
-    centreTouch: { justifyContent: "flex-end" },
-    panel: {
-      width: "100%",
-      maxWidth: 560,
-      backgroundColor: colors.surface,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: colors.line,
-      overflow: "hidden",
-    },
-    head: {
-      paddingHorizontal: space.x3,
-      paddingTop: space.x3,
-      paddingBottom: space.x2,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
-    },
     who: { color: colors.muted },
-    body: { maxHeight: 360, paddingHorizontal: space.x3, paddingVertical: space.x3 },
+    body: { maxHeight: 360 },
     empty: { color: colors.muted },
-    foot: {
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
-      paddingHorizontal: space.x3,
-      paddingVertical: space.x2,
-      alignItems: "flex-end",
-    },
   });
