@@ -191,9 +191,9 @@ describe("pins are the device's", () => {
   });
 
   test("a pin without a device was made on Desktop (every pin before devices)", () => {
-    const old = { ...pin() } as Partial<PinView>;
+    const old: Record<string, unknown> = { ...pin() };
     delete old.viewport;
-    const block = mount(new MockFrameWidget("mock", { kind: "inline", html: PAGE }, host(), undefined, { embed: "inline:1", pins: [old as PinView], canPin: true }, "mobile"));
+    const block = mount(new MockFrameWidget("mock", { kind: "inline", html: PAGE }, host(), undefined, { embed: "inline:1", pins: [old as unknown as PinView], canPin: true }, "mobile"));
     expect(block.querySelectorAll(".cm-lp-pin-row")).toHaveLength(0);
     click(block.querySelector('.cm-lp-mock-device[data-device="desktop"]')!);
     expect(block.querySelectorAll(".cm-lp-pin-row")).toHaveLength(1);
