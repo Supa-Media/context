@@ -1,11 +1,10 @@
 /**
  * The Projects page redesign (Urkel, 2026-12-04; doc:
  * projects/standardized-ui/projects-page-redesign.md in @supa), behind the
- * `projects.redesign` feature flag while Seyi tries it. On, a projects page
- * leads with how many projects there are and where (`ProjectCounts`), each
- * Board column says its count in its own tint, and a card or row shows its
- * rank (`priority: 3`, 1 = top), its percent (`percent: 80`) and its owner's
- * face and name, ranked projects first.
+ * `projects.redesign` feature flag while Seyi tries it. On, a Board column
+ * says its count plainly, and a card or row shows its rank (`priority: 3`,
+ * 1 = top) as a Pill, its percent (`percent: 80`) as text and its owner's
+ * face, ranked projects first.
  *
  * `FolderPage` reads the flag once per draw (`useProjectsRedesign`) and sets
  * `projectsLook.redesign` while it draws the Projects folder's own rows, so a

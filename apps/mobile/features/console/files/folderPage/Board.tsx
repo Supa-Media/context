@@ -23,10 +23,6 @@
  * pointer, or its status button. Either way the card moves at once and comes
  * back, with the reason, if the write is refused. The columns scroll sideways
  * when they outgrow the page, on a phone as on a desktop.
- *
- * With the Projects redesign on (`projectsLook.ts`), the In progress column
- * groups its cards by owner, each group headed by the owner's face, name and
- * count, and folding on a press (Steve Jobs, 2026-12-04; `groupByOwner`).
  */
 
 import { StyleSheet, ScrollView, Pressable, View } from "react-native";
@@ -42,12 +38,6 @@ import type { ItemActions } from "./items";
 import { dropValue, type FolderGroup, type FolderItem } from "./model";
 import type { StatusBand } from "./statuses";
 import { toneColor, type StatusTone } from "./StatusPill";
-import { projectsLook } from "./projectsLook";
-import { Icon } from "../../../design/components/Icon";
-import { OwnerFace } from "./Glyphs";
-import { ownerLabel } from "./items";
-import { groupByOwner } from "./ownerGroups";
-import { faceFor } from "./taskFace";
 
 /** A column's width at rest; columns narrow to `BOARD_COLUMN_MIN` before the board scrolls. */
 export const BOARD_COLUMN = 240;
@@ -257,26 +247,13 @@ function Column({
         <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint }]}>
           {group.label}
         </Text>
-        {projectsLook.redesign ? (
-          // The redesign's count: a filled pill in the column's tint, read from across the room.
-          <View style={[styles.countPill, { borderColor: tone === "not-started" ? colors.lineStrong : tint }]} testID="folder-board-count">
-            <Text variant="badge" style={[styles.countLoud, { color: tone === "not-started" ? colors.text : tint }]}>
-              {String(group.items.length)}
-            </Text>
-          </View>
-        ) : (
-          <Text variant="tree" style={styles.count}>
-            {String(group.items.length)}
-          </Text>
-        )}
+        <Text variant="tree" style={styles.count}>
+          {String(group.items.length)}
+        </Text>
         {end === null ? null : <View style={styles.headEnd}>{end}</View>}
       </View>
       <View style={[styles.cards, over && styles.cardsOver, dragging !== null && empty && styles.cardsWaiting]}>
-        {projectsLook.redesign && tone === "in-progress" && !empty ? (
-          <ByOwner items={shown} actions={actions} card={card} />
-        ) : (
-          shown.map(card)
-        )}
+        {shown.map(card)}
         {hidden > 0 ? (
           <Pressable onPress={() => setShowAll(true)} role="button" style={styles.more} testID="folder-board-more">
             <Text variant="tree" style={styles.count}>
@@ -294,55 +271,10 @@ function Column({
   );
 }
 
-/** The redesign's In progress column: its cards under one folding head per owner, biggest group first. */
-function ByOwner({ items, actions, card }: { items: readonly FolderItem[]; actions: ItemActions; card: (item: FolderItem) => ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = (key: string) =>
-    setFolded((now) => {
-      const next = new Set(now);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  return (
-    <>
-      {groupByOwner(items).map(({ owner, items: mine }) => {
-        const key = owner === null ? "" : owner.toLowerCase();
-        const open = !folded.has(key);
-        const name = owner === null ? "No owner" : ownerLabel(actions.owners, owner);
-        return (
-          <View key={key} style={styles.ownerGroup} testID="folder-board-owner-group">
-            <Pressable
-              onPress={() => toggle(key)}
-              role="button"
-              aria-expanded={open}
-              accessibilityLabel={`${name}, ${mine.length}`}
-              style={styles.ownerHead}
-              testID="folder-board-owner-head"
-            >
-              <Icon name={open ? "chevronDown" : "chevronRight"} size={12} color={colors.chromeMuted} />
-              <OwnerFace face={faceFor(actions, owner ?? undefined)} size={18} />
-              <Text variant="tree" numberOfLines={1} style={styles.ownerName}>
-                {name}
-              </Text>
-              <Text variant="tree" style={styles.count}>
-                {String(mine.length)}
-              </Text>
-            </Pressable>
-            {open ? mine.map(card) : null}
-          </View>
-        );
-      })}
-    </>
-  );
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     board: { flexGrow: 1, gap: space.x3 },
     columns: { flexGrow: 1, flexDirection: "row", gap: space.x4, paddingBottom: space.x2 },
-    boxRow: { flexDirection: "row" },
     box: {
       flexDirection: "row",
       alignItems: "center",
@@ -363,8 +295,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingBottom: space.x2, borderBottomWidth: 2 },
     headLabel: { flexShrink: 1, fontWeight: "600" },
     count: { color: colors.chromeMuted },
-    countPill: { minWidth: 28, paddingHorizontal: space.x2, borderRadius: radii.pill, borderWidth: 1.5, alignItems: "center", backgroundColor: colors.surface3 },
-    countLoud: { fontWeight: "700", fontVariant: ["tabular-nums"] },
     headEnd: { marginLeft: "auto" },
     // A column is a drop target down its whole height, not only where its cards end.
     cards: { gap: space.x2, marginTop: space.x2, minHeight: 64, padding: 2, borderRadius: radii.card, borderWidth: 1, borderColor: "transparent" },
@@ -372,7 +302,4 @@ const makeStyles = (colors: Colors) =>
     cardsWaiting: { borderColor: colors.line, borderStyle: "dashed" },
     empty: { color: colors.chromeMuted, paddingVertical: space.x3, textAlign: "center" },
     more: { paddingVertical: space.x2, paddingHorizontal: space.x1 },
-    ownerGroup: { gap: space.x2 },
-    ownerHead: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28, paddingHorizontal: space.x1, borderRadius: radii.sm },
-    ownerName: { flexShrink: 1, color: colors.text, fontWeight: "600" },
   });
