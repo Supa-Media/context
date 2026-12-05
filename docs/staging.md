@@ -237,7 +237,7 @@ keeping only `event`, `outcome`, `rows`, `batched`, `reason` and `why` as
 codes, and passes only when the gateway logged one `form_rows_wake
 outcome=sent rows=1`, Tex logged `form_rows_in outcome=queued`, and the
 unnamed sheet woke nothing. `form_rows_in outcome=no_chat` means the persona
-has no Tex chat on staging. Everything it made is archived and its grant
+has no Tex chat on staging. **Actions → Form wake one text (staging)** (`scripts/staging-form-wake-one-text.mjs`) sends exactly one staging text from the persona's simulated number and does not unlink, so a 1:1 exists for that e2e. Everything it made is archived and its grant
 revoked, whatever happened. The deploy key sits on the run step alone and the
 Cloudflare token on the log step alone.
 
