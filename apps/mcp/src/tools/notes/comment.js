@@ -331,7 +331,8 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
 
 /**
  * A pinned comment on one of the note's live mocks (`packages/shared/src/mockPins.cjs`): `pin` is `{ embed, x, y }`,
- * with `embed` the `![[name.html]]` name or `inline:N`, and x, y fractions of the frame.
+ * with `embed` the `![[name.html]]` name or `inline:N`, and x, y fractions of the frame, plus an optional
+ * `viewport` (`desktop`, the default, or `mobile`): the device the pin was made on, the only one it shows on.
  *
  * The mock's hash is the gateway's to compute, from the mock as this connection reads it, so a pin always records
  * the page it was made on. A file embed is read through `toolReadNote`, the same check a person's app makes; a file
@@ -356,7 +357,7 @@ async function pinOnMock(store, scope, rules, overrides, { text, path, pin, auth
     if (parsed === null) return { refused: toolError(`embed not read: ${embed}. Pin only a mock you can open.`) };
     html = parsed.body;
   }
-  const outcome = mockPins.addPin(text, { embed, x: pin.x, y: pin.y, hash: mockPins.mockHash(html), author, body });
+  const outcome = mockPins.addPin(text, { embed, x: pin.x, y: pin.y, hash: mockPins.mockHash(html), author, body, viewport: pin.viewport });
   if (outcome.error) return { refused: toolError(outcome.error) };
   return { outcome, embed };
 }

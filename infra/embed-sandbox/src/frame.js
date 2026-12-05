@@ -23,7 +23,12 @@
  * `type` starting `context-embed:`:
  *
  *   shell  → parent  ready              the shell is listening
- *   parent → shell   render {id, html}  the mock, once; later ones are ignored
+ *   parent → shell   render {id, html, theme?, ground?}
+ *                                      the mock, once; later ones are ignored.
+ *                                      `theme` is "dark" or "light" (the
+ *                                      viewer's app theme, `data-theme` on the
+ *                                      page's <html>); `ground: true` paints the
+ *                                      page in the app's colours (a device mock)
  *   mock   → parent  size {id, height}  the content's height in CSS pixels
  *   mock   → parent  beat {id}          once a second while the page is alive
  *
@@ -40,6 +45,14 @@ export const PROTOCOL = 1;
 export const PREFIX = "context-embed:";
 /** The largest mock the shell will write: a file embed's ceiling, with room. */
 export const MAX_HTML_CHARS = 2 * 1024 * 1024;
+/**
+ * The look kit (`kit.generated.js`, built by `scripts/build-mock-kit.mjs` from
+ * the app's own tokens and fonts), written into every mock ahead of its own
+ * markup, so a mock's styles come later in the cascade and win over it. Paths
+ * on this Worker's own origin: the CSP names it, and nothing else.
+ */
+export const KIT_CSS_PATH = "/kit/context-ui.css";
+export const KIT_JS_PATH = "/kit/context-ui.js";
 
 /**
  * `originAllowed(origin, patterns)`: whether `origin` is one of `patterns`, an
@@ -96,18 +109,20 @@ export const MOCK_SCRIPT_SOURCE = `function mockScript(parentOrigin, id, protoco
 }`;
 
 /**
- * `shellScript(allowed, protocol, prefix, maxChars)`: says it is ready, then
+ * `shellScript(allowed, protocol, prefix, maxChars, kitCss, kitJs)`: says it is ready, then
  * takes one render from its parent, from an allowed origin, in the schema, and
  * writes the mock (with `mockScript` ahead of it) into this document.
  */
-export const SHELL_SCRIPT_SOURCE = `function shellScript(allowed, protocol, prefix, maxChars) {
+export const SHELL_SCRIPT_SOURCE = `function shellScript(allowed, protocol, prefix, maxChars, kitCss, kitJs) {
   var rendered = false;
   var valid = function (data) {
     return data !== null && typeof data === "object" &&
       data.v === protocol &&
       data.type === prefix + "render" &&
       typeof data.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(data.id) &&
-      typeof data.html === "string" && data.html.length <= maxChars;
+      typeof data.html === "string" && data.html.length <= maxChars &&
+      (data.theme === undefined || data.theme === "dark" || data.theme === "light") &&
+      (data.ground === undefined || typeof data.ground === "boolean");
   };
   window.addEventListener("message", function (event) {
     if (rendered) return;
@@ -116,8 +131,12 @@ export const SHELL_SCRIPT_SOURCE = `function shellScript(allowed, protocol, pref
     if (!valid(event.data)) return;
     rendered = true;
     var call = "(" + mockScript.toString() + ")(" + [JSON.stringify(event.origin), JSON.stringify(event.data.id), protocol, JSON.stringify(prefix)].join(",") + ")";
+    // The page's theme and ground go on its <html> first, so a mock's own <html> tag cannot unset them
+    // (a second <html> only adds attributes the first lacks); the kit follows, then the mock.
+    var html = '<html data-theme="' + (event.data.theme === "light" ? "light" : "dark") + '"' + (event.data.ground === true ? " data-cx-ground" : "") + ">";
+    var kit = '<link rel="stylesheet" href="' + kitCss + '"><scr' + 'ipt src="' + kitJs + '"></scr' + "ipt>";
     document.open();
-    document.write("<!doctype html><scr" + "ipt>" + call + "</scr" + "ipt>" + event.data.html);
+    document.write("<!doctype html>" + html + kit + "<scr" + "ipt>" + call + "</scr" + "ipt>" + event.data.html);
     document.close();
   });
   window.parent.postMessage({ v: protocol, type: prefix + "ready" }, "*");
@@ -125,7 +144,7 @@ export const SHELL_SCRIPT_SOURCE = `function shellScript(allowed, protocol, pref
 
 /** The shell's HTML, for an allowed-origin list (already checked by the Worker: `ancestors`). */
 export function shellDocument(allowed) {
-  const args = [JSON.stringify(allowed), PROTOCOL, JSON.stringify(PREFIX), MAX_HTML_CHARS].join(",");
+  const args = [JSON.stringify(allowed), PROTOCOL, JSON.stringify(PREFIX), MAX_HTML_CHARS, JSON.stringify(KIT_CSS_PATH), JSON.stringify(KIT_JS_PATH)].join(",");
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock</title></head>
 <body><script>${ORIGIN_ALLOWED_SOURCE}

@@ -1,6 +1,7 @@
 import { livePreviewStyles } from "../livePreview";
 import { commentStyles } from "../comments/styles";
 import { mockPinStyles } from "../mockFrame/styles";
+import { setMockTheme, themeOfGround } from "../mockFrame/host";
 import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
@@ -34,6 +35,8 @@ const STYLE_ELEMENT_ID = "context-live-preview-styles";
  */
 export function ensureStyles(colors: Colors): void {
   if (typeof document === "undefined") return;
+  // Live mocks are drawn in the app's theme (`mockFrame/host.ts`).
+  setMockTheme(themeOfGround(colors.ground));
   const css = liveEditorCss(colors);
   if (adoptStyles(document, css)) return;
   let style = document.getElementById(STYLE_ELEMENT_ID) as HTMLStyleElement | null;

@@ -55,6 +55,15 @@ export function runMockPinFormatChecks(check) {
     addPin(note, { embed: "checkout.html", x: 1.2, y: 0.5, hash: "aaaaaaaa", author: "a", body: "b" }),
     addPin(note, { embed: "checkout.html", x: 0.5, y: 0.5, hash: "aaaaaaaa", author: "a", body: " " }),
   ].every((one) => typeof one.error === "string"));
+  // The device a pin was made on: Desktop is the default and never written, so a desktop pin's line is the line
+  // every earlier reader parses; a mobile pin says so at the end of its line.
+  check("mock pins: a pin made with no device reads back as made on Desktop", pin?.viewport === "desktop" && !once.includes(" desktop\n"));
+  const phone = applyChanges(note, addPin(note, { embed: "checkout.html", x: 0.5, y: 0.25, hash: mockHash(MOCK), author: "@seyi", body: "Thumb reach", at: AT, id: "m0b1", viewport: "mobile" }).changes);
+  check("mock pins: a pin made on Mobile records it on its pin line", phone.includes(`@ pin "checkout.html" 0.5000 0.2500 ${mockHash(MOCK)} mobile\n`) && parsePins(phone)[0]?.viewport === "mobile");
+  const desk = applyChanges(note, addPin(note, { embed: "checkout.html", x: 0.5, y: 0.25, hash: mockHash(MOCK), author: "@seyi", body: "Wide", at: AT, id: "d3sk", viewport: "desktop" }).changes);
+  check("mock pins: a pin made on Desktop is written exactly as before devices", desk.includes(`@ pin "checkout.html" 0.5000 0.2500 ${mockHash(MOCK)}\n`) && parsePins(desk)[0]?.viewport === "desktop");
+  check("mock pins: an earlier reader keeps a mobile pin's thread as an ordinary one", parseComments(phone).threads.length === 1 && parseComments(phone).threads[0].events[0]?.text === "Thumb reach");
+  check("mock pins: a device that is not one is refused", typeof addPin(note, { embed: "checkout.html", x: 0.5, y: 0.5, hash: "aaaaaaaa", author: "a", body: "b", viewport: "tablet" }).error === "string");
   check("mock pins: the hash tells an edited page from the same page", mockHash(MOCK) === mockHash(`${MOCK}`) && mockHash(MOCK) !== mockHash(MOCK.replace("Team", "Pro")) && /^[0-9a-f]{8}$/.test(mockHash("")));
 }
 
@@ -75,10 +84,16 @@ export async function runMockPinToolChecks(check, { call, contextStore, storedTe
   const inline = await call(CODEX, "write_note", { path, comment: { action: "add", pin: { embed: "inline:1", x: 0.1, y: 0.2 }, text: "Inline one" } });
   check("mock pins via MCP: an inline mock is pinned by inline:N", !inline?.isError && parsePins(await storedText(path)).some((one) => one.embed === "inline:1" && one.hash === mockHash("<p>inline</p>")));
 
+  const onPhone = await call(CODEX, "write_note", { path, comment: { action: "add", pin: { embed: "inline:1", x: 0.5, y: 0.9, viewport: "mobile" }, text: "Phone one" } });
+  check("mock pins via MCP: pin.viewport mobile records the device", !onPhone?.isError && parsePins(await storedText(path)).some((one) => one.embed === "inline:1" && one.viewport === "mobile" && one.y === 0.9));
+  const tablet = await call(CODEX, "write_note", { path, comment: { action: "add", pin: { embed: "inline:1", x: 0.5, y: 0.9, viewport: "tablet" }, text: "x" } });
+  check("mock pins via MCP: a device that is not desktop or mobile is refused", tablet?.isError === true);
+
   const readBack = (await call(CODEX, "read_note", { path }))?.content?.[0]?.text ?? "";
   const head = readBack.slice(0, readBack.indexOf("\n\n"));
   check("mock pins via MCP: read_note lists each pin under its mock", /^mock: checkout\.html .*\n  pin 1 \(thread [a-z0-9]+, open\) at x 0\.41, y 0\.32 by An agent: "Make this the default focus\."$/m.test(head));
   check("mock pins via MCP: an inline mock's stub names how a pin calls it", /^mock: inline #1 \(line 5, pins name it inline:1\).*\n  pin 1 \(thread [a-z0-9]+, open\) at x 0\.1, y 0\.2 by An agent: "Inline one"$/m.test(head));
+  check("mock pins via MCP: read_note says which pins were made on Mobile", /^  pin 2 \(thread [a-z0-9]+, open\) at x 0\.5, y 0\.9 on mobile by An agent: "Phone one"$/m.test(head));
 
   await contextStore.put(mockPath, MOCK.replace("Team", "Pro"));
   const changed = (await call(CODEX, "read_note", { path }))?.content?.[0]?.text ?? "";

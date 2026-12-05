@@ -191,6 +191,7 @@ jobs:
           - 'infra/router/src/pluginSandbox.ts'
           - 'infra/router/src/shareSegment.fixtures.json'
           - 'infra/router/src/shortLinkSlug.fixtures.json'
+          - 'infra/embed-sandbox/src/kit.generated.js'
           # Packages a mobile test imports by name (`from "@context/meetings/recorder"`): the guard
           # (scripts/check-mobile-outside-reads.mjs) names each one it finds, and watches the whole folder.
           - 'apps/convex/**'

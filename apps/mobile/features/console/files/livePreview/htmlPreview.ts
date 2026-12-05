@@ -40,6 +40,8 @@ export interface HtmlPreview {
   readonly html: string;
   /** From `height=<px>` in the fence's info string; `undefined` keeps the default. */
   readonly height?: number;
+  /** `desktop` or `mobile` in the fence's info string: the device a live mock is first drawn on (`mockFrame/device.ts`). */
+  readonly device?: "desktop" | "mobile";
 }
 
 /** Smallest and largest frame a fence may ask for, in CSS pixels. */
@@ -61,6 +63,14 @@ export function htmlPreviewHeight(info: string): number | undefined {
     if (match === null) continue;
     const px = Number(match[1]);
     return Math.min(HTML_PREVIEW_MAX_HEIGHT, Math.max(HTML_PREVIEW_MIN_HEIGHT, px));
+  }
+  return undefined;
+}
+
+/** The `desktop` or `mobile` word of an `html-preview` info string (```` ```html-preview mobile ````), or `undefined`. */
+export function htmlPreviewDevice(info: string): "desktop" | "mobile" | undefined {
+  for (const word of info.trim().toLowerCase().split(/\s+/).slice(1)) {
+    if (word === "desktop" || word === "mobile") return word;
   }
   return undefined;
 }
@@ -162,8 +172,10 @@ export function htmlPreviews(state: EditorState, frontEnd = 0): HtmlPreview[] {
       if (html.trim() === "") return;
       // Over the inline limit it stays code: a save of it is refused with the fix (`inlineMockRefusal`).
       if (utf8Bytes(html) > INLINE_MOCK_MAX_BYTES) return;
-      const height = htmlPreviewHeight(fenceInfo(state.doc, fence));
-      previews.push(height === undefined ? { from: fence.from, to: fence.to, html } : { from: fence.from, to: fence.to, html, height });
+      const info = fenceInfo(state.doc, fence);
+      const height = htmlPreviewHeight(info);
+      const device = htmlPreviewDevice(info);
+      previews.push({ from: fence.from, to: fence.to, html, ...(height === undefined ? {} : { height }), ...(device === undefined ? {} : { device }) });
     },
   });
   return previews;

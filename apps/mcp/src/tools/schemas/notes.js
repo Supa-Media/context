@@ -341,12 +341,14 @@ export function noteWriteToolDefinitions() {
               pin: {
                 type: "object",
                 description:
-                  "add on a live mock instead of on words: { embed, x, y }. embed is the mock's name as read_note lists it (name.html, or inline:N); " +
-                  "x and y are where on the frame, as fractions from 0 (left, top) to 1 (right, bottom). The gateway records which version of the mock it was.",
+                  "add on a live mock instead of on words: { embed, x, y, viewport? }. embed is the mock's name as read_note lists it (name.html, or inline:N); " +
+                  "x and y are where on the frame, as fractions from 0 (left, top) to 1 (right, bottom), of the device's viewport: a 1440 by 900 desktop, or a 390 by 844 phone with viewport \"mobile\". " +
+                  "A pin shows only on the device it was made on. The gateway records which version of the mock it was.",
                 properties: {
                   embed: { type: "string" },
                   x: { type: "number", minimum: 0, maximum: 1 },
                   y: { type: "number", minimum: 0, maximum: 1 },
+                  viewport: { type: "string", enum: ["desktop", "mobile"] },
                 },
                 required: ["embed", "x", "y"],
                 additionalProperties: false,
