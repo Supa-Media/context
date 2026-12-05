@@ -17,7 +17,9 @@ routine, a check-in, housekeeping, a dream, the app's assistant. So `runTurn` re
 - `tool`: the tool's name, or the name the model wrote when it named none it had;
 - `cause`: a code: `refused` (the tool answered with an error), `threw`,
   `timed_out`, `out_of_time` (the turn's tool time was spent), `not_offered`,
-  `no_such_action`, `repeated` (a write already made this turn);
+  `no_such_action`, `not_this_turn` (a form the fixed tool list shows but this
+  turn does not hold), `unknown_argument`, `bad_arguments`, `older_name`,
+  `repeated` (a write already made this turn);
 - `why`: the reason in one line with every value taken out (`failureShape`):
   a path, a quote, a link, an address, a handle or a number becomes `<path>`,
   `<q>`, `<url>`, `<email>`, `<@>` or `<n>`. What is left is the sentence our
@@ -46,6 +48,17 @@ again (`keptWhy`) rather than trusting the gateway alone. tex.lc/admin shows
 them as "Why tools fail": failures a day, and each reason with its tool,
 cause, count, when last and where it ran, most first. Turns from texts, jobs,
 routines and the app report through Tex's entry point, and check-ins report too. Housekeeping, dreams and reflection log the line only.
+
+**Refusals are counted apart from real failures** (2026-12-05). tex_dev
+`tool_stats` returns `failureSplit`: `notThisTurn` (cause `not_this_turn`),
+`notHeld` (`not_offered`, `no_such_action`) and `allowedFailed`, the rest: the
+call was allowed, ran or was well formed, and still failed (the tool's own
+refusal, a throw, a timeout, bad or unknown arguments, an older name, a
+repeat). `allowedCalls` is the calls less the two kinds of refusal. Rows kept
+before Tex sent `not_this_turn` were stored as `refused`; they are split by the
+sentence Tex's gateway writes ("isn't on this turn", "isn't available on this
+turn"), and each row counts once. Tests:
+`apps/convex/__tests__/toolFailureSplit.test.ts`.
 
 **Not covered:** a job on a person's own computer runs Claude Code or Codex
 there, whose tool calls never pass through `runTurn`.
