@@ -75,3 +75,42 @@ test("a picture in the log is base64 between begin and end lines, in lines a run
   assert.ok(body.every((part) => part.length <= 4000));
   assert.deepEqual(Buffer.from(body.join(""), "base64"), Buffer.alloc(9000, 7));
 });
+
+test("with pictures on, the first moment a card covers words is printed into the log too", async () => {
+  const lines = [];
+  const covering = { kind: "flag", rect: { x: 0, y: 0, width: 50, height: 20 } };
+  const words = { text: "Pricing", rect: { x: 0, y: 0, width: 200, height: 30 } };
+  const frame = { evaluate: async () => ({ covers: [covering], texts: [words], width: 390 }) };
+  const fakeBrowser = {
+    async newContext() {
+      return {
+        async newPage() {
+          return {
+            on() {},
+            async goto() {},
+            async waitForLoadState() {},
+            async waitForTimeout() {},
+            async screenshot(options = {}) { return options.type === "jpeg" ? Buffer.from("jpeg") : undefined; },
+            async close() {},
+            frames: () => [frame],
+            mainFrame: () => frame,
+          };
+        },
+        async close() {},
+      };
+    },
+    async close() {},
+  };
+  const out = mkdtempSync(join(tmpdir(), "prod-shots-"));
+  try {
+    const { overlaps } = await main(
+      { SHOTS: "/?page=pricing", SCHEMES: "light", OUT_DIR: out, OVERLAP_FRAMES: "2", LOG_PICTURES: "1" },
+      { log: (line) => lines.push(line), launch: async () => fakeBrowser },
+    );
+    assert.equal(overlaps.length, WIDTHS.length);
+    const moments = lines.filter((line) => /^picture-begin \S+-OVERLAP\.jpg /.test(line));
+    assert.equal(moments.length, WIDTHS.length, "one overlap picture per width, the first moment only");
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
