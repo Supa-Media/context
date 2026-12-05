@@ -63,6 +63,13 @@ const VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
   { view: "board", label: "Board" },
 ];
 
+/** A projects folder with the redesign on: its List, its Board and its Lanes (the plan, 2026-12-05). */
+export const PROJECT_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
+  { view: "list", label: "List" },
+  { view: "board", label: "Board" },
+  { view: "lanes", label: "Lanes" },
+];
+
 /** The Areas folder's two views: its outline, and its accountability chart (`areas/`). */
 export const AREA_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
   { view: "list", label: "List" },

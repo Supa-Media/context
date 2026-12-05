@@ -38,6 +38,8 @@ import { projectAreaTag } from "../areas/areaProjects";
 export const NARROW_BELOW = 880;
 /** A name's width at its widest; longer names wrap or are cut. */
 export const NAME_WIDTH = 360;
+/** A wide page's List keeps this much: its name, and the trail after it. */
+export const RANKED_WIDTH = NAME_WIDTH + 320;
 
 const GROUP_WORDS: Record<ProjectGroupBy, string> = { rank: "Rank", status: "Status", owner: "Owner", area: "Area" };
 const BYS: readonly ProjectGroupBy[] = ["rank", "status", "owner", "area"];

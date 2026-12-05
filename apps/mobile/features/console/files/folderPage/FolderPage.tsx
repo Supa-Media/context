@@ -5,7 +5,9 @@
  * can be seen two ways — **List**, the listing with a status dot, a grey
  * "2/3" and owners' faces on each task (`rowExtras.tsx`), and **Board**, the
  * tasks as columns — switched by two words on the title's row and remembered
- * per viewer, per folder (`viewMemory.ts`). It opens in List. Any other folder
+ * per viewer, per folder (`viewMemory.ts`). It opens in List. With the Projects redesign on
+ * (`projectsLook.ts`), a projects folder's List is the ranked, grouped one (`projects/RankedList.tsx`)
+ * and a third view, Lanes, is offered beside them. Any other folder
  * is its listing with no switch and no `Set status`.
  *
  * There were three views until the owner, 2026-10-14, merged Notes into List:
@@ -40,6 +42,8 @@ import type { FileEntry } from "../types";
 import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
+import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
+import { useProjectsPage } from "./projects/useProjectsPage";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
@@ -49,7 +53,7 @@ import { rowExtras, RowExtrasProvider, type RowEdit } from "./rowExtras";
 import { faceFor } from "./taskFace";
 import { useTaskOwners } from "./useTaskOwners";
 import { estimateOf } from "./taskProps";
-import { AREA_VIEWS, FolderHead, PropertyLine, ViewSwitch } from "./Head";
+import { AREA_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasView } from "./areas/AreasView";
 import { areaTree } from "./areas/seat";
 import { areasFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
@@ -80,6 +84,7 @@ import {
 import { SETTLE_AFTER, useFolderNotes, type FolderPageHost } from "./useFolderPage";
 import {
   folderStatuses,
+  GROUPS,
   governingFolder,
   groupOfStatus,
   statusBands,
@@ -183,6 +188,8 @@ export function FolderPage({
     setPickedFor(folder);
     setPicked(host === undefined ? null : rememberedView(host.workspaceId, folder));
   }
+  // The Projects List's grouping and filter, remembered per folder (`projects/useProjectsPage.ts`).
+  const projectLook = useProjectsPage(host?.workspaceId ?? null, folder);
 
   const now = Date.now();
   // The folder's own front note says what the title and description are, and is read ahead of the rest.
@@ -369,10 +376,16 @@ export function FolderPage({
   const phoneAreas = seats && compact && !botsHere;
   const phonePanel = phoneAreas && areaPanel !== null ? areaPanel(pageWidth > 0 ? pageWidth : screen.width - 32) : null;
   const seatView = botsHere ? "bots" : picked === "chart" ? picked : "list";
-  const view: FolderPageView = tracks ? (picked === "chart" || picked === "bots" ? "list" : (picked ?? "list")) : seats || seatsWaiting ? seatView : "list";
+  // Lanes is drawn as the Board until its own drawing lands; with the redesign off it is not a view.
+  const lanesOff = picked === "lanes" && !drawsRedesign;
+  const view: FolderPageView = tracks ? (picked === "chart" || picked === "bots" || lanesOff ? "list" : (picked ?? "list")) : seats || seatsWaiting ? seatView : "list";
+  // The Board, and Lanes while it draws as the Board.
+  const boardLike = view === "board" || view === "lanes";
+  // With the redesign on, a Projects List is the ranked, grouped one (`projects/RankedList.tsx`).
+  const ranked = drawsRedesign && tracks && view === "list";
   // Until the notes can say which group each item is in, a Board holds its place, empty, rather
   // than drawing every card under No status first. The List is the listing, drawn at once.
-  const waiting = view === "board" && !loaded.settled;
+  const waiting = boardLike && !loaded.settled;
   const choose = (view: FolderPageView) => {
     setPicked(view);
     rememberView(host.workspaceId, folder, view);
@@ -438,7 +451,9 @@ export function FolderPage({
   const problem = loaded.problem ?? tidyProblem ?? tasks.controls?.problem ?? null;
   const peeking = panel.path;
   // The Board's width on a wide page, centred on the column; the panel keeps it when it lies over the Board.
-  const wideBoard = compact || pageWidth <= 0 || view !== "board" ? null : boardWidth(columnCount, bands.length, pageWidth);
+  const wideBoard = compact || pageWidth <= 0 || !boardLike ? null : boardWidth(columnCount, bands.length, pageWidth);
+  // The ranked List on a wide page keeps its own width, and an open panel takes the rest.
+  const rankedWide = ranked && !compact && pageWidth >= NARROW_BELOW ? RANKED_WIDTH : null;
   // The Areas chart spreads like the Board: one column per area, plus its "Add area".
   const chartColumns = seats && view === "chart" && !compact && pageWidth > 0 ? areaTree(folder, areasFolderNow(), notes ?? NO_NOTES).areas.length + 1 : 0;
   // Each column is 232 wide with 20 between (the owner's board, 2026-11-24).
@@ -467,7 +482,7 @@ export function FolderPage({
             {...(host.editing === undefined ? {} : { editing: host.editing })}
           />
         )
-      : view !== "board" || waiting || peeking === null
+      : !(boardLike || ranked) || waiting || peeking === null
       ? null
       : (width: number) => (
           <TaskPanel
@@ -498,7 +513,7 @@ export function FolderPage({
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
         switcher={
           tracks ? (
-            <ViewSwitch view={view} onChange={choose} compact={compact} />
+            <ViewSwitch view={view} onChange={choose} compact={compact} {...(drawsRedesign ? { views: PROJECT_VIEWS } : {})} />
           ) : (seats || seatsWaiting) && !botsHere ? (
             <ViewSwitch view={view} onChange={choose} compact={compact} views={AREA_VIEWS} />
           ) : null
@@ -560,7 +575,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      <PanelBeside panel={beside} pageWidth={pageWidth} wide={view === "board" || wideAreas !== null} mainWidth={wideBoard ?? wideAreas} panelWidth={seats ? AREA_PANEL_WIDTH : null} style={styles.contents}>
+      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedWide} panelWidth={seats ? AREA_PANEL_WIDTH : null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
         ) : seats ? (
@@ -598,18 +613,39 @@ export function FolderPage({
         ) : view === "list" ? (
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
-              {files}
+              {ranked ? (
+                <View style={rankedWide === null ? undefined : [styles.wide, { width: rankedWide }]}>
+                  <RankedList
+                    items={items.filter((item) => item.path !== parkedIn?.path)}
+                    rows={rows}
+                    by={projectLook.look.by}
+                    filter={projectLook.look.filter}
+                    onState={projectLook.choose}
+                    now={now}
+                    owners={owners}
+                    faceOf={faceOf}
+                    canWrite={tasks.choose !== null}
+                    performMany={tasks.controls?.performMany ?? null}
+                    write={tasks.choose}
+                    onOpen={openItem}
+                    pageWidth={pageWidth}
+                    statusWords={GROUPS.flatMap((group) => list[group])}
+                  />
+                </View>
+              ) : (
+                files
+              )}
             </RowExtrasProvider>
           ) : (
             files
           )
         ) : waiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting" />
-        ) : view === "board" && items.length === 0 ? (
+        ) : boardLike && items.length === 0 ? (
           <Text variant="meta" style={styles.aside}>
             Nothing here to track yet. A note or folder added here can be given a status.
           </Text>
-        ) : view === "board" ? (
+        ) : boardLike ? (
           allTasks.length === 0 ? (
             <Text variant="meta" style={styles.aside} testID="folder-no-tasks">
               Nothing here is a task yet. Give something a status and it shows here.
@@ -625,7 +661,7 @@ export function FolderPage({
             This device is still fetching some notes, so a status may be missing.
           </Text>
         </Reveal>
-        {view === "board" && skipped > 0 ? (
+        {boardLike && skipped > 0 ? (
           <Text variant="treeMeta" style={styles.aside} onPress={() => choose("list")} role="link" testID="folder-skipped">
             {skipped === 1 ? "1 other file is in the List" : `${skipped} other files are in the List`}
           </Text>
