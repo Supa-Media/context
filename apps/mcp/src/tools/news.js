@@ -45,7 +45,8 @@ export const TOOL_NEWS = Object.freeze([
     text:
       "manage action mail_archive takes status: true, which reads no note and writes nothing: how many mail notes still hold closed threads, and " +
       "the open asks across the workspace's mail. A real run (dry_run: false) now stops by itself before it outgrows one call (40 notes at most, " +
-      "less when they are large) and names how many are left: call it again until none are.",
+      "less when they are large, within 24 MB of memory by its own estimate, said in spent.mb) and names how many are left: call it again until " +
+      "none are. A note left as it is is listed in archive/mail-<yyyy>-<mm>/left-as-is.md and passed over unread until it changes (leftAsIs).",
   },
   {
     date: "2026-12-05",

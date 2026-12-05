@@ -27,7 +27,10 @@
  */
 
 import { recordChange } from "../activity/record.js";
+import { deferredWork } from "../mcp/usage.js";
+import { meaningBuildBehind } from "../search/meaning/objectMeaning.js";
 import { ARCHIVE_ROOT, archiveCovered, archiveRootFor, isAgentMailNote, planArchive, threadCounts } from "../mail/archive.js";
+import { fingerprintOf, formatSkips, lastingSkip, parseSkips, skipsPathOf } from "../mail/archiveSkips.js";
 import { toolReadNote } from "./notes/read.js";
 import { toolWriteNote } from "./notes/write.js";
 import { toolError, toolText } from "./results.js";
@@ -50,6 +53,24 @@ export const MAX_LIMIT = 200;
 export const BYTE_BUDGET = 512 * 1024;
 /** Time one run spends before it stops starting notes, well inside a request's limits. */
 export const TIME_BUDGET_MS = 20_000;
+/**
+ * Memory one run may add to the gateway isolate it runs in, by its own estimate, before it stops starting notes. The
+ * isolate holds 128 MB and is shared with every other request it serves at the same time (2026-12-05: a run of 6 on
+ * @supa ended in "Worker exceeded memory limit", and 19 other people's and bots' requests in that isolate died with
+ * it), so a run keeps to a small share of it.
+ */
+export const MEMORY_BUDGET = 24 * 1024 * 1024;
+/**
+ * Heap one note's archiving holds at its peak, per byte of the note: its text, the plan, the read answers, the history
+ * the object hands back for the bucket's backup copy and that copy's request, all at once. Measured at about 8 on the
+ * gateway with its objects in one process (`mailArchive.test.mjs` header); four times that here, for the history a
+ * real note has built up and the peaks a sampled measure misses.
+ */
+export const NOTE_PEAK_FACTOR = 32;
+/** Heap each archived note leaves behind until the run answers (its row in the answer, its timings): measured under 50 KB. */
+export const NOTE_KEPT_BYTES = 64 * 1024;
+/** A run's memory by its estimate after `archived` notes, the largest `largest` bytes: one note's peak at a time, and every note's rest. */
+export const memoryEstimate = ({ archived, largest }) => largest * NOTE_PEAK_FACTOR + archived * NOTE_KEPT_BYTES;
 
 /** The caller owns the context the call reached, as a person's own grant at the private tier. */
 const ownerOf = (store, scope) => scope === "private" && store?.actor?.role === "owner" && store.actor.groupChat !== true;
@@ -139,6 +160,50 @@ async function archiveOne(store, scope, rules, overrides, { path, archivePath, d
   return { ...row, archived: true };
 }
 
+/** The longest a run waits for one note's work behind the response before it starts the next note. */
+export const DRAIN_MS = 15_000;
+
+/**
+ * Each note's work behind the response (the bucket's backup copy of every write the object handed back, the audit and
+ * activity records, the search projection) finished before the next note starts, instead of all of a run's notes at
+ * once: what one note's saves hold in memory is let go before the next note is read. Every piece still goes to the
+ * request's own `defer` (`waitUntil`) as before, so nothing is dropped and the response waits for none of it. The
+ * object's meaning catch-up is one loop per request (`meaningBuildBehind`), started here before anything is held, and
+ * never waited on: it is the object's work, not this isolate's. Answers `{ drain, release }`, or null where the store
+ * has no `defer` (the work then ran inline already).
+ */
+function holdBehind(store) {
+  const defer = typeof store?.defer === "function" ? store.defer : null;
+  if (defer === null) return null;
+  meaningBuildBehind(store);
+  const behind = store.backupBehind && typeof store.backupBehind === "object" ? store.backupBehind : null;
+  const behindDefer = behind && typeof behind.defer === "function" ? behind.defer : null;
+  const pending = [];
+  const keep = (handOn) => (work) => {
+    const running = Promise.resolve(deferredWork(work));
+    pending.push(running.then(() => {}, () => {}));
+    return handOn(running);
+  };
+  store.defer = keep(defer);
+  if (behindDefer !== null) behind.defer = keep(behindDefer);
+  return {
+    async drain() {
+      const until = Date.now() + DRAIN_MS;
+      while (pending.length > 0) {
+        const left = until - Date.now();
+        if (left <= 0) return;
+        let timer;
+        await Promise.race([Promise.all(pending.splice(0)), new Promise((resolve) => { timer = setTimeout(resolve, left); })]);
+        clearTimeout(timer);
+      }
+    },
+    release() {
+      store.defer = defer;
+      if (behindDefer !== null) behind.defer = behindDefer;
+    },
+  };
+}
+
 /** A listed note's counts: as the object answered them, or counted from its threads (an object not yet asked `counts`). */
 const countsOf = (note) => note.counts ?? threadCounts(Array.isArray(note.threads) ? note.threads : []);
 
@@ -165,46 +230,80 @@ export async function toolMailArchive(store, scope, rules, overrides, args = {},
     if (!isAgentMailNote(note.path) || note.path.startsWith("tex/") || mine.has(note.path)) continue;
     mine.set(note.path, { closed: countsOf(note).closed, bytes: Number.isFinite(note.bytes) ? note.bytes : 0 });
   }
-  const todo = [...mine.keys()].filter((path) => mine.get(path).closed > 0).sort();
-  const nothingToArchive = mine.size - todo.length;
+  const withClosed = [...mine.keys()].filter((path) => mine.get(path).closed > 0).sort();
+  const nothingToArchive = mine.size - withClosed.length;
+  // Notes an earlier run this month left as they are, passed over unread while the listing says they have not changed.
+  const skipsPath = skipsPathOf(root);
+  const skipsRead = await deps.read(store, scope, rules, overrides, skipsPath);
+  const skips = skipsRead.text === undefined ? new Map() : parseSkips(skipsRead.text);
+  const stillLeft = (path) => skips.has(path) && fingerprintOf(skips.get(path)) === fingerprintOf(mine.get(path));
+  const todo = withClosed.filter((path) => !stillLeft(path));
+  const leftAsIs = withClosed.length - todo.length;
 
   if (status) {
-    const answer = { served: true, status: true, root, toArchive: todo.length, closedLeft: todo.reduce((sum, path) => sum + mine.get(path).closed, 0), nothingToArchive, openAsks, ...(truncated ? { truncated: true } : {}), ...(unreadable ? { unreadable } : {}) };
-    const head = `${todo.length} mail note${todo.length === 1 ? "" : "s"} still hold closed threads (${answer.closedLeft} in all), ${nothingToArchive} have none; open asks across the workspace's mail: ${openAsks}.`;
+    const answer = { served: true, status: true, root, toArchive: todo.length, closedLeft: todo.reduce((sum, path) => sum + mine.get(path).closed, 0), leftAsIs, nothingToArchive, openAsks, ...(truncated ? { truncated: true } : {}), ...(unreadable ? { unreadable } : {}) };
+    const head = `${todo.length} mail note${todo.length === 1 ? "" : "s"} still hold closed threads (${answer.closedLeft} in all), ${leftAsIs} were left as they are (${skipsPath}), ${nothingToArchive} have none; open asks across the workspace's mail: ${openAsks}.`;
     return toolText(`${head}\n\n${JSON.stringify(answer, null, 2)}`);
   }
 
   const limit = given.limit ?? DEFAULT_LIMIT;
+  const held = dryRun ? null : holdBehind(store);
   const notes = [];
   let archivedCount = 0;
   let bytes = 0;
+  let largest = 0;
   let left = 0;
   let stopped = null;
-  for (const path of todo) {
-    // A dry run writes nothing and reads every note left. A run stops before a note once it archived `limit`, or
-    // (having archived one) once its time is spent or the note would take it past its share of mail.
-    if (stopped === null && !dryRun) {
-      if (archivedCount >= limit) stopped = "limit";
-      else if (archivedCount > 0 && deps.clock() - started >= TIME_BUDGET_MS) stopped = "time";
-      else if (archivedCount > 0 && bytes + mine.get(path).bytes > BYTE_BUDGET) stopped = "size";
+  const newlyLeft = new Map();
+  try {
+    for (const path of todo) {
+      // A dry run writes nothing and reads every note left. A run stops before a note once it archived `limit`, or
+      // (having archived one) once its time is spent, or the note would take it past its share of mail or of memory.
+      if (stopped === null && !dryRun) {
+        const size = mine.get(path).bytes;
+        if (archivedCount >= limit) stopped = "limit";
+        else if (archivedCount > 0 && deps.clock() - started >= TIME_BUDGET_MS) stopped = "time";
+        else if (archivedCount > 0 && memoryEstimate({ archived: archivedCount + 1, largest: Math.max(largest, size) }) > MEMORY_BUDGET) stopped = "memory";
+        else if (archivedCount > 0 && bytes + size > BYTE_BUDGET) stopped = "size";
+      }
+      if (stopped !== null) {
+        left += 1;
+        continue;
+      }
+      const archivePath = `${root}${path}`;
+      let row;
+      try {
+        row = await archiveOne(store, scope, rules, overrides, { path, archivePath, dryRun, now }, deps);
+      } catch (error) {
+        // A save path that failed outright (the control plane away, an object busy) ends the run here, with what it did
+        // said; the note is as the next run finds it, which reads it again (an archive copy written is checked then).
+        row = { path, archivePath, openBefore: 0, openAfter: 0, closedArchived: 0, skipped: `not finished: the save failed (${String(error?.name ?? "Error").slice(0, 40)}); run again to go on` };
+        stopped = "error";
+      }
+      // This note's saves finish behind the response before the next note is read, so what they hold is let go first.
+      if (held !== null) await held.drain();
+      notes.push(row);
+      bytes += mine.get(path).bytes;
+      largest = Math.max(largest, mine.get(path).bytes);
+      if (row.archived) archivedCount += 1;
+      if (lastingSkip(row)) newlyLeft.set(path, { ...mine.get(path), why: row.skipped });
     }
-    if (stopped !== null) {
-      left += 1;
-      continue;
-    }
-    const archivePath = `${root}${path}`;
-    let row;
-    try {
-      row = await archiveOne(store, scope, rules, overrides, { path, archivePath, dryRun, now }, deps);
-    } catch (error) {
-      // A save path that failed outright (the control plane away, an object busy) ends the run here, with what it did
-      // said; the note is as the next run finds it, which reads it again (an archive copy written is checked then).
-      row = { path, archivePath, openBefore: 0, openAfter: 0, closedArchived: 0, skipped: `not finished: the save failed (${String(error?.name ?? "Error").slice(0, 40)}); run again to go on` };
-      stopped = "error";
-    }
-    notes.push(row);
-    bytes += mine.get(path).bytes;
-    if (row.archived) archivedCount += 1;
+  } finally {
+    // The request's own `defer` back, whatever happened in the loop.
+    held?.release();
+  }
+
+  // The notes left as they are, remembered for the next run: one private note, written only when the list changed.
+  let remembered = false;
+  const changed = [...newlyLeft].filter(([path, entry]) => !skips.has(path) || fingerprintOf(skips.get(path)) !== fingerprintOf(entry) || skips.get(path).why !== entry.why);
+  if (!dryRun && changed.length > 0) {
+    // Every line kept but those this run tried again: a note it archived is no longer left, one it left again is updated.
+    const kept = new Map([...skips].filter(([path]) => !notes.some((row) => row.path === path)));
+    for (const [path, entry] of newlyLeft) kept.set(path, entry);
+    const put = await deps
+      .write(store, scope, rules, overrides, { path: skipsPath, content: formatSkips(kept, root), visibility: "private", ...(skipsRead.etag ? { expected_etag: skipsRead.etag } : {}), summary: "mail notes the archive left as they are" })
+      .catch(() => null);
+    remembered = put !== null && put.isError !== true;
   }
 
   const done = notes.filter((note) => (dryRun ? note.wouldArchive : note.archived));
@@ -217,12 +316,15 @@ export async function toolMailArchive(store, scope, rules, overrides, args = {},
   };
   // The workspace's open asks before this run and after it: what every view counts, the same unless a note was wrong.
   const openAsksAfter = openAsks - totals.openBefore + totals.openAfter;
-  const spent = { ms: Math.max(0, deps.clock() - started), kb: Math.round(bytes / 1024) };
+  // `mb` is the run's own estimate of the memory it added at its peak (`memoryEstimate`), not a measure.
+  const spent = { ms: Math.max(0, deps.clock() - started), kb: Math.round(bytes / 1024), mb: Math.round((memoryEstimate({ archived: archivedCount, largest }) / 1048576) * 10) / 10 };
   if (!dryRun) {
     await deps.record(store, "mail_archive", scope, [], { notes: totals.notes, open_before: totals.openBefore, open_after: totals.openAfter, closed_archived: totals.closedArchived, skipped: totals.skipped, left, team_visible: false }).catch(() => {});
   }
   const answer = {
     served: true, dryRun, root, notes, totals, openAsks: { before: openAsks, after: openAsksAfter }, nothingToArchive, spent,
+    ...(leftAsIs ? { leftAsIs } : {}),
+    ...(changed.length && !dryRun ? { remembered: remembered ? newlyLeft.size : 0 } : {}),
     ...(left ? { left, stopped } : stopped ? { stopped } : {}),
     ...(truncated ? { truncated: true } : {}),
     ...(unreadable ? { unreadable } : {}),
@@ -232,8 +334,9 @@ export async function toolMailArchive(store, scope, rules, overrides, args = {},
     : `Archived ${totals.notes} mail note${totals.notes === 1 ? "" : "s"} to ${root}: ${totals.closedArchived} closed threads moved out, open asks ${totals.openBefore} before and ${totals.openAfter} after.`;
   const more = [
     ...(nothingToArchive ? [`${nothingToArchive} mail notes hold no closed threads (archived already, or nothing to move) and were not read.`] : []),
+    ...(leftAsIs ? [`${leftAsIs} mail notes an earlier run left as they are were passed over unread (${skipsPath} says why).`] : []),
     ...(totals.skipped ? [`${totals.skipped} skipped (each says why below).`] : []),
-    ...(left ? [`${left} mail notes are left for the next run (this one stopped at its ${stopped === "limit" ? "limit" : stopped === "time" ? "time" : stopped === "size" ? "share of mail" : "first failure"}): call it again with the same args to go on.`] : []),
+    ...(left ? [`${left} mail notes are left for the next run (this one stopped at its ${stopped === "limit" ? "limit" : stopped === "time" ? "time" : stopped === "size" ? "share of mail" : stopped === "memory" ? "share of memory" : "first failure"}): call it again with the same args to go on.`] : []),
     ...(truncated ? ["More mail notes are left than one run reads: run it again, or name prefixes."] : []),
     ...(unreadable ? [`${unreadable} mail notes this connection may not open were left alone.`] : []),
   ];
