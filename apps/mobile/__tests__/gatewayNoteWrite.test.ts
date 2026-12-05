@@ -96,6 +96,20 @@ describe("one save", () => {
     });
   });
 
+  test("a note with a too-large inline mock is refused in its words, not as a network error, and is not resent", async () => {
+    const message = "refused: an inline mock over 50 KB cannot be saved; move it to a file.";
+    const tooLarge = () => save(fakeFetch([{ status: 422, body: { error: "invalid_request", code: "MOCK_TOO_LARGE", message } }]));
+    await expect(tooLarge()).rejects.toBeInstanceOf(ConvexError);
+    await expect(tooLarge()).rejects.toMatchObject({ data: { code: "MOCK_TOO_LARGE", message } });
+    // The outbox does not retry a refusal it does not know as transient: it is parked as rejected, sent no second time.
+    const send = queuedWriteSender((async () => tooLarge()) as never);
+    expect(await send("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite)).toEqual({
+      kind: "rejected",
+      code: "MOCK_TOO_LARGE",
+      message,
+    });
+  });
+
   test("a read-only memo's refusal is said as it is, never handed to the control plane (Dev, 2026-11-30)", async () => {
     const message = "refused: this mail is read-only (a memo), so only @shyoh and billy can post here.";
     await expect(save(fakeFetch([{ status: 403, body: { error: "forbidden", code: "MAIL_READ_ONLY", message } }]))).rejects.toMatchObject({
