@@ -1,76 +1,16 @@
 /**
- * Counting tokens in what crosses the MCP boundary.
+ * Counting tokens in what crosses the MCP boundary: an estimate, 4 UTF-8 bytes
+ * per token, labelled `estimated` on every row.
  *
- * `o200k_base` (OpenAI's current encoding, through `js-tiktoken`) for every
- * agent: exact for OpenAI models, and a consistent approximation for the rest,
- * because neither Anthropic nor Google publishes a tokenizer for current models
- * that runs locally, and their counting APIs would mean sending customer
- * content to them to count it (`docs/decisions/observability/token-usage.md`).
- *
- * The encoder is ~2 MB of ranks and takes a few hundred milliseconds to build,
- * so it is built on first use and only ever called behind the response.
- *
- * lean: text over EXACT_LIMIT_BYTES is estimated at 4 bytes per token, bounding
- * the CPU one call can cost (measured ~300 ms worst case, adversarial input,
- * on a laptop); raise the limit if exact large answers matter.
+ * Exact counting with `js-tiktoken` (`o200k_base`) was dropped on 2026-12-05:
+ * building its encoder took about 90 MB of heap at the peak and kept about
+ * 68 MB for the isolate's life, more than half of a Worker's 128 MB, in every
+ * isolate that served one tool call. Isolates were dying at the limit and taking
+ * the writes in flight with them (`projects/context-mcp-memory`;
+ * `docs/decisions/observability/token-usage.md`).
  */
 
-const EXACT_LIMIT_BYTES = 64 * 1024;
 const encoder = new TextEncoder();
-
-let tokenizer = null;
-
-async function loadTokenizer() {
-  if (tokenizer === null) {
-    tokenizer = (async () => {
-      const [{ Tiktoken }, { default: ranks }] = await Promise.all([
-        import("js-tiktoken/lite"),
-        import("js-tiktoken/ranks/o200k_base"),
-      ]);
-      return new Tiktoken(ranks);
-    })().catch(() => null);
-  }
-  return await tokenizer;
-}
-
-/**
- * The text in pieces the encoder can take in linear time.
- *
- * BPE merging is quadratic in the length of one pre-tokenized word, and a run
- * with no whitespace is one word: 64 KB of a repeated letter took minutes. So
- * pieces break before whitespace, where o200k_base would break anyway (a word
- * carries its leading space), and a run longer than MAX_RUN is cut, which can
- * shift a count by a token per cut and only in text no model reads as words.
- */
-export const MAX_RUN = 32;
-const CHUNK = 2048;
-/**
- * Either a word with its leading whitespace, or a stretch of whitespace on its
- * own — both bounded by MAX_RUN, because a run of whitespace is one word to the
- * encoder just as `aaaa…` is, and merges just as quadratically.
- */
-const PIECE = new RegExp(`\\s{0,${MAX_RUN}}\\S{1,${MAX_RUN}}|\\s{1,${MAX_RUN}}`, "g");
-
-export function* chunksOf(text) {
-  let chunk = "";
-  let afterRun = false;
-  for (const [piece] of text.matchAll(PIECE)) {
-    const onlySpace = !/\S/.test(piece);
-    // A piece with no leading whitespace continues a cut word. A whitespace-only
-    // piece is a cut whitespace run, and so is whatever follows it, whose own
-    // leading whitespace would otherwise extend that run past MAX_RUN again.
-    // Joining any of the three back would rebuild the long single word the cut
-    // exists to break up.
-    const cut = !/^\s/.test(piece) || onlySpace || afterRun;
-    if (chunk.length > 0 && (cut || chunk.length + piece.length > CHUNK)) {
-      yield chunk;
-      chunk = "";
-    }
-    chunk += piece;
-    afterRun = onlySpace;
-  }
-  if (chunk.length > 0) yield chunk;
-}
 
 export function estimateTokens(bytes) {
   return Math.ceil(bytes / 4);
@@ -79,24 +19,11 @@ export function estimateTokens(bytes) {
 /**
  * Tokens in `text`, and how they were counted.
  *
- * @returns {Promise<{count: number, method: "exact" | "estimated"}>}
+ * @returns {Promise<{count: number, method: "estimated"}>}
  */
 export async function countTokens(text) {
-  if (typeof text !== "string" || text.length === 0) return { count: 0, method: "exact" };
-  const bytes = encoder.encode(text).length;
-  if (bytes <= EXACT_LIMIT_BYTES) {
-    const enc = await loadTokenizer();
-    if (enc !== null) {
-      try {
-        let count = 0;
-        for (const chunk of chunksOf(text)) count += enc.encode(chunk).length;
-        return { count, method: "exact" };
-      } catch {
-        // A tokenizer that throws on some input still leaves an estimate.
-      }
-    }
-  }
-  return { count: estimateTokens(bytes), method: "estimated" };
+  if (typeof text !== "string" || text.length === 0) return { count: 0, method: "estimated" };
+  return { count: estimateTokens(encoder.encode(text).length), method: "estimated" };
 }
 
 /** What an agent wrote to make the call: the tool's name and its arguments. */

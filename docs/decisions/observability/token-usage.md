@@ -19,34 +19,26 @@ models charge for images by size and base64 through a text tokenizer is noise.
 Failed and refused calls are counted, as `mcp.failed_calls`, with their tokens:
 a refusal still costs the agent what it reads.
 
-## The tokenizer
+## The count: estimated, with no tokenizer in the gateway
 
-`js-tiktoken` with `o200k_base`, for every agent. It is exact for OpenAI's
-current models and a consistent approximation for Claude, Gemini and the rest.
-Anthropic and Google publish no tokenizer for their current models that runs
-locally, and their counting APIs would mean sending customer content to them to
-count it, which non-negotiable #1 rules out.
+Every count is 4 UTF-8 bytes per token, labelled `estimated` on its row
+(2026-12-05, proposed by Workhorse during the gateway memory incident, on
+Steve Jobs's word; replaces exact counting from 2026-10-08).
 
-This is the gateway's second runtime dependency, beside `@context/collaboration`.
-It is loaded on first use and only ever called behind the response, so it adds
-nothing to startup or to the time a tool call takes.
+Exact counting used `js-tiktoken` with `o200k_base`. Measured on V8, building
+its encoder peaked at about 90 MB of heap and kept about 68 MB for the
+isolate's life, in every isolate that served one tool call: more than half of
+a Worker's 128 MB, beside the requests it serves. Isolates were dying at the
+limit and taking writes in flight with them. The decision of 2026-10-08 had
+measured its bundle size and CPU, not its heap.
 
-Bounds, measured on a laptop:
+What a reversal would cost: put exact counting back only outside the gateway's
+isolates (a Worker of its own, called behind the response with the counts'
+text never stored), and only with a heap budget test beside it.
+`apps/mcp/test/tokens.test.mjs` fails if counting keeps more than 2 MB.
 
-- **Size:** the Worker bundle went from 407 KiB to 1,529 KiB gzipped (`wrangler deploy --dry-run`); the ranks are wrapped in a lazy initializer, so they are not evaluated at startup.
-- **Startup:** about 300 ms of CPU to build the encoder, once per isolate, on
-  first use.
-- **Large payloads:** text over 64 KB is estimated at 4 UTF-8 bytes per token and
-  labelled `estimated`.
-- **Long runs:** text is encoded in chunks that break before whitespace (where
-  `o200k_base` breaks anyway), and any run of non-whitespace longer than 32
-  characters is cut. BPE merging is quadratic in the length of one word, and
-  uncut, 64 KB of one repeated letter took 263 seconds. With the cut, the worst
-  adversarial input measured about 300 ms, and ordinary Markdown counts within
-  0.01% of an uncut encode.
-
-Each row records its method (`exact` or `estimated`), so the two never mix
-silently.
+Rows written before the change say `exact`; rows after say `estimated`, so the
+two never mix silently.
 
 ## The breakdown, and why it is allowed
 

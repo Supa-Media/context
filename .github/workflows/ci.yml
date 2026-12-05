@@ -370,8 +370,7 @@ jobs:
       - name: The gateway imports none of it
         run: |
           node scripts/check-gateway-imports.mjs --self-test
-          # js-tiktoken: the usage tokenizer, in its one file (docs/decisions/observability/token-usage.md).
-          node scripts/check-gateway-imports.mjs --allow-import=js-tiktoken/lite:src/mcp/tokens.js --allow-import=js-tiktoken/ranks/o200k_base:src/mcp/tokens.js apps/mcp/src
+          node scripts/check-gateway-imports.mjs apps/mcp/src
 
       # Every step on the MCP entry point's path is a named, timed call (Tex's half runs in Supa-Media/tex).
       - name: Nothing joins the MCP entry point's path untimed
