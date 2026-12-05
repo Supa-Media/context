@@ -75,8 +75,9 @@ describe("the note says who changed it last, when it was not you", () => {
 
   test("a teammate, or a teammate's AI, is named as theirs", () => {
     expect(lastChangeOf([entry({ by: "@sayo" })], "a.md", "@seyi", NOW)?.text).toBe("@sayo changed this at 9:31");
+    // Their AI is named as them, never by the app (Seyi, 2026-12-03).
     expect(lastChangeOf([entry({ by: "@sayo", via: "ChatGPT" })], "a.md", "@seyi", NOW)?.text).toBe(
-      "@sayo's ChatGPT changed this at 9:31",
+      "@sayo changed this at 9:31",
     );
   });
 

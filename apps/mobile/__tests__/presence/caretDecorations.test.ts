@@ -96,10 +96,11 @@ describe("the caret decorations", () => {
     */
     const tool = member({ head: at(3), name: "Some Client", isAgent: true });
     const long = buildCaretDecorations([tool], 10, 1_000 + CARET_LABEL_MS * 100, moved, resolve);
-    expect(label(long)).toBe("Some Client");
+    // Drawn by its initial, then its name: never a robot (Seyi, 2026-12-03).
+    expect(label(long)).toBe("SSome Client");
   });
 
-  test("somebody's agent is flagged compactly: a robot, then the agent", () => {
+  test("somebody's unbound agent is flagged as its person, never the app", () => {
     const set = buildCaretDecorations(
       [member({ head: at(3), name: "@jon's Claude", isAgent: true })],
       10,
@@ -114,11 +115,11 @@ describe("the caret decorations", () => {
       if (spec.widget) flag = spec.widget.toDOM().querySelector(".cm-presence-label");
       cursor.next();
     }
-    // A robot, never its owner's face and never initials (Dev2, 2026-09-28).
-    expect(flag?.querySelector(".cm-presence-owner svg")).not.toBeNull();
-    expect(flag?.querySelector(".cm-presence-owner img")).toBeNull();
-    expect(flag?.textContent).toBe("Claude");
-    // The whole name is still there, for whoever hovers it.
-    expect(flag?.title).toBe("@jon's Claude");
+    // An older gateway's "@jon's Claude" is @jon, by @jon's face: the app's name is never drawn, nor a robot
+    // (Seyi, 2026-12-03, replacing Dev2's robot of 2026-09-28).
+    expect(flag?.querySelector(".cm-presence-owner svg")).toBeNull();
+    expect(flag?.querySelector(".cm-presence-owner img")).not.toBeNull();
+    expect(flag?.textContent).toBe("@jon");
+    expect(flag?.title).toBe("@jon");
   });
 });

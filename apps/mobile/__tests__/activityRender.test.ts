@@ -280,7 +280,9 @@ describe("the list", () => {
     );
     press(container.querySelector('[data-testid="explorer-activity"]')!);
     const list = container.querySelector('[data-testid="explorer-activity-list"]')!;
-    expect(list.textContent).toContain("@sayo's Claude added alpha");
+    // Never the app's name (Seyi, 2026-12-03): an unbound client is its person.
+    expect(list.textContent).toContain("@sayo added alpha");
+    expect(list.textContent).not.toContain("Claude");
     expect(list.textContent).toContain("screenshots of the editor bugs");
   });
 

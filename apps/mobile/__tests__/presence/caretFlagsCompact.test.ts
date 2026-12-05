@@ -96,10 +96,10 @@ describe("the flag has a phone size, and the caret is never optional", () => {
     const tool = member({ head: at(3), name: "@jon's Claude", isAgent: true });
     const label = widgetsOf(buildCaretDecorations([tool], 10, 60_000, new Map(), resolve, "compact"))[0]!
       .querySelector(".cm-presence-label-compact");
-    // A robot, then the agent; whose it is stays in the title.
-    expect(label!.querySelector(".cm-presence-owner svg")).not.toBeNull();
-    expect((label as HTMLElement).title).toBe("@jon's Claude");
-    expect(label!.textContent).toBe("Claude");
+    // Its person's face and handle, never the app's name or a robot (Seyi, 2026-12-03).
+    expect(label!.querySelector(".cm-presence-owner svg")).toBeNull();
+    expect((label as HTMLElement).title).toBe("@jon");
+    expect(label!.textContent).toBe("@jon");
     expect(widgetsOf(buildCaretDecorations([tool], 10, 0, new Map(), resolve, "none"))[0]!.querySelector(".cm-presence-label")).toBeNull();
   });
 

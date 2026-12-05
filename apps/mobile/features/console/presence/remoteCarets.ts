@@ -136,7 +136,7 @@ class CaretWidget extends WidgetType {
         label.appendChild(face);
       }
       label.appendChild(document.createTextNode(agent));
-      label.title = this.name;
+      label.title = agent;
       caret.appendChild(label);
     }
     return caret;
