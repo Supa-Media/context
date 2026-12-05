@@ -81,8 +81,9 @@ describe("the thread sheet", () => {
     expect(view.state.field(commentUi).active).toBe("k7f2");
     expect(layer().hidden).toBe(false);
     expect(layer().querySelector(".cm-cmt-sheet-title")!.textContent).toBe("On “free, you cheapo”");
+    // An older comment signed "@maya's Codex" reads as @maya, never the app (Seyi, 2026-12-05).
     const who = [...layer().querySelectorAll(".cm-cmt-who b")].map((node) => node.textContent);
-    expect(who).toEqual(["@maya's Codex", "@jon"]);
+    expect(who).toEqual(["@maya", "@jon"]);
     expect(layer().querySelectorAll(".cm-cmt-when")).toHaveLength(2);
     expect(layer().querySelector("textarea")!.placeholder).toBe("Reply…");
     // No margin on a phone: the popover draws nothing, so a thread is never shown twice.
