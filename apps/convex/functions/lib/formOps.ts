@@ -44,7 +44,7 @@
  */
 
 import {
-  emptyResponsesFile, isResponsesFilePath,
+  isResponsesFilePath,
   newResponseId,
   parseFormBlocks,
   parseResponsesFile,
@@ -63,6 +63,7 @@ import { canSee, isPlumbing } from "./privacy";
 import { type Clearance } from "./clearance";
 import type { Scope } from "./privacy";
 import { isEncryptedNote } from "./noteEncryption";
+import { seedResponsesFile } from "./formSheetSeed";
 
 /** One refusal shape, so no branch below phrases its own. */
 function refuse(code: FileErrorCode, message: string): FileOpError {
@@ -737,28 +738,16 @@ export async function ensureFormResponseFiles(
       continue;
     }
 
-    /*
-      Conditional on *absence* where the store has proven it honours one, which
-      is the rule `importVaultFiles` states at length and this follows rather
-      than restates: sending the precondition to a backend that ignores it is
-      how a write that should have been skipped comes back reported as created,
-      with somebody's file gone under it. The `get` above is the check where the
-      capability is unproven, and its one-round-trip race is the same window
-      that function documents.
-
-      The gap matters here for its own reason: two editors saving one form at
-      once, or a submission landing in between, would otherwise have the later
-      empty file erase the earlier responses.
-    */
-    const put =
-      store.capabilities?.conditionalWrite === true
-        ? await store.put(responsesPath, emptyResponsesFile(config) as string, {
-            onlyIf: { absent: true },
-          })
-        : await store.put(responsesPath, emptyResponsesFile(config) as string);
+    // Narrowed first when it is a sheet, and written only where nothing is (`formSheetSeed.ts`).
+    const put = await seedResponsesFile(store, responsesPath, config);
+    if (put === "unnarrowed") {
+      occupied.push(`${config.id} → ${responsesPath} (could not be made private; save again)`);
+      continue;
+    }
     if (put === null) continue;
     created.push(responsesPath);
   }
 
   return { created, occupied };
 }
+
