@@ -5,13 +5,18 @@
 #
 # Held means any of: a draft; a label starting with `hold` (written `hold:<bot>:<YYYY-MM-DD>`, naming who clears it
 # and when it lapses); jewunetie's pull requests; a branch from a fork; or auto-merge switched off on it before (an
-# `auto_merge_disabled` event, which is how a person says "not yet"). A draft is never marked ready for its author.
+# `auto_merge_disabled` event by a person, which is how a person says "not yet"). A draft is never marked ready for
+# its author.
+#
+# A hold label added later, after auto-merge was turned on, switches auto-merge off again: the sweep's first loop
+# does that on every run. The sweep's own switch-offs (its login, read once from the token) are not a person's "not
+# yet", so removing the hold label lets the pull request come back on the next sweep.
 #
 # It holds GH_ADMIN_TOKEN (a merge made by github.token starts no workflow, so staging would never deploy), so it
 # never runs on a branch (packages/sandbox/src/trust.mjs: keys never meet branch code). workflow_run and schedule
 # run main's copy of this file, and it checks nothing out: it reads pull request metadata and calls the API. It
-# wakes when Ready signal finishes (a pull request opened, pushed, marked ready or unlabelled), and every 15
-# minutes in case GitHub drops one. Each run sweeps every open pull request into main.
+# wakes when Ready signal finishes (a pull request opened, pushed, marked ready, labelled or unlabelled), and every
+# 15 minutes in case GitHub drops one. Each run sweeps every open pull request into main.
 
 name: Auto-merge when ready
 
@@ -42,15 +47,25 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$GH_TOKEN" ]; then echo "::warning::no GH_ADMIN_TOKEN; auto-merge left to authors"; exit 0; fi
+          me=$(gh api user --jq .login)
+          # Auto-merge already on, but a hold label is present (added after the sweep turned it on): switch it off.
+          held=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]
+            | select(.auto_merge != null)
+            | select([.labels[].name | select(startswith("hold"))] | length > 0)
+            | .number')
+          for pr in $held; do
+            if gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --disable-auto; then echo "#$pr: held by label; auto-merge switched off."; else echo "::warning::#$pr: could not switch auto-merge off"; fi
+          done
           # Ready, same-repo, not jewunetie's, no auto-merge yet, no hold label.
-          prs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]
+          prs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]
             | select(.draft == false and .auto_merge == null)
             | select(.head.repo.full_name == .base.repo.full_name)
             | select(.user.login != "jewunetie")
             | select([.labels[].name | select(startswith("hold"))] | length == 0)
             | .number')
           for pr in $prs; do
-            disabled=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/timeline?per_page=100" --jq '[.[] | select(.event == "auto_merge_disabled")] | length')
+            # Switch-offs by people only: the sweep's own (its login) do not mean "not yet".
+            disabled=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$pr/timeline?per_page=100" --jq '.[] | select(.event == "auto_merge_disabled") | .actor.login // empty' | grep -vxF "$me" | grep -c . || true)
             if [ "$disabled" != "0" ]; then echo "#$pr: auto-merge was switched off before; left alone."; continue; fi
             if gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash; then echo "#$pr: auto-merge on"; else echo "::warning::#$pr: could not turn auto-merge on"; fi
           done
