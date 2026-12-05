@@ -39,3 +39,31 @@ other side was left behind. To tell which fix lowers that rate, the rate has to 
 
 `node scripts/pr-follows.mjs --self-test` and the `follow_up` case in `apps/mcp/test/dataSyncGithub.test.mjs` fail
 when the line stops being read or the label stops being kept.
+
+## The most repeated kind, and its first guard: workflow steps get a test or a stated run (2026-12-05)
+
+Bug Basher as DevOps lead, on Hermes's ask t_auyt (the rate stood at 30% against a target under 5%). From Nov 28 to
+Dec 5, `incomplete` was 136 of the 162 follow-ups merged into Context and Tex. Half of those were opened within an
+hour of the pull request they followed, and 55 of 138 followed a pull request that was itself an `incomplete`
+follow-up: chains, each fix finding the next missed case on main.
+
+The shape that repeats most in those chains is inline workflow shell. A `run:` step is the one code here that
+nothing runs before main does: its first run is a schedule, a dispatch from main or a deploy. 27 of the 69 Context
+pull requests an `incomplete` follow-up named had changed a workflow, against 11 of 60 that needed none. Run over
+the same week, the guard below flags 17 Context pull requests, and 15 of them were followed by a fix (the splice
+scan chain #164 to #175, the auto-merge sweep #253 to #277, the tex-folder sweep #23 to #77).
+
+- **`scripts/check-workflow-step-tests.mjs`, in Fast repository guards:** a pull request that adds 6 or more lines
+  of shell logic to one workflow's `run:` steps (not blank, not a comment, not one plain call of a script, which
+  has its own tests) must change a test file that names that workflow's file, or carry a description line
+  `Workflow step tested: <the branch run's link, or how it ran>`.
+- **The test's shape** is `scripts/auto-merge-sweep.test.mjs`: extract the step's own shell from the workflow and
+  run it with a stub `gh` on PATH, so the test reads the workflow's text rather than a copy. Moving the logic into a
+  script with its own test also passes, and is usually better.
+- **Why a line and not only a test:** a step that talks to a live deployment cannot always be stubbed. A run on the
+  branch (`workflow_dispatch` with `ref`) is a real run before main; saying so is the cost, and the reviewer and the
+  rate can both see it.
+
+What a simplification would cost: dropping the line makes a live-only step unmergeable; dropping the guard returns
+workflow steps to being tried on main. `node scripts/check-workflow-step-tests.mjs --self-test` fails when the run
+blocks, the added lines or the exemption stop being read.
