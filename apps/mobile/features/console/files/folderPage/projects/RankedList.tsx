@@ -66,6 +66,8 @@ export interface RankedListProps {
   readonly pageWidth: number;
   /** Every status word the folder's list has, so a status with nothing in it is still a drop place. */
   readonly statusWords?: readonly string[];
+  /** The folder's finished status words, lowercase: an unranked finished project sits under "Finished", not "Needs a rank". */
+  readonly doneWords?: readonly string[];
 }
 
 export function RankedList(props: RankedListProps) {
@@ -79,13 +81,13 @@ export function RankedList(props: RankedListProps) {
 
   const visible = useMemo(() => filterProjects(items, filter), [items, filter]);
   const groups = useMemo(() => {
-    const found = groupProjects(visible, by);
+    const found = groupProjects(visible, by, (status) => props.doneWords?.includes(status.toLowerCase()) === true);
     // A status with nothing in it is still a column to drop on, when nothing is filtered out.
     if (by !== "status" || filtering || props.statusWords === undefined) return found;
     const present = new Set(found.map((group) => group.key));
     const empty = props.statusWords.filter((word) => !present.has(word)).map((word) => ({ key: word, label: word, count: 0, items: [] as FolderItem[] }));
     return [...found, ...empty];
-  }, [visible, by, filtering, props.statusWords]);
+  }, [visible, by, filtering, props.statusWords, props.doneWords]);
 
   const rowOf = useMemo(() => new Map(rows.map((row) => [row.path, row])), [rows]);
   const ownerOptions = useMemo(() => distinct(items.flatMap((item) => ownersOf(item.properties).map((owner) => owner.toLowerCase()))), [items]);

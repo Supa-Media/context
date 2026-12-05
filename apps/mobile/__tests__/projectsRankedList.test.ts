@@ -160,7 +160,7 @@ describe("the ranked list", () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     const heads = testIds(container, "projects-group-head");
     expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
-    const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/⁦|⁩/g, ""));
+    const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, ""));
     expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/)?.[0])).toEqual(["alpha", "bravo", "charlie", "echo", "delta", "foxtrot"]);
   });
 

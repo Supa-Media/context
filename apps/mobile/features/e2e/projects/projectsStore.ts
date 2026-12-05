@@ -40,7 +40,7 @@ const DAY = 24 * 60 * 60_000;
  * people and two bots, one of them with no picture. Fake names only.
  */
 export const REDESIGN_BOTS = [
-  { name: "Lint Bot", keys: ["lint bot"], src: "data:image/svg+xml;utf8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%208%208'%3E%3Crect%20width='8'%20height='8'%20fill='%23888'/%3E%3C/svg%3E" },
+  { name: "Lint Bot", keys: ["lint bot"], src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAQUlEQVR4nGPUqzVioCVgoqnpoxaMWjA0LGDBI3ex6SyRpujXGeOSGvpBNGrBqAWjFoxaQARgHG22jFowagHtLQAAr4YE++Zt4qwAAAAASUVORK5CYII=" },
   { name: "Mail Bot", keys: ["mail bot"], src: null },
 ] as const;
 

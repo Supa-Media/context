@@ -85,11 +85,19 @@ function bucket<T>(items: readonly T[], keyOf: (item: T) => string, labelOf: (ke
 }
 
 /** The List's groups for `by`. Ranked projects first by rank, then the others newest first. */
-export function groupProjects<T extends ProjectRow>(items: readonly T[], by: ProjectGroupBy): ProjectGroup<T>[] {
+export function groupProjects<T extends ProjectRow>(items: readonly T[], by: ProjectGroupBy, isDone: (status: string) => boolean = () => false): ProjectGroup<T>[] {
   if (by === "rank") {
     const ranked = items.filter((item) => rankOf(item.properties) !== null).sort((a, b) => (rankOf(a.properties) ?? 0) - (rankOf(b.properties) ?? 0));
+    // Every active project gets a rank, so only an active one waits in "Needs a rank"; a finished one with none sits last.
+    const byUpdated = (a: T, b: T) => {
+      if (a.updatedAt === b.updatedAt) return 0;
+      if (a.updatedAt === null) return 1;
+      if (b.updatedAt === null) return -1;
+      return b.updatedAt - a.updatedAt;
+    };
+    const finished = items.filter((item) => rankOf(item.properties) === null && isDone(item.status)).sort(byUpdated);
     const unranked = items
-      .filter((item) => rankOf(item.properties) === null)
+      .filter((item) => rankOf(item.properties) === null && !isDone(item.status))
       .sort((a, b) => {
         if (a.updatedAt === b.updatedAt) return 0;
         if (a.updatedAt === null) return 1;
@@ -99,6 +107,7 @@ export function groupProjects<T extends ProjectRow>(items: readonly T[], by: Pro
     return [
       ...(ranked.length > 0 ? [{ key: "ranked", label: "Ranked", count: ranked.length, items: ranked }] : []),
       ...(unranked.length > 0 ? [{ key: "unranked", label: "Needs a rank", count: unranked.length, items: unranked }] : []),
+      ...(finished.length > 0 ? [{ key: "finished", label: "Finished", count: finished.length, items: finished }] : []),
     ];
   }
   if (by === "owner") {
@@ -137,4 +146,9 @@ export function daysAgo(ms: number, now: number): string {
   const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
   if (days <= 0) return "today";
   return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+/** Projects in rank order: ranked by rank, then the ones that need a rank, newest first, then finished ones. */
+export function inRankOrder<T extends ProjectRow>(items: readonly T[], isDone?: (status: string) => boolean): T[] {
+  return groupProjects(items, "rank", isDone).flatMap((group) => group.items);
 }

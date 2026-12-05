@@ -149,6 +149,16 @@ describe("groupProjects", () => {
     ]);
   });
 
+  test("by rank: an unranked finished project sits under Finished, not Needs a rank", () => {
+    const rows = [...ranked, project("projects/e", { status: "finished", updatedAt: NOW })];
+    const groups = groupProjects(rows, "rank", (status) => status === "finished");
+    expect(groups.map((group) => [group.label, group.count, group.items.map((each) => each.path)])).toEqual([
+      ["Ranked", 2, ["projects/a", "projects/b"]],
+      ["Needs a rank", 2, ["projects/d", "projects/c"]],
+      ["Finished", 1, ["projects/e"]],
+    ]);
+  });
+
   test("by status: one group per status in the order the rows came", () => {
     const rows = [project("projects/x", { status: "In progress" }), project("projects/y", { status: "Done" }), project("projects/z", { status: "In progress" })];
     expect(groupProjects(rows, "status").map((group) => [group.label, group.count])).toEqual([

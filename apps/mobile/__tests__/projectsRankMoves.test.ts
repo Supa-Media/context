@@ -148,11 +148,11 @@ describe("lanes", () => {
   const ITEMS = folderItems(FOLDER, ENTRIES, NOTES).items;
   const named = (laneItems: readonly { path: string }[]) => laneItems.map((each) => each.path.slice(FOLDER.length + 1));
 
-  test("one lane per owner, biggest first, nobody's last, the labels given", () => {
+  test("one lane per owner, biggest first, nobody's last, the labels given, cards in rank order", () => {
     const lanes = laneBands(ITEMS, (owner) => (owner === "Lint Bot" ? "Lint Bot" : owner));
     expect(lanes).toHaveLength(1);
     expect(lanes[0]!.columns.map((column) => [column.value, column.label, named(column.items)])).toEqual([
-      ["@ada", "@ada", ["alpha.md", "bravo.md"]],
+      ["@ada", "@ada", ["bravo.md", "alpha.md"]],
       ["Lint Bot", "Lint Bot", ["charlie.md"]],
       ["", "No owner", ["delta.md"]],
     ]);

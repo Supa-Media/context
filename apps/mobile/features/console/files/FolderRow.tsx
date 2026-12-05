@@ -101,7 +101,7 @@ export function FolderRow({
   folderIcon?: string | null;
   /** What ends the row in place of the List's own extras (a ranked project's health, owner and date). */
   trail?: ReactNode;
-  /** The name's width, so the trail after it lines up down a list; absent for the name's own width. */
+  /** The widest the name may grow: a ranked list is as wide as its longest name up to this, and every row ends at the same edge. */
   nameWidth?: number;
   /** Lines the name may take: two where a list is narrow and the row grows to fit. */
   nameLines?: 1 | 2;
@@ -266,7 +266,7 @@ export function FolderRow({
         </View>
       )}
       {home === null ? (
-        <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, nameWidth !== undefined && { width: nameWidth, flexGrow: 0 }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+        <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
           {label}
         </Text>
       ) : (

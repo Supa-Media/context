@@ -412,7 +412,7 @@ export function FolderPage({
   const edit = loaded.canEdit ? loaded.choose : null;
   // Every status in the folder's list is a column, empty or not: somewhere to drop a card.
   // Lanes are the same tasks in one column per owner (`projects/laneBands.ts`); the Board is one per status.
-  const bands = view === "lanes" ? laneBands(groups.flatMap((group) => group.items), label) : statusBands(groups, list);
+  const bands = view === "lanes" ? laneBands(groups.flatMap((group) => group.items), label, (status) => list.done.some((word) => word.toLowerCase() === status.toLowerCase())) : statusBands(groups, list);
   const columnCount = bands.reduce((sum, band) => sum + band.columns.length, 0);
   const onEditStatuses = edits.savesTo === null ? null : () => setEditing(true);
   const actions: ItemActions = {
@@ -654,7 +654,7 @@ export function FolderPage({
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
-                <View style={rankedWide === null ? undefined : [styles.wide, { width: rankedWide }]}>
+                <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]}>
                   {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
                   <View style={listPanel === null ? undefined : styles.hidden}>
                   <RankedList
@@ -672,6 +672,7 @@ export function FolderPage({
                     onOpen={openItem}
                     pageWidth={pageWidth}
                     statusWords={GROUPS.flatMap((group) => list[group])}
+                    doneWords={list.done.map((word) => word.toLowerCase())}
                   />
                   </View>
                 </View>
@@ -728,6 +729,9 @@ const makeStyles = (colors: Colors) =>
     addBar: { flexDirection: "row", justifyContent: "flex-end", marginBottom: space.x2 },
     // Wider than the column it sits in, and centred on it, so it overflows both sides alike.
     wide: { alignSelf: "center" },
+    // The ranked List starts at the page column's left edge, under the title, and is as wide as its widest row:
+    // the name column fits the longest name up to 360, and each row ends at its Updated.
+    rankedWide: { alignSelf: "flex-start" },
     hidden: { display: "none" },
     // About a short column of cards, so the page does not collapse and grow back.
     waiting: { minHeight: 240 },
