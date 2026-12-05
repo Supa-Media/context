@@ -76,8 +76,8 @@ describe("the staging texting secret", () => {
   });
 });
 
-// The staging test account's address is deployment config, never written in this public repository (Seyi chose a
-// real company account on 2026-12-05). Sabotage: hard-code an address in `texLiveEmail`, keep the Google refusal in
+// The staging test account's address is deployment config, never written in this public repository: it is a real
+// company account (Seyi, 2026-12-05). Sabotage: hard-code an address in `texLiveEmail`, keep the Google refusal in
 // `mayHoldGoogleConnection`, or let it name a review account, and a case here fails.
 describe("Tex's staging test account signs in with a staff-set password kept in 1Password", () => {
   afterEach(() => vi.unstubAllEnvs());
