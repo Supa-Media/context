@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useAction, useConvex, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
+import { Dialog, DialogActions } from "../design/components/Dialog";
 import { TextField } from "../design/components/Input";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { radii } from "../design/tokens";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { CodeBoxes, OTP_LENGTH } from "../auth/CodeBoxes";
 import { installEmailProofRetry, settleEmailProof, subscribeEmailProof } from "./emailProofGate";
@@ -29,7 +29,7 @@ export function EmailProofHost() {
   return open ? <EmailProofDialog /> : null;
 }
 
-function EmailProofDialog() {
+export function EmailProofDialog() {
   const styles = useThemedStyles(makeStyles);
   const state = useQuery(api.functions.emailProof.myEmailProof, {});
   const start = useAction(api.functions.emailProof.startEmailProof);
@@ -87,68 +87,56 @@ function EmailProofDialog() {
   const emails = state?.emails ?? [];
   const close = () => settleEmailProof(false);
 
+  if (recovering) return <NewEmailWait onClose={close} />;
+
   return (
-    <Modal transparent animationType="fade" onRequestClose={close} visible>
-      <Pressable style={styles.scrim} accessibilityLabel="Close" onPress={close}>
-        <Pressable style={styles.card} onPress={() => {}} accessibilityLabel="Check it's you" testID="email-proof-dialog">
-          {recovering ? (
-            <NewEmailWait onClose={close} />
-          ) : (
-            <>
-              <Text variant="paneTitle" role="heading" aria-level={2}>
-                Check it&apos;s you
-              </Text>
-              <Text variant="rowSub" style={styles.line}>
-                {sentTo === null
-                  ? "Sending a code to your email…"
-                  : `We sent a code to ${sentTo}. This change needs it, so a stolen phone number can't make it.`}
-              </Text>
-              <CodeBoxes
-                value={code}
-                editable={!busy && sentTo !== null}
-                onChange={(value) => {
-                  setCode(value);
-                  if (value.length === OTP_LENGTH) void check(value);
-                }}
-                testID="email-proof-code"
-              />
-              {error === null ? null : (
-                <Text variant="error" role="alert">
-                  {error}
-                </Text>
-              )}
-              <View style={styles.links}>
-                {emails.length > 1 ? (
-                  <TextLink
-                    label="Send to another of my emails"
-                    onPress={() => {
-                      const next = (to + 1) % emails.length;
-                      setTo(next);
-                      void send(next);
-                    }}
-                    testID="email-proof-other"
-                  />
-                ) : (
-                  <TextLink label="Send a new code" onPress={() => void send(to)} testID="email-proof-again" />
-                )}
-                <TextLink
-                  label="I can't get into any of my emails"
-                  onPress={() => setRecovering(true)}
-                  testID="email-proof-lost"
-                />
-              </View>
-              <View style={styles.actions}>
-                <Button label="Cancel" onPress={close} testID="email-proof-cancel" />
-              </View>
-            </>
-          )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <Dialog title="Check it's you" onClose={close} testID="email-proof-dialog">
+      <Text variant="rowSub" style={styles.line}>
+        {sentTo === null
+          ? "Sending a code to your email…"
+          : `We sent a code to ${sentTo}. This change needs it, so a stolen phone number can't make it.`}
+      </Text>
+      <CodeBoxes
+        value={code}
+        editable={!busy && sentTo !== null}
+        onChange={(value) => {
+          setCode(value);
+          if (value.length === OTP_LENGTH) void check(value);
+        }}
+        testID="email-proof-code"
+      />
+      {error === null ? null : (
+        <Text variant="error" role="alert">
+          {error}
+        </Text>
+      )}
+      <View style={styles.links}>
+        {emails.length > 1 ? (
+          <TextLink
+            label="Send to another of my emails"
+            onPress={() => {
+              const next = (to + 1) % emails.length;
+              setTo(next);
+              void send(next);
+            }}
+            testID="email-proof-other"
+          />
+        ) : (
+          <TextLink label="Send a new code" onPress={() => void send(to)} testID="email-proof-again" />
+        )}
+        <TextLink
+          label="I can't get into any of my emails"
+          onPress={() => setRecovering(true)}
+          testID="email-proof-lost"
+        />
+      </View>
+      <DialogActions>
+        <Button label="Cancel" variant="dialog" onPress={close} testID="email-proof-cancel" />
+      </DialogActions>
+    </Dialog>
   );
 }
 
-/** Board k4, right: a new email by phone alone, after seven days. */
 function NewEmailWait({ onClose }: { onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const start = useAction(api.functions.emailRecovery.startEmailRecovery);
@@ -174,25 +162,19 @@ function NewEmailWait({ onClose }: { onClose: () => void }) {
 
   if (finishesAt !== null) {
     return (
-      <>
-        <Text variant="paneTitle" role="heading" aria-level={2}>
-          Your new email is on its way
-        </Text>
+      <Dialog title="Your new email is on its way" onClose={onClose} testID="email-proof-dialog">
         <Text variant="rowSub" style={styles.line}>
           {`${draft.trim()} will be added on ${recoveryDate(finishesAt)}. We told your current emails, and any of them can stop it. Your notes stay fully usable while you wait.`}
         </Text>
-        <View style={styles.actions}>
-          <Button label="Done" variant="accent" onPress={onClose} testID="email-recovery-done" />
-        </View>
-      </>
+        <DialogActions>
+          <Button label="Done" variant="dialogPrimary" onPress={onClose} testID="email-recovery-done" />
+        </DialogActions>
+      </Dialog>
     );
   }
 
   return (
-    <>
-      <Text variant="paneTitle" role="heading" aria-level={2}>
-        Add a new email
-      </Text>
+    <Dialog title="Add a new email" onClose={onClose} dismissable={draft.trim() === "" && !sent} testID="email-proof-dialog">
       <Text variant="rowSub" style={styles.line}>
         None of your emails can confirm this. To keep a stolen number from doing it, a new email takes{" "}
         <Text variant="rowTitle">7 days</Text>. We&apos;ll tell all your current emails now and again on day 6, and any
@@ -239,12 +221,12 @@ function NewEmailWait({ onClose }: { onClose: () => void }) {
           {error}
         </Text>
       )}
-      <View style={styles.actions}>
-        <Button label="Cancel" onPress={onClose} />
+      <DialogActions>
+        <Button label="Cancel" variant="dialog" onPress={onClose} />
         {sent ? null : (
           <Button
             label="Start the 7 days"
-            variant="accent"
+            variant="dialogPrimary"
             disabled={busy || draft.trim() === ""}
             onPress={() =>
               void run(async () => {
@@ -256,34 +238,14 @@ function NewEmailWait({ onClose }: { onClose: () => void }) {
             testID="email-recovery-start"
           />
         )}
-      </View>
-    </>
+      </DialogActions>
+    </Dialog>
   );
 }
 
-function makeStyles(colors: Colors) {
+function makeStyles(_colors: Colors) {
   return StyleSheet.create({
-    scrim: {
-      flex: 1,
-      backgroundColor: "rgba(3,3,4,.72)",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 24,
-    },
-    card: {
-      width: "100%",
-      maxWidth: 460,
-      gap: 14,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      paddingVertical: 24,
-      paddingHorizontal: 26,
-      boxShadow: "0 40px 100px -30px rgba(0,0,0,1)",
-    },
     line: { lineHeight: 21 },
     links: { gap: 10, alignItems: "flex-start" },
-    actions: { flexDirection: "row", gap: 10, justifyContent: "flex-end" },
   });
 }

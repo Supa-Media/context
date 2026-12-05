@@ -13,8 +13,9 @@
  */
 
 import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
+import { Dialog, DialogActions } from "../../../../design/components/Dialog";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType, radii, touchType } from "../../../../design/tokens";
@@ -107,123 +108,82 @@ export function MetricPicker(props: MetricPickerProps) {
   );
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
-      <Pressable style={[styles.scrim, sheet && styles.scrimSheet]} accessibilityLabel="Close" onPress={onClose}>
-        <Pressable style={[styles.card, sheet && styles.sheet]} onPress={() => {}} accessibilityLabel={`${area} metric`} testID="metric-picker">
-          {sheet ? <View style={styles.grabber} /> : null}
-          <View style={[styles.head, sheet && styles.headPhone]}>
-            <View style={styles.headWords}>
-              <Text variant="paneTitle" role="heading" aria-level={2} style={[styles.title, sheet && styles.titlePhone]} numberOfLines={1}>
-                {`${area} metric`}
-              </Text>
-              <View style={styles.sub}>
-                <OwnerFace face={face} size={14} />
-                <Text style={[styles.subWords, sheet && styles.subWordsPhone]} numberOfLines={1}>{`${area} · ${owner ?? "No owner"}`}</Text>
-              </View>
+    <Dialog title={`${area} metric`} onClose={onClose} sheet={sheet} width={520} testID="metric-picker">
+      <View style={styles.sub}>
+        <OwnerFace face={face} size={14} />
+        <Text style={styles.subWords} numberOfLines={1}>{`${area} · ${owner ?? "No owner"}`}</Text>
+      </View>
+
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        {empty ? (
+          <EmptyPicker phone={sheet} {...(onConnect === undefined ? {} : { onConnect })} />
+        ) : (
+          <>
+            <View style={[styles.input, styles.search, sheet && styles.searchPhone, focused && styles.focus]}>
+              <Icon name="search" size={13} color={colors.text2} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search the workspace's metrics"
+                placeholderTextColor={colors.chromeMuted}
+                accessibilityLabel="Search the workspace's metrics"
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                style={[styles.searchField, sheet && styles.searchFieldPhone, fieldFont]}
+                testID="metric-picker-search"
+              />
             </View>
-            <Pressable onPress={onClose} role="button" accessibilityLabel="Close" hitSlop={8} style={styles.close} testID="metric-picker-close">
-              <Icon name="close" size={13} color={colors.muted} />
-            </Pressable>
-          </View>
+            <View style={styles.list} role="radiogroup" accessibilityLabel="Workspace metrics">
+              {!known ? <Text style={styles.waiting}>Reading the workspace's metrics…</Text> : null}
+              {known && shown.length === 0 ? <Text style={styles.waiting}>No metric has those words.</Text> : null}
+              {shown.map((option, at) => (
+                <OptionRow key={option.path} option={option} on={option.path === picked} first={at === 0} phone={sheet} onPick={() => setPicked(option.path)} />
+              ))}
+              {onNewMetric === undefined ? null : <NewMetricRow phone={sheet} onPress={onNewMetric} />}
+            </View>
+            {target}
+          </>
+        )}
+        {problem === null ? null : (
+          <Text variant="error" role="alert" testID="metric-picker-problem">
+            {problem}
+          </Text>
+        )}
+      </ScrollView>
 
-          <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, sheet && styles.bodyPhone]} keyboardShouldPersistTaps="handled">
-            {empty ? (
-              <EmptyPicker phone={sheet} {...(onConnect === undefined ? {} : { onConnect })} />
-            ) : (
-              <>
-                <View style={[styles.input, styles.search, sheet && styles.searchPhone, focused && styles.focus]}>
-                  <Icon name="search" size={13} color={colors.text2} />
-                  <TextInput
-                    value={query}
-                    onChangeText={setQuery}
-                    placeholder="Search the workspace's metrics"
-                    placeholderTextColor={colors.chromeMuted}
-                    accessibilityLabel="Search the workspace's metrics"
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
-                    style={[styles.searchField, sheet && styles.searchFieldPhone, fieldFont]}
-                    testID="metric-picker-search"
-                  />
-                </View>
-                <View style={styles.list} role="radiogroup" accessibilityLabel="Workspace metrics">
-                  {!known ? <Text style={styles.waiting}>Reading the workspace's metrics…</Text> : null}
-                  {known && shown.length === 0 ? <Text style={styles.waiting}>No metric has those words.</Text> : null}
-                  {shown.map((option, at) => (
-                    <OptionRow key={option.path} option={option} on={option.path === picked} first={at === 0} phone={sheet} onPick={() => setPicked(option.path)} />
-                  ))}
-                  {onNewMetric === undefined ? null : <NewMetricRow phone={sheet} onPress={onNewMetric} />}
-                </View>
-                {target}
-              </>
-            )}
-            {problem === null ? null : (
-              <Text variant="error" role="alert" testID="metric-picker-problem">
-                {problem}
-              </Text>
-            )}
-          </ScrollView>
-
-          <View style={[styles.foot, sheet && styles.footPhone]}>
-            {empty ? (
-              <Text style={styles.note}>
-                {onConnect === undefined ? "A metric is a note in the data folder's metrics folder." : (
-                  <>
-                    Connecting makes a <Text style={styles.noteStrong}>data</Text> folder in your workspace. You can rename or move it; Context finds it by what it holds.
-                  </>
-                )}
-              </Text>
-            ) : (
-              <>
-                <Text style={[styles.note, sheet && styles.notePhone]} numberOfLines={sheet ? 2 : 1}>{`Saved in ${aboutPath}`}</Text>
-                <View style={[styles.buttons, sheet && styles.buttonsPhone]}>
-                  <Button label="Cancel" variant="dialog" onPress={onClose} {...(sheet ? { style: styles.buttonPhone } : {})} testID="metric-picker-cancel" />
-                  <Button
-                    label={busy ? "Saving…" : "Save"}
-                    variant="dialogPrimary"
-                    disabled={choice === null || busy}
-                    onPress={() => void save()}
-                    {...(sheet ? { style: styles.buttonPhone } : {})}
-                    testID="metric-picker-save"
-                  />
-                </View>
-              </>
-            )}
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      {empty ? (
+        <Text style={styles.note}>
+          {onConnect === undefined ? "A metric is a note in the data folder's metrics folder." : (
+            <>
+              Connecting makes a <Text style={styles.noteStrong}>data</Text> folder in your workspace. You can rename or move it; Context finds it by what it holds.
+            </>
+          )}
+        </Text>
+      ) : (
+        <>
+          <Text style={styles.note}>{`Saved in ${aboutPath}`}</Text>
+          <DialogActions>
+            <Button label="Cancel" variant="dialog" onPress={onClose} testID="metric-picker-cancel" />
+            <Button
+              label={busy ? "Saving…" : "Save"}
+              variant="dialogPrimary"
+              disabled={choice === null || busy}
+              onPress={() => void save()}
+              testID="metric-picker-save"
+            />
+          </DialogActions>
+        </>
+      )}
+    </Dialog>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: { flex: 1, backgroundColor: "rgba(3,3,4,.42)", alignItems: "center", justifyContent: "center", padding: 24 },
-    scrimSheet: { justifyContent: "flex-end", padding: 0 },
-    card: {
-      width: "100%",
-      maxWidth: 520,
-      maxHeight: "92%",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.console,
-      backgroundColor: colors.surface2,
-      overflow: "hidden",
-      boxShadow: "0 30px 80px -30px rgba(0,0,0,.55)",
-    },
-    sheet: { maxWidth: "100%", borderWidth: 0, borderTopWidth: 1, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderTopLeftRadius: radii.sheet, borderTopRightRadius: radii.sheet },
-    grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, backgroundColor: colors.lineStrong, marginTop: 8 },
-    head: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingTop: 18, paddingHorizontal: 20 },
-    headPhone: { paddingTop: 12, paddingHorizontal: 16 },
-    headWords: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-    title: { fontSize: pointerType.lede, lineHeight: 22, fontWeight: "600" },
-    titlePhone: { fontSize: touchType.lede, lineHeight: 22 },
-    sub: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+    sub: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: -4 },
     subWords: { fontSize: pointerType.meta, lineHeight: 17, color: colors.muted },
-    subWordsPhone: { fontSize: pointerType.ui },
-    close: { width: 26, height: 26, marginTop: -2, marginRight: -6, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
     scroll: { flexGrow: 0, flexShrink: 1 },
-    body: { gap: 14, paddingTop: 16, paddingBottom: 18, paddingHorizontal: 20 },
-    bodyPhone: { paddingHorizontal: 16, gap: 14 },
+    body: { gap: 14 },
 
     input: { height: 34, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, backgroundColor: colors.cardSurface },
     search: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10 },
@@ -242,12 +202,6 @@ const makeStyles = (colors: Colors) =>
     hint: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     hintPhone: { fontSize: pointerType.ui, lineHeight: 18 },
 
-    foot: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 14, paddingHorizontal: 20 },
-    footPhone: { flexDirection: "column", alignItems: "stretch", paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
-    note: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
-    notePhone: { fontSize: pointerType.ui, lineHeight: 18 },
+    note: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     noteStrong: { fontWeight: "600", color: colors.text2 },
-    buttons: { flexDirection: "row", gap: 10 },
-    buttonsPhone: { gap: 12 },
-    buttonPhone: { flexGrow: 1, flexBasis: 0, height: 48 },
   });
