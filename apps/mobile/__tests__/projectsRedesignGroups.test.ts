@@ -7,6 +7,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { finishedAt, finishedWithin, groupByOwner, RECENT_DAYS } from "../features/console/files/folderPage/ownerGroups";
+import { orderByRank, ranksKey, ranksOf } from "../features/console/files/folderPage/rankOrder";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date(2026, 11, 5, 9, 0).getTime();
@@ -62,5 +63,29 @@ describe("groupByOwner", () => {
 
   test("nothing in, nothing out", () => {
     expect(groupByOwner([])).toEqual([]);
+  });
+});
+
+describe("the List's rank order", () => {
+  const rows = ["alpha", "beta", "gamma", "delta", "epsilon"].map((name) => ({ path: `projects/${name}` }));
+
+  test("ranked rows first, rank 1 first, the rest in the tree's order", () => {
+    const ranks = ranksOf([
+      { path: "projects/delta", properties: { priority: "1" } },
+      { path: "projects/beta", properties: { priority: "#2" } },
+      { path: "projects/alpha", properties: { priority: "p0" } },
+    ]);
+    expect(orderByRank(rows, ranks).map((row) => row.path.slice(9))).toEqual(["delta", "beta", "alpha", "gamma", "epsilon"]);
+  });
+
+  test("nothing ranked keeps the very same rows", () => {
+    expect(orderByRank(rows, new Map())).toBe(rows);
+    expect(orderByRank(rows, null)).toBe(rows);
+    expect(orderByRank(rows, new Map([["elsewhere/x", 1]]))).toBe(rows);
+  });
+
+  test("the key changes only when the ranks do", () => {
+    expect(ranksKey(new Map([["a", 1], ["b", 2]]))).toBe(ranksKey(new Map([["b", 2], ["a", 1]])));
+    expect(ranksKey(new Map([["a", 1]]))).not.toBe(ranksKey(new Map([["a", 2]])));
   });
 });

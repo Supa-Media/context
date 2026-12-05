@@ -81,6 +81,7 @@
  * binding or a backfill is — the same split `Explorer` made for the same line.
  */
 
+import { orderByRank } from "./folderPage/rankOrder";
 import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Reveal } from "../../design/components/Reveal";
@@ -298,7 +299,8 @@ export function FolderView({
   // The contacts folder: its letter folders as an A–Z index, everything else
   // as rows (`communications/ContactsIndex.tsx`). `null` for every other folder.
   const contacts = contactsIndex(entry.path, rows);
-  const listedRows = contacts?.rest ?? rows;
+  const [ranks, setRanks] = useState<ReadonlyMap<string, number> | null>(null); // Projects redesign: ranked rows first.
+  const listedRows = orderByRank(contacts?.rest ?? rows, ranks);
   /*
     A note added or deleted while the folder is open eases in or out, as the
     tree's rows do (`Reveal`), rather than the rows under it leaping by a
@@ -434,7 +436,7 @@ export function FolderView({
           pageWidth={pageWidth}
           onSelect={onSelect}
           titleActions={compact ? phoneButtons : undefined}
-          {...(nesting === undefined ? {} : { listings: nesting })}
+          {...(nesting === undefined ? {} : { listings: nesting })} onRanks={setRanks}
           rule={compact && phoneHead !== undefined ? phoneHead : null}
           files={
             <>
