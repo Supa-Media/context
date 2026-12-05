@@ -101,7 +101,7 @@ export function ReportDialogView({
       sheet={sheet}
       testID="report-dialog"
     >
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      <ScrollView keyboardShouldPersistTaps="handled">
         {editing ? (
           <View style={styles.form}>
             <Text variant="eyebrow">What's wrong?</Text>
@@ -191,7 +191,6 @@ export function ReportDialogView({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    body: { paddingVertical: 20, paddingHorizontal: 20 },
     form: { gap: 10 },
     list: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.lg, overflow: "hidden" },
     item: {

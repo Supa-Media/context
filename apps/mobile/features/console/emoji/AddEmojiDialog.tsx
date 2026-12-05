@@ -159,7 +159,7 @@ export function AddEmojiDialog({
         <View style={styles.uploadRow}>
           <View style={styles.drop}>
             {file === null ? null : <Image source={{ uri: file.src }} style={styles.big} resizeMode="contain" />}
-            <Button label={file === null ? "Choose a picture…" : "Choose another"} onPress={() => void choose()} variant="dialog" />
+            <Button label={file === null ? "Choose a picture…" : "Choose another"} onPress={() => void choose()} variant="dialog" size="md" />
           </View>
           <Text variant="hint" style={styles.flex}>
             PNG, JPEG, GIF or WebP, up to {CUSTOM_EMOJI_MAX_BYTES / 1_000_000} MB. GIFs stay animated. Square pictures look best.
