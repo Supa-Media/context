@@ -110,6 +110,43 @@ test("a tag reaches the bot's check-in and its webhook, once, with the thread", 
   assert.deepEqual(told.map((each) => each.bot), ["grok-bot", "muse-shyoh"]);
 });
 
+// A comment dated later than now (a 2099 typed date) must not move the note's stored time past now, or every real
+// comment after it would read as old and tell nobody.
+test("a comment dated in the future does not silence the note for the real replies after it", { skip }, () => {
+  const { told, save, tick } = world();
+  const first = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@kim look at this", at: "2099-01-01T00:00:00Z" });
+  save("n1", "projects/plan.md", first.text);
+  tick(60_000);
+  const replyAt = iso(NOW + 60_000);
+  save("n1", "projects/plan.md", reply(first.text, { thread: first.id, author: "@ada", body: "@grok-bot and now?", at: replyAt }));
+  assert.deepEqual(told.at(-1), { type: "comment", bot: "grok-bot", area: "", note: "projects/plan.md", from: "@ada", thread: first.id, comment: `${first.id}|@ada|${replyAt}` });
+});
+
+// A device 10 minutes fast writes a comment dated 10 minutes ahead; the note takes it at real time, so its stored time
+// is held to now. A correct-clock reply dated 2 minutes after the fast one, and synced after the fast one was saved,
+// is dated before that stored time: it is still news, and a note that has seen the fast comment must tell it.
+test("a device 10 minutes fast: a correct-clock reply is told, also one that syncs after the fast comment was saved", { skip }, () => {
+  const { told, save, tick } = world();
+  const fast = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@kim ping", at: iso(NOW + 10 * 60_000) });
+  tick(5 * 60_000);
+  save("n1", "projects/plan.md", fast.text);
+  // The reply was typed at +2 minutes on the correct clock; its device synced it at +6 minutes.
+  const replyAt = iso(NOW + 2 * 60_000);
+  tick(60_000);
+  save("n1", "projects/plan.md", reply(fast.text, { thread: fast.id, author: "@ada", body: "@grok-bot after you", at: replyAt }));
+  // Only the bot is ever told (a person's item is kept, not sent), and only the reply tags one.
+  assert.deepEqual(told.map((each) => [each.bot, each.comment]), [["grok-bot", `${fast.id}|@ada|${replyAt}`]]);
+});
+
+test("an old comment pasted into a note seen before tells nobody", { skip }, () => {
+  const { told, save } = world();
+  let text = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@kim", body: "no tags", at: iso(NOW - 60_000) }).text;
+  save("n1", "projects/plan.md", text);
+  const pasted = commentOn(text, { author: "@ada", body: "@grok-bot an old ask", at: iso(NOW - 3 * 24 * 60 * 60 * 1000) });
+  save("n1", "projects/plan.md", pasted.text);
+  assert.deepEqual(told, []);
+});
+
 test("a person, Tex, an email address, the bot itself and an old thread tell nobody", { skip }, () => {
   const { told, save } = world();
   let text = commentOn("# Plan\n\nThe launch is Monday.\n", { author: "@ada", body: "@kim and @tex, mail dev@acme.test", at: iso(NOW - 60_000) }).text;

@@ -125,7 +125,10 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
     }
     if (said.length === 0) return;
     said.sort((a, b) => (a.event.at < b.event.at ? -1 : a.event.at > b.event.at ? 1 : 0));
-    const newestAt = said[said.length - 1].event.at;
+    // A comment dated later than now (a clock running fast, a typed future date) never moves the stored time past now:
+    // every real comment after it would read as old and tell nobody.
+    const newestRaw = said[said.length - 1].event.at;
+    const newestAt = Date.parse(newestRaw) > now() ? new Date(now()).toISOString() : newestRaw;
     const seen = all(sql.exec("SELECT last_at, at_last FROM ws_comment_tags WHERE note_id = ?", noteId))[0] ?? null;
     let toldAtLast = [];
     try {
@@ -134,8 +137,13 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
       toldAtLast = [];
     }
     const isFresh = ({ event, key }) => {
-      if (seen === null) return Date.parse(event.at) >= now() - FIRST_SEEN_FRESH_MS;
-      if (event.at > seen.last_at) return true;
+      const parsed = Date.parse(event.at);
+      const recent = parsed >= now() - FIRST_SEEN_FRESH_MS;
+      if (seen === null) return recent;
+      // A comment this note has not told before, dated within the hour or later than now, is news whatever the stored time
+      // says: a clock running fast, or an offline edit synced after a later save.
+      if (recent && toldOf(noteId, key) === null) return true;
+      if (event.at > seen.last_at) return !(parsed > now());
       return event.at === seen.last_at && !toldAtLast.includes(key);
     };
     const freshness = new Map(said.map((item) => [item.key, isFresh(item)]));
@@ -167,7 +175,9 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
       const fresh = freshness.get(key) === true;
       const at = Date.parse(event.at) || now();
       if (event.kind === "resolved") {
+        // Recorded as seen, so the answer for it is news once, like a comment's.
         if (fresh) pings.resolved(noteId, thread.id, at);
+        keepTold(noteId, key, []);
         continue;
       }
       const where = { noteId, path: row.path, thread: thread.id, key, event };
@@ -205,7 +215,8 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
       try {
         check(noteId);
       } catch {
-        // Telling someone never fails a save.
+        // Telling someone never fails a save. Logged by note id only: no words, no error text.
+        console.log(JSON.stringify({ event: "comment_watch_failed", noteId }));
       }
     }
   }
