@@ -108,7 +108,7 @@ export function MetricPicker(props: MetricPickerProps) {
   );
 
   return (
-    <Dialog title={`${area} metric`} onClose={onClose} closable sheet={sheet} width={520} testID="metric-picker">
+    <Dialog title={`${area} metric`} onClose={onClose} sheet={sheet} width={520} testID="metric-picker">
       <View style={styles.sub}>
         <OwnerFace face={face} size={14} />
         <Text style={styles.subWords} numberOfLines={1}>{`${area} · ${owner ?? "No owner"}`}</Text>

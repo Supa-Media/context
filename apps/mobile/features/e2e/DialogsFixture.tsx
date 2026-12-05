@@ -88,8 +88,8 @@ export function DialogsFixture({ at }: { at?: string }) {
       {at === "metric" ? (
         <MetricPicker
           area="Finance"
-          face={{ kind: "person", name: "Seyi" }}
-          owner="seyi"
+          face={{ kind: "person", name: "Ada" }}
+          owner="ada"
           aboutPath="areas/finance/about.md"
           options={[
             { path: "data/metrics/revenue.md", name: "Revenue", line: "Stripe · used by Finance", series: [3, 4, 4, 5, 6], shown: "$9.40", duplicate: false },
