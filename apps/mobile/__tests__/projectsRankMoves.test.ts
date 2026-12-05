@@ -6,6 +6,9 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { dropOutcome, rankPlans, renumber, type RankRow } from "../features/console/files/folderPage/projects/rankMoves";
+import { planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
+import { laneBands } from "../features/console/files/folderPage/projects/laneBands";
+import { folderItems } from "../features/console/files/folderPage/model";
 
 /** A project row; `priority` is what its note says, absent for an unranked one. */
 const row = (name: string, priority?: string): RankRow => ({
@@ -121,5 +124,53 @@ describe("rankPlans", () => {
   test("clearing a rank writes nothing in its place", () => {
     const [planned] = rankPlans(renumber([row("a", "1")], "projects/a", null, true));
     expect(planned?.ok && planned.plan.steps[0]).toMatchObject({ kind: "set", changes: [["priority", null]] });
+  });
+});
+
+/** Lanes (step 9): one lane per owner, and what a drop on a lane means. */
+describe("lanes", () => {
+  const FOLDER = "projects/shop";
+  const DAY = 24 * 60 * 60 * 1000;
+  const NOW = new Date(2026, 11, 5, 12).getTime();
+  const note = (name: string, properties: Record<string, string | string[]>, updatedAt: number) => ({
+    path: `${FOLDER}/${name}`,
+    properties,
+    updatedAt,
+    heading: name,
+  });
+  const NOTES = [
+    note("alpha.md", { status: "in progress", owner: "@ada", priority: "2" }, NOW - DAY),
+    note("bravo.md", { status: "to do", owner: "@ada", priority: "1" }, NOW - 2 * DAY),
+    note("charlie.md", { status: "to do", owner: "Lint Bot" }, NOW - DAY),
+    note("delta.md", { status: "finished" }, NOW - 3 * DAY),
+  ];
+  const ENTRIES = NOTES.map((each) => ({ kind: "file" as const, path: each.path, name: each.path.split("/").pop()!, visibility: "team" as const, inherited: "team" as const, exception: false, readOnly: false }));
+  const ITEMS = folderItems(FOLDER, ENTRIES, NOTES).items;
+  const named = (laneItems: readonly { path: string }[]) => laneItems.map((each) => each.path.slice(FOLDER.length + 1));
+
+  test("one lane per owner, biggest first, nobody's last, the labels given", () => {
+    const lanes = laneBands(ITEMS, (owner) => (owner === "Lint Bot" ? "Lint Bot" : owner));
+    expect(lanes).toHaveLength(1);
+    expect(lanes[0]!.columns.map((column) => [column.value, column.label, named(column.items)])).toEqual([
+      ["@ada", "@ada", ["alpha.md", "bravo.md"]],
+      ["Lint Bot", "Lint Bot", ["charlie.md"]],
+      ["", "No owner", ["delta.md"]],
+    ]);
+  });
+
+  test("nothing in, no lanes", () => {
+    expect(laneBands([], (owner) => owner)).toEqual([]);
+  });
+
+  test("a drop on another lane's header changes the owner", () => {
+    const plan = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/delta.md`, group: "Lint Bot", before: null, onHeader: true, groupEmpty: false, write: "Lint Bot", noteWord: "column" });
+    expect(plan).toMatchObject({ kind: "field", key: "owner", value: "Lint Bot" });
+  });
+
+  test("a card dropped among its own lane's cards re-ranks; among another lane's, it is refused", () => {
+    const own = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/alpha.md`, group: "@ada", before: `${FOLDER}/bravo.md`, onHeader: false, groupEmpty: false, write: "@ada", noteWord: "column" });
+    expect(own.kind).toBe("write");
+    const other = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/charlie.md`, group: "@ada", before: `${FOLDER}/alpha.md`, onHeader: false, groupEmpty: false, write: "@ada", noteWord: "column" });
+    expect(other).toEqual({ kind: "refuse", note: "Drop it on the column's header to move it" });
   });
 });

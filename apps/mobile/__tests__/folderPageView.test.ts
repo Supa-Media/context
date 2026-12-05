@@ -704,12 +704,12 @@ describe("the Projects List with the redesign on (step 7)", () => {
     expect(all("task-panel-peek")).toHaveLength(1);
   });
 
-  test("Lanes is drawn as the Board until its own drawing lands", async () => {
+  test("Lanes draws the tasks in one lane per owner, nobody's last", async () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
     await press(one("folder-view-lanes"));
     expect(one("folder-view-lanes").getAttribute("aria-selected")).toBe("true");
     expect(all("projects-ranked")).toHaveLength(0);
-    expect(all("folder-board")).toHaveLength(1);
+    expect(all("folder-board-column").map((node) => node.getAttribute("aria-label"))).toEqual(["Seyi, 1", "No owner, 1"]);
   });
 
   test("with the flag off the List is the Notes rows, and a remembered Lanes is not drawn", async () => {

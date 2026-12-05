@@ -64,6 +64,7 @@ export function FolderBoard({
   actions,
   parked = null,
   onSpotDrop,
+  laneLead,
 }: {
   bands: readonly StatusBand[];
   compact: boolean;
@@ -76,6 +77,8 @@ export function FolderBoard({
    * (`ColumnSpot`), and the page decides what it writes (`projects/dropPlans.ts`). Absent, a drop is a status change.
    */
   onSpotDrop?: (path: string, column: string, spot: ColumnSpot) => void;
+  /** What a column's head draws before its label: Lanes' owner face. */
+  laneLead?: (group: FolderGroup) => ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -148,6 +151,7 @@ export function FolderBoard({
             tone={tone}
             onDrop={(path) => drop(path, group.value)}
             split={split ? (path, spot) => spotDrop(path, group.value, spot) : undefined}
+            lead={laneLead?.(group) ?? null}
             testID="folder-board-column"
             end={
               tone === "unplaced" && actions.onPlaceStatus !== null ? (
@@ -274,6 +278,7 @@ function Column({
   onLift,
   onDrop,
   split,
+  lead,
   end,
   testID,
 }: {
@@ -288,6 +293,8 @@ function Column({
   onDrop: (path: string) => void;
   /** With the redesign on: the head and the cards are two drop places (`ColumnSpot`); the column itself takes none. */
   split?: (path: string, spot: ColumnSpot) => void;
+  /** Drawn before the head's label. */
+  lead?: ReactNode;
   /** Drawn at the end of the head: Choose group for a word nobody placed. */
   end: ReactNode;
   testID: string;
@@ -326,6 +333,7 @@ function Column({
       <GroupHead
         label={group.label}
         count={group.items.length}
+        lead={lead}
         tint={tint}
         rule={tone === "not-started" ? colors.lineStrong : tint}
         end={end}

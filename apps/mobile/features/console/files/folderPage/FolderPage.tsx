@@ -43,7 +43,9 @@ import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { type ColumnSpot, FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
-import { planGroupDrop, runGroupDrop } from "./projects/dropPlans";
+import { planGroupDrop, runGroupDrop, type GroupDropRun } from "./projects/dropPlans";
+import { laneBands } from "./projects/laneBands";
+import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
@@ -79,6 +81,7 @@ import {
   propertyChoices,
   rowsAreProjects,
   summarizeFolder,
+  type FolderGroup,
   type FolderItem,
   type FolderPageView,
 } from "./model";
@@ -398,7 +401,8 @@ export function FolderPage({
   const offersStatus = tracks && summary !== null && loaded.canEdit && folder.includes("/") && view === "list";
   const edit = loaded.canEdit ? loaded.choose : null;
   // Every status in the folder's list is a column, empty or not: somewhere to drop a card.
-  const bands = statusBands(groups, list);
+  // Lanes are the same tasks in one column per owner (`projects/laneBands.ts`); the Board is one per status.
+  const bands = view === "lanes" ? laneBands(groups.flatMap((group) => group.items), label) : statusBands(groups, list);
   const columnCount = bands.reduce((sum, band) => sum + band.columns.length, 0);
   const onEditStatuses = edits.savesTo === null ? null : () => setEditing(true);
   const actions: ItemActions = {
@@ -436,28 +440,29 @@ export function FolderPage({
       : { onChoose: actions.onChoose, statusMenu: menuSections, onEditStatuses, owners, noteWord: NOTE_STATUS };
   // The Board's rail, where Backlog is a folder: what is in it, and the moves in and out of it.
   const parked = parkedOnBoard(parkedIn, notes ?? [], tasks.controls, writer);
-  // With the redesign on, a drop on a column's header or cards re-ranks or changes status (`projects/dropPlans.ts`).
+  // With the redesign on, a drop on a column's header or cards re-ranks, or changes the status (the Board) or the
+  // owner (Lanes) (`projects/dropPlans.ts`). The same drop, whatever is written.
+  // A lane's head draws its owner's face (a bot's own picture, a person's initials), as a card's owner does.
+  const laneLead =
+    view === "lanes" ? (lane: FolderGroup) => <OwnerFace face={faceFor({ faceOf, owners }, lane.value === "" ? undefined : lane.value)} /> : null;
+  const boardRun: GroupDropRun = { performMany: tasks.controls?.performMany ?? null, write: tasks.choose, say: (message) => host.tasks?.say(message) };
   const boardSpotDrop =
     !drawsRedesign || actions.onChoose === null
       ? undefined
       : (path: string, column: string, spot: ColumnSpot) =>
           runGroupDrop(
             planGroupDrop({
-              by: "status",
+              by: view === "lanes" ? "owner" : "status",
               items: items.filter((item) => item.path !== parkedIn?.path),
               dragged: path,
               group: column,
               before: spot.before,
               onHeader: spot.onHeader,
               groupEmpty: spot.groupEmpty,
-              write: column,
+              write: column === "" ? null : column,
               noteWord: "column",
             }),
-            {
-              performMany: tasks.controls?.performMany ?? null,
-              write: tasks.choose,
-              say: (message) => host.tasks?.say(message),
-            },
+            boardRun,
           );
   // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
   // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
@@ -676,7 +681,15 @@ export function FolderPage({
             </Text>
           ) : (
             <View style={wideBoard === null || beside !== null ? undefined : [styles.wide, { width: wideBoard }]}>
-              <FolderBoard bands={bands} compact={compact} now={now} actions={actions} parked={parked} onSpotDrop={boardSpotDrop} />
+              <FolderBoard
+                bands={bands}
+                compact={compact}
+                now={now}
+                actions={actions}
+                parked={parked}
+                onSpotDrop={boardSpotDrop}
+                {...(laneLead === null ? {} : { laneLead })}
+              />
             </View>
           )
         ) : null}
