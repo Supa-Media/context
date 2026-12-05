@@ -361,8 +361,8 @@ export async function runUsageReportingChecks(check) {
     check("a call reports tokens in, once", sent.length === 1 && sent[0].count > 0);
     check("and tokens out, once", returned.length === 1 && returned[0].count > 0);
     check(
-      "counted exactly with o200k_base for a small payload",
-      sent[0].method === "exact" && returned[0].method === "exact",
+      "estimated from bytes, and labelled so",
+      sent[0].method === "estimated" && returned[0].method === "estimated",
     );
     // The answer the client read is what was measured, not the note's size.
     const { countTokens, responseParts } = await import("../src/mcp/tokens.js");

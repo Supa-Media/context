@@ -17,7 +17,6 @@
     "wrangler": "^4.124.0"
   },
   "dependencies": {
-    "@context/collaboration": "workspace:*",
-    "js-tiktoken": "1.0.21"
+    "@context/collaboration": "workspace:*"
   }
 }
