@@ -39,6 +39,7 @@ import { mailRoute } from "./mailRoute.js";
 import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
 import { deliveredKind } from "../mail/kinds.js";
+import { isArchivedPath } from "../mail/archive.js";
 
 const { parseMail, SILENT_KINDS } = mail;
 const { mailJoinName } = areaBots;
@@ -53,7 +54,8 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 
 /** The area a mail note belongs to, or null: `areas/finance/mail/seyi.md` → `areas/finance`. */
 export function areaOfMailNote(path) {
-  if (typeof path !== "string" || !isNotePath(path)) return null;
+  // Archived mail (`mail/archive.js`) is a record: it wakes nobody, and nothing waits on it.
+  if (typeof path !== "string" || !isNotePath(path) || isArchivedPath(path)) return null;
   const match = /^(.+)\/mail\/[^/]+$/.exec(path);
   return match === null ? helperOfNote(path) : match[1];
 }
@@ -65,7 +67,7 @@ export function areaOfMailNote(path) {
  */
 export function helperOfNote(path) {
   // `bots/<bot>/helpers/` or, in an owner's folder, `bots/<owner>/<bot>/helpers/` (bots grouped by owner, 2026-11-28).
-  const match = typeof path === "string" ? /^((?:.+\/)?bots\/(?:[a-z0-9][a-z0-9_.-]{0,39}\/)?[a-z0-9][a-z0-9-]{0,39})\/helpers\/[^/]+$/.exec(path) : null;
+  const match = typeof path === "string" && !isArchivedPath(path) ? /^((?:.+\/)?bots\/(?:[a-z0-9][a-z0-9_.-]{0,39}\/)?[a-z0-9][a-z0-9-]{0,39})\/helpers\/[^/]+$/.exec(path) : null;
   return match === null || !isNotePath(path) ? null : match[1];
 }
 
@@ -163,6 +165,10 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const seen = all(sql.exec("SELECT last FROM ws_bot_mail WHERE note_id = ?", noteId))[0]?.last ?? null;
     if (seen === mark) return;
     sql.exec("INSERT INTO ws_bot_mail (note_id, last) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET last = excluded.last", noteId, mark);
+    // A save that took lines out (the mail archive, `mail/archive.js`, or an edit by hand) leaves an older line newest:
+    // it was told about when it landed, so it is told again to nobody.
+    const seenAt = seen === null ? Number.NaN : Date.parse(seen.slice(0, seen.indexOf("|")));
+    if (Number.isFinite(seenAt) && Date.parse(newest.at) < seenAt) return;
     if (onlyFresh && !(Date.parse(newest.at) >= now() - ROW_LANDED_FRESH_MS)) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
     if (about?.sealed) return;

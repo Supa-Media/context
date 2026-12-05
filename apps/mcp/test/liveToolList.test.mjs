@@ -120,7 +120,9 @@ test("the full list stays compact", () => {
   // the list stood at 18,443 with one more tool.
   // Raised to 19,100 on 2026-12-03 for `list_comments` (fetch comments:, a person's comment items, the doc-collaboration
   // plan's part 1) beside main's staging undo tool: the list stood at 18,869.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 19_100);
+  // Raised to 19,400 on 2026-12-05 for `mail_archive` (manage mail_archive: agent mail archived and started fresh, the
+  // mail-threading plan's last step): the list stood at 19,126.
+  assert.ok(liveToolListSection(toolDefinitions()).length < 19_400);
 });
 
 /* -------------------------------------------------------------------------- */

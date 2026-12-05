@@ -79,6 +79,7 @@
     "connect_app",
     "run_context_reflection",
     "fill_dates",
+    "mail_archive",
     "pair_device",
     "tex_line",
     "set_area",
@@ -359,6 +360,12 @@
       "capability": "manage.fill_dates",
       "tools": [
         "fill_dates"
+      ]
+    },
+    {
+      "capability": "manage.mail_archive",
+      "tools": [
+        "mail_archive"
       ]
     },
     {

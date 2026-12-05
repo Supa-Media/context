@@ -183,6 +183,11 @@ const ACTIONS = {
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },
+    mail_archive: {
+      tool: "mail_archive",
+      summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",
+      take: plain,
+    },
     pair_device: {
       tool: "pair_device",
       summary: "Approve the code this session's own computer shows, so it gets note mail at once (mail only, never jobs).",

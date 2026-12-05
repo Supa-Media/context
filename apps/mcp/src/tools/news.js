@@ -41,6 +41,14 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-05",
+    newTool: true,
+    text:
+      "manage action mail_archive (owner only; args { dry_run, prefixes?, root?, limit? }) archives agent mail and starts it fresh: each mail note is " +
+      "copied whole to archive/mail-<yyyy>-<mm>/<same path>, and the live note keeps only its open threads, each as written. dry_run is true " +
+      "by default and writes nothing; pass dry_run: false to archive. Archived mail is never counted, listed or woken on, and takes no new mail.",
+  },
+  {
     date: "2026-12-04",
     text:
       "write's comment takes `as`: your bot's mail name (\"grok-bot\"), the same as mail's `as`. A comment (add, reply, resolve, reopen, delete) " +
@@ -613,29 +621,13 @@ export const TOOL_NEWS = Object.freeze([
     date: "2026-10-07",
     text: "remember works without `note`: a fact with no note it belongs in is filed under inbox/memories.",
   },
-  {
-    date: "2026-10-03",
-    text:
-      'write_note `site` builds websites: `{ action: "check" }`, `{ action: "publish", draft }`, ' +
-      '`{ action: "screenshot", page }` and `{ action: "history" }` to roll back.',
-  },
-  {
-    date: "2026-10-02",
-    newTool: true,
-    text: "remember saves one durable fact about the person into the note it belongs in.",
-  },
-  {
-    date: "2026-09-30",
-    newTool: true,
-    text: "report_problem reports a problem with Context itself to the people who build it.",
-  },
 ]);
 
 /**
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "1a97b18c";
+export const TOOL_SHAPE = "20897607";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

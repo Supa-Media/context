@@ -34,6 +34,7 @@ import { memoWho } from "../../mail/memo.js";
 import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
+import { isArchivedPath } from "../../mail/archive.js";
 import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
@@ -160,6 +161,9 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
   if (asLine.error) return toolError(asLine.error);
   const request = asLine.request;
   if (args.content !== undefined) return toolError("pass content or mail, not both: mail is written into the note for you");
+  // Archived agent mail is a record, read-only: its threads go on in the live note (`mail/archive.js`).
+  const named = normalizePath(args.path) ?? args.path;
+  if (isArchivedPath(named) && /(^|\/)mail\/[^/]+$/.test(named)) return toolError(`refused: ${named} is archived mail, kept as it was. Write in the live mail note it was archived from instead`);
   const extra = ["comment", "site", "images", "share", "share_short", "visibility", "confirm_team_publish"].find(
     (key) => args[key] !== undefined
   );
