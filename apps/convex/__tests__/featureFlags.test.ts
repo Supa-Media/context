@@ -137,10 +137,10 @@ describe("a flag on for staff in code", () => {
     expect(await t.run((ctx) => flagsFor(ctx, adminId))).toEqual([]);
   });
 
-  test("the flags launched to staff: the app's saves in objects (reads launched to everyone, 2026-12-02)", async () => {
+  test("the flags launched to staff: the app's saves in objects (reads launched to everyone, 2026-12-02) and the Projects page redesign (approved for staff, 2026-12-05)", async () => {
     const real = createRequire(import.meta.url)("../../../packages/shared/src/texShared/flags.cjs") as { FLAGS: Record<string, { staff?: boolean }> };
     const staffFirst = Object.entries(real.FLAGS).filter(([, flag]) => flag.staff === true).map(([id]) => id).sort();
-    expect(staffFirst).toEqual(["files.app-saves-in-objects"]);
+    expect(staffFirst).toEqual(["files.app-saves-in-objects", "projects.redesign"]);
   });
 });
 

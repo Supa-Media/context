@@ -105,10 +105,10 @@ const FLAGS = Object.freeze({
   },
   "projects.redesign": {
     label: "Projects page redesign",
-    description: "The Projects page leads with how many projects there are and where, each Board column says its count, and every project shows its rank, percent and owner.",
+    description: "The Projects page lists projects in rank order (Ranked, Needs a rank, Finished), with filter and group-by, drag to re-rank, a Board and owner Lanes, and who set each rank.",
     added: "2026-12-04",
     expires: "2027-01-03",
-    staff: false,
+    staff: true,
   },
 });
 
