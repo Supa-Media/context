@@ -201,7 +201,13 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
       if (self !== null) pings.answer(self, noteId, thread.id, at);
       // The writer's own comment is listed for them, already answered (never unread, emailed or sent to a webhook), so
       // the person who pinned a comment on a mock can see in Agent Mail that it arrived (Seyi, 2026-12-05).
-      if (self !== null) pings.own({ who: self, noteId, thread: thread.id, commentKey: key, from: String(event.author ?? "").slice(0, 80), at });
+      // Only where that person may open the note: the author line is note text, written by whoever may save the note,
+      // and `own` is the one path here that makes an item rather than updating one, so it is filtered exactly as
+      // `recipientsFor` filters every other recipient. An item its person never sees would still count against the
+      // few hundred their list keeps.
+      if (self !== null && (!isPerson(self) || sees(self) === true)) {
+        pings.own({ who: self, noteId, thread: thread.id, commentKey: key, from: String(event.author ?? "").slice(0, 80), at });
+      }
       const prior = thread.events.slice(0, index).filter((each) => each.kind === "comment");
       const earlier = prior.map((each) => authorKey(each.author, botOfTag)).filter((who) => who !== null);
       const first = prior.length === 0;

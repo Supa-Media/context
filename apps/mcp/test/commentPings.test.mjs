@@ -99,6 +99,22 @@ test("one item for someone who is owner, mentioned and subscribed at once", { sk
   assert.equal(inbox("@kim", "unread").items.length, 0);
 });
 
+// A comment's author line is note text, written by whoever may save the note. `own` is the one path that MAKES an item
+// rather than updating one, so it is the one that must ask whether that person may open the note: an item they never
+// see still counts against the 200 an item list keeps per person (`MAX_PINGS_PER_WHO`).
+test("a comment signed with the name of someone who cannot open the note gives them no item", { skip }, () => {
+  const { save, pings } = world({ opens: ["@kim"], owner: "@kim" });
+  const planted = start(BODY, { author: "@lee", body: "not mine", at: iso(NOW - 60_000) });
+  save("n1", planted.text);
+  assert.deepEqual(pings.itemsOf("@lee"), [], "@lee may not open this note, so nothing of it is kept for them");
+  // The writer who may open it still has their own comment listed, as #289 intended (@kim is this note's owner too,
+  // so their items also hold the owner's one for the planted comment's note).
+  const mine = start(BODY, { author: "@kim", body: "mine", at: iso(NOW - 30_000) });
+  save("n2", mine.text, "projects/other.md");
+  const own = pings.itemsOf("@kim").filter((item) => item.noteId === "n2");
+  assert.deepEqual(own.map(({ reason, answeredAt }) => ({ reason, answered: answeredAt !== null })), [{ reason: "following", answered: true }]);
+});
+
 // Seyi pinned two comments on a mock in a note whose front matter says `owner: Steve Jobs` (2026-12-05): no @mention,
 // so the owning bot was the only one who should hear, and nobody did, and Seyi's own Comments tab showed nothing.
 test("a pin on a mock reaches the bot the note's owner line names, and shows for its writer", { skip }, async () => {
