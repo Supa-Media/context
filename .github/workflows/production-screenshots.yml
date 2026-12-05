@@ -3,8 +3,10 @@ name: Production screenshots
 # Screenshots context.lc's public pages signed out, at 390, 1440 and 1920 and in
 # light and dark, so the design seat can re-check a UI defect and the daily UI
 # diff audit can see what shipped (Steve Jobs for Urkel, 2026-12-04). Nothing is
-# signed in and no secret is read: the pictures are this run's artifact. See
-# packages/sandbox/src/production-screenshots.mjs.
+# signed in and no secret is read: the pictures are this run's artifact. Each
+# page is also watched for a demo flag or comment card over words (defects B2
+# and B3), reported as `overlap` lines in the log (Urkel, 2026-12-05). See
+# packages/sandbox/src/production-screenshots.mjs and overlap-check.mjs.
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +19,14 @@ on:
         type: choice
         options: ["light,dark", "light", "dark"]
         default: "light,dark"
+      overlap_frames:
+        description: "Samples, half a second apart, to look for a demo flag or comment card over words (0 to 60; 0 skips)."
+        type: string
+        default: "20"
+      log_pictures:
+        description: "Also print each viewport picture into the log as a small JPEG (for a reader who cannot open the artifact)."
+        type: boolean
+        default: false
   # Before the 6 PM ET UI diff audit reads it.
   schedule:
     - cron: "37 21 * * *"
@@ -31,7 +41,7 @@ concurrency:
 jobs:
   shoot:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
@@ -53,6 +63,8 @@ jobs:
           PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
           SHOTS: ${{ inputs.shots }}
           SCHEMES: ${{ inputs.schemes || 'light,dark' }}
+          OVERLAP_FRAMES: ${{ inputs.overlap_frames || '20' }}
+          LOG_PICTURES: ${{ inputs.log_pictures && '1' || '' }}
           OUT_DIR: screenshots
         run: |
           set -euo pipefail
