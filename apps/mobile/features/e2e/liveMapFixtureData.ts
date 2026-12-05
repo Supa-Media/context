@@ -94,52 +94,52 @@ function graphFor(ws: Workspace, sizes: Record<(typeof FOLDERS)[number], number>
   return { workspaceId: ws.id, slug: ws.slug, name: ws.name, kind: ws.kind, nodes, edges };
 }
 
-const SEYI: Workspace = { id: "seyi", slug: "seyi", name: "Personal", kind: "personal" };
-const PW: Workspace = { id: "pw", slug: "public-worship", name: "Public Worship", kind: "shared" };
-const LK: Workspace = { id: "lk", slug: "lk", name: "lk", kind: "personal" };
+const ADA: Workspace = { id: "ada", slug: "ada", name: "Personal", kind: "personal" };
+const CHOIR: Workspace = { id: "pw", slug: "town-choir", name: "Town Choir", kind: "shared" };
+const KIM: Workspace = { id: "kim", slug: "kim", name: "kim", kind: "personal" };
 
 const path = (folder: string, title: string) => `${folder}/${slugOf(title)}.md`;
 
 const MAYA: ActorRef = { id: "p:maya", kind: "person", name: "Maya" };
 const JON: ActorRef = { id: "p:jon", kind: "person", name: "Jon" };
-const SEYI_ME: ActorRef = { id: "p:seyi", kind: "person", name: "Seyi" };
+const ADA_ME: ActorRef = { id: "p:ada", kind: "person", name: "Ada" };
 const CHATGPT: ActorRef = { id: "a:sams-chatgpt", kind: "agent", name: "Sam's ChatGPT" };
-const CLAUDE: ActorRef = { id: "a:seyis-claude", kind: "agent", name: "Seyi's Claude" };
+const CLAUDE: ActorRef = { id: "a:adas-claude", kind: "agent", name: "Ada's Claude" };
 const CODEX: ActorRef = { id: "a:codex", kind: "agent", name: "Codex" };
 const SORTER: ActorRef = { id: "a:inbox-sorter", kind: "agent", name: "Inbox sorter" };
 const ACTORS = [MAYA, JON, CHATGPT, CLAUDE, CODEX, SORTER];
 
 export function liveMapFixture(now: number): MapFixtureSource {
   const graphs = [
-    graphFor(SEYI, { "0-inbox": 10, "1-projects": 35, "2-areas": 19, "3-resources": 23, "4-archive": 16 }, 7, true),
-    graphFor(PW, { "0-inbox": 6, "1-projects": 18, "2-areas": 12, "3-resources": 14, "4-archive": 9 }, 11, false),
-    graphFor(LK, { "0-inbox": 4, "1-projects": 9, "2-areas": 7, "3-resources": 8, "4-archive": 5 }, 13, false),
+    graphFor(ADA, { "0-inbox": 10, "1-projects": 35, "2-areas": 19, "3-resources": 23, "4-archive": 16 }, 7, true),
+    graphFor(CHOIR, { "0-inbox": 6, "1-projects": 18, "2-areas": 12, "3-resources": 14, "4-archive": 9 }, 11, false),
+    graphFor(KIM, { "0-inbox": 4, "1-projects": 9, "2-areas": 7, "3-resources": 8, "4-archive": 5 }, 13, false),
   ];
-  const seyiPaths = graphs[0]!.nodes.map((n) => n.path);
-  const find = (title: string) => seyiPaths.find((p) => p.endsWith(`/${slugOf(title)}.md`)) ?? path("1-projects", title);
+  const adaPaths = graphs[0]!.nodes.map((n) => n.path);
+  const find = (title: string) => adaPaths.find((p) => p.endsWith(`/${slugOf(title)}.md`)) ?? path("1-projects", title);
 
   const claudeReads = ["Launch plan", "Q4 goals", "Customer interviews", "Weekly update"].map(find);
   const actors: MapActor[] = [
-    { ...MAYA, workspaceId: SEYI.id, path: find("Pricing"), doing: "read", at: now - 20_000 },
-    { ...JON, workspaceId: SEYI.id, path: find("Support rota"), doing: "edit", at: now - 15_000 },
-    { ...CHATGPT, workspaceId: SEYI.id, path: find("Brand"), doing: "edit", at: now - 10_000 },
-    { ...CLAUDE, workspaceId: SEYI.id, path: find("Weekly update"), doing: "read", at: now - 5_000, reads: claudeReads },
-    { ...CODEX, workspaceId: SEYI.id, path: find("API changes"), doing: "create", at: now - 25_000 },
-    { ...SORTER, workspaceId: SEYI.id, path: path("2-areas", "Receipt from Figma"), doing: "move", at: now - 40_000 },
-    { ...SEYI_ME, self: true, workspaceId: SEYI.id, path: null, doing: "idle", at: now },
+    { ...MAYA, workspaceId: ADA.id, path: find("Pricing"), doing: "read", at: now - 20_000 },
+    { ...JON, workspaceId: ADA.id, path: find("Support rota"), doing: "edit", at: now - 15_000 },
+    { ...CHATGPT, workspaceId: ADA.id, path: find("Brand"), doing: "edit", at: now - 10_000 },
+    { ...CLAUDE, workspaceId: ADA.id, path: find("Weekly update"), doing: "read", at: now - 5_000, reads: claudeReads },
+    { ...CODEX, workspaceId: ADA.id, path: find("API changes"), doing: "create", at: now - 25_000 },
+    { ...SORTER, workspaceId: ADA.id, path: path("2-areas", "Receipt from Figma"), doing: "move", at: now - 40_000 },
+    { ...ADA_ME, self: true, workspaceId: ADA.id, path: null, doing: "idle", at: now },
   ];
   const liveEvents: MapEvent[] = [
-    { kind: "read", at: now - 150_000, workspaceId: SEYI.id, path: find("Style guide"), actor: CHATGPT },
-    { kind: "read", at: now - 110_000, workspaceId: SEYI.id, path: find("Customer interviews"), actor: CLAUDE },
-    { kind: "move", at: now - 40_000, workspaceId: SEYI.id, from: find("Receipt from Figma"), to: path("2-areas", "Receipt from Figma"), actor: SORTER },
-    { kind: "create", at: now - 25_000, workspaceId: SEYI.id, path: find("API changes"), actor: CODEX },
-    { kind: "read", at: now - 20_000, workspaceId: SEYI.id, path: find("Pricing"), actor: MAYA },
-    { kind: "edit", at: now - 15_000, workspaceId: SEYI.id, path: find("Support rota"), actor: JON },
-    { kind: "edit", at: now - 10_000, workspaceId: SEYI.id, path: find("Brand"), actor: CHATGPT },
-    { kind: "read", at: now - 5_000, workspaceId: SEYI.id, path: find("Weekly update"), actor: CLAUDE },
-    // Something sent across: a note moved from @seyi to Public Worship today.
-    { kind: "move", at: now - 3 * 3_600_000, workspaceId: SEYI.id, from: find("Call with Dana"), to: "1-projects/call-with-dana.md", toWorkspaceId: PW.id, actor: SEYI_ME },
-    { kind: "move", at: now - 2 * 3_600_000, workspaceId: PW.id, from: graphs[1]!.nodes[3]!.path, to: `2-areas/${baseName(graphs[1]!.nodes[3]!.path)}`, toWorkspaceId: SEYI.id, actor: CLAUDE },
+    { kind: "read", at: now - 150_000, workspaceId: ADA.id, path: find("Style guide"), actor: CHATGPT },
+    { kind: "read", at: now - 110_000, workspaceId: ADA.id, path: find("Customer interviews"), actor: CLAUDE },
+    { kind: "move", at: now - 40_000, workspaceId: ADA.id, from: find("Receipt from Figma"), to: path("2-areas", "Receipt from Figma"), actor: SORTER },
+    { kind: "create", at: now - 25_000, workspaceId: ADA.id, path: find("API changes"), actor: CODEX },
+    { kind: "read", at: now - 20_000, workspaceId: ADA.id, path: find("Pricing"), actor: MAYA },
+    { kind: "edit", at: now - 15_000, workspaceId: ADA.id, path: find("Support rota"), actor: JON },
+    { kind: "edit", at: now - 10_000, workspaceId: ADA.id, path: find("Brand"), actor: CHATGPT },
+    { kind: "read", at: now - 5_000, workspaceId: ADA.id, path: find("Weekly update"), actor: CLAUDE },
+    // Something sent across: a note moved from @ada to Public Worship today.
+    { kind: "move", at: now - 3 * 3_600_000, workspaceId: ADA.id, from: find("Call with Dana"), to: "1-projects/call-with-dana.md", toWorkspaceId: CHOIR.id, actor: ADA_ME },
+    { kind: "move", at: now - 2 * 3_600_000, workspaceId: CHOIR.id, from: graphs[1]!.nodes[3]!.path, to: `2-areas/${baseName(graphs[1]!.nodes[3]!.path)}`, toWorkspaceId: ADA.id, actor: CLAUDE },
   ];
 
   const history = (from: number, to: number): MapEvent[] => {
@@ -183,9 +183,9 @@ export function liveMapFixture(now: number): MapFixtureSource {
     }
     // The moments the stills mark.
     out.push(
-      { kind: "move", at: from + span * 0.2, workspaceId: SEYI.id, from: find("Receipt from Figma"), to: path("2-areas", "Receipt from Figma"), actor: SORTER },
-      { kind: "create", at: from + span * 0.38, workspaceId: SEYI.id, path: find("API changes"), actor: CODEX },
-      { kind: "create", at: from + span * 0.55, workspaceId: SEYI.id, path: find("Launch plan"), actor: CLAUDE },
+      { kind: "move", at: from + span * 0.2, workspaceId: ADA.id, from: find("Receipt from Figma"), to: path("2-areas", "Receipt from Figma"), actor: SORTER },
+      { kind: "create", at: from + span * 0.38, workspaceId: ADA.id, path: find("API changes"), actor: CODEX },
+      { kind: "create", at: from + span * 0.55, workspaceId: ADA.id, path: find("Launch plan"), actor: CLAUDE },
       ...liveEvents.filter((e) => e.at >= from && e.at <= end),
     );
     return out.sort((a, b) => a.at - b.at);

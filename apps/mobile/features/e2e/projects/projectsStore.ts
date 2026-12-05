@@ -64,22 +64,22 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
 /** The folder as a busy workspace has it: long names, tags, owners, progress, a parked pair and a plain note. */
 function seed(): Map<string, string> {
   const files: [string, string][] = [
-    [`${PROJECTS}/togather/overview.md`, note("Togather: first 1,000 active members", { status: "in progress", priority: "p1", owner: "@seyi", tags: ["togather"] }, "Grow the community app to a thousand people who come back every week.")],
+    [`${PROJECTS}/togather/overview.md`, note("Togather: first 1,000 active members", { status: "in progress", priority: "p1", owner: "@ada", tags: ["togather"] }, "Grow the community app to a thousand people who come back every week.")],
     [`${PROJECTS}/togather/launch-plan.md`, note("Togather early-adopter launch plan, 2026-09-26 to 2026-10-04", { status: "to do" }, "Invite lists, the first event, and who says what.")],
     [`${PROJECTS}/togather/market-size.md`, note("Togather market size", {}, "Notes on the size of the market.")],
-    [`${PROJECTS}/portal/overview.md`, note("Portal: the member portal redesign and the payments migration", { status: "in progress", priority: "p0", owner: "@shyoh", tags: ["portal"], due: "2026-10-02" }, "One place for members to pay, book and read.")],
-    [`${PROJECTS}/software/overview.md`, note("Software rebuild of the booking engine", { status: "in progress", owner: "@seyi" }, "Rewrite the booking engine so a week of bookings loads in a second.")],
+    [`${PROJECTS}/portal/overview.md`, note("Portal: the member portal redesign and the payments migration", { status: "in progress", priority: "p0", owner: "@lin", tags: ["portal"], due: "2026-10-02" }, "One place for members to pay, book and read.")],
+    [`${PROJECTS}/software/overview.md`, note("Software rebuild of the booking engine", { status: "in progress", owner: "@ada" }, "Rewrite the booking engine so a week of bookings loads in a second.")],
     ...Array.from({ length: 10 }, (_, at): [string, string] => [`${PROJECTS}/software/step-${at + 1}.md`, note(`Booking engine step ${at + 1}`, { status: at < 3 ? "finished" : "to do" }, "One step of the rebuild.")]),
-    [`${PROJECTS}/context-search/overview.md`, note("Context search that answers in one second on a phone", { status: "in progress", priority: "p2", owner: "@seyi", tags: ["context"] }, "Search every note on the device before the bucket answers.")],
+    [`${PROJECTS}/context-search/overview.md`, note("Context search that answers in one second on a phone", { status: "in progress", priority: "p2", owner: "@ada", tags: ["context"] }, "Search every note on the device before the bucket answers.")],
     ...[1, 2, 3, 4].map((at): [string, string] => [`${PROJECTS}/context-search/part-${at}.md`, note(`Search part ${at}`, { status: "to do" }, "A part of search.")]),
-    [`${PROJECTS}/context-sharing/overview.md`, note("Context sharing links for one folder", { status: "in progress", priority: "p3", owner: "@seyi", tags: ["context", "sharing"] }, "A link an owner mints and can revoke.")],
+    [`${PROJECTS}/context-sharing/overview.md`, note("Context sharing links for one folder", { status: "in progress", priority: "p3", owner: "@ada", tags: ["context", "sharing"] }, "A link an owner mints and can revoke.")],
     ...[1, 2, 3].map((at): [string, string] => [`${PROJECTS}/context-sharing/part-${at}.md`, note(`Sharing part ${at}`, { status: at === 1 ? "finished" : "to do" }, "A part of sharing.")]),
     [`${PROJECTS}/retention/overview.md`, note("Personal communication retention migration", { status: "in progress" }, "Keep raw texts, emails and chat messages from the current calendar month and the previous two months in the inbox. Archive older raw captures under the archive, one folder per month, and leave a pointer behind so nothing is lost on the way.")],
-    [`${PROJECTS}/cafe/overview.md`, note("Café opening", { status: "to do", owner: "@sayo", tags: ["cafe"], due: "2026-11-14" }, "Open a café on the corner by spring.")],
-    [`${PROJECTS}/winter-retreat.md`, note("Winter retreat", { status: "finished", owner: "@sayo" }, "Done in January.")],
+    [`${PROJECTS}/cafe/overview.md`, note("Café opening", { status: "to do", owner: "@grace", tags: ["cafe"], due: "2026-11-14" }, "Open a café on the corner by spring.")],
+    [`${PROJECTS}/winter-retreat.md`, note("Winter retreat", { status: "finished", owner: "@grace" }, "Done in January.")],
     [`${PROJECTS}/reading-list.md`, note("Reading list for the team", {}, "Books worth a look.")],
     [`${PROJECTS}/backlog/overview.md`, note("Backlog", {}, "Projects parked for later.")],
-    [`${PROJECTS}/backlog/podcast/overview.md`, note("A podcast about building in public", { status: "to do", owner: "@seyi", tags: ["media"] }, "Twelve episodes, one a fortnight.")],
+    [`${PROJECTS}/backlog/podcast/overview.md`, note("A podcast about building in public", { status: "to do", owner: "@ada", tags: ["media"] }, "Twelve episodes, one a fortnight.")],
     [`${PROJECTS}/backlog/offline-maps.md`, note("Offline maps for the field team", { status: "to do" }, "Maps that work with no signal.")],
   ];
   return new Map(files);
@@ -161,9 +161,9 @@ export function projectsStore(options: {
     },
     searchOwners: async () => ({
       people: [
-        { value: "@seyi", name: "Seyi", isMe: true },
-        { value: "@sayo", name: "Sayo", isMe: false },
-        { value: "@shyoh", name: "Shyoh", isMe: false },
+        { value: "@ada", name: "Ada", isMe: true },
+        { value: "@grace", name: "Grace", isMe: false },
+        { value: "@lin", name: "Lin", isMe: false },
         { value: "@ada", name: "Ada", isMe: false },
         { value: "@bo", name: "Bo", isMe: false },
       ],

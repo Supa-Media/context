@@ -28,7 +28,7 @@ function at(minutes: number): string {
 }
 
 const PEOPLE = [
-  { name: "Seyi", email: "seyi@example.test", self: true, via: "calendar" as const },
+  { name: "Ada", email: "ada@example.test", self: true, via: "calendar" as const },
   { name: "Zay Okafor", email: "zay@example.test", via: "calendar" as const },
   { name: "Tomi A.", email: "tomi@example.test", via: "calendar" as const },
   { name: "Ruth", email: "ruth@example.test", via: "calendar" as const },
@@ -59,7 +59,7 @@ function filed(id: string, title: string, daysAgo: number, minutes: number, note
       attendees: [], source: { kind: "in-person" }, notes: "", transcript: [], notePath, enhanced: null, log: [],
     },
     acked: { notes: 0, transcript: 0, log: 0 },
-    destination: { kind: "personalInbox", contextSlug: "seyi", folder: "inbox/meetings" },
+    destination: { kind: "personalInbox", contextSlug: "ada", folder: "inbox/meetings" },
     runningSince: null,
     updatedAt: 0,
     attempts: 0,
@@ -67,17 +67,17 @@ function filed(id: string, title: string, daysAgo: number, minutes: number, note
 }
 
 const PAST: MeetingRecord[] = [
-  filed("p1", "Charisma / Seyi", 1, 59, "areas/public-worship/2026-11-18-charisma-seyi-p1.md"),
-  filed("p2", "AJ / Seyi", 3, 14, "projects/vision/2026-11-16-aj-seyi-p2.md"),
-  filed("p3", "Keianna / Seyi: financial planning", 9, 109, "projects/finances/2026-11-10-keianna-p3.md"),
-  filed("p4", "Kansi / Seyi", 30, 6, "inbox/meetings/2026-10-20-kansi-p4.md"),
+  filed("p1", "Bea / Ada", 1, 59, "areas/choir/2026-11-18-bea-ada-p1.md"),
+  filed("p2", "Cal / Ada", 3, 14, "projects/vision/2026-11-16-cal-ada-p2.md"),
+  filed("p3", "Dina / Ada: financial planning", 9, 109, "projects/finances/2026-11-10-dina-p3.md"),
+  filed("p4", "Eli / Ada", 30, 6, "inbox/meetings/2026-10-20-eli-p4.md"),
 ];
 
 export function MeetingJoinFixture({ view }: { view?: string }) {
   const colors = useColors();
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    setScheduledMeetings({ status: "ready", meetings: DAY, reconnect: view === "console" ? ["seyi.personal@gmail.example"] : [] });
+    setScheduledMeetings({ status: "ready", meetings: DAY, reconnect: view === "console" ? ["ada.personal@gmail.example"] : [] });
     const live =
       view === "live" || view === "panel-live"
         ? ({
@@ -96,7 +96,7 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
                 view === "panel-live"
                   ? [
                       { id: "s1", speaker: "Zay", text: "we can move onboarding to Monday", startMs: 751_000, endMs: 755_000 },
-                      { id: "s2", speaker: "Seyi", text: "works for me, put it in the notes", startMs: 760_000, endMs: 764_000 },
+                      { id: "s2", speaker: "Ada", text: "works for me, put it in the notes", startMs: 760_000, endMs: 764_000 },
                     ]
                   : [],
               notePath: null,
@@ -104,7 +104,7 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
               log: [],
             },
             acked: { notes: 0, transcript: 0, log: 0 },
-            destination: { kind: "personalInbox", contextSlug: "seyi", folder: "inbox/meetings" },
+            destination: { kind: "personalInbox", contextSlug: "ada", folder: "inbox/meetings" },
             runningSince: at(0),
             updatedAt: 0,
             attempts: 0,
@@ -142,12 +142,12 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
 
 function SettingsCard() {
   const colors = useColors();
-  const [off, setOff] = useState<readonly string[]>(["seyi.personal.calendar.with.a.long.address@gmail.example"]);
+  const [off, setOff] = useState<readonly string[]>(["ada.personal.calendar.with.a.long.address@gmail.example"]);
   const [ask, setAsk] = useState<AskBefore>("1");
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface, padding: 16, maxWidth: 640 }} testID="meeting-join-fixture">
       <MeetingJoinSettingsView
-        calendars={["seyi@supa.example", "seyi.personal.calendar.with.a.long.address@gmail.example"]}
+        calendars={["ada@supa.example", "ada.personal.calendar.with.a.long.address@gmail.example"]}
         off={off}
         ask={ask}
         problem={false}

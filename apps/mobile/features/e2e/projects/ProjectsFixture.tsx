@@ -142,8 +142,8 @@ export function ProjectsFixture({
     () => ({
       source: store.source,
       workspaceId: "ws_fixture",
-      people: ["Seyi", "Sayo", "Shyoh"],
-      me: ["Seyi"],
+      people: ["Ada", "Grace", "Lin"],
+      me: ["Ada"],
       ...(tasks === undefined ? {} : { tasks }),
       editing,
     }),
@@ -160,7 +160,7 @@ export function ProjectsFixture({
           entry={{ kind: "folder", path: folder, name: baseName(folder), visibility: "team", inherited: "team", exception: false, readOnly: false }}
           listing={listing}
           canSetVisibility={!member}
-          contextLabel="@seyi"
+          contextLabel="@ada"
           onSelect={(path) => {
             if (!path.endsWith(".md")) setFolder(path);
           }}

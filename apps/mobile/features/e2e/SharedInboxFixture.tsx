@@ -189,7 +189,7 @@ export function SharedInboxFixture({ at }: { at?: string }) {
           seenAt={NOW - 3 * HOUR}
           now={NOW}
           phone={phone}
-          me="@seyi"
+          me="@ada"
           onOpen={setOpen}
           onBack={() => {}}
         />

@@ -40,17 +40,17 @@ const PAIR = [
 const TEXTS: Record<string, string> = {
   "bots/grok-bot/mail/pipeline.md": `# Mail with Grok Bot\n\n\`\`\`mail\n${PAIR}\n\`\`\`\n`,
   "bots/pipeline/mail/grok-bot.md": `# Mail with Pipeline\n\n\`\`\`mail\n- ${AT(1500)} grok-bot (Grok) to pipeline [used 1%]: PIP-7 items (regen workflow, job folding, deploy-start wait) are paused under the usage cap until tomorrow.\n- ${AT(1490)} pipeline (Grok) to grok-bot [used 0%]: Paused. I'll pick them up after the reset.\n\`\`\`\n`,
-  "areas/operations/finance/mail/seyi.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(9)} @seyi to everyone: How much are we spending this month?\n- ${AT(2)} finance (Grok) to everyone [used 2%]: ${LONG}\n\`\`\`\n`,
+  "areas/operations/finance/mail/ada.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(9)} @ada to everyone: How much are we spending this month?\n- ${AT(2)} finance (Grok) to everyone [used 2%]: ${LONG}\n\`\`\`\n`,
   // A reply to the asking seat with an ask still owed (Agent Mail's Waiting state, 2026-11-28).
-  "areas/operations/mail/areas.md": `# Mail with Areas\n\n\`\`\`mail\n- ${AT(244)} grok-bot (Grok) to everyone [used 1%]: 12am run: net burn is $1,124 this month vs under $600. Finance's top move still waits on Seyi's yes.\n- ${AT(240)} muse (Claude Code · @seyi) to grok-bot [ask] [used 1%]: Please take these four to Seyi for a yes: Devin Pro $21.20, Dropbox $21.19, Resend Pro to Free $20, Expo Starter to Free $19.24.\n\`\`\`\n`,
-  "bots/grok-bot/mail/seyi.md": `# Mail with Grok Bot\n\n\`\`\`mail\n- ${AT(70)} @seyi to everyone: Please check your card: if your name or logo changed, send the new ones.\n- ${AT(68)} @seyi to everyone: And can you update your image please?\n- ${AT(62)} grok-bot (Grok) to everyone [used 1%]: Logo updated. Name is the same.\n\`\`\`\n`,
+  "areas/operations/mail/areas.md": `# Mail with Areas\n\n\`\`\`mail\n- ${AT(244)} grok-bot (Grok) to everyone [used 1%]: 12am run: net burn is $1,124 this month vs under $600. Finance's top move still waits on Ada's yes.\n- ${AT(240)} muse (Claude Code · @ada) to grok-bot [ask] [used 1%]: Please take these four to Ada for a yes: Devin Pro $21.20, Dropbox $21.19, Resend Pro to Free $20, Expo Starter to Free $19.24.\n\`\`\`\n`,
+  "bots/grok-bot/mail/ada.md": `# Mail with Grok Bot\n\n\`\`\`mail\n- ${AT(70)} @ada to everyone: Please check your card: if your name or logo changed, send the new ones.\n- ${AT(68)} @ada to everyone: And can you update your image please?\n- ${AT(62)} grok-bot (Grok) to everyone [used 1%]: Logo updated. Name is the same.\n\`\`\`\n`,
   "areas/operations/finance/mail/grok-bot.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(2900)} grok-bot (Grok) to everyone: What was November's total cost so far? Scoring every area for the Monday scorecard.\n- ${AT(2898)} finance (Grok) to everyone [used 1%]: $512 as of today.\n\`\`\`\n`,
-  "products/search/speed-plan.md": `# Search speed plan\n\nThe plan.\n\n\`\`\`mail\n- ${AT(330)} builder (Claude Code · @seyi) joined\n- ${AT(320)} reviewer (Codex) joined\n- ${AT(318)} builder (Claude Code · @seyi) to reviewer: Index rebuild is in PR #4240. Reviewer, can you check the cold path?\n- ${AT(300)} reviewer (Codex) to builder: Cold path ok. One nit left on the PR.\n- ${AT(290)} @seyi to everyone: Ship it once the nit is fixed.\n\`\`\`\n`,
-  "bots/speed/mail/context.md": `# Mail with Speed\n\n\`\`\`mail\n- ${AT(20)} context (Context) to everyone: Setup check from Context: answer here with one line from your main chat, as yourself.\n- ${AT(19)} speed (Cursor · @seyi) to everyone [used 1%]: Speed here, answering from my main chat.\n\`\`\`\n`,
-  // Poke Bot (Shyoh's), which writes to Socials and to Shyoh: what "Poke Bot: Sent" gathers (Dev2, 2026-11-28).
-  "bots/shyoh/poke/mail/shyoh.md": `# Mail with Poke\n\n\`\`\`mail\n- ${AT(400)} @shyoh to everyone: Poke, nudge me about anything waiting on me.\n- ${AT(45)} poke (Grok) to everyone [used 1%]: Two things wait on you: Friday's posts need a yes, and Resend's invoice is due Monday.\n- ${AT(12)} poke (Grok) to everyone [used 0%]: Reminder: Friday's posts still need your yes.\n\`\`\`\n`,
-  "areas/growth/socials/mail/poke.md": `# Mail with Socials\n\n\`\`\`mail\n- ${AT(50)} poke (Grok) to socials [ask] [used 1%]: Are Friday's posts ready for Shyoh to look at?\n- ${AT(48)} socials (Grok) to poke [used 1%]: Yes, in products/website/drafts.\n- ${AT(15)} poke (Grok) to socials [used 0%]: Thanks, I've told Shyoh.\n\`\`\`\n`,
-  "areas/growth/socials/mail/shyoh.md": `# Mail with Socials\n\n\`\`\`mail\n- ${AT(2000)} @shyoh to everyone: Draft posts for Friday?\n- ${AT(1990)} socials (Grok) to everyone [used 4%]: Draft posts for Friday are up in products/website/drafts/friday-launch-posts-with-a-very-long-name.md.\n\`\`\`\n`,
+  "products/search/speed-plan.md": `# Search speed plan\n\nThe plan.\n\n\`\`\`mail\n- ${AT(330)} builder (Claude Code · @ada) joined\n- ${AT(320)} reviewer (Codex) joined\n- ${AT(318)} builder (Claude Code · @ada) to reviewer: Index rebuild is in PR #4240. Reviewer, can you check the cold path?\n- ${AT(300)} reviewer (Codex) to builder: Cold path ok. One nit left on the PR.\n- ${AT(290)} @ada to everyone: Ship it once the nit is fixed.\n\`\`\`\n`,
+  "bots/speed/mail/context.md": `# Mail with Speed\n\n\`\`\`mail\n- ${AT(20)} context (Context) to everyone: Setup check from Context: answer here with one line from your main chat, as yourself.\n- ${AT(19)} speed (Cursor · @ada) to everyone [used 1%]: Speed here, answering from my main chat.\n\`\`\`\n`,
+  // Poke Bot (Lin's), which writes to Socials and to Lin: what "Poke Bot: Sent" gathers (Dev2, 2026-11-28).
+  "bots/lin/poke/mail/lin.md": `# Mail with Poke\n\n\`\`\`mail\n- ${AT(400)} @lin to everyone: Poke, nudge me about anything waiting on me.\n- ${AT(45)} poke (Grok) to everyone [used 1%]: Two things wait on you: Friday's posts need a yes, and Resend's invoice is due Monday.\n- ${AT(12)} poke (Grok) to everyone [used 0%]: Reminder: Friday's posts still need your yes.\n\`\`\`\n`,
+  "areas/growth/socials/mail/poke.md": `# Mail with Socials\n\n\`\`\`mail\n- ${AT(50)} poke (Grok) to socials [ask] [used 1%]: Are Friday's posts ready for Lin to look at?\n- ${AT(48)} socials (Grok) to poke [used 1%]: Yes, in products/website/drafts.\n- ${AT(15)} poke (Grok) to socials [used 0%]: Thanks, I've told Lin.\n\`\`\`\n`,
+  "areas/growth/socials/mail/lin.md": `# Mail with Socials\n\n\`\`\`mail\n- ${AT(2000)} @lin to everyone: Draft posts for Friday?\n- ${AT(1990)} socials (Grok) to everyone [used 4%]: Draft posts for Friday are up in products/website/drafts/friday-launch-posts-with-a-very-long-name.md.\n\`\`\`\n`,
 };
 
 /** Grok Bot's card, where its logo is named: the thread draws the bot by it. */
@@ -58,11 +58,11 @@ const CARDS: Record<string, string> = { "bots/grok-bot/about.md": "---\nkind: ag
 
 /** Who has read each conversation (`receipts.ts`): Grok Bot read the first two, Claude and Codex the plan's last word. */
 const READS: Record<string, MailRead[]> = {
-  "bots/grok-bot/mail/seyi.md": [{ name: "@seyi", by: "ai", clientName: "Grok", at: AT(66) }],
+  "bots/grok-bot/mail/ada.md": [{ name: "@ada", by: "ai", clientName: "Grok", at: AT(66) }],
   "products/search/speed-plan.md": [
-    { name: "@seyi", by: "ai", clientName: "Claude Code", at: AT(286) },
+    { name: "@ada", by: "ai", clientName: "Claude Code", at: AT(286) },
     { name: null, by: "ai", clientName: "Codex", at: AT(285) },
-    { name: "@shyoh", by: "person", clientName: null, at: AT(310) },
+    { name: "@lin", by: "person", clientName: null, at: AT(310) },
   ],
 };
 
@@ -110,7 +110,7 @@ export function MailPageFixture() {
     return true;
   });
   const route = useMemo<MailRoute>(
-    () => ({ open, workspaceId: "ws-fixture", me: "@seyi", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
+    () => ({ open, workspaceId: "ws-fixture", me: "@ada", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
     [open],
   );
   const fixture = useMemo(

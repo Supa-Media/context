@@ -26,16 +26,16 @@ const NOTE = [
   "",
   "```comments",
   'fw12 "Following the whole doc is an explicit Subscribe."',
-  "- 2026-12-03T10:31:00Z @john: Should this default on for the doc owner?",
-  "- 2026-12-03T10:40:00Z Billy for @sayo: Sayo's view: owners already get new threads, so no.",
+  "- 2026-12-03T10:31:00Z @jon: Should this default on for the doc owner?",
+  "- 2026-12-03T10:40:00Z Billy for @grace: Grace's view: owners already get new threads, so no.",
   "```",
   "",
 ].join("\n");
 
 const PEOPLE: Mentionable[] = [
-  { handle: "@seyi", name: "Seyi", delegate: "Grok Bot" },
-  { handle: "@sayo", name: "Sayo", delegate: "Billy" },
-  { handle: "@shyohs-muse", name: "Shyoh's Muse", kind: "bot" },
+  { handle: "@ada", name: "Ada", delegate: "Grok Bot" },
+  { handle: "@grace", name: "Grace", delegate: "Billy" },
+  { handle: "@lins-muse", name: "Lin's Muse", kind: "bot" },
   { handle: "@ada", name: "Ada", cantOpen: true },
 ];
 
@@ -46,7 +46,7 @@ function mountSheet(root: HTMLElement, style: HTMLStyleElement) {
   const host: TexInNoteHost = { run: async function* () {}, runs: async () => [], note: () => null, people: () => PEOPLE };
   const view = new EditorView({
     parent: root,
-    state: EditorState.create({ doc: NOTE, extensions: [EditorView.lineWrapping, comments({ author: () => "@john" }), commentSheet({ placement: "viewport" }), texInNoteHost.of(host)] }),
+    state: EditorState.create({ doc: NOTE, extensions: [EditorView.lineWrapping, comments({ author: () => "@jon" }), commentSheet({ placement: "viewport" }), texInNoteHost.of(host)] }),
   });
   view.dispatch({ effects: setActiveThread.of("fw12") });
   return () => {
@@ -71,7 +71,7 @@ export function CommentCardFixture() {
       draft: false,
       thread,
       prefill: "",
-      viewer: "@john",
+      viewer: "@jon",
       editable: true,
       tex: false,
       people: PEOPLE,

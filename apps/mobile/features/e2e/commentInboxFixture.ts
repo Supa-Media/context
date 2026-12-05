@@ -19,8 +19,8 @@ export const COMMENT_NOTES: Record<string, string> = {
     "Workhorse picks this up next. <!--c:k7f2-->the build starts after the Dec 8 threading launch<!--/c:k7f2-->, so the target is the week of Dec 14.",
     "",
     thread("k7f2", "the build starts after the Dec 8 threading launch", [
-      `${clock(4)} @john: @Seyi can Workhorse start Monday instead? Threading looks done on my side.`,
-      `${clock(2)} Grok Bot for @seyi: Seyi has the launch review on Dec 8, so I've passed this to him rather than answer it.`,
+      `${clock(4)} @jon: @Ada can Workhorse start Monday instead? Threading looks done on my side.`,
+      `${clock(2)} Grok Bot for @ada: Ada has the launch review on Dec 8, so I've passed this to her rather than answer it.`,
     ]),
   ].join("\n"),
   "products/pricing-page-brief.md": [
@@ -28,7 +28,7 @@ export const COMMENT_NOTES: Record<string, string> = {
     "",
     "Pricing. <!--c:p1a2-->Annual plans get two months free<!--/c:p1a2-->, and monthly stays as it is.",
     "",
-    thread("p1a2", "Annual plans get two months free", [`${clock(300)} @sayo: @Seyi is two months the right number, or should it be one?`]),
+    thread("p1a2", "Annual plans get two months free", [`${clock(300)} @grace: @Ada is two months the right number, or should it be one?`]),
   ].join("\n"),
   "plans/q1-roadmap.md": [
     "# Q1 roadmap",
@@ -49,7 +49,7 @@ export const COMMENT_NOTES: Record<string, string> = {
     "",
     "Step one: <!--c:o6d7-->Connect your first AI client<!--/c:o6d7-->.",
     "",
-    thread("o6d7", "Connect your first AI client", [`${clock(2 * 24 * 60 + 600)} @ada: Should this say app rather than client?`, `${clock(2 * 24 * 60 + 500)} @sayo resolved`]),
+    thread("o6d7", "Connect your first AI client", [`${clock(2 * 24 * 60 + 600)} @ada: Should this say app rather than client?`, `${clock(2 * 24 * 60 + 500)} @grace resolved`]),
   ].join("\n"),
 };
 
@@ -72,11 +72,11 @@ const item = (noteId: string, path: string, id: string, quote: string, text: str
 
 function items() {
   return [
-    item("n-doc", "projects/doc-collaboration/about.md", "k7f2", "the build starts after the Dec 8 threading launch", "@Seyi can Workhorse start Monday instead?", "@john", 2),
-    item("n-price", "products/pricing-page-brief.md", "p1a2", "Annual plans get two months free", "@Seyi is two months the right number, or should it be one?", "@sayo", 300, { overdue: true, bot: "grok-bot", via: "@seyi" }),
+    item("n-doc", "projects/doc-collaboration/about.md", "k7f2", "the build starts after the Dec 8 threading launch", "@Ada can Workhorse start Monday instead?", "@jon", 2),
+    item("n-price", "products/pricing-page-brief.md", "p1a2", "Annual plans get two months free", "@Ada is two months the right number, or should it be one?", "@grace", 300, { overdue: true, bot: "grok-bot", via: "@ada" }),
     item("n-q1", "plans/q1-roadmap.md", "q1b3", "Ship the inbox filter row by Jan 5", "Should launch slip to Jan 12?", "Workhorse", 360, { reason: "subscribed" }),
     item("n-brand", "website/brand-voice.md", "b4c5", "Your notes are plain files you own", "is “plain files” too nerdy for the hero?", "@lk", 60),
-    item("n-onboard", "docs/onboarding-copy.md", "o6d7", "Connect your first AI client", "Should this say app rather than client?", "@ada", 2 * 24 * 60 + 600, { resolved: true, resolvedBy: "@sayo", unread: false, reason: "owner" }),
+    item("n-onboard", "docs/onboarding-copy.md", "o6d7", "Connect your first AI client", "Should this say app rather than client?", "@ada", 2 * 24 * 60 + 600, { resolved: true, resolvedBy: "@grace", unread: false, reason: "owner" }),
   ];
 }
 

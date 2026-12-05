@@ -20,12 +20,12 @@ export const LOGOS: Record<string, string> = {
 
 /** Each bot: its folder, its name, whose it is, how it is reached, and whether its card names a logo. */
 const CARDS: [string, string, string, string, boolean][] = [
-  ["architect", "Architect", "@seyi", "webhook", false],
-  ["capabilities", "Capabilities", "@seyi", "webhook", false],
-  ["finance", "Finance", "@seyi", "webhook", true],
-  ["grok-bot", "Grok Bot", "@seyi", "webhook", true],
-  ["pipeline", "Pipeline", "@seyi", "webhook", false],
-  ["socials", "Socials", "@shyoh", "mail", true],
+  ["architect", "Architect", "@ada", "webhook", false],
+  ["capabilities", "Capabilities", "@ada", "webhook", false],
+  ["finance", "Finance", "@ada", "webhook", true],
+  ["grok-bot", "Grok Bot", "@ada", "webhook", true],
+  ["pipeline", "Pipeline", "@ada", "webhook", false],
+  ["socials", "Socials", "@lin", "mail", true],
 ];
 
 const NOTES: ListNote[] = [
@@ -37,7 +37,7 @@ const NOTES: ListNote[] = [
   { path: "areas/finance/about.md", properties: { owner: "Finance", works: "true" } },
   { path: "areas/scorecard/about.md", properties: { owner: "Grok Bot" } },
   { path: "areas/devops/about.md", properties: { owner: "Pipeline" } },
-  { path: "areas/growth/about.md", properties: { owner: "@shyoh", delegate: "Socials" } },
+  { path: "areas/growth/about.md", properties: { owner: "@lin", delegate: "Socials" } },
 ];
 
 const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({ kind, path, name, visibility: "team", inherited: "team", exception: false, readOnly: false });
@@ -58,12 +58,12 @@ export function BotsPageFixture() {
       });
     return {
       workspaceId: "ws_fixture",
-      people: ["Seyi", "Shyoh"],
-      me: ["@seyi"],
+      people: ["Ada", "Lin"],
+      me: ["@ada"],
       source: {
         load: async () => ({ notes, complete: true }),
         readBody: async () => null,
-        searchOwners: async () => ({ people: [{ value: "@seyi", name: "Seyi", isMe: true }, { value: "@shyoh", name: "Shyoh", isMe: false }], agents: [], truncated: false }),
+        searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
         readPicture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
         setProperty: async (path: string, key: string, value: string | null) => (write(path, [[key, value]]), null),
         setProperties: async (path: string, changes: readonly (readonly [string, unknown])[]) => (write(path, changes), null),

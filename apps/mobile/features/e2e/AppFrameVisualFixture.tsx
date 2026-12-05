@@ -155,18 +155,19 @@ export function AppFrameVisualFixture({
     A context, not the landing route.
 
     The board this fixture exists to be compared against draws the console
-    *inside* a workspace — the switcher says `@seyi`, the tree is that
+    *inside* a workspace — the switcher says its handle, the tree is that
     workspace's, the note is one of its files. Starting at `LANDING_ROUTE`
     showed the switcher saying "Your context", which is a real state of the
     product and the wrong one to review the design in: every screenshot taken
     here was of the one screen the canvas has no artboard for.
   */
-  const [route, setRoute] = useState<ConsoleRoute>({
-    kind: "context",
-    slug: "seyi",
-    view: "browse",
-  });
   const current = selectedContext(data);
+  // The workspace the demo data selects, so the switcher, the strip and the tree name the same one.
+  const [route, setRoute] = useState<ConsoleRoute>(() => ({
+    kind: "context",
+    slug: current?.slug ?? "",
+    view: "browse",
+  }));
   /*
     The share sheet, mounted so `Phone-Share.dc.html` has something to be
     compared against. Drawing its button was not enough: the product raises the
@@ -204,7 +205,7 @@ export function AppFrameVisualFixture({
       `contexts` was `null` too, on the argument that the switcher above
       already offers them — which is true at a *pointer* width and false at the
       one this fixture is reviewed at. `Phone-Note.dc.html` opens with the
-      strip: `[S] @seyi`, then the other workspaces, then the pinned one. It is
+      strip: the person's own workspace, then the other workspaces, then the pinned one. It is
       the phone's whole way between contexts, there is no switcher up there,
       and a board that omitted it could not show the one control the artboard
       leads with.
@@ -297,11 +298,11 @@ export function AppFrameVisualFixture({
         explorer={
           <Explorer
             files={data.files}
-            contextLabel="@seyi"
+            contextLabel={current === null ? "Your context" : atName(current.slug)}
             activity={data.activity}
             /*
               THE ACCOUNT BUTTON AT THE FOOT OF THE COLUMN, as
-              `console/_layout` supplies it. The fixture's `public-worship`
+              `console/_layout` supplies it. The fixture's shared workspace
               has new activity, so the dot on the avatar is on this board.
             */
             workspaces={
@@ -530,7 +531,7 @@ function useFakeMeeting(active: boolean) {
       if (!live) return;
       await meetings.start({
         title: "Leads call",
-        destination: { kind: "personalInbox", contextSlug: "seyi", folder: INBOX_FOLDER },
+        destination: { kind: "personalInbox", contextSlug: "ada", folder: INBOX_FOLDER },
       });
     })();
     return () => {

@@ -51,7 +51,7 @@ import { LiveMeetingScreen } from "../meetings/LiveMeetingScreen";
  * Everything behind it is the suite's fakes — an in-memory store, a gateway
  * with no network, the notes-only recorder that opens no device — so nothing
  * here can reach a microphone, a bucket or an account. The data is invented:
- * a "Weekly sync" in `@seyi`'s demo tree. Same `EXPO_PUBLIC_E2E_FIXTURE` gate
+ * a "Weekly sync" in `@ada`'s demo tree. Same `EXPO_PUBLIC_E2E_FIXTURE` gate
  * as the rest of this folder.
  *
  * The screenshot harness is `scripts/capture-resume-shots.mjs`.
@@ -63,7 +63,7 @@ export function isResumeSurface(value: string | undefined): value is ResumeSurfa
 }
 
 const WORKSPACE_ID = "w1";
-const CONTEXT_SLUG = "seyi";
+const CONTEXT_SLUG = "ada";
 const MEETING_ID = "mtg_7k2m9p4q8r3s6t1v5wxy";
 const TITLE = "Weekly sync";
 const FOLDER = "1-projects/launch";
