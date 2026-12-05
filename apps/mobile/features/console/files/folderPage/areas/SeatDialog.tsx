@@ -6,13 +6,14 @@
  * the form has no field for a secret.
  */
 
+import { Dialog, DialogActions } from "../../../../design/components/Dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { radii, space } from "../../../../design/tokens";
+import { space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { OwnerSearch } from "../../owners";
 import { Chip, ReachFields } from "./ReachFields";
@@ -57,7 +58,6 @@ interface DocumentLike {
 
 export function SeatDialog({ seat, cardFor, isAgent, people, agents, label, canEdit, onSave, onClose, start }: SeatDialogProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const ids = useRef(0);
   const nextId = () => {
     ids.current += 1;
@@ -152,174 +152,162 @@ export function SeatDialog({ seat, cardFor, isAgent, people, agents, label, canE
   };
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
-      <Pressable style={styles.scrim} accessibilityLabel="Close" onPress={onClose}>
-        <Pressable style={styles.card} onPress={() => {}} accessibilityLabel="Seat" testID="seat-dialog">
-          <View style={styles.titleRow}>
-            <Text variant="paneTitle" role="heading" aria-level={2}>
-              {`${seat.name} seat`}
-            </Text>
-            <Pressable role="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8}>
-              <Icon name="close" size={14} color={colors.muted} />
-            </Pressable>
-          </View>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-            <Block title="Owner" hint={seat.ownerFrom === null ? undefined : `Follows ${lastSegment(seat.ownerFrom)}`}>
-              <SeatKindPicker kind={kind} canEdit={canEdit} onKind={changeKind} />
-              {kind === "person" ? (
-                <SeatPersonPicker owner={owner} search={people} label={label} canEdit={canEdit} onOwner={changeOwner} />
-              ) : kind === "agent" ? (
-                <SeatAgentPicker value={owner} agents={agents} label={label} canEdit={canEdit} fieldLabel="Agent" onAgent={changeOwner} testID="seat-agent-input" />
-              ) : null}
-            </Block>
+    <Dialog title={`${seat.name} seat`} onClose={onClose} closable testID="seat-dialog">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+        <Block title="Owner" hint={seat.ownerFrom === null ? undefined : `Follows ${lastSegment(seat.ownerFrom)}`}>
+          <SeatKindPicker kind={kind} canEdit={canEdit} onKind={changeKind} />
+          {kind === "person" ? (
+            <SeatPersonPicker owner={owner} search={people} label={label} canEdit={canEdit} onOwner={changeOwner} />
+          ) : kind === "agent" ? (
+            <SeatAgentPicker value={owner} agents={agents} label={label} canEdit={canEdit} fieldLabel="Agent" onAgent={changeOwner} testID="seat-agent-input" />
+          ) : null}
+        </Block>
 
-            {kind === "person" && ownerWord !== "" ? (
-              <Block title="Delegate" hint="Optional: one bot that acts for them in this area.">
-                <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel="None" fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
-                {delegateCard === null ? null : (
-                  <Block title={`How to reach ${label(delegateWord)}`}>
-                    <ReachFields
-                      key={`delegate:${delegateCard.holder}`}
-                      card={delegateCard}
-                      kind="agent"
-                      holderName={label(delegateWord)}
-                      idPrefix="seat-delegate"
-                      canEdit={canEdit}
-                      onChange={patchDelegate}
-                    />
-                  </Block>
-                )}
-              </Block>
-            ) : null}
-
-            {ownerCard === null ? null : (
-              <Block title={`How to reach ${label(ownerWord)}`}>
+        {kind === "person" && ownerWord !== "" ? (
+          <Block title="Delegate" hint="Optional: one bot that acts for them in this area.">
+            <SeatAgentPicker value={delegate} agents={agents} label={label} canEdit={canEdit} noneLabel="None" fieldLabel="Agent" onAgent={changeDelegate} testID="seat-delegate-input" />
+            {delegateCard === null ? null : (
+              <Block title={`How to reach ${label(delegateWord)}`}>
                 <ReachFields
-                  key={`owner:${ownerCard.holder}:${kindOf(ownerWord)}`}
-                  card={ownerCard}
-                  kind={kindOf(ownerWord)}
-                  holderName={label(ownerWord)}
-                  idPrefix="seat"
+                  key={`delegate:${delegateCard.holder}`}
+                  card={delegateCard}
+                  kind="agent"
+                  holderName={label(delegateWord)}
+                  idPrefix="seat-delegate"
                   canEdit={canEdit}
-                  onChange={patchOwner}
+                  onChange={patchDelegate}
                 />
               </Block>
             )}
+          </Block>
+        ) : null}
 
-            <Block title="Modes" hint="Labels, not rules. With no Manager the chart flags a gap.">
-              <View style={styles.chips}>
-                {MODES.map((mode) => (
-                  <Chip
-                    key={mode}
-                    role="checkbox"
-                    label={mode}
-                    on={modes.includes(mode)}
-                    hint={MODE_TIPS[mode]}
-                    disabled={!canEdit}
-                    onPress={() => toggleMode(mode)}
-                  />
-                ))}
-              </View>
-            </Block>
+        {ownerCard === null ? null : (
+          <Block title={`How to reach ${label(ownerWord)}`}>
+            <ReachFields
+              key={`owner:${ownerCard.holder}:${kindOf(ownerWord)}`}
+              card={ownerCard}
+              kind={kindOf(ownerWord)}
+              holderName={label(ownerWord)}
+              idPrefix="seat"
+              canEdit={canEdit}
+              onChange={patchOwner}
+            />
+          </Block>
+        )}
 
-            <Block title="Metric" hint="One per area; for another, add a sub-area. Readings go in this area's metrics.csv.">
-              {metrics.map((row) => (
-                <View key={row.id} style={styles.row}>
-                  <TextField
-                    label="Metric name"
-                    labelHidden
-                    placeholder="Metric"
-                    value={row.name}
-                    onChangeText={(name) => setMetric(row.id, { name })}
-                    editable={canEdit}
-                    containerStyle={styles.grow}
-                  />
-                  <TextField
-                    label="Target"
-                    labelHidden
-                    placeholder="target, e.g. 2 days"
-                    value={row.target}
-                    onChangeText={(target) => setMetric(row.id, { target })}
-                    editable={canEdit}
-                    containerStyle={styles.target}
-                  />
-                  {canEdit ? (
-                    <Remove label="Remove metric" onPress={() => setMetrics((now) => now.filter((each) => each.id !== row.id))} />
-                  ) : null}
-                </View>
-              ))}
-              {canEdit && metrics.length === 0 ? (
-                <Button
-                  label="+ Add metric"
-                  variant="dialog"
-                  onPress={() => {
-                    const id = nextId();
-                    setMetrics((now) => [...now, { id, name: "", target: "" }]);
-                  }}
-                  testID="seat-add-metric"
-                />
-              ) : null}
-            </Block>
+        <Block title="Modes" hint="Labels, not rules. With no Manager the chart flags a gap.">
+          <View style={styles.chips}>
+            {MODES.map((mode) => (
+              <Chip
+                key={mode}
+                role="checkbox"
+                label={mode}
+                on={modes.includes(mode)}
+                hint={MODE_TIPS[mode]}
+                disabled={!canEdit}
+                onPress={() => toggleMode(mode)}
+              />
+            ))}
+          </View>
+        </Block>
 
-            <Block title="Needs approval" hint="Agents read these before they act.">
-              {approvals.map((row) => (
-                <View key={row.id} style={styles.row}>
-                  <TextField
-                    label="Approval rule"
-                    labelHidden
-                    placeholder="e.g. Spending over $20 needs the owner's approval."
-                    value={row.text}
-                    onChangeText={(text) => setApproval(row.id, text)}
-                    editable={canEdit}
-                    containerStyle={styles.grow}
-                  />
-                  {canEdit ? (
-                    <Remove
-                      label="Remove rule"
-                      onPress={() => setApprovals((now) => now.filter((each) => each.id !== row.id))}
-                    />
-                  ) : null}
-                </View>
-              ))}
+        <Block title="Metric" hint="One per area; for another, add a sub-area. Readings go in this area's metrics.csv.">
+          {metrics.map((row) => (
+            <View key={row.id} style={styles.row}>
+              <TextField
+                label="Metric name"
+                labelHidden
+                placeholder="Metric"
+                value={row.name}
+                onChangeText={(name) => setMetric(row.id, { name })}
+                editable={canEdit}
+                containerStyle={styles.grow}
+              />
+              <TextField
+                label="Target"
+                labelHidden
+                placeholder="target, e.g. 2 days"
+                value={row.target}
+                onChangeText={(target) => setMetric(row.id, { target })}
+                editable={canEdit}
+                containerStyle={styles.target}
+              />
               {canEdit ? (
-                <Button
-                  label="+ Add a rule"
-                  variant="dialog"
-                  onPress={() => {
-                    const id = nextId();
-                    setApprovals((now) => [...now, { id, text: "" }]);
-                  }}
-                  testID="seat-add-rule"
-                />
+                <Remove label="Remove metric" onPress={() => setMetrics((now) => now.filter((each) => each.id !== row.id))} />
               ) : null}
-            </Block>
-          </ScrollView>
+            </View>
+          ))}
+          {canEdit && metrics.length === 0 ? (
+            <Button
+              label="+ Add metric"
+              variant="dialog"
+              onPress={() => {
+                const id = nextId();
+                setMetrics((now) => [...now, { id, name: "", target: "" }]);
+              }}
+              testID="seat-add-metric"
+            />
+          ) : null}
+        </Block>
 
-          <View style={styles.footer}>
-            {problem === null ? null : (
-              <Text variant="error" role="alert" testID="seat-problem">
-                {problem}
-              </Text>
-            )}
-            <Text variant="foot" testID="seat-saves-to">
-              {`Written to ${seat.about.target}`}
-            </Text>
-            <View style={styles.actions}>
-              <Button label={canEdit ? "Cancel" : "Close"} variant="dialog" onPress={onClose} />
+        <Block title="Needs approval" hint="Agents read these before they act.">
+          {approvals.map((row) => (
+            <View key={row.id} style={styles.row}>
+              <TextField
+                label="Approval rule"
+                labelHidden
+                placeholder="e.g. Spending over $20 needs the owner's approval."
+                value={row.text}
+                onChangeText={(text) => setApproval(row.id, text)}
+                editable={canEdit}
+                containerStyle={styles.grow}
+              />
               {canEdit ? (
-                <Button
-                  label={busy ? "Saving…" : "Save"}
-                  variant="dialogPrimary"
-                  disabled={busy}
-                  onPress={() => void save()}
-                  testID="seat-save"
+                <Remove
+                  label="Remove rule"
+                  onPress={() => setApprovals((now) => now.filter((each) => each.id !== row.id))}
                 />
               ) : null}
             </View>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          ))}
+          {canEdit ? (
+            <Button
+              label="+ Add a rule"
+              variant="dialog"
+              onPress={() => {
+                const id = nextId();
+                setApprovals((now) => [...now, { id, text: "" }]);
+              }}
+              testID="seat-add-rule"
+            />
+          ) : null}
+        </Block>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        {problem === null ? null : (
+          <Text variant="error" role="alert" testID="seat-problem">
+            {problem}
+          </Text>
+        )}
+        <Text variant="foot" testID="seat-saves-to">
+          {`Written to ${seat.about.target}`}
+        </Text>
+        <DialogActions>
+          <Button label={canEdit ? "Cancel" : "Close"} variant="dialog" onPress={onClose} />
+          {canEdit ? (
+            <Button
+              label={busy ? "Saving…" : "Save"}
+              variant="dialogPrimary"
+              disabled={busy}
+              onPress={() => void save()}
+              testID="seat-save"
+            />
+          ) : null}
+        </DialogActions>
+      </View>
+    </Dialog>
   );
 }
 
@@ -349,23 +337,8 @@ function lastSegment(folder: string): string {
   return folder.slice(folder.lastIndexOf("/") + 1);
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = (_colors: Colors) =>
   StyleSheet.create({
-    scrim: { flex: 1, backgroundColor: "rgba(3,3,4,.72)", alignItems: "center", justifyContent: "center", padding: 24 },
-    card: {
-      width: "100%",
-      maxWidth: 440,
-      maxHeight: "90%",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      paddingVertical: 20,
-      paddingHorizontal: 20,
-      gap: space.x3,
-      boxShadow: "0 40px 100px -30px rgba(0,0,0,1)",
-    },
-    titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     scroll: { flexGrow: 0 },
     body: { gap: space.x4 },
     block: { gap: space.x2 },
@@ -374,5 +347,4 @@ const makeStyles = (colors: Colors) =>
     grow: { flex: 1, minWidth: 0 },
     target: { width: 130 },
     footer: { gap: space.x2 },
-    actions: { flexDirection: "row", gap: 10, justifyContent: "flex-end" },
   });

@@ -26,8 +26,9 @@
  * named at the foot — there is no Save button to forget.
  */
 
+import { Dialog, DialogActions } from "../../../design/components/Dialog";
 import { useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
@@ -143,115 +144,103 @@ export function StatusesDialog({
   );
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={onClose} visible>
-      <Pressable style={styles.scrim} accessibilityLabel="Close" onPress={onClose}>
-        <Pressable style={styles.card} onPress={() => {}} accessibilityLabel="Statuses" testID="statuses-dialog">
-          <View style={styles.titleRow}>
-            <Text variant="paneTitle" role="heading" aria-level={2}>
-              Statuses
-            </Text>
-            <Pressable role="button" accessibilityLabel="Done" onPress={onClose} hitSlop={8} testID="statuses-close">
-              <Icon name="close" size={14} color={colors.muted} />
-            </Pressable>
-          </View>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.groups}>
-            {GROUPS.map((group) => (
-              <View key={group} style={styles.group} testID={`statuses-group-${group}`}>
-                <View style={styles.groupHead}>
-                  <Text variant="rowTitle" style={{ color: toneColor(colors, group) }}>
-                    {GROUP_LABELS[group]}
-                  </Text>
-                  <Pressable
-                    role="button"
-                    accessibilityLabel={`Add a status to ${GROUP_LABELS[group]}`}
-                    onPress={() => startTyping({ kind: "add", group }, "")}
-                    hitSlop={8}
-                    disabled={busy}
-                    testID={`statuses-add-${group}`}
-                  >
-                    <Icon name="plus" size={16} color={colors.muted} />
-                  </Pressable>
-                </View>
-                {list[group].map((word, at) =>
-                  typing?.kind === "rename" && typing.word === word ? (
-                    <View key={word.toLowerCase()} style={styles.row}>
-                      {field(`Rename ${word}`)}
-                    </View>
-                  ) : (
-                    <Row
-                      key={word.toLowerCase()}
-                      word={word}
-                      group={group}
-                      first={at === 0}
-                      last={at === list[group].length - 1}
-                      only={list[group].length === 1}
-                      disabled={busy}
-                      onRename={() => startTyping({ kind: "rename", word }, word)}
-                      onMove={(by) => void run(() => edits.save(moveStatus(list, word, by)))}
-                      onMoveTo={(to) => void run(() => edits.save(placeStatus(list, word, to)))}
-                      onDelete={() => void remove(word)}
-                    />
-                  ),
-                )}
-                {typing?.kind === "add" && typing.group === group ? <View style={styles.row}>{field(`New ${GROUP_LABELS[group]} status`)}</View> : null}
-              </View>
-            ))}
-            {undeclared.length === 0 ? null : (
-              <View style={[styles.group, styles.inUse]} testID="statuses-in-use">
-                <View style={styles.groupHead}>
-                  <Text variant="rowTitle" style={styles.inUseHead}>
-                    Used here, not in this list
-                  </Text>
-                </View>
-                {undeclared.map((each) => (
-                  <InUse
-                    key={each.word.toLowerCase()}
-                    each={each}
-                    disabled={busy}
-                    onAdd={(group) => void run(() => edits.save(placeStatus(list, each.word, group)))}
-                    onMerge={(into) => void merge(each.word, into)}
-                  />
-                ))}
-              </View>
-            )}
-          </ScrollView>
-          {pending !== null ? (
-            <View style={styles.confirm} testID="statuses-confirm">
-              <Text variant="tree" style={styles.confirmText}>
-                {confirmSentence(pending)}
+    <Dialog title="Statuses" onClose={onClose} closable testID="statuses-dialog">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.groups}>
+        {GROUPS.map((group) => (
+          <View key={group} style={styles.group} testID={`statuses-group-${group}`}>
+            <View style={styles.groupHead}>
+              <Text variant="rowTitle" style={{ color: toneColor(colors, group) }}>
+                {GROUP_LABELS[group]}
               </Text>
-              <View style={styles.actions}>
-                <Button label="Cancel" variant="dialog" onPress={() => setPending(null)} />
-                <Button
-                  label={`${pending.verb === "Merge" ? "Change" : `${pending.verb} on`} ${pending.plan.paths.length === 1 ? "1 note" : `${pending.plan.paths.length} notes`}`}
-                  variant={pending.verb === "Delete" ? "dialogDanger" : "dialogPrimary"}
-                  onPress={() => {
-                    const plan = pending.plan;
-                    setPending(null);
-                    void run(() => edits.apply(plan));
-                  }}
-                  testID="statuses-confirm-go"
-                />
-              </View>
+              <Pressable
+                role="button"
+                accessibilityLabel={`Add a status to ${GROUP_LABELS[group]}`}
+                onPress={() => startTyping({ kind: "add", group }, "")}
+                hitSlop={8}
+                disabled={busy}
+                testID={`statuses-add-${group}`}
+              >
+                <Icon name="plus" size={16} color={colors.muted} />
+              </Pressable>
             </View>
-          ) : null}
-          {problem !== null ? (
-            <Text variant="treeMeta" style={styles.problem} role="alert" testID="statuses-problem">
-              {problem}
-            </Text>
-          ) : busy ? (
-            <Text variant="treeMeta" style={styles.foot} role="status">
-              Saving…
-            </Text>
-          ) : null}
-          <Text variant="treeMeta" style={styles.foot} testID="statuses-saves-to">
-            {inherited === null
-              ? `Saves to ${edits.savesTo ?? "this folder"}. Subfolders use this list unless they have their own.`
-              : `This list belongs to ${inherited} and saves to ${edits.savesTo ?? "its front note"}, so changes apply there too.`}
+            {list[group].map((word, at) =>
+              typing?.kind === "rename" && typing.word === word ? (
+                <View key={word.toLowerCase()} style={styles.row}>
+                  {field(`Rename ${word}`)}
+                </View>
+              ) : (
+                <Row
+                  key={word.toLowerCase()}
+                  word={word}
+                  group={group}
+                  first={at === 0}
+                  last={at === list[group].length - 1}
+                  only={list[group].length === 1}
+                  disabled={busy}
+                  onRename={() => startTyping({ kind: "rename", word }, word)}
+                  onMove={(by) => void run(() => edits.save(moveStatus(list, word, by)))}
+                  onMoveTo={(to) => void run(() => edits.save(placeStatus(list, word, to)))}
+                  onDelete={() => void remove(word)}
+                />
+              ),
+            )}
+            {typing?.kind === "add" && typing.group === group ? <View style={styles.row}>{field(`New ${GROUP_LABELS[group]} status`)}</View> : null}
+          </View>
+        ))}
+        {undeclared.length === 0 ? null : (
+          <View style={[styles.group, styles.inUse]} testID="statuses-in-use">
+            <View style={styles.groupHead}>
+              <Text variant="rowTitle" style={styles.inUseHead}>
+                Used here, not in this list
+              </Text>
+            </View>
+            {undeclared.map((each) => (
+              <InUse
+                key={each.word.toLowerCase()}
+                each={each}
+                disabled={busy}
+                onAdd={(group) => void run(() => edits.save(placeStatus(list, each.word, group)))}
+                onMerge={(into) => void merge(each.word, into)}
+              />
+            ))}
+          </View>
+        )}
+      </ScrollView>
+      {pending !== null ? (
+        <View style={styles.confirm} testID="statuses-confirm">
+          <Text variant="tree" style={styles.confirmText}>
+            {confirmSentence(pending)}
           </Text>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          <DialogActions>
+            <Button label="Cancel" variant="dialog" onPress={() => setPending(null)} />
+            <Button
+              label={`${pending.verb === "Merge" ? "Change" : `${pending.verb} on`} ${pending.plan.paths.length === 1 ? "1 note" : `${pending.plan.paths.length} notes`}`}
+              variant={pending.verb === "Delete" ? "dialogDanger" : "dialogPrimary"}
+              onPress={() => {
+                const plan = pending.plan;
+                setPending(null);
+                void run(() => edits.apply(plan));
+              }}
+              testID="statuses-confirm-go"
+            />
+          </DialogActions>
+        </View>
+      ) : null}
+      {problem !== null ? (
+        <Text variant="treeMeta" style={styles.problem} role="alert" testID="statuses-problem">
+          {problem}
+        </Text>
+      ) : busy ? (
+        <Text variant="treeMeta" style={styles.foot} role="status">
+          Saving…
+        </Text>
+      ) : null}
+      <Text variant="treeMeta" style={styles.foot} testID="statuses-saves-to">
+        {inherited === null
+          ? `Saves to ${edits.savesTo ?? "this folder"}. Subfolders use this list unless they have their own.`
+          : `This list belongs to ${inherited} and saves to ${edits.savesTo ?? "its front note"}, so changes apply there too.`}
+      </Text>
+    </Dialog>
   );
 }
 
@@ -389,21 +378,6 @@ function Row({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: { flex: 1, backgroundColor: "rgba(3,3,4,.72)", alignItems: "center", justifyContent: "center", padding: 24 },
-    card: {
-      width: "100%",
-      maxWidth: 400,
-      maxHeight: "90%",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      paddingVertical: 20,
-      paddingHorizontal: 20,
-      gap: space.x3,
-      boxShadow: "0 40px 100px -30px rgba(0,0,0,1)",
-    },
-    titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     scroll: { flexGrow: 0 },
     groups: { gap: space.x4 },
     group: { gap: space.x1 },

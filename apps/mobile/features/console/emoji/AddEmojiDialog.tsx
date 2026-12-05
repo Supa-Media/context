@@ -7,8 +7,9 @@
  * the name somebody was already reaching for.
  */
 
+import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { useEffect, useRef, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Image, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { CUSTOM_EMOJI_MAX_BYTES, CUSTOM_EMOJI_NAME, customEmojiNameFrom } from "@context/shared";
 
 import { Button, PressRow } from "../../design/components/Button";
@@ -136,124 +137,117 @@ export function AddEmojiDialog({
   }
 
   return (
-    <Modal transparent animationType="fade" onRequestClose={() => onClose(null)} visible>
-      <Pressable style={styles.scrim} accessibilityLabel="Close" onPress={() => onClose(null)}>
-        <Pressable style={styles.card} onPress={() => {}} accessibilityLabel="Add a custom emoji">
-          <Text variant="paneTitle" role="heading" aria-level={2}>
-            Add a custom emoji
+    <Dialog title="Add a custom emoji" onClose={() => onClose(null)}>
+      {canSearch ? (
+        <View style={styles.tabs} role="tablist">
+          {(["upload", "slackmojis"] as const).map((key) => (
+            <PressRow
+              key={key}
+              role="tab"
+              selected={tab === key}
+              accessibilityLabel={key === "upload" ? "Upload" : "Search Slackmojis"}
+              onPress={() => setTab(key)}
+              style={[styles.tab, tab === key ? styles.tabOn : null]}
+            >
+              <Text variant="mini">{key === "upload" ? "Upload" : "Search Slackmojis"}</Text>
+            </PressRow>
+          ))}
+        </View>
+      ) : null}
+
+      {tab === "upload" ? (
+        <View style={styles.uploadRow}>
+          <View style={styles.drop}>
+            {file === null ? null : <Image source={{ uri: file.src }} style={styles.big} resizeMode="contain" />}
+            <Button label={file === null ? "Choose a picture…" : "Choose another"} onPress={() => void choose()} variant="dialog" />
+          </View>
+          <Text variant="hint" style={styles.flex}>
+            PNG, JPEG, GIF or WebP, up to {CUSTOM_EMOJI_MAX_BYTES / 1_000_000} MB. GIFs stay animated. Square pictures look best.
           </Text>
-          {canSearch ? (
-            <View style={styles.tabs} role="tablist">
-              {(["upload", "slackmojis"] as const).map((key) => (
-                <PressRow
-                  key={key}
-                  role="tab"
-                  selected={tab === key}
-                  accessibilityLabel={key === "upload" ? "Upload" : "Search Slackmojis"}
-                  onPress={() => setTab(key)}
-                  style={[styles.tab, tab === key ? styles.tabOn : null]}
-                >
-                  <Text variant="mini">{key === "upload" ? "Upload" : "Search Slackmojis"}</Text>
-                </PressRow>
-              ))}
-            </View>
-          ) : null}
-
-          {tab === "upload" ? (
-            <View style={styles.uploadRow}>
-              <View style={styles.drop}>
-                {file === null ? null : <Image source={{ uri: file.src }} style={styles.big} resizeMode="contain" />}
-                <Button label={file === null ? "Choose a picture…" : "Choose another"} onPress={() => void choose()} variant="dialog" />
-              </View>
-              <Text variant="hint" style={styles.flex}>
-                PNG, JPEG, GIF or WebP, up to {CUSTOM_EMOJI_MAX_BYTES / 1_000_000} MB. GIFs stay animated. Square pictures look best.
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.searchBox}>
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search Slackmojis"
-                accessibilityLabel="Search Slackmojis"
-                autoFocus
-                style={[styles.input, fieldFont]}
-              />
-              <ScrollView style={styles.results} contentContainerStyle={styles.grid}>
-                {(results ?? []).map((result) => (
-                  <PressRow
-                    key={result.url}
-                    accessibilityLabel={`:${result.name}:`}
-                    selected={chosen?.url === result.url}
-                    onPress={() => pick(result)}
-                    style={[styles.tile, chosen?.url === result.url ? styles.tileOn : null]}
-                  >
-                    {previews[result.url] === undefined ? (
-                      <View style={styles.small} />
-                    ) : (
-                      <Image source={{ uri: previews[result.url] }} style={styles.small} resizeMode="contain" />
-                    )}
-                    <Text variant="treeMetaMono" numberOfLines={1} style={styles.tileName}>
-                      {result.name}
-                    </Text>
-                  </PressRow>
-                ))}
-              </ScrollView>
-              <Text variant="hint">
-                {searching
-                  ? "Searching…"
-                  : results !== null && results.length === 0
-                    ? "Nothing on Slackmojis by that name."
-                    : "From slackmojis.com, fetched by Context. Adding copies it into this workspace."}
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.nameRow}>
-            <Text variant="mini">Name</Text>
-            <View style={styles.nameField}>
-              <Text variant="mono" style={styles.colon}>:</Text>
-              <TextInput
-                value={name}
-                onChangeText={(next) => {
-                  setNameTouched(true);
-                  setName(next.toLowerCase().replace(/\s+/g, "-"));
-                }}
-                accessibilityLabel="Emoji name"
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={[styles.input, styles.flex, fieldFont]}
-              />
-              <Text variant="mono" style={styles.colon}>:</Text>
-            </View>
-            {taken.includes(name) ? (
+        </View>
+      ) : (
+        <View style={styles.searchBox}>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search Slackmojis"
+            accessibilityLabel="Search Slackmojis"
+            autoFocus
+            style={[styles.input, fieldFont]}
+          />
+          <ScrollView style={styles.results} contentContainerStyle={styles.grid}>
+            {(results ?? []).map((result) => (
               <PressRow
-                accessibilityLabel="Replace the existing one"
-                role="button"
-                ariaChecked={replace}
-                onPress={() => setReplace((value) => !value)}
-                style={styles.replace}
+                key={result.url}
+                accessibilityLabel={`:${result.name}:`}
+                selected={chosen?.url === result.url}
+                onPress={() => pick(result)}
+                style={[styles.tile, chosen?.url === result.url ? styles.tileOn : null]}
               >
-                <Text variant="hint">{replace ? "☑" : "☐"} Replace the existing :{name}:</Text>
+                {previews[result.url] === undefined ? (
+                  <View style={styles.small} />
+                ) : (
+                  <Image source={{ uri: previews[result.url] }} style={styles.small} resizeMode="contain" />
+                )}
+                <Text variant="treeMetaMono" numberOfLines={1} style={styles.tileName}>
+                  {result.name}
+                </Text>
               </PressRow>
-            ) : null}
-            {problem !== null && name !== "" ? <Text variant="error">{problem}</Text> : null}
-          </View>
+            ))}
+          </ScrollView>
+          <Text variant="hint">
+            {searching
+              ? "Searching…"
+              : results !== null && results.length === 0
+                ? "Nothing on Slackmojis by that name."
+                : "From slackmojis.com, fetched by Context. Adding copies it into this workspace."}
+          </Text>
+        </View>
+      )}
 
-          {error !== null ? <Text variant="error">{error}</Text> : null}
-          <Text variant="hint">Everyone in this workspace can use it.</Text>
-          <View style={styles.actions}>
-            <Button label="Cancel" onPress={() => onClose(null)} variant="dialog" />
-            <Button
-              label={busy ? "Adding…" : name === "" ? "Add emoji" : `Add :${name}:`}
-              onPress={() => void submit()}
-              variant="dialogPrimary"
-              disabled={!ready}
-            />
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      <View style={styles.nameRow}>
+        <Text variant="mini">Name</Text>
+        <View style={styles.nameField}>
+          <Text variant="mono" style={styles.colon}>:</Text>
+          <TextInput
+            value={name}
+            onChangeText={(next) => {
+              setNameTouched(true);
+              setName(next.toLowerCase().replace(/\s+/g, "-"));
+            }}
+            accessibilityLabel="Emoji name"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[styles.input, styles.flex, fieldFont]}
+          />
+          <Text variant="mono" style={styles.colon}>:</Text>
+        </View>
+        {taken.includes(name) ? (
+          <PressRow
+            accessibilityLabel="Replace the existing one"
+            role="button"
+            ariaChecked={replace}
+            onPress={() => setReplace((value) => !value)}
+            style={styles.replace}
+          >
+            <Text variant="hint">{replace ? "☑" : "☐"} Replace the existing :{name}:</Text>
+          </PressRow>
+        ) : null}
+        {problem !== null && name !== "" ? <Text variant="error">{problem}</Text> : null}
+      </View>
+
+      {error !== null ? <Text variant="error">{error}</Text> : null}
+      <Text variant="hint">Everyone in this workspace can use it.</Text>
+      <DialogActions>
+        <Button label="Cancel" onPress={() => onClose(null)} variant="dialog" />
+        <Button
+          label={busy ? "Adding…" : name === "" ? "Add emoji" : `Add :${name}:`}
+          onPress={() => void submit()}
+          variant="dialogPrimary"
+          disabled={!ready}
+        />
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -277,26 +271,6 @@ function contentTypeOf(fileName: string): string {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: {
-      flex: 1,
-      backgroundColor: "rgba(3,3,4,.72)",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 24,
-    },
-    card: {
-      width: "100%",
-      maxWidth: 560,
-      maxHeight: "92%",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-      paddingVertical: 22,
-      paddingHorizontal: 24,
-      gap: 14,
-      boxShadow: "0 40px 100px -30px rgba(0,0,0,1)",
-    },
     tabs: { flexDirection: "row", gap: 16, borderBottomWidth: 1, borderColor: colors.lineStrong },
     tab: { paddingVertical: 8, borderBottomWidth: 2, borderColor: "transparent" },
     tabOn: { borderColor: colors.accent },
@@ -337,5 +311,4 @@ const makeStyles = (colors: Colors) =>
     nameField: { flexDirection: "row", alignItems: "center", gap: 4 },
     colon: { color: colors.muted },
     replace: { alignSelf: "flex-start", paddingVertical: 4 },
-    actions: { flexDirection: "row", gap: 10, justifyContent: "flex-end" },
   });

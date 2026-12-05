@@ -1,4 +1,5 @@
 import { describeForPerson, reportDevice } from "./device";
+import { DialogActions } from "../design/components/Dialog";
 import { useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../design/components/Button";
@@ -33,7 +34,6 @@ export function appAndDevice(): string {
 }
 
 export function FeedbackForm({
-  title,
   message,
   onMessage,
   aboutError,
@@ -48,7 +48,6 @@ export function FeedbackForm({
   onCancel,
   onSend,
 }: {
-  title: string;
   message: string;
   onMessage: (next: string) => void;
   aboutError: boolean;
@@ -72,9 +71,6 @@ export function FeedbackForm({
 
   return (
     <View style={styles.form}>
-      <Text variant="paneTitle" role="heading" aria-level={2}>
-        {title}
-      </Text>
       <Text variant="eyebrow">What happened?</Text>
       <TextInput
         style={[styles.message, fieldFont]}
@@ -152,7 +148,7 @@ export function FeedbackForm({
         <Text variant="hint" style={styles.consent}>
           Goes to the Context team only. We may reply by email.
         </Text>
-        <View style={styles.buttons}>
+        <DialogActions>
           <Button label="Cancel" variant="dialog" onPress={onCancel} testID="feedback-cancel" />
           <Button
             label={sending ? "Sending…" : "Send report"}
@@ -161,7 +157,7 @@ export function FeedbackForm({
             disabled={!ready}
             testID="feedback-send"
           />
-        </View>
+        </DialogActions>
       </View>
     </View>
   );
@@ -284,5 +280,4 @@ const makeStyles = (colors: Colors) =>
     log: { fontSize: t.label, lineHeight: 17, color: colors.text2 },
     foot: { gap: 10, marginTop: 2 },
     consent: { color: colors.muted },
-    buttons: { flexDirection: "row", gap: 10, justifyContent: "flex-end" },
   });

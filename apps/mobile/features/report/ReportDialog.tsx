@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Dialog, DialogActions } from "../design/components/Dialog";
+import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
@@ -92,135 +93,104 @@ export function ReportDialogView({
   const dismissable = phase.kind !== "sending";
 
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={dismissable ? onClose : () => {}}>
-      <Pressable
-        style={[styles.scrim, sheet ? styles.scrimSheet : null]}
-        accessibilityLabel="Close"
-        onPress={dismissable && details.trim() === "" ? onClose : undefined}
-        testID="report-dialog"
-      >
-        <Pressable style={[styles.card, sheet ? styles.sheet : null]} onPress={() => {}}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-            {editing ? (
-              <View style={styles.form}>
-                <Text variant="paneTitle" role="heading" aria-level={2}>
-                  {person === null ? "Report" : "Report or block"}
-                </Text>
-                <Text variant="eyebrow">What's wrong?</Text>
-                <View style={styles.list} role="radiogroup">
-                  {REPORT_REASONS.map((key, index) => (
-                    <Pressable
-                      key={key}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: reason === key }}
-                      accessibilityLabel={REPORT_REASON_LABELS[key]}
-                      onPress={() => setReason(key)}
-                      style={[styles.item, index === 0 ? styles.itemFirst : null]}
-                      testID={`report-reason-${key}`}
-                    >
-                      <View style={[styles.radio, reason === key ? styles.radioOn : null]} />
-                      <Text variant="rowTitle">{REPORT_REASON_LABELS[key]}</Text>
-                    </Pressable>
-                  ))}
+    <Dialog
+      title={editing ? (person === null ? "Report" : "Report or block") : "Thanks, we got it"}
+      onClose={onClose}
+      // A scrim tap would throw away what somebody typed.
+      dismissable={dismissable && details.trim() === ""}
+      sheet={sheet}
+      testID="report-dialog"
+    >
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+        {editing ? (
+          <View style={styles.form}>
+            <Text variant="eyebrow">What's wrong?</Text>
+            <View style={styles.list} role="radiogroup">
+              {REPORT_REASONS.map((key, index) => (
+                <Pressable
+                  key={key}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: reason === key }}
+                  accessibilityLabel={REPORT_REASON_LABELS[key]}
+                  onPress={() => setReason(key)}
+                  style={[styles.item, index === 0 ? styles.itemFirst : null]}
+                  testID={`report-reason-${key}`}
+                >
+                  <View style={[styles.radio, reason === key ? styles.radioOn : null]} />
+                  <Text variant="rowTitle">{REPORT_REASON_LABELS[key]}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text variant="eyebrow">Anything we should know? (optional)</Text>
+            <TextInput
+              style={[styles.details, fieldFont]}
+              value={details}
+              onChangeText={setDetails}
+              placeholder="What happened"
+              placeholderTextColor={colors.muted}
+              multiline
+              maxLength={DETAILS_MAX}
+              accessibilityLabel="Anything we should know?"
+              testID="report-details"
+            />
+            {person === null ? null : (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: alsoBlock }}
+                accessibilityLabel={`Also block ${personLabel(person)}`}
+                onPress={() => setAlsoBlock(!alsoBlock)}
+                style={styles.blockRow}
+                testID="report-also-block"
+              >
+                <View style={[styles.box, alsoBlock ? styles.boxOn : null]}>
+                  {alsoBlock ? <Text style={styles.tick}>✓</Text> : null}
                 </View>
-                <Text variant="eyebrow">Anything we should know? (optional)</Text>
-                <TextInput
-                  style={[styles.details, fieldFont]}
-                  value={details}
-                  onChangeText={setDetails}
-                  placeholder="What happened"
-                  placeholderTextColor={colors.muted}
-                  multiline
-                  maxLength={DETAILS_MAX}
-                  accessibilityLabel="Anything we should know?"
-                  testID="report-details"
-                />
-                {person === null ? null : (
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: alsoBlock }}
-                    accessibilityLabel={`Also block ${personLabel(person)}`}
-                    onPress={() => setAlsoBlock(!alsoBlock)}
-                    style={styles.blockRow}
-                    testID="report-also-block"
-                  >
-                    <View style={[styles.box, alsoBlock ? styles.boxOn : null]}>
-                      {alsoBlock ? <Text style={styles.tick}>✓</Text> : null}
-                    </View>
-                    <View style={styles.grow}>
-                      <Text variant="rowTitle">{`Also block ${personLabel(person)}`}</Text>
-                      <Text variant="rowSub">
-                        Nothing they share with you or invite you to will reach you. They are not told.
-                      </Text>
-                    </View>
-                  </Pressable>
-                )}
-                {phase.kind === "failed" ? (
-                  <Text variant="rowSub" style={styles.problem} testID="report-failed">
-                    {phase.message}
+                <View style={styles.grow}>
+                  <Text variant="rowTitle">{`Also block ${personLabel(person)}`}</Text>
+                  <Text variant="rowSub">
+                    Nothing they share with you or invite you to will reach you. They are not told.
                   </Text>
-                ) : null}
-                <Text variant="hint" style={styles.consent}>
-                  Goes to the Context team, who review every report within 24 hours. The note's text is not sent.
-                </Text>
-                <View style={styles.buttons}>
-                  <Button label="Cancel" variant="dialog" onPress={onClose} testID="report-cancel" />
-                  <Button
-                    label={phase.kind === "sending" ? "Sending…" : "Send report"}
-                    variant="dialogPrimary"
-                    onPress={send}
-                    disabled={!canSend(reason, details) || phase.kind === "sending"}
-                    testID="report-send"
-                  />
                 </View>
-              </View>
-            ) : (
-              <View style={styles.form} testID="report-sent">
-                <Text variant="paneTitle" role="heading" aria-level={2}>
-                  Thanks, we got it
-                </Text>
-                <Text variant="paneSub">
-                  {`Report ${phase.code}. We review every report within 24 hours.${
-                    phase.blocked && person !== null ? ` ${personLabel(person)} is blocked.` : ""
-                  }`}
-                </Text>
-                <View style={styles.buttons}>
-                  <Button label="Done" variant="dialogPrimary" onPress={onClose} testID="report-done" />
-                </View>
-              </View>
+              </Pressable>
             )}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+            {phase.kind === "failed" ? (
+              <Text variant="rowSub" style={styles.problem} testID="report-failed">
+                {phase.message}
+              </Text>
+            ) : null}
+            <Text variant="hint" style={styles.consent}>
+              Goes to the Context team, who review every report within 24 hours. The note's text is not sent.
+            </Text>
+            <DialogActions>
+              <Button label="Cancel" variant="dialog" onPress={onClose} testID="report-cancel" />
+              <Button
+                label={phase.kind === "sending" ? "Sending…" : "Send report"}
+                variant="dialogPrimary"
+                onPress={send}
+                disabled={!canSend(reason, details) || phase.kind === "sending"}
+                testID="report-send"
+              />
+            </DialogActions>
+          </View>
+        ) : (
+          <View style={styles.form} testID="report-sent">
+            <Text variant="paneSub">
+              {`Report ${phase.code}. We review every report within 24 hours.${
+                phase.blocked && person !== null ? ` ${personLabel(person)} is blocked.` : ""
+              }`}
+            </Text>
+            <DialogActions>
+              <Button label="Done" variant="dialogPrimary" onPress={onClose} testID="report-done" />
+            </DialogActions>
+          </View>
+        )}
+      </ScrollView>
+    </Dialog>
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    scrim: {
-      flex: 1,
-      backgroundColor: colors.scrim,
-      alignItems: "center",
-      justifyContent: "center",
-      padding: 24,
-    },
-    scrimSheet: { justifyContent: "flex-end", padding: 0 },
-    card: {
-      width: "100%",
-      maxWidth: 480,
-      maxHeight: "90%",
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.card,
-      backgroundColor: colors.surface2,
-    },
-    sheet: {
-      maxWidth: undefined,
-      borderBottomLeftRadius: 0,
-      borderBottomRightRadius: 0,
-      borderBottomWidth: 0,
-    },
     body: { paddingVertical: 20, paddingHorizontal: 20 },
     form: { gap: 10 },
     list: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.lg, overflow: "hidden" },
@@ -266,5 +236,4 @@ const makeStyles = (colors: Colors) =>
     grow: { flex: 1, minWidth: 0, gap: 1 },
     problem: { color: colors.critText },
     consent: { color: colors.muted },
-    buttons: { flexDirection: "row", gap: 10, justifyContent: "flex-end" },
   });
