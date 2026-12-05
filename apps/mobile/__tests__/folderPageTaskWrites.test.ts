@@ -32,6 +32,7 @@ import type { TaskHost } from "../features/console/files/folderPage/tasks/taskHo
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
+import { wroteMessage } from "../features/console/files/folderPage/tasks/taskEdits";
 
 const roots: (() => void)[] = [];
 
@@ -235,5 +236,25 @@ describe("who may", () => {
     // Not even the about note's: it shows as words under the title, not as a file (2026-10-09).
     const text = strip(document.body.textContent) + strip(view.textContent);
     expect(text).not.toMatch(/\bp[0-3]\b|frontmatter|markdown|\.md\b|overview/i);
+  });
+});
+
+describe("the Projects toast, with the redesign on", () => {
+  // Urkel's wording (2026-12-05): what was written, to which note, and how many others a rank moved.
+  test("says what was written and to which note", () => {
+    expect(wroteMessage("projects/x/about.md", [["priority", "3"]])).toBe("Wrote priority: 3 to projects/x/about.md");
+  });
+
+  test("a cleared value reads as none, and several changes are listed in order", () => {
+    expect(wroteMessage("projects/x/about.md", [["priority", null]])).toBe("Wrote priority: none to projects/x/about.md");
+    expect(wroteMessage("projects/x/about.md", [["status", "Done"], ["owner", ["@ada", "@bo"]]])).toBe(
+      "Wrote status: Done; owner: @ada, @bo to projects/x/about.md",
+    );
+  });
+
+  test("the others a rank renumbered come after, with a dot", () => {
+    expect(wroteMessage("projects/x/about.md", [["priority", "1"]], "4 others renumbered")).toBe(
+      "Wrote priority: 1 to projects/x/about.md · 4 others renumbered",
+    );
   });
 });
