@@ -83,6 +83,33 @@ async function inTurns(items, limit, work) {
   return out;
 }
 
+/**
+ * `store` with its tree listing asked once for this call: every day's search in a workspace lists the same tree, and
+ * asking for it again per day carried the whole listing into the gateway up to 28 times in one call. The listing is a
+ * snapshot for this call only; nothing outlives it.
+ */
+export function oneListingPerCall(store) {
+  if (typeof store?.treeManifest !== "function") return store;
+  const held = new Map();
+  const shared = Object.create(store);
+  Object.defineProperty(shared, "treeManifest", {
+    value: (page = {}, options) => {
+      const key = JSON.stringify([page ?? {}, options ?? null]);
+      if (!held.has(key)) {
+        held.set(
+          key,
+          store.treeManifest(page, options).catch((error) => {
+            held.delete(key);
+            throw error;
+          })
+        );
+      }
+      return held.get(key);
+    },
+  });
+  return shared;
+}
+
 /** The workspaces a dated search covers: this one, and the others a search everywhere reaches (`findNotes`). */
 function workspacesOf(store) {
   const others =
@@ -106,11 +133,11 @@ export async function toolSearchDated(store, scope, rules, overrides, { from, to
 
   const places = await Promise.all(
     workspacesOf(store).map(async (name) => {
-      if (name === null) return { name, store, scope, rules, overrides };
+      if (name === null) return { name, store: oneListingPerCall(store), scope, rules, overrides };
       try {
         const { session: target, store: targetStore } = await store.openContext(name);
         const privacy = await loadPrivacyState(targetStore);
-        return privacy.error ? null : { name, store: targetStore, scope: target.scope, rules: privacy.rules, overrides: privacy.overrides };
+        return privacy.error ? null : { name, store: oneListingPerCall(targetStore), scope: target.scope, rules: privacy.rules, overrides: privacy.overrides };
       } catch {
         return null;
       }

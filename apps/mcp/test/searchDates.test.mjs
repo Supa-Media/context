@@ -72,3 +72,49 @@ test("a range is days written YYYY-MM-DD, in order, and bounded", async () => {
   const none = (await toolSearchDated(world(), "private", [], new Map(), { from: "2026-12-01", to: "2026-12-02" })).content[0].text;
   assert.match(none, /^No note names a day/);
 });
+
+/**
+ * The gateway ran out of memory on a dated search (2026-12-05, `projects/context-mcp-memory`): every day's search,
+ * two spellings a day, listed the whole tree again, so a 14-day call on a 7,500-note workspace carried the listing into
+ * the gateway 28 times (19 MB) and peaked near 150 MB, past the isolate's 128 MB. Each workspace is now listed once a
+ * call. Sabotage record (temporary local edit, reverted): `oneListingPerCall` made to return `store` unchanged; the
+ * search then carried 534,296 bytes of listing against one listing's 9,541, and the byte budget failed.
+ */
+test("a 14-day search lists each workspace's tree once, not once a day", async () => {
+  const notes = {};
+  for (let i = 0; i < 120; i++) notes[`projects/p${i % 10}/note-${i}.md`] = `# Note ${i}\n\nDue December ${(i % 28) + 1}.\n${"Plain filler words. ".repeat(40)}\n`;
+  const store = scannedStore(notes);
+  const listed = { calls: 0, bytes: 0 };
+  const manifest = store.treeManifest;
+  Object.defineProperty(store, "treeManifest", {
+    value: async (...args) => {
+      const page = await manifest(...args);
+      listed.calls += 1;
+      listed.bytes += JSON.stringify(page).length;
+      return page;
+    },
+    configurable: true,
+  });
+  const once = JSON.stringify(await manifest({})).length;
+  const answer = await toolSearchDated(store, "private", [], new Map(), { from: "2026-12-01", to: "2026-12-14" });
+  assert.match(answer.content[0].text, /Due December 1\./);
+  assert.ok(listed.calls >= 1, "the search lists the tree");
+  // Every page of the listing at most once, whatever the number of days: the bytes a call carries stay one listing's.
+  assert.ok(listed.bytes <= once * 1.05, `a dated search carried ${listed.bytes} bytes of listing, one listing is ${once}`);
+});
+
+test("a listing that fails is asked again, never kept failed for the rest of the call", async () => {
+  const { oneListingPerCall } = await import("../src/tools/searchDates.js");
+  let asked = 0;
+  const shared = oneListingPerCall({
+    treeManifest: async () => {
+      asked += 1;
+      if (asked === 1) throw new Error("busy");
+      return { served: true, entries: [], cursor: null };
+    },
+  });
+  await assert.rejects(shared.treeManifest({}), /busy/);
+  assert.deepEqual(await shared.treeManifest({}), { served: true, entries: [], cursor: null });
+  assert.deepEqual(await shared.treeManifest({}), { served: true, entries: [], cursor: null });
+  assert.equal(asked, 2);
+});
