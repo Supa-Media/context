@@ -14,6 +14,7 @@
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { toolError, toolText } from "../results.js";
+import { withActivityHint } from "../../live/activityHint.js";
 import { toolReadNote } from "./read.js";
 import { parseRead } from "./comment.js";
 import { botFor, boundBotsOf } from "../../mail/boundBot.js";
@@ -51,7 +52,8 @@ export async function toolCloseMail(store, scope, rules, overrides, args) {
   if (typeof store.objectBots?.close !== "function") return toolError("this workspace can't close mail yet: answer in the note instead");
   const answer = await store.objectBots.close(bot, path, { where: request.where?.trim() ?? null, reason: request.reason?.trim() ?? null });
   if (answer === null) return toolError("the workspace could not be reached. Wait a moment, then close again");
-  if (answer.closed === 0) return toolText(`mail: nothing waits for ${bot} in ${path}, so there was nothing to close`);
+  if (answer.closed === 0) return withActivityHint(toolText(`mail: nothing waits for ${bot} in ${path}, so there was nothing to close`), { as: bot });
   const where = request.where === undefined ? "" : `; the answer went to ${request.where.trim()}`;
-  return toolText(`mail: closed ${answer.closed === 1 ? "1 item" : `${answer.closed} items`} for ${bot} in ${path} without replying${where}. Nobody was told, and nothing was written to the note.`);
+  // Signed as the bot that closed, so the agents-active row is that bot (`live/activityBot.js` `as`).
+  return withActivityHint(toolText(`mail: closed ${answer.closed === 1 ? "1 item" : `${answer.closed} items`} for ${bot} in ${path} without replying${where}. Nobody was told, and nothing was written to the note.`), { as: bot });
 }

@@ -12,6 +12,7 @@ import { afterRead, sandboxNamedAlike } from "../labSandbox/sandboxTools.js";
 import { withMailFooter } from "../mail/footer.js";
 import { AGENT_ACTIVITY_TOOLS, recordAgentActivity } from "../live/agentActivity.js";
 import { activityHintOf } from "../live/activityHint.js";
+import { withIdentityHint } from "../live/identityHint.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
@@ -682,6 +683,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   }
   // When the caller joined a note's mail, the news rides on every answer.
   result = await withMailFooter(result, args, params?.name, { store, session, targetStore, target });
+  // A bot on a shared or unbound connection that named no mailbox is told how to show as itself (`live/identityHint.js`).
+  if (options.appLinks) result = await withIdentityHint(result, params?.name, args, targetStore);
   // Counted after the call, against the context the call was *routed to* —
   // `target`, never `session`. A cross-context call is activity in the workspace it
   // reached, and attributing it to the connection's default context would
@@ -713,14 +716,15 @@ function workspaceNameOf(target) {
  * edit, as it always was, and a move records nothing. A move is notes only:
  * a folder's images travel with it but are not dots on the map.
  */
-function noteAgentActivity(store, name, args, result) {
+export function noteAgentActivity(store, name, args, result) {
   // A Shopify source's sheet read through `read_sheet` or `read_file` is kept as a read too (`data/sync/sheetReads.js`).
   recordSheetRead(store, name, args, result);
   const kind = AGENT_ACTIVITY_TOOLS.get(name);
   if (!kind || !result || result.isError) return;
   const hint = activityHintOf(result);
   // The mailbox a bot passes on every call says which of a shared connection's bots it is (`live/activityBot.js`).
-  const seen = { mailbox: typeof args?.mailbox === "string" ? args.mailbox : null };
+  // `as`: the name the mail tool signed this call's line as (`tools/notes/mail.js`), which names its bot first.
+  const seen = { mailbox: typeof args?.mailbox === "string" ? args.mailbox : null, as: typeof hint?.as === "string" ? hint.as : null };
   // `read_notes`: each note it opened (`notesRead`, as the read reported its path), never one it refused.
   if (name === "read_notes") {
     const paths = (result.notesRead ?? []).filter((path) => !isPlumbing(path));

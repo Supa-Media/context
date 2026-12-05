@@ -34,9 +34,10 @@ export const AGENT_ACTIVITY_TOOLS = new Map([
  * reaches, so a cross-context call marks the context it was routed to. One
  * request per call however many notes it moved, and at most
  * `AGENT_ACTIVITY_MAX_ENTRIES_PER_CALL` of them. `mailbox` is the one the call
- * passed, which names the bot a shared connection is (`./activityBot.js`).
+ * passed, which names the bot a shared connection is (`./activityBot.js`); `as`
+ * the mail name the mail tool signed the call's line as, which names it first.
  */
-export function recordAgentActivity(store, entries, { mailbox = null } = {}) {
+export function recordAgentActivity(store, entries, { mailbox = null, as = null } = {}) {
   const rooms = store.presenceRooms;
   const workspaceId = store.actor?.workspaceId;
   if (!rooms || typeof workspaceId !== "string" || !workspaceId) return;
@@ -54,12 +55,13 @@ export function recordAgentActivity(store, entries, { mailbox = null } = {}) {
       ) return;
       const shown = await presenceActor(store.actor);
       // A login that is a bot here shows as that bot, never as "@seyi's Cursor" (`./activityBot.js`).
-      const bot = await activityBot(store, { path: entries[0]?.path ?? null, mailbox }).catch(() => null);
+      const bot = await activityBot(store, { path: entries[0]?.path ?? null, mailbox, as }).catch(() => null);
       const actor = {
         ...shown,
         // The bot by its own name and its mail name, which is how the console finds its card and draws its picture
-        // (`faces/botIdentity.ts`); none, and the row is its person by their own face, never the app's name.
-        ...(bot === null ? {} : { name: bot.name, bot: bot.bot }),
+        // (`faces/botIdentity.ts`); none, and the row is still an agent, marked unbound and drawn "@seyi (unbound)"
+        // with its person's face and that mark, never as the person and never as the app (Seyi, 2026-12-05).
+        ...(bot === null ? { unbound: true } : { name: bot.name, bot: bot.bot }),
         // A registered client can serve several accounts. Activity is one
         // grant, not one client, or two people's Claude calls collapse into a
         // single row whose name changes with the newest event. One grant bound

@@ -13,7 +13,8 @@
  *
  *   `AgentList` drawing `AgentSwatch` again                     → "a row is the bot's own picture and name"
  *   `agentShown` ignoring `bot`                                  → "a bot the directory knows by its key…"
- *   `agentShown` keeping the possessive                          → "an older gateway's '@seyi's Cursor' is @seyi"
+ *   `agentShown` keeping the possessive                          → "an older gateway's '@seyi's Cursor' is @seyi, unbound"
+ *   (2026-12-05) an unbound row drawn as the plain person again  → see `peopleVsAgents.test.ts`
  *   `decodeAgentActivity` dropping `bot`                         → "the answer keeps the bot's key"
  */
 
@@ -67,13 +68,13 @@ describe("who an agent is drawn as", () => {
     expect(agentShown("Finance", "finance")).toEqual({ kind: "bot", bot: { name: "Finance", src: null } });
   });
 
-  test("an unbound connection is its person", () => {
-    expect(agentShown("@seyi")).toEqual({ kind: "person", name: "@seyi" });
+  test("an unbound connection is its person's agent, marked unbound, never the person", () => {
+    expect(agentShown("@seyi")).toEqual({ kind: "unbound", person: "@seyi", name: "@seyi (unbound)" });
   });
 
-  test("an older gateway's '@seyi's Cursor' is @seyi: the app's name is never drawn", () => {
-    expect(agentShown("@seyi's Cursor")).toEqual({ kind: "person", name: "@seyi" });
-    expect(agentShownName("@seyi's Claude")).toBe("@seyi");
+  test("an older gateway's '@seyi's Cursor' is @seyi, unbound: the app's name is never drawn", () => {
+    expect(agentShown("@seyi's Cursor")).toEqual({ kind: "unbound", person: "@seyi", name: "@seyi (unbound)" });
+    expect(agentShownName("@seyi's Claude")).toBe("@seyi (unbound)");
   });
 
   test("the answer keeps the bot's key, and drops one that is not a mail name", () => {
@@ -105,16 +106,16 @@ describe("the agents list", () => {
     }
   });
 
-  test("an unbound row from an older gateway is its person, and 'Cursor' is nowhere", () => {
+  test("an unbound row from an older gateway is its person's agent, marked, and 'Cursor' is nowhere", () => {
     const { container, done } = mount(
       createElement(AgentList, { agents: [agent({ name: "@seyi's Cursor", bot: undefined })], now: NOW, onOpen: () => {} }),
     );
     try {
       const row = container.querySelector('[data-testid="agent-row-a:0123456789abcdef"]')!;
-      expect(row.textContent).toContain("@seyi");
+      expect(row.textContent).toContain("@seyi (unbound)");
       expect(row.textContent).not.toContain("Cursor");
       expect(row.getAttribute("aria-label") ?? "").not.toContain("Cursor");
-      expect(row.querySelector('[data-testid="person-face"]')).not.toBeNull();
+      expect(row.querySelector('[data-testid="agent-unbound-mark"] [data-testid="person-face"]')).not.toBeNull();
     } finally {
       done();
     }
@@ -125,7 +126,7 @@ describe("the agents list", () => {
     const { container, done } = mount(createElement(AgentStack, { agents: [agent(), agent({ id: "a:2", name: "@seyi", bot: undefined })] }));
     try {
       expect(container.querySelector('[data-testid="agent-stack-a:0123456789abcdef"] [data-testid="bot-avatar-logo"]')).not.toBeNull();
-      expect(container.querySelector('[data-testid="agent-stack-a:2"] [data-testid="person-face"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="agent-stack-a:2"] [data-testid="agent-unbound-mark"] [data-testid="person-face"]')).not.toBeNull();
     } finally {
       done();
     }

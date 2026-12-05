@@ -98,8 +98,9 @@ describe("the flag has a phone size, and the caret is never optional", () => {
       .querySelector(".cm-presence-label-compact");
     // Its person's face and handle, never the app's name or a robot (Seyi, 2026-12-03).
     expect(label!.querySelector(".cm-presence-owner svg")).toBeNull();
-    expect((label as HTMLElement).title).toBe("@jon");
-    expect(label!.textContent).toBe("@jon");
+    // An agent with no bot is "@jon (unbound)", never @jon himself (Seyi, 2026-12-05).
+    expect((label as HTMLElement).title).toBe("@jon (unbound)");
+    expect(label!.textContent).toBe("@jon (unbound)");
     expect(widgetsOf(buildCaretDecorations([tool], 10, 0, new Map(), resolve, "none"))[0]!.querySelector(".cm-presence-label")).toBeNull();
   });
 

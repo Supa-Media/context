@@ -196,7 +196,8 @@ export function recordActivity(log, event, now) {
       id: agentMemberId(actor.id),
       name,
       actor: "agent",
-      ...(bot === null ? {} : { bot }),
+      // No bot: an agent all the same, on its person's grant, and said so (`unbound`), never drawn as the person.
+      ...(bot === null ? { unbound: true } : { bot }),
       ...(actor.owner === undefined ? {} : { owner: actor.owner }),
       at: stamp(log, now),
     });
@@ -277,6 +278,7 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
           kind: event.actor === "person" ? "person" : "agent",
           name: event.name,
           ...(event.bot === undefined ? {} : { bot: event.bot }),
+          ...(event.actor !== "person" && event.bot === undefined ? { unbound: true } : {}),
         },
       });
     }
@@ -328,6 +330,9 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
       if (event.bot === undefined) delete agent.bot;
       else agent.bot = event.bot;
     }
+    // An agent row with no bot is unbound: its person's grant, never its person (Seyi, 2026-12-05).
+    if (agent.bot === undefined) agent.unbound = true;
+    else delete agent.unbound;
   }
   return {
     windowMs: AGENT_ACTIVITY_WINDOW_MS,
