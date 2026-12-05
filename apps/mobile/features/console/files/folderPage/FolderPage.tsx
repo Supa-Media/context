@@ -41,8 +41,9 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { FileEntry } from "../types";
 import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
-import { FolderBoard } from "./Board";
+import { type ColumnSpot, FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
+import { planGroupDrop, runGroupDrop } from "./projects/dropPlans";
 import { useProjectsPage } from "./projects/useProjectsPage";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
@@ -435,6 +436,29 @@ export function FolderPage({
       : { onChoose: actions.onChoose, statusMenu: menuSections, onEditStatuses, owners, noteWord: NOTE_STATUS };
   // The Board's rail, where Backlog is a folder: what is in it, and the moves in and out of it.
   const parked = parkedOnBoard(parkedIn, notes ?? [], tasks.controls, writer);
+  // With the redesign on, a drop on a column's header or cards re-ranks or changes status (`projects/dropPlans.ts`).
+  const boardSpotDrop =
+    !drawsRedesign || actions.onChoose === null
+      ? undefined
+      : (path: string, column: string, spot: ColumnSpot) =>
+          runGroupDrop(
+            planGroupDrop({
+              by: "status",
+              items: items.filter((item) => item.path !== parkedIn?.path),
+              dragged: path,
+              group: column,
+              before: spot.before,
+              onHeader: spot.onHeader,
+              groupEmpty: spot.groupEmpty,
+              write: column,
+              noteWord: "column",
+            }),
+            {
+              performMany: tasks.controls?.performMany ?? null,
+              write: tasks.choose,
+              say: (message) => host.tasks?.say(message),
+            },
+          );
   // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
   // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
   // project's main note and stays a row (the owner, 2026-11-17).
@@ -652,7 +676,7 @@ export function FolderPage({
             </Text>
           ) : (
             <View style={wideBoard === null || beside !== null ? undefined : [styles.wide, { width: wideBoard }]}>
-              <FolderBoard bands={bands} compact={compact} now={now} actions={actions} parked={parked} />
+              <FolderBoard bands={bands} compact={compact} now={now} actions={actions} parked={parked} onSpotDrop={boardSpotDrop} />
             </View>
           )
         ) : null}

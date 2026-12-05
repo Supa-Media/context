@@ -22,7 +22,8 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 
 import { act } from "react";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
-import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, strip, unmountAll, windowOf, type Write } from "./projectPage/fixtures";
+import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
+import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, strip, unmountAll, windowOf, type Toast, type Write } from "./projectPage/fixtures";
 
 beforeEach(() => {
   windowOf(1280);
@@ -154,5 +155,49 @@ describe("the board", () => {
     const over = drag("dragover", data);
     await act(async () => void one("folder-board-backlog-box").dispatchEvent(over));
     expect(over.defaultPrevented).toBe(false);
+  });
+});
+
+/** The Board with the Projects redesign on: a front note with no status, so the folder is a projects folder. */
+const REDESIGN_NOTES = NOTES.map((each) => (each.path === `${CAFE}/overview.md` ? note("overview.md", {}, 1, "Café opening") : each));
+
+describe("the board with the Projects redesign", () => {
+  beforeEach(() => setProjectsRedesign(true));
+  afterEach(() => {
+    setProjectsRedesign(null as unknown as boolean);
+    projectsLook.redesign = false;
+  });
+
+  async function redesignBoard(writes: Write[], toasts: Toast[]) {
+    const mounted = await mount(host(writes, { notes: REDESIGN_NOTES, files: [], toasts }), LISTING);
+    await press(one("folder-view-board"));
+    return mounted;
+  }
+  const part = (node: HTMLElement | undefined, testID: string) => node!.querySelector<HTMLElement>(`[data-testid="${testID}"]`)!;
+
+  test("a card dropped on another column's header changes its status, said with its Undo", async () => {
+    const writes: Write[] = [];
+    const toasts: Toast[] = [];
+    await redesignBoard(writes, toasts);
+    await dragOnto("Take photos", part(column("In progress"), "folder-board-column-head"));
+    expect(writes).toEqual([[`${CAFE}/photos.md`, "status", "in progress", undefined]]);
+    expect(toasts.map((toast) => toast.message)).toEqual([`Wrote status: in progress to ${CAFE}/photos.md`]);
+  });
+
+  test("a card dropped among another non-empty column's cards is refused, with a toast, and nothing is written", async () => {
+    const writes: Write[] = [];
+    const toasts: Toast[] = [];
+    await redesignBoard(writes, toasts);
+    await dragOnto("Take photos", part(column("In progress"), "folder-board-column-cards"));
+    expect(writes).toEqual([]);
+    expect(toasts.map((toast) => toast.message)).toEqual(["Drop it on the column's header to move it"]);
+  });
+
+  test("a card dropped among its own column's cards only re-ranks", async () => {
+    const writes: Write[] = [];
+    const toasts: Toast[] = [];
+    await redesignBoard(writes, toasts);
+    await dragOnto("Take photos", part(column("To do"), "folder-board-column-cards"));
+    expect(writes).toEqual([[`${CAFE}/photos.md`, "priority", "1", undefined]]);
   });
 });

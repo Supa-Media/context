@@ -38,6 +38,18 @@ import type { ItemActions } from "./items";
 import { dropValue, type FolderGroup, type FolderItem } from "./model";
 import type { StatusBand } from "./statuses";
 import { toneColor, type StatusTone } from "./StatusPill";
+import { projectsLook } from "./projectsLook";
+
+/**
+ * Where a card was let go of on a column, with the Projects redesign on (`FolderBoard`'s `onSpotDrop`):
+ * on the column's head or in an empty column it changes the status; among a column's cards it re-ranks.
+ * `before` is the card a re-rank lands before (null: the end).
+ */
+export interface ColumnSpot {
+  readonly before: string | null;
+  readonly onHeader: boolean;
+  readonly groupEmpty: boolean;
+}
 
 /** A column's width at rest; columns narrow to `BOARD_COLUMN_MIN` before the board scrolls. */
 export const BOARD_COLUMN = 240;
@@ -51,6 +63,7 @@ export function FolderBoard({
   now,
   actions,
   parked = null,
+  onSpotDrop,
 }: {
   bands: readonly StatusBand[];
   compact: boolean;
@@ -58,6 +71,11 @@ export function FolderBoard({
   actions: ItemActions;
   /** Where Backlog is a folder: its cards, and the moves in and out of it. */
   parked?: BoardParked | null;
+  /**
+   * With the Projects redesign on, a drop on a column's header or cards is said here, with where it was let go
+   * (`ColumnSpot`), and the page decides what it writes (`projects/dropPlans.ts`). Absent, a drop is a status change.
+   */
+  onSpotDrop?: (path: string, column: string, spot: ColumnSpot) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -84,6 +102,13 @@ export function FolderBoard({
     if (edit === null) return;
     const value = dropValue(item, column);
     if (value !== undefined) edit(item, "status", value);
+  };
+  const split = onSpotDrop !== undefined && projectsLook.redesign;
+  const spotDrop = (path: string, column: string, spot: ColumnSpot) => {
+    const parkedMove = (parked !== null && backlog !== null && column === backlog.value) || isParked(path);
+    if (!split || parkedMove) return drop(path, column);
+    setDragging(null);
+    onSpotDrop?.(path, column, spot);
   };
   const shared = { compact, now, actions, dragging, onLift: setDragging, canMove: edit !== null };
   const canPark = parked === null ? edit !== null : parked.park !== null;
@@ -122,6 +147,7 @@ export function FolderBoard({
             group={group}
             tone={tone}
             onDrop={(path) => drop(path, group.value)}
+            split={split ? (path, spot) => spotDrop(path, group.value, spot) : undefined}
             testID="folder-board-column"
             end={
               tone === "unplaced" && actions.onPlaceStatus !== null ? (
@@ -247,6 +273,7 @@ function Column({
   dragging,
   onLift,
   onDrop,
+  split,
   end,
   testID,
 }: {
@@ -259,6 +286,8 @@ function Column({
   dragging: string | null;
   onLift: (path: string | null) => void;
   onDrop: (path: string) => void;
+  /** With the redesign on: the head and the cards are two drop places (`ColumnSpot`); the column itself takes none. */
+  split?: (path: string, spot: ColumnSpot) => void;
   /** Drawn at the end of the head: Choose group for a word nobody placed. */
   end: ReactNode;
   testID: string;
@@ -267,8 +296,15 @@ function Column({
   const colors = useColors();
   const [over, setOver] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const ref = useColumnDrop({ enabled: canMove, onOver: setOver, onDrop });
   const empty = group.items.length === 0;
+  const splitOn = split !== undefined && canMove;
+  const ref = useColumnDrop({ enabled: canMove && !splitOn, onOver: setOver, onDrop });
+  // Among the cards: a card of this column re-ranks before the column's first; anything else is said by the page.
+  const cardsRef = useColumnDrop({
+    enabled: splitOn,
+    onOver: setOver,
+    onDrop: (path) => split?.(path, { before: group.items[0]?.path ?? null, onHeader: false, groupEmpty: empty }),
+  });
   const done = tone === "done";
   const shown = done && !showAll ? group.items.slice(0, DONE_SHOWN) : group.items;
   const hidden = group.items.length - shown.length;
@@ -293,9 +329,14 @@ function Column({
         tint={tint}
         rule={tone === "not-started" ? colors.lineStrong : tint}
         end={end}
+        {...(splitOn ? { onDrop: (path: string) => split?.(path, { before: null, onHeader: true, groupEmpty: empty }) } : {})}
         testID={`${testID}-head`}
       />
-      <View style={[styles.cards, over && styles.cardsOver, dragging !== null && empty && styles.cardsWaiting]}>
+      <View
+        ref={(splitOn ? cardsRef : undefined) as never}
+        style={[styles.cards, over && styles.cardsOver, dragging !== null && empty && styles.cardsWaiting]}
+        testID={`${testID}-cards`}
+      >
         {shown.map(card)}
         {hidden > 0 ? (
           <Pressable onPress={() => setShowAll(true)} role="button" style={styles.more} testID="folder-board-more">

@@ -13,7 +13,7 @@ import { wroteMessage } from "../tasks/taskEdits";
 import type { FolderItem } from "../model";
 import { ownersOf, rankOf } from "../taskProps";
 import { areaLabelOf, type ProjectGroupBy } from "./projectFilters";
-import { dropOutcome, DROP_HEADER_NOTE, rankPlans, renumber } from "./rankMoves";
+import { dropOutcome, DROP_COLUMN_NOTE, DROP_HEADER_NOTE, rankPlans, renumber } from "./rankMoves";
 
 export interface GroupDropInput {
   readonly by: ProjectGroupBy;
@@ -29,6 +29,8 @@ export interface GroupDropInput {
   readonly groupEmpty?: boolean;
   /** The value a field change writes: the group's status word, owner, or area folder; null to clear. */
   readonly write: string | null;
+  /** The word a refusal uses for the group: "column" on the Board, where a group is a column. */
+  readonly noteWord?: "group" | "column";
 }
 
 export type GroupDropPlan =
@@ -86,6 +88,22 @@ export function planGroupDrop(drop: GroupDropInput): GroupDropPlan {
     groupEmpty,
   });
   if (outcome.kind === "rank") return writesFor(dragged, renumber(drop.items, drop.dragged, outcome.before, false));
-  if (outcome.kind === "refuse") return { kind: "refuse", note: DROP_HEADER_NOTE };
+  if (outcome.kind === "refuse") return { kind: "refuse", note: drop.noteWord === "column" ? DROP_COLUMN_NOTE : DROP_HEADER_NOTE };
   return { kind: "field", key: outcome.field, value: drop.write, item: dragged };
+}
+
+/** Where the page's writes and its toast go for a drop: the same three the List uses. */
+export interface GroupDropRun {
+  readonly performMany: ((planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>) | null;
+  /** A field change: the page's `choose`. */
+  readonly write: ((item: FolderItem, key: string, value: string | null) => void) | null;
+  /** A toast with the words of a refusal. */
+  readonly say: ((message: string) => void) | null;
+}
+
+/** Runs a planned drop: rank writes as one change, a field through `write`, a refusal as a toast. */
+export function runGroupDrop(plan: GroupDropPlan, run: GroupDropRun): void {
+  if (plan.kind === "write") void run.performMany?.(plan.planned, plan.message);
+  else if (plan.kind === "field") run.write?.(plan.item, plan.key, plan.value);
+  else if (plan.kind === "refuse") run.say?.(plan.note);
 }

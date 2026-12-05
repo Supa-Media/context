@@ -88,6 +88,8 @@ export type DropOutcome =
   | { readonly kind: "refuse"; readonly note: string };
 
 export const DROP_HEADER_NOTE = "Drop it on the group's header to move it";
+/** The Board's words for the same refusal: its groups are columns. */
+export const DROP_COLUMN_NOTE = "Drop it on the column's header to move it";
 
 /**
  * A drop inside the dragged row's own group re-ranks it, even on the group's
@@ -96,7 +98,7 @@ export const DROP_HEADER_NOTE = "Drop it on the group's header to move it";
  * it is refused. A field change itself keeps the rank the row has.
  */
 export function dropOutcome(drop: DropInput): DropOutcome {
-  if (drop.group === drop.dragged.value) return { kind: "rank", before: drop.onHeader ? null : drop.before };
+  if (drop.group.toLowerCase() === drop.dragged.value.toLowerCase()) return { kind: "rank", before: drop.onHeader ? null : drop.before };
   if (drop.onHeader || drop.groupEmpty) return { kind: "field", field: drop.field, value: drop.group };
   return { kind: "refuse", note: DROP_HEADER_NOTE };
 }
