@@ -436,3 +436,27 @@ test("without the connector binding nothing is written for the outcome, and the 
   mcp.done(new Response("{}"));
   assert.deepEqual(MCP_ENTRY.points.map((p) => p.blobs[2]), ["to_response"]);
 });
+
+/**
+ * A request the isolate's memory limit kills writes no line at its end, so 1,769 of one day's 2,099 kills named no tool
+ * (2026-12-05, `projects/context-mcp-memory`). A start line names the call before it runs, and nothing the caller wrote.
+ * Sabotage record (temporary local edit, reverted): the line removed from `serveMcp`; this test fails.
+ */
+test("a tool call logs its name before it runs, never its arguments", async () => {
+  const logged = [];
+  const log = console.log;
+  console.log = (line, ...rest) => {
+    logged.push(String(line));
+    log(line, ...rest);
+  };
+  try {
+    await post({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "fetch", arguments: { id: "1-projects/a.md" } } });
+  } finally {
+    console.log = log;
+  }
+  const starts = logged.filter((line) => line.includes('"mcp_call_start"')).map((line) => JSON.parse(line));
+  assert.deepEqual(starts, [{ event: "mcp_call_start", call: "tools/call:fetch", workspace: "ws_entry" }]);
+  const startAt = logged.findIndex((line) => line.includes('"mcp_call_start"'));
+  assert.ok(startAt === 0 || !logged.slice(0, startAt).some((line) => line.includes("tree_manifest")), "logged before the call's own work");
+  assert.doesNotMatch(starts.map((line) => JSON.stringify(line)).join(), /1-projects|a\.md|secret/);
+});

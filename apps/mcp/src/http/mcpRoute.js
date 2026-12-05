@@ -52,6 +52,10 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   armSharingJudge(session, env);
   const body = await mcp.step("read_body", () => peekBody(request));
   mcp.call = callOf(body);
+  // Logged before the call runs, so a request the isolate's memory limit kills still names what it was: every other
+  // line is written at the end, and a killed one writes none (`projects/context-mcp-memory`, 2026-12-05). The call's
+  // name only (`callOf`: method, tool and a listed action), and the workspace's id, never what the caller wrote.
+  console.log(JSON.stringify({ event: "mcp_call_start", call: mcp.call, workspace: session.workspaceId }));
   const refusal = scopeRefusal(session, origin);
   if (refusal) return mcp.done(refusal);
   const openOnce = onceEach((target) => openOtherContext(mcp, target, env, controlPlane));
