@@ -21,6 +21,14 @@ import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./f
  *     → "each job's grant is its own client's, audited" fails
  *   `agentJobGrantHandler` skipping the secret (route not behind `agentWorkerRoute`)
  *     → "every route refuses a caller without the texting secret" fails
+ *
+ * ## Sabotage record (2026-12-05, run as temporary local edits and reverted)
+ *
+ *   `resolveGrantUserId` accepting any workspace kind (no `kind !== "personal"`)
+ *   AND not asking that the owner's personal workspace is the id named
+ *     → "a shared workspace id gets no grant, nothing minted" fails
+ *   (either guard alone still refuses a shared workspace: 13 of 13 passed
+ *   with only the kind check removed; the two are layered on purpose)
  */
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -153,5 +161,51 @@ describe("the check-in's grant", () => {
     expect(typeof (await state())?.lookGrantedAt).toBe("number");
     expect((await agentPost(t, "/agent-texts/jobs/end", { userId, job: "heartbeat", texted: true })).body).toEqual({ status: "ended" });
     expect((await state())?.lookGrantedAt).toBeUndefined();
+  });
+});
+
+describe("a personal workspace id names its owner", () => {
+  test("grants on that workspace with the owner's own phones, a session of the owner's", async () => {
+    const t = setupTest();
+    const { userId, workspaceId } = await linked(t);
+    const { status, body } = await agentPost(t, "/agent-texts/jobs/grant", { userId: workspaceId, job: "heartbeat" });
+    expect(status).toBe(200);
+    const grant = body.grant as { accessToken: string; workspaceId: string; phones: string[] } | null;
+    expect(grant).not.toBeNull();
+    expect(grant!.workspaceId).toBe(workspaceId);
+    expect(grant!.phones).toEqual([PHONE]);
+    const live = await session(t, grant!.accessToken);
+    expect(live).not.toBeNull();
+    expect(live!.actorUserId).toBe(userId);
+    expect((await grantsFor(t, userId)).some((g) => g.status === "active")).toBe(true);
+    expect((await agentPost(t, "/agent-texts/jobs/end", { userId: workspaceId, job: "heartbeat" })).body).toEqual({ status: "ended" });
+    expect(await session(t, grant!.accessToken)).toBeNull();
+  });
+
+  test("a shared workspace id gets no grant, nothing minted", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    const shared = await createWorkspace(t, userId, "ada-team", { kind: "shared" });
+    const before = (await grantsFor(t, userId)).length;
+    expect((await agentPost(t, "/agent-texts/jobs/grant", { userId: shared, job: "dream" })).body).toEqual({ grant: null });
+    expect((await agentPost(t, "/agent-texts/jobs/end", { userId: shared, job: "dream" })).body).toEqual({ status: "unknown" });
+    expect((await grantsFor(t, userId)).length).toBe(before);
+  });
+
+  test("an unknown or malformed id gets the same null", async () => {
+    const t = setupTest();
+    const { workspaceId } = await linked(t);
+    await t.run((ctx) => ctx.db.delete(workspaceId));
+    for (const userId of [workspaceId, "not-an-id"]) {
+      expect((await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "dream" })).body).toEqual({ grant: null });
+    }
+  });
+
+  test("a paused or unlinked person's personal workspace gets no grant", async () => {
+    const t = setupTest();
+    const userId = await createUser(t, "bo@example.invalid");
+    const workspaceId = await createWorkspace(t, userId, "bo", { kind: "personal" });
+    expect((await agentPost(t, "/agent-texts/jobs/grant", { userId: workspaceId, job: "dream" })).body).toEqual({ grant: null });
+    expect(await grantsFor(t, userId)).toEqual([]);
   });
 });

@@ -3,6 +3,9 @@
  * (`functions/texJobGrants.ts`). Tex keeps the schedule and asks here only
  * when a job is due:
  *
+ *  `userId` on grant and end is a users id or a personal workspace id (its
+ *  owner); a shared workspace id is null, like an unknown one.
+ *
  *  - `POST /agent-texts/jobs/grant` `{ userId, job, kind? }` →
  *    `{ grant: { accessToken, workspaceId, timeZone, phones } | null }`.
  *    `kind: "attention"`: a check-in grant that delivers pings, not a look.
@@ -27,8 +30,9 @@ function userIdOf(body: Record<string, unknown>): string | null {
   return userId === null || userId.length > 64 ? null : userId;
 }
 
+/** A users id, or a personal workspace id as its owner; a shared workspace or anything else is null. */
 async function normalizedUser(ctx: ActionCtx, raw: string): Promise<Id<"users"> | null> {
-  return await ctx.runQuery(internal.functions.texJobGrants.normalizeUserId, { userId: raw });
+  return await ctx.runQuery(internal.functions.texJobGrants.resolveGrantUserId, { userId: raw });
 }
 
 export async function agentJobGrantHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {

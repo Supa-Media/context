@@ -8,6 +8,7 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery } from "../_generated/server";
+import { personalWorkspaceOf } from "./textLinks";
 import { accountTimeZone } from "./lib/routines/access";
 import { effectiveTimeZone } from "./lib/routines/model";
 import { internalMutation } from "./lib/rowWatch/mutations";
@@ -66,9 +67,32 @@ export const personOfPhone = internalQuery({
   },
 });
 
-/** A user id from outside, as this deployment's own id, or null. */
-export const normalizeUserId = internalQuery({
+/**
+ * Whom a job grant or end is for: a users id as itself, or a PERSONAL
+ * workspace id as its one owner (Tex's routines name a person by their
+ * personal workspace). A shared workspace, an ambiguous or missing owner, or
+ * any other string is null, the same null as an unknown id, so the answer says
+ * nothing about which it was. The grant's own checks still run on the owner.
+ */
+export const resolveGrantUserId = internalQuery({
   args: { userId: v.string() },
   returns: v.union(v.id("users"), v.null()),
-  handler: async (ctx, { userId }) => ctx.db.normalizeId("users", userId),
+  handler: async (ctx, { userId: raw }) => {
+    const userId = ctx.db.normalizeId("users", raw);
+    if (userId !== null) return userId;
+    const workspaceId = ctx.db.normalizeId("workspaces", raw);
+    if (workspaceId === null) return null;
+    const workspace = await ctx.db.get(workspaceId);
+    if (workspace === null || workspace.kind !== "personal") return null;
+    const owners = await ctx.db
+      .query("workspaceMembers")
+      .withIndex("by_workspace_role", (q) => q.eq("workspaceId", workspaceId).eq("role", "owner"))
+      .take(2);
+    if (owners.length !== 1) return null;
+    const owner = owners[0]!.userId;
+    // The workspace the grant would land on must be this one, so an id never
+    // reaches a grant on a different workspace than the one it named.
+    if (workspace.createdBy !== owner || (await personalWorkspaceOf(ctx, owner)) !== workspaceId) return null;
+    return owner;
+  },
 });
