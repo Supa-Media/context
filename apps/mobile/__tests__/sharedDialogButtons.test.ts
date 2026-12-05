@@ -112,6 +112,22 @@ describe("Dialog", () => {
     }
   });
 
+  test("a dialog button laid out by its caller on a sheet is still 44, and a mini in the body stays small", () => {
+    mount(
+      createElement(Dialog, {
+        title: "Move",
+        onClose: () => {},
+        sheet: true,
+        children: [
+          createElement(Button, { key: "a", label: "Copy", variant: "mini" }),
+          createElement(Button, { key: "b", label: "Move here", variant: "dialogPrimary" }),
+        ],
+      }),
+    );
+    expect(css(box("Copy")).height).toBe("28px");
+    expect(css(box("Move here")).height).toBe("44px");
+  });
+
   test("a closable dialog's × is the small icon button", () => {
     mount(createElement(Dialog, { title: "GitHub", onClose: () => {}, sheet: false, closable: true, children: null }));
     const close = document.querySelector("[data-testid='dialog-close']") as HTMLElement;

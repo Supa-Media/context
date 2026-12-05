@@ -13,7 +13,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { densityFor } from "../../app/frame";
 import { fonts, leading, pointerType as t, radii, tracking } from "../tokens";
 import { useThemedStyles, type Colors, type Shadows } from "../theme";
-import { Button, ButtonGroupContext } from "./Button";
+import { Button, ButtonGroupContext, DialogButtonSizeContext } from "./Button";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 
@@ -105,7 +105,9 @@ export function Dialog({
             ) : null}
           </View>
           <SheetContext.Provider value={asSheet}>
-            <View style={styles.body}>{children}</View>
+            <DialogButtonSizeContext.Provider value={asSheet ? "lg" : "md"}>
+              <View style={styles.body}>{children}</View>
+            </DialogButtonSizeContext.Provider>
           </SheetContext.Provider>
         </Pressable>
       </Pressable>

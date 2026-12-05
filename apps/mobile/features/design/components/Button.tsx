@@ -57,15 +57,15 @@ export type ButtonVariant =
 export type ButtonSize = "sm" | "md" | "lg";
 export type ButtonKind = "primary" | "quiet" | "icon";
 
-type Shape = { kind: ButtonKind; tone?: "danger"; size?: ButtonSize };
+type Shape = { kind: ButtonKind; tone?: "danger"; size?: ButtonSize; dialog?: true };
 
 /** The older names, as a kind and (where the name fixed one) a size. */
 const SHAPE_OF: Partial<Record<ButtonVariant, Shape>> = {
   mini: { kind: "quiet", size: "sm" },
   danger: { kind: "primary", tone: "danger", size: "sm" },
-  dialog: { kind: "quiet" },
-  dialogPrimary: { kind: "primary" },
-  dialogDanger: { kind: "primary", tone: "danger" },
+  dialog: { kind: "quiet", dialog: true },
+  dialogPrimary: { kind: "primary", dialog: true },
+  dialogDanger: { kind: "primary", tone: "danger", dialog: true },
 };
 
 type HeroVariant = "white" | "accent" | "ghost" | "decision" | "decisionPrimary";
@@ -95,6 +95,13 @@ const radiusOf = (size: ButtonSize) => (size === "lg" ? radii.control : radii.md
  * share of the row. Set by `DialogActions`; nothing else needs it.
  */
 export const ButtonGroupContext = createContext<{ size: ButtonSize; fill: false | "row" | "column" } | null>(null);
+
+/**
+ * The size a dialog's own actions are drawn at (36 on a card, 44 on a sheet),
+ * for a `dialog*` button its caller laid out outside `DialogActions`: Move's
+ * full-width confirm on a phone. Set by `Dialog`.
+ */
+export const DialogButtonSizeContext = createContext<ButtonSize | null>(null);
 
 export interface ButtonProps {
   /** The words; for `kind="icon"` it is what the button announces instead. */
@@ -142,9 +149,11 @@ function SizedButton({
 }: ButtonProps & { shape: Shape }) {
   const styles = useThemedStyles(makeSizedStyles);
   const group = useContext(ButtonGroupContext);
+  const dialogSize = useContext(DialogButtonSizeContext);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const drawn: ButtonSize = size ?? group?.size ?? shape.size ?? "md";
+  const drawn: ButtonSize =
+    size ?? group?.size ?? (shape.dialog === true ? dialogSize : null) ?? shape.size ?? "md";
   const { kind } = shape;
   const danger = shape.tone === "danger";
   const glyphColor = hovered ? styles.iconHover.color : styles.iconRest.color;
