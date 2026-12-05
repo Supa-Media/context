@@ -544,7 +544,10 @@ test("a save that fails outright ends the run with what it did said, and the nex
   for (const [path, note] of Object.entries(notes)) assert.equal(held.get(`${ROOT}${path}`).text, note.text);
 });
 
-test("the object lists a note by its counts and size, and a note the reader may not open by its counts only", async () => {
+test("the object lists a note by its counts and size, and a note the reader may not open by its counts only", async (t) => {
+  // The object's read counts threads at the wall clock, and two of the fixture's threads count as closed once it is far
+  // enough past NOW (this test broke on 2026-12-05, main included). The clock is held at NOW, as `threadsUnder` is below.
+  t.mock.method(Date, "now", () => NOW);
   const { ask } = await objectWorld();
   const every = await ask(MAIL_OPS.THREADS, { every: true, all: true, counts: true, ...OWNER });
   assert.equal(every.notes.length, 1);
