@@ -19,7 +19,7 @@ import { workspaceSearch } from "../src/workspaceStore/searchIndex.js";
 import { workspaceMeaning, quantized, signBits } from "../src/workspaceStore/meaningIndex.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { HOMES } from "../src/workspaceStore/api.js";
-import { MEANING_BUILD_CALLS, meaningBuildBehind, objectMeaningMatches } from "../src/search/meaning/objectMeaning.js";
+import { MEANING_BUILD_CALLS, meaningBuildBehind, objectMeaningMatches, WRITE_MEANING_BUILD_CALLS } from "../src/search/meaning/objectMeaning.js";
 import { MEANING_DIMENSIONS } from "../src/search/meaning/embed.js";
 
 let DatabaseSync = null;
@@ -293,7 +293,7 @@ test("the gateway uses the object's matches when served, and otherwise answers n
 });
 
 /** Run `meaningBuildBehind` on a store whose `meaningBuild` answers `answer(call)`, and count the calls made. */
-async function buildsBehind(answer) {
+async function buildsBehind(answer, options) {
   const deferred = [];
   let calls = 0;
   const store = {
@@ -305,7 +305,7 @@ async function buildsBehind(answer) {
     },
     defer: (work) => deferred.push(work),
   };
-  meaningBuildBehind(store);
+  meaningBuildBehind(store, options);
   await Promise.all(deferred);
   return { calls, deferred: deferred.length };
 }
@@ -491,4 +491,12 @@ test("a model that refuses everything is a failure, not a skip", { skip }, async
     },
   });
   assert.equal((await object.call("ws.meaning.build")).body.failed, true);
+});
+
+// A save keeps its isolate busy for as long as its loop runs: one call behind a save, however much waits (gateway
+// memory kills, 2026-12-05). A search still catches up with its full loop.
+test("a save sends one build call behind its response, however much waits; a search sends the full loop", async () => {
+  assert.equal(WRITE_MEANING_BUILD_CALLS, 1);
+  assert.deepEqual(await buildsBehind(() => ({ served: true, waiting: 5 }), { calls: WRITE_MEANING_BUILD_CALLS }), { calls: 1, deferred: 1 });
+  assert.ok(MEANING_BUILD_CALLS > WRITE_MEANING_BUILD_CALLS);
 });
