@@ -43,7 +43,7 @@ import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { type ColumnSpot, FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
-import { planGroupDrop, runGroupDrop, type GroupDropRun } from "./projects/dropPlans";
+import { columnDropFor } from "./projects/dropPlans";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
@@ -450,30 +450,19 @@ export function FolderPage({
       : { onChoose: actions.onChoose, statusMenu: menuSections, onEditStatuses, owners, noteWord: NOTE_STATUS };
   // The Board's rail, where Backlog is a folder: what is in it, and the moves in and out of it.
   const parked = parkedOnBoard(parkedIn, notes ?? [], tasks.controls, writer);
-  // With the redesign on, a drop on a column's header or cards re-ranks, or changes the status (the Board) or the
-  // owner (Lanes) (`projects/dropPlans.ts`). The same drop, whatever is written.
   // A lane's head draws its owner's face (a bot's own picture, a person's initials), as a card's owner does.
   const laneLead =
     view === "lanes" ? (lane: FolderGroup) => <OwnerFace face={faceFor({ faceOf, owners }, lane.value === "" ? undefined : lane.value)} /> : null;
-  const boardRun: GroupDropRun = { performMany: tasks.controls?.performMany ?? null, write: tasks.choose, say: (message) => host.tasks?.say(message) };
+  // With the redesign on, a drop on a column's header or cards re-ranks, or changes the status (the Board) or the
+  // owner (Lanes) (`projects/dropPlans.ts`).
   const boardSpotDrop =
     !drawsRedesign || actions.onChoose === null
       ? undefined
-      : (path: string, column: string, spot: ColumnSpot) =>
-          runGroupDrop(
-            planGroupDrop({
-              by: view === "lanes" ? "owner" : "status",
-              items: projectItems,
-              dragged: path,
-              group: column,
-              before: spot.before,
-              onHeader: spot.onHeader,
-              groupEmpty: spot.groupEmpty,
-              write: column === "" ? null : column,
-              noteWord: "column",
-            }),
-            boardRun,
-          );
+      : columnDropFor(view === "lanes" ? "owner" : "status", projectItems, {
+          performMany: tasks.controls?.performMany ?? null,
+          write: tasks.choose,
+          say: (message) => host.tasks?.say(message),
+        });
   // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
   // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
   // project's main note and stays a row (the owner, 2026-11-17).

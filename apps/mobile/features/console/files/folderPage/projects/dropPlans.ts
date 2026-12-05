@@ -107,3 +107,25 @@ export function runGroupDrop(plan: GroupDropPlan, run: GroupDropRun): void {
   else if (plan.kind === "field") run.write?.(plan.item, plan.key, plan.value);
   else if (plan.kind === "refuse") run.say?.(plan.note);
 }
+
+/**
+ * A drop on a Board column's head or cards (or a Lanes lane's), as the page writes it: `by` is the status (the Board)
+ * or the owner (Lanes), and `items` every project the drop may rank among.
+ */
+export function columnDropFor(by: "status" | "owner", items: readonly FolderItem[], run: GroupDropRun) {
+  return (path: string, column: string, spot: { readonly before: string | null; readonly onHeader: boolean; readonly groupEmpty: boolean }): void =>
+    runGroupDrop(
+      planGroupDrop({
+        by,
+        items,
+        dragged: path,
+        group: column,
+        before: spot.before,
+        onHeader: spot.onHeader,
+        groupEmpty: spot.groupEmpty,
+        write: column === "" ? null : column,
+        noteWord: "column",
+      }),
+      run,
+    );
+}
