@@ -252,13 +252,17 @@ jobs:
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tex-contract/parity.test.mjs
           node --experimental-strip-types --disable-warning=ExperimentalWarning --test scripts/tex-contract/githubOidc.test.mjs
 
-      # Every pull request says what it follows up, so the follow-up fix rate can be counted (docs/decisions/observability/follow-up-rate.md, Dev2 2026-11-27).
+      # Every pull request says what it follows up, so the follow-up fix rate can be counted (docs/decisions/observability/follow-up-rate.md, Dev2 2026-11-27),
+      # and an `incomplete` follow-up changes a test or says how its missed case ran (2026-12-05): it diffs against $BASE_SHA.
       - name: A pull request says what it follows up
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           TEX_PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           if [ -f "$RUNNER_TEMP/pr-body" ]; then TEX_PR_BODY="$(cat "$RUNNER_TEMP/pr-body")"; export TEX_PR_BODY; fi
+          if [ -n "${BASE_SHA:-}" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
           node scripts/pr-follows.mjs --self-test
           node scripts/pr-follows.mjs
 
