@@ -108,7 +108,8 @@ export function mailRoute(sql, { rows, facts, areasRoot, holderOf, mailOf = mail
      * Who hears `line` besides the folder's holder: every other sender in the note (only the one it names, when it
      * names one), each as whoever holds its seat now, or as itself when it is a bot with no seat kept. A line to one
      * named bot also reaches that bot itself, wherever it sits now. Mail names, never the writer or the folder's
-     * holder (told already). Persons and seatless agents are left out.
+     * holder (told already). A line to one named bot also reaches that bot when it has never written here yet (a bot
+     * that was never in the note hears the ask it was named in). Persons and seatless agents are left out.
      */
     recipients(noteId, events, line, areaHolder) {
       const writer = line.from;
@@ -128,6 +129,8 @@ export function mailRoute(sql, { rows, facts, areasRoot, holderOf, mailOf = mail
         add(seat !== null ? holderNow(seat) : isBot(sender) ? sender : null);
         if (out.size >= MAX_ROUTED) break;
       }
+      // A line to a named bot that has not written in this note reaches it all the same (Hermes, 2026-12-04).
+      if (typeof line.to === "string" && line.to !== "everyone" && !isPerson(line.to) && line.to !== "tex" && !others.includes(line.to) && isBot(line.to) && out.size < MAX_ROUTED) add(line.to);
       return [...out];
     },
   };

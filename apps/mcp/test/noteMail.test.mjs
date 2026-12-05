@@ -265,7 +265,7 @@ test("mail to one name reaches only that name; the sender is never told of its o
   assert.match(leadSees.text, /mail: 1 new for lead .*\(1 to you\), from builder/);
   const nobody = await call(TOKEN_LEAD, "write_note", { path: PLAN, mailbox: lead, mail: { text: "hi", to: "reviewer" } });
   assert.ok(nobody.isError);
-  assert.match(nobody.text, /nobody joined .* "reviewer"; send to "everyone" or one of: lead, builder/);
+  assert.match(nobody.text, /nobody joined .* "reviewer", and it is no bot with a card here\. A line to "everyone" is a note nobody owes an answer.*\(lead, builder\)/);
 });
 
 test("a mailbox is its own connection's: another one is told it did not join it", async () => {
@@ -475,4 +475,14 @@ test("reply_to threads a line under a message in the same note, and one level de
   assert.ok(stray.isError);
   assert.match(stray.text, /^mail\.reply_to names no thread in this note/);
   assert.doesNotMatch(bucket.get(NOTE).body, /Lost\./);
+});
+
+// Hermes, 2026-12-04: a line to a name that is no bot with a card here is still refused, with the new text, and the
+// refusal names the readers who are in the note. Bot cards are tested in `botLogins.test.mjs`, where the tree lists them.
+test("a name with no card here is still refused, and the refusal says why (2026-12-04)", async () => {
+  const BOX = "1-projects/caps/mail/capabilities.md";
+  const typo = await call(TOKEN_BUILDER, "write_note", { path: BOX, mail: { text: "Hello?", to: "typo-name", used: 1 } });
+  assert.ok(typo.isError);
+  assert.match(typo.text, /^nobody joined this note's mail as "typo-name", and it is no bot with a card here\. A line to "everyone" is a note nobody owes an answer, so it asks nobody/);
+  assert.doesNotMatch(bucket.get(BOX).body, /typo-name/);
 });

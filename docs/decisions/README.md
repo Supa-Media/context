@@ -326,6 +326,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The mail is in the note, at its end
 - Mailboxes are per connection, in the control plane
 - The lead sets the rhythm
+- [A named ask reaches a bot that never joined the note](./note-mail.md#a-named-ask-reaches-a-bot-that-never-joined-the-note-hermes-2026-12-04)
 
 ## [Bucket-backed websites](./websites.md)
 
