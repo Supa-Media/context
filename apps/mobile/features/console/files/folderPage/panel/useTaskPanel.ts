@@ -22,9 +22,13 @@ export interface TaskPanelState {
   close(): void;
 }
 
-export function useTaskPanel(folder: string, compact: boolean, pageWidth: number): TaskPanelState {
+/**
+ * `inPlace`: the page draws the open row in place of its list (a narrow project List, with the redesign on), so a
+ * pressed row opens here whatever the width.
+ */
+export function useTaskPanel(folder: string, compact: boolean, pageWidth: number, inPlace = false): TaskPanelState {
   const { width } = useWindowDimensions();
-  const fits = !compact && panelFits(pageWidth, width);
+  const fits = inPlace || (!compact && panelFits(pageWidth, width));
   const [open, setOpen] = useState<{ folder: string; path: string } | null>(null);
   const path = fits && open !== null && open.folder === folder ? open.path : null;
   const show = useCallback((next: string) => setOpen({ folder, path: next }), [folder]);

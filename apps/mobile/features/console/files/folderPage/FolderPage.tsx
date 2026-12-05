@@ -309,8 +309,13 @@ export function FolderPage({
   // The whole about note, in a sheet where the side panel has no room.
   const [sheet, setSheet] = useState<string | null>(null);
   const toneOf = useCallback((status: string) => groupOfStatus(status, list) ?? ("unplaced" as const), [list]);
+  const screen = useWindowDimensions();
+  // With the redesign on, a narrow page's project List (a phone's, or under 880 wide) opens a row as the panel in
+  // place of the list, with a back (the Areas page's phone pattern); the List is the page's own otherwise.
+  const phoneList =
+    drawsRedesign && isProjectsFolder(folder) && (picked ?? "list") === "list" && (compact || (pageWidth > 0 ? pageWidth : screen.width) < NARROW_BELOW);
   // Any row pressed on a desktop page opens beside the list (`panel/`); on a phone, on its own page.
-  const panel = useTaskPanel(folder, compact, pageWidth);
+  const panel = useTaskPanel(folder, compact, pageWidth, phoneList);
   // What the Areas page draws in the side panel: an area's details (`areas/AreaPanel.tsx`), or null.
   const [areaPanel, setAreaPanelState] = useState<((width: number) => ReactNode) | null>(null);
   const setAreaPanel = useCallback((next: ((width: number) => ReactNode) | null) => setAreaPanelState(() => next), []);
@@ -318,7 +323,6 @@ export function FolderPage({
   // console around the page, beside the list (`beside` below). Only an Areas page sets one.
   // On a phone the area is its own screen in the page instead (Dev approved the phone boards, 2026-11-27).
   const offered = useMemo(() => (areaPanel === null || compact ? null : areaPanel(AREA_SIDE_WIDTH)), [areaPanel, compact]);
-  const screen = useWindowDimensions();
   const inAside = useOfferPageSide(offered);
   const openItem = (item: FolderItem) => (panel.fits ? panel.show(item.path) : onSelect(item.path));
   const makeTaskLabel = rowsAreProjects(folder) ? "Make it a project" : "Make it a task";
@@ -351,7 +355,13 @@ export function FolderPage({
     [items, toneOf, faceOf, owners, parkedIn, projectRows],
   );
   // A project's own page offers the areas it can serve.
-  const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage);
+  // The Projects List's rows show the areas too, so the page reads them as a project's page does.
+  const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage || drawsRedesign);
+  // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
+  const projectItems = items.filter((item) => item.path !== parkedIn?.path);
+  const projectWrites = drawsRedesign
+    ? { items: projectItems, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
+    : null;
 
   if (host === undefined) {
     return (
@@ -453,7 +463,7 @@ export function FolderPage({
           runGroupDrop(
             planGroupDrop({
               by: view === "lanes" ? "owner" : "status",
-              items: items.filter((item) => item.path !== parkedIn?.path),
+              items: projectItems,
               dragged: path,
               group: column,
               before: spot.before,
@@ -493,6 +503,36 @@ export function FolderPage({
   const wideAreas = wideChart;
   // The Areas panel docks at the page region's right edge, full height, where the region hosts a
   // dock (the pointer layout's `DocumentSurface`); elsewhere it is drawn beside the list as below.
+  // The panel drawn for the open row, at the width it is given: beside the list, or in place of it on a narrow page.
+  const openRow = panel.path;
+  const taskPanel =
+    openRow === null
+      ? null
+      : (width: number) => (
+          <TaskPanel
+            path={openRow}
+            folder={folder}
+            notes={notes ?? []}
+            projectTitle={summary?.title ?? fallbackTitle}
+            actions={actions}
+            chooseMany={loaded.canEdit ? loaded.chooseMany : null}
+            perform={tasks.controls?.perform ?? null}
+            choose={tasks.choose}
+            projects={projectWrites}
+            {...(phoneList ? { onBack: panel.close } : {})}
+            paths={pending.rows.map((row) => row.path)}
+            now={now}
+            source={host.source}
+            width={width}
+            onShow={panel.show}
+            onNavigate={onSelect}
+            onClose={panel.close}
+            {...(host.editing === undefined ? {} : { editing: host.editing })}
+          />
+        );
+
+  // A narrow page's project List, with its row open: the panel in place of the list (the List is kept mounted under it).
+  const listPanel = phoneList && taskPanel !== null && !waiting ? taskPanel(pageWidth > 0 ? pageWidth : screen.width - 32) : null;
   // Drawn at the width the peek gives it (`PanelBeside`).
   const beside =
     seats && areaPanel !== null
@@ -511,27 +551,9 @@ export function FolderPage({
             {...(host.editing === undefined ? {} : { editing: host.editing })}
           />
         )
-      : !(boardLike || ranked) || waiting || peeking === null
+      : !(boardLike || ranked) || waiting || taskPanel === null || phoneList
       ? null
-      : (width: number) => (
-          <TaskPanel
-            path={peeking}
-            folder={folder}
-            notes={notes ?? []}
-            projectTitle={summary?.title ?? fallbackTitle}
-            actions={actions}
-            chooseMany={loaded.canEdit ? loaded.chooseMany : null}
-            perform={tasks.controls?.perform ?? null}
-            paths={pending.rows.map((row) => row.path)}
-            now={now}
-            source={host.source}
-            width={width}
-            onShow={panel.show}
-            onNavigate={onSelect}
-            onClose={panel.close}
-            {...(host.editing === undefined ? {} : { editing: host.editing })}
-          />
-        );
+      : taskPanel;
 
   return (
     <>
@@ -644,6 +666,8 @@ export function FolderPage({
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
               {ranked ? (
                 <View style={rankedWide === null ? undefined : [styles.wide, { width: rankedWide }]}>
+                  {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
+                  <View style={listPanel === null ? undefined : styles.hidden}>
                   <RankedList
                     items={items.filter((item) => item.path !== parkedIn?.path)}
                     rows={rows}
@@ -660,6 +684,7 @@ export function FolderPage({
                     pageWidth={pageWidth}
                     statusWords={GROUPS.flatMap((group) => list[group])}
                   />
+                  </View>
                 </View>
               ) : (
                 files

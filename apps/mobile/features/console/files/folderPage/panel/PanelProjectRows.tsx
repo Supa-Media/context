@@ -1,0 +1,154 @@
+/**
+ * A project's own rows in the side panel with the Projects redesign on (the
+ * plan, step 10, 2026-12-05): its rank, its percent and its area, in the
+ * same grid as the task's values (`PanelProperties.tsx`).
+ *
+ * - **Rank**: "#3" with Up, Down and Remove rank; a project with none says
+ *   "Rank it last". Every move is the list's own rank write (`planGroupDrop`
+ *   with the rank grouping), so the ranks stay 1..N and the change is one
+ *   toast with one Undo.
+ * - **Percent**: a menu from 0% to 100% in steps of 10, picked as a value;
+ *   each pick is the page's own property write (`choose`).
+ * - **Area**: the area the project serves, picked as the page picks it.
+ *
+ * A member sees the three as words, with nothing to press.
+ */
+
+import { useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { Button } from "../../../../design/components/Button";
+import { Menu } from "../../../../design/components/Menu";
+import { Text } from "../../../../design/components/Text";
+import { space } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
+import type { FolderItem } from "../model";
+import { NEW_FRONT_NOTE } from "../model";
+import { PropertyValue } from "../PropertyValue";
+import { percentOf, rankOf } from "../taskProps";
+import { textOf } from "../items";
+import { planGroupDrop, runGroupDrop, type GroupDropRun } from "../projects/dropPlans";
+import type { Anchor } from "../tasks/QuickAddParts";
+import { Row, Value } from "./PanelRow";
+
+/** The percents a project can be set to: 0 to 100 in steps of 10. */
+export const PERCENT_STEPS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
+
+/** What the rows need of the page: the folder's projects for the ranks, the page's rank write, and the areas. */
+export interface PanelProjectWrites {
+  /** Every project in the folder (the Backlog folder left out): the ranks are the folder's. */
+  readonly items: readonly FolderItem[];
+  /** Several writes as one change with one undo (`useTaskActions`'s `performMany`); null for who may not write. */
+  readonly performMany: GroupDropRun["performMany"];
+  /** The areas the project can serve (`useAreaChoices`); absent where there are none to offer. */
+  readonly area?: { readonly choices: readonly string[]; readonly named: (folder: string) => string };
+}
+
+export function PanelProjectRows({
+  item,
+  write,
+  projects,
+}: {
+  item: FolderItem;
+  /** Null for somebody who may not write: the rows are then words. */
+  write: ((key: string, value: string | null) => void) | null;
+  projects: PanelProjectWrites;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const [percentAt, setPercentAt] = useState<Anchor | undefined>(undefined);
+  const rank = rankOf(item.properties);
+  const percent = percentOf(item.properties);
+  const area = textOf(item.properties, "area");
+  // The folder's ranked projects in order, for where a move lands.
+  const ranked = useMemo(
+    () => projects.items.filter((each) => rankOf(each.properties) !== null).sort((a, b) => (rankOf(a.properties) ?? 0) - (rankOf(b.properties) ?? 0)),
+    [projects.items],
+  );
+  const at = ranked.findIndex((each) => each.path === item.path);
+  const run = (group: "ranked" | "unranked", before: string | null) => {
+    const plan = planGroupDrop({ by: "rank", items: projects.items, dragged: item.path, group, before, onHeader: false, groupEmpty: false, write: null });
+    runGroupDrop(plan, { performMany: projects.performMany, write: null, say: null });
+  };
+  const canMove = write !== null && projects.performMany !== null;
+  return (
+    <>
+      <Row label="Rank" testID="task-panel-rank">
+        {rank === null ? (
+          canMove ? (
+            <Button label="Rank it last" kind="quiet" size="sm" onPress={() => run("ranked", null)} testID="task-panel-rank-last" />
+          ) : (
+            <Text variant="tree" style={styles.muted}>
+              Not ranked
+            </Text>
+          )
+        ) : (
+          <View style={styles.wrap}>
+            <Text variant="tree" style={styles.value}>
+              {`#${rank}`}
+            </Text>
+            {canMove ? (
+              <>
+                <Button label="Up" kind="quiet" size="sm" disabled={at <= 0} onPress={() => run("ranked", ranked[at - 1]?.path ?? null)} testID="task-panel-rank-up" />
+                <Button
+                  label="Down"
+                  kind="quiet"
+                  size="sm"
+                  disabled={at < 0 || at >= ranked.length - 1}
+                  onPress={() => run("ranked", ranked[at + 2]?.path ?? null)}
+                  testID="task-panel-rank-down"
+                />
+                <Button label="Remove rank" kind="quiet" size="sm" onPress={() => run("unranked", null)} testID="task-panel-rank-remove" />
+              </>
+            ) : null}
+          </View>
+        )}
+      </Row>
+      <Row label="Percent" testID="task-panel-percent">
+        {write === null ? (
+          <Text variant="tree" style={percent === null ? styles.muted : styles.value}>
+            {percent === null ? "No % yet" : `${percent}%`}
+          </Text>
+        ) : (
+          <Value editable onOpen={setPercentAt} label={percent === null ? "Set a percent" : `Change percent, ${percent}%`} testID="task-panel-percent-button">
+            <Text variant="tree" style={percent === null ? styles.muted : styles.value}>
+              {percent === null ? "No % yet" : `${percent}%`}
+            </Text>
+          </Value>
+        )}
+      </Row>
+      {percentAt === undefined ? null : (
+        <Menu<string>
+          items={PERCENT_STEPS.map((step) => ({ id: String(step), label: `${step}%`, checked: percent === step }))}
+          {...(percentAt === null ? {} : { anchor: percentAt })}
+          title="Percent"
+          onDismiss={() => setPercentAt(undefined)}
+          onSelect={(id) => {
+            setPercentAt(undefined);
+            write?.("percent", id);
+          }}
+        />
+      )}
+      {projects.area === undefined ? null : (
+        <Row label="Area" testID="task-panel-area">
+          <PropertyValue
+            property="area"
+            value={area}
+            choices={projects.area.choices}
+            named={projects.area.named}
+            unsetLabel={write === null ? undefined : "Set area"}
+            savesTo={item.creates ? NEW_FRONT_NOTE : null}
+            onChoose={write === null ? null : (next) => write("area", next)}
+            style={styles.value}
+            testID="task-panel-area-button"
+          />
+        </Row>
+      )}
+    </>
+  );
+}
+
+const makeStyles = (colors: Colors) =>
+  StyleSheet.create({
+    wrap: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
+    value: { color: colors.text },
+    muted: { color: colors.chromeMuted },
+  });
