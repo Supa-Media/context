@@ -76,25 +76,48 @@ describe("the staging texting secret", () => {
   });
 });
 
-describe("Tex Live's persona signs in with a staff-set password kept in 1Password", () => {
-  test("its address takes a password, is held to its own workspace, and holds no Google connection", async () => {
-    const { PASSWORD_ACCOUNTS, TEX_LIVE_EMAIL, passwordAccount } = await import("../functions/lib/reviewerPassword");
-    expect(PASSWORD_ACCOUNTS).toContain(TEX_LIVE_EMAIL);
-    expect(passwordAccount(" Tex-Live@context.invalid ")).toBe(TEX_LIVE_EMAIL);
-    expect(passwordAccount("tex-live2@context.invalid")).toBeNull();
+// The staging test account's address is deployment config, never written in this public repository: it is a real
+// company account (Seyi, 2026-12-05). Sabotage: hard-code an address in `texLiveEmail`, keep the Google refusal in
+// `mayHoldGoogleConnection`, or let it name a review account, and a case here fails.
+describe("Tex's staging test account signs in with a staff-set password kept in 1Password", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const CONFIGURED = "staging-test@example.test";
+
+  test("its address comes from TEX_LIVE_EMAIL, else a reserved address nobody holds", async () => {
+    const { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } = await import("../functions/lib/reviewerPassword");
+    expect(texLiveEmail({})).toBe(TEX_LIVE_FALLBACK_EMAIL);
+    expect(TEX_LIVE_FALLBACK_EMAIL.endsWith(".invalid")).toBe(true);
+    expect(texLiveEmail({ TEX_LIVE_EMAIL: " Staging-Test@Example.TEST " })).toBe(CONFIGURED);
+    for (const bad of ["", "not an address", "a@b", "x @y.test"]) expect(texLiveEmail({ TEX_LIVE_EMAIL: bad })).toBe(TEX_LIVE_FALLBACK_EMAIL);
+    // It can never be pointed at a review account, which would hand that account the staging account's rules.
+    const { YC_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL } = await import("../functions/lib/reviewerPassword");
+    for (const review of [YC_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL]) expect(texLiveEmail({ TEX_LIVE_EMAIL: review })).toBe(TEX_LIVE_FALLBACK_EMAIL);
+  });
+
+  test("its address takes a password, is held to its own workspace, and may hold its own Google connection", async () => {
+    vi.stubEnv("TEX_LIVE_EMAIL", CONFIGURED);
+    const { passwordAccounts, passwordAccount, TEX_LIVE_FALLBACK_EMAIL } = await import("../functions/lib/reviewerPassword");
+    expect(passwordAccounts()).toContain(CONFIGURED);
+    expect(passwordAccounts()).not.toContain(TEX_LIVE_FALLBACK_EMAIL);
+    expect(passwordAccount(" Staging-Test@example.test ")).toBe(CONFIGURED);
+    expect(passwordAccount("staging-test2@example.test")).toBeNull();
     const t = setupTest();
     const { isReservedReviewer, mayHoldGoogleConnection } = await import("../functions/lib/reviewerAccount");
-    const userId = await t.run(async (ctx) => await ctx.db.insert("users", { email: TEX_LIVE_EMAIL, emailVerificationTime: 1, isActive: true, createdAt: 1 } as never));
+    const userId = await t.run(async (ctx) => await ctx.db.insert("users", { email: CONFIGURED, emailVerificationTime: 1, isActive: true, createdAt: 1 } as never));
     expect(await t.run(async (ctx) => await isReservedReviewer(ctx as never, userId))).toBe(true);
-    expect(await t.run(async (ctx) => await mayHoldGoogleConnection(ctx as never, userId))).toBe(false);
+    expect(await t.run(async (ctx) => await mayHoldGoogleConnection(ctx as never, userId))).toBe(true);
+    // Once the setting moves on, the old address is an ordinary account again.
+    vi.stubEnv("TEX_LIVE_EMAIL", "");
+    expect(await t.run(async (ctx) => await isReservedReviewer(ctx as never, userId))).toBe(false);
   });
 
   test("its password is never answered back or mailed: it is set only from 1Password", async () => {
+    vi.stubEnv("TEX_LIVE_EMAIL", CONFIGURED);
     const t = setupTest();
     const { internal } = await import("../_generated/api");
-    await expect(t.mutation(internal.functions.reviewerPasswords.set, { email: "tex-live@context.invalid" })).rejects.toThrow(/1Password/);
-    await expect(t.action(internal.functions.reviewerPasswords.mailToTeam, { email: "tex-live@context.invalid" })).rejects.toThrow(/1Password/);
-    const set = await t.mutation(internal.functions.reviewerPasswords.setFromVault, { email: "tex-live@context.invalid", password: "A".repeat(20) });
+    await expect(t.mutation(internal.functions.reviewerPasswords.set, { email: CONFIGURED })).rejects.toThrow(/1Password/);
+    await expect(t.action(internal.functions.reviewerPasswords.mailToTeam, { email: CONFIGURED })).rejects.toThrow(/1Password/);
+    const set = await t.mutation(internal.functions.reviewerPasswords.setFromVault, { email: CONFIGURED, password: "A".repeat(20) });
     expect(set.expiresAt).toBeGreaterThan(Date.now());
   });
 });

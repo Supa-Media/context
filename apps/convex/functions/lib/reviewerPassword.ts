@@ -64,18 +64,36 @@ export const CONNECTOR_REVIEW_EMAIL = "connector-review@supa.media";
  */
 export const DIRECTORY_REVIEW_EMAIL = "directory-review@supa.media";
 /**
- * Tex Live's one staff test persona on production Context (Billy and Steve Jobs, 2026-12-03): staff-owned, synthetic
- * data only, and the one person Tex's staging Worker reaches there (`stagingPersona.ts`). Tex Live signs in to it
- * unattended, so it takes a staff-set password under the same controls as the review accounts, kept in the 1Password
- * Context vault and the Tex repository's staging environment, never printed. It is held to its own workspace like them
- * (`reviewerAccount.ts`, `isReservedReviewer`). Its address is on a reserved domain that receives no mail and matches
- * no workspace's email domain: the account is reached only by its password.
+ * Tex's one staging test account on production Context: the only person Tex's staging Worker reaches there
+ * (`stagingPersona.ts`). Billy and Steve Jobs chose one staff-owned account with made-up data only (2026-12-03). On
+ * 2026-12-05 Seyi chose a real Google Workspace account of the company's own, so bots can test Tex's real Gmail and
+ * Calendar work on staging. Its address is deployment config (`TEX_LIVE_EMAIL`, set by an admin), never written here:
+ * this repository is public, and that account holds a real mailbox. Unset, it is a reserved address that receives no
+ * mail and that nobody holds. Tex Live signs in to it unattended, so it takes a staff-set password under the same
+ * controls as the review accounts, kept in the 1Password Context vault and the Tex repository's staging environment,
+ * never printed. It is held to its own workspace like them (`reviewerAccount.ts`, `isReservedReviewer`), but unlike
+ * them it may hold a Google connection (`mayHoldGoogleConnection`).
  */
-export const TEX_LIVE_EMAIL = "tex-live@context.invalid";
+export const TEX_LIVE_FALLBACK_EMAIL = "tex-live@context.invalid";
+
+const STATIC_PASSWORD_ACCOUNTS: ReadonlyArray<string> = [YC_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL];
+
+/**
+ * The staging test account's address: the deployment's `TEX_LIVE_EMAIL`, lowercased, or the reserved fallback when
+ * it is unset, malformed, or names a review account (which would hand that account the staging account's rules).
+ */
+export function texLiveEmail(env: Record<string, string | undefined> = process.env): string {
+  const configured = env.TEX_LIVE_EMAIL?.trim().toLowerCase() ?? "";
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(configured)) return TEX_LIVE_FALLBACK_EMAIL;
+  if (STATIC_PASSWORD_ACCOUNTS.includes(configured)) return TEX_LIVE_FALLBACK_EMAIL;
+  return configured;
+}
 export const REVIEWER_PASSWORD_PROVIDER_ID = "reviewer-password";
 
-/** The accounts a staff-set password may open. Every other address is refused before anything is read. */
-export const PASSWORD_ACCOUNTS: ReadonlyArray<string> = [YC_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, CONNECTOR_REVIEW_EMAIL, DIRECTORY_REVIEW_EMAIL, TEX_LIVE_EMAIL];
+/** The accounts a staff-set password may open, read at call time. Every other address is refused before anything is read. */
+export function passwordAccounts(): ReadonlyArray<string> {
+  return [...STATIC_PASSWORD_ACCOUNTS, texLiveEmail()];
+}
 
 export const REVIEWER_PASSWORD_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_REVIEWER_PASSWORD_MISSES = 10;
@@ -88,7 +106,7 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 export function passwordAccount(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const email = raw.trim().toLowerCase();
-  return PASSWORD_ACCOUNTS.includes(email) ? email : null;
+  return passwordAccounts().includes(email) ? email : null;
 }
 
 /** Random characters from an unambiguous alphabet, every one equally likely. */

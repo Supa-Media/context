@@ -10,7 +10,7 @@ import {
   DIRECTORY_REVIEW_EMAIL,
   GOOGLE_REVIEW_EMAIL,
   MAX_REVIEWER_PASSWORD_MISSES,
-  PASSWORD_ACCOUNTS,
+  passwordAccounts,
   REVIEWER_PASSWORD_LIFETIME_MS,
   REVIEWER_PASSWORD_MISS_WINDOW_MS,
   REVIEWER_PASSWORD_PROVIDER_ID,
@@ -35,13 +35,13 @@ import { REVIEWER_EMAIL, isReservedReviewer, mayHoldGoogleConnection } from "../
  * provider fails here.
  *
  * Sabotage checked:
- *  - `PASSWORD_ACCOUNTS` set back to `[YC_REVIEW_EMAIL]` → every Google case
+ *  - `passwordAccounts` set back to `[YC_REVIEW_EMAIL]` → every Google case
  *    fails (set, sign-in, expiry, lockout), and "a password opens only the
  *    account it was set for" fails too.
- *  - `CONNECTOR_REVIEW_EMAIL` dropped from `PASSWORD_ACCOUNTS` → every
+ *  - `CONNECTOR_REVIEW_EMAIL` dropped from `passwordAccounts` → every
  *    connector-review case fails, and "the workflow offers every password
  *    account" fails; dropped from the workflow's choices → that case fails.
- *  - `DIRECTORY_REVIEW_EMAIL` dropped from `PASSWORD_ACCOUNTS` → every
+ *  - `DIRECTORY_REVIEW_EMAIL` dropped from `passwordAccounts` → every
  *    directory-review case fails, and "the directory reviewers' password
  *    keeps the sample principal" fails.
  *  - The connector-review account's issued-code provider removed from
@@ -175,7 +175,7 @@ describe.each([YC_REVIEW_EMAIL, GOOGLE_REVIEW_EMAIL, CONNECTOR_REVIEW_EMAIL, DIR
       ...[REVIEWER_EMAIL].filter((email) => email !== account),
       "stranger@example.invalid",
       `${account}.evil.test`,
-      ...PASSWORD_ACCOUNTS.filter((email) => email !== account),
+      ...passwordAccounts().filter((email) => email !== account),
     ];
     for (const email of others) {
       expect((await signIn(t, email, password)).tokens).toBeNull();
@@ -312,7 +312,7 @@ describe("the Google review account's reach", () => {
 describe("the directory and App Store reviewer's password", () => {
   test("is the same account Apple's reviewer signs in to", () => {
     expect(CONNECTOR_REVIEW_EMAIL).toBe(REVIEWER_EMAIL);
-    expect(PASSWORD_ACCOUNTS).toContain(REVIEWER_EMAIL);
+    expect(passwordAccounts()).toContain(REVIEWER_EMAIL);
   });
 
   test("connector-review keeps its issued code beside the password, and stays in its own workspace", async () => {
@@ -330,13 +330,13 @@ describe("the directory and App Store reviewer's password", () => {
     const workflow = readFileSync(join(__dirname, "../../../.github/workflows/set-reviewer-password.yml"), "utf8");
     const account = workflow.slice(workflow.indexOf("      account:"), workflow.indexOf("      action:"));
     const options = [...account.matchAll(/^ {10}- (\S+)$/gm)].map((match) => match[1]);
-    expect(options.sort()).toEqual([...PASSWORD_ACCOUNTS].sort());
+    expect(options.sort()).toEqual([...passwordAccounts()].sort());
   });
 });
 
 describe("the ChatGPT and Claude directory reviewers' password", () => {
   test("the directory reviewers' password keeps the sample principal held to its own workspace, without Google", async () => {
-    expect(PASSWORD_ACCOUNTS).toContain(DIRECTORY_REVIEW_EMAIL);
+    expect(passwordAccounts()).toContain(DIRECTORY_REVIEW_EMAIL);
     const t = setupTest();
     await set(t, DIRECTORY_REVIEW_EMAIL);
     const users = await t.run((ctx) => ctx.db.query("users").collect());
