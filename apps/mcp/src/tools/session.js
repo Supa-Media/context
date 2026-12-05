@@ -576,9 +576,6 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     !hasScope(target, SCOPE_WRITE) &&
     !(FORM_TOOLS.has(params?.name) && participatesInForms(target)) &&
     !(ROUTING_PLANNING_TOOLS.has(params?.name) && writesAnywhere(session)) &&
-    // `data_sync` answers its own write check (`tools/dataSync.js`, `mayArm`): a member, a guest or a read-only grant is
-    // told who may arm a source, not that its connection is read-only. Its status is a read, and arming is refused there.
-    params?.name !== "data_sync" &&
     // A group chat's email or calendar change is its tagger's own, not the workspace's (`groupTurn.js`).
     !actsOnOwnAccount(session, params?.name)
   ) {

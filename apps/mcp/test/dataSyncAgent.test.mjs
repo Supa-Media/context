@@ -4,8 +4,7 @@
  * sync object alone. The steps it shares with the app's route are in `src/data/sync/arm.js`; the route's own suites
  * (`dataSyncObject.test.mjs` and the rest) prove the route did not change.
  *
- * Sabotage record (temporary local edit, reverted): `mayArm` made to return true for any role. Case 2 (a member
- * and a read-only grant are refused) fails on the member's answer ("Started syncing data/status/about.md hourly." where a refusal was expected).
+ * Sabotage record (temporary local edit, reverted): `mayArm` made to return true for any role. Case 2's direct calls (a member's role with write, an editor's role without it) then fail.
  */
 
 import { test } from "node:test";
@@ -70,28 +69,44 @@ test("an editor arms a url source through the AI client, as the person: the shee
   assert.equal(asked.structuredContent.sources[0].armed, true);
 });
 
-test("a member and a read-only grant cannot arm: refused with the same words, and nothing reaches the object", { skip }, async () => {
-  // A member's AI client holds write, but the role cannot back it: the tool's own check answers.
+test("a member and a read-only grant cannot arm, and nothing reaches the object", { skip }, async () => {
+  // Through /mcp the gateway's write gate answers first: a member's session in the workspace, and a grant that may
+  // only read, hold no write there, so the call never reaches the tool.
+  const READ_ONLY = "permission denied: this connection holds a read-only grant. Reconnect the client with write access from the Context dashboard.";
   const w = await world();
   await roleOf(w, w.alice, "member");
   const reached = countDataReaches(w);
   const refused = await armAs(w, w.alice.aiToken);
   assert.equal(refused.isError, true, wordsOf(refused));
-  assert.equal(wordsOf(refused), ARM_REFUSED, "member");
+  assert.equal(wordsOf(refused), READ_ONLY, "member");
   assert.deepEqual(reached, [], "member: nothing reached the sync object");
   assert.equal(w.data.objects.size, 0, "member: no sync object was asked");
   assert.equal(w.net.calls.length, 0, "member: nothing was fetched");
   assert.equal(await sheetOf(w.alice), "", "member: no sheet was written");
-  // A grant that may only read is refused by the arm check in the tool, with the same words.
   const read = await world();
   const readReached = countDataReaches(read);
   const token = await readOnlyGrantOf(read, read.alice);
   const refusedRead = await armAs(read, token);
   assert.equal(refusedRead.isError, true, wordsOf(refusedRead));
-  assert.equal(wordsOf(refusedRead), ARM_REFUSED, "read-only");
+  assert.equal(wordsOf(refusedRead), READ_ONLY, "read-only");
   assert.deepEqual(readReached, []);
   assert.equal(read.data.objects.size, 0);
   assert.equal(read.net.calls.length, 0);
+  // The tool's own check stands behind the gate: a session that somehow carries write with a member's role, or an
+  // editor's role without write, is refused with the route's words before anything is read.
+  const direct = await world();
+  const directReached = countDataReaches(direct);
+  const store = { env: direct.env, objectReading: null };
+  const asMember = { workspaceId: "pAlice", actorUserId: "uAlice", actorClientId: "claude", role: "member", scopes: ["context:read", "context:write"] };
+  const asReader = { ...asMember, role: "editor", scopes: ["context:read"] };
+  for (const session of [asMember, asReader]) {
+    const answer = await toolDataSync(store, { op: "arm", about: "data/status/about.md" }, session);
+    assert.equal(answer.isError, true);
+    assert.equal(wordsOf(answer), ARM_REFUSED, session.role);
+  }
+  assert.deepEqual(directReached, []);
+  assert.equal(direct.data.objects.size, 0);
+  assert.equal(direct.net.calls.length, 0);
 });
 
 test("another workspace's AI client cannot arm a source in Alice's workspace", { skip }, async () => {

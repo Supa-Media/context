@@ -453,8 +453,10 @@ synced sheet says it is kept up to date (08),
   a person in the app"). `manage` action `data_sync` (`{ op: "arm" | "status",
   about }`, `tools/dataSync.js`) runs the same arm as the route
   (`data/sync/arm.js`, one copy of every check) on the routed session of the
-  person the client acts for: a write grant, owner or editor there (anyone
-  else gets the route's words and nothing reaches the sync object), the
+  person the client acts for: a write grant, owner or editor there (the
+  gateway's write gate refuses a member or a read-only grant first, the
+  tool's own check refuses any other role, and nothing reaches the sync
+  object), the
   about.md read at their own clearance and placed in a source folder of the
   Data folder, `source: url` with an address the fetch lock allows, and the
   armer is the person (`actorUserId`), never the client. Only url sources:
