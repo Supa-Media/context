@@ -15,12 +15,26 @@ import type { FaceOf } from "./useBotFaces";
 import { clockLabel, isMe, nameOf } from "./model";
 import { repliesWord, type PlacedMessage } from "./threads";
 import { splitApp } from "@context/shared/src/mail.cjs";
+import { isAppName } from "../faces/botIdentity";
 
-/** `Claude Code · @seyi` as a line's header says it: "@seyi's Claude Code"; an app signed alone, as it is. */
+/**
+ * `Claude Code · @seyi` as a line's header says it: "@seyi", whose connection wrote it. Never the app (Seyi,
+ * 2026-12-05: the app a line came through never names who wrote it); an app signed alone says nothing.
+ */
 export function appWords(signed: string | null | undefined): string | null {
   const { app, owner } = splitApp(signed ?? null);
   if (app === null) return null;
-  return owner === null ? app : `${owner}'s ${app}`;
+  return owner;
+}
+
+/**
+ * The name a line's sender is shown by: its own (`nameOf`), except a sender named for the app it wrote from ("cursor",
+ * "claude-code"), which is its person's own connection: "@seyi", else "An agent" (Seyi, 2026-12-05).
+ */
+export function senderWords(from: string, signed: string | null | undefined): string {
+  const name = nameOf(from);
+  if (!isAppName(name)) return name;
+  return splitApp(signed ?? null).owner ?? "An agent";
 }
 
 /**
@@ -96,16 +110,16 @@ export function MailMessage({
                     >
                       {({ hovered: over }: { hovered?: boolean; pressed: boolean }) => (
                         <Text variant="tree" style={[styles.name, over && styles.nameOver]}>
-                          {isMe(message.from, me) ? "You" : nameOf(message.from)}
+                          {isMe(message.from, me) ? "You" : senderWords(message.from, message.app)}
                         </Text>
                       )}
                     </Pressable>
                   ) : (
                     <Text variant="tree" style={styles.name}>
-                      {isMe(message.from, me) ? "You" : nameOf(message.from)}
+                      {isMe(message.from, me) ? "You" : senderWords(message.from, message.app)}
                     </Text>
                   )}
-                  {message.app && faceOf.isBot?.(message.from) !== true && !signsAsItself(message.from, message.app) ? (
+                  {message.app && appWords(message.app) !== null && !isAppName(nameOf(message.from)) && faceOf.isBot?.(message.from) !== true && !signsAsItself(message.from, message.app) ? (
                     <Text variant="treeMeta" style={styles.muted}>
                       {appWords(message.app)}
                     </Text>

@@ -69,14 +69,18 @@ export type { FacePicture };
 
 export type Face =
   | { readonly kind: "person"; readonly name: string }
-  | { readonly kind: "agent"; readonly picture?: FacePicture }
+  /**
+   * An agent: its logo once read (`picture`); `name`, when it has one, is drawn as its initial where there is no logo,
+   * never the robot (Seyi, 2026-12-05). Only a face with no name left falls back to the robot.
+   */
+  | { readonly kind: "agent"; readonly picture?: FacePicture; readonly name?: string }
   /** An agent that signs as Claude, and the `@handle` of the person whose Claude it is (`faces/ClaudeFace.tsx`). */
   | { readonly kind: "claude"; readonly owner: string | null }
   /** Context itself, sending its own mail (setup checks): its app icon's mark (`faces/ContextFace.tsx`). */
   | { readonly kind: "context" }
   /** A bot this workspace's cards name, known by the name a line was signed with: its own logo, or its initial (`faces/BotAvatar.tsx`). */
   | { readonly kind: "bot"; readonly name: string; readonly src: string | null }
-  /** A bot's helper, "Claude via Grok Bot": the helper's mark with its bot's face at the corner (`faces/HelperFace.tsx`). */
+  /** A bot's helper: drawn as its bot, `via` (`faces/HelperFace.tsx`). */
   | { readonly kind: "helper"; readonly helper: string; readonly via: Face }
   | { readonly kind: "nobody" };
 
@@ -148,6 +152,7 @@ export function OwnerFace({ face, size = 24 }: { face: Face; size?: number }) {
   if (face.kind === "agent" && waiting) {
     return <View style={[styles.face, styles.agent, box]} testID="owner-face-waiting" aria-hidden />;
   }
+  if (face.kind === "agent" && face.name !== undefined && face.name.trim() !== "") return <BotAvatar bot={{ name: face.name, src: null }} size={size} />;
   if (face.kind === "agent") {
     return (
       <View style={[styles.face, styles.agent, box]} testID="owner-face-agent" aria-hidden>

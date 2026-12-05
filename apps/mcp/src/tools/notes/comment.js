@@ -18,14 +18,16 @@
  *  - **Who wrote it.** A connection bound as a bot (`manage area { bind_bot }`)
  *    signs as that bot's own name ("Steve Jobs", "Grok Bot"), the identity its
  *    mail uses; `comment.as` names which bot when the connection is bound as
- *    several, and in a bot's own folder it is that bot without it. Any other
- *    connection signs with its client name ("Claude", "Codex"), exactly as the
- *    presence caret names it. Either way the name is the gateway's word, never
- *    free text: `as` only picks among the bots this connection is bound as, so an
- *    agent cannot post as a person or as a bot it is not. People commenting in
- *    the app are written as their `@handle`, which is how a reader tells the two
- *    apart (Seyi, 2026-12-03: "bots aren't commenting as their identity and
- *    instead commenting as their models ... i need pictures and names").
+ *    several, and in a bot's own folder it is that bot without it. A bot's
+ *    helper signs as its bot. Any other connection signs as the person it is
+ *    for, "@seyi", exactly as the presence caret names it, never with its client
+ *    name ("Claude", "Cursor"; Seyi, 2026-12-05, following #280). Either way the
+ *    name is the gateway's word, never free text: `as` only picks among the bots
+ *    this connection is bound as (or its own person's bot cards), and the person
+ *    is the session's own `@handle`, so an agent cannot post as another person or
+ *    as a bot it is not (Seyi, 2026-12-03: "bots aren't commenting as their
+ *    identity and instead commenting as their models ... i need pictures and
+ *    names").
  *  - **Everything else about the write.** The new text goes through
  *    `toolWriteNote` unchanged, so visibility, encryption, collaboration merge,
  *    the activity line and the presence broadcast are the same as any edit.
@@ -58,11 +60,31 @@ const { botShortName } = areaRoutines;
 
 const ACTIONS = new Set(["add", "reply", "resolve", "reopen", "delete"]);
 
-/** The author written into the log for this connection. Never taken from arguments. */
+/**
+ * The author written into the log for a connection bound as no bot: the person it is for, "@seyi", never the app it
+ * came through (Seyi, 2026-12-05, following #280: an unbound connection shows as its person everywhere, comments
+ * included). Never taken from arguments: `actor.name` is the person's own personal workspace's `@handle`, which the
+ * gateway's session derives (`texContract/identity.cjs` `personalNameFor`), not the name the client registered. Tex is
+ * a bot of its own and keeps its name. With no person to name (a system job), "An agent".
+ */
 export function commentAuthor(actor) {
+  const client = typeof actor?.client === "string" ? actor.client.trim() : "";
+  if (client === "Tex" || client === "Texts (iMessage)") return "Tex";
+  const person = personHandle(actor?.name);
+  return person ?? "An agent";
+}
+
+/** The name an unbound connection signed with before it signed as its person ("Cursor"), so it can take those back. */
+export function commentClientName(actor) {
   if (actor?.client) return agentName(actor.client);
-  if (actor?.name) return agentName(`${actor.name}'s agent`);
-  return "An agent";
+  return commentAuthor(actor);
+}
+
+/** `@handle` when `name` is one, else null. */
+function personHandle(name) {
+  if (typeof name !== "string") return null;
+  const handle = name.trim();
+  return /^@[a-z0-9][a-z0-9_.-]{0,63}$/i.test(handle) ? sanitizeAuthor(handle) : null;
 }
 
 /** The short name of the bot card `asked` names among the connection's own person's bots, or null. */
@@ -83,16 +105,18 @@ async function ownBotCard(store, asked) {
 /**
  * Who signs this write: `{ author, client }`, or `{ error }`. A connection bound as a bot signs as the bot's name (the
  * `name` it was bound with, the same word a delegate's reply is signed with: `delegateAuthor`); `client` is the name
- * it signed with before, so a bot can still take back an old comment of its own. A helper, and a connection bound as
- * no bot, keep the client name; if such a connection passed `as`, the answer says nothing was bound, so the agent
- * learns why it is not signed as the bot. Which bot: `as`, else the bot whose folder the note is in, else its one bot
+ * it signed with before, so a bot can still take back an old comment of its own. A helper signs as its bot; a
+ * connection bound as no bot signs as its person ("@seyi"); if such a connection passed `as`, the answer says nothing
+ * was bound, so the agent learns why it is not signed as the bot. Signed as its person, a connection may take back
+ * that person's own comment: it is the person's grant, acting for them. Which bot: `as`, else the bot whose folder the note is in, else its one bot
  * (`botFor`, as mail does it).
  */
 export async function commentSigner(store, path, request, args = {}) {
-  const client = commentAuthor(store.actor);
+  const client = commentClientName(store.actor);
+  const person = commentAuthor(store.actor);
   const asked = request?.as ?? args?.as;
   if (asked !== undefined && !mailName(asked)) return { error: `comment.as is the bot this comment is from, as a mail name such as "grok-bot"; pass that, then comment again` };
-  if (store.actor?.helper) return { author: client, client };
+  if (store.actor?.helper) return helperSigner(store.actor.helper, client, person);
   const bots = await boundBotsOf(store).catch(() => []);
   const speaking = botFor(bots, { path, named: asked === undefined ? null : mailName(asked) });
   if (speaking.error) return { error: `refused: ${speaking.error}, then comment again` };
@@ -101,13 +125,20 @@ export async function commentSigner(store, path, request, args = {}) {
     // may sign as their bot (an unbound `grok-bot` resolving a thread reads "Grok Bot", not "Cursor").
     const own = asked === undefined ? null : await ownBotCard(store, asked);
     if (own !== null) return { author: sanitizeAuthor(own), client };
-    const hint = asked === undefined ? null : `this connection isn't bound as a bot here, so this is signed ${client}. If you are ${asked}, run manage area { bind_bot: "<your name>" } from your main chat, then comment again`;
-    return { author: client, client, hint };
+    const hint = asked === undefined ? null : `this connection isn't bound as a bot here, so this is signed ${person}. If you are ${asked}, run manage area { bind_bot: "<your name>" } from your main chat, then comment again`;
+    return { author: person, client, hint };
   }
   // The short name the activity line and the live caret show (`Pablo · Social Strategist` → `Pablo`).
   const full = String(speaking.bot.name ?? "").replace(/^[@\s]+/, "").trim();
   const name = full === "" ? "" : (botShortName(full) ?? full);
-  return name === "" ? { author: client, client } : { author: sanitizeAuthor(name), client };
+  return name === "" ? { author: person, client } : { author: sanitizeAuthor(name), client };
+}
+
+/** A bot's helper signs as its bot, by the bot's short name ("Grok Bot"), the name its activity shows (Seyi, 2026-12-05). */
+function helperSigner(helper, client, person) {
+  const full = String(helper?.botName ?? "").replace(/^[@\s]+/, "").trim();
+  const name = full === "" ? "" : (botShortName(full) ?? full);
+  return name === "" ? { author: person, client } : { author: sanitizeAuthor(name), client };
 }
 
 /**
@@ -200,7 +231,7 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
 
   // Only a write is signed; reading, following and muting name nobody.
   const signs = ACTIONS.has(request.action);
-  const signer = signs ? await commentSigner(store, target, request, args) : { author: commentAuthor(store.actor), client: commentAuthor(store.actor) };
+  const signer = signs ? await commentSigner(store, target, request, args) : { author: commentAuthor(store.actor), client: commentClientName(store.actor) };
   if (signer.error) return toolError(signer.error);
   const author = signer.author;
   // A mention is the words `@name` in the comment: tagged here so the note shows who was asked.

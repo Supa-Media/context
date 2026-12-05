@@ -3,6 +3,7 @@ import type { Rect } from "../labels";
 import { dotRadius } from "../lod";
 import type { Flight } from "../scene";
 import type { DrawEnv } from "./env";
+import { agentShownName } from "../../../../faces/botIdentity";
 import { circle, drawCard, drawFace, fillText, fontOf, roundRect } from "./primitives";
 
 /**
@@ -27,7 +28,7 @@ function chipRect(env: DrawEnv, fl: Flight): Rect {
 }
 
 const captionText = (fl: Flight): string =>
-  `${fl.actor.name} is moving it to ${fl.to.sub.folder.island.name} › ${fl.to.sub.folder.label || "the top level"}`;
+  `${fl.actor.kind === "agent" ? agentShownName(fl.actor.name) : fl.actor.name} is moving it to ${fl.to.sub.folder.island.name} › ${fl.to.sub.folder.label || "the top level"}`;
 
 /** Claim each flying card and find its caption a free spot. Call after faces, before flags. */
 export function placeFlights(env: DrawEnv): Map<Flight, FlightCaption | null> {

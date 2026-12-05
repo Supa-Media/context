@@ -1,19 +1,23 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 
-import { agentPaint } from "../../agentKind";
+import { agentPaint, spareIndexOf } from "../../agentKind";
+import { agentShown, botInitial } from "../../../../faces/botIdentity";
 import { DEFAULT_LOOK, type MapLook } from "../../look";
 import type { MapPalette } from "../palette";
 
 /**
- * The map's small drawn pieces: faces and robots, name flags, halo text and
+ * The map's small drawn pieces: faces and bots' tiles, name flags, halo text and
  * note cards. Each takes the context and a palette and draws in screen pixels.
  */
 
 export type Ctx = CanvasRenderingContext2D;
 
-export type Who = { id: string; kind: "person" | "agent"; name: string };
+export type Who = { id: string; kind: "person" | "agent"; name: string; bot?: string };
 
-/** A person's picture, or null to draw the silhouette. Agents are always the robot. */
+/**
+ * A person's picture, or a bot's own logo (`who.kind` "agent", by `faceImages.ts` from the bot directory), or null to
+ * draw the silhouette or the bot's initial.
+ */
 export type FaceFor = (who: Who) => CanvasImageSource | null;
 
 export type Style = {
@@ -66,14 +70,21 @@ export function circle(ctx: Ctx, x: number, y: number, r: number): void {
 }
 
 /**
- * A face (person) or an AI (agent), centred on (x, y). People are a round
- * picture with a ground-coloured ring. An agent is a robot on a tile tinted by
- * which AI it is; the texting assistant is a round teal badge with a bubble.
- * The shapes are told apart at a glance and the tints are the React faces'
- * too (`agentKind.ts`).
+ * A face (person) or an agent, centred on (x, y). People are a round picture
+ * with a ground-coloured ring. An agent is who it is, never the app it runs
+ * in (Seyi, 2026-12-03 and 2026-12-05; `faces/botIdentity.ts` `agentShown`):
+ * a bot is its own logo on a rounded tile, or its initial on one until the
+ * logo is read; an unbound connection is its person's own face. The texting
+ * assistant is a round teal badge with a bubble. Never a robot, and never a
+ * tint chosen by which AI it is.
  */
 export function drawFace(ctx: Ctx, who: Who, x: number, y: number, scale: number, style: Style): void {
   const C = style.palette;
+  if (who.kind === "agent" && agentPaint(who.name, C.agent).shape !== "bubble") {
+    const shown = agentShown(who.name, who.bot);
+    if (shown.kind === "person") return drawFace(ctx, { id: who.id, kind: "person", name: shown.name }, x, y, scale, style);
+    return drawBot(ctx, who, shown.bot.name, x, y, scale, style);
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
@@ -97,22 +108,58 @@ export function drawFace(ctx: Ctx, who: Who, x: number, y: number, scale: number
     ctx.strokeStyle = C.ground;
     ctx.stroke();
   } else {
-    // Which AI it is decides the tint (`agentKind.ts`); the texting assistant is a round badge.
+    // The texting assistant: its round badge.
     const paint = agentPaint(who.name, C.agent);
-    if (paint.shape === "bubble") {
-      circle(ctx, 0, 0, FACE_R);
-    } else {
-      roundRect(ctx, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2, 7);
-    }
+    circle(ctx, 0, 0, FACE_R);
     ctx.fillStyle = paint.tint;
     ctx.fill();
     ctx.shadowColor = "transparent";
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = C.ground;
     ctx.stroke();
-    if (paint.shape === "bubble") bubble(ctx, paint.glyph, paint.tint);
-    else robot(ctx, paint.glyph);
+    bubble(ctx, paint.glyph, paint.tint);
   }
+  ctx.restore();
+}
+
+/** The tint a bot's initial tile is drawn on: one of the spare colours, by the bot's own name, never by its app. */
+export function botTint(name: string, style: Style): string {
+  const C = style.palette.agent;
+  const spare = [C.agentBlue, C.agentPink, C.agentAmber] as const;
+  return spare[spareIndexOf(name, spare.length)]!;
+}
+
+/** A bot: its logo on a rounded tile once read (`style.faceFor`), else its initial on a tile in its own colour. */
+function drawBot(ctx: Ctx, who: Who, name: string, x: number, y: number, scale: number, style: Style): void {
+  const C = style.palette;
+  const img = style.faceFor ? style.faceFor({ id: who.id, kind: "agent", name, ...(who.bot === undefined ? {} : { bot: who.bot }) }) : null;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.shadowColor = C.shadow;
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 2;
+  roundRect(ctx, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2, 7);
+  ctx.fillStyle = img ? C.faceGround : botTint(name, style);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  if (img) {
+    ctx.save();
+    roundRect(ctx, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2, 7);
+    ctx.clip();
+    ctx.drawImage(img, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = C.agent.agentGlyph;
+    ctx.font = fontOf(style, 13, 700);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    fillText(ctx, botInitial(name), 0, 1);
+  }
+  roundRect(ctx, -FACE_R, -FACE_R, FACE_R * 2, FACE_R * 2, 7);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = C.ground;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -145,34 +192,6 @@ function silhouette(ctx: Ctx, C: MapPalette): void {
   ctx.beginPath();
   ctx.ellipse(0, 10.5, 9, 7.5, 0, Math.PI, 0);
   ctx.fill();
-}
-
-/** The robot of `faceDom.robotNode`, scaled into a 26px tile: head, antenna, eyes, ears. */
-function robot(ctx: Ctx, color: string): void {
-  ctx.save();
-  ctx.scale(0.72, 0.72);
-  ctx.translate(-12, -12.5);
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = 2;
-  ctx.lineCap = "round";
-  roundRect(ctx, 4.5, 8, 15, 12, 3.3);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(12, 4.6);
-  ctx.lineTo(12, 8);
-  ctx.moveTo(2.4, 12.3);
-  ctx.lineTo(2.4, 16);
-  ctx.moveTo(21.6, 12.3);
-  ctx.lineTo(21.6, 16);
-  ctx.stroke();
-  circle(ctx, 12, 3.4, 1.4);
-  ctx.fill();
-  circle(ctx, 9.2, 13.9, 1.7);
-  ctx.fill();
-  circle(ctx, 14.8, 13.9, 1.7);
-  ctx.fill();
-  ctx.restore();
 }
 
 /** Three teal dots bouncing under a face: somebody is typing. */

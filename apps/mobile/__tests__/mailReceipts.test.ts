@@ -47,10 +47,11 @@ describe("read receipts", () => {
     expect(last !== undefined && last !== "unread" && last.at).toBe(Date.parse(at(15)));
   });
 
-  it("an AI client that never wrote here is named by its app and whose it is, drawn as that app", () => {
+  // Seyi, 2026-12-05: "Read by @shyoh", never "@shyoh's Claude Code". Sabotage: naming `${name}'s ${client}` fails this.
+  it("an AI client that never wrote here is its person, by their own face, never the app", () => {
     const reader = readerOf({ name: "@shyoh", by: "ai", clientName: "Claude Code", at: at(5) }, MESSAGES);
-    expect(reader.label).toBe("@shyoh's Claude Code");
-    expect(reader.face.app).toBe("Claude Code · @shyoh");
+    expect(reader.label).toBe("@shyoh");
+    expect(reader.face).toEqual({ name: "@shyoh", app: null });
   });
 
   it("names many readers briefly", () => {

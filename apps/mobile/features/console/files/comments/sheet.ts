@@ -51,7 +51,7 @@ import {
   startCommentOn,
   sendComment,
 } from "./extension";
-import { button, carryOver, composer, el, message, report } from "./dom";
+import { authorShown, button, carryOver, composer, el, message, report } from "./dom";
 import { sheetMentions } from "./mentionMenu";
 import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
@@ -245,7 +245,7 @@ class Sheet implements PluginValue {
 
     const closed = resolvedBy(thread);
     if (closed) {
-      const line = el("div", "cm-cmt-resolved", `Resolved by ${closed.author}`);
+      const line = el("div", "cm-cmt-resolved", `Resolved by ${authorShown(closed.author)}`);
       line.title = closed.at;
       if (editable) line.append(button("Reopen", "cm-cmt-link", () => report(body, addToThread(this.view, thread.id, "reopened"))));
       body.append(line);

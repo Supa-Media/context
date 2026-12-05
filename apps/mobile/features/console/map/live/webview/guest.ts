@@ -2,6 +2,7 @@ import type { ShownFace } from "../../../faces/faceStore";
 import { createMapEngine, type MapEngine, type MapEngineOptions } from "../engine/engine";
 import type { MapData } from "../engine/model";
 import { createFaceImages } from "../faceImages";
+import { setBotFaceMap } from "../../../faces/botIdentity";
 import { MAP_PROTOCOL_VERSION, type GuestMessage, type HostMessage } from "./protocol";
 
 /**
@@ -85,6 +86,12 @@ export function mountMapGuest(
         return;
       case "faces":
         faces = message.faces;
+        faceImages.clear();
+        engine.redraw();
+        return;
+      case "bots":
+        // The guest's own copy of the directory: `drawFace` and `faceImages` read it by name.
+        setBotFaceMap(message.bots ?? {});
         faceImages.clear();
         engine.redraw();
         return;

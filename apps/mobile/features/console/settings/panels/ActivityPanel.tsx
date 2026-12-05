@@ -7,6 +7,8 @@ import { FormError } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { FaceView } from "../../faces/PersonFace";
+import { AgentIdentityFace } from "../../faces/AgentIdentityFace";
+import { ContextFace } from "../../faces/ContextFace";
 import { useFace } from "../../faces/useFace";
 import {
   ACTIVITY_FILTERS,
@@ -264,17 +266,14 @@ function ActivityRowView({ row, first }: { row: ActivityRow; first: boolean }) {
   );
 }
 
-/** A face for a person, a robot for an AI app: the rule the presence pile follows. */
+/**
+ * A face for a person; an agent is its bot's own picture or initial, Context its mark: the rule the presence pile
+ * follows (Seyi, 2026-12-05). Never a robot.
+ */
 function Who({ name, isAgent }: { name: string; isAgent: boolean }) {
-  const styles = useThemedStyles(makeStyles);
   const face = useFace(isAgent ? null : name);
-  if (isAgent) {
-    return (
-      <View style={styles.robot} aria-hidden>
-        <Icon name="robot" size={17} color={styles.robotInk.color} />
-      </View>
-    );
-  }
+  if (isAgent && name === "Context") return <ContextFace size={FACE} />;
+  if (isAgent) return <AgentIdentityFace name={name} size={FACE} />;
   return <FaceView face={face} name={name} size={FACE} />;
 }
 
@@ -309,15 +308,6 @@ const makeStyles = (colors: Colors) =>
     bold: { fontWeight: "600" },
     detail: { marginTop: 2 },
     when: { color: colors.muted, flexShrink: 0, marginTop: 2 },
-    robot: {
-      width: FACE,
-      height: FACE,
-      borderRadius: 8,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: colors.well,
-    },
-    robotInk: { color: colors.text2 },
     routine: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 },
     routineText: { color: colors.text2, flexShrink: 1 },
     box: {

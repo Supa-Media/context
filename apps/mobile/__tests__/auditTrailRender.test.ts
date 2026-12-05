@@ -127,7 +127,7 @@ describe("the activity panel", () => {
     const now = Date.now();
     const container = mountTrail([
       { eventId: "a", action: "file.write", actorUserId: "u1", paths: ["x.md"], at: now },
-      { eventId: "b", action: "file.write", actorClientId: "Claude", paths: ["y.md"], at: now - 1000 },
+      { eventId: "b", action: "file.write", actorClientId: "Claude", actorBot: "Finance", paths: ["y.md"], at: now - 1000 },
     ]);
     const rows = () => container.querySelectorAll('[data-testid="audit-row"]');
     expect(rows()).toHaveLength(2);
@@ -135,11 +135,11 @@ describe("the activity panel", () => {
       (container.querySelector('[data-testid="activity-who"]') as HTMLElement).click();
     });
     act(() => {
-      (container.querySelector('[data-testid="activity-who-option-Claude"]') as HTMLElement).click();
+      (container.querySelector('[data-testid="activity-who-option-Finance"]') as HTMLElement).click();
     });
     expect(rows()).toHaveLength(1);
-    expect(plain(rows()[0]?.textContent)).toContain("Claude edited y");
-    expect(plain(container.querySelector('[data-testid="activity-who"]')?.textContent)).toContain("Claude");
+    expect(plain(rows()[0]?.textContent)).toContain("Finance edited y");
+    expect(plain(container.querySelector('[data-testid="activity-who"]')?.textContent)).toContain("Finance");
   });
 
   test("a row about several notes lists them when asked", () => {

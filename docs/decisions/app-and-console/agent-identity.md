@@ -33,6 +33,40 @@ as @jon.
 still merge by hand and the audit still knows the client; the sentence a person
 reads names the bot, else the person. Tex is its own bot and keeps its name.
 
+## The rest of the product follows it (2026-12-05)
+
+Seyi, 2026-12-05, after #280: every other place that says who wrote or did
+something follows the same rule.
+
+- **Comments.** A connection bound as no bot signs its comments as its
+  person, "@seyi" (`commentAuthor`), never the client name. The handle is the
+  session's own (`personalNameFor`), never the name the client registered, so
+  a client calling itself "@dev2" still signs as its own person. A bot's
+  helper signs as its bot; Tex keeps its name. Signed as its person, a
+  connection may take back that person's own comment: it is their grant. An
+  older comment signed "Cursor" or "Claude" reads "An agent" in the app
+  (`isAppName`, `authorShown`).
+- **Helpers** show as their bot, "Grok Bot", with its picture, never "Claude
+  via Grok Bot". Their mail name and the tool answers an agent reads still say
+  which helper it is.
+- **The live map's canvas** draws a bot's own logo or its initial, else the
+  person's face; never a robot tinted by which AI it is. The phone's map web
+  view is sent the bot directory (`type: "bots"`). The hub's agents come from
+  who is at work, not from the list of connected apps.
+- **Settings, Activity** names `actorBot` where the control plane has one,
+  else the person, else "An agent" (Tex by its name); never a client id or a
+  robot. `auditEvents.actorBot` is optional and additive. The gateway's own
+  audit record keeps `actor_bot`; forwarding it to the control plane's trail
+  is not built yet (the gateway's note writes are not in that trail at all).
+- **Agent Mail.** Read receipts say "Read by Finance" or "Read by @seyi",
+  never "@seyi's Cursor". Faces ask the bot directory first, and a bot with no
+  logo is its initial. A line's subtitle names whose connection wrote it,
+  never the app.
+- **Areas cards and folder faces** draw a bot with no logo by its initial.
+
+Lists of apps by name stay as they are: Connections and clients settings,
+consent, the vault's "AIs that can use it", and agent-facing tool text.
+
 ## What a simplification would cost
 
 Showing the client name again for an unbound login is the bug the owner
@@ -43,4 +77,7 @@ its mailbox says which).
 
 Tests: `apps/mcp/test/agentActivityBots.test.mjs`,
 `apps/mcp/test/presence/roomKeysAndFrames.test.mjs`,
-`apps/mobile/__tests__/agentListBotIdentity.test.ts`.
+`apps/mobile/__tests__/agentListBotIdentity.test.ts`,
+`apps/mcp/test/commentBotIdentity.test.mjs`,
+`apps/mcp/test/botHelpers.test.mjs`,
+`apps/mobile/__tests__/botIdentityEverywhere.test.ts`.

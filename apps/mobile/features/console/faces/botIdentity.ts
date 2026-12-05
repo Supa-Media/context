@@ -140,10 +140,33 @@ const POSSESSIVE = /^(@[A-Za-z0-9][A-Za-z0-9_.-]*)['’]s .+$/;
 export function agentShown(name: string, bot?: string | null): AgentShown {
   const said = name.trim();
   const found = botIdentityFor(bot) ?? botIdentityFor(said);
-  if (found !== undefined) return { kind: "bot", bot: { name: said !== "" ? said : found.name, src: found.src } };
-  if (typeof bot === "string" && bot.trim() !== "") return { kind: "bot", bot: { name: said !== "" ? said : bot, src: null } };
+  if (found !== undefined) return { kind: "bot", bot: { name: said !== "" && !isAppName(said) ? said : found.name, src: found.src } };
+  if (typeof bot === "string" && bot.trim() !== "") return { kind: "bot", bot: { name: said !== "" && !isAppName(said) ? said : bot, src: null } };
   if (said.startsWith("@")) return { kind: "person", name: POSSESSIVE.exec(said)?.[1] ?? said };
-  return { kind: "bot", bot: { name: said !== "" ? said : "An agent", src: null } };
+  return { kind: "bot", bot: { name: shownAgentName(said), src: null } };
+}
+
+/**
+ * The words an AI app or model is known by ("Claude", "Claude Code", "Cursor", "Codex", "ChatGPT"), which never name who
+ * did something (Seyi, 2026-12-05). Older lines and comments were signed with them before the gateway named the bot or
+ * the person; such a line is drawn as "An agent". A bot named like an app is still its own name: the directory is asked
+ * first.
+ */
+const APP =
+  "(?:claude(?:[\\s._-]*(?:code|desktop|ai|app))?|cursor|codex(?:[\\s._-]*cli)?|chatgpt|openai|vs[\\s._-]*code|visual studio(?: code)?|(?:github[\\s._-]*)?copilot|gemini(?:[\\s._-]*cli)?|windsurf|zed|cline|goose|perplexity|notion(?: ai)?)";
+/** An app's name alone, or somebody's ("Seyi's Claude", "@jon's agent"). */
+const APP_NAME = new RegExp(`^(?:${APP}|an ai|.+['’]s (?:${APP}|agent|ai tool))$`, "i");
+
+export function isAppName(name: string | null | undefined): boolean {
+  return typeof name === "string" && APP_NAME.test(name.trim());
+}
+
+/** A name an agent no bot or person answers to is drawn by: its own, unless it is an app's, which is "An agent". */
+export function shownAgentName(name: string): string {
+  const said = name.trim();
+  if (said === "" || !isAppName(said)) return said === "" ? "An agent" : said;
+  // An older "@jon's Claude" is @jon's own connection.
+  return POSSESSIVE.exec(said)?.[1] ?? "An agent";
 }
 
 /** The words an agent is called by beside its face: the bot's name, or its person's handle, never the app's. */

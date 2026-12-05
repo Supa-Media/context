@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Text } from "../../../design/components/Text";
 import { faceFor as storedFace, type ShownFace } from "../../faces/faceStore";
+import { botFaceMap, subscribeBots } from "../../faces/botIdentity";
 import { NAVIGATION_ORIGINS, allowInitialLoadOnly, editorDocument } from "../../files/webview/host/document";
 import type { LiveMapCanvasProps } from "./LiveMapCanvas.web";
 import { MAP_BUNDLE } from "./webview/bundle.generated";
@@ -60,6 +61,12 @@ export function LiveMapCanvas(props: LiveMapCanvasProps) {
   useEffect(() => {
     host.setProps({ inset: inset ?? null, reducedMotion: !!reducedMotion, playing: !!playing, following, minimap });
   }, [host, inset, reducedMotion, playing, following, minimap]);
+
+  // The workspace's bots, so the canvas draws each agent as its own picture or initial (`faces/botIdentity.ts`).
+  useEffect(() => {
+    host.setBots(botFaceMap());
+    return subscribeBots(() => host.setBots(botFaceMap()));
+  }, [host]);
 
   const people = peopleIn(data).join("\n");
   const faces = usePhotoFaces(people);

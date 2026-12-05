@@ -1,3 +1,4 @@
+import type { BotFaceMap } from "../../../faces/botIdentity";
 import type { ShownFace } from "../../../faces/faceStore";
 import type { CameraDetail, Inset } from "../engine/camera";
 import type { MapEngine } from "../engine/engine";
@@ -41,6 +42,8 @@ export type MapHost = {
   setData: (data: MapData) => void;
   setProps: (props: MapHostProps) => void;
   setFaces: (faces: Record<string, ShownFace>) => void;
+  /** The bot directory, drawn by the canvas as each agent's own picture or initial. */
+  setBots: (bots: BotFaceMap) => void;
   /** A raw `onMessage` payload. */
   receive: (raw: unknown) => void;
   /** The engine as the zoom control, breadcrumb and panels use it. */
@@ -54,6 +57,7 @@ export function createMapHost(post: (raw: string) => void, handlers: () => MapHo
   let data: MapData | null = null;
   let props: MapHostProps | null = null;
   let faces: Record<string, ShownFace> = {};
+  let bots: BotFaceMap = {};
   let camera: CameraDetail | null = null;
   let follow: FollowState | null = null;
   // A camera to put back and the highlighted note, kept until the guest can
@@ -73,6 +77,7 @@ export function createMapHost(post: (raw: string) => void, handlers: () => MapHo
     if (graphs !== null) send({ type: "graphs", graphsVersion, graphs });
     if (props !== null) send({ type: "props", ...props });
     send({ type: "faces", faces });
+    send({ type: "bots", bots });
     sendData();
     if (restore !== null) {
       send({ type: "call", call: restore });
@@ -143,6 +148,10 @@ export function createMapHost(post: (raw: string) => void, handlers: () => MapHo
     setFaces(next) {
       faces = next;
       send({ type: "faces", faces });
+    },
+    setBots(next) {
+      bots = next;
+      send({ type: "bots", bots });
     },
     receive(raw) {
       const message = parseGuestMessage(raw);

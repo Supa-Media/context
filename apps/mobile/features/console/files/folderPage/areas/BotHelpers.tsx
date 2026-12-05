@@ -1,6 +1,6 @@
 /**
- * The bot panel's Helpers: each session the bot started for deep work, as a sub-agent of it, named "Claude via Grok
- * Bot". Live ones (working, waiting on an answer) are rows; ones that ended fold into one quiet line that opens them,
+ * The bot panel's Helpers: each session the bot started for deep work, as a sub-agent of it, shown as its bot ("Grok
+ * Bot", its own picture), its task saying which. Live ones (working, waiting on an answer) are rows; ones that ended fold into one quiet line that opens them,
  * greyed. A press opens the helper's own note: its Progress checklist and its mail with the bot. Drawn only when the
  * bot has had a helper; a bot that never has keeps the panel it has today.
  */

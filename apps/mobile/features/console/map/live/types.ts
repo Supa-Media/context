@@ -39,8 +39,10 @@ export type Actor = {
   /** Stable within a workspace (`u:<id>` for people, `a:<id>` for agents). */
   id: string;
   kind: "person" | "agent";
-  /** "Maya", or for agents the owner-qualified name: "Seyi's Claude". */
+  /** "Maya", or for agents the bot's own name ("Finance") else its person's handle ("@seyi"), never the app's. */
   name: string;
+  /** Agents only: the bot's mail name when the gateway says it is one, the key its picture is drawn by. */
+  bot?: string;
   /** The viewer themselves. */
   self?: boolean;
   /** The note they are on, or null when they are in the workspace but not on a visible note. */
@@ -78,7 +80,8 @@ export type MapEvent =
       actor: ActorRef;
     };
 
-export type ActorRef = { id: string; kind: "person" | "agent"; name: string };
+/** `bot`: an agent's bot's mail name when the gateway or the line says it is one (`faces/botIdentity.ts`). */
+export type ActorRef = { id: string; kind: "person" | "agent"; name: string; bot?: string };
 
 /**
  * The middle of the all-workspaces view: how many people are in each
@@ -89,7 +92,8 @@ export type ActorRef = { id: string; kind: "person" | "agent"; name: string };
 export type MapHub = {
   /** By workspace id. A workspace missing here is labelled by its note count instead. */
   workspaces: Record<string, { people: number; faces: string[] }>;
-  agents: Array<{ id: string; name: string; workspaceIds: string[] }>;
+  /** `name` as the gateway said it ("Finance", "@seyi"), drawn by `agentShown`; `bot` the bot's mail name when known. */
+  agents: Array<{ id: string; name: string; bot?: string; workspaceIds: string[] }>;
 };
 
 /** Which notes and workspaces are on the map. */

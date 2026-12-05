@@ -6,7 +6,7 @@ import { actorLabel, clientOf, type ActivityEntry } from "./activity";
  *
  * Recent stopped listing what someone's agents did, so the agents' work needs
  * somewhere it can still be seen. It is on the note itself: one line under its
- * name, "Claude changed this at 9:31", and nothing new on Home. A note the
+ * name, "@seyi changed this at 9:31" or "Finance changed this", and nothing new on Home. A note the
  * reader changed last by their own hand says nothing; their own AI, a
  * teammate, or a teammate's AI says who.
  *
@@ -16,7 +16,7 @@ import { actorLabel, clientOf, type ActivityEntry } from "./activity";
 const CHANGES: ReadonlySet<string> = new Set(["added", "revised", "meeting", "session", "remembered"]);
 
 export interface LastChange {
-  /** "Claude changed this at 9:31", "@sayo changed this Mon". */
+  /** "Finance changed this at 9:31", "@sayo changed this Mon". */
   text: string;
 }
 
@@ -31,11 +31,11 @@ function whenSaid(at: number, now: number): string {
   return `on ${then.toLocaleString("en-US", { month: "short" })} ${then.getDate()}`;
 }
 
-/** Who to name: the AI by its own name when it is the reader's, else whose it is. */
-function whoSaid(entry: ActivityEntry, me: string | null): string {
-  if (typeof entry.bot === "string" && entry.bot !== "") return entry.bot;
-  const via = clientOf(entry.via);
-  if (via !== null && me !== null && entry.by === me) return via;
+/**
+ * Who to name: the bot by its own name, else the person whose connection it was ("@sayo"), never the app it came
+ * through ("Claude"; Seyi, 2026-12-05). `actorLabel` decides, as it does for every activity line.
+ */
+function whoSaid(entry: ActivityEntry): string {
   return actorLabel(entry);
 }
 
@@ -59,5 +59,5 @@ export function lastChangeOf(
   if (me !== null && entry.by === me && clientOf(entry.via) === null) return null;
   // A person's hand the reader cannot tell from their own (no name to compare), or nobody: say nothing.
   if (clientOf(entry.via) === null && (me === null || entry.by === null)) return null;
-  return { text: `${whoSaid(entry, me)} changed this ${whenSaid(at, now)}` };
+  return { text: `${whoSaid(entry)} changed this ${whenSaid(at, now)}` };
 }

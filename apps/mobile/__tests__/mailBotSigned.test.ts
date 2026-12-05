@@ -29,6 +29,6 @@ describe("a bot's own signature", () => {
       [{ from: "workhorse", app: "Workhorse · @seyi", at: "2026-11-30T01:00:00Z" }],
     );
     expect(reader.label).toBe("Workhorse");
-    expect(reader.face).toEqual({ name: "workhorse", app: "Workhorse · @seyi" });
+    expect(reader.face).toEqual({ name: "workhorse", app: null });
   });
 });

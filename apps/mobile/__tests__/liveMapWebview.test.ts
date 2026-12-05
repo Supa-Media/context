@@ -10,6 +10,7 @@ import { mountMapGuest } from "../features/console/map/live/webview/guest";
 import { createMapHost, peopleIn, type MapHostHandlers } from "../features/console/map/live/webview/host";
 import { MAP_PROTOCOL_VERSION, parseGuestMessage } from "../features/console/map/live/webview/protocol";
 import { ev, fakeCanvas, palette, para, WHO } from "./liveMapFixture";
+import { botIdentityFor, clearBots } from "../features/console/faces/botIdentity";
 
 const W = 390;
 const H = 700;
@@ -93,10 +94,10 @@ describe("the host", () => {
     host.setProps(PROPS);
     expect(sent).toEqual([]);
     host.receive(JSON.stringify({ v: MAP_PROTOCOL_VERSION, type: "ready" }));
-    expect(sent.map((m) => m.type)).toEqual(["graphs", "props", "faces", "data"]);
+    expect(sent.map((m) => m.type)).toEqual(["graphs", "props", "faces", "bots", "data"]);
     expect(sent.every((m) => m.v === MAP_PROTOCOL_VERSION)).toBe(true);
     // The rest of the data travels without every note in it.
-    expect((sent[3]!.data as Record<string, unknown>).graphs).toBeUndefined();
+    expect((sent[4]!.data as Record<string, unknown>).graphs).toBeUndefined();
   });
 
   test("sends the graphs again only when they change", () => {
@@ -107,7 +108,7 @@ describe("the host", () => {
     host.setData(first);
     host.setData({ ...first, events: [ev.edit(5, "ws-a", "index.md", WHO.maya)] });
     host.setData(mapData());
-    const types = sent.filter((m) => m.type !== "faces").map((m) => `${m.type}@${m.graphsVersion}`);
+    const types = sent.filter((m) => m.type !== "faces" && m.type !== "bots").map((m) => `${m.type}@${m.graphsVersion}`);
     expect(types).toEqual(["graphs@1", "data@1", "data@1", "graphs@2", "data@2"]);
   });
 
@@ -139,6 +140,7 @@ describe("the host", () => {
       "graphs",
       "props",
       "faces",
+      "bots",
       "data",
       "call:restoreCamera",
       "call:select",
@@ -201,7 +203,7 @@ describe("the host and the guest together", () => {
     toGuest.length = 0;
     // The web view's content process died and it started blank.
     const again = mount();
-    expect(toGuest.map((m) => m.type)).toEqual(["graphs", "props", "faces", "data"]);
+    expect(toGuest.map((m) => m.type)).toEqual(["graphs", "props", "faces", "bots", "data"]);
     expect(again.engine.getCamera()).not.toBeNull();
   });
 
@@ -219,5 +221,18 @@ describe("the host and the guest together", () => {
     expect(guest.engine.getCamera()).toBeNull();
     listener!(JSON.stringify({ v: 1, type: "data", graphsVersion: 1, data: rest }));
     expect(guest.engine.getCamera()).not.toBeNull();
+  });
+
+  // Seyi, 2026-12-05: the canvas in the phone's web view draws each agent as its bot's own picture or initial, so the
+  // guest is handed the bot directory. Sabotage: dropping the "bots" case from the guest fails this.
+  test("the guest is handed the bot directory and draws by it", () => {
+    clearBots();
+    const { host, mount } = wired();
+    host.setData(mapData());
+    host.setProps(PROPS);
+    mount();
+    host.setBots({ finance: { name: "Finance", src: "data:image/png;base64,AAAA" } });
+    expect(botIdentityFor("finance")).toEqual({ name: "Finance", src: "data:image/png;base64,AAAA" });
+    clearBots();
   });
 });

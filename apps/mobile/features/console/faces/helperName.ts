@@ -1,8 +1,9 @@
 /**
  * A bot's helper by name (`docs/decisions/app-and-console/bot-helpers.md`): it signs mail as
  * `<helper>-via-<bot>-<4 of its id>` (`claude-via-grok-bot-a3f1`, `@context/shared/src/botHelpers.cjs`
- * `helperMailName`), the bot part cut to fit mail's 24-character names, and is shown as "Claude via Grok Bot", never a
- * bare "Claude". These read either spelling back; the bot part may be only the start of its slug.
+ * `helperMailName`), the bot part cut to fit mail's 24-character names, and is shown as its bot, "Grok Bot", never as
+ * "Claude" or "Claude via Grok Bot" (Seyi, 2026-12-05). These read either spelling back; the bot part may be only the
+ * start of its slug.
  */
 
 export interface HelperParts {
@@ -38,12 +39,14 @@ const title = (slug: string) =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
-/** "Claude via Grok Bot", from either spelling; `botName` (its card's words) when the bot is known. Null for a non-helper. */
+/**
+ * The name a helper is shown by: its bot's, "Grok Bot", from either spelling; `botName` (its card's words) when the bot
+ * is known. Null for a non-helper. A helper is its bot's work, so it shows as its bot, never as the app it runs in
+ * ("Claude via Grok Bot"; Seyi, 2026-12-05). Its mail name still says which helper it is.
+ */
 export function helperWords(name: string | null | undefined, botName?: string | null): string | null {
   const parts = helperParts(name);
   if (parts === null) return null;
   const words = WORDS.exec(String(name ?? "").trim());
-  const helper = words !== null ? words[1]! : title(parts.helper);
-  const bot = typeof botName === "string" && botName.trim() !== "" ? botName.trim() : words !== null ? words[2]!.trim() : title(parts.bot);
-  return `${helper} via ${bot}`;
+  return typeof botName === "string" && botName.trim() !== "" ? botName.trim() : words !== null ? words[2]!.trim() : title(parts.bot);
 }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "@jest/globals";
 
-import { agentPaint } from "../features/console/map/live/agentKind";
 import { createMapEngine, type MapData } from "../features/console/map/live/engine";
 import { landingOn, placeAgents } from "../features/console/map/live/engine/draw/hub";
+import { botTint, DEFAULT_LOOK } from "../features/console/map/live/engine/draw/primitives";
 import { buildLayout, HUB_R } from "../features/console/map/live/engine/layout";
 import { SPACING } from "../features/console/map/live/engine/pack";
 import { agentsAtWork, AGENT_AT_WORK_MS, hubFrom } from "../features/console/map/live/mapHub";
@@ -28,6 +28,12 @@ import { fakeCanvas, para, palette } from "./liveMapFixture";
  * names without checking each other fails "names never run into each other";
  * keeping the desktop app fails "the desktop app is not an agent"; drawing
  * every connected tool again fails "an idle tool is not drawn".
+ *
+ * Seyi, 2026-12-05: each agent is who it is, its bot or its person, never the
+ * app (`faces/botIdentity.ts`), so the hub's agents come from what is at work,
+ * not from the connected apps' names, and are tinted by their own name.
+ * Matching against client names again fails "who is at work, one per bot or
+ * person"; tinting by the app again fails "the agents' lines".
  */
 
 const NOW = Date.UTC(2026, 9, 10, 12, 0, 0);
@@ -37,8 +43,8 @@ const graphs = () => [para("ws-a", "Personal", 30), para("ws-b", "Supa", 24), pa
 const HUB: MapHub = {
   workspaces: { "ws-a": { people: 1, faces: [] }, "ws-b": { people: 13, faces: ["@maya", "@jo", "@ade", "@kim", "@lu"] }, "ws-c": { people: 2, faces: ["@pat"] } },
   agents: [
-    { id: "agent:Claude", name: "Claude", workspaceIds: ["ws-a", "ws-b"] },
-    { id: "agent:Codex", name: "Codex", workspaceIds: ["ws-b"] },
+    { id: "agent:finance", name: "Finance", bot: "finance", workspaceIds: ["ws-a", "ws-b"] },
+    { id: "agent:@seyi", name: "@seyi", workspaceIds: ["ws-b"] },
   ],
 };
 
@@ -92,11 +98,11 @@ describe("all workspaces round you", () => {
   test("the agents' lines, and no You or roads", () => {
     const { calls, text } = frame(data());
     expect(text).not.toContain("You");
-    expect(text).toContain("Claude");
-    expect(text).toContain("Codex");
+    expect(text).toContain("Finance");
+    expect(text).toContain("@seyi");
     expect(calls.some((c) => c.op === "stroke" && c.strokeStyle === palette.zoneLine)).toBe(false);
-    for (const name of ["Claude", "Codex"]) {
-      const tint = agentPaint(name, palette.agent).tint;
+    for (const name of ["Finance", "@seyi"]) {
+      const tint = botTint(name, { palette, font: "", faceFor: null, look: DEFAULT_LOOK });
       expect(calls.some((c) => c.op === "stroke" && c.strokeStyle === tint)).toBe(true);
     }
   });
@@ -135,7 +141,7 @@ describe("all workspaces round you", () => {
         expect(Math.hypot(placed[a]!.at.x - placed[b]!.at.x, placed[a]!.at.y - placed[b]!.at.y)).toBeGreaterThanOrEqual(SPACING * 7 - 1e-6);
       }
     }
-    // Claude reaches two workspaces: a line ends at each.
+    // Finance reaches two workspaces: a line ends at each.
     expect(placed[0]!.to).toHaveLength(2);
   });
 
@@ -187,61 +193,29 @@ describe("the hub from the console's data", () => {
   // Every tool at work in both workspaces: these tests are about which are tools at all.
   const allBusy = (...names: string[]) => names.flatMap((name) => [{ name, workspaceId: "ws-a" }, { name, workspaceId: "ws-b" }]);
 
-  test("only your own tools, one per tool, the app itself left out", () => {
+  // Seyi, 2026-12-05: since #280 an agent's name is never its client's, so the hub draws who is at work.
+  test("who is at work, one per bot or person, the app itself left out", () => {
     const hub = hubFrom({
       contexts,
-      clients: [
-        { name: "Claude", context: "@seyi", mine: true },
-        { name: "@seyi's Claude", context: "@supa", mine: true },
-        { name: "Cursor", context: "@supa", mine: false },
-        { name: "Context (this app)", context: "@seyi", mine: true },
-        { name: "Codex", context: "@gone", mine: true },
+      working: [
+        ...allBusy("Finance"),
+        { name: "Finance", bot: "finance", workspaceId: "ws-a" },
+        { name: "@seyi", workspaceId: "ws-b" },
+        { name: "@seyi's Context (this app)", workspaceId: "ws-a" },
+        { name: "Billy", workspaceId: "ws-gone" },
       ],
-      working: allBusy("Claude", "Cursor", "Codex", "Context (this app)"),
       members: new Map(),
     });
-    expect(hub.agents).toEqual([{ id: "agent:Claude", name: "Claude", workspaceIds: ["ws-a", "ws-b"] }]);
-  });
-
-  // Dev2, 2026-10-12: "Context on Seyis-MacBook-Pro" stood among the AIs. It
-  // is the desktop app recording meetings: the person's own hand, like the console.
-  test("the desktop app is not an agent", () => {
-    const hub = hubFrom({
-      contexts,
-      clients: [
-        { name: "Context on Seyis-MacBook-Pro", context: "@seyi", mine: true, machine: true },
-        { name: "Context on Old-Laptop", context: "@seyi", mine: true, machine: true },
-        { name: "Laptop recorder", context: "@seyi", mine: true, machine: true },
-        { name: "ChatGPT", context: "@seyi", mine: true, machine: false },
-      ],
-      working: allBusy("Context on Seyis-MacBook-Pro", "Context on Old-Laptop", "Laptop recorder", "ChatGPT"),
-      members: new Map(),
-    });
-    expect(hub.agents.map((a) => a.name)).toEqual(["ChatGPT"]);
-  });
-
-  // A client name is display text the client chose at registration, so it
-  // cannot decide whether the map draws the thing at all: the server says
-  // which grant is the desktop shell, under a bound a stranger cannot claim.
-  // An install from before that flag still reads as the shell, because the
-  // server recognises the name it registers under — here nothing does.
-  test("a tool named like the desktop app is still drawn as a tool", () => {
-    const hub = hubFrom({
-      contexts,
-      clients: [
-        { name: "Context on nothing", context: "@seyi", mine: true, machine: false },
-        { name: "Context on nothing at all", context: "@seyi", mine: true },
-      ],
-      working: allBusy("Context on nothing", "Context on nothing at all"),
-      members: new Map(),
-    });
-    expect(hub.agents.map((a) => a.name)).toEqual(["Context on nothing", "Context on nothing at all"]);
+    expect(hub.agents).toEqual([
+      { id: "agent:Finance", name: "Finance", workspaceIds: ["ws-a", "ws-b"] },
+      { id: "agent:finance", name: "Finance", bot: "finance", workspaceIds: ["ws-a"] },
+      { id: "agent:@seyi", name: "@seyi", workspaceIds: ["ws-b"] },
+    ]);
   });
 
   test("people per workspace, faces without you", () => {
     const hub = hubFrom({
       contexts,
-      clients: [],
       working: [],
       members: new Map([
         ["ws-a", [{ userId: "u1", name: "@seyi", isMe: true }]],
@@ -253,27 +227,17 @@ describe("the hub from the console's data", () => {
 
   // Dev2, 2026-10-12: "they should only ever be shown when they are actively
   // working in a workspace". Connected is not enough; at work is.
-  test("an idle tool is not drawn, and a busy one only to where it works", () => {
-    const hub = hubFrom({
-      contexts,
-      clients: [
-        { name: "Claude", context: "@seyi", mine: true },
-        { name: "@seyi's Claude", context: "@supa", mine: true },
-        { name: "Codex", context: "@supa", mine: true },
-        { name: "ChatGPT", context: "@seyi", mine: true },
-      ],
-      members: new Map(),
-      working: [{ name: "@seyi's Claude", workspaceId: "ws-b" }],
-    });
-    expect(hub.agents).toEqual([{ id: "agent:Claude", name: "Claude", workspaceIds: ["ws-b"] }]);
+  test("a busy agent only to where it works", () => {
+    const hub = hubFrom({ contexts, members: new Map(), working: [{ name: "Finance", bot: "finance", workspaceId: "ws-b" }] });
+    expect(hub.agents).toEqual([{ id: "agent:finance", name: "Finance", bot: "finance", workspaceIds: ["ws-b"] }]);
   });
 
   test("nobody at work: an empty middle", () => {
-    const hub = hubFrom({ contexts, clients: [{ name: "Claude", context: "@seyi", mine: true }], members: new Map(), working: [] });
+    const hub = hubFrom({ contexts, members: new Map(), working: [] });
     expect(hub.agents).toEqual([]);
     const { text } = frame(data({ hub }));
     expect(text).not.toContain("You");
-    expect(text).not.toContain("Claude");
+    expect(text).not.toContain("Finance");
   });
 
   test("at work means yours, within the last five minutes, live", () => {

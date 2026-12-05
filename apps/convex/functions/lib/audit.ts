@@ -28,6 +28,8 @@ export interface AuditInput {
   actorUserId?: Id<"users">;
   /** The OAuth client that acted, when one did. */
   actorClientId?: string;
+  /** The bot that client was, by its short name, when the gateway said so. Display only; decides nothing. */
+  actorBot?: string;
   action: string;
   paths?: string[];
   details?: AuditDetails;
@@ -41,9 +43,23 @@ export async function recordAudit(
     workspaceId: input.workspaceId,
     actorUserId: input.actorUserId,
     actorClientId: input.actorClientId,
+    ...(botName(input.actorBot) === undefined ? {} : { actorBot: botName(input.actorBot) }),
     action: input.action,
     paths: input.paths ?? [],
     at: Date.now(),
     details: input.details,
   });
+}
+
+/** A bot's name as the trail keeps it: one line, no markup, bounded; undefined for none. */
+export function botName(name: string | undefined): string | undefined {
+  if (typeof name !== "string") return undefined;
+  const one = name
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ")
+    .replace(/[<>`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80)
+    .trim();
+  return one === "" ? undefined : one;
 }

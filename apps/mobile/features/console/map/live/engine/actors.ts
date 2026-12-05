@@ -1,3 +1,4 @@
+import { agentShownName } from "../../../faces/botIdentity";
 import type { ActorView } from "./scene";
 import { facesApart } from "./lod";
 import type { Point } from "./math";
@@ -95,4 +96,5 @@ export function flagLine(a: ActorView): string | null {
 }
 
 /** The name on a flag: the viewer is "You". */
-export const flagName = (a: ActorView): string => (a.self ? "You" : a.name);
+/** The name on a face's flag: "You", a person's name, or an agent as it is shown (its bot, else its person; never its app). */
+export const flagName = (a: ActorView): string => (a.self ? "You" : a.kind === "agent" ? agentShownName(a.name) : a.name);

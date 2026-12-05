@@ -51,9 +51,16 @@ export function mailReadsAnswer(body: unknown): MailRead[] | null {
   const out: MailRead[] = [];
   for (const read of reads) {
     if (!read || typeof read !== "object") continue;
-    const { name, by, clientName, at } = read as Record<string, unknown>;
+    const { name, by, clientName, bot, at } = read as Record<string, unknown>;
     if ((by !== "person" && by !== "ai") || typeof at !== "string") continue;
-    out.push({ name: typeof name === "string" ? name : null, by, clientName: typeof clientName === "string" ? clientName : null, at });
+    out.push({
+      name: typeof name === "string" ? name : null,
+      by,
+      clientName: typeof clientName === "string" ? clientName : null,
+      // The bot the reader was, kept so the receipt names it ("Read by Finance"), never its app.
+      ...(typeof bot === "string" && bot !== "" ? { bot: bot.slice(0, 80) } : {}),
+      at,
+    });
   }
   return out;
 }

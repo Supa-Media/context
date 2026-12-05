@@ -15,9 +15,9 @@ const FACES = 3;
 
 export interface FolderActor {
   key: string;
-  /** "@ada" for a person, the client's name for an agent. */
+  /** "@ada" for a person and their own unbound connection, a bot's own name for a bot; never an app's name. */
   name: string | null;
-  /** An agent is drawn as a robot, never as its owner's face (Dev2, 2026-09-28). */
+  /** A bot (or Tex), drawn as its own picture or initial (`AgentIdentityFace`), never a robot (Seyi, 2026-12-05). */
   agent: boolean;
   /** A login bound as a bot is that bot: its own name and picture, not the app's (`activity.bot`). */
   bot?: string;
@@ -43,7 +43,11 @@ const isPlumbing = (path: string) => path.split("/").some((segment) => segment.s
 function actorOf(entry: ActivityEntry): FolderActor {
   const via = clientOf(entry.via);
   if (typeof entry.bot === "string" && entry.bot !== "") return { key: `bot:${entry.bot.toLowerCase()}`, name: entry.bot, agent: true, bot: entry.bot };
-  if (via) return { key: `agent:${entry.by ?? ""}:${via}`, name: via, agent: true };
+  // Tex is its own bot; any other connection bound as no bot is its person's own hand here, "@ada", never the app it
+  // came through (Seyi, 2026-12-05).
+  if (via === "Tex") return { key: "agent:tex", name: "Tex", agent: true };
+  if (via && entry.by) return { key: `person:${entry.by}`, name: entry.by, agent: false };
+  if (via) return { key: `agent::${via}`, name: "An agent", agent: true };
   return { key: `person:${entry.by ?? ""}`, name: entry.by, agent: false };
 }
 

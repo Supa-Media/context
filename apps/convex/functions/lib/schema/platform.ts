@@ -160,6 +160,11 @@ export const platformTables = {
     workspaceId: v.id("workspaces"),
     actorUserId: v.optional(v.id("users")),
     actorClientId: v.optional(v.string()),
+    /**
+     * The bot the acting connection was, by its own short name ("Finance"), when the gateway says it was one: the trail
+     * shows the bot, never the app it runs in (Seyi, 2026-12-05). Optional; every row before it has none.
+     */
+    actorBot: v.optional(v.string()),
     action: v.string(),
     /** Bucket-relative paths the action touched. Paths, never content. */
     paths: v.array(v.string()),

@@ -67,6 +67,7 @@ export const recordEvent = internalMutation({
     workspaceId: v.id("workspaces"),
     actorUserId: v.optional(v.id("users")),
     actorClientId: v.optional(v.string()),
+    actorBot: v.optional(v.string()),
     action: v.string(),
     paths: v.optional(v.array(v.string())),
     details: v.optional(
@@ -82,6 +83,7 @@ export const recordEvent = internalMutation({
       workspaceId: args.workspaceId,
       actorUserId: args.actorUserId,
       actorClientId: args.actorClientId,
+      actorBot: args.actorBot,
       action: args.action,
       paths: args.paths,
       details: args.details,
@@ -367,6 +369,7 @@ export async function eventRows(
       actorUserId: event.actorUserId,
       actorEmail: actor?.email,
       actorClientId: event.actorClientId,
+      ...(event.actorBot === undefined ? {} : { actorBot: event.actorBot }),
       action: event.action,
       paths: pathsWithheld ? [] : event.paths,
       pathsWithheld,
@@ -400,6 +403,8 @@ export const listEvents = query({
       actorUserId: v.optional(v.id("users")),
       actorEmail: v.optional(v.string()),
       actorClientId: v.optional(v.string()),
+      /** The bot the acting connection was, by its own name, when the gateway said so (`lib/audit.ts`). */
+      actorBot: v.optional(v.string()),
       action: v.string(),
       paths: v.array(v.string()),
       /**

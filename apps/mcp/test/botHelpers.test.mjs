@@ -177,9 +177,13 @@ test("a connection that is not the helper can't join as a helper's mail name; th
   assert.deepEqual(realJoins, [HELPER.mail]);
 });
 
-test("a helper shows in agents active and on its caret as 'Claude via Grok Bot', one row of its own", async () => {
+// Seyi, 2026-12-05: a helper shows as its bot's own name and picture, "Grok Bot", never "Claude via Grok Bot".
+// Sabotage: returning helperShownName from activityBot again fails this.
+test("a helper shows in agents active and on its caret as its bot, 'Grok Bot', one row of its own", async () => {
   const { store } = await world({ helper: HELPER });
-  assert.deepEqual(await activityBot(store, { path: "areas/plans.md" }), { bot: "claude-via-grok-bot-0123", name: "Claude via Grok Bot", helper: true });
+  assert.deepEqual(await activityBot(store, { path: "areas/plans.md" }), { bot: "claude-via-grok-bot-0123", name: "Grok Bot", helper: true });
+  const long = await world({ helper: { ...HELPER, botName: "Pablo · Social Strategist" } });
+  assert.equal((await activityBot(long.store, { path: "areas/plans.md" })).name, "Pablo");
 });
 
 test("end_helper from the helper sets its note done, mails its bot the summary, then closes its connection", async () => {
