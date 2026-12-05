@@ -41,7 +41,7 @@ import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
 import { ProjectCounts } from "./ProjectCounts";
-import { projectsLook } from "./projectsLook";
+import { projectsLook, useProjectsRedesign } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
 
 import { makeItTaskStatus, tasksWithSubtasks } from "./taskBasics";
@@ -161,6 +161,7 @@ export function FolderPage({
 }) {
   const styles = useThemedStyles(makeStyles);
   const loaded = useFolderNotes(host, folder);
+  const redesign = useProjectsRedesign();
   // What the List itself just wrote, drawn before the device's copy and the listing catch up.
   const pending = usePendingNotes(folder, loaded.notes, rows);
   const notes = pending.notes;
@@ -187,6 +188,9 @@ export function FolderPage({
   const projectsParent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
   /** The rows here are projects: the Projects folder, or a folder of projects in it with no status of its own. */
   const projectRows = folder === projectsRoot || (projectsParent === projectsRoot && textOf(frontNoteOf(folder, notes ?? NO_NOTES)?.properties ?? {}, "status") === "");
+  // Read by the cards, rows, sort and faces this page draws: only the Projects folder's own rows are drawn the new way.
+  const drawsRedesign = redesign && projectRows;
+  projectsLook.redesign = drawsRedesign;
   /** This page is a project: directly in the Projects folder, or in a folder of projects there. */
   const projectPage =
     projectsRoot !== "" &&
@@ -206,7 +210,9 @@ export function FolderPage({
   // The Board draws tasks only: a child with no status is a note, not a card; the Backlog folder is its rail.
   const groups = useMemo(
     () => groupFolderItems(items.filter((item) => item.status !== "" && item.path !== parkedIn?.path), "status", list),
-    [items, list, parkedIn],
+    // The redesign sorts ranked projects first (`compareTasks`), so a change of the flag sorts again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, list, parkedIn, drawsRedesign],
   );
   const people = host?.people;
   const choices = useMemo(() => {
@@ -543,7 +549,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      {projectsLook.redesign && projectRows && !waiting && (view === "list" || view === "board") ? <ProjectCounts bands={bands} parked={parked} compact={compact} /> : null}
+      {drawsRedesign && !waiting && (view === "list" || view === "board") ? <ProjectCounts bands={bands} parked={parked} compact={compact} /> : null}
       <PanelBeside panel={beside} pageWidth={pageWidth} wide={view === "board" || wideAreas !== null} mainWidth={wideBoard ?? wideAreas} panelWidth={seats ? AREA_PANEL_WIDTH : null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
