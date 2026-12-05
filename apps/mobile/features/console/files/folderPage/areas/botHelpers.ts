@@ -13,7 +13,8 @@
  *   progress: Opened PR, CI running
  *   usage: 2                           percent of the bot's week, when it said
  *
- * A helper is always named with its bot, "Claude via Grok Bot", never a bare "Claude": `helperName`.
+ * A helper is shown as its bot, "Grok Bot", never as the app it runs in ("Claude via Grok Bot"; Seyi, 2026-12-05):
+ * `helperName`. Its task line says which helper a row is.
  */
 
 import type { ListNote } from "../../listBlock/model";
@@ -24,7 +25,7 @@ export interface Helper {
   readonly path: string;
   /** "Claude". */
   readonly helper: string;
-  /** "Claude via Grok Bot". */
+  /** Its bot's name, "Grok Bot": the name it is shown by. */
   readonly name: string;
   readonly task: string;
   readonly status: HelperStatus;
@@ -36,8 +37,8 @@ export interface Helper {
   readonly usage: number | null;
 }
 
-/** "Claude via Grok Bot": the one way a helper is named, anywhere it shows. */
-export const helperName = (helper: string, bot: string) => `${helper} via ${bot}`;
+/** "Grok Bot": the one way a helper is named, anywhere it shows, its bot's own name (Seyi, 2026-12-05). */
+export const helperName = (_helper: string, bot: string) => bot;
 
 /** "Claude via Grok Bot" → { helper: "Claude", bot: "Grok Bot" }; null for any other name. */
 export function splitHelperName(name: string): { helper: string; bot: string } | null {

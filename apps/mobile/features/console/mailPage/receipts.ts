@@ -3,13 +3,16 @@
  * is read"; boards approved the same day). Pure: no React.
  *
  * The workspace keeps, per note, each reader's last read (`apps/mcp/src/workspaceStore/mailReads.js`): a person by
- * their `@handle`, an AI client by the name it registered and whose it is. Here each reader's receipt is placed under
+ * their `@handle`, an AI client by the name it registered (or, bound as a bot, the bot's name) and whose it is. A
+ * receipt names the bot, else the person: "Read by Finance", "Read by @seyi", never "@seyi's Cursor" (Seyi,
+ * 2026-12-05; `faces/botIdentity.ts`). Here each reader's receipt is placed under
  * the newest message it had read by then, never one it wrote itself, so it moves down as it reads on. The reader's
  * own reads are never shown. Under the reader's own newest message, when it is the last word and nobody else has read
  * it yet, "Not read yet".
  */
 
 import { splitApp } from "@context/shared/src/mail.cjs";
+import { botIdentityFor, isAppName } from "../faces/botIdentity";
 import { isMe, nameOf } from "./model";
 
 /** One reader's last read of a note's mail, as `/files/mail` `{read}` answers it. */
@@ -17,6 +20,8 @@ export interface MailRead {
   readonly name: string | null;
   readonly by: "person" | "ai";
   readonly clientName: string | null;
+  /** The bot's mail name, when the gateway says the reader was one. */
+  readonly bot?: string | null;
   readonly at: string;
 }
 
@@ -29,7 +34,7 @@ export interface ReceiptMessage {
 
 /** Who read, as the receipt names and draws them. */
 export interface Reader {
-  /** "Grok Bot", "@shyoh", "@seyi's Claude Code". */
+  /** "Grok Bot", "@shyoh": a bot by its own name, else the person; never the app it read through. */
   readonly label: string;
   /** The mail name its face is drawn by, and the app it signs with: a sender in this mail, else its own name. */
   readonly face: { readonly name: string; readonly app: string | null };
@@ -59,11 +64,16 @@ function senderOf(read: MailRead, messages: readonly ReceiptMessage[]): ReceiptM
 export function readerOf(read: MailRead, messages: readonly ReceiptMessage[]): Reader {
   const at = Date.parse(read.at);
   if (read.by === "person") return { label: read.name ?? "Someone", face: { name: read.name ?? "@someone", app: null }, at };
+  // The bot it was: by the gateway's key, else the name it read under when that is one of this workspace's bots.
+  const bot = botIdentityFor(read.bot) ?? botIdentityFor(read.clientName);
+  if (bot !== undefined) return { label: bot.name, face: { name: bot.name, app: null }, at };
   const sender = senderOf(read, messages);
-  if (sender !== null) return { label: nameOf(sender.from), face: { name: sender.from, app: sender.app ?? null }, at };
-  const client = read.clientName ?? "An agent";
-  const signed = read.name !== null ? `${client} · ${read.name}` : client;
-  return { label: read.name !== null ? `${read.name}'s ${client}` : client, face: { name: client.toLowerCase().replace(/[^a-z0-9]+/g, "-"), app: signed }, at };
+  if (sender !== null && !isAppName(nameOf(sender.from))) return { label: nameOf(sender.from), face: { name: sender.from, app: null }, at };
+  const client = read.clientName ?? "";
+  // A bound bot reads under its own name (`mail/reads.js`); an app's name is the person's own connection.
+  if (client !== "" && !isAppName(client)) return { label: client, face: { name: client, app: null }, at };
+  if (read.name !== null) return { label: read.name, face: { name: read.name, app: null }, at };
+  return { label: "An agent", face: { name: "An agent", app: null }, at };
 }
 
 /** Each message's receipt, by its index in `messages` (oldest first). */
@@ -94,7 +104,7 @@ export function receiptsFor(messages: readonly ReceiptMessage[], reads: readonly
   return out;
 }
 
-/** "Read by Grok Bot", "Read by Claude and Codex", "Read by Claude, Codex and 2 others". */
+/** "Read by Grok Bot", "Read by Finance and @seyi", "Read by Finance, @seyi and 2 others". */
 export function readByWords(readers: readonly Reader[]): string {
   const names = readers.map((reader) => reader.label);
   if (names.length <= 1) return `Read by ${names.join("")}`;

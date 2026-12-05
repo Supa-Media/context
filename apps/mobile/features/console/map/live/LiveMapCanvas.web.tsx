@@ -4,6 +4,7 @@ import { createMapEngine, type MapData, type MapEngine, type MapEngineOptions } 
 import type { Inset } from "./engine/camera";
 import { faceFor as storedFace } from "../../faces/faceStore";
 import { createFaceImages } from "./faceImages";
+import { subscribeBots } from "../../faces/botIdentity";
 
 /**
  * The live map on the web: a `<canvas>` filling its parent at the screen's
@@ -64,8 +65,14 @@ export function LiveMapCanvas(props: LiveMapCanvasProps) {
     engine.setData(propsRef.current.data);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(size) : null;
     ro?.observe(host);
+    // A bot's logo read after the map opened: drawn again as the bot's own picture (`faces/botIdentity.ts`).
+    const unsubscribeBots = subscribeBots(() => {
+      faces.clear();
+      engine?.redraw();
+    });
     propsRef.current.onEngine?.(engine);
     return () => {
+      unsubscribeBots();
       ro?.disconnect();
       engine?.destroy();
       engineRef.current = null;

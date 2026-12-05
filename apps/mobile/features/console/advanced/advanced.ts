@@ -38,6 +38,8 @@ export interface ConsoleAuditEvent {
   actorEmail?: string;
   /** An OAuth client's id, when an AI app rather than a signed-in person acted. */
   actorClientId?: string;
+  /** The bot that client was, by its own name, when the gateway said so: the row names it, never the app. */
+  actorBot?: string;
   action: string;
   paths: string[];
   at: number;
@@ -261,7 +263,7 @@ export function auditActionLabel(action: string): string {
 }
 
 /**
- * The name on the row: an email, an OAuth client's id, or a neutral sentence —
+ * The name on the row: a bot's own name, an email, "An agent", or a neutral sentence —
  * never a raw user id, which tells a reader nothing and looks like a bug.
  *
  * `actorEmail` is absent, rather than the row's own `actorUserId` field, when
@@ -271,10 +273,13 @@ export function auditActionLabel(action: string): string {
  * event still names *who*, it is just that they are gone.
  */
 export function auditActorLabel(event: ConsoleAuditEvent): string {
+  // The bot the connection was, by its own name, never the app (Seyi, 2026-12-05).
+  const bot = event.actorBot?.trim();
+  if (bot !== undefined && bot.length > 0) return bot;
   const email = event.actorEmail?.trim();
   if (email !== undefined && email.length > 0) return email;
   const clientId = event.actorClientId?.trim();
-  if (clientId !== undefined && clientId.length > 0) return clientId;
+  if (clientId !== undefined && clientId.length > 0) return "An agent";
   if (event.actorUserId !== undefined) return "Someone no longer on this context";
   return "Context itself";
 }

@@ -30,9 +30,11 @@ Claude by way of grok".
   connection ends its helpers at once. It ends with `end_helper`, at its
   `ends:` time (8 hours by default, 24 at most), or with the bot's grant. At
   most 8 run per bot grant.
-- **It is shown as "<name> via <bot>".** Its session's client name is "Claude
-  via Grok Bot", so activity, carets and "agents active" say so (one row per
-  helper); its mail lines are signed with its own mail name
+- **It is shown as its bot** (Seyi, 2026-12-05, replacing "<name> via <bot>";
+  [agent-identity](./agent-identity.md)). Activity, carets, comments and
+  "agents active" show the bot's own name and picture, "Grok Bot" (still one
+  row per helper); tool answers an agent reads still say "Claude via Grok
+  Bot". Its mail lines are signed with its own mail name
   (`claude-via-grok-bot-a3f1`, within mail's 24-character names) and that app line, never as the bot. It can't join
   mail under another name, bind a bot, set a webhook or start a helper of its
   own; its token clears as no owner or editor in the control plane.
@@ -54,7 +56,7 @@ Claude by way of grok".
   section under its health: each live helper with its task, status, time and
   last progress line, the ended ones folded into one line. The Bots page row
   says "2 helpers working". Agent Mail and the panel's Mail tab name its lines
-  "Claude via Grok Bot" with Claude's mark and the bot's face at its corner.
+  by its bot, "Grok Bot", with the bot's own face (2026-12-05).
   A helper whose time ran out without ending reads stopped from its `ends:`.
   All of it is read from the helper's note; there is no store of its own.
 

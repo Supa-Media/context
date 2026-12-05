@@ -50,8 +50,10 @@ describe("naming who acted", () => {
     ).toBe("seyi@example.com");
   });
 
-  test("an OAuth client names an AI app when there is no person", () => {
-    expect(auditActorLabel(event({ actorClientId: "Claude Desktop" }))).toBe("Claude Desktop");
+  // Seyi, 2026-12-05: never the app's name or a client id; the bot when the gateway said so.
+  test("an OAuth client with no person is 'An agent', or its bot by name", () => {
+    expect(auditActorLabel(event({ actorClientId: "Claude Desktop" }))).toBe("An agent");
+    expect(auditActorLabel(event({ actorClientId: "Claude Desktop", actorBot: "Finance" }))).toBe("Finance");
   });
 
   test("a user id with no email is somebody who has since left", () => {
@@ -65,7 +67,7 @@ describe("naming who acted", () => {
   });
 
   test("blank strings are treated as absent, not printed as a name", () => {
-    expect(auditActorLabel(event({ actorEmail: "  ", actorClientId: "claude" }))).toBe("claude");
+    expect(auditActorLabel(event({ actorEmail: "  ", actorBot: " ", actorClientId: "claude" }))).toBe("An agent");
   });
 });
 

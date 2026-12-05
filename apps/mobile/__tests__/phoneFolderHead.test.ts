@@ -63,15 +63,16 @@ describe("folderActivity", () => {
     expect(folderActivity([entry({ at: at(24 * 8), by: "@old" })], "clients", NOW).actors).toEqual([]);
   });
 
-  test("an agent is its own actor, drawn as a robot, not as its owner's face", () => {
+  // Seyi, 2026-12-05: a connection bound as no bot is its person, never the app or a robot; a bot is its own.
+  test("an unbound agent's line is its person's, counted once with their own hand; a bot is its own actor", () => {
     const view = folderActivity(
-      [entry({ at: at(1), by: "@ada", via: "Claude" }), entry({ at: at(2), by: "@ada", via: null })],
+      [entry({ at: at(1), by: "@ada", via: "Claude" }), entry({ at: at(2), by: "@ada", via: null }), entry({ at: at(3), by: "@ada", via: "Claude", bot: "Billy" })],
       "clients",
       NOW,
     );
     expect(view.actors).toEqual([
-      { key: "agent:@ada:Claude", name: "Claude", agent: true },
       { key: "person:@ada", name: "@ada", agent: false },
+      { key: "bot:billy", name: "Billy", agent: true, bot: "Billy" },
     ]);
   });
 

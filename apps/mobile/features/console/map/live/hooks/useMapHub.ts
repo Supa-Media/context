@@ -16,7 +16,7 @@ import type { MapHub } from "../types";
 export function useMapHub(
   data: ConsoleData,
   enabled: boolean,
-  working: ReadonlyArray<{ name: string; workspaceId?: string }>,
+  working: ReadonlyArray<{ name: string; bot?: string; workspaceId?: string }>,
 ): MapHub | null {
   const ids = useMemo(() => (enabled ? data.contexts.map((c) => c.id) : []), [enabled, data.contexts]);
   const key = ids.join(",");
@@ -37,7 +37,7 @@ export function useMapHub(
     const rows = results[id];
     if (Array.isArray(rows)) members.set(id, rows as HubMember[]);
   }
-  const hub = enabled ? hubFrom({ contexts: data.contexts, clients: data.clients, members, working }) : null;
+  const hub = enabled ? hubFrom({ contexts: data.contexts, members, working }) : null;
   const said = JSON.stringify(hub);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => hub, [said]);

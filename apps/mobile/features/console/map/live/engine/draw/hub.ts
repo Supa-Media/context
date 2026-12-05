@@ -1,16 +1,17 @@
-import { agentPaint } from "../../agentKind";
+import { agentShownName } from "../../../../faces/botIdentity";
 import { overlaps, type Rect } from "../labels";
 import { HUB_R, type IslandPlace } from "../layout";
 import { highwayAlpha } from "../lod";
 import { SPACING } from "../pack";
 import type { Point } from "../math";
 import type { DrawEnv } from "./env";
-import { circle, drawFace, FACE_R, fitText, fontOf, haloText } from "./primitives";
+import { botTint, circle, drawFace, FACE_R, fitText, fontOf, haloText } from "./primitives";
 
 /**
- * "All workspaces" with your AI tools at work standing between the
+ * "All workspaces" with your agents at work standing between the
  * workspaces they are working in, with a dotted line in their own colour to
- * each (Dev2's board, 2026-10-10). The middle is otherwise empty: the face
+ * each (Dev2's board, 2026-10-10). Each is drawn as who it is, its bot or its
+ * person, never the app it runs in (Seyi, 2026-12-05). The middle is otherwise empty: the face
  * marked "You" and its roads out to every workspace said nothing the ring
  * did not, and came out (Dev2, 2026-10-12).
  *
@@ -19,7 +20,7 @@ import { circle, drawFace, FACE_R, fitText, fontOf, haloText } from "./primitive
  * workspaces as you zoom into one.
  */
 
-export type HubAgent = { id: string; name: string; at: Point; to: Point[] };
+export type HubAgent = { id: string; name: string; bot?: string; at: Point; to: Point[] };
 export type HubMarks = { alpha: number; agents: HubAgent[] };
 
 /** The least distance between two agents' faces, in world units; more on a big map. */
@@ -52,7 +53,7 @@ export function landingOn(island: IslandPlace, from: Point): Point {
 }
 
 /** Where every agent stands, in world units: between its workspaces, nudged clear of the others. */
-export function placeAgents(islands: readonly IslandPlace[], agents: ReadonlyArray<{ id: string; name: string; workspaceIds: string[] }>): HubAgent[] {
+export function placeAgents(islands: readonly IslandPlace[], agents: ReadonlyArray<{ id: string; name: string; bot?: string; workspaceIds: string[] }>): HubAgent[] {
   const byId = new Map(islands.map((i) => [i.workspaceId, i]));
   const out: HubAgent[] = [];
   // Framed whole, a face and its name need about a fifth of the map's radius
@@ -96,7 +97,7 @@ export function placeAgents(islands: readonly IslandPlace[], agents: ReadonlyArr
       p = spots.find(free) ?? want;
     }
     const to = reach.map((i) => landingOn(i, p));
-    out.push({ id: agent.id, name: agent.name, at: p, to });
+    out.push({ id: agent.id, name: agent.name, ...(agent.bot === undefined ? {} : { bot: agent.bot }), at: p, to });
   });
   return out;
 }
@@ -110,7 +111,6 @@ export function drawHubLines(env: DrawEnv): HubMarks | null {
   const biggest = Math.max(...islands.map((i) => i.r)) * s * 2;
   const alpha = highwayAlpha(biggest, Math.min(env.vp.w, env.vp.h));
   if (alpha <= 0) return null;
-  const C = style.palette;
   ctx.globalAlpha = alpha;
   ctx.lineCap = "round";
 
@@ -119,7 +119,8 @@ export function drawHubLines(env: DrawEnv): HubMarks | null {
   ctx.lineWidth = 1.6;
   ctx.setLineDash([1, 5]);
   for (const agent of agents) {
-    const tint = agentPaint(agent.name, C.agent).tint;
+    // Its own colour, by the name it is shown by, never by which AI it is.
+    const tint = botTint(agentShownName(agent.name, agent.bot), style);
     const a = env.screen(agent.at);
     ctx.strokeStyle = tint;
     ctx.fillStyle = tint;
@@ -162,9 +163,9 @@ export function drawHubFaces(env: DrawEnv, marks: HubMarks | null): void {
   const faceR = FACE_R * 1.3;
   for (const g of marks.agents) taken.push({ x: g.at.x - faceR, y: g.at.y - faceR, w: faceR * 2, h: faceR * 2 });
   for (const g of marks.agents) {
-    drawFace(ctx, { kind: "agent", id: g.id, name: g.name }, g.at.x, g.at.y, 1.3, style);
+    drawFace(ctx, { kind: "agent", id: g.id, name: g.name, ...(g.bot === undefined ? {} : { bot: g.bot }) }, g.at.x, g.at.y, 1.3, style);
     ctx.font = fontOf(style, NAME_SIZE, 600);
-    const name = fitText(ctx, g.name.replace(/\s*\([^)]*\)$/, ""), NAME_MAX);
+    const name = fitText(ctx, agentShownName(g.name, g.bot).replace(/\s*\([^)]*\)$/, ""), NAME_MAX);
     const w = ctx.measureText(name).width + 6;
     const side = faceR + 6 + w / 2;
     const mid = g.at.y + NAME_SIZE / 2 - 1;

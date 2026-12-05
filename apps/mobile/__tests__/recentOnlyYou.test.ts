@@ -9,8 +9,9 @@ import { recentItems } from "../features/console/files/palette";
  *
  *  - Each Recent row says what the person did: "You edited 9:12", "You opened Mon".
  *  - ⌘K's untyped search lists the same Recent, saying the same.
- *  - Their agents' work is said on the note instead: "Claude changed this at
- *    9:31", only when it was not their own hand.
+ *  - Their agents' work is said on the note instead: "Finance changed this at
+ *    9:31" (its bot), else "@seyi changed this" (Seyi, 2026-12-05: never the
+ *    app's name), only when it was not their own hand.
  *
  * ## Sabotage record
  *
@@ -69,8 +70,10 @@ describe("Recent rows say what you did", () => {
 });
 
 describe("the note says who changed it last, when it was not you", () => {
-  test("their own AI is named", () => {
-    expect(lastChangeOf([entry({ via: "Claude" })], "a.md", "@seyi", NOW)?.text).toBe("Claude changed this at 9:31");
+  // Seyi, 2026-12-05: their own unbound agent is named as them, never by the app; a bot by its own name.
+  test("their own agent is named as its bot, else as them, never by the app", () => {
+    expect(lastChangeOf([entry({ via: "Claude" })], "a.md", "@seyi", NOW)?.text).toBe("@seyi changed this at 9:31");
+    expect(lastChangeOf([entry({ via: "Claude", bot: "Finance" })], "a.md", "@seyi", NOW)?.text).toBe("Finance changed this at 9:31");
   });
 
   test("a teammate, or a teammate's AI, is named as theirs", () => {
@@ -102,6 +105,6 @@ describe("the note says who changed it last, when it was not you", () => {
 
   test("an earlier day says the day", () => {
     const monday = new Date(2026, 9, 12, 15).toISOString();
-    expect(lastChangeOf([entry({ via: "Claude", at: monday })], "a.md", "@seyi", NOW)?.text).toBe("Claude changed this on Monday");
+    expect(lastChangeOf([entry({ via: "Claude", at: monday })], "a.md", "@seyi", NOW)?.text).toBe("@seyi changed this on Monday");
   });
 });

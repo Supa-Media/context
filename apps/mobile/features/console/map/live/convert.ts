@@ -16,21 +16,22 @@ import type { ActorRef, MapEvent, MapNode, WorkspaceGraph } from "./types";
  * client name (`CONSOLE_CLIENT_NAME`), and "@dev2's Context (this app)" is
  * "@dev2" drawn as their face.
  */
-function actorRefOf(kind: "person" | "agent", id: string, name: string): ActorRef {
+function actorRefOf(kind: "person" | "agent", id: string, name: string, bot?: string): ActorRef {
   const hand = kind === "agent" ? consoleHandOf(name) : null;
   if (hand !== null) return { id, kind: "person", name: hand };
-  return { id, kind, name };
+  return { id, kind, name, ...(kind === "agent" && bot !== undefined ? { bot } : {}) };
 }
 
 /** Who is in one workspace now, from its `/agent-activity` answer, as map actors. */
 export function actorsFromActivity(view: AgentActivityView, workspaceId: string, now: number): MapActor[] {
   const out: MapActor[] = [];
   for (const agent of view.agents) {
-    const who = actorRefOf("agent", agent.id, agent.name);
+    const who = actorRefOf("agent", agent.id, agent.name, agent.bot);
     out.push({
       id: agent.id,
       kind: who.kind,
       name: who.name,
+      ...(who.bot === undefined ? {} : { bot: who.bot }),
       ...(agent.self ? { self: true } : {}),
       path: agent.path,
       // An older gateway sends no `doing`: a write is then an edit.
@@ -59,7 +60,7 @@ export function actorsFromActivity(view: AgentActivityView, workspaceId: string,
 
 /** One gateway event as a map event. A move with no `from` cannot be drawn. */
 export function eventFromActivity(event: ActivityEvent, workspaceId: string): MapEvent | null {
-  const actor = actorRefOf(event.actor.kind, event.actor.id, event.actor.name);
+  const actor = actorRefOf(event.actor.kind, event.actor.id, event.actor.name, event.actor.bot);
   if (event.kind === "move") {
     if (!event.from) return null;
     return { kind: "move", at: event.at, workspaceId, from: event.from, to: event.to ?? event.path, actor };
@@ -237,7 +238,8 @@ export function eventsFromCrossMoves(moves: readonly CrossMove[]): MapEvent[] {
       const name = m.actorName ?? "Someone";
       const actor: ActorRef =
         m.via === "agent"
-          ? { id: `h:${name}:agent`, kind: "agent", name: `${name}'s AI tool` }
+          ? // The person whose agent moved it, drawn as them, never "@seyi's AI tool" (Seyi, 2026-12-05).
+            { id: `h:${name}:agent`, kind: "agent", name }
           : { id: `h:${name}`, kind: "person", name };
       return { kind: "move", at: m.at, workspaceId: m.fromWorkspaceId, from: m.fromPath, to: m.toPath, toWorkspaceId: m.toWorkspaceId, actor };
     })

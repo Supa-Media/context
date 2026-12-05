@@ -199,11 +199,11 @@ describe("the person filter", () => {
     const trail = [
       event({ at: NOW - MINUTE }),
       event({ actorUserId: "u2", actorEmail: "lk@example.com", at: NOW - 2 * MINUTE }),
-      event({ actorUserId: undefined, actorEmail: undefined, actorClientId: "Claude", at: NOW - 3 * MINUTE }),
+      event({ actorUserId: undefined, actorEmail: undefined, actorClientId: "Claude", actorBot: "Finance", at: NOW - 3 * MINUTE }),
       renewal(NOW - 4 * MINUTE),
     ];
     const everyone = buildActivity(trail, { filter: "all", showRoutine: false, now: NOW, names });
-    expect(everyone.people).toEqual(["Seyi", "lk@example.com", "Claude"]);
+    expect(everyone.people).toEqual(["Seyi", "lk@example.com", "Finance"]);
 
     const lk = buildActivity(trail, { filter: "all", showRoutine: false, now: NOW, names, who: "lk@example.com" });
     expect(lk.days.flatMap((day) => day.rows.map((row) => row.actor.name))).toEqual(["lk@example.com"]);
@@ -233,12 +233,15 @@ describe("who the sentence names", () => {
     );
   });
 
-  test("a member's name, then their email, then an AI app, never a raw id", () => {
+  // Seyi, 2026-12-05: the bot, else the person, else "An agent"; never the app or a client id.
+  // Sabotage: `activityActor` naming the client id again fails this.
+  test("the bot, then a member's name, then their email, then 'An agent', never an app or a raw id", () => {
     expect(activityActor(event({}), names)).toEqual({ name: "Seyi", isAgent: false });
+    expect(activityActor(event({ actorBot: "Finance", actorClientId: "Claude" }), names)).toEqual({ name: "Finance", isAgent: true });
     expect(activityActor(event({ actorUserId: "u9" }), names).name).toBe("seyi@example.com");
     expect(
       activityActor(event({ actorUserId: undefined, actorEmail: undefined, actorClientId: "Claude" }), names),
-    ).toEqual({ name: "Claude", isAgent: true });
+    ).toEqual({ name: "An agent", isAgent: true });
     expect(activityActor(event({ actorUserId: "gone", actorEmail: undefined }), names).name).toBe(
       "Someone who has left",
     );

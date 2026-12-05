@@ -20,7 +20,7 @@ import { factJobs, factProps } from "../tree/facts.js";
 import { presenceActor } from "./presence.js";
 import botHelpers from "../../../../packages/shared/src/botHelpers.cjs";
 
-const { helperShownName } = botHelpers;
+const { helperShownName, shortBotName } = botHelpers;
 
 const { botCardPaths, botShortName, parseWorksIn } = areaRoutines;
 const { cardByMailName, cardMailName, cardName, cardOwner, findBotCard, handleOf } = botFolders;
@@ -96,9 +96,15 @@ async function ownBot(store, { path = null, named = null } = {}) {
 
 /** `{ bot, name }` this call shows as, `name` its short name; null where it shows as its person. */
 export async function activityBot(store, { path = null, mailbox = null } = {}) {
-  // A bot's helper shows as itself, "Claude via Grok Bot", wherever it is (`tools/notes/botHelpers.js`).
+  // A bot's helper shows as its bot, by the bot's own name and picture ("Grok Bot"), never as the app it runs in
+  // ("Claude via Grok Bot"; Seyi, 2026-12-05). Its own mail and tool answers still say which helper it is.
   const helper = store?.actor?.helper;
-  if (helper) return { bot: helper.mail, name: helperShownName(helper.name, helper.botName), helper: true };
+  if (helper) {
+    const full = String(helper.botName ?? "").replace(/^[@\s]+/, "").trim();
+    const name = full === "" ? helperShownName(helper.name, helper.botName) : (shortBotName(full) ?? full);
+    // Its own mail name stays the key, so it is still a row of its own beside its bot; the name finds the bot's picture.
+    return { bot: helper.mail, name, helper: true };
+  }
   const bots = await boundBotsOf(store).catch(() => []);
   if (bots.length === 0) {
     // Only a call that names a bot (its mailbox) or works in a bots folder can be one: every other save is its person,

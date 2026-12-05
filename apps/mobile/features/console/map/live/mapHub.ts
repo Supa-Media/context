@@ -1,3 +1,4 @@
+import { agentShownName } from "../../faces/botIdentity";
 import { CONSOLE_CLIENT_NAME, toolNameOf } from "./agentKind";
 import type { MapHub } from "./types";
 
@@ -6,30 +7,36 @@ export type HubMember = { userId: string; name?: string; isMe: boolean };
 
 /**
  * The all-workspaces hub from the console's data: how many people are
- * in each workspace with a few of their faces, and the AI tools you
- * connected that are at work right now, one per tool, with every workspace
- * it is working in. A tool sitting idle is not drawn at all.
+ * in each workspace with a few of their faces, and your agents that are at
+ * work right now, each with every workspace it is working in. An agent
+ * sitting idle is not drawn at all.
  *
- * Only your own connections: an owner is shown everyone's grants, and a
- * colleague's Claude drawn beside you would read as yours. The app itself,
- * the console and the desktop app on your computers ("Context on
- * Seyis-MacBook-Pro", which records meetings), is your own hand, not a tool,
- * so it is left out.
+ * Each agent is who it is, as the gateway names it: its bot ("Finance"), else
+ * the person whose connection it is ("@seyi"), never the app it runs in (Seyi,
+ * 2026-12-05; `faces/botIdentity.ts`). So the agents come from what is at
+ * work, not from the list of connected apps: since #280 an agent's name is
+ * never its client's, and one connection may be several bots.
+ *
+ * Only your own connections live (`agentsAtWork` keeps the gateway's `self`):
+ * an owner is shown everyone's grants, and a colleague's agent drawn beside you
+ * would read as yours. The app itself, the console and the desktop app on your
+ * computers, is your own hand, not an agent: the gateway never lists the
+ * console as one, and a name the console's own client is recorded under is
+ * left out here.
  */
 export function hubFrom(input: {
   contexts: ReadonlyArray<{ id: string; slug: string }>;
-  clients: ReadonlyArray<{ name: string; context: string; mine: boolean; machine?: boolean }>;
   /** Members per workspace id; a workspace whose list has not come yet is left out. */
   members: ReadonlyMap<string, readonly HubMember[]>;
   /**
    * Your agents at work now, or at the playhead in a replay, by name and
-   * workspace (`agentsAtWork`). A tool is drawn only while one of these is
+   * workspace (`agentsAtWork`). An agent is drawn only while one of these is
    * it, and only to the workspaces it is working in (Dev2, 2026-10-12: "they
    * should only ever be shown when they are actively working in a workspace").
    */
-  working: ReadonlyArray<{ name: string; workspaceId?: string }>;
+  working: ReadonlyArray<{ name: string; bot?: string; workspaceId?: string }>;
 }): MapHub {
-  const idOf = new Map(input.contexts.map((c) => [`@${c.slug}`, c.id]));
+  const known = new Set(input.contexts.map((c) => c.id));
   const workspaces: MapHub["workspaces"] = {};
   for (const [id, rows] of input.members) {
     workspaces[id] = {
@@ -37,29 +44,19 @@ export function hubFrom(input: {
       faces: rows.filter((r) => !r.isMe).map((r) => r.name ?? r.userId),
     };
   }
-  const busy = new Set(input.working.map((a) => `${a.workspaceId ?? ""}\n${toolNameOf(a.name)}`));
-  const tools = new Map<string, { id: string; name: string; workspaceIds: string[] }>();
-  for (const client of input.clients) {
-    if (!client.mine || isAppClient(client)) continue;
-    const workspaceId = idOf.get(client.context);
-    if (workspaceId === undefined) continue;
-    const name = toolNameOf(client.name);
-    if (!busy.has(`${workspaceId}\n${name}`)) continue;
-    const tool = tools.get(name) ?? { id: `agent:${name}`, name, workspaceIds: [] };
-    if (!tool.workspaceIds.includes(workspaceId)) tool.workspaceIds.push(workspaceId);
-    tools.set(name, tool);
+  const agents = new Map<string, { id: string; name: string; bot?: string; workspaceIds: string[] }>();
+  for (const one of input.working) {
+    if (one.workspaceId === undefined || !known.has(one.workspaceId)) continue;
+    if (toolNameOf(one.name) === CONSOLE_CLIENT_NAME) continue;
+    // One face per bot, else per person: two lines of the same bot are one agent at work.
+    const key = one.bot ?? agentShownName(one.name);
+    const agent = agents.get(key) ?? { id: `agent:${key}`, name: one.name, ...(one.bot === undefined ? {} : { bot: one.bot }), workspaceIds: [] };
+    if (!agent.workspaceIds.includes(one.workspaceId)) agent.workspaceIds.push(one.workspaceId);
+    agents.set(key, agent);
   }
-  return { workspaces, agents: [...tools.values()] };
+  return { workspaces, agents: [...agents.values()] };
 }
 
-/**
- * The app's own connection: the console, by the name only Context registers
- * under (`normalizeClientName` marks a stranger who tries it), or the desktop
- * app, by the flag the server derives (`isDesktopShellClient`). The name a
- * desktop install registers under is recognised there rather than here,
- * because a name read at this layer is a name a client chose for itself, and
- * what this decides is whether the map draws the thing at all.
- */
 /**
  * How long after its last read or write an agent still counts as at work:
  * the gateway's own live window (`AGENT_ACTIVITY_WINDOW_MS` in
@@ -75,14 +72,10 @@ export const AGENT_AT_WORK_MS = 5 * 60_000;
  * event says nothing of whose it was, so every agent there counts.
  */
 export function agentsAtWork(
-  actors: ReadonlyArray<{ kind: "person" | "agent"; name: string; workspaceId?: string; self?: boolean; at: number }>,
+  actors: ReadonlyArray<{ kind: "person" | "agent"; name: string; bot?: string; workspaceId?: string; self?: boolean; at: number }>,
   live: { now: number } | null,
-): Array<{ name: string; workspaceId?: string }> {
+): Array<{ name: string; bot?: string; workspaceId?: string }> {
   return actors
     .filter((a) => a.kind === "agent" && (live === null || (a.self === true && live.now - a.at <= AGENT_AT_WORK_MS)))
-    .map((a) => ({ name: a.name, ...(a.workspaceId === undefined ? {} : { workspaceId: a.workspaceId }) }));
-}
-
-function isAppClient(client: { name: string; machine?: boolean }): boolean {
-  return client.machine === true || client.name === CONSOLE_CLIENT_NAME;
+    .map((a) => ({ name: a.name, ...(a.bot === undefined ? {} : { bot: a.bot }), ...(a.workspaceId === undefined ? {} : { workspaceId: a.workspaceId }) }));
 }

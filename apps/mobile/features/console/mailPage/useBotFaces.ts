@@ -11,12 +11,20 @@ import { useScheme } from "../../design/theme";
 import type { Face } from "../files/folderPage/Glyphs";
 import { cardSlug } from "../files/folderPage/areas/seat";
 import { avatarOf, botCardOf, isPersonName, type Conversation } from "./model";
-import { botIdentityFor, botsVersion, subscribeBots } from "../faces/botIdentity";
-import { isClaudeApp } from "../faces/ClaudeFace";
+import { botIdentityFor, botsVersion, isAppName, shownAgentName, subscribeBots } from "../faces/botIdentity";
 import { isContextSender } from "../faces/ContextFace";
 import { helperOfBot, helperParts } from "../faces/helperName";
 import { splitApp } from "@context/shared/src/mail.cjs";
 import type { MailNoteIO } from "./MailThread";
+
+/** A mail name as words: `grok-bot` → "Grok Bot". */
+function titleOf(slug: string): string {
+  return slug
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
 
 /** Each bot this mail is with, by its mail name, and its card: `grok-bot` → `bots/grok-bot/about.md`. */
 export function botCardsOf(conversations: readonly Pick<Conversation, "path" | "place">[]): Map<string, string> {
@@ -29,8 +37,9 @@ export function botCardsOf(conversations: readonly Pick<Conversation, "path" | "
 }
 
 /**
- * `name`'s face, and `app` the app its line was signed with (`Claude Code · @seyi`): a bot with a card is drawn by its
- * own logo; any other agent signing as Claude by Claude Code's mark with its person's face (Dev, 2026-11-26).
+ * `name`'s face, and `app` the app its line was signed with (`Claude Code · @seyi`): a bot with a card, or one the
+ * workspace's bot directory knows, is drawn by its own logo, else its initial; a sender named for its app is its
+ * person's face. Never an app's mark or a robot (Seyi, 2026-12-05, replacing Dev's Claude mark of 2026-11-26).
  */
 export type FaceOf = ((name: string, app?: string | null) => Face) & {
   /** Whether `name` is a bot with a card here: its lines are its own, so the app it wrote from is not said beside it. */
@@ -76,27 +85,36 @@ export function useBotFaces(conversations: readonly Conversation[], io: MailNote
       const helper = helperParts(name);
       if (helper !== null && !cards.has(cardSlug(name))) {
         const bot = [...cards.keys()].find((slug) => helperOfBot(helper, slug));
-        return { kind: "helper", helper: helper.helper, via: bot === undefined ? { kind: "agent" } : faceOf(bot) };
+        return { kind: "helper", helper: helper.helper, via: bot === undefined ? { kind: "bot", name: titleOf(helper.bot), src: null } : faceOf(bot) };
       }
       const card = cards.get(cardSlug(name));
-      // Context's own mail (its setup checks) is drawn as Context, unless a bot's card is named that.
-      if (card === undefined && isContextSender(name, app)) return { kind: "context" };
-      const signed = splitApp(app ?? null);
-      if (card === undefined && isClaudeApp(signed.app)) return { kind: "claude", owner: signed.owner };
-      // A bot known by the name its comment or line was signed with, with no mail of its own here: its own name and logo.
+      // The workspace's bot directory first (Seyi, 2026-12-05): a bot known by the name its line was signed with is
+      // its own name and logo, whatever app it wrote from.
       if (card === undefined) {
         const bot = botIdentityFor(name);
         if (bot !== undefined) return { kind: "bot", name: bot.name, src: bot.src };
       }
+      // Context's own mail (its setup checks) is drawn as Context, unless a bot's card is named that.
+      if (card === undefined && isContextSender(name, app)) return { kind: "context" };
+      // Any other sender with no card: never the app it signed with (a Claude mark, a robot). A sender named for its
+      // app ("cursor") is its person's own connection, drawn as them; any other, by its own initial.
+      if (card === undefined) {
+        const signed = splitApp(app ?? null);
+        if (signed.owner !== null && (isAppName(name) || (signed.app !== null && cardSlug(signed.app) === cardSlug(name)))) return { kind: "person", name: signed.owner };
+        return { kind: "bot", name: shownAgentName(name), src: null };
+      }
       const read = io.picture;
-      if (card === undefined || read === undefined) return { kind: "agent" };
+      // A bot with a card but no logo (or none readable here): its initial, never the robot.
+      const shown = botIdentityFor(name)?.name ?? titleOf(name);
+      if (read === undefined) return { kind: "bot", name: shown, src: null };
       const leaf = knownAvatar(cardKey(card));
-      if (leaf === "") return { kind: "agent" };
+      if (leaf === "") return { kind: "bot", name: shown, src: null };
       const logo = (named: string): FacePicture => ({ key: io.pictureKey?.(named) ?? `${card}|${named}`, read: () => read(card, named) });
-      if (leaf !== undefined) return { kind: "agent", picture: logo(leaf) };
+      if (leaf !== undefined) return { kind: "agent", name: shown, picture: logo(leaf) };
       // The card isn't read yet: the face waits for it, drawn plain rather than as a robot that then becomes the logo.
       return {
         kind: "agent",
+        name: shown,
         picture: {
           key: `${cardKey(card)}|card`,
           read: async () => {

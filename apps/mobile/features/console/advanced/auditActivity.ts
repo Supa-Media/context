@@ -56,9 +56,15 @@ export function isRoutineActivity(action: string): boolean {
 export interface ActivityActor {
   /** What the sentence calls them. */
   name: string;
-  /** Drawn as a robot rather than a face: an AI app, never a person. */
+  /**
+   * An agent rather than a person's own hand: drawn as its bot's picture or initial (`AgentIdentityFace`), Context
+   * by its mark; never a robot, and never named by the app it runs in (Seyi, 2026-12-05).
+   */
   isAgent: boolean;
 }
+
+/** Tex's own clients (`textLinks.ts`, `textGroups.ts`, `lib/nodes/sealedChats.ts`): Tex is a bot of its own. */
+const TEX_CLIENT_IDS: ReadonlySet<string> = new Set(["context_texts", "context_texts_group", "context_chat_homes"]);
 
 export interface ActivityRow {
   key: string;
@@ -100,14 +106,19 @@ export interface ActivityPage {
 }
 
 /**
- * Who acted, in the words the sentence uses. A member's name where the
- * console knows it (by user id, or by their email when the event carries only
- * that), then their email, then an AI app's name; never a raw id.
+ * Who acted, in the words the sentence uses. The bot the gateway said the
+ * connection was, by its own name; else a member's name where the console
+ * knows it (by user id, or by their email when the event carries only that),
+ * then their email: an unbound connection is its person. With no person, Tex
+ * by its name, anything else "An agent". Never an app's name or a raw id
+ * (Seyi, 2026-12-05: a client id read as "mcp_client_…" beside a robot).
  */
 export function activityActor(
   event: ConsoleAuditEvent,
   names: ReadonlyMap<string, string>,
 ): ActivityActor {
+  const bot = event.actorBot?.trim();
+  if (bot) return { name: bot, isAgent: true };
   const email = event.actorEmail?.trim();
   const known =
     (event.actorUserId === undefined ? undefined : names.get(event.actorUserId)?.trim()) ||
@@ -115,7 +126,7 @@ export function activityActor(
   if (known) return { name: known, isAgent: false };
   if (email) return { name: email, isAgent: false };
   const client = event.actorClientId?.trim();
-  if (client) return { name: client, isAgent: true };
+  if (client) return { name: TEX_CLIENT_IDS.has(client) ? "Tex" : "An agent", isAgent: true };
   if (event.actorUserId !== undefined) return { name: "Someone who has left", isAgent: false };
   return { name: "Context", isAgent: true };
 }

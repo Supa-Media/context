@@ -67,22 +67,22 @@ export async function runMockPinToolChecks(check, { call, contextStore, storedTe
 
   const added = await call(CODEX, "write", { action: "comment", path, args: { action: "add", pin: { embed: "checkout.html", x: 0.41, y: 0.32 }, text: "Make this the default focus." } });
   const said = added?.content?.[0]?.text ?? "";
-  check("mock pins via MCP: write { action: comment, args: { pin } } pins a thread on the mock", !added?.isError && /pinned thread [a-z0-9]{4,12} on mock "checkout\.html" as Codex/.test(said));
+  check("mock pins via MCP: write { action: comment, args: { pin } } pins a thread on the mock", !added?.isError && /pinned thread [a-z0-9]{4,12} on mock "checkout\.html" as An agent/.test(said));
   const stored = await storedText(path);
   const [pin] = parsePins(stored);
-  check("mock pins via MCP: the gateway computes the hash from the mock as it reads it", pin?.hash === mockHash(MOCK) && pin.x === 0.41 && pin.y === 0.32 && pin.thread.events[0]?.author === "Codex");
+  check("mock pins via MCP: the gateway computes the hash from the mock as it reads it", pin?.hash === mockHash(MOCK) && pin.x === 0.41 && pin.y === 0.32 && pin.thread.events[0]?.author === "An agent");
 
   const inline = await call(CODEX, "write_note", { path, comment: { action: "add", pin: { embed: "inline:1", x: 0.1, y: 0.2 }, text: "Inline one" } });
   check("mock pins via MCP: an inline mock is pinned by inline:N", !inline?.isError && parsePins(await storedText(path)).some((one) => one.embed === "inline:1" && one.hash === mockHash("<p>inline</p>")));
 
   const readBack = (await call(CODEX, "read_note", { path }))?.content?.[0]?.text ?? "";
   const head = readBack.slice(0, readBack.indexOf("\n\n"));
-  check("mock pins via MCP: read_note lists each pin under its mock", /^mock: checkout\.html .*\n  pin 1 \(thread [a-z0-9]+, open\) at x 0\.41, y 0\.32 by Codex: "Make this the default focus\."$/m.test(head));
-  check("mock pins via MCP: an inline mock's stub names how a pin calls it", /^mock: inline #1 \(line 5, pins name it inline:1\).*\n  pin 1 \(thread [a-z0-9]+, open\) at x 0\.1, y 0\.2 by Codex: "Inline one"$/m.test(head));
+  check("mock pins via MCP: read_note lists each pin under its mock", /^mock: checkout\.html .*\n  pin 1 \(thread [a-z0-9]+, open\) at x 0\.41, y 0\.32 by An agent: "Make this the default focus\."$/m.test(head));
+  check("mock pins via MCP: an inline mock's stub names how a pin calls it", /^mock: inline #1 \(line 5, pins name it inline:1\).*\n  pin 1 \(thread [a-z0-9]+, open\) at x 0\.1, y 0\.2 by An agent: "Inline one"$/m.test(head));
 
   await contextStore.put(mockPath, MOCK.replace("Team", "Pro"));
   const changed = (await call(CODEX, "read_note", { path }))?.content?.[0]?.text ?? "";
-  check("mock pins via MCP: a pin on a mock edited since says so", /^  pin 1 .*by Codex: "Make this the default focus\."; mock changed since$/m.test(changed));
+  check("mock pins via MCP: a pin on a mock edited since says so", /^  pin 1 .*by An agent: "Make this the default focus\."; mock changed since$/m.test(changed));
 
   const before = await storedText(path);
   const notEmbedded = await call(CODEX, "write_note", { path, comment: { action: "add", pin: { embed: "other.html", x: 0.5, y: 0.5 }, text: "x" } });

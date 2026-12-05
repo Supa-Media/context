@@ -27,7 +27,7 @@
 
 import type { EditorView } from "@codemirror/view";
 import { addPin } from "@context/shared/src/mockPins.cjs";
-import { avatar, composer, el } from "../comments/dom";
+import { authorShown, avatar, composer, el } from "../comments/dom";
 import { commentHost, commentSent } from "../comments/extension";
 import { whenLabel } from "../comments/model";
 import { bodyNodes } from "../comments/popoverDom";
@@ -252,7 +252,7 @@ export class PinLayer {
     const message = el("div", "cm-cmsg cm-lp-pin-msg");
     const main = el("div", "cm-cmsg-main");
     const who = el("div", "cm-cwho");
-    who.append(el("b", undefined, pin.author), el("span", "cm-lp-pin-when", whenLabel(pin.at)));
+    who.append(el("b", undefined, authorShown(pin.author)), el("span", "cm-lp-pin-when", whenLabel(pin.at)));
     const words = el("div", "cm-cbody");
     words.append(...bodyNodes(pin.text));
     main.append(who, words);

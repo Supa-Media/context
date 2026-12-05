@@ -16,7 +16,8 @@
 import { ConvexError } from "convex/values";
 import { appendMail, openAsk, parseMail, type MailEvent } from "@context/shared/src/mail.cjs";
 import { areaAboutPaths, isReadOnly, mayPost, postersFromAbouts, postersWords } from "@context/shared/src/memoMail.cjs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { botsVersion, subscribeBots } from "../faces/botIdentity";
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
@@ -239,14 +240,17 @@ export function MailThread({
   );
   const lines = useMemo(() => messageLines(threaded.top), [threaded]);
 
-  // Read receipts on the reader's own note's lines in the conversation.
+  // Read receipts on the reader's own note's lines in the conversation, named again as the bot directory fills.
+  const botDirectory = useSyncExternalStore(subscribeBots, botsVersion, botsVersion);
   const receipts = useMemo(() => {
     const own = threaded.top.filter((message) => message.path === path);
     const byIndex = receiptsFor(own, reads, me);
     const out = new Map<string, Receipt | "unread">();
     for (const [index, receipt] of byIndex) out.set(messageKey(own[index]!), receipt);
     return out;
-  }, [threaded, path, reads, me]);
+    // `botDirectory` stands for the bot directory `receiptsFor` reads: a receipt is named again once it fills.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threaded, path, reads, me, botDirectory]);
   // A name's app in this mail, its newest line's, for its face in the head.
   const appOf = useCallback(
     (name: string) => [...all].reverse().find((event) => event.from === name)?.app ?? conversation.apps?.[name] ?? null,

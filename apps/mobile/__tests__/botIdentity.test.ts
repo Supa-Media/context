@@ -122,14 +122,16 @@ describe("activity lines", () => {
     expect(rowText(entry({ bot: "Billy" })).title).toMatch(/^Billy revised/);
   });
 
-  test("the folder header names the bot, and counts it once beside the app's own line", () => {
+  // Seyi, 2026-12-05: an unbound connection's line is its person's, "@shyoh", never "Cursor".
+  test("the folder header names the bot, and counts it once beside its person's own line", () => {
     const view = folderActivity([entry({ bot: "Billy" }), entry({ bot: "Billy" }), entry({ bot: "Steve Jobs" }), entry({})], "areas", NOW);
     expect(view.latest?.actor).toMatchObject({ name: "Billy", bot: "Billy", agent: true });
-    expect(view.actors.map((actor) => actor.name)).toEqual(["Billy", "Steve Jobs", "Cursor"]);
+    expect(view.actors.map((actor) => actor.name)).toEqual(["Billy", "Steve Jobs", "@shyoh"]);
   });
 
   test("the note's last-change line names the bot", () => {
     expect(lastChangeOf([entry({ bot: "Billy" })], "areas/billy/about.md", "@shyoh", NOW)?.text).toMatch(/^Billy changed this/);
-    expect(lastChangeOf([entry({})], "areas/billy/about.md", "@shyoh", NOW)?.text).toMatch(/^Cursor changed this/);
+    // Sabotage: `whoSaid` returning the client for the reader's own agent again fails this.
+    expect(lastChangeOf([entry({})], "areas/billy/about.md", "@shyoh", NOW)?.text).toMatch(/^@shyoh changed this/);
   });
 });

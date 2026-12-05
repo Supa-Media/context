@@ -1,5 +1,6 @@
 import { defaultFace } from "../../faces/defaultFace";
 import type { ShownFace } from "../../faces/faceStore";
+import { botIdentityFor } from "../../faces/botIdentity";
 import type { FaceFor, Who } from "./engine/draw/primitives";
 
 /** A person's chosen face by name: `faceStore`'s on the web, the host's copy inside the phone's web view. */
@@ -9,6 +10,10 @@ export type FaceLookup = (name: string) => ShownFace | undefined;
  * People's faces as canvas images, for the map engine's `faceFor`: the photo
  * or emoji they chose (`faceStore`), else the Supa mark on the ground their
  * handle hashes to (`defaultFace`), the same face `PersonFace` draws.
+ *
+ * A bot (an agent `drawFace` names by its bot) is the logo the bot directory
+ * holds for it (`faces/botIdentity.ts`), a data URI, so the web view needs no
+ * network for it either; with none, null, and the engine draws its initial.
  *
  * Images load asynchronously; until one has, the engine draws a silhouette,
  * and `onReady` asks for a redraw once it lands. Browser-only (it makes DOM
@@ -49,7 +54,16 @@ export function createFaceImages(onReady: () => void, lookup: FaceLookup, size =
   };
 
   const fn = ((who: Who) => {
-    if (who.kind !== "person") return null;
+    if (who.kind !== "person") {
+      const bot = botIdentityFor(who.bot) ?? botIdentityFor(who.name);
+      // Only a picture already read into a data URI (`useBotDirectory`): the map never fetches a bot's logo itself.
+      if (bot === undefined || bot.src === null || !bot.src.startsWith("data:image/")) return null;
+      const key = `bot:${bot.src}`;
+      if (cache.has(key)) return cache.get(key) ?? null;
+      cache.set(key, null);
+      load(key, bot.src, null);
+      return null;
+    }
     const key = who.name;
     if (cache.has(key)) return cache.get(key) ?? null;
     cache.set(key, null);

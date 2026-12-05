@@ -33,7 +33,7 @@
 import comments from "../../../packages/shared/src/comments.cjs";
 import cellComments from "../../../packages/shared/src/cellComments.cjs";
 import { commentsColumnOf, parseSheet } from "../src/sheets/csv.js";
-import { commentAuthor } from "../src/tools/notes/comment.js";
+import { commentAuthor, commentClientName } from "../src/tools/notes/comment.js";
 
 const { addThread, appendEvent, applyChanges, deleteComment, findAnchors, locateQuote, parseComments, sanitizeAuthor, stripComments, describeComments } = comments;
 
@@ -64,35 +64,37 @@ function sequence(...values) {
 
 export function runCommentFormatChecks(check) {
   /*
-    AN AGENT'S NAME MAY NEVER READ AS A PERSON'S.
+    AN AGENT'S NAME MAY NEVER READ AS ANOTHER PERSON'S.
 
     The console tells the two apart by the `@` alone (`comments/model.ts`:
     `isPerson = author.startsWith("@")`), drawing a person's circle and no
-    "agent" tag. The gateway signs an agent with its connection's **client
-    name**, and that name is client-asserted: RFC 7591 registration is
-    unauthenticated by construction (`adminFns/census.ts` says so), so a client
-    can call itself anything — including somebody's handle.
+    "agent" tag. A connection bound as no bot signs as its own person, "@seyi"
+    (Seyi, 2026-12-05, following #280), and that handle is the session's own
+    (`personalNameFor`), never the client's registered name: RFC 7591
+    registration is unauthenticated by construction (`adminFns/census.ts` says
+    so), so a client can call itself anything, including somebody's handle.
+    Sabotage: signing with `actor.client` again fails the first and the third.
   */
   {
     check(
-      "comments: an agent whose client name is a handle is not signed as one",
-      !commentAuthor({ client: "@dev2" }).startsWith("@"),
+      "comments: an agent whose client name is a handle is not signed as that handle",
+      commentAuthor({ client: "@dev2" }) === "An agent" && commentAuthor({ client: "@dev2", name: "@sayo" }) === "@sayo",
     );
     check(
-      "comments: …and the name it is signed with still says who it was",
-      commentAuthor({ client: "@dev2" }).includes("dev2"),
+      "comments: …and the name it once signed with is kept to take its old comments back, never as a handle",
+      !commentClientName({ client: "@dev2" }).startsWith("@") && commentClientName({ client: "@dev2" }).includes("dev2"),
     );
     check(
-      "comments: an ordinary client name is untouched",
-      commentAuthor({ client: "Codex" }) === "Codex",
+      "comments: an unbound connection signs as its person, never its client",
+      commentAuthor({ client: "Codex", name: "@sayo" }) === "@sayo" && commentAuthor({ client: "Codex" }) === "An agent",
     );
     check(
       "comments: a client name of nothing but an @ is still an agent",
       !commentAuthor({ client: "@" }).startsWith("@") && commentAuthor({ client: "@" }).length > 0,
     );
     check(
-      "comments: a person's own handle is written by the console, not through here",
-      commentAuthor({ name: "Dev2" }) === "Dev2's agent",
+      "comments: a name that is not a handle is never written as one",
+      commentAuthor({ name: "Dev2" }) === "An agent" && commentAuthor({ name: "@dev2's Claude" }) === "An agent",
     );
   }
 
@@ -311,12 +313,12 @@ export async function runCommentToolChecks(check, { call, controlPlane, contextS
     comment: { action: "add", quote: "free, you cheapo", text: "This seems a little unprofessional. Maybe tone it down." },
   });
   const addedText = added?.content?.[0]?.text ?? "";
-  check("comment tool: an agent can start a thread", !added?.isError && /comment: started thread [a-z0-9]{4,12} on "free, you cheapo" as Codex/.test(addedText));
+  check("comment tool: an agent can start a thread", !added?.isError && /comment: started thread [a-z0-9]{4,12} on "free, you cheapo" as An agent/.test(addedText));
   const id = /started thread ([a-z0-9]{4,12})/.exec(addedText)?.[1];
   const stored = await storedText(path);
   check(
     "comment tool: the anchor and the log line are written into the note itself",
-    typeof stored === "string" && stored.includes(`# <!--c:${id}-->free, you cheapo<!--/c:${id}--> :annoyed:`) && /- \d{4}-\d\d-\d\dT[\d:]+Z Codex: This seems a little unprofessional/.test(stored),
+    typeof stored === "string" && stored.includes(`# <!--c:${id}-->free, you cheapo<!--/c:${id}--> :annoyed:`) && /- \d{4}-\d\d-\d\dT[\d:]+Z An agent: This seems a little unprofessional/.test(stored),
   );
 
   const read = await call(CODEX, "read_note", { path });
@@ -403,7 +405,7 @@ export async function runSheetCommentToolChecks(check, { call, contextStore, sto
   const id1 = idIn(added?.content?.[0]?.text);
   check(
     "sheet comment: an agent can start a thread on one cell, named as the row, line and column",
-    !added?.isError && /comment: started thread\nthread: [a-z0-9]{4,12}\ncell: row 2, line 3, column "In a group"\nauthor: Codex/.test(added?.content?.[0]?.text ?? ""),
+    !added?.isError && /comment: started thread\nthread: [a-z0-9]{4,12}\ncell: row 2, line 3, column "In a group"\nauthor: An agent/.test(added?.content?.[0]?.text ?? ""),
   );
   const first = await sheetOf();
   const column = commentsColumnOf(first);
@@ -411,7 +413,7 @@ export async function runSheetCommentToolChecks(check, { call, contextStore, sto
   const cellOn2 = cellComments.cellThreads(first.rows[1][column.name]);
   check(
     "sheet comment: the thread sits in that row's comments cell, quoting the column, with the words as the author's comment",
-    cellOn2.length === 1 && cellOn2[0].id === id1 && cellOn2[0].quote === "In a group" && cellOn2[0].events[0].author === "Codex" && cellOn2[0].events[0].text === "Is this live?",
+    cellOn2.length === 1 && cellOn2[0].id === id1 && cellOn2[0].quote === "In a group" && cellOn2[0].events[0].author === "An agent" && cellOn2[0].events[0].text === "Is this live?",
   );
   check("sheet comment: the other rows keep their cells and their empty comments", first.rows[0]["In a group"] === "yes" && first.rows[1]["In a group"] === "no" && first.rows[0][column.name] === "");
 
@@ -428,7 +430,7 @@ export async function runSheetCommentToolChecks(check, { call, contextStore, sto
   const words = await call(CODEX, "read_sheet", { path, comments: true });
   const wordsText = words?.content?.[0]?.text ?? "";
   check("sheet comment: read_sheet with comments: true shows each thread's row, column and status", wordsText.includes(`${id1}, row 2, line 3, column "In a group", open`));
-  check("sheet comment: …and the words of each line, with its author", /- \S+ Codex: Is this live\?/.test(wordsText) && wordsText.includes("Second on the same row"));
+  check("sheet comment: …and the words of each line, with its author", /- \S+ An agent: Is this live\?/.test(wordsText) && wordsText.includes("Second on the same row"));
   check("sheet comment: the comments column is never listed among the sheet's columns", !/^columns: .*comments/m.test(wordsText));
   const plain = await call(CODEX, "read_sheet", { path });
   const plainText = plain?.content?.[0]?.text ?? "";

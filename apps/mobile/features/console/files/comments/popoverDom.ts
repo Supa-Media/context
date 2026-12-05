@@ -12,7 +12,7 @@
  */
 
 import type { CommentEvent, CommentThread } from "@context/shared/src/comments.cjs";
-import { avatar, button, el, report as reportTo } from "./dom";
+import { authorShown, avatar, button, el, report as reportTo } from "./dom";
 import { resolvedBy } from "./model";
 import { delegateLabel } from "./mentions";
 import { mentionMenu, refusal } from "./mentionMenu";
@@ -193,7 +193,7 @@ function threadRows(model: CardModel, actions: CardActions, report: (error: stri
   });
   if (model.run !== null) rows.push(runRow(model.run, thread.quote));
   const closed = resolvedBy(thread);
-  if (closed) rows.push(el("div", "cm-cwresolved", `Resolved by ${closed.author}`));
+  if (closed) rows.push(el("div", "cm-cwresolved", `Resolved by ${authorShown(closed.author)}`));
   return rows;
 }
 
@@ -215,7 +215,7 @@ function row(face: HTMLElement, name: string, text: Node[], extra: Node[] = []):
 function personRow(model: CardModel, thread: CommentThread, event: CommentEvent, index: number, actions: CardActions): HTMLElement {
   const face = avatar(event.author);
   face.setAttribute("aria-hidden", "true");
-  const name = event.author === model.viewer ? "You" : event.author;
+  const name = event.author === model.viewer ? "You" : authorShown(event.author);
   const node = row(face, name, bodyNodes(event.text));
   if (model.deletable[index]) {
     const who = node.querySelector(".cm-cwho")!;

@@ -82,7 +82,7 @@ export const MAIL_VIEWS: readonly { readonly id: MailView; readonly label: strin
 /** `grok-bot` → `Grok Bot`; `@seyi` stays `@seyi`. */
 export function nameOf(slug: string): string {
   if (slug.startsWith("@")) return slug;
-  // A bot's helper is "Claude via Grok Bot", never a bare "Claude" (`faces/helperName.ts`).
+  // A bot's helper shows as its bot, "Grok Bot", never as the app it runs in (`faces/helperName.ts`).
   const helper = helperWords(slug);
   if (helper !== null) return helper;
   return slug

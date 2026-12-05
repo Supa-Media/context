@@ -25,7 +25,7 @@ import type { CommentEvent } from "@context/shared/src/comments.cjs";
 import { useColors } from "../../../design/theme";
 import { isApplePlatform } from "../../../design/applePlatform";
 import { ensureStyles } from "../liveEditorWeb/stylesheet";
-import { button, carryOver, composer, el, message, report } from "../comments/dom";
+import { authorShown, button, carryOver, composer, el, message, report } from "../comments/dom";
 import { buildCard, chatIcon, type CardActions, type CardModel } from "../comments/popoverDom";
 import { mayDelete, messages, quoteLabel, resolvedBy } from "../comments/model";
 import { TEX_AUTHOR } from "../comments/tex/contract";
@@ -462,7 +462,7 @@ function fillSheet(body: HTMLElement, props: Inner, open: OpenCell, model: CardM
 
   const closed = resolvedBy(thread);
   if (closed) {
-    const line = el("div", "cm-cmt-resolved", `Resolved by ${closed.author}`);
+    const line = el("div", "cm-cmt-resolved", `Resolved by ${authorShown(closed.author)}`);
     if (model.editable) line.append(button("Reopen", "cm-cmt-link", () => report(body, actions.resolve(thread.id, false))));
     body.append(line);
     return;

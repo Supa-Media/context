@@ -1,3 +1,4 @@
+import type { BotFaceMap } from "../../../faces/botIdentity";
 import type { ShownFace } from "../../../faces/faceStore";
 import type { Cam, CameraDetail, Inset } from "../engine/camera";
 import type { FollowState } from "../engine/follow";
@@ -52,6 +53,11 @@ export type HostMessage =
       minimap: boolean | undefined;
     }
   | { v: number; type: "faces"; faces: Record<string, ShownFace> }
+  /**
+   * The workspace's bots, each word one answers to with its name and logo (`faces/botIdentity.ts` `botFaceMap`), so
+   * the canvas draws an agent as its bot's own picture or initial, never a robot (Seyi, 2026-12-05).
+   */
+  | { v: number; type: "bots"; bots: BotFaceMap }
   | { v: number; type: "call"; call: MapCall };
 
 /** A message as written, before the protocol version is stamped on it. */

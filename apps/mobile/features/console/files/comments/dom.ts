@@ -10,7 +10,7 @@
  */
 
 import { botNode, faceNode } from "../../faces/faceDom";
-import { botIdentityFor } from "../../faces/botIdentity";
+import { botIdentityFor, isAppName, shownAgentName } from "../../faces/botIdentity";
 import { isPerson, whenLabel } from "./model";
 import { TEX_AUTHOR } from "./tex/contract";
 import { delegateLabel } from "./mentions";
@@ -32,8 +32,19 @@ export function avatar(author: string): HTMLElement {
   if (author === TEX_AUTHOR) return texMarkNode("cm-cmt-av", 22);
   if (isPerson(author)) return faceNode(author, "cm-cmt-av");
   const bot = botIdentityFor(delegateLabel(author).name);
-  // Never the generic robot (Seyi, 2026-12-03): a signer no bot here answers to is drawn by its own initial.
-  return botNode(bot ?? { name: delegateLabel(author).name || author, src: null }, bot !== undefined ? "cm-cmt-av cm-cmt-av-bot" : "cm-cmt-av cm-cmt-av-agent");
+  // Never the generic robot (Seyi, 2026-12-03): a signer no bot here answers to is drawn by its own initial, and one
+  // signed with an app's name before the gateway signed as the person ("Cursor") by "An agent"'s (2026-12-05).
+  return botNode(bot ?? { name: shownAgentName(delegateLabel(author).name || author), src: null }, bot !== undefined ? "cm-cmt-av cm-cmt-av-bot" : "cm-cmt-av cm-cmt-av-agent");
+}
+
+/**
+ * The name a comment's signer is shown by: as signed, except an older comment signed with its app's name ("Cursor",
+ * "Claude"), which is "An agent": the app never names who wrote it (Seyi, 2026-12-05). A bot named like an app is its
+ * own name.
+ */
+export function authorShown(author: string): string {
+  if (author === TEX_AUTHOR || isPerson(author) || botIdentityFor(author) !== undefined || !isAppName(author)) return author;
+  return shownAgentName(author);
 }
 
 /** A button that never takes the editor's selection away when pressed. */
@@ -72,10 +83,11 @@ export function message(author: string, at: string, text: string, deletion?: Del
   const who = el("div", "cm-cmt-who");
   // A delegate's reply names who it stands in for, muted, never the uppercase agent tag: "Billy for Sayo".
   const signed = delegateLabel(author);
-  who.append(el("b", undefined, signed.name));
+  const bot = botIdentityFor(signed.name);
+  who.append(el("b", undefined, authorShown(signed.name)));
   if (signed.forWhom !== null) who.append(el("span", "cm-cmt-for", `for ${signed.forWhom}`));
   // A bot is its own name and picture; only an app's name (Claude, Cursor) is tagged as an agent.
-  else if (!isPerson(author) && botIdentityFor(signed.name) === undefined) who.append(el("span", "cm-cmt-tag", "agent"));
+  else if (!isPerson(author) && bot === undefined) who.append(el("span", "cm-cmt-tag", "agent"));
   const when = el("span", "cm-cmt-when", whenLabel(at));
   when.title = at;
   who.append(when);

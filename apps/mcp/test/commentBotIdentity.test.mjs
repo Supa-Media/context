@@ -4,7 +4,7 @@
  * `commentSigner` (`tools/notes/comment.js`) picks the name a comment is signed with; `activity.cjs` carries the bot on
  * the activity line, which is what the folder header, the activity list and the note's last-change line say.
  *
- * Sabotage: `commentSigner` returning the client name fails the first four; dropping `bot` from `entryFor` fails the
+ * Sabotage: `commentSigner` returning the client name fails the first four and the unbound checks below; dropping `bot` from `entryFor` fails the
  * activity checks; letting `mergeable` ignore the bot fails the merge check.
  */
 import { test } from "node:test";
@@ -58,13 +58,30 @@ test("as is read from the call when the comment does not carry it, and must be a
   assert.match((await commentSigner(storeOf(bots), "todo.md", { action: "add", as: "@@@" })).error, /mail name/);
 });
 
-test("a connection bound as no bot keeps the app's name, and says why when it asked for a bot", async () => {
+// Seyi, 2026-12-05 (following #280): an unbound connection signs as its person, never as the app.
+// Sabotage: `commentAuthor` returning `agentName(actor.client)` again fails these three.
+test("a connection bound as no bot signs as its person, not the app, and says why when it asked for a bot", async () => {
   const plain = await commentSigner(storeOf([]), "todo.md", { action: "add" });
-  assert.deepEqual([plain.author, plain.hint ?? null], ["Cursor", null]);
+  assert.deepEqual([plain.author, plain.hint ?? null], ["@shyoh", null]);
+  // The old signature is still its own, so a comment signed "Cursor" before this can be taken back.
+  assert.equal(plain.client, "Cursor");
   const asked = await commentSigner(storeOf([]), "todo.md", { action: "add", as: "grok-bot" });
-  assert.equal(asked.author, "Cursor");
-  assert.match(asked.hint, /isn't bound as a bot here/);
+  assert.equal(asked.author, "@shyoh");
+  assert.match(asked.hint, /isn't bound as a bot here, so this is signed @shyoh/);
   assert.match(asked.hint, /bind_bot/);
+});
+
+test("the person is the session's own handle, never the client's registered name", async () => {
+  // A client that registered as a person's handle still signs as the connection's own person.
+  const forged = await commentSigner(storeOf([], { client: "@dev2" }), "todo.md", { action: "add" });
+  assert.equal(forged.author, "@shyoh");
+  // No personal handle to name: "An agent", never the client.
+  const nobody = await commentSigner(storeOf([], { name: null }), "todo.md", { action: "add" });
+  assert.equal(nobody.author, "An agent");
+  const odd = await commentSigner(storeOf([], { name: "@shyoh's agent" }), "todo.md", { action: "add" });
+  assert.equal(odd.author, "An agent");
+  // Tex is its own bot and keeps its name.
+  assert.equal((await commentSigner(storeOf([], { client: "Tex" }), "todo.md", { action: "add" })).author, "Tex");
 });
 
 test("an unbound login that says `as` a bot of its own person's signs as that bot, and not as another person's", async () => {
@@ -82,13 +99,18 @@ test("an unbound login that says `as` a bot of its own person's signs as that bo
   assert.equal(mine.author, "Grok Bot");
   assert.equal(mine.client, "Cursor");
   const theirs = await commentSigner(store, "projects/context-plugins/about.md", { action: "resolve", as: "zed" });
-  assert.equal(theirs.author, "Cursor");
+  assert.equal(theirs.author, "@shyoh");
   assert.match(theirs.hint, /bind_bot/);
 });
 
-test("a helper keeps its client's name: it is not the bot", async () => {
-  const signed = await commentSigner(storeOf([{ bot: "grok-bot", name: "Grok Bot" }], { helper: { mail: "claude-via-grok-bot-a3f1" } }), "todo.md", { action: "add" });
-  assert.equal(signed.author, "Cursor");
+// Seyi, 2026-12-05: a helper shows as its bot's own name, "Grok Bot", never "Claude via Grok Bot" or the app.
+// Sabotage: `helperSigner` returning `client` fails this.
+test("a helper signs as its bot, by the bot's short name", async () => {
+  const signed = await commentSigner(storeOf([{ bot: "grok-bot", name: "Grok Bot" }], { helper: { mail: "claude-via-grok-bot-a3f1", name: "Claude", botName: "Grok Bot" } }), "todo.md", { action: "add" });
+  assert.equal(signed.author, "Grok Bot");
+  assert.equal(signed.client, "Cursor");
+  const long = await commentSigner(storeOf([], { helper: { mail: "claude-via-pablo-a3f1", name: "Claude", botName: "Pablo · Social Strategist" } }), "todo.md", { action: "add" });
+  assert.equal(long.author, "Pablo");
 });
 
 const change = { action: "update_note", paths: ["areas/billy/about.md"], details: { content_bytes: 900, previous_bytes: 100, team_visible: true } };

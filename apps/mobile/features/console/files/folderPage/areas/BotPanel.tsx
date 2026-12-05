@@ -79,7 +79,7 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const routines = routinesOfBot(bot, root, notes);
   // Its helpers: the sessions it started for deep work, each named "<helper> via <bot>" (`botHelpers.ts`).
   const helpers = helpersOf(bot, notes);
-  // A mail name that is one of this bot's helpers, named as it is shown ("Claude via Grok Bot"), else null.
+  // A mail name that is one of this bot's helpers, named as it is shown (its bot's name, "Grok Bot"), else null.
   const helperName = (name: string | null | undefined) => (helperOfBot(helperParts(name), bot.slug) ? helperWords(name, bot.name) : null);
   const mine = me === undefined ? null : botMailNote(bot, me);
   const hasMine = mine !== null && (notes.some((note) => note.path === mine) || sent === mine || startedMail(mine));

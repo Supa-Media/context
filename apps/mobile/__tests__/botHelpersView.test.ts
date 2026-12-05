@@ -9,7 +9,8 @@
  * "it doesn't register directly as Claude, but it registers as Claude by way of grok"
  * (`docs/decisions/app-and-console/bot-helpers.md`). Each helper is a note in `bots/<bot>/helpers/`; the bot's panel
  * lists the live ones with their progress and folds the ended ones, the Bots page says how many are working, and
- * Agent Mail names its lines "Claude via Grok Bot". All values here are fake.
+ * Agent Mail names its lines by its bot, "Grok Bot" (Seyi, 2026-12-05, replacing "Claude via Grok Bot"; sabotage:
+ * `helperWords` or `helperName` returning "Claude via Grok Bot" again fails the naming checks). All values here are fake.
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -80,7 +81,7 @@ describe("a bot's helpers, read from their notes", () => {
       ["Run the bench", "stopped"],
       ["Tidy the scorecard", "done"],
     ]);
-    expect(helpers.every((each) => each.name === "Claude via Grok Bot")).toBe(true);
+    expect(helpers.every((each) => each.name === "Grok Bot")).toBe(true);
     expect(statusWords(helpers[1]!, NOW)).toBe("Working · 14 min");
     expect(statusWords(helpers[0]!, NOW)).toBe("Waiting on an answer · 3 min");
     expect(liveLine(helpers)).toBe("1 helper working, 1 waiting");
@@ -90,13 +91,13 @@ describe("a bot's helpers, read from their notes", () => {
     expect(helpersOf({ name: "Architect", card: NOTES[2] as ListNote & { path: string } }, NOTES, NOW)).toEqual([]);
   });
 
-  test("a helper's mail name reads back as \"Claude via Grok Bot\", its bot matched by the start of its name", () => {
+  test("a helper's mail name reads back as its bot, \"Grok Bot\", its bot matched by the start of its name", () => {
     expect(helperParts("claude-via-grok-bot-a3f1")).toEqual({ helper: "claude", bot: "grok-bot" });
-    expect(helperWords("claude-via-grok-bot-a3f1")).toBe("Claude via Grok Bot");
-    expect(helperWords("claude-via-tex-qual-a3f1", "Tex Quality")).toBe("Claude via Tex Quality");
+    expect(helperWords("claude-via-grok-bot-a3f1")).toBe("Grok Bot");
+    expect(helperWords("claude-via-tex-qual-a3f1", "Tex Quality")).toBe("Tex Quality");
     expect(helperOfBot(helperParts("claude-via-tex-qual-a3f1"), "tex-quality-and-research")).toBe(true);
     expect(helperOfBot(helperParts("claude-via-grok-bot-a3f1"), "architect")).toBe(false);
-    expect(nameOf("claude-via-grok-bot-a3f1")).toBe("Claude via Grok Bot");
+    expect(nameOf("claude-via-grok-bot-a3f1")).toBe("Grok Bot");
     expect(helperParts("grok-bot")).toBeNull();
     expect(nameOf("grok-bot")).toBe("Grok Bot");
   });
@@ -116,12 +117,12 @@ describe("the Bots page and the bot's panel", () => {
       await press(one("areas-bot-Grok Bot"));
       await settle();
       const section = strip(one("bot-panel-helpers").textContent);
-      expect(section).toContain("Claude via Grok Bot");
+      expect(section).toContain("Grok Bot");
       expect(section).toContain("Fix the reading-list search miss");
       expect(section).toContain("Working · 14 min · Opened PR #3744, CI running");
       expect(section).toContain("1 done earlier today");
       expect(section).not.toContain("Tidy the scorecard");
-      expect(section).not.toMatch(/(^|[^a-z])Claude(?! via)/);
+      expect(section).not.toMatch(/(^|[^a-z])Claude/);
       await press(one("bot-panel-helpers-ended"));
       expect(strip(one("bot-panel-helpers").textContent)).toContain("Tidy the scorecard");
       expect(all("bot-panel-helper-bots/grok-bot/helpers/2026-11-27-fix-search.md")).toHaveLength(1);
