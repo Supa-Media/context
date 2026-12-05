@@ -5,7 +5,9 @@
  * active projects, then one per Board column in its group's tint, then
  * Backlog. The same strip heads the List and the Board, so the count never
  * depends on which view is open. Finished projects are not active, so they
- * are counted in their own tile and left out of the total.
+ * are counted in their own tile and left out of the total, and that tile
+ * counts only the last 7 days (Steve Jobs, 2026-12-04: "so the strip shows
+ * things moving and not an archive"; `finishedWithin`).
  */
 
 import { StyleSheet, View } from "react-native";
@@ -15,9 +17,21 @@ import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { boardLayout, type BoardParked } from "./boardLayout";
 import { StatusDot } from "./Glyphs";
 import type { StatusBand } from "./statuses";
-import { toneColor } from "./StatusPill";
+import { toneColor, type StatusTone } from "./StatusPill";
+import { finishedWithin, RECENT_DAYS } from "./ownerGroups";
+import type { FolderGroup } from "./model";
 
-export function ProjectCounts({ bands, parked, compact }: { bands: readonly StatusBand[]; parked: BoardParked | null; compact: boolean }) {
+/** A column's count: a Done column counts only what finished in the last `RECENT_DAYS` days. */
+function countOf(group: FolderGroup, tone: StatusTone, now: number): number {
+  return tone === "done" ? finishedWithin(group.items, now).length : group.items.length;
+}
+
+function labelOf(group: FolderGroup, tone: StatusTone, compact: boolean): string {
+  if (tone !== "done") return compact ? group.label.toLowerCase() : group.label;
+  return compact ? `${group.label.toLowerCase()} in ${RECENT_DAYS} days` : `${group.label}, ${RECENT_DAYS} days`;
+}
+
+export function ProjectCounts({ bands, parked, compact, now }: { bands: readonly StatusBand[]; parked: BoardParked | null; compact: boolean; now: number }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const { columns, backlog } = boardLayout(bands);
@@ -28,7 +42,7 @@ export function ProjectCounts({ bands, parked, compact }: { bands: readonly Stat
     // On a phone, one line that wraps: five tiles at a fifth of the width each could not hold "In progress".
     const parts: { value: number; label: string; color: string }[] = [
       { value: active, label: "active", color: colors.text },
-      ...columns.map(({ group, tone }) => ({ value: group.items.length, label: group.label.toLowerCase(), color: tone === "not-started" ? colors.text : toneColor(colors, tone) })),
+      ...columns.map(({ group, tone }) => ({ value: countOf(group, tone, now), label: labelOf(group, tone, true), color: tone === "not-started" ? colors.text : toneColor(colors, tone) })),
       ...(hasBacklog ? [{ value: parkedCount, label: "backlog", color: colors.muted }] : []),
     ];
     return (
@@ -54,13 +68,13 @@ export function ProjectCounts({ bands, parked, compact }: { bands: readonly Stat
         <Text variant="statLabel">{compact ? "active" : "active projects"}</Text>
       </View>
       {columns.map(({ group, tone }) => (
-        <View key={group.value.toLowerCase()} style={[styles.tile, compact && styles.tileCompact]} role="listitem" aria-label={`${group.items.length} ${group.label}`}>
+        <View key={group.value.toLowerCase()} style={[styles.tile, compact && styles.tileCompact]} role="listitem" aria-label={`${countOf(group, tone, now)} ${labelOf(group, tone, false)}`}>
           <Text variant="statValue" style={{ color: tone === "not-started" ? colors.text : toneColor(colors, tone) }}>
-            {String(group.items.length)}
+            {String(countOf(group, tone, now))}
           </Text>
           <View style={styles.label}>
             {compact ? null : <StatusDot tone={tone} />}
-            <Text variant="statLabel">{group.label}</Text>
+            <Text variant="statLabel">{labelOf(group, tone, false)}</Text>
           </View>
         </View>
       ))}
