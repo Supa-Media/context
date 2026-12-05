@@ -44,7 +44,6 @@ const KIT = join(ROOT, "infra/embed-sandbox/kit");
 const OUT = join(ROOT, "infra/embed-sandbox/src/kit.generated.js");
 const FACE_LOGO = join(ROOT, "apps/mobile/features/console/faces/faceLogo.ts");
 const AVATARS = join(KIT, "avatars");
-export const FACE_PATH = "/kit/faces/";
 /** A bundled avatar's file name: the bot's handle, as `botKey` writes it, and `.webp`. */
 const AVATAR_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.webp$/;
 /** Avatars are drawn at 24 to 32 pixels: a 64 pixel webp is a few KB. A bigger file was not resized. */
