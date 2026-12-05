@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
 import { texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
-import { PRUNE_LISTED, PRUNE_PER_SAVE, withWorkspaceRouting } from "../src/store/workspaceRouting.js";
+import { PRUNE_LISTED, PRUNE_PER_SAVE, REMIRROR_PER_SAVE, withWorkspaceRouting } from "../src/store/workspaceRouting.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 
@@ -180,12 +180,12 @@ test("dual: a document's state saved never prunes anything (the bucket is still 
 // A mirror write that fails is logged and never fails the caller's write, so the object can hold a version the
 // bucket does not. Pruning it then destroys the only copy of customer-owned editing history, and neither parity
 // side would see the gap afterwards: side 0 skips the bucket's older revisions, and side 1 no longer has the key.
-test("object: a saved version the bucket does not hold is kept, not pruned", { skip }, async () => {
+test("object: a saved version the bucket does not hold is kept, not pruned, and copied to the bucket", { skip }, async () => {
   const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
   await object.put(revisionKey("r-unmirrored"), "only copy");
   await routed.put(revisionKey("r-current"), "current", { onlyIf: { absent: true } });
   await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
-  assert.equal(await bucket.get(revisionKey("r-unmirrored")), null);
+  assert.equal(await (await bucket.get(revisionKey("r-unmirrored"))).text(), "only copy", "copied as it is (2026-12-05)");
   assert.equal(await (await object.get(revisionKey("r-unmirrored"))).text(), "only copy");
   assert.equal(await (await routed.get(revisionKey("r-unmirrored"))).text(), "only copy");
 });
@@ -318,4 +318,21 @@ test("object: one save prunes a bounded few older versions, from one bounded lis
   await routed.put(stateKey, JSON.stringify({ revision: "r-049" }));
   assert.equal(await left(), 1, "later saves remove the rest, and the named version stays");
   for (const revision of old) assert.equal(await (await bucket.get(revisionKey(revision))).text(), `v ${revision}`);
+});
+
+// A version whose copy behind the response died with its isolate has no bucket copy and no error logged. The prune
+// copies it to the bucket, a bounded few per save, and a later save prunes it as usual (2026-12-05).
+test("object: a version the bucket lacks is copied there by the next saves, a few at a time, and only then pruned", { skip }, async () => {
+  const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
+  const lost = Array.from({ length: 8 }, (_, i) => `r-lost-${i}`);
+  for (const revision of lost) await object.put(revisionKey(revision), `v ${revision}`);
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  const copied = [];
+  for (const revision of lost) if ((await bucket.get(revisionKey(revision))) !== null) copied.push(revision);
+  assert.equal(copied.length, REMIRROR_PER_SAVE, "a bounded few per save");
+  for (const revision of lost) assert.notEqual(await object.get(revisionKey(revision)), null, "nothing the bucket lacked is deleted");
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  for (const revision of lost) assert.equal(await (await bucket.get(revisionKey(revision))).text(), `v ${revision}`, "every version reaches the bucket, exactly");
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.equal((await object.list({ prefix: `.context/collaboration/v1/revisions/${DOC}/` })).objects.length, 0, "then pruned from the object");
 });
