@@ -40,6 +40,8 @@ import type { FileEntry } from "../types";
 import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
+import { ProjectCounts } from "./ProjectCounts";
+import { projectsLook } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
 
 import { makeItTaskStatus, tasksWithSubtasks } from "./taskBasics";
@@ -541,6 +543,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
+      {projectsLook.redesign && projectRows && !waiting && (view === "list" || view === "board") ? <ProjectCounts bands={bands} parked={parked} compact={compact} /> : null}
       <PanelBeside panel={beside} pageWidth={pageWidth} wide={view === "board" || wideAreas !== null} mainWidth={wideBoard ?? wideAreas} panelWidth={seats ? AREA_PANEL_WIDTH : null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />

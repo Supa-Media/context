@@ -32,17 +32,18 @@
  */
 
 import { createContext, useContext, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../../../design/components/Text";
 import { radii, space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { OwnerFace, StatusDot, type Face } from "./Glyphs";
 import type { StatusTone } from "./StatusPill";
-import { ownerChoiceFor, textOf, type OwnerChoice } from "./items";
+import { ownerChoiceFor, ownerLabel, textOf, type OwnerChoice } from "./items";
 import { NEW_FRONT_NOTE, type FolderItem } from "./model";
 import { PropertyValue } from "./PropertyValue";
 import type { StatusMenuSection } from "./statuses";
-import { ownersOf } from "./taskProps";
+import { ownersOf, percentOf, rankOf } from "./taskProps";
+import { projectsLook } from "./projectsLook";
 
 /** What one row adds to its plain self: `null` tone for a row with no status. */
 export interface RowExtra {
@@ -147,6 +148,7 @@ export function useRowTrailShows(extra: RowExtra | null | undefined): boolean {
   const edit = useRowEdit();
   if (extra == null) return false;
   if (extra.progress !== null || extra.faces.length > 0 || extra.area !== undefined) return true;
+  if (projectsLook.redesign && isItem(extra) && extra.item !== undefined) return true;
   return edit !== null && isItem(extra) && extra.item !== undefined;
 }
 
@@ -185,6 +187,8 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
   const edit = useRowEdit();
   const onArea = useContext(RowExtrasContext)?.onArea;
   const shows = useRowTrailShows(extra);
+  // On a phone the name needs the room: the redesign's owner name is left to the face.
+  const narrow = useWindowDimensions().width < 640;
   if (extra === null || !shows) return null;
   const item = extra.item;
   const sole = item === undefined || !isItem(extra) ? null : soleOwner(item);
@@ -219,8 +223,9 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
     );
   return (
     <View style={styles.trail} testID="folder-row-extras">
-      {extra.area === undefined ? null : <AreaTag area={extra.area} onArea={onArea} />}
-      {extra.progress === null ? null : (
+      {extra.area === undefined || (projectsLook.redesign && extra.area.folder === null) ? null : <AreaTag area={extra.area} onArea={onArea} />}
+      {redesignPercent(extra) === undefined ? null : <PercentMeter percent={redesignPercent(extra) ?? null} narrow={narrow} />}
+      {extra.progress === null || redesignPercent(extra) !== undefined ? null : (
         <Text
           variant="treeMeta"
           style={styles.count}
@@ -231,6 +236,48 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
         </Text>
       )}
       {faces}
+      {projectsLook.redesign && item !== undefined && isItem(extra) && !narrow ? (
+        // Drawn empty for nobody, so the names, percents and ranks line up down the page.
+        <Text variant="treeMeta" numberOfLines={1} style={styles.ownerName} testID="folder-row-owner-name">
+          {sole === null || sole === "" ? "No owner" : ownerLabel(edit?.owners, sole)}
+        </Text>
+      ) : null}
+      {projectsLook.redesign && item !== undefined && isItem(extra) ? <RankTag rank={rankOf(item.properties)} /> : null}
+    </View>
+  );
+}
+
+/** With the redesign on, a project's `percent:` where it has no subtasks to count; null when it has none yet. */
+function redesignPercent(extra: RowExtra): number | null | undefined {
+  if (!projectsLook.redesign || extra.item === undefined || !isItem(extra) || extra.progress !== null) return undefined;
+  return percentOf(extra.item.properties);
+}
+
+/** A bar and "80%", or a dashed bar and "No %" before the owner gives one. */
+function PercentMeter({ percent, narrow }: { percent: number | null; narrow: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.meter} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined} aria-label={percent === null ? "No percent yet" : `${percent}% done`} testID="folder-row-percent">
+      {narrow ? null : (
+        <View style={[styles.track, percent === null && styles.trackNone]}>
+          {percent === null ? null : <View style={[styles.fill, { width: `${percent}%` }]} />}
+        </View>
+      )}
+      <Text variant="treeMeta" style={[styles.count, styles.percentWord]}>
+        {percent === null ? "No %" : `${percent}%`}
+      </Text>
+    </View>
+  );
+}
+
+/** `#3` in a filled tag, or a dashed "—" for a project not ranked yet. */
+function RankTag({ rank }: { rank: number | null }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={[styles.rank, rank === null && styles.rankNone]} accessibilityLabel={rank === null ? "Not ranked" : `Rank ${rank}`} testID="folder-row-rank">
+      <Text variant="treeMeta" style={rank === null ? styles.count : styles.rankText}>
+        {rank === null ? "—" : `#${rank}`}
+      </Text>
     </View>
   );
 }
@@ -271,6 +318,15 @@ const makeStyles = (colors: Colors) =>
     areaWord: { color: colors.text2 },
     noArea: { color: colors.chromeMuted },
     overlap: { marginLeft: -4 },
+    ownerName: { width: 92, color: colors.text2 },
+    meter: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    track: { width: 56, height: 6, borderRadius: radii.pill, backgroundColor: colors.lineStrong, overflow: "hidden" },
+    trackNone: { backgroundColor: "transparent", borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
+    fill: { height: "100%", backgroundColor: colors.accent },
+    percentWord: { width: 34 },
+    rank: { width: 34, paddingVertical: 1, borderRadius: radii.sm, backgroundColor: colors.text, alignItems: "center" },
+    rankNone: { backgroundColor: "transparent", borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
+    rankText: { color: colors.surface, fontWeight: "700", fontVariant: ["tabular-nums"] },
     // A status not set yet: the dot's own ring, dashed (StatusDot is 15pt).
     unset: { width: 15, height: 15, borderRadius: radii.pill, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.chromeMuted },
     // Where a face goes once somebody owns it: the face's own size, dashed.

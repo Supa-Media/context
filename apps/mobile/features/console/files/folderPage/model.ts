@@ -35,7 +35,8 @@ import { baseName, displayName, folderLabel, isMarkdown, repeatsFolderName } fro
 import type { FileEntry } from "../types";
 import { inProjectsNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { compareStatus, folderStatuses, GROUPS, type StatusList } from "./statuses";
-import { comparePriority, priorityOf, type Priority } from "./taskProps";
+import { comparePriority, priorityOf, rankOf, type Priority } from "./taskProps";
+import { projectsLook } from "./projectsLook";
 
 /**
  * A projects folder's two views: its rows (List, which every other folder
@@ -316,8 +317,13 @@ export function groupFolderItems(items: readonly FolderItem[], key = "status", l
 }
 
 /** Urgent first and no priority last, then the newest save first. */
-export function compareTasks(a: Pick<FolderItem, "priority" | "updatedAt">, b: Pick<FolderItem, "priority" | "updatedAt">): number {
-  return comparePriority(a.priority, b.priority) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
+export function compareTasks(
+  a: Pick<FolderItem, "priority" | "updatedAt"> & { readonly properties?: FolderItem["properties"] },
+  b: Pick<FolderItem, "priority" | "updatedAt"> & { readonly properties?: FolderItem["properties"] },
+): number {
+  // With the redesign on, a ranked project (`priority: 3`) comes before every unranked one, rank 1 first.
+  const ranked = projectsLook.redesign ? (rankOf(a.properties ?? {}) ?? Infinity) - (rankOf(b.properties ?? {}) ?? Infinity) : 0;
+  return (Number.isNaN(ranked) ? 0 : ranked) || comparePriority(a.priority, b.priority) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0);
 }
 
 /**
