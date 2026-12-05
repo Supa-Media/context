@@ -160,6 +160,14 @@ function stamp(log, now) {
 }
 
 /**
+ * A bot's mail name (`grok-bot`, `muse-shyoh`), the key the console draws its name and picture by
+ * (`faces/botIdentity.ts`), or null. Anything else is dropped rather than drawn: the row is then its person.
+ */
+function botKeyOf(value) {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value) ? value : null;
+}
+
+/**
  * Validate one call's events from the gateway and append them.
  *
  * The only caller is the gateway, which has just authorized and completed the
@@ -181,12 +189,14 @@ export function recordActivity(log, event, now) {
   const entries = raw.map((entry) => entryFrom(entry, ACTIVITY_KINDS));
   if (entries.some((entry) => entry === null)) return false;
   const name = cleanName(actor.name);
+  const bot = botKeyOf(actor.bot);
   for (const entry of entries) {
     log.push({
       ...entry,
       id: agentMemberId(actor.id),
       name,
       actor: "agent",
+      ...(bot === null ? {} : { bot }),
       ...(actor.owner === undefined ? {} : { owner: actor.owner }),
       at: stamp(log, now),
     });
@@ -262,7 +272,12 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
         kind: event.kind,
         path: event.path,
         ...(event.kind === "move" ? { from: event.from, to: event.path } : {}),
-        actor: { id: event.id, kind: event.actor === "person" ? "person" : "agent", name: event.name },
+        actor: {
+          id: event.id,
+          kind: event.actor === "person" ? "person" : "agent",
+          name: event.name,
+          ...(event.bot === undefined ? {} : { bot: event.bot }),
+        },
       });
     }
     // People's own actions are for the map. The tree's marks and the agent
@@ -280,6 +295,8 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
       agent = {
         id: event.id,
         name: event.name,
+        // Its picture: the console finds the bot's card by this mail name, through what that viewer may read.
+        ...(event.bot === undefined ? {} : { bot: event.bot }),
         color: colorFor(event.id),
         self: callerOwner !== null && event.owner === callerOwner,
         read: new Set(),
@@ -308,6 +325,8 @@ export function activityForCaller(log, now, visible, callerOwner = null, { since
       agent.path = event.path;
       agent.from = event.kind === "move" ? event.from : undefined;
       agent.name = event.name;
+      if (event.bot === undefined) delete agent.bot;
+      else agent.bot = event.bot;
     }
   }
   return {

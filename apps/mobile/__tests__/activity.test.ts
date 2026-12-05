@@ -294,7 +294,8 @@ describe("the list", () => {
 describe("a row", () => {
   test("names the note rather than spending the column on its path", () => {
     const { title, meta } = rowText(entry());
-    expect(title).toBe("@sayo's Claude added notes");
+    // Never the app's name (Seyi, 2026-12-03): an unbound client is its person.
+    expect(title).toBe("@sayo added notes");
     // The path is not lost, it is demoted: the line above says what, the line
     // below says where, which is the order the tree beside it already uses.
     // And named the way the tree names it: no sort number, no `.md`.
@@ -316,7 +317,7 @@ describe("a row", () => {
 
   test("a group of notes names the folder it landed in", () => {
     const { title } = rowText(entry({ n: 3, paths: ["1-projects/fixes/a.md"] }));
-    expect(title).toBe("@sayo's Claude added 3 notes to fixes");
+    expect(title).toBe("@sayo added 3 notes to fixes");
   });
 
   test("prefers the agent's own sentence to a folder path", () => {
@@ -337,7 +338,7 @@ describe("a row", () => {
 
   test("a remembered line counts facts and draws its own mark", () => {
     const row = entry({ kind: "remembered", n: 3, by: "@seyi", via: "Claude", paths: ["3-resources/working-preferences.md"] });
-    expect(rowText(row).title).toBe("@seyi's Claude remembered 3 facts");
+    expect(rowText(row).title).toBe("@seyi remembered 3 facts");
     expect(rowText(entry({ kind: "remembered", n: 1 })).title).toMatch(/remembered 1 fact$/);
     expect(markFor(row)).toBe("remembered");
   });

@@ -100,8 +100,8 @@ describe("history for a replay", () => {
     );
     expect(events.map((e) => `${e.kind} ${e.actor.kind} ${e.actor.name} ${e.kind === "move" ? `${e.from}>${e.to}` : e.path}`)).toEqual([
       "create person @maya 0-inbox/a.md",
-      "edit agent @seyi's Claude 1-projects/p.md",
-      "move agent @seyi's Claude 0-inbox/a.md>2-areas/a.md",
+      "edit agent @seyi 1-projects/p.md",
+      "move agent @seyi 0-inbox/a.md>2-areas/a.md",
     ]);
   });
 

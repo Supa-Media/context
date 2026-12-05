@@ -35,19 +35,24 @@ import { presenceActor } from "../../src/live/presence.js";
 export async function runPresenceRoomKeysAndFramesChecks(check) {
   /* ======================= the pure state module ======================== */
 
-  /* -- an agent is named by whose it is ---------------------------------- */
-
+  /* -- an agent unbound to any bot is named as its person, never its app -- */
+  /*
+    Seyi, 2026-12-03: writing is shown under the bot's own name and picture,
+    never "Claude" or "Cursor". Where no bot says it is one, it is the person
+    the connection is for. Sabotage: putting `${owner}'s ${client}` back fails
+    the first two checks; falling back to the client name fails the third.
+  */
   check(
-    "an agent's name says whose it is: @jon's Claude",
-    (await presenceActor({ clientId: "client_a", name: "@jon", client: "Claude" })).name === "@jon's Claude",
+    "an unbound agent is named as its person, never \"@jon's Claude\"",
+    (await presenceActor({ clientId: "client_a", name: "@jon", client: "Claude" })).name === "@jon",
   );
   check(
-    "a client with no name is still somebody's agent",
-    (await presenceActor({ clientId: "client_a", name: "@jon", client: null })).name === "@jon's agent",
+    "a client with no name is its person too",
+    (await presenceActor({ clientId: "client_a", name: "@jon", client: null })).name === "@jon",
   );
   check(
-    "a client with no personal handle behind it keeps its own name",
-    (await presenceActor({ clientId: "client_a", name: null, client: "Claude" })).name === "Claude",
+    "a client with no personal handle behind it never shows its app's name",
+    (await presenceActor({ clientId: "client_a", name: null, client: "Claude" })).name === "An agent",
   );
   check("with neither, it is an agent", (await presenceActor({ clientId: "client_a" })).name === "An agent");
 

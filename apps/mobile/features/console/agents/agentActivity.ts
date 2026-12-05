@@ -33,7 +33,13 @@ export interface AgentMark {
 
 export interface ActiveAgent {
   id: string;
+  /** The bot's own name, else its person's handle ("@seyi"); never the app it runs in. */
   name: string;
+  /**
+   * The bot's mail name (`finance`, `grok-bot`), when the gateway says it is one: the key its picture is drawn by
+   * (`faces/botIdentity.ts`). Absent for a person's own unbound connection, and from an older gateway.
+   */
+  bot?: string;
   /** This agent grant belongs to the person viewing the workspace. */
   self?: boolean;
   /** `null` when the gateway sent no usable colour; the view supplies one. */
@@ -76,7 +82,7 @@ export interface ActivityEvent {
   path: string;
   from?: string;
   to?: string;
-  actor: { id: string; kind: "agent" | "person"; name: string };
+  actor: { id: string; kind: "agent" | "person"; name: string; bot?: string };
 }
 
 /**
@@ -117,6 +123,11 @@ const EMPTY: AgentActivityView = { agents: [], marks: [] };
 
 function kind(value: unknown): AgentMarkKind | null {
   return value === "read" || value === "write" ? value : null;
+}
+
+/** A bot's mail name from the gateway, or undefined: anything else is not a key the directory knows. */
+function botKey(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value) ? value : undefined;
 }
 
 function colour(value: unknown): string | null {
@@ -167,6 +178,7 @@ export function decodeAgentActivity(value: unknown): AgentActivityView {
     agents.push({
       id: one.id,
       name: label(one.name),
+      ...(botKey(one.bot) === undefined ? {} : { bot: botKey(one.bot) }),
       self: one.self === true,
       color: colour(one.color),
       at: one.at,
@@ -231,7 +243,12 @@ function decodeEvent(entry: unknown): ActivityEvent | null {
     at: one.at,
     kind: k,
     path: one.path,
-    actor: { id: actor.id, kind: actorKind, name: label(actor.name, actorKind === "person" ? "Someone" : "An agent") },
+    actor: {
+      id: actor.id,
+      kind: actorKind,
+      name: label(actor.name, actorKind === "person" ? "Someone" : "An agent"),
+      ...(actorKind === "agent" && botKey(actor.bot) !== undefined ? { bot: botKey(actor.bot) } : {}),
+    },
   };
   if (k === "move") {
     // A move with an end missing is not a move the map can draw.

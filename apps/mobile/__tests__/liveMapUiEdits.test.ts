@@ -48,7 +48,10 @@ describe("a history line from the app is the person", () => {
   });
 
   test("a tool's line by the same person is still the tool's, named the way the feed names it", () => {
-    expect(historyActor({ by: "@dev2", via: "Claude" })).toEqual({ id: "h:@dev2:Claude", kind: "agent", name: "@dev2's Claude" });
+    // Its person's name, never the app's (Seyi, 2026-12-03); still the tool's hand, a face of its own.
+    expect(historyActor({ by: "@dev2", via: "Claude" })).toEqual({ id: "h:@dev2:Claude", kind: "agent", name: "@dev2" });
+    expect(historyActor({ by: "@dev2", via: "Cursor", bot: "Finance" })).toEqual({ id: "h:bot:Finance", kind: "agent", name: "Finance" });
+    expect(historyActor({ by: "@dev2", via: "Texts (iMessage)" }).name).toBe("Tex");
     expect(historyActor({ by: "@dev2", via: "Texts (iMessage)" }).kind).toBe("agent");
   });
 });
@@ -90,7 +93,7 @@ describe("stored reads", () => {
       [{ at: 1_000, path: "index.md", tool: "read_note", by: "@dev2", via: "Claude" }],
       "ws-p",
     );
-    expect(e!.actor).toEqual({ id: "h:@dev2:Claude", kind: "agent", name: "@dev2's Claude" });
+    expect(e!.actor).toEqual({ id: "h:@dev2:Claude", kind: "agent", name: "@dev2" });
   });
 
   test("a read the console made is a person's, never a robot's", () => {

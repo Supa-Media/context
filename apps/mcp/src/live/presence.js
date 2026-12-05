@@ -196,21 +196,16 @@ export async function presenceClientKey(clientId) {
 
 export async function presenceActor(actor) {
   /*
-    The client's own name first, which is the reverse of a caret's rule and is
-    the point: a person watching their note change wants to know *an agent* did
-    it, and "@seyi" on a caret they are also holding reads as themselves in two
-    places. `actorFor` already carries both — the handle for the audit line,
-    the client name for the sentence a person reads.
+    Who a write shows as when no bot of this workspace says it is one
+    (`activityBot.js` names the bot first): the person the connection is
+    for, "@seyi", drawn with their own face. Never the app it came through
+    (Seyi, 2026-12-03: a bot's writing shows its own name and picture, never
+    "Claude" or "Cursor"; this replaces "@jon's Claude", the owner,
+    2026-09-27). The id stays the client's, so the console still tells the
+    person's own caret from their agent's.
   */
-  /*
-    And whose it is (the owner, 2026-09-27): several people's agents work in
-    one shared workspace, so "Claude" alone does not say which. "@jon's
-    Claude" does, and the console draws it compactly (`agentName.ts`).
-  */
-  const owner = actor?.name || null;
-  const client = actor?.client || null;
-  const name = client ? (owner ? `${owner}'s ${client}` : client) : owner ? `${owner}'s agent` : "An agent";
-  return { id: await presenceClientKey(actor?.clientId), name };
+  const owner = typeof actor?.name === "string" && actor.name.trim() !== "" ? actor.name.trim() : null;
+  return { id: await presenceClientKey(actor?.clientId), name: owner ?? "An agent" };
 }
 
 /**

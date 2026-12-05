@@ -181,7 +181,7 @@ export async function runActivityGroupingChecks(check) {
   const texted = parseFile(renderFile([{ ...appEdit, via: "Texts (iMessage)" }]));
   check("an older line from the texting assistant reads back as Tex", texted.length === 1 && texted[0].via === "Tex");
   check(
-    "and is drawn as the person's Tex",
-    describeEntry(texted[0]) === "@seyi's Tex added `1-projects/fixes/readme.md`",
+    "and is drawn as Tex, its own name, never the person's",
+    describeEntry(texted[0]) === "Tex added `1-projects/fixes/readme.md`",
   );
 }
