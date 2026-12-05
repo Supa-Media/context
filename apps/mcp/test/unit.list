@@ -518,3 +518,4 @@ test/bugRouting.test.mjs
 test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
+test/stagingPersona.test.mjs

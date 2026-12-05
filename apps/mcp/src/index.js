@@ -105,7 +105,10 @@ import { GmailPushMailboxObject } from "./gmailPush/mailbox.js";
 import { renewGmailWatches } from "./gmailPush/renew.js";
 import { SearchQualityKeyObject } from "./search/qualityKeyObject.js";
 import { CreditRestObject } from "./models/creditRest.js";
-import { openTextsSession } from "./texts/session.js";
+import { openTextsSession, TEXTS_SESSION_PATH } from "./texts/session.js";
+import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } from "./http/stagingPersona.js";
+import { resolvePresentedSession } from "./http/presentedToken.js";
+import { createControlPlane } from "./controlPlane.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
 import { TEX_STAGING_DEPLOYMENT } from "./context/identity.js";
 import { hearForTexts, TEXTS_HEAR_PATH } from "./http/textsHear.js";
@@ -240,6 +243,29 @@ export const TexMcp = {
  * makes is recorded as `tex-staging`, so staging can run against real workspaces and its writes can be found and undone
  * (`tools/texStagingUndo.js`). Which entrypoint a Worker binds is set in its own configuration, never in a call.
  */
+/**
+ * `TexTexts` for Tex's staging Worker alone: a text's session for the one staff test persona (`http/stagingPersona.js`)
+ * and nobody else; a group's voice message is not heard here. Unset, it refuses every ask.
+ */
+export const TexTextsStaging = {
+  async fetch(request, env, ctx) {
+    try {
+      if (new URL(request.url).pathname !== TEXTS_SESSION_PATH || request.method !== "POST") return STAGING_REFUSED();
+      const text = await request.text();
+      let ask = null;
+      try {
+        ask = JSON.parse(text);
+      } catch {
+        // Not JSON: refused below.
+      }
+      if (!isStagingPersonaWorkspace(ask?.personalWorkspaceId, env)) return STAGING_REFUSED();
+      return await openTextsSession(new Request(request.url, { method: "POST", headers: request.headers, body: text }), env, ctx);
+    } catch {
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
 export const TexMcpStaging = {
   async fetch(request, env, ctx) {
     try {
@@ -286,6 +312,29 @@ const gatewayWorker = {
       } catch {
         console.error("unhandled", "unknown");
       }
+      return json({ error: "server_error" }, 500);
+    }
+  },
+};
+
+/**
+ * The gateway's own routes for Tex's staging Worker alone (its live objects' `GATEWAY` binding): a request passes only
+ * when its own bearer token is the one staff test persona's (`http/stagingPersona.js`); any other token, a secret
+ * header, or no token is refused before a route runs. Unset, it refuses everything.
+ */
+export const GatewayStaging = {
+  async fetch(request, env, ctx) {
+    try {
+      if (!/^Bearer \S/i.test(request.headers.get("Authorization") ?? "")) return STAGING_REFUSED();
+      let session = null;
+      try {
+        session = await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug: null, controlPlane: createControlPlane(env) });
+      } catch {
+        return STAGING_REFUSED();
+      }
+      if (!isStagingPersonaSession(session, env)) return STAGING_REFUSED();
+      return await gatewayWorker.fetch(request, env, ctx);
+    } catch {
       return json({ error: "server_error" }, 500);
     }
   },

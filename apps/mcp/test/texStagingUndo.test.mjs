@@ -88,7 +88,7 @@ test("the staging entrypoint stamps its actor tex-staging, and the production on
   const seen = [];
   const { serveTexMcp } = await import("../src/http/texMcpDoor.js");
   const tools = { call: async () => ({ content: [] }), action: async (_p, store) => (seen.push(store.actor), { content: [] }), list: async () => [] };
-  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET };
+  const env = { CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET, TEX_STAGING_PERSONA: "user_texmcp_staging ws_texmcp_staging" };
   const ctx = { waitUntil() {}, passThroughOnException() {} };
   const request = () =>
     new Request(`https://context-mcp.binding${TEX_MCP_ACTION_PATH}`, { method: "POST", headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });

@@ -1,0 +1,38 @@
+/**
+ * THE ONE PERSON TEX'S STAGING WORKER MAY REACH ON THIS DEPLOYMENT (Billy's condition, 2026-12-03: when staging Tex runs
+ * on production Context, it reaches one staff-owned test persona with synthetic data and nothing else).
+ *
+ * `TEX_STAGING_PERSONA` names it as `<user id> <personal workspace id>`, set by an admin in the gateway's settings and
+ * never in this repository. Unset, or not two ids, it names nobody, so every staging entrypoint (`TexMcpStaging`,
+ * `TexTextsStaging`, `GatewayStaging` in `index.js`) refuses everyone: the entrypoints are inert until it is set.
+ *
+ * A session passes only when it acts as that user, in that workspace, and reaches no other workspace at all, so a
+ * persona later added to a shared workspace stops passing rather than carrying staging into it.
+ */
+
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** `{ userId, workspaceId }` from the setting, or `null`. */
+export function stagingPersonaOf(env) {
+  const raw = typeof env?.TEX_STAGING_PERSONA === "string" ? env.TEX_STAGING_PERSONA.trim() : "";
+  const [userId, workspaceId, extra] = raw.split(/\s+/);
+  if (extra !== undefined || !ID.test(userId ?? "") || !ID.test(workspaceId ?? "")) return null;
+  return { userId, workspaceId };
+}
+
+/** Whether `session` is the persona's own, reaching its own workspace and nothing else. */
+export function isStagingPersonaSession(session, env) {
+  const persona = stagingPersonaOf(env);
+  if (persona === null || session === null || typeof session !== "object") return false;
+  if (session.actorUserId !== persona.userId || session.workspaceId !== persona.workspaceId) return false;
+  const reached = Array.isArray(session.workspaces) ? session.workspaces : [];
+  return reached.every((entry) => entry?.workspaceId === persona.workspaceId);
+}
+
+/** Whether a texts session ask names the persona's personal workspace. */
+export function isStagingPersonaWorkspace(workspaceId, env) {
+  const persona = stagingPersonaOf(env);
+  return persona !== null && workspaceId === persona.workspaceId;
+}
+
+export const STAGING_REFUSED = () => Response.json({ error: "forbidden", reason: "staging_reaches_only_its_persona" }, { status: 403 });

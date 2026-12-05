@@ -78,13 +78,13 @@ import {
   randomOpaqueToken,
   MAX_PRIVACY_REQUEST_BYTES,
   readJsonBody,
-  requestIsFromAgentWorker,
   requestIsFromEmailWorker,
   requestIsFromGateway,
   stringField,
   unauthorized,
 } from "./functions/lib/gatewayAuth";
 import { STRIPE_WEBHOOK_SECRET_ENV_VAR } from "./functions/lib/premium";
+import { agentWorkerBody, requestIsFromAgentWorker, requestIsFromStagingAgentWorker } from "./functions/lib/stagingPersona";
 import {
   STRIPE_SIGNATURE_HEADER,
   stripeEventFacts,
@@ -248,10 +248,9 @@ function agentWorkerRoute(
   handler: (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>,
 ) {
   return httpAction(async (ctx, request) => {
-    if (!(await requestIsFromAgentWorker(request))) return unauthorized();
-    const body = await readJsonBody(request);
-    if (body === null) return badRequest();
-    return await handler(ctx, body);
+    const door = (await requestIsFromAgentWorker(request)) ? "production" : (await requestIsFromStagingAgentWorker(request)) ? "staging" : null;
+    const asked = door === null ? unauthorized() : await agentWorkerBody(request, door); // staging: its persona only (`lib/stagingPersona.ts`)
+    return asked instanceof Response ? asked : await handler(ctx, asked);
   });
 }
 
