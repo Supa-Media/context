@@ -13,6 +13,10 @@ export function phaseTimer(mcp) {
   timer.took = (name, ms) => {
     if (typeof name === "string" && PHASE_NAME.test(name) && typeof ms === "number" && Number.isFinite(ms) && ms >= 0) mcp.point(`inside:${name}`, ms);
   };
+  // A phase that already ran and timed itself on this Worker's clock (a search step, `tools/search.js`): `phase:<name>`.
+  timer.spent = (name, ms) => {
+    if (typeof name === "string" && PHASE_NAME.test(name) && typeof ms === "number" && Number.isFinite(ms) && ms >= 0) mcp.point(`phase:${name}`, ms);
+  };
   // The call failed inside a 200 answer (a tool threw): the entry point's `to_response` says failed.
   timer.failed = () => mcp.fail();
   // The tool's own answer, for a connector call's outcome: only whether it was an error or held (`connectorCalls.js`).
@@ -23,6 +27,14 @@ export function phaseTimer(mcp) {
 /** Record `ms`, measured elsewhere, as `inside:<name>` when the store carries a timer; otherwise nothing. */
 export function phaseTook(store, name, ms) {
   if (typeof store?.phase?.took === "function") store.phase.took(name, ms);
+}
+
+/**
+ * Record `ms`, a phase that just ended and was timed by its caller, as `phase:<name>` when the store carries a timer;
+ * otherwise nothing. Call it as the phase ends: the point is placed as ending now.
+ */
+export function phaseSpent(store, name, ms) {
+  if (typeof store?.phase?.spent === "function") store.phase.spent(name, ms);
 }
 
 /** Mark this request's call failed when the store carries a timer; otherwise nothing. */
