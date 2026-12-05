@@ -1,0 +1,46 @@
+# One staging text from the seeded alpha persona's simulated number, so Form
+# wake live (staging) has a Tex 1:1 to queue into (forms cut A3).
+#
+# Signs in as alpha, then either (a) sends one short text from an already
+# linked fictional 555-01XX number, or (b) starts the app's phone link (not a
+# text) and sends one link command. It never unlinks. It prints step names and
+# pass or fail only: never a number, code, message or row value.
+#
+# Manual, from main only. Staging only: the staging environment, and the
+# script refuses any other APP_ENV or origin. It changes no flag.
+name: Form wake one text (staging)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: form-wake-one-text-staging
+  cancel-in-progress: false
+
+jobs:
+  text:
+    name: One staging text from the alpha persona's simulated number
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 10
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Send one staging text and confirm the persona has a Tex chat
+        # The deploy key is on this step alone: it issues alpha's sign-in code
+        # and keys the simulator. Neither is printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: node scripts/staging-form-wake-one-text.mjs

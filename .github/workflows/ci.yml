@@ -397,6 +397,8 @@ jobs:
           node --test scripts/test-account-mail.test.mjs scripts/secret-names-check.test.mjs
           # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
           node --test scripts/staging-form-wake-logs.test.mjs
+          # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
+          node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
           node --test packages/sandbox/src/cleanup.test.mjs packages/sandbox/src/teardown.test.mjs packages/sandbox/src/config.test.mjs packages/sandbox/src/bootstrap.test.mjs packages/sandbox/src/tex-home.test.mjs packages/sandbox/src/convex-env.test.mjs packages/sandbox/src/guards.test.mjs packages/sandbox/src/sign-in-code.test.mjs
           node --test scripts/mcp-speed-budgets.test.mjs
