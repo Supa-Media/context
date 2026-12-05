@@ -18,8 +18,11 @@ export const COVER_SELECTORS = {
   "phone comment card": '[data-testid="cast-comment-card"]',
 };
 
-/** Under this many square pixels of overlap, a box only touches a line (an antialiased edge, a descender). */
-export const MIN_OVERLAP_AREA = 6;
+/**
+ * Under this many pixels across or down, a box only touches a line: a flag that sits flush after a heading's last
+ * letter meets the line's box by a pixel or two without covering a letter (production pricing, 2026-12-05).
+ */
+export const MIN_OVERLAP_SIDE = 3;
 
 /** The overlap of two boxes, or null. Boxes are { x, y, width, height }. */
 export function intersect(a, b) {
@@ -33,16 +36,16 @@ export function intersect(a, b) {
 
 /**
  * Pairs every cover with the words under it. covers: [{ kind, rect }]; texts: [{ text, rect }].
- * Returns [{ kind, text, area }], one per cover and line it hides, largest first.
+ * Returns [{ kind, text, width, height, area }], one per cover and line it hides, largest first.
  */
-export function findOverlaps(covers, texts, minArea = MIN_OVERLAP_AREA) {
+export function findOverlaps(covers, texts, minSide = MIN_OVERLAP_SIDE) {
   const found = [];
   for (const cover of covers) {
     for (const text of texts) {
       const hit = intersect(cover.rect, text.rect);
       if (hit === null) continue;
-      const area = hit.width * hit.height;
-      if (area >= minArea) found.push({ kind: cover.kind, text: text.text, area: Math.round(area) });
+      if (hit.width < minSide || hit.height < minSide) continue;
+      found.push({ kind: cover.kind, text: text.text, width: Math.round(hit.width), height: Math.round(hit.height), area: Math.round(hit.width * hit.height) });
     }
   }
   return found.sort((a, b) => b.area - a.area);
