@@ -15,8 +15,14 @@
  *   `inline:N` for the note's Nth closed `html-preview` fence.
  * - `x` and `y` are fractions of the frame (0 to 1, four places), so a pin
  *   lands on the same spot at any width.
- * - The last field is `mockHash` of the mock's HTML when the pin was made. When
- *   the mock's HTML no longer hashes to it, the pin is drawn as "Mock changed".
+ * - Then `mockHash` of the mock's HTML when the pin was made. When the mock's
+ *   HTML no longer hashes to it, the pin is drawn as "Mock changed".
+ * - Last, optionally, the device the pin was made on: `mobile`. A pin shows only
+ *   on the device it was made on (a fraction of a 390-wide phone is not the same
+ *   spot on a 1440-wide desktop). Desktop is the default and is never written,
+ *   so a desktop pin's line is the line every earlier reader parses; an earlier
+ *   reader that meets `mobile` does not match the line and keeps the thread as
+ *   an ordinary one, which is what it does with any line it cannot read.
  *
  * Why a line of its own rather than a new header shape: `parseComments` skips a
  * line it does not recognise and keeps the thread, so every reader that
@@ -36,7 +42,9 @@ const comments = require("./comments.cjs");
 
 const { findBlock, lines, newThreadId, parseComments, sanitizeAuthor } = comments;
 
-const PIN_RE = /^@ pin ("(?:[^"\\]|\\.)*") ([0-9.]+) ([0-9.]+) ([0-9a-f]{8,64})[ \t]*$/;
+const PIN_RE = /^@ pin ("(?:[^"\\]|\\.)*") ([0-9.]+) ([0-9.]+) ([0-9a-f]{8,64})(?: (desktop|mobile))?[ \t]*$/;
+/** The devices a pin can be made on (`apps/mobile/features/console/files/mockFrame/device.ts`). */
+const VIEWPORTS = ["desktop", "mobile"];
 const NAME_MAX = 200;
 const INLINE_RE = /^inline:([1-9][0-9]{0,3})$/;
 
@@ -71,13 +79,14 @@ function fraction(value) {
   return Math.round(value * 10000) / 10000;
 }
 
-function pinLine({ embed, x, y, hash }) {
-  return `@ pin ${JSON.stringify(embed)} ${x.toFixed(4)} ${y.toFixed(4)} ${hash}`;
+function pinLine({ embed, x, y, hash, viewport }) {
+  return `@ pin ${JSON.stringify(embed)} ${x.toFixed(4)} ${y.toFixed(4)} ${hash}${viewport === "mobile" ? " mobile" : ""}`;
 }
 
 /**
  * Every pin in the note, in the order the block lists them, as
- * `{ thread, embed, x, y, hash }` with `thread` the parsed comment thread.
+ * `{ thread, embed, x, y, hash, viewport }` with `thread` the parsed comment
+ * thread and `viewport` `desktop` (the default) or `mobile`.
  * A pin line that does not read (a hand edit) leaves its thread an ordinary one.
  */
 function parsePins(text) {
@@ -98,7 +107,7 @@ function parsePins(text) {
       }
       const x = fraction(Number(match[2]));
       const y = fraction(Number(match[3]));
-      if (embed !== null && x !== null && y !== null) pins.push({ thread, embed, x, y, hash: match[4] });
+      if (embed !== null && x !== null && y !== null) pins.push({ thread, embed, x, y, hash: match[4], viewport: match[5] === "mobile" ? "mobile" : "desktop" });
       break;
     }
   }
@@ -126,9 +135,10 @@ function formatBody(body) {
 /**
  * Start a pinned thread on a mock. Returns `{ id, changes }` (changes against
  * `text`, for `applyChanges` or a CodeMirror dispatch) or `{ error }`.
- * `hash` is `mockHash` of the mock as the commenter saw it.
+ * `hash` is `mockHash` of the mock as the commenter saw it; `viewport` the
+ * device it was drawn on, `desktop` when left out.
  */
-function addPin(text, { embed, x, y, hash, author, body, at, id, random } = {}) {
+function addPin(text, { embed, x, y, hash, author, body, at, id, random, viewport } = {}) {
   const source = typeof text === "string" ? text : "";
   if (!String(body ?? "").trim()) return { error: "a comment needs some text" };
   const name = pinEmbedName(embed);
@@ -137,8 +147,9 @@ function addPin(text, { embed, x, y, hash, author, body, at, id, random } = {}) 
   const py = fraction(y);
   if (px === null || py === null) return { error: "pin.x and pin.y are fractions of the frame, from 0 (left, top) to 1 (right, bottom)" };
   if (typeof hash !== "string" || !/^[0-9a-f]{8,64}$/.test(hash)) return { error: "a pin needs the mock's hash" };
+  if (viewport !== undefined && viewport !== null && !VIEWPORTS.includes(viewport)) return { error: "pin.viewport is the device the pin was made on: desktop (the default) or mobile" };
   const threadId = id && /^[a-z0-9]{4,12}$/.test(id) ? id : newThreadId(source, random);
-  const entry = `${threadId} ${JSON.stringify(name)}\n${pinLine({ embed: name, x: px, y: py, hash })}\n- ${isoNow(at)} ${sanitizeAuthor(author)}: ${formatBody(body)}\n`;
+  const entry = `${threadId} ${JSON.stringify(name)}\n${pinLine({ embed: name, x: px, y: py, hash, viewport })}\n- ${isoNow(at)} ${sanitizeAuthor(author)}: ${formatBody(body)}\n`;
   const block = findBlock(source);
   if (block) {
     const hasThreads = parseComments(source).threads.length > 0;
@@ -148,4 +159,4 @@ function addPin(text, { embed, x, y, hash, author, body, at, id, random } = {}) 
   return { id: threadId, changes: [{ from: source.length, to: source.length, insert: `${trailing}\`\`\`comments\n${entry}\`\`\`\n` }] };
 }
 
-module.exports = { mockHash, pinEmbedName, parsePins, pinsOn, addPin };
+module.exports = { mockHash, pinEmbedName, parsePins, pinsOn, addPin, VIEWPORTS };

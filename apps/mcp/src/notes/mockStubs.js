@@ -41,7 +41,7 @@ function pinLines(text, embed, html) {
     const first = pin.thread.events.find((event) => event.kind === "comment");
     const said = first ? ` by ${first.author}: ${quoted(first.text.length > 140 ? `${first.text.slice(0, 140)}…` : first.text)}` : "";
     const changed = current !== null && current !== pin.hash ? "; mock changed since" : "";
-    return `\n  pin ${pin.number} (thread ${pin.thread.id}, ${pin.thread.status}) at x ${pin.x}, y ${pin.y}${said}${changed}`;
+    return `\n  pin ${pin.number} (thread ${pin.thread.id}, ${pin.thread.status}) at x ${pin.x}, y ${pin.y}${pin.viewport === "mobile" ? " on mobile" : ""}${said}${changed}`;
   }).join("");
 }
 

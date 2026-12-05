@@ -17,11 +17,14 @@ Worker on the account's free `*.workers.dev` address, **never** on
 `allow-same-origin`, `allow-top-navigation` or `allow-popups`. The Worker's
 response carries the same sandbox in its CSP, so the document has an opaque
 origin however it is opened, with
-`default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';
-img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`,
-and `frame-ancestors` naming only the app's origins (production: `context.lc`;
-staging: staging, every `*.preview.context.lc`, `localhost`). No cookie, no
-storage, no binding, no secret: offline only in this version.
+`default-src 'none'; script-src 'unsafe-inline' <self>; style-src
+'unsafe-inline' <self>; font-src <self>; img-src data: blob:; connect-src
+'none'; form-action 'none'; base-uri 'none'`, where `<self>` is the Worker's
+own origin named exactly (for the look kit, below; a sandboxed document's own
+origin is opaque, so `'self'` is not relied on), and `frame-ancestors` naming
+only the app's origins (production: `context.lc`; staging: staging, every
+`*.preview.context.lc`, `localhost`). No cookie, no storage, no binding, no
+secret: offline only in this version.
 
 ### How the page gets there
 
@@ -91,9 +94,12 @@ for a mock that reader read.
 
 ### Full screen (Dev, 2026-12-03)
 
-The icon-only button right of Comment opens the mock over the dimmed note
-(`mockFrame/fullscreen.ts`): a card inset 20px on a desktop, the whole screen
-on a phone. **The frame is never moved**, because moving an iframe in the DOM
+Revised on 2026-12-04 (the section below): full screen now covers the whole
+window from the browser's top layer, and the device decides the frame's
+layout; what follows is the part that still holds.
+
+The icon-only button right of Comment opens the mock over the note
+(`mockFrame/fullscreen.ts`). **The frame is never moved**, because moving an iframe in the DOM
 reloads it, losing whatever the reader had clicked to and starting the
 sandbox handshake again. The mock's own box is restyled to a fixed layer
 instead, so the frame, its `sandbox`, its `src` and every check on its
@@ -101,16 +107,13 @@ messages are the ones it had inline. The box's place in the note is held at
 its height while it is out, and the scroller's position is put back on close.
 The pins' list follows Comment mode, with no panel toggle: hidden while
 Comment is off, a 300px side panel on a desktop and a bottom sheet on a phone
-while it is on. Pins are fractions of the frame as drawn in the note, so
-while Comment is on the frame keeps that size and is scaled up with a
-transform to fit; a page laid out again at full width would move what each
-pin points at. With Comment off it lays out at full width. Esc turns Comment off first and closes on the next press;
+while it is on. Esc turns Comment off first and closes on the next press;
 Close and the backdrop always close, keeping Comment mode as it was. Only the
 list (which holds no frame) moves into the box. Reversing "never moved" fails
 `apps/mobile/__tests__/livePreview/mockFullscreen.test.ts` ("the same frame,
 never moved"). `position: fixed` is relative to the viewport only while no
-ancestor of the mock has a transform, filter or `contain`; the editor's
-scroller has none today, and adding one would trap the overlay in the note.
+ancestor has a transform, filter or `contain`; that is why the box is also
+lifted into the top layer, which no ancestor can trap (below).
 
 ### Size, and what an agent reads
 
@@ -141,7 +144,8 @@ is the note's own text and a client that edits and writes back must keep it.
   rest of the note.
 
 **The tests that fail:** `infra/embed-sandbox/test/worker.test.mjs` (the
-headers, the frame-ancestors list, the shell's origin and schema checks),
+headers, the frame-ancestors list, the shell's origin and schema checks, the
+kit's files and that its script reads and sends nothing),
 `apps/mcp/test/liveMocks.test.mjs` (the 50 KB refusal through MCP and the
 app's save, the stubs, a private embed never quoted or fetched, an unclosed
 fence), `apps/mcp/test/fileKinds.test.mjs` (a mock takes no override),
@@ -170,3 +174,140 @@ editor draws an oversized fence as code, and its next whole save is refused.
 The phone's editor (a web view with no origin to name in `frame-ancestors`)
 and pull-request previews (whose build names no sandbox yet) draw a fence as
 the still, script-free preview it always was.
+
+## Mocks look like the app, at device sizes, and full screen covers the window (2026-12-04)
+
+Asked for by the owner (Seyi, 2026-12-04) from screenshots of context.lc: a
+mock was the note's width at an arbitrary height, the example mocks were
+hand-styled light pages that looked nothing like the dark app, and full
+screen was broken (the right rail, the + button and the status bar drew over
+it, its right edge was cut off under the rail, and the page stopped halfway
+down with white below).
+
+### The look kit
+
+Every mock is written into the sandbox with Context's own design system
+ahead of it: `/kit/context-ui.css` and `/kit/context-ui.js` on the
+`context-embed` origin, and its fonts under `/kit/fonts/`. The shell writes
+`<html data-theme="dark|light">` (the viewer's app theme; a theme change is
+told to a running mock and applied without a reload), then the kit, then the
+mock, so a mock's own styles always win. A device mock (below) also gets
+`data-cx-ground`: the page is painted in the editor's colours, in the
+interface face, and is as tall as its frame (the white-below bug). A `plain`
+mock keeps the white ground its charts were drawn on.
+
+The kit is **the app's tokens, extracted programmatically, not its React
+components bundled**. `scripts/build-mock-kit.mjs` bundles
+`apps/mobile/features/design/tokens/*` with esbuild (`react-native` stubbed to
+its web branch), evaluates them, and writes every colour of `darkColors`,
+`lightColors` and the phone palettes, the shadows, the pointer and touch type
+scales, radii, spacing and font stacks as `--cx-*` variables, with the app's
+own `@font-face` rules and woff2 files (Instrument Sans, JetBrains Mono and
+Libron's upright faces, latin subsets), into
+`infra/embed-sandbox/src/kit.generated.js`. The components
+(`infra/embed-sandbox/kit/components.css`, `context-ui.js`) are `.cx-*`
+classes and small DOM builders whose sizes are read off the real components'
+StyleSheets (Board, BoardCard, FolderRow, Head's ViewSwitch, TaskPanel, Pill,
+Card, Button, StatusBar, the rail, the explorer, the + button). Bundling the
+real components with react-native-web was not taken: BoardCard alone pulls
+in drag, note intent, router and context providers, and the result would put
+React and react-native-web (well over 200 KB) in every mock to draw what a
+stylesheet draws. Budget: about 34 KB of CSS (not minified, so the token
+values stay exactly the app's) and 24 KB of script, plus 259 KB of fonts
+fetched only when a face is used. `apps/mobile/__tests__/livePreview/mockKit.test.ts`
+fails when a token changes without a rebuild (`node scripts/build-mock-kit.mjs`).
+
+The API, `window.ContextUI`:
+
+```js
+const { mount, App, Sidebar, Page, NoteHeader, Board, List } = ContextUI;
+mount("#app", (state, set) => App({
+  sidebar: Sidebar({ items: [{ label: "projects", folder: true, open: true, selected: true }] }),
+  main: Page({ children: [
+    NoteHeader({ title: "Projects", tabs: { items: ["List", "Board"], value: state.view, onChange: (view) => set({ view }) } }),
+    state.view === "Board"
+      ? Board({ columns: [{ name: "In progress", cards: [{ id: "a", title: "Launch", owner: "Ada", percent: 60 }] }] })
+      : List({ rows: [{ id: "a", name: "Launch", status: "In progress", owner: "Ada" }] }),
+  ] }),
+}), { view: "Board" });
+```
+
+`h(tag, props, ...children)` builds anything else; `render(target, node)`
+draws once; `mount` keeps state and draws again on `set`. Components:
+`App`, `Sidebar`, `Rail`, `StatusBar`, `Fab`, `Page`, `NoteHeader`, `Tabs`
+(the app's segmented control), `StatStrip`, `List` (a sortable `head`),
+`ListRow`, `Board`, `BoardCard`, `Detail`, `Beside`, `StatusDot`,
+`StatusPill`, `Priority`, `Face`, `Faces`, `Meter`, `Pill`, `Button`, `Card`
+and `icon(name)`; `ContextUI.tokens` holds the palettes. The worked example
+is [live-mocks-example.md](./live-mocks-example.md).
+
+### Devices
+
+A mock is drawn on a device (`mockFrame/device.ts`, `stage.ts`): **Desktop**,
+a 1440 by 900 viewport scaled to the note's column (16:10), or **Mobile**, a
+390 by 844 phone in a bezel, centred and scaled to fit. The frame is always
+laid out at the device's own size and scaled with a transform, so it is the
+same page at any width, and switching (the Desktop | Mobile control left of
+Comment, drawn as the app's segmented control) restyles the frame's box and
+never reloads it. The reader's choice is kept for that mock while the note is
+open.
+
+The first device is the fence's: ```` ```html-preview mobile ```` or
+```` ```html-preview desktop ````, and `![[name.html|mobile]]` for a file
+embed. A fence with `height=` and no device word (the meeting summaries'
+charts) stays `plain`: the note's width at that height, with no switch. A mock
+no longer resizes itself to what its page measures; the shell still sends the
+size, and it counts only as a heartbeat. The phone's editor and pull-request
+previews keep the still preview.
+
+### Full screen covers the window
+
+Full screen lays the same box over the whole window (`100vw` by `100dvh`, no
+inset) and lifts it into the browser's **top layer** with
+`popover="manual"` and `showPopover()`. The top layer paints above every
+stacking context on the page, so the rail, the + button and the status bar
+are under it, and no ancestor's overflow can clip it. The brief asked for a
+portal to `document.body`; moving an iframe in the DOM reloads it (losing
+where the reader was and restarting the handshake), and the top layer gives
+the same result without moving anything. A browser without popovers keeps the
+fixed box at the highest z-index. Desktop fills the window under the bar edge
+to edge: 1440 wide scaled to the window's width and as tall as the window
+then allows. Mobile is the phone, never larger than life, centred on the dark
+well. The switch, Comment, Esc and Close work as they do inline.
+
+### Pins are the device's
+
+A pin is a fraction of the device's viewport, so it lands on the same spot
+inline and full screen. While pinning on Desktop full screen, the frame is
+exactly 1440 by 900 (as large as fits, centred) so the fraction is exact.
+A pin records the device it was made on and shows only there: the pin line
+ends ` mobile` for a phone pin, and a desktop pin's line is written exactly as
+before, so every pin made before devices is a desktop pin and every earlier
+reader parses a desktop pin unchanged (one that meets `mobile` keeps the
+thread as an ordinary one). Agents pass `pin.viewport` (`desktop` or
+`mobile`); `read_note` says `on mobile` for a phone pin.
+
+### What a simplification would cost
+
+- Moving the box to `document.body` for full screen: the frame reloads.
+- Dropping the top layer: the app's chrome draws over the mock again.
+- Laying the frame out at the column's width instead of the device's: the
+  same mock is a different page at every note width, and pins drift.
+- `'self'` instead of the named origin in the CSP: the kit does not load
+  where the browser matches `'self'` against the sandbox's opaque origin.
+- Hand-copying token values into the kit: they drift from the app.
+
+**The tests that fail:** `mockKit.test.ts` (the kit is the tokens),
+`mockFrame.test.ts` (devices, the switch never reloading, the theme, `plain`),
+`mockFullscreen.test.ts` (fills the window, exact while pinning, the phone,
+the top layer), `mockPins.test.ts` (a pin shows on its device and records
+it), `apps/mcp/test/mockPins.test.mjs` (the line format and `pin.viewport`),
+`infra/embed-sandbox/test/worker.test.mjs` (the kit's routes and CSP).
+
+### Known limits
+
+The browser suite (`e2e/webkit`) builds its fixture with no sandbox, and its
+fixture note is the attacker-written one the still preview is proven
+against, so the top layer's coverage (a point on the rail, the + and the
+status bar hits the mock) was measured in Chromium against the real widget
+and Worker locally, not in CI. A pin does not follow the mock's own scroll.

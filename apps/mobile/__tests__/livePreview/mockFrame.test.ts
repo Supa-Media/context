@@ -7,17 +7,12 @@ import { ensureSyntaxTree } from "@codemirror/language";
 import { decorationsFor, markdownLanguage } from "../../features/console/files/livePreview";
 import { HtmlPreviewWidget, htmlPreviews } from "../../features/console/files/livePreview/htmlPreview";
 import { imageRows } from "../../features/console/files/imageBlock";
-import {
-  DEFAULT_HEIGHT,
-  HEARTBEAT_TIMEOUT_MS,
-  MAX_HEIGHT,
-  MIN_HEIGHT,
-  readFrameMessage,
-  renderMessage,
-  sandboxOrigin,
-  scrollCorrection,
-} from "../../features/console/files/mockFrame/bridge";
-import { mockHost, readMockFile, setMockReader, type MockHost } from "../../features/console/files/mockFrame/host";
+import { HEARTBEAT_TIMEOUT_MS, MAX_HEIGHT, MIN_HEIGHT, readFrameMessage, renderMessage, sandboxOrigin, themeMessage } from "../../features/console/files/mockFrame/bridge";
+import { deviceWord, fullLayout, initialMode, inlineLayout, pinShows } from "../../features/console/files/mockFrame/device";
+import { mockEmbedDevice } from "../../features/console/files/mockFrame/embedName";
+import { htmlPreviewDevice } from "../../features/console/files/livePreview/htmlPreview";
+import { forgetDeviceChoices } from "../../features/console/files/mockFrame/stage";
+import { mockHost, readMockFile, setMockReader, setMockTheme, themeOfGround, type MockHost } from "../../features/console/files/mockFrame/host";
 import { MockFrameWidget, MockGapWidget } from "../../features/console/files/mockFrame/widget";
 
 /**
@@ -127,8 +122,10 @@ describe("what the app believes from a frame", () => {
     expect(readFrameMessage(event("context-embed:beat"), frame, "m1")).toBeNull();
   });
 
-  test("the render message carries the mock and a safe id, nothing else", () => {
+  test("the render message carries the mock, a safe id and the look, nothing else", () => {
     expect(renderMessage("m1", "<p>x</p>")).toEqual({ v: 1, type: "context-embed:render", id: "m1", html: "<p>x</p>" });
+    expect(renderMessage("m1", "<p>x</p>", { theme: "light", ground: true })).toEqual({ v: 1, type: "context-embed:render", id: "m1", html: "<p>x</p>", theme: "light", ground: true });
+    expect(themeMessage("dark")).toEqual({ v: 1, type: "context-embed:theme", theme: "dark" });
     expect(() => renderMessage("../x", "")).toThrow();
   });
 
@@ -142,10 +139,61 @@ describe("what the app believes from a frame", () => {
     expect(sandboxOrigin(undefined)).toBeNull();
   });
 
-  test("a resize above the reader moves the scroller by the same amount; on screen or below, nothing moves", () => {
-    expect(scrollCorrection(100, 400, 250)).toBe(250);
-    expect(scrollCorrection(500, 400, 250)).toBe(0);
-    expect(scrollCorrection(100, 400, -50)).toBe(-50);
+  test("a palette's theme is its ground's: the app's dark and light", () => {
+    expect(themeOfGround("#100F0E")).toBe("dark");
+    expect(themeOfGround("#FFFDF9")).toBe("light");
+  });
+});
+
+describe("devices", () => {
+  test("the info string and the embed's alias name the device; height= alone is the plain frame", () => {
+    expect(htmlPreviewDevice("html-preview mobile")).toBe("mobile");
+    expect(htmlPreviewDevice("html-preview height=300 desktop")).toBe("desktop");
+    expect(htmlPreviewDevice("html-preview")).toBeUndefined();
+    // The tag itself is never the word.
+    expect(htmlPreviewDevice("mobile")).toBeUndefined();
+    expect(mockEmbedDevice("![[checkout.html|mobile]]")).toBe("mobile");
+    expect(mockEmbedDevice("![[checkout.html|Desktop]]")).toBe("desktop");
+    expect(mockEmbedDevice("![[checkout.html|a caption]]")).toBeNull();
+    expect(mockEmbedDevice("![[checkout.html]]")).toBeNull();
+    expect(deviceWord("x | mobile")).toBe("mobile");
+    expect(initialMode("mobile", 300)).toBe("mobile");
+    expect(initialMode(null, undefined)).toBe("desktop");
+    expect(initialMode(null, 202)).toBe("plain");
+  });
+
+  test("inline, Desktop is 1440 by 900 scaled to the column at 16:10, and Mobile a 390 by 844 phone centred", () => {
+    expect(inlineLayout("desktop", 720, 2000)).toEqual({ scale: 0.5, width: 1440, height: 900, left: 0, top: 0, stageHeight: 450 });
+    // A wide column under a short window: narrower, centred, never taller than the cap.
+    const capped = inlineLayout("desktop", 1440, 450);
+    expect([capped.scale, capped.stageHeight, capped.left]).toEqual([0.5, 450, 360]);
+    const phone = inlineLayout("mobile", 720, 2000);
+    expect([phone.width, phone.height]).toEqual([390, 844]);
+    // As tall as fits in 720 less its margins, and centred in the column.
+    expect(phone.stageHeight).toBeLessThanOrEqual(720);
+    expect(phone.left + (390 * phone.scale) / 2).toBeCloseTo(360, 0);
+  });
+
+  test("full screen, Desktop fills the window edge to edge; pinning, it is exactly 1440 by 900; Mobile is the phone, never larger than life", () => {
+    // 1920 by 1036 under the bar: 1440 wide at 4/3, as tall as the window allows, so nothing is blank below.
+    const fill = fullLayout("desktop", 1920, 1036, false);
+    expect([fill.scale, fill.width, fill.height, fill.left, fill.top]).toEqual([1.333, 1440, 777, 0, 0]);
+    expect(fill.height * fill.scale).toBeGreaterThanOrEqual(1035);
+    const exact = fullLayout("desktop", 1920, 1036, true);
+    expect([exact.width, exact.height]).toEqual([1440, 900]);
+    expect(exact.scale).toBeCloseTo(1036 / 900, 3);
+    expect(exact.left).toBeGreaterThan(0);
+    const phone = fullLayout("mobile", 1920, 1036, false);
+    expect(phone.scale).toBeLessThanOrEqual(1);
+    expect(phone.left + (390 * phone.scale) / 2).toBeCloseTo(960, 0);
+  });
+
+  test("a pin shows only on its own device, and a pin with none is Desktop's", () => {
+    expect(pinShows(undefined, "desktop")).toBe(true);
+    expect(pinShows("desktop", "plain")).toBe(true);
+    expect(pinShows("mobile", "desktop")).toBe(false);
+    expect(pinShows("mobile", "mobile")).toBe(true);
+    expect(pinShows(undefined, "mobile")).toBe(false);
   });
 });
 
@@ -153,6 +201,8 @@ describe("the frame", () => {
   afterEach(() => {
     jest.useRealTimers();
     document.body.replaceChildren();
+    forgetDeviceChoices();
+    setMockTheme("dark");
   });
 
   function mount(widget: MockFrameWidget): { block: HTMLElement; frame: () => HTMLIFrameElement | null } {
@@ -168,16 +218,73 @@ describe("the frame", () => {
     window.dispatchEvent(new MessageEvent("message", { data, origin: "null", source: frame.contentWindow }));
   }
 
-  test("the frame is sandboxed to scripts alone, on the sandbox Worker, at a reserved height", () => {
+  test("the frame is sandboxed to scripts alone, on the sandbox Worker, on a 1440 by 900 desktop scaled to the column", () => {
     const { block, frame } = mount(new MockFrameWidget("mock", { kind: "inline", html: "<p>x</p>" }, hostWith()));
     const iframe = frame()!;
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
     expect(iframe.getAttribute("src")).toBe(`${ORIGIN}/v1/frame`);
     expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(iframe.hasAttribute("srcdoc")).toBe(false);
-    expect(block.querySelector<HTMLElement>(".cm-lp-mock-body")!.style.height).toBe(`${Math.min(DEFAULT_HEIGHT, Math.floor(window.innerHeight * 0.8))}px`);
+    // jsdom measures nothing, so the column is the 720 the widget guesses: 1440 by 900 at a half, 450 tall in the note.
+    const body = block.querySelector<HTMLElement>(".cm-lp-mock-body")!;
+    const screen = block.querySelector<HTMLElement>(".cm-lp-mock-screen")!;
+    expect(iframe.parentElement).toBe(screen);
+    expect([screen.style.width, screen.style.height, screen.style.transform]).toEqual(["1440px", "900px", "scale(0.5)"]);
+    expect(body.style.height).toBe("450px");
     expect(block.querySelector(".cm-lp-mock-name")!.textContent).toBe("mock");
     expect(block.querySelector(".cm-lp-mock-state")!.textContent).toBe("Live");
+    // The switch, before Comment's place, with Desktop chosen.
+    const devices = [...block.querySelectorAll<HTMLButtonElement>(".cm-lp-mock-device")];
+    expect(devices.map((button) => [button.textContent, button.getAttribute("aria-selected")])).toEqual([["Desktop", "true"], ["Mobile", "false"]]);
+  });
+
+  test("Mobile is a 390 by 844 phone in its bezel; switching restyles the same frame and never reloads it", () => {
+    const { block, frame } = mount(new MockFrameWidget("mock", { kind: "inline", html: "<p>x</p>" }, hostWith()));
+    const iframe = frame()!;
+    const src = iframe.getAttribute("src");
+    block.querySelector<HTMLButtonElement>('.cm-lp-mock-device[data-device="mobile"]')!.click();
+    const screen = block.querySelector<HTMLElement>(".cm-lp-mock-screen")!;
+    expect([screen.style.width, screen.style.height]).toEqual(["390px", "844px"]);
+    expect(block.querySelector(".cm-lp-mock-phone")).not.toBeNull();
+    expect(block.querySelector(".cm-lp-mock")!.getAttribute("data-mode")).toBe("mobile");
+    expect(frame()).toBe(iframe);
+    expect(iframe.getAttribute("src")).toBe(src);
+    // A redraw of the same mock (a keystroke elsewhere in the note) keeps the reader's choice.
+    const again = mount(new MockFrameWidget("mock", { kind: "inline", html: "<p>x</p>" }, hostWith()));
+    expect(again.block.querySelector(".cm-lp-mock")!.getAttribute("data-mode")).toBe("mobile");
+    block.querySelector<HTMLButtonElement>('.cm-lp-mock-device[data-device="desktop"]')!.click();
+    expect(block.querySelector(".cm-lp-mock-phone")).toBeNull();
+    expect(screen.style.width).toBe("1440px");
+  });
+
+  test("the page is drawn in the viewer's theme on the app's ground, and told when the theme changes, without a reload", () => {
+    setMockTheme("light");
+    const { frame } = mount(new MockFrameWidget("mock", { kind: "inline", html: "<p>x</p>" }, hostWith()));
+    const iframe = frame()!;
+    const posted: unknown[] = [];
+    jest.spyOn(iframe.contentWindow!, "postMessage").mockImplementation((message: unknown) => {
+      posted.push(message);
+    });
+    fromFrame(iframe, { v: 1, type: "context-embed:ready" });
+    expect(posted[0]).toMatchObject({ type: "context-embed:render", html: "<p>x</p>", theme: "light", ground: true });
+    setMockTheme("dark");
+    expect(posted[1]).toEqual({ v: 1, type: "context-embed:theme", theme: "dark" });
+    expect(frame()).toBe(iframe);
+  });
+
+  test("a fence with height= and no device is the plain frame: its height, white ground, no switch", () => {
+    const { block, frame } = mount(new MockFrameWidget("mock", { kind: "inline", html: "<p>chart</p>" }, hostWith(), 202));
+    const iframe = frame()!;
+    const posted: unknown[] = [];
+    jest.spyOn(iframe.contentWindow!, "postMessage").mockImplementation((message: unknown) => {
+      posted.push(message);
+    });
+    expect(block.querySelector(".cm-lp-mock-devices")).toBeNull();
+    expect(block.querySelector<HTMLElement>(".cm-lp-mock-body")!.style.height).toBe("202px");
+    fromFrame(iframe, { v: 1, type: "context-embed:ready" });
+    const message = posted[0] as { html: string; ground: boolean };
+    expect(message.ground).toBe(false);
+    expect(message.html).toBe("<style>html{color-scheme:light;background:white}</style><p>chart</p>");
   });
 
   test("the mock is posted once, after the frame's own ready, and to nobody else", () => {
@@ -199,21 +306,19 @@ describe("the frame", () => {
     expect(message.html.endsWith("<p>secret mock</p>")).toBe(true);
   });
 
-  test("a resize above the reader keeps their place", () => {
+  test("the page's own size never moves the frame or the reader: a device's viewport is the device's", () => {
     const { block, frame } = mount(new MockFrameWidget("mock", { kind: "inline", html: "<p>x</p>" }, hostWith()));
     const iframe = frame()!;
     jest.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => undefined);
     const scroller = block.closest(".cm-scroller") as HTMLElement;
     scroller.scrollTop = 1000;
     const body = block.querySelector<HTMLElement>(".cm-lp-mock-body")!;
-    // The frame is wholly above the scroller's top edge.
-    jest.spyOn(body, "getBoundingClientRect").mockReturnValue({ top: -700, bottom: -80, height: 620 } as DOMRect);
-    jest.spyOn(scroller, "getBoundingClientRect").mockReturnValue({ top: 0 } as DOMRect);
+    const before = body.style.height;
     fromFrame(iframe, { v: 1, type: "context-embed:ready" });
     const id = (iframe.contentWindow!.postMessage as jest.Mock).mock.calls[0]![0] as { id: string };
     fromFrame(iframe, { v: 1, type: "context-embed:size", id: id.id, height: 200 });
-    expect(body.style.height).toBe("200px");
-    expect(scroller.scrollTop).toBe(1000 - 420);
+    expect(body.style.height).toBe(before);
+    expect(scroller.scrollTop).toBe(1000);
   });
 
   test("a fence's own height= is kept: a size message does not change it", () => {

@@ -57,3 +57,40 @@ export async function readMockFile(path: string): Promise<string | null> {
     return null;
   }
 }
+
+/*
+  The viewer's app theme, which a mock is drawn in (`data-theme` on its page's
+  <html>, the kit's palettes). The live editor's stylesheet sets it from the
+  palette it draws with (`liveEditorWeb/stylesheet.ts`), so every mock on the
+  page follows the app; a mock already running is told by a message the kit
+  listens for, and is never reloaded for it.
+*/
+export type MockTheme = "dark" | "light";
+let theme: MockTheme = "dark";
+const themeListeners = new Set<(next: MockTheme) => void>();
+
+/** The theme a palette is: dark when its ground is dark. */
+export function themeOfGround(ground: string): MockTheme {
+  const hex = /^#([0-9a-f]{6})$/i.exec(ground.trim());
+  if (hex === null) return "dark";
+  const value = Number.parseInt(hex[1], 16);
+  const luminance = 0.2126 * ((value >> 16) & 255) + 0.7152 * ((value >> 8) & 255) + 0.0722 * (value & 255);
+  return luminance < 128 ? "dark" : "light";
+}
+
+export function mockTheme(): MockTheme {
+  return theme;
+}
+
+/** Set the theme mocks are drawn in; mocks on the page are told when it changes. */
+export function setMockTheme(next: MockTheme): void {
+  if (next === theme) return;
+  theme = next;
+  for (const listener of themeListeners) listener(next);
+}
+
+/** Be told when the theme changes. Returns the unsubscribe. */
+export function onMockTheme(listener: (next: MockTheme) => void): () => void {
+  themeListeners.add(listener);
+  return () => themeListeners.delete(listener);
+}

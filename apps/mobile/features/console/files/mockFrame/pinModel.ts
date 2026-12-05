@@ -19,6 +19,8 @@ export interface PinView {
   readonly author: string;
   readonly at: string;
   readonly text: string;
+  /** The device the pin was made on: it shows only there (`device.ts` `pinShows`). */
+  readonly viewport: "desktop" | "mobile";
 }
 
 /**
@@ -31,13 +33,13 @@ export function pinViews(text: string, embed: string): PinView[] {
     .filter((pin) => pin.thread.status === "open")
     .map((pin) => {
       const first = pin.thread.events.find((event) => event.kind === "comment");
-      return { id: pin.thread.id, number: pin.number, x: pin.x, y: pin.y, hash: pin.hash, author: first?.author ?? "", at: first?.at ?? "", text: first?.text ?? "" };
+      return { id: pin.thread.id, number: pin.number, x: pin.x, y: pin.y, hash: pin.hash, author: first?.author ?? "", at: first?.at ?? "", text: first?.text ?? "", viewport: pin.viewport };
     });
 }
 
 /** What a widget compares to tell whether its pins changed. */
 export function pinsKey(pins: readonly PinView[]): string {
-  return pins.map((pin) => `${pin.id}:${pin.number}:${pin.x}:${pin.y}:${pin.hash}:${pin.at}:${pin.author}:${pin.text}`).join("\n");
+  return pins.map((pin) => `${pin.id}:${pin.number}:${pin.x}:${pin.y}:${pin.hash}:${pin.viewport}:${pin.at}:${pin.author}:${pin.text}`).join("\n");
 }
 
 /** Whether the mock was edited since the pin was made. Unknown (no page read yet) is not "changed". */

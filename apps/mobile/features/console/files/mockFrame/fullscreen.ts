@@ -2,16 +2,26 @@
  * A live mock, full screen (Dev, 2026-12-03: "I don't see a way to full screen
  * the mocks"; the designer's "Live mocks, full screen" artboard).
  *
- * ## The same frame, never moved
+ * ## The same frame, never moved, over everything
  *
  * Moving an iframe in the DOM reloads it, which would throw away whatever the
  * reader had clicked through to and start the sandbox handshake again. So
- * nothing is moved: the mock's own box is restyled to a fixed layer over the
- * viewport (`.is-fullscreen`), and the frame, the pins and every check on the
- * frame's messages stay exactly where and what they were. The box's place in
- * the note is held at its height while it is out, so nothing below it moves
- * and the reader's scroll position is the one they come back to; it is put
- * back on close as well, in case the editor measured while the mock was out.
+ * nothing is moved: the mock's own box is restyled to cover the whole window
+ * (`.is-fullscreen`), and the frame, the pins and every check on the frame's
+ * messages stay exactly where and what they were.
+ *
+ * A fixed box is still inside the editor's stacking context, so the app's
+ * chrome painted after it (the right rail, the + button, the status bar) drew
+ * over it, and an ancestor's clipping cut its right edge off (Seyi's
+ * screenshots, 2026-12-04). So the box is also shown as a popover
+ * (`popover="manual"`, `showPopover`): the browser lifts it into the top
+ * layer, above every stacking context on the page, without moving it in the
+ * DOM. A browser without popovers keeps the fixed box at the highest z-index.
+ *
+ * The box's place in the note is held at its height while it is out, so
+ * nothing below it moves and the reader's scroll position is the one they come
+ * back to; it is put back on close as well, in case the editor measured while
+ * the mock was out.
  *
  * Esc, Close and a click on the dimmed backdrop all close it. With Comment on,
  * the first Esc turns Comment off and the next closes, as inline. Focus stays
@@ -166,15 +176,10 @@ export class FullScreen {
     this.scroll = { node: scroller, top: scroller?.scrollTop ?? 0, windowY: typeof window.scrollY === "number" ? window.scrollY : 0 };
     // Hold the mock's place in the note, so nothing below it moves while it is out.
     this.block.style.height = `${this.block.getBoundingClientRect().height}px`;
-    // The frame's size in the note: the size pins are placed against (`layout`).
-    const body = this.part("cm-lp-mock-body");
-    const rect = body?.getBoundingClientRect();
-    this.inline = rect !== undefined && rect.width > 0 && rect.height > 0 ? { width: rect.width, height: rect.height, styleHeight: body?.style.height ?? "" } : null;
     this.open = true;
+    this.lift(true);
     this.render();
-    this.layout();
     window.addEventListener("keydown", this.onKey, true);
-    window.addEventListener("resize", this.onResize);
     // Focus goes into the dialog itself, so no button wears a ring the reader did not ask for.
     this.box.tabIndex = -1;
     this.box.focus({ preventScroll: true });
@@ -184,8 +189,7 @@ export class FullScreen {
     if (!this.open) return;
     this.open = false;
     window.removeEventListener("keydown", this.onKey, true);
-    window.removeEventListener("resize", this.onResize);
-    this.unscale();
+    this.lift(false);
     this.render();
     this.block.style.height = "";
     if (this.scroll.node !== null) this.scroll.node.scrollTop = this.scroll.top;
@@ -202,51 +206,38 @@ export class FullScreen {
 
   destroy(): void {
     window.removeEventListener("keydown", this.onKey, true);
-    window.removeEventListener("resize", this.onResize);
+    if (this.open) this.lift(false);
+  }
+
+  /** Whether the box is in the browser's top layer now (a popover shown), rather than a fixed box. */
+  get lifted(): boolean {
+    return this.box.hasAttribute("popover");
   }
 
   /**
-   * Pins are fractions of the frame as it was drawn in the note. A page laid out again at full-screen width moves
-   * what they point at, so while Comment is on the frame keeps its note size and is scaled up to fill the space
-   * (a transform, which reloads nothing). The overlay is sized to the scaled frame, unscaled itself, so pins keep
-   * their size and a click's fraction of the overlay (`pinPoint`) is the same fraction of the page. With Comment
-   * off, the page lays itself out at full width again.
+   * Into the top layer and out of it, where the browser has popovers (`showPopover`): above every stacking context,
+   * the app's chrome included, and never moved in the DOM, so the frame does not reload.
    */
-  layout(): void {
-    const body = this.part("cm-lp-mock-body");
-    const overlay = this.part("cm-lp-mock-pins");
-    const stage = body?.parentElement ?? null;
-    if (!this.open || !this.commenting() || this.inline === null || body === null || overlay === null || stage === null) {
-      this.unscale();
+  private lift(on: boolean): void {
+    const box = this.box as HTMLElement & { showPopover?: () => void; hidePopover?: () => void };
+    if (on) {
+      if (typeof box.showPopover !== "function") return;
+      box.setAttribute("popover", "manual");
+      try {
+        box.showPopover();
+      } catch {
+        // Not connected, or already shown: the fixed box still covers the window.
+        box.removeAttribute("popover");
+      }
       return;
     }
-    const space = stage.getBoundingClientRect();
-    if (space.width <= 0 || space.height <= 0) return;
-    const { width, height } = this.inline;
-    const scale = Math.min(space.width / width, space.height / height);
-    const left = `${Math.max(0, (space.width - width * scale) / 2)}px`;
-    Object.assign(body.style, { position: "absolute", left, top: "0px", width: `${width}px`, height: `${height}px`, transform: `scale(${scale})`, transformOrigin: "0 0" });
-    Object.assign(overlay.style, { left, top: "0px", right: "auto", bottom: "auto", width: `${width * scale}px`, height: `${height * scale}px` });
-    this.box.classList.add("is-scaled");
-  }
-
-  private inline: { width: number; height: number; styleHeight: string } | null = null;
-  private readonly onResize = (): void => this.layout();
-
-  private part(className: string): HTMLElement | null {
-    return this.box.querySelector<HTMLElement>(`.${className}`);
-  }
-
-  private unscale(): void {
-    if (!this.box.classList.contains("is-scaled")) return;
-    this.box.classList.remove("is-scaled");
-    const body = this.part("cm-lp-mock-body");
-    if (body !== null) {
-      Object.assign(body.style, { position: "", left: "", top: "", width: "", transform: "", transformOrigin: "" });
-      body.style.height = this.inline?.styleHeight ?? "";
+    if (!box.hasAttribute("popover")) return;
+    try {
+      box.hidePopover?.();
+    } catch {
+      // Already hidden.
     }
-    const overlay = this.part("cm-lp-mock-pins");
-    if (overlay !== null) Object.assign(overlay.style, { left: "", top: "", right: "", bottom: "", width: "", height: "" });
+    box.removeAttribute("popover");
   }
 
   /** Tab and Shift+Tab stay inside the box while it is out. */

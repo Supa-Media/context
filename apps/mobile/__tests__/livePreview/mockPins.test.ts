@@ -35,7 +35,7 @@ const PAGE = "<h1>Plans</h1><button>Choose Team</button>";
 const host = (read: MockHost["read"] = async () => PAGE): MockHost => ({ origin: ORIGIN, notePath: () => "projects/checkout.md", read });
 
 function pin(overrides: Partial<PinView> = {}): PinView {
-  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@seyi", at: "2026-12-03T10:20:00Z", text: "Default focus?", ...overrides };
+  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@seyi", at: "2026-12-03T10:20:00Z", text: "Default focus?", viewport: "desktop", ...overrides };
 }
 
 function mount(widget: MockFrameWidget): HTMLElement {
@@ -170,6 +170,47 @@ describe("comment mode", () => {
   });
 });
 
+describe("pins are the device's", () => {
+  test("a pin shows only on the device it was made on: Desktop's on Desktop, Mobile's after the switch", () => {
+    const desk = pin();
+    const phone = pin({ id: "m0b1", number: 2, x: 0.5, y: 0.8, viewport: "mobile" });
+    const block = mount(inline([desk, phone]));
+    click(block.querySelector(".cm-lp-mock-toggle")!);
+    const overlay = block.querySelector<HTMLElement>(".cm-lp-mock-pins")!;
+    const drawn = () => [...overlay.querySelectorAll<HTMLElement>(".cm-lp-pin")].map((node) => node.dataset.pin);
+    const listed = () => [...block.querySelectorAll<HTMLElement>(".cm-lp-pin-row")].map((node) => node.dataset.row);
+    expect(drawn()).toEqual(["p3k9"]);
+    expect(listed()).toEqual(["p3k9"]);
+    const mobile = block.querySelector<HTMLButtonElement>('.cm-lp-mock-device[data-device="mobile"]')!;
+    click(mobile);
+    expect(mobile.getAttribute("aria-selected")).toBe("true");
+    expect(drawn()).toEqual(["m0b1"]);
+    expect(listed()).toEqual(["m0b1"]);
+    // Numbers stay those of creation, across devices.
+    expect(overlay.querySelector('[data-pin="m0b1"]')!.textContent).toBe("2");
+  });
+
+  test("a pin without a device was made on Desktop (every pin before devices)", () => {
+    const old = { ...pin() } as Partial<PinView>;
+    delete old.viewport;
+    const block = mount(new MockFrameWidget("mock", { kind: "inline", html: PAGE }, host(), undefined, { embed: "inline:1", pins: [old as PinView], canPin: true }, "mobile"));
+    expect(block.querySelectorAll(".cm-lp-pin-row")).toHaveLength(0);
+    click(block.querySelector('.cm-lp-mock-device[data-device="desktop"]')!);
+    expect(block.querySelectorAll(".cm-lp-pin-row")).toHaveLength(1);
+  });
+
+  test("a draft is dropped when the device changes: it pointed at the other page", () => {
+    const block = mount(inline([]));
+    click(block.querySelector(".cm-lp-mock-toggle")!);
+    const overlay = block.querySelector<HTMLElement>(".cm-lp-mock-pins")!;
+    overlay.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    click(overlay, { x: 100, y: 50 });
+    expect(overlay.querySelector(".is-draft")).not.toBeNull();
+    click(block.querySelector('.cm-lp-mock-device[data-device="mobile"]')!);
+    expect(overlay.querySelector(".is-draft")).toBeNull();
+  });
+});
+
 describe("in the editor", () => {
   function editor(doc: string): EditorView {
     const decorations = StateField.define({
@@ -207,6 +248,25 @@ describe("in the editor", () => {
     expect(after.querySelector("iframe")).toBe(iframe);
     expect(after.querySelector(".cm-lp-pin-row .cm-lp-pin-badge")!.textContent).toBe("1");
     expect(after.querySelector(".cm-lp-pin-draft")).toBeNull();
+    view.destroy();
+  });
+
+  test("a fence that says mobile is drawn on the phone, and a pin made there records it", () => {
+    const doc = `# Checkout\n\n\`\`\`html-preview mobile\n${PAGE}\n\`\`\`\n\nAfter.\n`;
+    const view = editor(doc);
+    view.dispatch({});
+    const block = view.dom.querySelector<HTMLElement>(".cm-lp-mock-block")!;
+    expect(block.querySelector('.cm-lp-mock-device[data-device="mobile"]')!.getAttribute("aria-selected")).toBe("true");
+    click(block.querySelector(".cm-lp-mock-toggle")!);
+    const overlay = block.querySelector<HTMLElement>(".cm-lp-mock-pins")!;
+    overlay.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 844, right: 390, bottom: 844, x: 0, y: 0, toJSON: () => ({}) });
+    click(overlay, { x: 195, y: 211 });
+    const input = block.querySelector<HTMLTextAreaElement>(".cm-lp-pin-draft textarea")!;
+    input.value = "Thumb reach";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const [written] = parsePins(view.state.doc.toString());
+    expect(written).toMatchObject({ embed: "inline:1", x: 0.5, y: 0.25, viewport: "mobile" });
+    expect(view.state.doc.toString()).toContain(" mobile\n- ");
     view.destroy();
   });
 });

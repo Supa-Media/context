@@ -67,10 +67,29 @@ export function clampHeight(height: number): number {
   return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(height)));
 }
 
-/** What the app posts the shell: the mock, once. */
-export function renderMessage(id: string, html: string): { v: number; type: string; id: string; html: string } {
+export interface RenderMessage {
+  v: number;
+  type: string;
+  id: string;
+  html: string;
+  /** The viewer's app theme: `data-theme` on the page's <html>. */
+  theme?: "dark" | "light";
+  /** Paint the page in the app's colours (a device mock; `plain` keeps the white ground it was drawn on). */
+  ground?: boolean;
+}
+
+/** What the app posts the shell: the mock, once, with the theme it is drawn in. */
+export function renderMessage(id: string, html: string, look: { theme?: "dark" | "light"; ground?: boolean } = {}): RenderMessage {
   if (!ID.test(id)) throw new Error("mock id");
-  return { v: PROTOCOL, type: `${PREFIX}render`, id, html };
+  const message: RenderMessage = { v: PROTOCOL, type: `${PREFIX}render`, id, html };
+  if (look.theme !== undefined) message.theme = look.theme;
+  if (look.ground !== undefined) message.ground = look.ground;
+  return message;
+}
+
+/** Told to a running mock when the app's theme changes; the kit sets it on the page (`infra/embed-sandbox/kit`). */
+export function themeMessage(theme: "dark" | "light"): { v: number; type: string; theme: "dark" | "light" } {
+  return { v: PROTOCOL, type: `${PREFIX}theme`, theme };
 }
 
 /** A fresh id for one frame, so a message meant for another mock on the page is not this one's. */
@@ -78,16 +97,6 @@ export function newMockId(random: () => number = Math.random): string {
   let id = "m";
   for (let i = 0; i < 16; i += 1) id += Math.floor(random() * 36).toString(36);
   return id;
-}
-
-/**
- * The scroll correction for a frame that changed height by `delta`: a frame
- * wholly above what the reader is looking at pushes the page down, so the
- * scroller moves by the same amount and the reader's line stays put. A frame
- * on screen or below changes nothing above the reader.
- */
-export function scrollCorrection(frameBottom: number, viewportTop: number, delta: number): number {
-  return frameBottom <= viewportTop ? delta : 0;
 }
 
 /** Whether a mock that last beat at `lastBeat` has hung at `now`. */

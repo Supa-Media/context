@@ -6,20 +6,25 @@ import { mockHash } from "@context/shared/src/mockPins.cjs";
 import type { MockHost } from "../../features/console/files/mockFrame/host";
 import type { PinView } from "../../features/console/files/mockFrame/pinModel";
 import { MockFrameWidget } from "../../features/console/files/mockFrame/widget";
+import { forgetDeviceChoices } from "../../features/console/files/mockFrame/stage";
 
 /**
  * A LIVE MOCK, FULL SCREEN (`mockFrame/fullscreen.ts`; Dev, 2026-12-03).
  *
- * The mock's own box is restyled to fill the viewport; the frame is never
- * moved, because moving an iframe reloads it. So the checks here are about
- * identity: the same iframe element, under the same parent, with the same
- * `src`, still answering the same message checks, before, during and after.
+ * The mock's own box is restyled to fill the whole window and lifted into the
+ * browser's top layer (a popover) so no app chrome draws over it; the frame is
+ * never moved, because moving an iframe reloads it. So the checks here are
+ * about identity: the same iframe element, under the same parent, with the
+ * same `src`, still answering the same message checks, before, during and
+ * after. That the overlay really covers the rail, the + and the status bar in
+ * a browser is `e2e/webkit/htmlPreview.spec.ts`'s; jsdom paints nothing.
  *
  * Sabotage record (temporary local edits, reverted; the named cases failed):
  * 1. `enter` moving the box to `document.body`: "the same frame, never moved…" fails, and so does every other case.
  * 2. `exit` without putting the scroller back: "closing returns the reader to where they were" fails.
  * 3. The Esc listener without the comment-mode check: "Esc stops commenting first…" fails.
- * 4. `layout` scaling by 1 instead of to fit: "with Comment on, the frame keeps its note size…" fails.
+ * 4. `fullLayout` keeping 1440 by 900 with Comment off: "full screen fills the window…" fails.
+ * 5. `lift` never calling `showPopover`: "full screen is the top layer…" fails.
  */
 
 const ORIGIN = "https://context-embed.example.workers.dev";
@@ -27,7 +32,7 @@ const PAGE = "<h1>Plans</h1>";
 const host: MockHost = { origin: ORIGIN, notePath: () => "projects/app.md", read: async () => PAGE };
 
 function pin(): PinView {
-  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@seyi", at: "2026-12-03T10:20:00Z", text: "Default focus?" };
+  return { id: "p3k9", number: 1, x: 0.4, y: 0.3, hash: mockHash(PAGE), author: "@seyi", at: "2026-12-03T10:20:00Z", text: "Default focus?", viewport: "desktop" };
 }
 
 function mount(pins: PinView[] = [pin()]): { block: HTMLElement; scroller: HTMLElement } {
@@ -52,6 +57,7 @@ const isOpen = (block: HTMLElement) => box(block).classList.contains("is-fullscr
 
 afterEach(() => {
   document.body.replaceChildren();
+  forgetDeviceChoices();
 });
 
 describe("full screen", () => {
@@ -160,47 +166,72 @@ describe("full screen", () => {
     expect(box(block).classList.contains("is-commenting")).toBe(true);
   });
 
-  test("with Comment on, the frame keeps its note size, scaled up, so a pin lands where it was dropped; off, it lays out again", () => {
+  test("full screen fills the window: Desktop edge to edge, and exactly 1440 by 900 while pinning, so a pin lands where it was dropped", () => {
     const { block } = mount();
     const body = block.querySelector<HTMLElement>(".cm-lp-mock-body")!;
-    const stage = block.querySelector<HTMLElement>(".cm-lp-mock-stage")!;
+    const screen = block.querySelector<HTMLElement>(".cm-lp-mock-screen")!;
     const overlay = block.querySelector<HTMLElement>(".cm-lp-mock-pins")!;
     const iframe = block.querySelector("iframe")!;
     const src = iframe.getAttribute("src");
     const rect = (width: number, height: number) => () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) });
-    // In the note the frame is 400 by 200: the size pin 1 was dropped against.
-    body.getBoundingClientRect = rect(400, 200);
-    stage.getBoundingClientRect = rect(1100, 600);
+    // The stage under the bar of a 1920 by 1080 window.
+    body.getBoundingClientRect = rect(1920, 1036);
     press(block.querySelector(".cm-lp-mock-expand")!);
-    // Comment off: laid out at full width, unscaled.
-    expect(body.style.transform).toBe("");
+    // Comment off: 1440 wide scaled to the window's width, as tall as the window then allows: nothing blank, nothing cut.
+    expect([screen.style.width, screen.style.height, screen.style.transform, screen.style.left, screen.style.top]).toEqual(["1440px", "777px", "scale(1.333)", "0px", "0px"]);
     press(block.querySelector(".cm-lp-mock-toggle")!);
-    // Comment on: 400 by 200 scaled by 2.75 (the width binds), centred, with the overlay over exactly the scaled frame.
-    expect(body.style.width).toBe("400px");
-    expect(body.style.height).toBe("200px");
-    expect(body.style.transform).toBe("scale(2.75)");
-    expect(body.style.left).toBe("0px");
-    expect(overlay.style.width).toBe("1100px");
-    expect(overlay.style.height).toBe("550px");
-    // The pin is the same fraction of the scaled frame as of the frame in the note.
+    // Comment on: exactly the 1440 by 900 a pin is a fraction of, as large as fits, centred; the overlay over exactly it.
+    expect([screen.style.width, screen.style.height, screen.style.transform]).toEqual(["1440px", "900px", "scale(1.151)"]);
+    expect(overlay.style.width).toBe(`${1440 * 1.151}px`);
+    expect(overlay.style.height).toBe(`${900 * 1.151}px`);
+    expect(overlay.style.left).toBe(screen.style.left);
     const pinned = overlay.querySelector<HTMLElement>('[data-pin="p3k9"]')!;
     expect([pinned.style.left, pinned.style.top]).toEqual(["40%", "30%"]);
-    // A click maps back through the scale: at 40%, 30% of the scaled frame it is 0.4, 0.3 of the page.
-    overlay.getBoundingClientRect = rect(1100, 550);
-    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 440, clientY: 165 }));
+    // A click maps back through the scale: at 40%, 30% of the scaled viewport it is 0.4, 0.3 of the page.
+    overlay.getBoundingClientRect = rect(1440, 900);
+    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 576, clientY: 270 }));
     const draft = overlay.querySelector<HTMLElement>(".cm-lp-pin.is-draft")!;
     expect([draft.style.left, draft.style.top]).toEqual(["40%", "30%"]);
-    // Off again: the page lays itself out at full width; on, off and on, the frame is never reloaded.
+    // Off again: edge to edge; on, off and on, the frame is never reloaded.
     press(block.querySelector(".cm-lp-mock-toggle")!);
-    expect(body.style.transform).toBe("");
-    expect(overlay.style.width).toBe("");
+    expect(screen.style.height).toBe("777px");
     expect(block.querySelector("iframe")).toBe(iframe);
     expect(iframe.getAttribute("src")).toBe(src);
-    // Closing puts the note's height back.
-    press(block.querySelector(".cm-lp-mock-toggle")!);
+    // Closing lays it out in the note again.
     press(block.querySelector(".cm-lp-mock-close")!);
-    expect(body.style.transform).toBe("");
-    expect(body.style.height).not.toBe("200px");
+    expect(screen.style.transform).not.toBe("scale(1.333)");
+  });
+
+  test("Mobile full screen is the phone, centred on a dark backdrop, and the switch works there", () => {
+    const { block } = mount();
+    const body = block.querySelector<HTMLElement>(".cm-lp-mock-body")!;
+    body.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1920, height: 1036, right: 1920, bottom: 1036, x: 0, y: 0, toJSON: () => ({}) });
+    const iframe = block.querySelector("iframe")!;
+    press(block.querySelector(".cm-lp-mock-expand")!);
+    press(block.querySelector('.cm-lp-mock-device[data-device="mobile"]')!);
+    expect(isOpen(block)).toBe(true);
+    const screen = block.querySelector<HTMLElement>(".cm-lp-mock-screen")!;
+    expect([screen.style.width, screen.style.height]).toEqual(["390px", "844px"]);
+    const scale = Number(/scale\(([0-9.]+)\)/.exec(screen.style.transform)![1]);
+    expect(scale).toBeLessThanOrEqual(1);
+    // Centred: the screen's middle is the window's.
+    expect(Number.parseFloat(screen.style.left) + (390 * scale) / 2).toBeCloseTo(960, 0);
+    expect(block.querySelector(".cm-lp-mock-phone")).not.toBeNull();
+    expect(block.querySelector("iframe")).toBe(iframe);
+  });
+
+  test("full screen is the top layer where the browser has it: shown as a popover, hidden on close, never moved", () => {
+    const { block } = mount();
+    const shown = jest.fn();
+    const hidden = jest.fn();
+    Object.assign(box(block), { showPopover: shown, hidePopover: hidden });
+    press(block.querySelector(".cm-lp-mock-expand")!);
+    expect(box(block).getAttribute("popover")).toBe("manual");
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(box(block).parentElement).toBe(block);
+    press(block.querySelector(".cm-lp-mock-close")!);
+    expect(hidden).toHaveBeenCalledTimes(1);
+    expect(box(block).hasAttribute("popover")).toBe(false);
   });
 
   test("closing returns the reader to where they were, and the note below never moved", () => {
