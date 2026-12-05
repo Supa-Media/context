@@ -1,5 +1,5 @@
 /**
- * The Projects page redesign behind `projects.redesign` (`projectsLook.ts`):
+ * The Projects page redesign (`projectsLook.ts`), launched for everyone:
  * a project's rank (`priority: 3`, 1 = top) and percent (`percent: 80`) are
  * read from its front matter, and with the redesign on, ranked projects sort
  * first. Off, the order is exactly as before: priority, then newest.

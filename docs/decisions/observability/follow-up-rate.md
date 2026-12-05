@@ -67,3 +67,29 @@ scan chain #164 to #175, the auto-merge sweep #253 to #277, the tex-folder sweep
 What a simplification would cost: dropping the line makes a live-only step unmergeable; dropping the guard returns
 workflow steps to being tried on main. `node scripts/check-workflow-step-tests.mjs --self-test` fails when the run
 blocks, the added lines or the exemption stop being read.
+
+## The second guard: an `incomplete` follow-up proves its case (2026-12-05)
+
+Bug Basher as DevOps lead, the fix-rate step committed to Hermes. From the workflow-step guard's merge (05:34 UTC)
+to 16:00 UTC on Dec 5, 26 of the 57 pull requests merged into Context and Tex were follow-ups, 23 of them
+`incomplete`, and only one touched a workflow. Most came in chains (context#307, #310, #312; tex#508, #523, #526,
+#549; tex#492, #536, #543), each fix finding the next missed case on main.
+
+- **`scripts/pr-follows.mjs`, in Fast repository guards (and Tex's Typecheck and test):** a pull request whose
+  `Follows:` kind is `incomplete` must add or change a test, or carry a description line
+  `Missed case tested: <the run's link, or how it ran>` (`Workflow step tested:` counts too). A test is a test file
+  (`*.test.*`, `*.spec.*`, a `test/`, `tests/` or `__tests__/` folder), a case a test reads (a `cases/` folder, a
+  bench `cases.json`), or a case added inside a script's own `function selfTest(`. A deleted test does not count.
+- **A revert needs neither:** a line of its own `Reverts #N` says the pull request removes the change rather than
+  finishing it.
+- **Editing the line re-runs the guards** (`scripts/pr-description.mjs`), like the `Follows:` line.
+
+Backtest, over every `incomplete` follow-up merged Nov 28 to Dec 5 (93 in Context, 70 in Tex): it flags 16 (context#129,
+#138, #142, #165, #167, #173, #175, #180, #272; tex#433, #436, #459, #472, #476, #480, #490), and four of them were
+themselves followed by another fix within the chain (#165, #173, tex#433, tex#472). Dec 5's 24 after 05:34 UTC all
+pass: each changed a test or was a revert. So this holds the floor (a fix with nothing that runs its case cannot
+merge); it does not make the test catch the next case, and today's chains had tests and still grew.
+
+What a simplification would cost: dropping the line makes a fix whose case only a live run can show unmergeable;
+dropping the revert exemption slows the 15-minute revert. `node scripts/pr-follows.mjs --self-test` fails when the
+kind, the test paths, the selfTest range, the line or the revert exemption stop being read.

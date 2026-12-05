@@ -11,7 +11,6 @@ import type { ActionCtx } from "../../../_generated/server";
 import { callerId } from "./access";
 import { parseFormBlocks } from "../../../../mcp/src/forms.js";
 import type { OperationResult } from "./operationTypes";
-import { narrowNewAnswersSheets } from "./visibility";
 
 /**
  * Save a note. Requires `editor`.
@@ -51,8 +50,6 @@ export async function writeNoteHandler(
       expectedEtag: args.expectedEtag,
     },
   })) as Extract<OperationResult, { kind: "written" }>;
-  // A form's new answers sheet is made the owners' alone before anyone is told it exists (`narrowNewAnswersSheets`).
-  await narrowNewAnswersSheets(ctx, { workspaceId: args.workspaceId, actorUserId, paths: result.forms?.created ?? [] });
 
   // Paths and an outcome. Never the text — the schema's flat-scalar `details`
   // makes an accidental `{ body }` impossible, and this is the deliberate

@@ -8,6 +8,14 @@ name: Preview sign-in code
 # runner, never printed (this repository's Actions logs are public). The preview
 # itself still holds no mail key. See packages/sandbox/src/sign-in-code.mjs and
 # docs/preview-sandbox.md.
+#
+# The job binds `preview-mail`, not `preview` (2026-12-05): an environment of
+# its own, restricted to main, holding RESEND_API_KEY beside the preview names
+# this job reads (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
+# CONVEX_PREVIEW_DEPLOY_KEY, and AUTH_EMAIL_FROM). The mail key then lives in
+# no repository-level secret and never in the `preview` environment, which
+# packages/sandbox/src/guards.mjs keeps free of it. Held by
+# packages/sandbox/src/mail-environment.test.mjs.
 on:
   workflow_dispatch:
     inputs:
@@ -36,7 +44,7 @@ concurrency:
 jobs:
   issue:
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
-    environment: preview
+    environment: preview-mail
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5

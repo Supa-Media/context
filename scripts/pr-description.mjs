@@ -3,7 +3,7 @@
  * A pull request description edit used to re-run Fast repository guards,
  * because it listened for `edited`. That cancelled an in-progress run. The
  * guards no longer listen for `edited`. `.github/workflows/pr-description.yml`
- * does, and re-runs them only when the "Follows:" line changed. (Tex's replay
+ * does, and re-runs them only when the "Follows:" or "Missed case tested:" line changed. (Tex's replay
  * gate and its owner's skip line moved to Supa-Media/tex with the Tex split.)
  *
  * Other lines the guards read are read from the live description on the next
@@ -17,23 +17,24 @@
 import { execFileSync } from "node:child_process";
 
 import { mergeGroupPr } from "./merge-group.mjs";
-import { LINE as FOLLOWS_LINE } from "./pr-follows.mjs";
+import { CASE_LINE, LINE as FOLLOWS_LINE } from "./pr-follows.mjs";
 export const WORKFLOWS = ["fast-guards.yml"];
 const RUNNING = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 
 /** The "Follows:" line, trimmed, or "" (`scripts/pr-follows.mjs`): only Fast repository guards reads it. */
-export function followsLine(body) {
+export function followsLine(body, start = FOLLOWS_LINE) {
   return (
     String(body ?? "")
       .split(/\r?\n/)
       .map((text) => text.trim())
-      .find((text) => text.toLowerCase().replace(/^[-*]\s+/, "").replace(/\*\*/g, "").startsWith(FOLLOWS_LINE.toLowerCase())) ?? ""
+      .find((text) => text.toLowerCase().replace(/^[-*]\s+/, "").replace(/\*\*/g, "").startsWith(start.toLowerCase())) ?? ""
   );
 }
 
-/** The workflows a description edit re-runs: the guards, when the "Follows:" line changed. */
+/** The workflows a description edit re-runs: the guards, when the "Follows:" or "Missed case tested:" line changed. */
 export function workflowsToRerun(before, after) {
-  return followsLine(before) !== followsLine(after) ? WORKFLOWS : [];
+  const changed = [FOLLOWS_LINE, CASE_LINE].some((start) => followsLine(before, start) !== followsLine(after, start));
+  return changed ? WORKFLOWS : [];
 }
 
 /**
@@ -69,6 +70,7 @@ function selfTest() {
     ["a Follows line changed re-runs only the guards", workflowsToRerun("Follows: none", "Follows: #3 (other)").join() === "fast-guards.yml"],
     ["prose around the same Follows line re-runs nothing", workflowsToRerun("Follows: none", "More\nFollows: none").length === 0],
     ["a removed Follows line re-runs the guards", workflowsToRerun("Follows: none", "Intro").join() === "fast-guards.yml"],
+    ["a Missed case tested line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nMissed case tested: run 5 on the branch").join() === "fast-guards.yml"],
     ["no pull request uses the event body", liveBody({ pr: "", eventBody: "event", run: () => "live" }) === "event"],
     ["a live read wins", liveBody({ pr: "1", eventBody: "event", run: () => "live\n" }) === "live"],
     ["a failed live read keeps the event body", liveBody({ pr: "1", eventBody: "event", run: () => { throw new Error("no"); } }) === "event"],

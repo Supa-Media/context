@@ -627,14 +627,13 @@ writes a new object needs no new numbers in the file, which is what made every
 other item here expensive.
 
 
-## The Projects page's ranked List may group and filter, behind its flag
+## The Projects page's ranked List may group and filter
 
 **Approved for a staff build 2026-12-05 by the owner ("just go ahead and build this"), after two working mocks were reviewed.**
 
 A folder List has no filter bar and no groups (`rowExtras.tsx`'s header); the
 earlier List drew both and was "pretty cluttered". The Projects folder is the
-one exception, and only behind the `projects.redesign` flag while staff try
-it: projects sit in rank order (`priority: N`, 1 at the top), so the List
+one exception, launched for everyone on 2026-12-05 (the owner, 9:33 AM ET): projects sit in rank order (`priority: N`, 1 at the top), so the List
 groups them as Ranked, Needs a rank and Finished, can group by status, owner
 or area instead, and filters by those three. Every other folder's List is
 unchanged. The page is built from the rows, group heads, faces and pills the
@@ -643,8 +642,7 @@ app already draws; nothing new was drawn for it.
 Two rules from the review rounds hold in the List, the Board and the Lanes:
 a drop changes a project's status, owner or area **only** on a group's head or
 into an empty group (among cards it re-ranks), and every write says which note
-it wrote, by its path, with Undo. If staff keep it, this exception becomes the
-Projects page's rule; if not, turning the flag off removes it.
+it wrote, by its path, with Undo. This exception is the Projects page's rule.
 
 A rank write records who made it. Every write of `priority` from a drop, the
 Board, the List, or the side panel's Up, Down, Remove rank and Rank it last also
