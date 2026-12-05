@@ -1,4 +1,4 @@
-import { agentShownName } from "../../../../faces/botIdentity";
+import { agentShown } from "../../../../faces/botIdentity";
 import { overlaps, type Rect } from "../labels";
 import { HUB_R, type IslandPlace } from "../layout";
 import { highwayAlpha } from "../lod";
@@ -120,7 +120,9 @@ export function drawHubLines(env: DrawEnv): HubMarks | null {
   ctx.setLineDash([1, 5]);
   for (const agent of agents) {
     // Its own colour, by the name it is shown by, never by which AI it is.
-    const tint = botTint(agentShownName(agent.name, agent.bot), style);
+    // An unbound agent is tinted by its person's handle, the colour its face's ground already has.
+    const shown = agentShown(agent.name, agent.bot);
+    const tint = botTint(shown.kind === "unbound" ? shown.person : shown.bot.name, style);
     const a = env.screen(agent.at);
     ctx.strokeStyle = tint;
     ctx.fillStyle = tint;
@@ -165,7 +167,9 @@ export function drawHubFaces(env: DrawEnv, marks: HubMarks | null): void {
   for (const g of marks.agents) {
     drawFace(ctx, { kind: "agent", id: g.id, name: g.name, ...(g.bot === undefined ? {} : { bot: g.bot }) }, g.at.x, g.at.y, 1.3, style);
     ctx.font = fontOf(style, NAME_SIZE, 600);
-    const name = fitText(ctx, agentShownName(g.name, g.bot).replace(/\s*\([^)]*\)$/, ""), NAME_MAX);
+    // An unbound agent keeps "(unbound)": it is never named as the person themselves (Seyi, 2026-12-05).
+    const said = agentShown(g.name, g.bot);
+    const name = fitText(ctx, said.kind === "unbound" ? said.name : said.bot.name.replace(/\s*\([^)]*\)$/, ""), NAME_MAX);
     const w = ctx.measureText(name).width + 6;
     const side = faceR + 6 + w / 2;
     const mid = g.at.y + NAME_SIZE / 2 - 1;

@@ -99,7 +99,9 @@ describe("all workspaces round you", () => {
     const { calls, text } = frame(data());
     expect(text).not.toContain("You");
     expect(text).toContain("Finance");
-    expect(text).toContain("@seyi");
+    // An agent on @seyi's grant with no bot is named "@seyi (unbound)", never @seyi himself (Seyi, 2026-12-05).
+    expect(text).toContain("@seyi (unbound)");
+    expect(text).not.toContain("@seyi");
     expect(calls.some((c) => c.op === "stroke" && c.strokeStyle === palette.zoneLine)).toBe(false);
     for (const name of ["Finance", "@seyi"]) {
       const tint = botTint(name, { palette, font: "", faceFor: null, look: DEFAULT_LOOK });
@@ -163,7 +165,8 @@ describe("all workspaces round you", () => {
       ...Array.from({ length: 6 }, (_, k) => ({ id: `a${k}`, name: k === 0 ? long : `Assistant number ${k}`, workspaceIds: ["ws-a"] })),
     ];
     const { calls } = frame(data({ hub: { ...HUB, agents } }), 1200, 800);
-    const isName = (t: string) => agents.some((a) => a.name === t || (t.endsWith("…") && a.name.startsWith(t.slice(0, -1))));
+    const shownAs = (name: string) => (name.startsWith("@") ? `${name} (unbound)` : name);
+    const isName = (t: string) => agents.some((a) => shownAs(a.name) === t || (t.endsWith("…") && shownAs(a.name).startsWith(t.slice(0, -1))));
     const names = calls.filter((c) => c.op === "fillText" && String(c.font).startsWith("600 12px") && isName(String(c.args[0])));
     const rects = names.map((c) => {
       const text = String(c.args[0]);

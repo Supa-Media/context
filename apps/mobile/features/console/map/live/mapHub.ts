@@ -1,4 +1,4 @@
-import { agentShownName } from "../../faces/botIdentity";
+import { agentShown } from "../../faces/botIdentity";
 import { CONSOLE_CLIENT_NAME, toolNameOf } from "./agentKind";
 import type { MapHub } from "./types";
 
@@ -49,7 +49,9 @@ export function hubFrom(input: {
     if (one.workspaceId === undefined || !known.has(one.workspaceId)) continue;
     if (toolNameOf(one.name) === CONSOLE_CLIENT_NAME) continue;
     // One face per bot, else per person: two lines of the same bot are one agent at work.
-    const key = one.bot ?? agentShownName(one.name);
+    // Keyed by the bot, else by the person whose grant it is on: an internal id, never drawn (the face and name are
+    // `agentShown`'s, "@seyi (unbound)").
+    const key = one.bot ?? hubKey(one.name);
     const agent = agents.get(key) ?? { id: `agent:${key}`, name: one.name, ...(one.bot === undefined ? {} : { bot: one.bot }), workspaceIds: [] };
     if (!agent.workspaceIds.includes(one.workspaceId)) agent.workspaceIds.push(one.workspaceId);
     agents.set(key, agent);
@@ -78,4 +80,10 @@ export function agentsAtWork(
   return actors
     .filter((a) => a.kind === "agent" && (live === null || (a.self === true && live.now - a.at <= AGENT_AT_WORK_MS)))
     .map((a) => ({ name: a.name, ...(a.bot === undefined ? {} : { bot: a.bot }), ...(a.workspaceId === undefined ? {} : { workspaceId: a.workspaceId }) }));
+}
+
+/** One agent at work's key: its bot's name, else its person's handle. */
+function hubKey(name: string): string {
+  const shown = agentShown(name);
+  return shown.kind === "unbound" ? shown.person : shown.bot.name;
 }
