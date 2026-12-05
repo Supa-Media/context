@@ -262,6 +262,21 @@ jobs:
           node scripts/pr-follows.mjs --self-test
           node scripts/pr-follows.mjs
 
+      # A pull request that adds shell logic to a workflow's run steps changes a test that runs that step, or says how
+      # the step ran before the merge: workflow steps are otherwise first run on main, which made them twice as likely
+      # to need a follow-up fix (docs/decisions/observability/follow-up-rate.md, 2026-12-05).
+      - name: New workflow step logic has a test or a stated run
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          TEX_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -f "$RUNNER_TEMP/pr-body" ]; then TEX_PR_BODY="$(cat "$RUNNER_TEMP/pr-body")"; export TEX_PR_BODY; fi
+          if [ -n "${BASE_SHA:-}" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          node scripts/check-workflow-step-tests.mjs --self-test
+          node scripts/check-workflow-step-tests.mjs
+
       # Everything a pull request's preview creates has a teardown and a gone-check (packages/sandbox/src/resources.mjs):
       # a new binding kind, Workflow, Worker or Cloudflare API family fails here until it is registered.
       - name: Every preview resource has a teardown
