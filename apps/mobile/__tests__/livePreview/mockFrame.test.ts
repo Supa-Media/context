@@ -8,7 +8,7 @@ import { decorationsFor, markdownLanguage } from "../../features/console/files/l
 import { HtmlPreviewWidget, htmlPreviews } from "../../features/console/files/livePreview/htmlPreview";
 import { imageRows } from "../../features/console/files/imageBlock";
 import { HEARTBEAT_TIMEOUT_MS, MAX_HEIGHT, MIN_HEIGHT, readFrameMessage, renderMessage, sandboxOrigin, themeMessage } from "../../features/console/files/mockFrame/bridge";
-import { deviceWord, fullLayout, initialMode, inlineLayout, pinShows } from "../../features/console/files/mockFrame/device";
+import { BEZEL, INLINE_PHONE_MAX, PHONE_MARGIN, deviceWord, fullLayout, initialMode, inlineLayout, inlinePhoneWidth, pinShows } from "../../features/console/files/mockFrame/device";
 import { mockEmbedDevice } from "../../features/console/files/mockFrame/embedName";
 import { htmlPreviewDevice } from "../../features/console/files/livePreview/htmlPreview";
 import { forgetDeviceChoices } from "../../features/console/files/mockFrame/stage";
@@ -174,6 +174,24 @@ describe("devices", () => {
     expect(phone.left + (390 * phone.scale) / 2).toBeCloseTo(360, 0);
   });
 
+  test("inline, a phone is at most 640 tall and its stage only as wide as the phone, so the box hugs it", () => {
+    expect(INLINE_PHONE_MAX).toBe(640);
+    // A tall window: the stage stops at 640, the phone scaled to fit under it, and full screen is full size.
+    const phone = inlineLayout("mobile", 800, 2000);
+    expect(phone.stageHeight).toBeLessThanOrEqual(640);
+    expect(fullLayout("mobile", 1440, 2000, false).scale).toBe(1);
+    // The stage is the phone and its margin: no wide gutters in an 800 column.
+    const width = inlinePhoneWidth(800, 2000);
+    expect(width).toBe(Math.ceil((390 + BEZEL * 2) * phone.scale + PHONE_MARGIN * 2));
+    expect(width).toBeLessThan(360);
+    // Laid out in that stage, the phone sits at its margin, at the same scale.
+    const hugged = inlineLayout("mobile", width, 2000);
+    expect(hugged.scale).toBe(phone.scale);
+    expect(hugged.left).toBeCloseTo(PHONE_MARGIN + BEZEL * phone.scale, 0);
+    // A column narrower than the phone keeps the column's width.
+    expect(inlinePhoneWidth(200, 2000)).toBeLessThanOrEqual(200);
+  });
+
   test("full screen, Desktop fills the window edge to edge; pinning, it is exactly 1440 by 900; Mobile is the phone, never larger than life", () => {
     // 1920 by 1036 under the bar: 1440 wide at 4/3, as tall as the window allows, so nothing is blank below.
     const fill = fullLayout("desktop", 1920, 1036, false);
@@ -247,6 +265,9 @@ describe("the frame", () => {
     expect([screen.style.width, screen.style.height]).toEqual(["390px", "844px"]);
     expect(block.querySelector(".cm-lp-mock-phone")).not.toBeNull();
     expect(block.querySelector(".cm-lp-mock")!.getAttribute("data-mode")).toBe("mobile");
+    // Inline, the box hugs the phone: centred, its stage given the phone's width.
+    expect(block.querySelector(".cm-lp-mock")!.classList.contains("is-phone-inline")).toBe(true);
+    expect(block.querySelector<HTMLElement>(".cm-lp-mock-body")!.style.width).toMatch(/^\d+px$/);
     expect(frame()).toBe(iframe);
     expect(iframe.getAttribute("src")).toBe(src);
     // A redraw of the same mock (a keystroke elsewhere in the note) keeps the reader's choice.
@@ -255,6 +276,8 @@ describe("the frame", () => {
     block.querySelector<HTMLButtonElement>('.cm-lp-mock-device[data-device="desktop"]')!.click();
     expect(block.querySelector(".cm-lp-mock-phone")).toBeNull();
     expect(screen.style.width).toBe("1440px");
+    expect(block.querySelector(".cm-lp-mock")!.classList.contains("is-phone-inline")).toBe(false);
+    expect(block.querySelector<HTMLElement>(".cm-lp-mock-body")!.style.width).toBe("");
   });
 
   test("the page is drawn in the viewer's theme on the app's ground, and told when the theme changes, without a reload", () => {

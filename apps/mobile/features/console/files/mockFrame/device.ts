@@ -29,8 +29,11 @@ export const DEVICES: Readonly<Record<MockDevice, { readonly width: number; read
 export const BEZEL = 12;
 /** Room around the phone, inline and full screen, in page pixels (not scaled). */
 export const PHONE_MARGIN = 16;
-/** The tallest a phone is drawn inline, before the window's own cap: a whole phone at 1:1 is taller than most notes want. */
-export const INLINE_PHONE_MAX = 720;
+/**
+ * The tallest a phone's stage is drawn inline, before the window's own cap: a whole phone at 1:1 is taller than most
+ * notes want. Full screen draws it at full size.
+ */
+export const INLINE_PHONE_MAX = 640;
 
 /** A device word from a fence's info string or an embed's `|alias`, or null. */
 export function deviceWord(words: string): MockDevice | null {
@@ -79,6 +82,15 @@ export function inlineLayout(device: MockDevice, width: number, capHeight: numbe
   const scale = round(Math.min(1, (space - PHONE_MARGIN * 2) / outerW, tall / outerH));
   const left = Math.max(0, (space - outerW * scale) / 2) + BEZEL * scale;
   return { scale, width: size.width, height: size.height, left: round(left), top: round(PHONE_MARGIN + BEZEL * scale), stageHeight: Math.round(outerH * scale + PHONE_MARGIN * 2) };
+}
+
+/**
+ * Inline, the stage a phone needs and no wider: the phone and its margin, so the mock's box hugs it rather than
+ * leaving the column's width empty on both sides. `column` is the room there is; `capHeight` the window's cap.
+ */
+export function inlinePhoneWidth(column: number, capHeight: number): number {
+  const layout = inlineLayout("mobile", column, capHeight);
+  return Math.min(Math.max(1, Math.floor(column)), Math.ceil((DEVICES.mobile.width + BEZEL * 2) * layout.scale + PHONE_MARGIN * 2));
 }
 
 /**

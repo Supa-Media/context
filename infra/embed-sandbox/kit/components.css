@@ -52,6 +52,8 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
 .cx-topbar-title { font-size: 13px; font-weight: 600; color: var(--cx-text); }
 .cx-topbar-path { font-size: 13px; color: var(--cx-chrome-muted); }
 .cx-app-body { display: flex; flex: 1; min-height: 0; background: var(--cx-chrome-surface); }
+/* A mock with no shell (App's default): the page alone, on the note area's ground, as tall as the frame. */
+.cx-app.is-page { background: var(--cx-page-surface); }
 .cx-main { position: relative; flex: 1; min-width: 0; overflow: auto; background: var(--cx-page-surface); }
 
 /* The explorer (console/files/explorer/styles.ts, FileTree.tsx). */
@@ -87,7 +89,8 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
 .cx-fab:active, .cx-fab.is-open { background: var(--cx-accent); border-color: var(--cx-accent); color: var(--cx-ink); }
 
 /* ── A folder page (folderPage/FolderPage.tsx, FolderView.tsx) ── */
-.cx-page { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 800px; margin: 0 auto; padding: 16px; }
+/* The note's measure is 800 of content (frame noteColumnWidth), so the column is 800 plus its padding. */
+.cx-page { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 832px; margin: 0 auto; padding: 16px; }
 .cx-page.is-wide { max-width: none; }
 
 /* The head (folderPage/Head.tsx, AboutBlock.tsx). */
@@ -97,15 +100,18 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
 .cx-head-emoji { font-size: 18px; line-height: 22.5px; }
 .cx-head .cx-note-title { cursor: pointer; }
 .cx-head .cx-note-title:hover { text-decoration: underline; }
-.cx-lede { margin-top: 4px; font-size: 15px; line-height: 23.25px; color: var(--cx-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cx-lede { font-size: 15px; line-height: 23.25px; color: var(--cx-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cx-lede:hover { color: var(--cx-text-2); }
 .cx-propline { display: flex; flex-wrap: wrap; row-gap: 2px; font-size: 13px; line-height: 20.15px; color: var(--cx-text-2); }
 .cx-propline-sep { padding: 0 6px; color: var(--cx-chrome-muted); }
 .cx-rule { height: 1px; background: var(--cx-line); margin: 4px 0; }
 
-/* The List / Board switch (folderPage/Head.tsx ViewSwitch): the app's segmented control. */
-.cx-switch { display: inline-flex; gap: 4px; padding: 3px; border-radius: 8px; background: var(--cx-chip-fill); flex-shrink: 0; }
-.cx-switch-seg { padding: 4px 12px; border-radius: 6px; font-size: 14px; line-height: 20px; color: var(--cx-muted); cursor: pointer; }
+/* The List / Board switch (folderPage/Head.tsx ViewSwitch): the app's segmented control, its StyleSheet exactly:
+   switch { row, center, flexShrink 0, gap 4, padding 3, radius 8, chipFill }, segment { 4 by 12, radius 6 },
+   segmentOn { pageSurface, 0 1px 2px rgba(0,0,0,0.08) }, word { Text "tree": the body face, areasType.value 14 on 20,
+   muted }, wordHover text2, wordOn { text, 600 }. Compact (a phone): gap 2, segments 10 across. */
+.cx-switch { display: inline-flex; flex-direction: row; align-items: center; flex-shrink: 0; gap: 4px; padding: 3px; border-radius: 8px; background: var(--cx-chip-fill); }
+.cx-switch-seg { display: inline-flex; align-items: center; justify-content: center; padding: 4px 12px; border-radius: 6px; font-family: var(--cx-font-body); font-size: 14px; line-height: 20px; font-weight: 400; color: var(--cx-muted); white-space: nowrap; cursor: pointer; }
 .cx-switch-seg:hover { color: var(--cx-text-2); }
 .cx-switch-seg.is-selected, .cx-switch-seg[aria-selected="true"] { background: var(--cx-page-surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); color: var(--cx-text); font-weight: 600; }
 
@@ -131,7 +137,7 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
 .cx-area-tag { max-width: 140px; padding: 1px 6px; border-radius: 6px; background: var(--cx-chip-fill); font-size: 11px; line-height: 17.05px; color: var(--cx-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-fraction { font-size: 11px; line-height: 17.05px; color: var(--cx-chrome-muted); font-variant-numeric: tabular-nums; }
 .cx-faces { display: inline-flex; align-items: center; }
-.cx-faces > .cx-face + .cx-face { margin-left: -4px; }
+.cx-faces > .cx-face + .cx-face { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--cx-page-surface); }
 .cx-pip { width: 7px; height: 7px; border-radius: 4px; background: var(--cx-muted); }
 .cx-pip[data-tone="team"] { background: var(--cx-accent); }
 .cx-pip[data-tone="group"] { background: var(--cx-shared-text); }
@@ -155,10 +161,15 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
 .cx-priority.is-urgent { width: 16px; height: 16px; align-items: center; justify-content: center; border-radius: 4px; background: var(--cx-text); color: var(--cx-ground); font-size: 13px; line-height: 16px; font-weight: 700; }
 .cx-priority.is-none { align-items: center; height: 16px; }
 .cx-priority.is-none > i { width: 8px; height: 1.5px; background: var(--cx-chrome-muted); opacity: 0.6; }
-.cx-face { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 999px; background: var(--cx-surface-3); color: #fff; font-size: 11px; font-weight: 600; line-height: 1; overflow: hidden; box-shadow: 0 0 0 1.5px var(--cx-page-surface); }
-.cx-face.is-small { width: 20px; height: 20px; font-size: 10px; }
-.cx-face.is-nobody { background: transparent; border: 1px dashed var(--cx-line-strong); color: var(--cx-chrome-muted); box-shadow: none; }
-.cx-face.is-agent { border-radius: 7px; background: var(--cx-chip-fill); border: 1px solid var(--cx-line); color: var(--cx-text-2); box-shadow: none; }
+/* Faces (folderPage/Glyphs.tsx OwnerFace, faces/PersonFace.tsx, faces/BotAvatar.tsx). A person is round: their
+   picture, else the Supa mark on the ground their handle picks (faces/defaultFace.ts), never initials. A bot is a
+   tile: its picture, else its initial on chipFill. Nobody is a dashed ring with "?". */
+.cx-face { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 999px; overflow: hidden; background: var(--cx-surface-3); }
+.cx-face > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cx-face.is-bot { border-radius: 6px; }
+.cx-face.is-bot.is-initial { background: var(--cx-chip-fill); border: 1px solid var(--cx-line); color: var(--cx-text-2); font-size: 11px; line-height: 1; font-weight: 700; }
+.cx-face.is-nobody { background: transparent; border: 1px dashed var(--cx-line-strong); color: var(--cx-chrome-muted); font-size: 11px; font-weight: 600; line-height: 1; }
+.cx-face.is-agent { border-radius: 7px; background: var(--cx-chip-fill); border: 1px solid var(--cx-line); color: var(--cx-text-2); }
 
 /* A status word with the app's marker swipe (folderPage/StatusPill.tsx). */
 .cx-status { position: relative; display: inline-flex; align-items: center; padding: 2px 6px; font-size: 12px; line-height: 18.6px; font-weight: 500; color: var(--cx-text); white-space: nowrap; isolation: isolate; }
@@ -176,9 +187,12 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
 
 /* ── The Board (folderPage/Board.tsx) ── */
 .cx-board { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
-.cx-backlog { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--cx-line-strong); font-size: 13px; color: var(--cx-text-2); cursor: pointer; }
+.cx-board.is-wide { width: var(--cx-board-w); margin-left: calc((100% - var(--cx-board-w)) / 2); }
+.cx-backlog-row { display: flex; flex-direction: row; }
+.cx-backlog { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--cx-line-strong); font-size: 13px; line-height: 20.15px; color: var(--cx-text-2); cursor: pointer; }
 .cx-backlog:hover, .cx-backlog.is-open { background: var(--cx-surface-3); }
-.cx-columns { display: flex; gap: 16px; padding-bottom: 8px; overflow-x: auto; }
+.cx-columns { display: flex; gap: 16px; padding-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+.cx-columns::-webkit-scrollbar { display: none; }
 .cx-column { flex: 1 1 0; min-width: 200px; max-width: 280px; display: flex; flex-direction: column; }
 .cx-column-head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-bottom: 8px; border-bottom: 2px solid var(--cx-tone, var(--cx-line-strong)); font-size: 13px; line-height: 20.15px; }
 .cx-column-head[data-status="not-started"] { border-bottom-color: var(--cx-line-strong); }
@@ -258,12 +272,14 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
 @media (max-width: 879px) {
   .cx-sidebar, .cx-rail, .cx-statusbar, .cx-fab { display: none; }
   .cx-page { padding: 8px 25px 24px; }
-  .cx-head-row { flex-wrap: wrap; padding-top: 8px; }
-  .cx-head-row > .cx-switch { order: 3; width: 100%; }
+  .cx-head-row { flex-wrap: wrap; row-gap: 8px; padding-top: 8px; }
+  /* On a phone the switch gets its own line under the large title (Head.tsx switchRow), as wide as its words. */
+  .cx-head-title { flex-basis: 100%; }
+  .cx-head-row > .cx-switch { order: 3; }
   .cx-head .cx-note-title { font-size: 28px; line-height: 32.2px; font-weight: 700; letter-spacing: -0.56px; }
   .cx-lede { -webkit-line-clamp: 3; }
   .cx-switch { gap: 2px; }
-  .cx-switch-seg { padding: 4px 10px; flex: 1; text-align: center; }
+  .cx-switch-seg { padding: 4px 10px; }
   .cx-list { background: var(--cx-card-surface); border-radius: 16px; overflow: hidden; }
   .cx-list-head { padding-left: 16px; }
   .cx-list-col.is-name { padding-left: 0; }
@@ -272,7 +288,8 @@ html[data-cx-ground] body { margin: 0; min-height: 100%; }
   .cx-row-chev { display: none; }
   .cx-row .cx-row-name { font-size: 16px; line-height: 22.4px; }
   .cx-row .cx-area-tag, .cx-row .cx-fraction { display: none; }
-  .cx-column { flex: 0 0 264px; max-width: none; }
+  .cx-board.is-wide { width: auto; margin-left: 0; }
+  .cx-column { flex: 0 0 264px; min-width: 264px; max-width: 264px; }
   .cx-box { border-radius: 16px; }
   .cx-beside { display: block; }
   .cx-panel, .cx-panel.is-over { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 85vh; border-radius: 16px 16px 0 0; z-index: 10; box-shadow: var(--cx-shadow-rising); }

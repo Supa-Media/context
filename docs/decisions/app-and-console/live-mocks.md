@@ -212,22 +212,22 @@ Card, Button, StatusBar, the rail, the explorer, the + button). Bundling the
 real components with react-native-web was not taken: BoardCard alone pulls
 in drag, note intent, router and context providers, and the result would put
 React and react-native-web (well over 200 KB) in every mock to draw what a
-stylesheet draws. Budget: about 34 KB of CSS (not minified, so the token
-values stay exactly the app's) and 24 KB of script, plus 259 KB of fonts
-fetched only when a face is used. `apps/mobile/__tests__/livePreview/mockKit.test.ts`
+stylesheet draws. Budget, measured: 36.8 KB of CSS (8.2 KB gzipped; not
+minified, so the token values stay exactly the app's) and 26.3 KB of script
+(8.0 KB gzipped), plus 265 KB of fonts fetched only when a face is used and
+7.2 KB of face pictures. `apps/mobile/__tests__/livePreview/mockKit.test.ts`
 fails when a token changes without a rebuild (`node scripts/build-mock-kit.mjs`).
 
 The API, `window.ContextUI`:
 
 ```js
-const { mount, App, Sidebar, Page, NoteHeader, Board, List } = ContextUI;
+const { mount, App, Page, NoteHeader, Board, List } = ContextUI;
 mount("#app", (state, set) => App({
-  sidebar: Sidebar({ items: [{ label: "projects", folder: true, open: true, selected: true }] }),
   main: Page({ children: [
     NoteHeader({ title: "Projects", tabs: { items: ["List", "Board"], value: state.view, onChange: (view) => set({ view }) } }),
     state.view === "Board"
-      ? Board({ columns: [{ name: "In progress", cards: [{ id: "a", title: "Launch", owner: "Ada", percent: 60 }] }] })
-      : List({ rows: [{ id: "a", name: "Launch", status: "In progress", owner: "Ada" }] }),
+      ? Board({ backlog: { count: 2 }, columns: [{ name: "In progress", cards: [{ id: "a", title: "Launch", owner: "@ada", done: 1, total: 3 }] }] })
+      : List({ rows: [{ id: "a", name: "Launch", status: "In progress", owner: "@ada" }] }),
   ] }),
 }), { view: "Board" });
 ```
@@ -241,11 +241,34 @@ draws once; `mount` keeps state and draws again on `set`. Components:
 and `icon(name)`; `ContextUI.tokens` holds the palettes. The worked example
 is [live-mocks-example.md](./live-mocks-example.md).
 
+**The page, not the window, unless a mock asks** (2026-12-05). A mock sits in
+a note that already has the app's chrome round it, so `App({ main })` draws
+the page alone, on the note area's ground. `App({ shell: true, sidebar, ... })`
+draws the whole window: the top bar, the explorer, the right rail, the status
+bar and the + (each `false` to leave out). The Board is as wide as the app's
+(`pageMeasures.ts` `boardWidth`: past the 800 column, centred, with the
+Backlog box over it); a phone's columns are 264 wide and scroll sideways, as
+the app's do, and the switch sits on its own line under the large title.
+
+**Faces are the app's** (2026-12-05). `Face({ handle })` draws a bundled
+picture when the kit carries one for that handle (`infra/embed-sandbox/kit/avatars/<handle>.webp`,
+64 pixels, served at `/kit/faces/avatars/` from the sandbox's own origin, so
+`img-src` names that origin and nothing else). Otherwise it falls back as the
+app does: a person is the Supa mark (`faces/faceLogo.ts`) on the ground
+`defaultFace.ts`'s hash picks from `DEFAULT_FACE_GROUNDS`, a bot
+(`bot: true`) its initial on a tile, nobody a dashed "?". The kit carries no
+bot's picture yet: a bot's logo is an upload in its workspace, team content,
+and this repository is public, so a picture is added there only once the
+workspace that owns the bot chooses to publish it.
+
 ### Devices
 
 A mock is drawn on a device (`mockFrame/device.ts`, `stage.ts`): **Desktop**,
 a 1440 by 900 viewport scaled to the note's column (16:10), or **Mobile**, a
-390 by 844 phone in a bezel, centred and scaled to fit. The frame is always
+390 by 844 phone in a bezel, centred and scaled to fit. Inline, a phone's
+stage is at most 640 tall and the mock's box hugs the phone (and its header),
+centred in the column, so there are no wide gutters either side; full screen
+draws it at full size. The frame is always
 laid out at the device's own size and scaled with a transform, so it is the
 same page at any width, and switching (the Desktop | Mobile control left of
 Comment, drawn as the app's segmented control) restyles the frame's box and
@@ -296,6 +319,10 @@ thread as an ordinary one). Agents pass `pin.viewport` (`desktop` or
 - `'self'` instead of the named origin in the CSP: the kit does not load
   where the browser matches `'self'` against the sandbox's opaque origin.
 - Hand-copying token values into the kit: they drift from the app.
+- Drawing the shell by default: a mock in a note shows the app's chrome
+  inside the app's chrome.
+- Initials, or a hash of the kit's own, for a face: a person's face in a mock
+  is not the face the app gives them.
 
 **The tests that fail:** `mockKit.test.ts` (the kit is the tokens),
 `mockFrame.test.ts` (devices, the switch never reloading, the theme, `plain`),
@@ -310,4 +337,8 @@ The browser suite (`e2e/webkit`) builds its fixture with no sandbox, and its
 fixture note is the attacker-written one the still preview is proven
 against, so the top layer's coverage (a point on the rail, the + and the
 status bar hits the mock) was measured in Chromium against the real widget
-and Worker locally, not in CI. A pin does not follow the mock's own scroll.
+and Worker locally, not in CI. On 2026-12-05 the same was measured in the
+real app: the e2e fixture build exported with `EXPO_PUBLIC_EMBED_SANDBOX_ORIGIN`
+naming a local `wrangler dev` of the Worker, the example fence typed into a
+note, and the fixture's real Projects board laid beside the kit's at 1440 by
+900 and 390 by 844 (a local script, not a spec). A pin does not follow the mock's own scroll.

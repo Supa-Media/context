@@ -16,7 +16,7 @@
  *    no storage, no reach into any origin's data, ours or the app's.
  *  - `connect-src 'none'` and `default-src 'none'`: no fetch, XHR, WebSocket,
  *    beacon or remote image. `img-src data: blob:` for drawn art. Scripts,
- *    styles and fonts may also come from this Worker's own origin, named
+ *    styles, fonts and the kit's face pictures may also come from this Worker's own origin, named
  *    exactly (a sandboxed document's own origin is opaque, so `'self'` alone
  *    is not relied on): that is the kit, static files that read nothing.
  *  - `form-action 'none'`: a form in a mock cannot post anywhere.
@@ -24,11 +24,12 @@
  */
 
 import { KIT_CSS_PATH, KIT_JS_PATH, shellDocument } from "./frame.js";
-import { KIT_CSS, KIT_FONTS, KIT_JS } from "./kit.generated.js";
+import { KIT_CSS, KIT_FACES, KIT_FONTS, KIT_JS } from "./kit.generated.js";
 
 export const FRAME_PATH = "/v1/frame";
 export const HEALTH_PATH = "/health";
 export const KIT_FONT_PREFIX = "/kit/fonts/";
+export const KIT_FACE_PREFIX = "/kit/faces/";
 
 /** One `frame-ancestors` source: an https origin, a `*.` host, or localhost on any port. */
 const ANCESTOR = /^(?:https:\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+|http:\/\/localhost(?::(?:\d{1,5}|\*))?)$/;
@@ -58,7 +59,7 @@ export function contentSecurityPolicy(allowed, self = null) {
     `script-src 'unsafe-inline'${kit}`,
     `style-src 'unsafe-inline'${kit}`,
     `font-src${kit || " 'none'"}`,
-    "img-src data: blob:",
+    `img-src data: blob:${kit}`,
     "connect-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",
@@ -84,8 +85,8 @@ const KIT_HEADERS = {
   ...SECURITY_HEADERS,
 };
 
-function fontBytes(name) {
-  const base64 = Object.prototype.hasOwnProperty.call(KIT_FONTS, name) ? KIT_FONTS[name] : null;
+function fileBytes(files, name) {
+  const base64 = Object.prototype.hasOwnProperty.call(files, name) ? files[name] : null;
   if (base64 === null) return null;
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -98,8 +99,13 @@ export function kitFile(pathname) {
   if (pathname === KIT_CSS_PATH) return { type: "text/css; charset=utf-8", body: KIT_CSS };
   if (pathname === KIT_JS_PATH) return { type: "text/javascript; charset=utf-8", body: KIT_JS };
   if (pathname.startsWith(KIT_FONT_PREFIX)) {
-    const bytes = fontBytes(pathname.slice(KIT_FONT_PREFIX.length));
+    const bytes = fileBytes(KIT_FONTS, pathname.slice(KIT_FONT_PREFIX.length));
     if (bytes !== null) return { type: "font/woff2", body: bytes };
+  }
+  if (pathname.startsWith(KIT_FACE_PREFIX)) {
+    const name = pathname.slice(KIT_FACE_PREFIX.length);
+    const bytes = fileBytes(KIT_FACES, name);
+    if (bytes !== null) return { type: name.endsWith(".png") ? "image/png" : "image/webp", body: bytes };
   }
   return null;
 }

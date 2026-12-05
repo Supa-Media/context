@@ -3,6 +3,9 @@ import { join } from "node:path";
 import { describe, expect, test } from "@jest/globals";
 import { darkColors, darkShadows, lightColors, lightShadows, pointerType, radii, space, touchType } from "../../features/design/tokens";
 import { darkPhoneColors, lightPhoneColors } from "../../features/design/tokens/phoneColors";
+import { DEFAULT_FACE_GROUNDS } from "../../features/design/tokens/colors";
+import { faceIndex } from "../../features/console/faces/defaultFace";
+import { FACE_LOGO_DARK, FACE_LOGO_LIGHT } from "../../features/console/faces/faceLogo";
 
 /**
  * THE LIVE-MOCK LOOK KIT IS THE APP'S OWN TOKENS (`scripts/build-mock-kit.mjs`,
@@ -19,6 +22,8 @@ import { darkPhoneColors, lightPhoneColors } from "../../features/design/tokens/
  */
 
 const GENERATED = readFileSync(join(__dirname, "../../../../infra/embed-sandbox/src/kit.generated.js"), "utf8");
+const JS = JSON.parse(/export const KIT_JS = (".*");\n/.exec(GENERATED)![1]!) as string;
+const FACES = JSON.parse(/export const KIT_FACES = (\{.*\});\n/.exec(GENERATED)![1]!) as Record<string, string>;
 const CSS = JSON.parse(/export const KIT_CSS = (".*");\n/.exec(GENERATED)![1]!) as string;
 
 const kebab = (name: string): string => name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([a-zA-Z])([0-9])/g, "$1-$2").toLowerCase();
@@ -74,5 +79,18 @@ describe("the look kit", () => {
     expect(CSS).toContain('font-family: "JetBrains Mono"');
     expect(CSS).toContain('font-family: "Libron"');
     expect(CSS.match(/url\(([^)]+)\)/g)!.every((url) => url.startsWith('url("/kit/fonts/'))).toBe(true);
+  });
+
+  test("a person's face is the app's: the Supa mark in the app's two inks, on the ground the app's hash picks", () => {
+    expect(FACES["mark-dark.png"]).toBe(FACE_LOGO_DARK.replace("data:image/png;base64,", ""));
+    expect(FACES["mark-light.png"]).toBe(FACE_LOGO_LIGHT.replace("data:image/png;base64,", ""));
+    // Run the kit as the sandbox does, and read what it holds.
+    const sandbox: { ContextUI?: { faceIndex: (name: string) => number; tokens: { faceGrounds: unknown }; avatars: unknown } } = {};
+    const documentStub = { documentElement: { getAttribute: () => null, setAttribute: () => undefined } };
+    new Function("window", "document", JS)(Object.assign(sandbox, { addEventListener: () => undefined }), documentStub);
+    expect(sandbox.ContextUI!.tokens.faceGrounds).toEqual(DEFAULT_FACE_GROUNDS);
+    expect(Array.isArray(sandbox.ContextUI!.avatars)).toBe(true);
+    // The kit's own copy of faceIndex, run on handles, answers as the app's does.
+    for (const handle of ["@seyi", "seyi", "@Shyoh", "sayo", "jon", "shay", "layomi", "grok-bot", ""]) expect([handle, sandbox.ContextUI!.faceIndex(handle)]).toEqual([handle, faceIndex(handle)]);
   });
 });

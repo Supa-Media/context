@@ -174,29 +174,72 @@
     return h("span", { class: "cx-priority", "aria-label": "Priority " + level }, h("i", { class: lit >= 1 && "is-lit" }), h("i", { class: lit >= 2 && "is-lit" }), h("i", { class: lit >= 3 && "is-lit" }));
   }
 
-  // OwnerFace's twelve grounds (folderPage/Glyphs.tsx).
-  var GROUNDS = ["#E5484D", "#F76B15", "#FFC53D", "#99D52A", "#30A46C", "#12A594", "#7CE2FE", "#0588F0", "#3E63DD", "#8E4EC6", "#D6409F", "#8D6E63"];
-  function hash(text) {
-    var value = 0;
-    for (var i = 0; i < text.length; i += 1) value = (value * 31 + text.charCodeAt(i)) >>> 0;
-    return value;
+  /*
+    Faces, as the app draws them (folderPage/Glyphs.tsx OwnerFace; faces/PersonFace.tsx, defaultFace.ts, BotAvatar.tsx).
+    The kit carries pictures as static files on its own origin (/kit/faces/), so a mock reads nothing from anywhere:
+    the bundled avatars by handle (`ContextUI.avatars`, built from infra/embed-sandbox/kit/avatars/), and the Supa mark
+    a person has before they choose a picture. A handle with no bundled picture falls back exactly as the app does:
+    a person is the Supa mark on the ground their handle picks, a bot its initial on a tile, nobody a dashed "?".
+  */
+  var FACES = "/kit/faces/";
+  function handleKey(text) {
+    return String(text || "").split("·")[0].trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   }
-  /** Face({ name, size, agent }): a person's face (their initial on their colour), an agent's, or nobody's. */
+  /** defaultFace.ts faceIndex: FNV-1a over the lowercase handle without its @, then Murmur3's finaliser. */
+  function faceIndex(name, count) {
+    var key = String(name || "").trim().replace(/^@/, "").toLowerCase();
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < key.length; i += 1) {
+      hash ^= key.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    hash ^= hash >>> 16;
+    hash = Math.imul(hash, 0x85ebca6b) >>> 0;
+    hash ^= hash >>> 13;
+    hash = Math.imul(hash, 0xc2b2ae35) >>> 0;
+    hash ^= hash >>> 16;
+    return (hash >>> 0) % count;
+  }
+  function picture(src) {
+    return h("img", { src: src, alt: "", draggable: "false" });
+  }
+  /**
+   * Face({ handle, name, size, bot }): a face. `handle` ("grok-bot", "@seyi") picks a bundled picture when the kit
+   * carries one (`ContextUI.avatars` lists them); a bundled picture is a bot's, drawn as its tile. `bot: true` draws a
+   * handle with no picture as a bot (its initial on a tile); otherwise it is a person (the Supa mark on their ground).
+   * No handle and no name is nobody. `size` is pixels (24 by default; "small" is 20).
+   */
   function Face(o) {
-    var opts = typeof o === "string" ? { name: o } : o || {};
-    var small = opts.size === "small" || opts.size === 20;
-    if (!opts.name) return h("span", { class: ["cx-face is-nobody", small && "is-small"], title: "Nobody" }, "?");
-    if (opts.agent) return h("span", { class: ["cx-face is-agent", small && "is-small"], title: opts.name }, icon("bot", small ? 12 : 15));
-    var name = String(opts.name).replace(/^@/, "");
-    var ground = GROUNDS[hash(name) % GROUNDS.length];
-    var dark = ground === "#FFC53D" || ground === "#99D52A" || ground === "#7CE2FE";
-    return h("span", { class: ["cx-face", small && "is-small"], title: name, style: { background: ground, color: dark ? "#1A1714" : "#fff" } }, name.charAt(0).toUpperCase());
+    var opts = typeof o === "string" ? { handle: o } : o || {};
+    var size = opts.size === "small" ? 20 : typeof opts.size === "number" ? opts.size : 24;
+    var box = { width: size + "px", height: size + "px" };
+    var who = opts.handle || opts.name || "";
+    var label = String(opts.name || who).replace(/^@/, "");
+    if (!who) return h("span", { class: "cx-face is-nobody", style: Object.assign({ fontSize: Math.max(9, Math.round(size * 0.46)) + "px" }, box), title: "Nobody", "aria-hidden": "true" }, "?");
+    if (opts.agent) return h("span", { class: "cx-face is-agent", style: box, title: label, "aria-hidden": "true" }, icon("bot", Math.round(size * 0.62)));
+    var key = handleKey(who);
+    var bundled = (window.ContextUI && window.ContextUI.avatars) || [];
+    var radius = Math.min(7, Math.round(size / 4)) + "px";
+    if (key && bundled.indexOf(key) >= 0) {
+      return h("span", { class: "cx-face is-bot", style: Object.assign({ borderRadius: radius }, box), title: label, "data-handle": key, "aria-hidden": "true" }, picture(FACES + "avatars/" + key + ".webp"));
+    }
+    if (opts.bot) {
+      return h(
+        "span",
+        { class: "cx-face is-bot is-initial", style: Object.assign({ borderRadius: radius, fontSize: Math.max(9, Math.round(size * 0.46)) + "px" }, box), title: label, "data-handle": key, "aria-hidden": "true" },
+        (label.charAt(0) || "?").toUpperCase(),
+      );
+    }
+    var grounds = (window.ContextUI && window.ContextUI.tokens && window.ContextUI.tokens.faceGrounds) || [["#3E63DD", "light"]];
+    var ground = grounds[faceIndex(who, grounds.length)];
+    return h("span", { class: "cx-face", style: Object.assign({ background: ground[0] }, box), title: label, "data-handle": key, "aria-hidden": "true" }, picture(FACES + "mark-" + ground[1] + ".png"));
   }
   function Faces(o) {
     var names = Array.isArray(o) ? o : (o && o.names) || [];
     var max = (o && o.max) || 2;
-    if (names.length === 0) return Face({ size: "small" });
-    var shown = names.slice(0, max).map(function (name) { return Face({ name: name, size: "small" }); });
+    var size = (o && o.size) || "small";
+    if (names.length === 0) return Face({ size: size });
+    var shown = names.slice(0, max).map(function (name) { return Face(typeof name === "object" ? Object.assign({ size: size }, name) : { handle: name, size: size }); });
     return h("span", { class: "cx-faces" }, shown, names.length > max ? h("span", { class: "cx-fraction", style: { marginLeft: "4px" } }, "+" + (names.length - max)) : null);
   }
 
@@ -351,10 +394,15 @@
     var pct = percentOf(card);
     var fraction = typeof card.done === "number" && typeof card.total === "number" ? card.done + "/" + card.total : pct === null ? null : pct + "%";
     var hasTop = card.priority !== undefined || card.tag;
+    var owners = card.owners || (card.owner ? [card.owner] : []);
+    var ownerFace = function (owner) {
+      if (owner === undefined) return {};
+      return typeof owner === "object" ? owner : { handle: owner, bot: card.ownerBot === true };
+    };
     return h(
       "div",
       {
-        class: ["cx-card", group === "done" && "is-done", opts.selected && "is-selected"],
+        class: ["cx-card", (opts.done !== undefined ? opts.done : group === "done") && "is-done", opts.selected && "is-selected"],
         role: "link",
         tabindex: "0",
         "data-id": card.id,
@@ -374,27 +422,42 @@
         h("span", { class: "cx-spacer" }),
         // The status as the card's word for it (a PropertyValue in the app), not a pill: the column already says it.
         card.status && opts.status !== false ? h("span", null, card.status) : null,
-        card.owner || card.owners ? Faces(card.owners || [card.owner]) : Face({}),
+        // The first owner's face at the card's size (24), and "+N" for the rest, as BoardCard.tsx draws them.
+        Face(ownerFace(owners[0])),
+        owners.length > 1 ? h("span", null, "+" + (owners.length - 1)) : null,
         opts.ownerName && card.owner ? h("span", { class: "cx-card-owner" }, String(card.owner).replace(/^@/, "")) : null,
       ),
     );
   }
 
   /**
-   * Board({ columns: [{ name, status, cards }], backlog, onOpen, selected, ownerName }): the Board view (Board.tsx),
-   * with the Backlog box above the columns when `backlog` ({ count, onClick }) is given, and each card's owner
-   * named beside their face with `ownerName`.
+   * Board({ columns: [{ name, status, cards }], backlog, onOpen, selected, ownerName, statusWord }): the Board view
+   * (Board.tsx), with the Backlog box above the columns when `backlog` ({ count, onClick }) is given. Each card says its
+   * status at its foot, as a writer's card does (`statusWord: false` leaves it off, as a reader's does), and with
+   * `ownerName` names its owner beside their face (the redesign's card).
+   *
+   * Desktop, the board is wider than the page's 800 column, as the app's is (pageMeasures.ts boardWidth): its columns'
+   * width (240 each, 16 between, 24 between status groups), never narrower than the column and never wider than the
+   * window less 48 a side, centred under the head. A phone's columns are 264 wide and scroll sideways.
    */
   function Board(o) {
     var opts = o || {};
+    var columns = opts.columns || [];
+    var groups = {};
+    columns.forEach(function (column) { groups[column.group || statusGroup(column.status || column.name)] = true; });
+    if (opts.backlog) groups["not-started"] = true;
+    var count = columns.length + (opts.backlog ? 1 : 0);
+    var bands = Math.max(1, Object.keys(groups).length);
+    var wanted = count * 240 + Math.max(0, count - bands) * 16 + Math.max(0, bands - 1) * 24;
+    var width = "min(calc(100vw - 96px), max(" + wanted + "px, min(800px, calc(100vw - 96px))))";
     return h(
       "div",
-      { class: "cx-board" },
-      opts.backlog ? h("div", { class: "cx-backlog", role: "button", onClick: opts.backlog.onClick }, h("span", null, "Backlog"), h("span", { class: "cx-quiet" }, String(opts.backlog.count || 0))) : null,
+      { class: "cx-board is-wide", style: "--cx-board-w: " + width },
+      opts.backlog ? h("div", { class: "cx-backlog-row" }, h("div", { class: "cx-backlog", role: "button", onClick: opts.backlog.onClick }, h("span", null, "Backlog"), h("span", { class: "cx-quiet" }, String(opts.backlog.count || 0)))) : null,
       h(
         "div",
         { class: "cx-columns", "data-cx-keep-scroll": "board" },
-        (opts.columns || []).map(function (column) {
+        columns.map(function (column) {
           var group = column.group || statusGroup(column.status || column.name);
           var cards = column.cards || [];
           return h(
@@ -404,7 +467,11 @@
             h(
               "div",
               { class: "cx-cards" },
-              cards.length === 0 ? h("div", { class: "cx-cards-empty" }, "Nothing here") : cards.map(function (card) { return BoardCard(Object.assign({ status: column.name }, card), { selected: opts.selected === card.id, onOpen: opts.onOpen, ownerName: opts.ownerName, status: false }); }),
+              cards.length === 0
+                ? h("div", { class: "cx-cards-empty" }, "Nothing here")
+                : cards.map(function (card) {
+                    return BoardCard(Object.assign({ status: column.name.toLowerCase() }, card), { selected: opts.selected === card.id, onOpen: opts.onOpen, ownerName: opts.ownerName, status: opts.statusWord !== false, done: group === "done" });
+                  }),
             ),
           );
         }),
@@ -445,7 +512,7 @@
               h("div", { class: "cx-section-head" }, "Subtasks"),
               opts.subtasks.map(function (task) {
                 var group = statusGroup(task.status);
-                return h("div", { class: ["cx-subtask", group === "done" && "is-done"] }, StatusDot({ group: group }), h("span", { class: "cx-subtask-name" }, task.name), task.owner ? Face({ name: task.owner, size: "small" }) : null);
+                return h("div", { class: ["cx-subtask", group === "done" && "is-done"] }, StatusDot({ group: group }), h("span", { class: "cx-subtask-name" }, task.name), task.owner ? Face({ handle: task.owner, size: "small" }) : null);
               }),
             )
           : null,
@@ -508,11 +575,15 @@
   }
 
   /**
-   * App({ sidebar, main, rail, status, fab, title, path }): the whole window: the top bar, the explorer, the page,
-   * the rail, the status bar and the +. On a phone (Mobile) only the top bar and the page are drawn.
+   * App({ main, shell, sidebar, rail, status, fab, title, path }): a mock's window. By default it is the page alone
+   * (what a note's own area shows: the page's ground, scrolling), because a mock sits inside a note that already has
+   * the app's chrome around it. `shell: true` draws the whole window round it: the top bar, the explorer (`sidebar`),
+   * the right rail, the status bar and the + (each `false` to leave it out, or an element to replace it). On a phone
+   * (Mobile) the shell is only the top bar and the page.
    */
   function App(o) {
     var opts = o || {};
+    if (opts.shell !== true) return h("div", { class: "cx-app is-page" }, h("main", { class: "cx-main", "data-cx-keep-scroll": "main" }, opts.main));
     return h(
       "div",
       { class: "cx-app" },
@@ -521,7 +592,7 @@
         "div",
         { class: "cx-app-body" },
         opts.sidebar === false ? null : opts.sidebar || null,
-        h("main", { class: "cx-main", "data-cx-keep-scroll": "main" }, opts.main, opts.fab === false ? null : Fab({ onClick: opts.onNew })),
+        h("main", { class: "cx-main", "data-cx-keep-scroll": "main" }, opts.main, opts.fab === false ? null : opts.fab || Fab({ onClick: opts.onNew })),
         opts.rail === false ? null : opts.rail || Rail(),
       ),
       opts.status === false ? null : opts.status || StatusBar({ left: [{ text: "Saved", tone: "ok" }], right: ["Synced"] }),
@@ -529,8 +600,9 @@
   }
 
   /**
-   * Page({ children, wide, width }): a page's column, 800 wide at most and centred (FolderView.tsx). A board is
-   * wider than the column in the app (240 a column, 16 between): `width` sets the column's own maximum.
+   * Page({ children, wide, width }): a page's column, the note's 800 of content at most and centred (FolderView.tsx).
+   * A Board widens itself past it, as the app's does; `wide` drops the maximum (a detail panel beside the list) and
+   * `width` sets another.
    */
   function Page(o) {
     var opts = o || {};
@@ -573,6 +645,7 @@
     Priority: Priority,
     Face: Face,
     Faces: Faces,
+    faceIndex: function (name) { var g = (window.ContextUI.tokens && window.ContextUI.tokens.faceGrounds) || [0]; return faceIndex(name, g.length); },
     Meter: Meter,
     Pill: Pill,
     Button: Button,

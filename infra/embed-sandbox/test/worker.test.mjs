@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import worker, { ancestors, contentSecurityPolicy, FRAME_PATH, selfOrigin } from "../src/worker.js";
 import { KIT_CSS_PATH, KIT_JS_PATH, MAX_HTML_CHARS, ORIGIN_ALLOWED_SOURCE, shellDocument } from "../src/frame.js";
-import { KIT_CSS, KIT_FONTS, KIT_JS } from "../src/kit.generated.js";
+import { KIT_CSS, KIT_FACES, KIT_FONTS, KIT_JS } from "../src/kit.generated.js";
 
 /** The shell's own matcher, run from the exact source the shell carries. */
 const originAllowed = vm.runInNewContext(`(${ORIGIN_ALLOWED_SOURCE})`);
@@ -25,7 +25,8 @@ test("the frame is served under the whole policy, exactly", async () => {
   assert.deepEqual(csp.get("script-src"), ["'unsafe-inline'", "https://context-embed.example.workers.dev"]);
   assert.deepEqual(csp.get("style-src"), ["'unsafe-inline'", "https://context-embed.example.workers.dev"]);
   assert.deepEqual(csp.get("font-src"), ["https://context-embed.example.workers.dev"]);
-  assert.deepEqual(csp.get("img-src"), ["data:", "blob:"]);
+  // Drawn art, and the kit's face pictures from this origin (never another).
+  assert.deepEqual(csp.get("img-src"), ["data:", "blob:", "https://context-embed.example.workers.dev"]);
   // It cannot call out: no fetch, XHR, WebSocket or beacon, and no form post.
   assert.deepEqual(csp.get("connect-src"), ["'none'"]);
   assert.deepEqual(csp.get("form-action"), ["'none'"]);
@@ -70,6 +71,32 @@ test("the kit's own origin is the request's, and only an https (or local) one", 
   const csp = directives(contentSecurityPolicy(["https://context.lc"], null));
   assert.deepEqual(csp.get("script-src"), ["'unsafe-inline'"]);
   assert.deepEqual(csp.get("font-src"), ["'none'"]);
+  assert.deepEqual(csp.get("img-src"), ["data:", "blob:"]);
+});
+
+test("the kit's faces are served from this origin: the Supa mark in both inks, and only the files it carries", async () => {
+  for (const ink of ["dark", "light"]) {
+    const name = `mark-${ink}.png`;
+    assert.ok(Object.prototype.hasOwnProperty.call(KIT_FACES, name), name);
+    const face = await get(`/kit/faces/${name}`);
+    assert.equal(face.status, 200, name);
+    assert.equal(face.headers.get("content-type"), "image/png");
+    assert.equal(face.headers.get("access-control-allow-origin"), "*");
+    assert.equal(face.headers.get("set-cookie"), null);
+    // A PNG starts with its signature.
+    assert.deepEqual([...new Uint8Array(await face.arrayBuffer()).slice(0, 4)], [0x89, 0x50, 0x4e, 0x47], name);
+  }
+  // Every bundled avatar is a webp named by handle, and the kit's script lists exactly those handles.
+  const avatars = Object.keys(KIT_FACES).filter((name) => name.startsWith("avatars/"));
+  for (const name of avatars) {
+    assert.match(name, /^avatars\/[a-z0-9]+(?:-[a-z0-9]+)*\.webp$/);
+    assert.equal((await get(`/kit/faces/${name}`)).headers.get("content-type"), "image/webp");
+  }
+  const listed = JSON.parse(/window\.ContextUI\.avatars=(\[[^\]]*\])/.exec(KIT_JS)[1]);
+  assert.deepEqual(listed, avatars.map((name) => name.slice("avatars/".length, -".webp".length)));
+  for (const missing of ["/kit/faces/nothing.png", "/kit/faces/__proto__", "/kit/faces/avatars/"]) {
+    assert.equal((await get(missing)).status, 404, missing);
+  }
 });
 
 test("the look kit is served from this origin: its stylesheet, its script and its fonts, readable from an opaque origin", async () => {
@@ -110,6 +137,8 @@ test("the kit reads and sends nothing: no fetch, storage, cookie, eval or remote
   }
   // The only remote addresses in the stylesheet are none: fonts are this origin's paths.
   assert.ok(!/url\((?!["']?\/kit\/fonts\/)/.test(KIT_CSS));
+  // Faces are this origin's paths too, never an address.
+  assert.ok(KIT_JS.includes('"/kit/faces/"'));
 });
 
 test("anything but GET /v1/frame and the kit is refused", async () => {

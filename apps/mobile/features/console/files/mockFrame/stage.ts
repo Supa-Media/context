@@ -10,7 +10,7 @@
  * window is resized.
  */
 
-import { BEZEL, DEVICES, fullLayout, inlineLayout, initialMode, type DeviceLayout, type MockDevice, type MockMode } from "./device";
+import { BEZEL, DEVICES, fullLayout, inlineLayout, inlinePhoneWidth, initialMode, type DeviceLayout, type MockDevice, type MockMode } from "./device";
 
 /** The device each mock was last switched to, by its source, so a redraw (a keystroke elsewhere) keeps it. */
 const chosen = new Map<string, MockDevice>();
@@ -92,6 +92,11 @@ export class DeviceStage {
    */
   apply(body: HTMLElement, overlay: HTMLElement | null, full: boolean, exact: boolean): void {
     body.dataset.device = this.current;
+    // Inline, a phone's box hugs the phone (and its header), centred in the column; full screen it is the window.
+    const box = body.closest<HTMLElement>(".cm-lp-mock");
+    const hug = !full && this.current === "mobile";
+    box?.classList.toggle("is-phone-inline", hug);
+    if (!hug) body.style.width = "";
     if (this.current === "plain") {
       this.last = null;
       this.phone.remove();
@@ -100,7 +105,13 @@ export class DeviceStage {
       return;
     }
     const rect = body.getBoundingClientRect();
-    const width = rect.width > 0 ? rect.width : GUESS_WIDTH;
+    let width = rect.width > 0 ? rect.width : GUESS_WIDTH;
+    if (hug) {
+      // The room is the column the box sits in, not the box, which is as wide as the phone it holds.
+      const column = box?.parentElement?.getBoundingClientRect().width ?? 0;
+      width = inlinePhoneWidth(column > 0 ? column : width, capHeight());
+      body.style.width = `${width}px`;
+    }
     const layout = full ? fullLayout(this.current, width, rect.height > 0 ? rect.height : capHeight(), exact) : inlineLayout(this.current, width, capHeight());
     this.last = layout;
     if (!full) body.style.height = `${layout.stageHeight}px`;

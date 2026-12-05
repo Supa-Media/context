@@ -20,6 +20,9 @@
  *    `public/context-fonts.css` and `public/libron.css`, rewritten to the
  *    kit's paths; the woff2 files are the app's, carried base64 (the Worker
  *    has no other storage). Latin subsets only, and Libron's upright faces.
+ *  - **Faces, the app's own pictures.** The Supa mark a person has before they
+ *    choose a picture (`faces/faceLogo.ts`) and every bot avatar in
+ *    `infra/embed-sandbox/kit/avatars/<handle>.webp`, served at `/kit/faces/`.
  *  - **Components, `infra/embed-sandbox/kit/`.** `components.css` draws the
  *    `.cx-*` classes from the token variables, with sizes read off the real
  *    components' StyleSheets; `context-ui.js` is `window.ContextUI`.
@@ -28,7 +31,7 @@
  * and this file disagree, so a token change cannot ship without a rebuild.
  */
 
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -39,6 +42,13 @@ const TOKENS = join(ROOT, "apps/mobile/features/design/tokens");
 const PUBLIC = join(ROOT, "apps/mobile/public");
 const KIT = join(ROOT, "infra/embed-sandbox/kit");
 const OUT = join(ROOT, "infra/embed-sandbox/src/kit.generated.js");
+const FACE_LOGO = join(ROOT, "apps/mobile/features/console/faces/faceLogo.ts");
+const AVATARS = join(KIT, "avatars");
+export const FACE_PATH = "/kit/faces/";
+/** A bundled avatar's file name: the bot's handle, as `botKey` writes it, and `.webp`. */
+const AVATAR_FILE = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.webp$/;
+/** Avatars are drawn at 24 to 32 pixels: a 64 pixel webp is a few KB. A bigger file was not resized. */
+export const AVATAR_MAX_BYTES = 12 * 1024;
 
 /** The app's font stylesheets, and which of their faces the kit carries. */
 const FONT_SHEETS = ["context-fonts.css", "libron.css"];
@@ -56,7 +66,10 @@ async function loadTokens() {
     const out = join(dir, "tokens.mjs");
     await build({
       stdin: {
-        contents: ["colors", "phoneColors", "typography", "radii", "spacing", "shadows", "layout"].map((name) => `export * from ${JSON.stringify(join(TOKENS, name))};`).join("\n"),
+        contents: [
+          ...["colors", "phoneColors", "typography", "radii", "spacing", "shadows", "layout"].map((name) => `export * from ${JSON.stringify(join(TOKENS, name))};`),
+          `export { FACE_LOGO_DARK, FACE_LOGO_LIGHT } from ${JSON.stringify(FACE_LOGO)};`,
+        ].join("\n"),
         resolveDir: TOKENS,
         loader: "ts",
       },
@@ -134,9 +147,38 @@ function fontCss() {
   return { css, files };
 }
 
+/**
+ * The face pictures the kit carries, as base64 by file name: the Supa mark a person has before they choose a picture
+ * (`faces/faceLogo.ts`, in the ink for a dark ground and for a light one), and every bot avatar in `kit/avatars/`,
+ * named by handle. Same-origin static files, so a mock draws a face without reading anything from anywhere.
+ */
+function faceFiles(tokens) {
+  const files = new Map();
+  const png = (dataUrl) => {
+    const match = /^data:image\/png;base64,(.+)$/.exec(dataUrl);
+    if (match === null) throw new Error("faceLogo.ts: the mark is not a PNG data URL");
+    return match[1];
+  };
+  // "mark-<ink>.png": the ink that reads on a ground, as DEFAULT_FACE_GROUNDS names it.
+  files.set("mark-dark.png", png(tokens.FACE_LOGO_DARK));
+  files.set("mark-light.png", png(tokens.FACE_LOGO_LIGHT));
+  const avatars = [];
+  for (const name of existsSync(AVATARS) ? readdirSync(AVATARS).sort() : []) {
+    if (name === "README.md") continue;
+    const match = AVATAR_FILE.exec(name);
+    if (match === null) throw new Error(`kit/avatars/${name}: name it <handle>.webp (lowercase, hyphens)`);
+    const bytes = readFileSync(join(AVATARS, name));
+    if (bytes.length > AVATAR_MAX_BYTES) throw new Error(`kit/avatars/${name}: ${bytes.length} bytes; resize it to 64 pixels first`);
+    files.set(`avatars/${name}`, bytes.toString("base64"));
+    avatars.push(match[1]);
+  }
+  return { files, avatars };
+}
+
 export async function buildKit() {
   const tokens = await loadTokens();
   const fonts = fontCss();
+  const faces = faceFiles(tokens);
   const components = readFileSync(join(KIT, "components.css"), "utf8");
   const css = `/* Context look kit: the app's tokens, fonts and components (scripts/build-mock-kit.mjs). */\n${fonts.css}${tokenCss(tokens)}${components}`;
   const source = readFileSync(join(KIT, "context-ui.js"), "utf8");
@@ -149,11 +191,13 @@ export async function buildKit() {
     radii: tokens.radii,
     type: { pointer: tokens.pointerType, touch: tokens.touchType },
     fonts: tokens.fonts,
+    faceGrounds: tokens.DEFAULT_FACE_GROUNDS,
   };
-  const js = (await transform(`${source}\nwindow.ContextUI.tokens = ${JSON.stringify(tokenData)};\n`, { minify: true, target: "es2018", legalComments: "none" })).code;
+  const js = (await transform(`${source}\nwindow.ContextUI.tokens = ${JSON.stringify(tokenData)};\nwindow.ContextUI.avatars = ${JSON.stringify(faces.avatars)};\n`, { minify: true, target: "es2018", legalComments: "none" })).code;
   // Not minified: the token values stay exactly as the app writes them, which is what mockKit.test.ts compares.
   const minCss = css;
   const fontsOut = Object.fromEntries([...fonts.files.entries()].sort(([a], [b]) => a.localeCompare(b)));
+  const facesOut = Object.fromEntries([...faces.files.entries()].sort(([a], [b]) => a.localeCompare(b)));
   const body = [
     "// GENERATED by scripts/build-mock-kit.mjs from apps/mobile/features/design/tokens, apps/mobile/public's fonts",
     "// and infra/embed-sandbox/kit. Do not edit; run `node scripts/build-mock-kit.mjs`.",
@@ -161,15 +205,16 @@ export async function buildKit() {
     `export const KIT_CSS = ${JSON.stringify(minCss)};`,
     `export const KIT_JS = ${JSON.stringify(js)};`,
     `export const KIT_FONTS = ${JSON.stringify(fontsOut, null, 0)};`,
+    `export const KIT_FACES = ${JSON.stringify(facesOut, null, 0)};`,
     "",
   ].join("\n");
-  return { body, css: minCss, js, fonts: fontsOut };
+  return { body, css: minCss, js, fonts: fontsOut, faces: facesOut, avatars: faces.avatars };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { body, css, js, fonts } = await buildKit();
-  const fontBytes = Object.values(fonts).reduce((sum, b64) => sum + Buffer.from(b64, "base64").length, 0);
-  const summary = `kit: css ${(css.length / 1024).toFixed(1)} KB, js ${(js.length / 1024).toFixed(1)} KB, fonts ${(fontBytes / 1024).toFixed(1)} KB (${Object.keys(fonts).length} files)`;
+  const { body, css, js, fonts, faces, avatars } = await buildKit();
+  const bytesOf = (files) => Object.values(files).reduce((sum, b64) => sum + Buffer.from(b64, "base64").length, 0);
+  const summary = `kit: css ${(css.length / 1024).toFixed(1)} KB, js ${(js.length / 1024).toFixed(1)} KB, fonts ${(bytesOf(fonts) / 1024).toFixed(1)} KB (${Object.keys(fonts).length} files), faces ${(bytesOf(faces) / 1024).toFixed(1)} KB (${Object.keys(faces).length} files, avatars: ${avatars.join(", ") || "none"})`;
   if (process.argv.includes("--check")) {
     let current = "";
     try {
