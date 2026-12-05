@@ -111,6 +111,48 @@ describe("Tex's staging test account signs in with a staff-set password kept in 
     expect(await t.run(async (ctx) => await isReservedReviewer(ctx as never, userId))).toBe(false);
   });
 
+  // The password is the stronger capability: it signs a bot into that account unattended, whatever the persona door
+  // allows. `TEX_LIVE_EMAIL` and `TEX_STAGING_PERSONA` are set apart, so a typo in the address points the password at
+  // somebody's real account — the reserved `@context.invalid` address used to make that impossible by construction.
+  test("the staging password is refused when the configured address is somebody else's account", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const make = async (email: string) =>
+      await t.run(async (ctx) => await ctx.db.insert("users", { email, emailVerificationTime: 1, isActive: true, createdAt: 1 } as never));
+    const persona = await make("staging-persona@example.test");
+    await make(CONFIGURED);
+    vi.stubEnv("TEX_LIVE_EMAIL", CONFIGURED);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    await expect(
+      t.mutation(internal.functions.reviewerPasswords.setFromVault, { email: CONFIGURED, password: "A".repeat(20) }),
+    ).rejects.toThrow(/persona/i);
+  });
+
+  test("the staging password is set where the address is the persona's own account", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const persona = await t.run(
+      async (ctx) => await ctx.db.insert("users", { email: CONFIGURED, emailVerificationTime: 1, isActive: true, createdAt: 1 } as never),
+    );
+    vi.stubEnv("TEX_LIVE_EMAIL", CONFIGURED);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    const set = await t.mutation(internal.functions.reviewerPasswords.setFromVault, { email: CONFIGURED, password: "A".repeat(20) });
+    expect(set.expiresAt).toBeGreaterThan(Date.now());
+  });
+
+  // Only a mismatch refuses: a first run, where no account exists at the address yet, still sets the password.
+  test("the staging password is set on a first run, before the address has an account", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const persona = await t.run(
+      async (ctx) => await ctx.db.insert("users", { email: "staging-persona@example.test", emailVerificationTime: 1, isActive: true, createdAt: 1 } as never),
+    );
+    vi.stubEnv("TEX_LIVE_EMAIL", CONFIGURED);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    const set = await t.mutation(internal.functions.reviewerPasswords.setFromVault, { email: CONFIGURED, password: "A".repeat(20) });
+    expect(set.expiresAt).toBeGreaterThan(Date.now());
+  });
+
   test("its password is never answered back or mailed: it is set only from 1Password", async () => {
     vi.stubEnv("TEX_LIVE_EMAIL", CONFIGURED);
     const t = setupTest();
