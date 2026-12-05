@@ -7,7 +7,7 @@
   "apps/mobile/features/admin/AiCostsDays.tsx": {"radius":2},
   "apps/mobile/features/admin/AiCostsParts.tsx": {"radius":2},
   "apps/mobile/features/admin/AiFiles.tsx": {"radius":2},
-  "apps/mobile/features/admin/AiKit.tsx": {"radius":3},
+  "apps/mobile/features/admin/AiKit.tsx": {"radius":2},
   "apps/mobile/features/admin/AiPhonePicker.tsx": {"radius":1},
   "apps/mobile/features/admin/AiSection.tsx": {"radius":1},
   "apps/mobile/features/admin/AiViews.tsx": {"radius":2},
