@@ -152,6 +152,16 @@ describe("what a panel writes and says", () => {
     expect(peekLayout(0, 640, false)).toBeNull();
   });
 
+  test("a list that keeps its place (the ranked Projects List): the panel starts at its right edge and takes the room to the margin", () => {
+    const kept = peekLayout(1440, 800, true, 560, null, true)!;
+    expect(kept.mode).toBe("beside");
+    expect(kept.marginLeft).toBe(0);
+    expect(kept.width).toBe(560 + 24 + kept.panel);
+    expect(kept.panel).toBeGreaterThanOrEqual(430);
+    // Too little room for a panel's worth: the usual layout, as for any list.
+    expect(peekLayout(1100, 800, true, 680, null, true)!.mode).toBe("over");
+  });
+
   test("the Areas panel is the prototype's narrow column, and sits beside the list where a half-page panel would lie over it", () => {
     // A 1,050 page, the sidebar open: half the page would lie over an 800 list.
     expect(peekLayout(1050, 800, false)!.mode).toBe("over");

@@ -290,6 +290,8 @@ describe("a narrow project List with the redesign on", () => {
     expect(all("projects-phone-panel")).toHaveLength(1);
     expect(strip(one("task-panel-title").textContent)).toBe("Take photos for the menu");
     expect(strip(one("task-panel-rank").textContent)).toContain("#2");
+    // In place of the list the panel already is the page: Back, and no Expand.
+    expect(all("task-panel-expand")).toHaveLength(0);
     await press(one("task-panel-back"));
     expect(all("task-panel")).toHaveLength(0);
     expect(all("projects-phone-panel")).toHaveLength(0);

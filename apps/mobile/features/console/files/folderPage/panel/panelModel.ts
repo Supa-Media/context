@@ -84,12 +84,25 @@ export interface PeekLayout {
  * it while the panel is closed) keeps that width and place too, so opening
  * the panel never moves it. Null before the page has been measured.
  */
-export function peekLayout(pageWidth: number, columnWidth: number, wide: boolean, mainWidth: number | null = null, panelWidth: number | null = null): PeekLayout | null {
+export function peekLayout(
+  pageWidth: number,
+  columnWidth: number,
+  wide: boolean,
+  mainWidth: number | null = null,
+  panelWidth: number | null = null,
+  keepMain = false,
+): PeekLayout | null {
   if (pageWidth <= 0) return null;
   const avail = room(pageWidth);
   const column = Math.min(columnWidth, avail);
   const side = Math.max(0, (pageWidth - column) / 2 - PAGE_MARGIN);
   const panel = panelWidth === null ? panelWidthFor(pageWidth) : Math.min(avail, panelWidth);
+  // A list that starts under the title and stops at its own width (the Projects page's ranked List, `keepMain`)
+  // stays exactly there: the panel takes the room from its right edge to the page's margin, when that is a panel's worth.
+  if (keepMain && mainWidth !== null) {
+    const right = Math.min(panel, column + side - mainWidth - PANEL_GAP);
+    if (right >= PANEL_MIN) return { mode: "beside", panel: right, width: mainWidth + PANEL_GAP + right, marginLeft: 0, main: null, overlap: 0 };
+  }
   const need = panel + PANEL_GAP;
   if (avail >= LIST_MIN + need) {
     const right = Math.min(side, need);

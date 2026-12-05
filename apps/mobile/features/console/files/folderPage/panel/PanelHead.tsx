@@ -65,7 +65,8 @@ export function PanelHead({
         </>
       )}
       <View style={styles.push} />
-      <HeadButton icon="expand" label="Expand" word="Expand" onPress={onExpand} testID="task-panel-expand" />
+      {/* In place of the list on a phone, the panel already is the whole page: Back, not Expand. */}
+      {onBack === undefined ? <HeadButton icon="expand" label="Expand" word="Expand" onPress={onExpand} testID="task-panel-expand" /> : null}
       {onNewTab === null ? null : <HeadButton icon="openTab" label="Open in new tab" word="New tab" onPress={onNewTab} testID="task-panel-new-tab" />}
       <HeadButton icon="close" label="Close" onPress={onClose} testID="task-panel-close" />
     </View>
