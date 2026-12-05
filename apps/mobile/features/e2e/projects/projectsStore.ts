@@ -32,6 +32,35 @@ function note(title: string, properties: Record<string, Value>, words: string): 
   return `${frontmatter(properties)}# ${title}\n\n${words}\n`;
 }
 
+const DAY = 24 * 60 * 60_000;
+
+/**
+ * The Projects redesign's folder (`redesign=1`, the plan, step 12): six ranked projects, four unranked ones with
+ * different days since they changed, a risk, a stalled one, a long name, percents, areas, and owners that are two
+ * people and two bots, one of them with no picture. Fake names only.
+ */
+export const REDESIGN_BOTS = [
+  { name: "Lint Bot", keys: ["lint bot"], src: "data:image/svg+xml;utf8,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%208%208'%3E%3Crect%20width='8'%20height='8'%20fill='%23888'/%3E%3C/svg%3E" },
+  { name: "Mail Bot", keys: ["mail bot"], src: null },
+] as const;
+
+function redesignSeed(): { files: [string, string][]; ages: Record<string, number> } {
+  const ranked = (path: string, daysAgo: number, properties: Record<string, Value>, title: string, words: string): [string, string, number] => [path, note(title, properties, words), daysAgo];
+  const rows: [string, string, number][] = [
+    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "1", owner: "@ada", percent: "80", area: "Operations" }, "Harbor refit", "Refit the harbour kitchen before the season."),
+    ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "2", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
+    ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "3", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
+    ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "4", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
+    ranked(`${PROJECTS}/website-refresh/overview.md`, 20, { status: "to do", priority: "5", owner: ["@ada", "@bo"], percent: "0", area: "Marketing" }, "Website refresh", "New photos and a new menu page."),
+    ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "6", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
+    [`${PROJECTS}/courtyard.md`, note("Courtyard seating", { status: "to do", owner: "@ada", percent: "20" }, "Chairs and tables for the yard."), 1],
+    [`${PROJECTS}/rota.md`, note("Staff rota for spring", { status: "finished" }, "Done in the spring."), 6],
+    [`${PROJECTS}/training.md`, note("Training for the new till", { status: "to do", owner: "Mail Bot" }, "Walk every shift through the till."), 9],
+    [`${PROJECTS}/old-pilot.md`, note("Old pilot scheme", { status: "Stalled" }, "Waiting on the council."), 30],
+  ];
+  return { files: rows.map(([path, text]) => [path, text] as [string, string]), ages: Object.fromEntries(rows.map(([path, , days]) => [path, days])) };
+}
+
 /** The folder as a busy workspace has it: long names, tags, owners, progress, a parked pair and a plain note. */
 function seed(): Map<string, string> {
   const files: [string, string][] = [
@@ -66,6 +95,12 @@ const entry = (kind: "file" | "folder", path: string): FileEntry => ({
   readOnly: false,
 });
 
+/** The seed a mock without its own folder draws: the busy workspace, or the redesign's, with how many days ago each changed. */
+export function seedFor(kind: "busy" | "redesign"): { files: readonly (readonly [string, string])[]; ages: Readonly<Record<string, number>> } {
+  if (kind === "redesign") return redesignSeed();
+  return { files: [...seed()], ages: {} };
+}
+
 export interface ProjectsStore {
   readonly source: FolderListSource;
   listing(folder: string): FolderListing;
@@ -77,12 +112,21 @@ export interface ProjectsStore {
   subscribe(listener: () => void): () => void;
 }
 
-export function projectsStore(options: { canWrite: boolean; slowBodies?: number; files?: readonly (readonly [string, string])[] }): ProjectsStore {
-  // A mock's own folder, handed in at run time and never committed (`ProjectsFixture`, `redesign=1`).
-  const files = options.files === undefined ? seed() : new Map(options.files.map(([path, text]) => [path, text] as [string, string]));
+export function projectsStore(options: {
+  canWrite: boolean;
+  slowBodies?: number;
+  /** The folder to hold; a mock's own, handed in at run time and never committed (`ProjectsFixture`, `redesign=1`). */
+  files?: readonly (readonly [string, string])[];
+  /** Days ago each note changed, by path; any note not named changed an hour ago or so. */
+  ages?: Readonly<Record<string, number>>;
+  seed?: "busy" | "redesign";
+}): ProjectsStore {
+  const seeded = seedFor(options.seed ?? "busy");
+  const files = new Map((options.files ?? seeded.files).map(([path, text]) => [path, text] as [string, string]));
+  const ages = options.files === undefined ? seeded.ages : (options.ages ?? {});
   const times = new Map<string, number>();
   let clock = Date.now() - 60 * 60_000;
-  for (const path of files.keys()) times.set(path, (clock += 60_000));
+  for (const path of files.keys()) times.set(path, ages[path] === undefined ? (clock += 60_000) : Date.now() - ages[path]! * DAY);
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of [...listeners]) listener();
@@ -120,6 +164,8 @@ export function projectsStore(options: { canWrite: boolean; slowBodies?: number;
         { value: "@seyi", name: "Seyi", isMe: true },
         { value: "@sayo", name: "Sayo", isMe: false },
         { value: "@shyoh", name: "Shyoh", isMe: false },
+        { value: "@ada", name: "Ada", isMe: false },
+        { value: "@bo", name: "Bo", isMe: false },
       ],
       agents: ["Claude"],
       truncated: false,

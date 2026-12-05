@@ -61,6 +61,9 @@ export interface FixtureParams {
   skip?: string | string[];
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
+  /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
+  /** `screen=projects`: the name of a row or card to open at once, its side panel shown. */
+  open?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -97,6 +100,7 @@ export interface FixtureParams {
   surface?: string | string[];
   /** `screen=tex-page`: which chat, sub-page or job it opens on. */
   chat?: string | string[];
+  /** `screen=tex-page`: a view; `screen=projects`: `list`, `board` or `lanes`, the view the page opens in. */
   view?: string | string[];
   job?: string | string[];
 }
@@ -115,7 +119,17 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // A projects folder's List, Board and side peek on an in-memory folder. See its own header.
   if (first(params.screen) === "projects") {
     const slow = Number(first(params.slow) ?? "0");
-    return <ProjectsFixture member={first(params.role) === "member"} slowBodies={Number.isFinite(slow) ? slow : 0} redesign={first(params.redesign) === "1"} />;
+    const view = first(params.view);
+    const open = first(params.open);
+    return (
+      <ProjectsFixture
+        member={first(params.role) === "member"}
+        slowBodies={Number.isFinite(slow) ? slow : 0}
+        redesign={first(params.redesign) === "1"}
+        {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
+        {...(open === undefined ? {} : { open })}
+      />
+    );
   }
   // The cast studio over a fixed scene; its stage is the real homepage.
   if (first(params.screen) === "cast-studio") return <CastStudioFixture />;

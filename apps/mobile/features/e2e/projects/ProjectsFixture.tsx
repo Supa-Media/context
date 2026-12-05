@@ -2,7 +2,10 @@
  * `/e2e-fixture?screen=projects` — a projects folder's page, the real
  * `FolderView` and everything under it (List, Board, Backlog, the side peek),
  * on an in-memory folder (`projectsStore.ts`), at whatever size the browser
- * is. `role=member` draws it for somebody who may only read; `slow=<ms>`
+ * is. `view=list|board|lanes` opens it in that view (remembered for this
+ * folder, as a click would); `open=<name>` presses the first row or card
+ * whose text holds that name, so its side panel is open at once. With
+ * `redesign=1` it is the redesign's own folder (`redesignSeed`). `role=member` draws it for somebody who may only read; `slow=<ms>`
  * holds every note's words back that long, as the bucket does, so a folder's
  * about can be watched arriving into the room kept for it. Some rows carry an
  * emoji, and each page its chaos line, counted from the folder itself.
@@ -26,10 +29,12 @@ import type { FolderPageHost } from "../../console/files/folderPage/FolderPage";
 import type { TaskHost } from "../../console/files/folderPage/tasks/taskHost";
 import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditing";
 import type { EditorState } from "../../console/files/editor";
-import { PROJECTS, projectsStore } from "./projectsStore";
+import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
+import { rememberView } from "../../console/files/folderPage/viewMemory";
+import type { FolderPageView } from "../../console/files/folderPage/model";
 
 /** Emoji on some rows, as somebody's picks are: a folder's, a note's. */
 const ICONS: Readonly<Record<string, string>> = {
@@ -60,15 +65,39 @@ function mockFolder(): MockFolder | undefined {
   return (globalThis as { __PROJECTS_MOCK__?: MockFolder }).__PROJECTS_MOCK__;
 }
 
-export function ProjectsFixture({ member = false, slowBodies = 0, redesign = false }: { member?: boolean; slowBodies?: number; redesign?: boolean }) {
+export function ProjectsFixture({
+  member = false,
+  slowBodies = 0,
+  redesign = false,
+  view,
+  open,
+}: {
+  member?: boolean;
+  slowBodies?: number;
+  redesign?: boolean;
+  view?: FolderPageView;
+  /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
+  open?: string;
+}) {
   const styles = useThemedStyles(makeStyles);
   // Set before the first draw, so every component reads the look it is mocked in.
   setProjectsRedesign(redesign);
   const store = useMemo(() => {
     const mock = mockFolder();
     if (mock?.bots !== undefined) setBots(mock.bots);
-    return projectsStore({ canWrite: !member, slowBodies, ...(mock === undefined ? {} : { files: mock.files }) });
-  }, [member, slowBodies]);
+    else if (redesign) setBots(REDESIGN_BOTS);
+    return projectsStore({
+      canWrite: !member,
+      slowBodies,
+      ...(mock === undefined ? { seed: redesign ? "redesign" : "busy" } : { files: mock.files }),
+    });
+  }, [member, slowBodies, redesign]);
+  // The view the page opens in: remembered for this folder before the page first reads it.
+  useState(() => {
+    if (view !== undefined) rememberView("ws_fixture", PROJECTS, view);
+    return true;
+  });
+  useOpenAtOnce(open);
   const chaos = useMemo<ChaosView>(
     () => ({
       result: null,
@@ -219,6 +248,22 @@ function useFixtureEditor(store: ReturnType<typeof projectsStore>, canEdit: bool
     [save],
   );
   return useMemo(() => ({ open, close, editor: held, canEdit, onChange, onSave: save }), [open, close, held, canEdit, onChange, save]);
+}
+
+/** Presses the first row or card that holds `name`, once the page has drawn, so a side panel is open for a screenshot. */
+function useOpenAtOnce(name: string | undefined) {
+  useEffect(() => {
+    if (name === undefined || typeof document === "undefined") return;
+    const timer = setTimeout(() => {
+      const stem = name.replace(/\.md$/, "").toLowerCase();
+      const node = [...document.querySelectorAll<HTMLElement>('[data-testid="folder-row"], [data-testid="folder-card"]')].find((each) =>
+        (each.textContent ?? "").toLowerCase().includes(stem),
+      );
+      if (node === undefined) return;
+      for (const type of ["mousedown", "mouseup", "click"]) node.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [name]);
 }
 
 const makeStyles = (colors: Colors) =>

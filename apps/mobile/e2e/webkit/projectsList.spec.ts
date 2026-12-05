@@ -101,3 +101,54 @@ test("a member reads the side peek and cannot type in it", async ({ page }) => {
   const editor = page.getByTestId("task-panel").locator(".cm-content");
   await expect(editor).not.toHaveAttribute("contenteditable", "true");
 });
+
+/**
+ * The Projects redesign (`redesign=1`, the plan's steps 6 to 10 and 12): the ranked List,
+ * the Board, Lanes, and a project's panel. The fixture's folder is `redesignSeed` in
+ * `features/e2e/projects/projectsStore.ts`: six ranked projects, four unranked, fake names only.
+ */
+
+const REDESIGN = "/e2e-fixture?screen=projects&redesign=1";
+
+async function openRedesign(page: Page, query = "") {
+  await page.goto(`${REDESIGN}${query}`);
+  await page.getByTestId("projects-ranked").waitFor();
+}
+
+test("the redesign's List is ranked: Ranked first with its six, then Needs a rank", async ({ page }) => {
+  await openRedesign(page);
+  const heads = page.getByTestId("projects-group-head");
+  await expect(heads.first()).toContainText("Ranked");
+  await expect(heads.first()).toContainText("6");
+  await expect(heads.nth(1)).toContainText("Needs a rank");
+  // A stalled project and a risk say so; a project changed today and one six days ago say when.
+  await expect(page.getByTestId("projects-health").filter({ hasText: "Stalled" })).toHaveCount(1);
+  await expect(page.getByTestId("projects-health").filter({ hasText: "At risk" })).toHaveCount(1);
+  await expect(page.getByTestId("projects-updated").filter({ hasText: "6 days ago" })).toHaveCount(1);
+  // The owners are people and bots by their names, never a handle in lower case.
+  await expect(page.getByTestId("projects-owner").filter({ hasText: "Lint Bot" })).toHaveCount(1);
+  await expect(page.getByTestId("projects-owner").filter({ hasText: "Mail Bot" })).toHaveCount(1);
+});
+
+test("Lanes draws one column per owner, bots by name, nobody's last", async ({ page }) => {
+  await page.goto(`${REDESIGN}&view=lanes`);
+  const columns = page.getByTestId("folder-board-column");
+  await expect(columns).toHaveCount(5);
+  await expect(columns.filter({ hasText: "Lint Bot" })).toHaveCount(1);
+  await expect(columns.last()).toContainText("No owner");
+});
+
+test("a narrow page opens a row as the panel in place of the list, and Back returns to the list", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  await openRedesign(page);
+  await page.getByTestId("folder-row").filter({ hasText: "courtyard" }).first().click();
+  await expect(page.getByTestId("projects-phone-panel")).toBeVisible();
+  await page.getByTestId("task-panel-back").click();
+  await expect(page.getByTestId("projects-ranked")).toBeVisible();
+});
+
+test("open= opens a ranked project's panel at once, with its rank and percent", async ({ page }) => {
+  await page.goto(`${REDESIGN}&view=board&open=ledger`);
+  await expect(page.getByTestId("task-panel-rank")).toContainText("#2");
+  await expect(page.getByTestId("task-panel-percent")).toContainText("40%");
+});
