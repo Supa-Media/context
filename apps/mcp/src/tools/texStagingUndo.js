@@ -22,6 +22,7 @@ import { getWithLegacyFallback } from "../storageLayout.js";
 import { listAllKeysWithLegacy } from "../notes/storage.js";
 import { timestampSlug } from "../notes/paths.js";
 import { TEX_STAGING_DEPLOYMENT } from "../context/identity.js";
+import { canSee, PrivacyOverrides, readsByOtherRulesOf, sealedCovers } from "../privacy/engine.js";
 import { toolError, toolText } from "./results.js";
 
 export const TEX_STAGING_UNDO_TOOL = "tex_staging_undo";
@@ -31,22 +32,44 @@ const TEXT_ACTIONS = new Set(["create_note", "update_note", "save_context", "mee
 /** How far back an undo may reach: the editing history keeps a note's last saves, not its whole life. */
 const MAX_SPAN_MS = 30 * 24 * 60 * 60_000;
 
-/** The audit entries recorded at or after `sinceMs`, oldest first. */
-async function entriesSince(store, sinceMs) {
+/**
+ * With no privacy passed, the caller is judged as the least it can be: team scope, no rules, so only the records a team
+ * session may read (`team_visible`). No caller can forget to pass its own.
+ */
+const FAIL_CLOSED_PRIVACY = { scope: "team", rules: [], overrides: new PrivacyOverrides() };
+
+/** Whether this caller may read one audit record: `toolListChanges`' test (`activity/changes.js`), for one entry. */
+function mayRead(entry, { scope, rules, overrides }, judged) {
+  const paths = entry.paths.filter((path) => typeof path === "string");
+  if (paths.some((path) => sealedCovers(path, rules))) return false;
+  if (scope === "private") return true;
+  if (entry.details?.team_visible !== true) return false;
+  return !judged || paths.every((path) => canSee(path, scope, rules, overrides));
+}
+
+/**
+ * The audit entries recorded at or after `sinceMs` that the caller may see, oldest first, and how many were not shown.
+ * A record the caller may not see contributes nothing to the answer, not even to `others`.
+ */
+async function entriesSince(store, sinceMs, privacy) {
   const from = `${AUDIT_PREFIX}${timestampSlug(new Date(sinceMs))}`;
   const keys = (await listAllKeysWithLegacy(store, AUDIT_PREFIX)).map(({ key }) => key).filter((key) => key >= from).sort();
+  const judged = privacy.scope !== "private" && readsByOtherRulesOf(privacy.rules);
   const entries = [];
+  let hidden = 0;
   for (const key of keys) {
     const object = await getWithLegacyFallback(store, key);
     if (!object) continue;
     try {
       const entry = JSON.parse(await object.text());
-      if (Date.parse(entry?.at) >= sinceMs && Array.isArray(entry.paths)) entries.push(entry);
+      if (!(Date.parse(entry?.at) >= sinceMs && Array.isArray(entry.paths))) continue;
+      if (mayRead(entry, privacy, judged)) entries.push(entry);
+      else hidden += 1;
     } catch {
       // A record that does not parse names no write.
     }
   }
-  return entries;
+  return { entries, hidden };
 }
 
 /** What staging did since then, by path: `{ text, created, other }`, and the paths anyone else changed. */
@@ -96,12 +119,13 @@ const textOf = (result) => (result?.content ?? []).map((part) => part.text ?? ""
  * `args.since` is an ISO time. `callTool(name, args)` runs one tool as this session, every gate included
  * (`session.js` `callToolForSession`).
  */
-export async function texStagingUndo(args, store, { callTool, now = Date.now() } = {}) {
+export async function texStagingUndo(args, store, { callTool, now = Date.now(), privacy = FAIL_CLOSED_PRIVACY } = {}) {
   const sinceMs = typeof args?.since === "string" ? Date.parse(args.since) : NaN;
   if (!Number.isFinite(sinceMs)) return toolError("since is an ISO time, such as 2026-12-03T09:00:00Z.");
   if (sinceMs > now) return toolError("since is in the future: nothing was written after it.");
   if (now - sinceMs > MAX_SPAN_MS) return toolError("since is more than 30 days ago: undo staging's writes a day or a week at a time.");
-  const { staged, others, listed } = sortEntries(await entriesSince(store, sinceMs));
+  const { entries, hidden } = await entriesSince(store, sinceMs, privacy);
+  const { staged, others, listed } = sortEntries(entries);
   const restored = [];
   const kept = [];
   for (const [path, seen] of staged) {
@@ -130,5 +154,6 @@ export async function texStagingUndo(args, store, { callTool, now = Date.now() }
   if (restored.length) lines.push("", "Put back:", ...restored.map((line) => `- ${line}`));
   if (kept.length) lines.push("", "Left alone:", ...kept.map((line) => `- ${line}`));
   if (listed.length) lines.push("", "Other changes, not reversed here:", ...listed.map((line) => `- ${line}`));
+  if (hidden) lines.push("", `${hidden} audit records not shown at this access level.`);
   return toolText(lines.join("\n"));
 }
