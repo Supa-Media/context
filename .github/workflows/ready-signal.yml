@@ -1,12 +1,13 @@
-# A pull request opened, was pushed to, was marked ready or lost a label. This job holds no secret and runs nothing:
-# it only has to finish, so auto-merge-on-ready.yml (main's copy, run by workflow_run) sweeps. The default three
-# types and merge_group are kept because check-workflow-triggers.mjs asks every pull request workflow for them.
+# A pull request opened, was pushed to, was marked ready, or gained or lost a label. This job holds no secret and runs
+# nothing: it only has to finish, so auto-merge-on-ready.yml (main's copy, run by workflow_run) sweeps. The default
+# three types and merge_group are kept because check-workflow-triggers.mjs asks every pull request workflow for them.
+# `labeled` is here so that adding a hold label wakes the sweep, which switches auto-merge off.
 
 name: Ready signal
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   merge_group:
     types: [checks_requested]
 
