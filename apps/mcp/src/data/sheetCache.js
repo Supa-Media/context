@@ -12,10 +12,15 @@
 
 /** Sheets kept at most, across workspaces. */
 export const SHEET_CACHE_ENTRIES = 24;
-/** Characters of sheet text kept at most, across workspaces: an isolate has 128 MB, and a parsed sheet is a few times its text. */
-export const SHEET_CACHE_CHARS = 8 * 1024 * 1024;
+/**
+ * Characters of sheet text kept at most, across workspaces. A parsed sheet holds about six bytes of heap per character
+ * of its text, and everything kept here stays for the isolate's life, beside every request it serves. At the old 8M
+ * cap a busy isolate carried about 45 MB of sheets before any call started, a third of its 128 MB, and ordinary
+ * writes died with it (`projects/context-mcp-memory`, 2026-12-05). 1M keeps that under about 7 MB.
+ */
+export const SHEET_CACHE_CHARS = 1024 * 1024;
 /** A sheet larger than this is read each time rather than crowd out the rest. */
-const LARGEST_KEPT = 4 * 1024 * 1024;
+export const LARGEST_KEPT = SHEET_CACHE_CHARS;
 
 const kept = new Map();
 let chars = 0;
