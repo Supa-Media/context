@@ -115,6 +115,31 @@ type NoteRead =
       memo: { posters: readonly string[] | null } | null;
     };
 
+/**
+ * What a sender is told when a send's save failed after it started: the line may already be in the thread. A save can
+ * land and lose its answer (the gateway's isolate killed mid-reply, 2026-12-05), and a mail line has no key yet that
+ * makes a repeat harmless, so a resend can post the same message twice (`projects/mail-send-idempotency`).
+ */
+export const MAYBE_SENT = "That may or may not have sent. Check the thread before you send it again.";
+
+/**
+ * Writes one line to `target`, read just before and passed back at that version, and tried once. A failed save is
+ * never tried again here, and the sender is told it may have landed (`MAYBE_SENT`). Stopgap until mail sends carry an
+ * idempotency key; remove the once-only rule then (planned Tue 2026-12-08, `projects/mail-send-idempotency`).
+ */
+export async function sendMailLine(io: Pick<MailNoteIO, "read" | "write">, target: string, me: string, words: string, replyTo?: string): Promise<string | null> {
+  const note = await io.read(target);
+  const next = withMail(note.text, me, words, replyTo);
+  if ("error" in next) return next.error;
+  try {
+    await io.write(target, next.text, note.etag);
+    return null;
+  } catch (error) {
+    // A read-only memo's refusal names who can post: said as it is. Nothing was saved, so the sender may try elsewhere.
+    return memoRefusalOf(error) ?? MAYBE_SENT;
+  }
+}
+
 /** The words of a save refused because the mail is read-only (`MAIL_READ_ONLY`), or null for any other failure. */
 export function memoRefusalOf(error: unknown): string | null {
   const data = error instanceof ConvexError ? (error.data as { code?: unknown; message?: unknown } | null) : null;
@@ -322,25 +347,9 @@ export function MailThread({
     if (y !== undefined) scroller.current?.scrollTo({ y: Math.max(0, y - 48), animated: false });
   }, [focusKey, openRoot]);
 
-  /** Writes one line to `target`, read again just before and passed back at that version, tried twice. */
   const sendTo = useCallback(
-    async (target: string, words: string, replyTo?: string): Promise<string | null> => {
-      if (me === undefined) return "Sign in to write here.";
-      for (let attempt = 0; ; attempt += 1) {
-        const note = await io.read(target);
-        const next = withMail(note.text, me, words, replyTo);
-        if ("error" in next) return next.error;
-        try {
-          await io.write(target, next.text, note.etag);
-          return null;
-        } catch (error) {
-          // A read-only memo's refusal names who can post: said as it is, and never tried again.
-          const refused = memoRefusalOf(error);
-          if (refused !== null) return refused;
-          if (attempt >= 1) throw error;
-        }
-      }
-    },
+    async (target: string, words: string, replyTo?: string): Promise<string | null> =>
+      me === undefined ? "Sign in to write here." : await sendMailLine(io, target, me, words, replyTo),
     [io, me],
   );
   const sent = useCallback(async () => {
