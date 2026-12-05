@@ -33,7 +33,7 @@ import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
-import { handleNoteReadMany, NOTE_READ_MANY_PATH, READ_MANY_BYTES, READ_MANY_PATHS, READ_MANY_PER_MINUTE, resetBatchCounts, takeBatch } from "../src/live/noteReadManyRoute.js";
+import { handleNoteReadMany, NOTE_READ_MANY_PATH, READ_MANY_BYTES, READ_MANY_IN_FLIGHT, READ_MANY_PATHS, READ_MANY_PER_MINUTE, readManyInFlight, resetBatchCounts, takeBatch } from "../src/live/noteReadManyRoute.js";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import * as Y from "yjs";
@@ -538,4 +538,45 @@ test("a grant asking too many batches in a minute is told to wait", () => {
   assert.equal(takeBatch("g2", 1_000), true, "another grant counts its own");
   assert.equal(takeBatch("g1", 61_000), true, "a new minute");
   resetBatchCounts();
+});
+
+/**
+ * The gateway ran out of memory on batches of long notes (2026-12-05, `projects/context-mcp-memory`): it holds about
+ * three times an answer's words while building it, so 8 MB answers held about 26 MB each and four at once went past the
+ * isolate's 128 MB. An answer now carries at most 2 MB of words, and one isolate builds at most two at once.
+ * Sabotage record (temporary local edit, reverted): `READ_MANY_BYTES` put back to 8 MB; the 2 MB budget check fails. The in-flight cap removed (`building.run` bypassed); the "at once" check fails at 4.
+ */
+test("a batch of long notes answers at most 2 MB of words, past the first note", async () => {
+  const long = "- 2026-12-05 a fake mail line with some words in it.\n".repeat(2_700);
+  const store = handlerStore({ served: true, markdown: { etag: "raw", size: long.length, text: long }, collaboration: null });
+  resetBatchCounts();
+  const paths = Array.from({ length: 50 }, (_, i) => `1-projects/mail-${i}.md`);
+  const body = await (await handleNoteReadMany(manyRequest({ paths }), store, TEAM)).json();
+  const words = body.results.filter((r) => r.outcome === "read").reduce((sum, r) => sum + r.note.text.length, 0);
+  assert.ok(READ_MANY_BYTES <= 2 * 1024 * 1024, "the budget is 2 MB at most");
+  assert.ok(words <= READ_MANY_BYTES + long.length, `an answer carried ${words} words`);
+  assert.ok(body.results.some((r) => r.outcome === "deferred"), "the rest is handed back to ask again");
+});
+
+test("one isolate builds at most two batches at once; the rest wait their turn and are still answered", async () => {
+  let reading = 0;
+  let most = 0;
+  const store = handlerStore(null);
+  store.oneRead = (self) => ({
+    noteAt: async () => ({ key: "notes/x.md", etag: "e", noteId: "x" }),
+    readInObject: async () => {
+      reading += 1;
+      most = Math.max(most, reading);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      reading -= 1;
+      return { served: true, markdown: { etag: "raw", size: 5, text: "words" }, collaboration: null };
+    },
+    get: self.get,
+  });
+  resetBatchCounts();
+  const batches = Array.from({ length: 4 }, (_, n) => handleNoteReadMany(manyRequest({ paths: [`1-projects/a-${n}.md`] }), store, TEAM));
+  const answers = await Promise.all(batches);
+  assert.deepEqual(answers.map((a) => a.status), [200, 200, 200, 200]);
+  assert.ok(most <= READ_MANY_IN_FLIGHT, `${most} batches were read at once`);
+  assert.deepEqual(readManyInFlight(), { running: 0, waiting: 0 });
 });

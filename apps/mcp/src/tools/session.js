@@ -72,6 +72,20 @@ import { EMAIL_TOOL } from "../../../../packages/shared/src/texContract/toolCont
 import { CALENDAR_TOOL } from "./calendarWrite.js";
 import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
+import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
+
+/**
+ * Reads that list a tree or carry many notes' words, capped per isolate so a few slow ones can't take every request
+ * in it down at the memory limit (`http/inFlight.js`, `projects/context-mcp-memory`, 2026-12-05). Writes are never
+ * held here: a write half-run is worse than a read asked again.
+ */
+const HEAVY_READS = new Set(["orient", "search_notes", "list_notes", "read_notes", "related_notes", "evaluate_lists", "search", "fetch"]);
+export const HEAVY_READS_IN_FLIGHT = 8;
+const HEAVY_READS_WAIT_MS = 30_000;
+const HEAVY_BUSY = "Context is busy right now and this read waited too long for its turn. Try it again in a minute.";
+const heavyReads = inFlightGate(HEAVY_READS_IN_FLIGHT, HEAVY_READS_WAIT_MS);
+/** Heavy reads running and waiting now, in this isolate (tests). */
+export const heavyReadsInFlight = () => heavyReads.counts();
 
 /** The tools that only ever act as the connection's own account, through its own grant (`ownAccountTarget.js`). */
 const OWN_ACCOUNT_TOOLS = new Set([EMAIL_TOOL, CALENDAR_TOOL, GOOGLE_CHAT_TOOL, FORWARD_RULE_TOOL]);
@@ -671,9 +685,19 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // never reaches it, and the routed target wins for this one tool (`tools/dispatch.js`).
   const dispatchOptions = params?.name === "data_sync" ? { ...options, session: target } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
-  let result = await answeringNoteCap(() =>
-    RELOCATING_TOOLS.has(params?.name) ? asRelocation(targetStore, dispatch) : dispatch()
-  );
+  let result;
+  try {
+    result = await answeringNoteCap(() =>
+      RELOCATING_TOOLS.has(params?.name)
+        ? asRelocation(targetStore, dispatch)
+        : HEAVY_READS.has(canonicalToolName(params?.name))
+          ? heavyReads.run(dispatch)
+          : dispatch()
+    );
+  } catch (error) {
+    if (error instanceof InFlightBusy) return toolError(HEAVY_BUSY);
+    throw error;
+  }
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);

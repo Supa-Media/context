@@ -327,6 +327,7 @@ test/machineForTurn.test.mjs
 test/directoryEndpoint.test.mjs
 test/chatgptParity.test.mjs
 test/searchDates.test.mjs
+test/inFlight.test.mjs
 test/emailReplyNeedsId.test.mjs
 test/callCounts.test.mjs
 test/rowVersions.test.mjs

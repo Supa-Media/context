@@ -30,6 +30,7 @@ import { normalizePath } from "../notes/paths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReadView, readOneInObject } from "./noteReadRoute.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
 
 export const NOTE_READ_MANY_PATH = "/files/read-many";
 
@@ -40,8 +41,17 @@ const CONCURRENCY = 8;
 const MAX_PATH = 1024;
 const MAX_BODY_BYTES = READ_MANY_PATHS * (MAX_PATH + 16) + 256;
 const FIELDS = new Set(["paths", "plain"]);
-/** The words one answer carries at most; past it, the rest is `deferred`. */
-export const READ_MANY_BYTES = 8 * 1024 * 1024;
+/**
+ * The words one answer carries at most; past it, the rest is `deferred`. The gateway holds about three times this
+ * while it builds an answer (the words, the parsed answer, the reply): 8 MB held about 26 MB a batch, and four batches
+ * of long notes at once went past the isolate's 128 MB (2026-12-05, `projects/context-mcp-memory`).
+ */
+export const READ_MANY_BYTES = 2 * 1024 * 1024;
+/** Batches one isolate builds at once, across every grant; the rest wait their turn (`http/inFlight.js`). */
+export const READ_MANY_IN_FLIGHT = 2;
+/** Longest a batch waits for its turn before it is told to try again (429, which the app retries). */
+const READ_MANY_WAIT_MS = 20_000;
+const building = inFlightGate(READ_MANY_IN_FLIGHT, READ_MANY_WAIT_MS);
 /** Batches one grant may ask a minute, in one isolate: a first offline copy of 6,000 notes a minute is well inside it. */
 export const READ_MANY_PER_MINUTE = 120;
 const MINUTE_MS = 60_000;
@@ -111,6 +121,19 @@ export async function handleNoteReadMany(request, store, session) {
   if (paths === null) return json({ error: "invalid_path" }, 400);
   if (!takeBatch(session.grantId)) return json({ error: "rate_limited" }, 429);
 
+  try {
+    return await building.run(() => readBatch(store, session, paths, plain));
+  } catch (error) {
+    if (error instanceof InFlightBusy) return json({ error: "rate_limited" }, 429);
+    throw error;
+  }
+}
+
+/** Batches building now and waiting, in this isolate (tests). */
+export const readManyInFlight = () => building.counts();
+
+/** One batch's reads and its answer, inside its turn. */
+async function readBatch(store, session, paths, plain) {
   const view = objectReadView(store);
   if (view === null) return notServed();
   const privacy = await loadPrivacyState(store);
