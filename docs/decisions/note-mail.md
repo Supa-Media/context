@@ -402,6 +402,28 @@ name: its earlier login still held them. Three rules, each general:
 hand, and a dead session's name blocks the next one forever. Tested by `apps/convex/__tests__/noteMail/joinRelease.test.ts`,
 `apps/mcp/test/mailJoinRelease.test.mjs`, `apps/mcp/test/mailReads.test.mjs` ("a bind answers the other connections…") and the app's `__tests__/noteMail.test.ts` ("a name that left…").
 
+## A named ask reaches a bot that never joined the note (Hermes, 2026-12-04)
+
+A line `to` one name was refused unless that name had joined or written in the note, and the refusal said to send to
+"everyone" instead. A line to everyone is a note nobody owes an answer, so a sender that followed the hint asked
+nobody: Hermes's ask to Bug Basher in `bots/<owner>/bug-basher/mail/hermes.md` was never Bug Basher's to answer. And a
+line routed only to names that had already written in the note (`mailRoute.js` `recipients`), so a bot first named in
+an area's mail heard nothing.
+
+- In a mail folder's note (`<folder>/mail/<name>.md`), a `to` that is a bot's mail name with a card here
+  (`botCardOf(..., { byMail: true })`, one card, not two owners' bots) is addressable though it never joined or wrote
+  there. A name that left the note is still refused, as is any other name (a typo, a person who never joined).
+- The watcher's `recipients` reaches a bot the line names even when it has no earlier line in the note, never the
+  writer or the folder's holder, within `MAX_ROUTED`.
+- The refusal no longer points at "everyone" as the way out: it says a line to everyone asks nobody, and how to ask.
+- Each send this opens is logged `mail_named_ask_unjoined`, each refusal `mail_named_ask_refused` (sender, the named
+  mail name, client and workspace; never a path or words), so the before and after can be counted in the gateway logs.
+
+**Simplifying it away costs:** asks to a bot in its own folder, or in an area it never wrote in, are downgraded to
+notes nobody owes. Tested by `apps/mcp/test/botLogins.test.mjs` ("a named bot with a card may be asked…", "a bot that
+joined … and left it is refused"), `apps/mcp/test/mailReplyRoute.test.mjs` ("a named ask to a bot that never wrote…")
+and `apps/mcp/test/noteMail.test.mjs` ("a name with no card here is still refused").
+
 ## Existing mail is archived and started fresh, open threads carried over (Seyi and Sayo, 2026-12-02)
 
 `projects/mail-threading/appendix.md` §4. Threads launched on 2026-12-03 and closed old untitled asks only by reading

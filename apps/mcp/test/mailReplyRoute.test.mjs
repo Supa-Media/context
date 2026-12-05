@@ -1,3 +1,8 @@
+// A line to a named bot reaches it even when it never wrote in the note (Hermes, 2026-12-04: a named ask to a bot that
+// never wrote there reached nobody). Fake values only.
+// Sabotage: drop the `add(line.to)` block in `mailRoute.js` `recipients` → "a named ask to a bot that never wrote" and
+// "a named ask to a bot that never wrote in another bot's folder" fail. The case in its own folder (bots/bug-basher)
+// is routed by that folder's holder whatever `recipients` does, so it passes either way; it is kept as the spec's case.
 // A reply reaches the seat that asked (`src/workspaceStore/mailRoute.js`, `docs/decisions/note-mail.md`; Dev,
 // 2026-11-28). Area mail is addressed to a position: when Muse, holding Operations, answered Grok Bot, holding Areas,
 // in `areas/operations/mail/grok-bot.md`, only Operations' holder was told (Muse itself), so nobody was, and Muse's
@@ -61,6 +66,7 @@ function world() {
     ["bots/grok-bot/about.md", { bot: "grok", holder: "Grok Bot" }],
     ["bots/muse/about.md", { bot: "muse", holder: "Muse" }],
     ["bots/nova/about.md", { bot: "grok", holder: "Nova" }],
+    ["bots/bug-basher/about.md", { bot: "bug-basher", holder: "Bug Basher" }],
     // A card in the older place, inside the Areas folder: never counted as a seat Grok Bot holds.
     ["areas/bots/grok-bot/about.md", { bot: "grok", holder: "Grok Bot" }],
   ]);
@@ -189,6 +195,39 @@ test("a reply in a bot's own mail folder reaches its correspondent", { skip }, (
   w.send(MUSE_MAIL, "grok-bot", "Done, he said yes to two.", { to: "muse" });
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [MUSE_MAIL], "Muse hears the answer in Grok Bot's folder");
   assert.deepEqual(w.waiting("grok-bot"), []);
+});
+
+test("a named ask to a bot that never wrote in an area's note reaches that bot", { skip }, () => {
+  const w = world();
+  w.send(OPS_MAIL, "grok-bot", "Nova, can you take the Convex cut?", { to: "nova", kind: "ask" });
+  const nova = w.waiting("nova");
+  assert.deepEqual(nova.map((item) => item.note), [OPS_MAIL], "Nova hears the ask it was named in, though it never wrote here");
+  assert.equal(nova[0].ask, true, "an [ask] is kept as one");
+  assert.ok(w.told.some((message) => message.bot === "nova" && message.note === OPS_MAIL), "its webhook is called");
+});
+
+test("a named ask to a bot that never wrote in its own folder reaches it", { skip }, () => {
+  const w = world();
+  w.send("bots/bug-basher/mail/hermes-x.md", "muse", "Bug Basher, can you reproduce this?", { to: "bug-basher", kind: "ask" });
+  const bug = w.waiting("bug-basher");
+  assert.deepEqual(bug.map((item) => item.note), ["bots/bug-basher/mail/hermes-x.md"]);
+  assert.equal(bug[0].ask, true);
+});
+
+test("a named ask to a bot that never wrote in another bot's folder reaches it", { skip }, () => {
+  // Grok Bot's folder: its holder is Grok Bot, and Muse names Bug Basher, which never wrote in that note.
+  const w = world();
+  w.send(MUSE_MAIL, "muse", "Bug Basher, can you take the repro?", { to: "bug-basher", kind: "ask" });
+  assert.deepEqual(w.waiting("bug-basher").map((item) => item.note), [MUSE_MAIL]);
+  assert.equal(w.waiting("bug-basher")[0].ask, true);
+});
+
+test("a line to a name that is no bot reaches nobody new", { skip }, () => {
+  const w = world();
+  w.send(OPS_MAIL, "grok-bot", "Kicking this off.");
+  w.send(OPS_MAIL, "muse", "Typo-name, please look.", { to: "typo-name", kind: "ask" });
+  assert.deepEqual(w.waiting("typo-name"), [], "a name with no card here is no one to tell");
+  assert.ok(!w.told.some((message) => message.bot === "typo-name"));
 });
 
 test("a line to one name reaches only that name, and a person is never routed to", { skip }, () => {

@@ -93,6 +93,13 @@ function addressable(events) {
   return [...last].filter(([, kind]) => kind !== "left").map(([name]) => name);
 }
 
+/** Whether `name`'s newest joined, mail or left line is its leave: it left this note and has not come back. */
+function hasLeft(events, name) {
+  let newest = null;
+  for (const event of events) if ((event.kind === "joined" || event.kind === "mail" || event.kind === "left") && event.from === name) newest = event.kind;
+  return newest === "left";
+}
+
 /** The texting client: a person's own Tex in their 1:1 texts (`functions/textLinks.ts` `TEXTS_CLIENT_ID`). */
 const TEXTS_CLIENT_ID = "context_texts";
 /** The group-chat texting client: a group chat's Tex, which sends note mail unjoined (`functions/textLinks.ts`). */
@@ -317,10 +324,22 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       if (request.to !== undefined && request.to !== EVERYONE) {
         to = mailName(request.to);
         const names = addressable(events);
-        if (!to || !names.includes(to)) {
+        // A bot with a card here may be named in a mail folder's note though it never wrote in it (Hermes, 2026-12-04: a
+        // line to "bug-basher" in its own folder was refused). A name that left this note is still refused.
+        let accepted = false;
+        if (to && names.includes(to)) accepted = true;
+        else if (to && MAIL_FOLDER_NOTE.test(path) && !hasLeft(events, to)) {
+          const card = await botCardOf(store, to, { byMail: true }).catch(() => null);
+          accepted = card !== null && !card.ambiguous;
+          if (accepted) logNamedAsk(store, "mail_named_ask_unjoined", from, to);
+        }
+        if (!accepted) {
+          logNamedAsk(store, "mail_named_ask_refused", from, to || null);
           return toolError(
-            `nobody joined this note's mail as "${request.to}"; send to "${EVERYONE}"` +
-              (names.length ? ` or one of: ${names.join(", ")}` : "")
+            (to && hasLeft(events, to) ? `"${request.to}" left this note's mail, so nothing here reaches it now.` : `nobody joined this note's mail as "${request.to}", and it is no bot with a card here.`) +
+              ` A line to "${EVERYONE}" is a note nobody owes an answer, so it asks nobody: to ask one reader, name one who is in this mail` +
+              (names.length ? ` (${names.join(", ")})` : "") +
+              `, a bot by its mail name, or have them join this note's mail first`
           );
         }
       }
@@ -447,6 +466,17 @@ async function toolLeaveMail(store, scope, rules, overrides, args) {
  */
 export function wouldRefuseFields(store, from, event = "mail_thread_would_refuse") {
   return { event, from, client: store?.actor?.clientId ?? null, workspaceId: store?.workspaceId ?? null };
+}
+
+/** A named ask's outcome, logged with who, to which bot, from which client and workspace; never a path or words. */
+function logNamedAsk(store, event, from, to) {
+  const fields = { ...wouldRefuseFields(store, from, event), to };
+  try {
+    if (typeof store.log === "function") store.log(fields.event, fields);
+    else console.log(JSON.stringify(fields));
+  } catch {
+    // A log line never fails a send.
+  }
 }
 
 /**

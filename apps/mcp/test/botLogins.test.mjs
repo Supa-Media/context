@@ -25,13 +25,14 @@ const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }
 const REVIEWER = "---\nholder: Reviewer\nkind: agent\nbot: grok\nbelongs_to: \"@seyi\"\nreach: webhook\n---\n\n# Reviewer\n";
 const CARD = "---\nholder: Grok Bot\nkind: agent\nbot: grok\nbelongs_to: \"@seyi\"\nreach: webhook\n---\n\n# Grok Bot\n";
 
-async function world({ bot, botName, carried = null, ...actor }, card = CARD) {
+async function world({ bot, botName, carried = null, ...actor }, card = CARD, extra = {}) {
   const base = createMemoryStore();
   await base.put("bots/grok-bot/about.md", card);
   await base.put("bots/grok-bot/mail/seyi.md", "# Mail with Grok Bot\n");
   await base.put("bots/reviewer/about.md", REVIEWER);
   await base.put("bots/reviewer/mail/seyi.md", "# Mail with Reviewer\n");
   await base.put("areas/plans.md", "# Plans\n");
+  for (const [key, text] of Object.entries(extra)) await base.put(key, text);
   const store = withPrivacyAuthority(withServedTree(base), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
     async setAccess(change) {
@@ -386,4 +387,49 @@ test("setup_bot ends by telling the bot to say where its person finds the setup 
   const answer = said(await toolSetArea(store, "team", RULES, new PrivacyOverrides(), { setup_bot: "Grok Bot" }));
   assert.match(answer, /happen only in your own app, where Context can't reach/);
   assert.match(answer, /open Bots, then Grok Bot, and press Copy setup prompt under Setup prompt/);
+});
+
+// Hermes, 2026-12-04: a line `to: "bug-basher"` in `bots/seyi/bug-basher/mail/hermes.md` was refused ("nobody joined this
+// note's mail as "bug-basher""), since the bot never joined or wrote in that note, and a line to a bot that never wrote in
+// an area's mail reached nobody. A bot with a card here may now be named there; a name that left the note is still
+// refused. Fake values only.
+// Sabotage: restore the `!names.includes(to)` refusal in `tools/notes/mail.js` → the first two fail; drop the
+// `add(line.to)` block in `workspaceStore/mailRoute.js` → the area case's routing (in `mailReplyRoute.test.mjs`) fails.
+const BUG_CARD = "---\nholder: Bug Basher\nkind: agent\nbot: bug-basher\nbelongs_to: \"@seyi\"\nreach: webhook\n---\n\n# Bug Basher\n";
+const BUG_BOX = "bots/seyi/bug-basher/mail/hermes.md";
+const OPS_NOTE = "areas/ops/mail/seyi.md";
+const BUG_EXTRA = {
+  "bots/seyi/bug-basher/about.md": BUG_CARD,
+  [BUG_BOX]: "# Mail with Bug Basher\n",
+  "areas/ops/about.md": "---\nowner: \"@seyi\"\n---\n\n# Ops\n",
+  [OPS_NOTE]: "# Mail with Ops\n",
+};
+
+test("a named bot with a card may be asked in its own unjoined mail folder (Hermes, 2026-12-04)", async () => {
+  const { store, text } = await world({ role: "editor", name: "@seyi" }, CARD, BUG_EXTRA);
+  const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: BUG_BOX, mail: { text: "Repro is in the thread.", to: "bug-basher", kind: "ask", used: 1 } });
+  assert.equal(sent.isError, undefined, said(sent));
+  const line = (await mailOf(text, BUG_BOX)).at(-1);
+  assert.equal(line.to, "bug-basher", "the line names the bot it asks");
+  assert.equal(line.text, "Repro is in the thread.");
+});
+
+test("a named bot with a card may be asked in an area's mail though it never wrote there (Hermes, 2026-12-04)", async () => {
+  const { store, text } = await world({ role: "editor", name: "@seyi" }, CARD, BUG_EXTRA);
+  const sent = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: OPS_NOTE, mail: { text: "Can you check the card?", to: "bug-basher", kind: "ask", used: 1 } });
+  assert.equal(sent.isError, undefined, said(sent));
+  assert.equal((await mailOf(text, OPS_NOTE)).at(-1).to, "bug-basher");
+});
+
+test("a bot that joined a mail folder's note and left it is refused until it comes back (2026-12-04)", async () => {
+  let body = "# Mail with Bug Basher\n";
+  for (const [kind, at] of [["joined", "2026-12-04T10:00:00.000Z"], ["left", "2026-12-04T11:00:00.000Z"]]) {
+    const { changes } = mail.appendMail(body, { at, from: "bug-basher", app: "Grok", kind });
+    for (const change of changes) body = body.slice(0, change.from) + change.insert + body.slice(change.to);
+  }
+  const { store, text } = await world({ role: "editor", name: "@seyi" }, CARD, { ...BUG_EXTRA, [BUG_BOX]: body });
+  const refused = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: BUG_BOX, mail: { text: "Still on this?", to: "bug-basher", kind: "ask", used: 1 } });
+  assert.equal(refused.isError, true, said(refused));
+  assert.match(said(refused), /^"bug-basher" left this note's mail, so nothing here reaches it now\. A line to "everyone" is a note nobody owes an answer/);
+  assert.doesNotMatch(await text(BUG_BOX), /Still on this\?/);
 });
