@@ -1,4 +1,4 @@
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
 import { LockNoteDialog } from "../console/encryption/LockNoteDialog";
@@ -11,17 +11,21 @@ import type { EmojiHostContext } from "../console/files/emoji/host";
 import { SheetSourcesDialog } from "../console/files/sheet/SheetSources";
 import { AddArea } from "../console/files/folderPage/areas/AreasView";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { MetricPicker } from "../console/files/folderPage/areas/MetricPicker";
+import { EmailProofDialog } from "../account/EmailProofDialog";
+import { densityFor } from "../app/frame";
 
 /**
  * The shared Dialog's callers, one at a time over a page, for before/after
  * review of Standardized UI step 3 (Urkel checks each batch in light, dark and
  * at 390). Props-only dialogs: nothing here reads the control plane.
  *
- * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add`
+ * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof`
  */
 export function DialogsFixture({ at }: { at?: string }) {
   const colors = useColors();
   const none = () => {};
+  const { width } = useWindowDimensions();
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }} testID="dialogs-fixture">
       <ScrollView contentContainerStyle={{ padding: 32, gap: 12, maxWidth: 720 }}>
@@ -81,6 +85,25 @@ export function DialogsFixture({ at }: { at?: string }) {
           onClose={none}
         />
       ) : null}
+      {at === "metric" ? (
+        <MetricPicker
+          area="Finance"
+          face={{ kind: "person", name: "Seyi" }}
+          owner="seyi"
+          aboutPath="areas/finance/about.md"
+          options={[
+            { path: "data/metrics/revenue.md", name: "Revenue", line: "Stripe · used by Finance", series: [3, 4, 4, 5, 6], shown: "$9.40", duplicate: false },
+            { path: "data/metrics/ai-spend.md", name: "AI spend", line: "Cloudflare", series: [2, 2, 3, 3, 2], shown: "$4.10", duplicate: false },
+          ]}
+          known
+          current="data/metrics/revenue.md"
+          target="over $5"
+          sheet={densityFor(width) === "compact"}
+          onSave={() => new Promise(() => {})}
+          onClose={none}
+        />
+      ) : null}
+      {at === "email-proof" ? <EmailProofDialog /> : null}
     </View>
   );
 }
