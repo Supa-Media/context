@@ -51,6 +51,13 @@ export const TOOL_NEWS = Object.freeze([
     date: "2026-12-05",
     newTool: true,
     text:
+      "manage action data_sync (owners and editors, acting for themselves; args { op: \"arm\" | \"status\", about }) starts a Fetch from a URL " +
+      "source's hourly sync, or reads how its last runs went. Usage, agent mail and metric sources, and connecting apps, stay in the Context app.",
+  },
+  {
+    date: "2026-12-05",
+    newTool: true,
+    text:
       "manage action mail_archive (owner only; args { dry_run, prefixes?, root?, limit? }) archives agent mail and starts it fresh: each mail note is " +
       "copied whole to archive/mail-<yyyy>-<mm>/<same path>, and the live note keeps only its open threads, each as written. dry_run is true " +
       "by default and writes nothing; pass dry_run: false to archive. Archived mail is never counted, listed or woken on, and takes no new mail.",
@@ -634,7 +641,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "0739ebc3";
+export const TOOL_SHAPE = "607dae28";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

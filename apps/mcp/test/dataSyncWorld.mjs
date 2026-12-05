@@ -276,6 +276,40 @@ export const sheetOf = async (who, key = `files/${who.ids.sheet}.csv`) => (await
 export const dataObject = (w, pwid) => w.data.objects.get(dataObjectName(pwid));
 export const audits = (who) => [...who.bucket.objects.keys()].filter((key) => key.startsWith(".context/audit/")).map((key) => JSON.parse(who.bucket.objects.get(key).body));
 
+/**
+ * A second AI grant on the workspace that may read but not write (`context:read` alone), as a connection somebody
+ * connected read-only holds. Returns its token.
+ */
+export async function readOnlyGrantOf(w, who) {
+  const token = objectToken("access", who.pwid, "c".repeat(43));
+  await workspaceClient(w.env, who.pwid).access.connections.put([
+    { grantId: `r-${who.pwid}`, clientId: "claude", clientName: "Claude", workspaceId: who.pwid, scopes: ["context:read"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+  ]);
+  return token;
+}
+
+/**
+ * Counts every request that reaches a data sync object, by name, so a test can say a call never reached one. A stub is
+ * only asked for the first time it is got here, so the count is each object's requests, not each lookup's.
+ */
+export function countDataReaches(w) {
+  const reached = [];
+  const get = w.data.get.bind(w.data);
+  w.data.get = (id, options) => {
+    const stub = get(id, options);
+    if (stub.counted !== true) {
+      const fetch = stub.fetch;
+      stub.fetch = (url, init) => {
+        reached.push(id.name);
+        return fetch(url, init);
+      };
+      stub.counted = true;
+    }
+    return stub;
+  };
+  return reached;
+}
+
 /** Make the person a member of the given role in the workspace, as both its access and its object say. */
 export async function roleOf(w, who, role) {
   who.object.store.members.put("members", [{ userId: who.user, personalWorkspaceId: who.pwid, role, groups: [], at: 2 + Math.random() }]);

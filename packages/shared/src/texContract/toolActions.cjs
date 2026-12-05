@@ -188,6 +188,11 @@ const ACTIONS = {
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",
       take: plain,
     },
+    data_sync: {
+      tool: "data_sync",
+      summary: "Start or restart a Fetch from a URL source's hourly sync (op arm, about: its about.md), or read its status (op status); owners and editors.",
+      take: plain,
+    },
     pair_device: {
       tool: "pair_device",
       summary: "Approve the code this session's own computer shows, so it gets note mail at once (mail only, never jobs).",

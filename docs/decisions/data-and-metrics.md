@@ -447,8 +447,38 @@ synced sheet says it is kept up to date (08),
   the caller's own clearance (one held back answers as missing), and it must
   sit directly in a source folder of the folder doing the Data job and say
   `source: url` with an address the fetch lock allows. Sync now on the
-  source's page arms it again, which runs it at once. Tex can write the
-  about.md; arming waits for a person in the app.
+  source's page arms it again, which runs it at once.
+- **An agent arms a url source for the person it acts for** (Capabilities,
+  CAP-42, 2026-12-05, replacing "Tex can write the about.md; arming waits for
+  a person in the app"). `manage` action `data_sync` (`{ op: "arm" | "status",
+  about }`, `tools/dataSync.js`) runs the same arm as the route
+  (`data/sync/arm.js`, one copy of every check) on the routed session of the
+  person the client acts for: a write grant, owner or editor there (the
+  gateway's write gate refuses a member or a read-only grant first, the
+  tool's own check refuses any other role, and nothing reaches the sync
+  object), the
+  about.md read at their own clearance and placed in a source folder of the
+  Data folder, `source: url` with an address the fetch lock allows, and the
+  armer is the person (`actorUserId`), never the client. Only url sources:
+  usage, mail and metric sources, and connecting an app, stay app steps. A
+  Tex group chat's grant is refused, so a group never arms on its sponsor's
+  standing; the person starts it from their own chat. `status` answers for
+  the sources the caller can read. The agent path refuses `arm` when the
+  turn's egress ledger is marked untrusted (`session.egress.ledger.untrusted`),
+  so an injected turn cannot write an about.md whose address carries data in
+  its query and arm it hourly (Steve Jobs, product, 2026-12-05); `status` is
+  unchanged, and the app's route is unchanged, since a person pressing Sync
+  now is not a model turn. Why: the app's only extra was the person
+  pressing a button, and every run already re-checks the armer's live edit
+  role and re-runs the fetch lock, so the click proved nothing the run does
+  not; Tex had to send people to the app for a step it could take as them.
+  **What it widens, and costs**: any client acting for an editor (not only
+  the app) can make the gateway fetch a public address hourly on that
+  editor's standing, within the same once-a-minute and 25-address caps.
+  Letting a member, a guest, a read-only grant or a group chat's sponsor arm
+  would let a reader make the gateway fetch on someone else's standing; the
+  tests are `apps/mcp/test/dataSyncAgent.test.mjs`, with "an untrusted turn
+  cannot arm, and a trusted editor still can" for the untrusted turn.
 - **Every run re-checks everything, by note id.** The armer must still be an
   owner or editor of the workspace; the about.md must still exist (deleted, the
   source stops and is forgotten), still sit in a source folder of the Data

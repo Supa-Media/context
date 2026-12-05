@@ -80,6 +80,7 @@
     "run_context_reflection",
     "fill_dates",
     "mail_archive",
+    "data_sync",
     "pair_device",
     "tex_line",
     "set_area",
@@ -366,6 +367,12 @@
       "capability": "manage.mail_archive",
       "tools": [
         "mail_archive"
+      ]
+    },
+    {
+      "capability": "manage.data_sync",
+      "tools": [
+        "data_sync"
       ]
     },
     {

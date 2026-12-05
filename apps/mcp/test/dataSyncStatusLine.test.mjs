@@ -30,7 +30,7 @@ const LATER = "2026-11-25 13:30 UTC";
 /* ----- syncLine as a pure function ----- */
 
 test("syncLine: a source nobody has started says so, and who starts it", () => {
-  assert.equal(syncLine(null, NOW), "Not syncing: this source hasn't been started. An owner or editor starts it from the Data page.");
+  assert.equal(syncLine(null, NOW), "Not syncing: this source hasn't been started. An owner or editor starts it from the Data page, or asks their AI to.");
   assert.equal(syncLine(undefined, NOW), syncLine(null, NOW));
 });
 

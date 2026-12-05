@@ -8,8 +8,9 @@
  * `metrics/`, whose hourly reading the sync keeps (`snap.js`). Unknown keys are refused, and so is a body naming both.
  *
  * Who may do what, all checked here before the sync object hears of it:
- * - **The Context app only** (`context_console`), as `/files/write` is: an AI client or Tex writes a source's
- *   `about.md` like any note, and arming it is a person's step in the app (`capabilities.js` says so).
+ * - **The Context app only** (`context_console`), as `/files/write` is. An AI client or Tex writes a source's
+ *   `about.md` like any note and arms a url source with `manage` action `data_sync` (`tools/dataSync.js`), which runs
+ *   the same checks (`arm.js`) on the routed session of the person it acts for.
  * - **The session's own workspace only**: the body names it, and a session for any other is refused before
  *   anything is read, so a call addressed to one workspace can never arm another's object.
  * - **Arm: an owner or editor with write**, as the decisions say editors make url sources. A member, a guest
@@ -26,14 +27,11 @@
  */
 
 import { json } from "../../http/responses.js";
-import { hasScope, SCOPE_WRITE } from "../../session.js";
 import { normalizePath } from "../../notes/paths.js";
 import { objectReader } from "../../store/objectLookup.js";
-import { publicHttps } from "../fetch/url.js";
-import { frontMatterFields, urlSourceOf } from "./about.js";
+import { frontMatterFields } from "./about.js";
+import { ARM_REFUSED, armUrlSource, mayArm, readSources, sourcesStatus } from "./arm.js";
 import { callDataSync, dataSyncStub } from "./object.js";
-import { sourceFolderOf } from "./run.js";
-import { keptSheetOf } from "./snap.js";
 import { isMailAbout } from "./runMail.js";
 import { isUsageAbout, usageWorkspaceOf } from "./runUsage.js";
 import { parseFormula } from "../formula/index.js";
@@ -80,23 +78,6 @@ function parse(body) {
   return null;
 }
 
-/**
- * The reader's Data folder and the found rows (with the one note's text when `withBody`), as the object judges them:
- * `about.md`s in source folders, or metric notes directly in `metrics/`.
- */
-async function readSources(reader, paths, { withBody = false, kind = "url" } = {}) {
-  const { client, judged, settledBehind } = reader;
-  const [looked, jobs] = await Promise.all([
-    client.rows.lookup({ paths, ...judged, ...(withBody && paths.length === 1 ? { withBody: true } : {}) }),
-    client.facts({ ask: "jobs", ...judged }),
-  ]);
-  if (settledBehind(looked) || settledBehind(jobs)) return null;
-  const dataFolder = jobs?.served === true ? (jobs.jobs?.data ?? null) : null;
-  const placed = kind === "metric" ? (path) => keptSheetOf(path, dataFolder) !== null : (path) => sourceFolderOf(path, dataFolder) !== null;
-  const rows = (looked?.rows ?? []).filter((row) => row?.found === true && row.kind === "file" && placed(row.path) && typeof row.noteId === "string");
-  return { rows, dataFolder };
-}
-
 /** `(request, store, session, path, env)`, an app route (`http/appRoutes.js`). */
 export async function handleDataSync(request, store, session, _path, env) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -111,9 +92,7 @@ export async function handleDataSync(request, store, session, _path, env) {
   // Checked before anything is read: a call filed under one workspace never reaches another's object.
   if (asked.workspaceId !== session.workspaceId) return json({ error: "wrong_workspace" }, 409);
   if (connecting && !mayConnect(session)) return json({ error: "forbidden", message: "Only a workspace's owners can connect or disconnect an app." }, 403);
-  if (asked.op === "arm" && (!hasScope(session, SCOPE_WRITE) || (session.role !== "owner" && session.role !== "editor"))) {
-    return json({ error: "forbidden", message: "Only a workspace's owners and editors can sync a source." }, 403);
-  }
+  if (asked.op === "arm" && !mayArm(session)) return json({ error: "forbidden", message: ARM_REFUSED }, 403);
   const stub = dataSyncStub(env, session.workspaceId);
   if (stub === null) return json({ error: "not_available", message: "This deployment doesn't sync sources." }, 501);
   const reading = store?.objectReading ?? null;
@@ -136,12 +115,8 @@ export async function handleDataSync(request, store, session, _path, env) {
       return json({ error: "unavailable" }, 503);
     }
     if (found === null) return json({ error: "unavailable" }, 503);
-    if (found.rows.length === 0) return json({ sources: [] });
-    const answered = await callDataSync(stub, "status", { workspaceId: session.workspaceId, noteIds: found.rows.map((row) => row.noteId) });
-    if (answered.status !== 200 || !Array.isArray(answered.body?.sources)) return json({ error: "unavailable" }, 503);
-    const pathOf = new Map(found.rows.map((row) => [row.noteId, row.path]));
-    const named = asked.kind === "metric" ? "metric" : "about";
-    return json({ sources: answered.body.sources.map((source) => ({ [named]: pathOf.get(source.noteId), armed: source.armed === true, last: source.last ?? null, synced: source.synced ?? null, line: typeof source.line === "string" ? source.line : null })) });
+    const answered = await sourcesStatus(stub, session, found, asked.kind);
+    return json(answered.body, answered.status);
   }
 
   let found;
@@ -158,15 +133,8 @@ export async function handleDataSync(request, store, session, _path, env) {
   if (asked.kind === "metric") return await armMetric(stub, session, row, text);
   if (isUsageAbout(text)) return await armUsage(stub, session, row, env);
   if (isMailAbout(text)) return await armMail(stub, session, row);
-  const settings = urlSourceOf(text);
-  if (!settings.ok) return json({ error: "not_a_url_source", message: `This source can't sync: ${settings.said}.` }, 400);
-  if (publicHttps(settings.url) === null) return json({ error: "refused", message: "The address must be https on a public name, with no port, login or IP address." }, 400);
-  const answered = await callDataSync(stub, "arm", { workspaceId: session.workspaceId, noteId: row.noteId, armedBy: session.actorUserId });
-  if (answered.status !== 200 || answered.body?.error) {
-    const said = typeof answered.body?.said === "string" ? answered.body.said : null;
-    return json({ error: answered.body?.error ?? "unavailable", ...(said ? { message: said } : {}) }, answered.body?.error === "too_many" ? 409 : 503);
-  }
-  return json({ about: row.path, armed: answered.body.armed === true, last: answered.body.last ?? null });
+  const armed = await armUrlSource(stub, session, row, text);
+  return json(armed.body, armed.status);
 }
 
 /**

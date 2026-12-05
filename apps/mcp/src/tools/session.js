@@ -667,7 +667,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Each sheet the call saves is handed to the workspace's object for form wakes, marked when Tex wrote it as its own
   // edit (`forms/wakeFeed.js`); the store itself when wakes are off.
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
-  const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, options);
+  // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
+  // never reaches it, and the routed target wins for this one tool (`tools/dispatch.js`).
+  const dispatchOptions = params?.name === "data_sync" ? { ...options, session: target } : options;
+  const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   let result = await answeringNoteCap(() =>
     RELOCATING_TOOLS.has(params?.name) ? asRelocation(targetStore, dispatch) : dispatch()
   );
