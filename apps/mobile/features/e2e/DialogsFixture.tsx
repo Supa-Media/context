@@ -8,13 +8,16 @@ import type { RuntimeView } from "../console/plugins/runtime";
 import { ReportDialogView } from "../report/ReportDialog";
 import { AddEmojiDialog } from "../console/emoji/AddEmojiDialog";
 import type { EmojiHostContext } from "../console/files/emoji/host";
+import { SheetSourcesDialog } from "../console/files/sheet/SheetSources";
+import { AddArea } from "../console/files/folderPage/areas/AreasView";
+import type { Id } from "@context/convex/_generated/dataModel";
 
 /**
  * The shared Dialog's callers, one at a time over a page, for before/after
  * review of Standardized UI step 3 (Urkel checks each batch in light, dark and
  * at 390). Props-only dialogs: nothing here reads the control plane.
  *
- * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji`
+ * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add`
  */
 export function DialogsFixture({ at }: { at?: string }) {
   const colors = useColors();
@@ -60,6 +63,21 @@ export function DialogsFixture({ at }: { at?: string }) {
           taken={[]}
           host={{} as EmojiHostContext}
           upload={() => new Promise(() => {})}
+          onClose={none}
+        />
+      ) : null}
+      {at === "sheet-sources" ? (
+        <SheetSourcesDialog
+          workspaceId={"fixture" as Id<"workspaces">}
+          path="data/build-times.sheet.md"
+          columns={["date", "job", "seconds"]}
+          onClose={none}
+        />
+      ) : null}
+      {at === "area-add" ? (
+        <AddArea
+          parent={{ name: "Product", folder: "areas/product" } as Parameters<typeof AddArea>[0]["parent"]}
+          onAdd={() => new Promise(() => {})}
           onClose={none}
         />
       ) : null}
