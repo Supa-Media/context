@@ -9,6 +9,7 @@ import { MEANING_ONLY_LABEL, searchBothWays } from "../search/meaning/serve.js";
 import { toolError, toolText } from "./results.js";
 import { reportCountedSearch } from "../search/quality.js";
 import { runSearch } from "../search/config/nodes.js";
+import { phaseSpent } from "../mcp/phase.js";
 
 export { BOOST_FACTOR, fuseEverywhere } from "../search/fuse.js";
 export { AS_ONE_OF_SEVERAL, searchOne } from "../search/config/nodes.js";
@@ -43,6 +44,11 @@ function logStepTimes(steps) {
   console.log(JSON.stringify({ event: "step_times", total: end, steps: steps.map((row) => [row.node, typeof row.at === "number" ? row.at - start : null, row.ms]) }));
 }
 
+/** A search step's phase name: `search_` and its id in snake case, e.g. `rerankWords` is `search_rerank_words`. */
+export function searchStepPhase(node) {
+  return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
+}
+
 export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, config = undefined, log = null, record = true } = {}) {
   store.lastSearch = null;
   // The one counted row for this search is written from here, after the answer is fused (`search/quality.js`).
@@ -52,7 +58,13 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
     // with no word of the query or of a note in it.
     const steps = [];
     const keep = (row) => {
-      if (row && typeof row.node === "string" && typeof row.ms === "number") steps.push(row);
+      if (row && typeof row.node === "string" && typeof row.ms === "number") {
+        steps.push(row);
+        // The same step's time in the MCP entry point too, as `phase:search_<step>` (`rerankWords` is
+        // `search_rerank_words`), so a slow search's tail splits by step (embed, words, rerank, snippets...) in
+        // `mcp_entry`, which the timings workflow reads, and not only in a log line nobody aggregates.
+        if (row.ok !== false) phaseSpent(store, searchStepPhase(row.node), row.ms);
+      }
       if (log) log(row);
     };
     // A bench run's draft (`search/config/benchDraft.js`) when no config is named.
