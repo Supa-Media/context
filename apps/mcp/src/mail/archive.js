@@ -47,6 +47,20 @@ export const isAgentMailNote = (path) => typeof path === "string" && /(^|\/)mail
 /** The open-ask count every view reads: threads waiting on one named reader. */
 export const openAsksOf = (threads) => threads.filter((thread) => thread.state === "waiting").length;
 
+/**
+ * How many of `threads` are closed, open (any state but closed) and waiting (the open-ask counter): what the mail
+ * listing answers for a note in place of its threads when asked for `counts` (`workspaceStore/mailThreadsOp.js`).
+ */
+export function threadCounts(threads) {
+  let closed = 0;
+  let waiting = 0;
+  for (const thread of threads) {
+    if (thread.state === "closed") closed += 1;
+    else if (thread.state === "waiting") waiting += 1;
+  }
+  return { closed, open: threads.length - closed, waiting };
+}
+
 const topicKey = (value) => String(value ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** A topic for an untitled thread from its first words, unique among `taken` (lowercased keys). */

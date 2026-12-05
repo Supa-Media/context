@@ -154,11 +154,11 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     // `every: true` with no prefixes reads every mail folder (the mail data source).
     if (fields.every === true && fields.prefixes === undefined) {
       const prefixes = mailFoldersOf(store);
-      return { served: true, ...(prefixes.length === 0 ? { notes: [], truncated: false } : threadsUnder(store, judge, { prefixes, all: fields.all === true, now: now() })) };
+      return { served: true, ...(prefixes.length === 0 ? { notes: [], truncated: false } : threadsUnder(store, judge, { prefixes, all: fields.all === true, counts: fields.counts === true, now: now() })) };
     }
     const problem = prefixesProblem(fields.prefixes);
     if (problem !== null) throw new MailAskRefused(problem);
-    return { served: true, ...threadsUnder(store, judge, { prefixes: fields.prefixes, all: fields.all === true, now: now() }) };
+    return { served: true, ...threadsUnder(store, judge, { prefixes: fields.prefixes, all: fields.all === true, counts: fields.counts === true, now: now() }) };
   }
   // Who sent what to agent mail, and how it was filed: a tally per sender of the notes this reader may see.
   if (op === MAIL_OPS.TALLY) {

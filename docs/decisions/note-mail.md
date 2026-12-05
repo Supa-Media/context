@@ -422,3 +422,14 @@ Archived mail is a record: `mailFoldersOf`, `threadsUnder`, the tally, the Mail 
 (`botMail.js`, so the inbox, scorecards and routines) skip `archive/`, and `write action mail` refuses a mail note
 there. The bot watch also tells nobody when a save leaves an older line newest, which is what the rewrite does when the
 newest line was in a closed thread. Tested by `apps/mcp/test/mailArchive.test.mjs`.
+
+**One call fits one request, and the run goes on call by call (2026-12-05).** The first real run on a workspace of
+about 400 mail notes ended in Cloudflare's 1102 ("Worker exceeded resource limits") after 2 notes. A run now lists
+the mail by each note's thread counts and size (`ws.mail.threads` with `counts`), never every thread of every note
+held for the whole run; passes over a note with nothing closed without reading it or its archive copy; and stops
+before it starts a note once it archived `limit` notes (40), read `BYTE_BUDGET` of mail (512 KB) or spent 20 s,
+naming the rest as `left`; the first note of a call always runs. A save that fails outright ends the call with what
+it did said, and the next call reads that note again. `status: true` reads no note: what is left, and the open asks
+across the workspace's mail, which every call also reports before and after. The work is not handed to the workspace
+object to finish on its alarm: that would be a second writer of notes beside the save path, which this move uses so
+that history, backup, facts, search and audit follow each write as any save's do.

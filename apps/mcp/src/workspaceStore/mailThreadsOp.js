@@ -3,6 +3,7 @@
  * (`projects/mail-threading/about.md`, draft 3 §3), for an area's view and the org view.
  *
  *   `ws.mail.threads { prefixes: ["areas/devops/mail/", …], all? }` → `{ served, notes: [{ path, folder, threads }] }`
+ *   `ws.mail.threads { …, counts: true }` → `{ served, notes: [{ path, folder, counts: { closed, open, waiting }, bytes }] }`
  *
  * Each prefix is a mail folder (`<folder>/mail/`); only the notes directly in it are read. Each thread is as
  * `texShared/mailThreads.cjs` reads it, closed ones left out unless `all`. A note the reader may not open still
@@ -15,7 +16,7 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import { isWorkspaceObjectKey } from "./api.js";
-import { isArchivedPath } from "../mail/archive.js";
+import { isArchivedPath, threadCounts } from "../mail/archive.js";
 
 const { parseMail } = mail;
 const { threadsOf } = mailThreads;
@@ -56,7 +57,7 @@ const privateThread = (thread) => ({ id: null, kind: thread.kind, state: thread.
  * @param {{ sql: any, objects: { get: Function } }} store
  * @param {{ sees: (row: object) => boolean }} judge
  */
-export function threadsUnder(store, judge, { prefixes, all: everything = false, now = Date.now() }) {
+export function threadsUnder(store, judge, { prefixes, all: everything = false, counts = false, now = Date.now() }) {
   const notes = [];
   let read = 0;
   // Archived mail is read by nobody's views: a prefix under `archive/` reads nothing.
@@ -73,6 +74,14 @@ export function threadsUnder(store, judge, { prefixes, all: everything = false, 
       const threads = threadsOf(parseMail(new TextDecoder().decode(found.body)).events, now).filter((thread) => everything || thread.state !== "closed");
       if (threads.length === 0) continue;
       const shaped = { id: row.id, kind: row.kind, path: row.path, storageKey: row.storage_key };
+      // `counts`: how many threads stand each way and the note's size, no thread itself (`tools/mailArchive.js`, which
+      // needs no more than that to know what is left, and held every thread of every note for a whole run before).
+      if (counts) {
+        // A note the reader may not open is counted with no path and no size, as its threads are said with nothing in them.
+        const seen = judge.sees(shaped);
+        notes.push(seen ? { path: row.path, folder: prefix, counts: threadCounts(threads), bytes: found.body.byteLength ?? 0 } : { path: null, folder: prefix, counts: threadCounts(threads) });
+        continue;
+      }
       // The folder is the asker's own prefix, never more than it named, so a private note is counted for its area.
       if (judge.sees(shaped)) notes.push({ path: row.path, folder: prefix, threads });
       else notes.push({ path: null, folder: prefix, threads: threads.map(privateThread) });
