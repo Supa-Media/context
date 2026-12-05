@@ -10,14 +10,14 @@ import type { MapEdge, MapGraph, MapNode } from "../map/layout";
  */
 const DEMO_NODES: MapNode[] = [
   { id: "you", x: 0.5, y: 0.5, r: 26, label: "You", kind: "you" },
-  { id: "seyi", x: 0.26, y: 0.32, r: 34, label: "@seyi", sub: "1,102 notes · owner", kind: "own" },
-  { id: "lk", x: 0.79, y: 0.3, r: 24, label: "@lk", sub: "team access", kind: "team" },
+  { id: "ada", x: 0.26, y: 0.32, r: 34, label: "@ada", sub: "1,102 notes · owner", kind: "own" },
+  { id: "kim", x: 0.79, y: 0.3, r: 24, label: "@kim", sub: "team access", kind: "team" },
   {
     id: "pw",
     x: 0.7,
     y: 0.75,
     r: 22,
-    label: "@public-worship",
+    label: "@town-choir",
     sub: "shared · 6 members",
     kind: "shared",
   },
@@ -28,13 +28,13 @@ const DEMO_NODES: MapNode[] = [
 ];
 
 const DEMO_EDGES: MapEdge[] = [
-  { from: "you", to: "seyi", kind: "own" },
-  { from: "you", to: "lk", kind: "team" },
+  { from: "you", to: "ada", kind: "own" },
+  { from: "you", to: "kim", kind: "team" },
   { from: "you", to: "pw", kind: "shared" },
-  { from: "seyi", to: "c1", kind: "client" },
-  { from: "seyi", to: "c2", kind: "client" },
-  { from: "seyi", to: "c3", kind: "client" },
-  { from: "lk", to: "c4", kind: "client" },
+  { from: "ada", to: "c1", kind: "client" },
+  { from: "ada", to: "c2", kind: "client" },
+  { from: "ada", to: "c3", kind: "client" },
+  { from: "kim", to: "c4", kind: "client" },
 ];
 
 export const DEMO_GRAPH: MapGraph = { nodes: DEMO_NODES, edges: DEMO_EDGES };

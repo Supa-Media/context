@@ -119,14 +119,14 @@ function mockRows(now: number): AppChatRow[] {
   const at = (daysBack: number, h: number, m: number) =>
     new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysBack, h, m).getTime();
   const steps = (start: number, n: number): LiveStep[] =>
-    Array.from({ length: n }, (_, i) => ({ k: "tool" as const, at: start + i * 1_000, name: "search", what: "Public Worship notes", ok: true, ms: 900 }));
+    Array.from({ length: n }, (_, i) => ({ k: "tool" as const, at: start + i * 1_000, name: "search", what: "Town Choir notes", ok: true, ms: 900 }));
   return [
-    { id: "m1", who: "me", kind: "text", text: "whats on the public worship reading list?", at: at(1, 10, 30), state: "read" },
+    { id: "m1", who: "me", kind: "text", text: "whats on the town choir reading list?", at: at(1, 10, 30), state: "read" },
     {
       id: "m2",
       who: "tex",
       kind: "text",
-      text: "I can't find a reading list in the Public Worship notes. Two searches came up empty, and the background job I started gave up without finding one.\n\nSend me the list's name or a link and I'll read it.",
+      text: "I can't find a reading list in the Town Choir notes. Two searches came up empty, and the background job I started gave up without finding one.\n\nSend me the list's name or a link and I'll read it.",
       at: at(1, 10, 32),
       run: { secs: 94, steps: steps(at(1, 10, 30), 3) },
     },

@@ -161,7 +161,7 @@
   "apps/mobile/features/console/map/live/ui/ReplayBar.tsx": {"radius":6},
   "apps/mobile/features/console/members/MembersSection.tsx": {"radius":1},
   "apps/mobile/features/console/panes/browsePane/SharedWelcomeCard.tsx": {"radius":1},
-  "apps/mobile/features/console/placeholderData/seyi.ts": {"type":2,"colour":12,"radius":1},
+  "apps/mobile/features/console/placeholderData/ada.ts": {"type":2,"colour":12,"radius":1},
   "apps/mobile/features/console/plugins/PluginSettingsPane.tsx": {"colour":1},
   "apps/mobile/features/console/plugins/PluginSuggestDialog.tsx": {"colour":1},
   "apps/mobile/features/console/presence/PresencePile.tsx": {"radius":1},

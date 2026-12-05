@@ -11,19 +11,21 @@ import type { FileEntry, FolderListing, Visibility } from "../files/types";
  *
  * The material is chosen to make three different things legible at a glance:
  *
- *  - **`@seyi`** — a personal context you own. Full PARA, projects *and*
+ *  - **`@ada`** — a personal context you own. Full PARA, projects *and*
  *    standing areas, with private items sitting inside folders whose default
  *    is team. That combination is the whole visibility model in one screen.
- *  - **`@lk`** — someone else's context you have *team* access to. Visibly
+ *  - **`@kim`** — someone else's context you have *team* access to. Visibly
  *    fewer items and not one private thing, because a team caller is never
  *    shown what it may not read. Its smallness is the privacy model working
  *    rather than a loading state, and the pane says so in words.
- *  - **`@public-worship`** — a shared context with several members, carrying
- *    the organisation's actual workstreams.
+ *  - **`@town-choir`** — a shared context with several members, carrying
+ *    a small organisation's workstreams.
  *
- * Public Worship is a real Christian nonprofit in New York, founded September
- * 2024 and operating under Global Echo Charitable's 501(c)(3); Seyi is its
- * Executive Director. Using its real workstreams rather than lorem is the
+ * Town Choir is a made-up nonprofit choir in New York, and Ada, Kim, Grace
+ * and Jon are made-up people: this repository is public, so the demo names
+ * nobody real (context#307 did the same for `features/e2e/`, and
+ * `e2eFixtureNames.test.ts` holds both). Giving it believable workstreams
+ * rather than lorem is the
  * point — a demo whose notes say nothing teaches nothing about what this is
  * for.
  */
@@ -39,7 +41,7 @@ export interface DemoContextTree {
   defaultExpanded: string[];
   /**
    * Why this console cannot edit. Two different reasons live in the demo and
-   * the difference matters: a visitor cannot edit anything, and `@lk` is
+   * the difference matters: a visitor cannot edit anything, and `@kim` is
    * additionally a context they only ever read.
    */
   readOnlyReason: string;

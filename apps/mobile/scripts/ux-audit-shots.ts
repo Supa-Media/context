@@ -64,7 +64,7 @@ const mockInsets = { top: 59, bottom: 34, left: 0, right: 0 };
 
 /** The address bar. Written by `replace`/`push`, read by everything reading a URL. */
 const mockUrl: { pathname: string; note?: string; settings?: string } = {
-  pathname: "/console/@seyi",
+  pathname: "/console/@ada",
 };
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -332,7 +332,7 @@ interface Shot {
 
 function shoot(shot: Shot, size: { width: number; height: number }, scheme: "light" | "dark"): void {
   stampViewport(size.width, size.height);
-  mockUrl.pathname = shot.at?.pathname ?? "/console/@seyi";
+  mockUrl.pathname = shot.at?.pathname ?? "/console/@ada";
   mockUrl.note = shot.at?.note;
   mockUrl.settings = shot.at?.settings;
 
@@ -402,7 +402,7 @@ const SHOTS: readonly Shot[] = [
       — which is the same route a shared link takes.
     */
     name: "reading",
-    at: { pathname: "/console/@seyi", note: "1-projects/context-lc.md" },
+    at: { pathname: "/console/@ada", note: "1-projects/context-lc.md" },
     prepare: (container) => {
       /*
         The breadcrumb's leaf, not `note-scroll`: the phone draws the document
@@ -440,7 +440,7 @@ const SHOTS: readonly Shot[] = [
         take exactly this path for the same reason before it was deleted with
         the elision it existed to photograph.
       */
-      press(need(container, "nav-context-seyi"));
+      press(need(container, "nav-context-ada"));
       settle();
       need(container, "folder-row");
       for (const folder of [
@@ -480,7 +480,7 @@ const SHOTS: readonly Shot[] = [
         A pointer layout has no such pill — the rail is the way around — so
         there it is already at the context's page and there is nothing to press.
       */
-      const pill = find(container, "nav-context-seyi");
+      const pill = find(container, "nav-context-ada");
       if (pill !== null) {
         press(pill);
         settle();
@@ -495,7 +495,7 @@ const SHOTS: readonly Shot[] = [
       properties in the editor region and draws no such row.
     */
     name: "properties",
-    at: { pathname: "/console/@seyi", note: "1-projects/context-lc.md" },
+    at: { pathname: "/console/@ada", note: "1-projects/context-lc.md" },
     prepare: (container) => {
       /*
         Pressed only if it is shut. The panel's open state outlives a shot —
@@ -528,14 +528,14 @@ const SHOTS: readonly Shot[] = [
   },
   {
     name: "settings",
-    at: { pathname: "/console/@seyi", settings: "account" },
+    at: { pathname: "/console/@ada", settings: "account" },
     prepare: (container) => {
       need(container, "settings-overlay");
     },
   },
   {
     name: "settings-storage",
-    at: { pathname: "/console/@seyi", settings: "storage" },
+    at: { pathname: "/console/@ada", settings: "storage" },
     prepare: (container) => {
       need(container, "settings-overlay");
     },

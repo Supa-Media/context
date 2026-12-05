@@ -38,7 +38,7 @@ const OUT = resolve(
 const WORK_EMAIL = "alex.long-name-for-testing@choir.example";
 const SUGGESTED_NAME = "Alexandra Montgomery-Fitzwilliam Okonkwo-Brathwaite de la Cruz Nakamura";
 const PERSONAL_EMAIL = "alexandra.montgomery-fitzwilliam.okonkwo@long-personal-mail-for-testing.example";
-const SHARED_NEXT = "/console/@public-worship?note=artists%2Fartist-role.md";
+const SHARED_NEXT = "/console/@town-choir?note=artists%2Fartist-role.md";
 const E164 = "+15550100199";
 
 type Fake = {

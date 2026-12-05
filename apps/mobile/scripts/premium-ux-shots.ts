@@ -72,7 +72,7 @@ const OUT = resolve(
 
 const mockInsets = { top: 59, bottom: 34, left: 0, right: 0 };
 const mockUrl: { pathname: string; note?: string; settings?: string } = {
-  pathname: "/console/@seyi",
+  pathname: "/console/@ada",
 };
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -236,7 +236,7 @@ function renderFrame(
 ): string {
   const size = density === "phone" ? PHONE : DESKTOP;
   stampViewport(size.width, size.height);
-  mockUrl.pathname = "/console/@seyi";
+  mockUrl.pathname = "/console/@ada";
   mockUrl.settings = frame.kind === "settings" ? "premium" : undefined;
   mockSettingsBody = frame.kind === "settings" ? frame.body : null;
 

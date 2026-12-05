@@ -30,7 +30,7 @@ function boardMessage(page: Page) {
  * *data* a day's parts stitch into; this proves the one thing that data
  * cannot: that the message a link names actually ends up on screen.
  *
- * All of it runs on `@seyi`'s fixture tree (`placeholderData.ts`), rendered
+ * All of it runs on `@ada`'s fixture tree (`placeholderData.ts`), rendered
  * with the same `renderChannelDayNote`/`renderContactNote` the gateway
  * renders a customer's own mail with — never hand-typed markdown standing in
  * for it.
@@ -117,7 +117,7 @@ test("the contacts folder is an A–Z index", async ({ page }) => {
   await expect(header.getByText("Contact", { exact: true })).toBeVisible();
   await expect(page.getByTestId("contact-chip-email")).toContainText("adam@example.net");
   // The Markdown body is still the note, below the header.
-  await expect(page.getByText("Production lead for LTN 2026.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Production lead for Summer Sing 2026.", { exact: false })).toBeVisible();
   await snap(page, "contact-header");
 });
 

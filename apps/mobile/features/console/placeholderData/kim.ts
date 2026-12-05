@@ -1,8 +1,8 @@
 import { type DemoContextTree, file, folder, listing, privacyNote, teamFile } from "./treeHelpers";
 
-// ── @lk — someone else's context, team access ────────────────────────────────
+// ── @kim — someone else's context, team access ────────────────────────────────
 
-export const LK_TREE: DemoContextTree = {
+export const KIM_TREE: DemoContextTree = {
   listings: {
     "": listing("", "private", [
       folder("1-projects", "team"),
@@ -11,8 +11,8 @@ export const LK_TREE: DemoContextTree = {
       file("privacy.md", { readOnly: true }),
     ]),
     "1-projects": listing("1-projects", "team", [
-      teamFile("1-projects/worship-with-strangers.md"),
-      teamFile("1-projects/pw-101-curriculum.md"),
+      teamFile("1-projects/sing-with-strangers.md"),
+      teamFile("1-projects/choir-101-curriculum.md"),
     ]),
     "3-resources": listing("3-resources", "team", [
       teamFile("3-resources/set-building.md"),
@@ -20,22 +20,22 @@ export const LK_TREE: DemoContextTree = {
   },
   notes: {
     "index.md": [
-      "# LK",
+      "# Kim",
       "",
-      "Music and formation, Public Worship.",
+      "Music and formation, Town Choir.",
       "",
       "You are seeing this workspace with **team** access, which is why it",
       "looks small: private folders are not listed at all, so there is",
       "nothing here whose absence you could notice.",
       "",
     ].join("\n"),
-    "1-projects/worship-with-strangers.md": [
+    "1-projects/sing-with-strangers.md": [
       "---",
       "updated: 2026-08-21",
       "status: active",
       "---",
       "",
-      "# Worship With Strangers",
+      "# Sing With Strangers",
       "",
       "A public, participatory format. No stage in the usual sense: the",
       "room is the choir and the band is accompanying it.",
@@ -45,12 +45,12 @@ export const LK_TREE: DemoContextTree = {
       "it, it does not go in.",
       "",
     ].join("\n"),
-    "1-projects/pw-101-curriculum.md": [
+    "1-projects/choir-101-curriculum.md": [
       "---",
       "updated: 2026-08-11",
       "---",
       "",
-      "# PW 101",
+      "# Choir 101",
       "",
       "The Academy's entry course, in three movements:",
       "",
@@ -79,8 +79,8 @@ export const LK_TREE: DemoContextTree = {
       ].join("\n"),
     ),
   },
-  defaultSelection: "1-projects/worship-with-strangers.md",
+  defaultSelection: "1-projects/sing-with-strangers.md",
   defaultExpanded: ["1-projects"],
   readOnlyReason:
-    "You have team access to this workspace. Anything LK keeps private is not listed here at all — that is the privacy model, not a loading state.",
+    "You have team access to this workspace. Anything Kim keeps private is not listed here at all — that is the privacy model, not a loading state.",
 };

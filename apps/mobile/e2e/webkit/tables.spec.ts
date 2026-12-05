@@ -13,7 +13,7 @@ import { goHome, tapFolderOnHome, tapRow, waitForNote } from "./helpers";
  *    by a view a test constructed says nothing about the screen a person
  *    opens. Here the note is reached by pressing through the real tree.
  *  - *A fixture that cannot show the thing under review is reporting on
- *    itself.* Until `2-areas/public-worship/org-chart.md` carried a table
+ *    itself.* Until `2-areas/town-choir/org-chart.md` carried a table
  *    there was nowhere in the running app to look at one, and a table
  *    somebody has to make first is not the same screen as a table that was
  *    already in the file.
@@ -37,7 +37,7 @@ async function openOrgChart(page: import("@playwright/test").Page): Promise<void
   await page.getByTestId("note-scroll").waitFor();
   await goHome(page);
   await tapFolderOnHome(page, "areas");
-  await tapRow(page, "public-worship");
+  await tapRow(page, "town-choir");
   await tapRow(page, "org-chart");
   await waitForNote(page, "Org chart");
 }
@@ -63,19 +63,19 @@ test.describe("a table already in the note", () => {
   test("a cell takes the caret, shows its source, and keeps its markup", async ({ page }) => {
     const holder = page.locator('[data-lp-row="0"][data-lp-column="1"]');
     // Drawn as the note reads it: the asterisks are not on screen.
-    await expect(holder).toHaveText("Sayo");
+    await expect(holder).toHaveText("Grace");
 
     await holder.click();
     // In the cell you are in, the markup is back — the reveal rule, at the
     // size of a cell.
-    await expect(holder).toHaveText("**Sayo**");
+    await expect(holder).toHaveText("**Grace**");
 
     await page.keyboard.type("!");
     await page.keyboard.press("Escape");
     // And what was written back is the source, not the rendering: a widget
-    // that wrote what it drew would have left `Sayo!` and lost the bold.
-    await expect(holder).toHaveText("Sayo!");
-    await expect(holder.locator(".cm-lp-strong")).toHaveText("Sayo");
+    // that wrote what it drew would have left `Grace!` and lost the bold.
+    await expect(holder).toHaveText("Grace!");
+    await expect(holder.locator(".cm-lp-strong")).toHaveText("Grace");
   });
 
   test("the keyboard's accessory bar is up while a cell has the caret", async ({ page }) => {

@@ -71,7 +71,7 @@ function writePersisted(record: FixtureRecord): void {
 }
 
 /**
- * Make sure the `@seyi` demo tree has this note, seeded from whatever
+ * Make sure the `@ada` demo tree has this note, seeded from whatever
  * `localStorage` remembers from a previous run of the suite — a real
  * `page.reload()` re-evaluates this whole module, so this is what makes the
  * note ciphertext survive one. Idempotent: `useE2EFixtureConsoleData` calls
@@ -80,7 +80,7 @@ function writePersisted(record: FixtureRecord): void {
  * Returns the writers `useNoteEncryption` should use instead of Convex.
  */
 export function installE2EEncryptionFixture(): { write: NoteWriter; removeEncryption: NoteWriter } {
-  const tree = DEMO_CONTEXT_TREES.seyi;
+  const tree = DEMO_CONTEXT_TREES.ada;
   const persisted = readPersisted();
 
   if (tree.notes[E2E_ENCRYPTION_PATH] === undefined) {

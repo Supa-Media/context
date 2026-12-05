@@ -68,7 +68,7 @@ async function paragraph(page: import("@playwright/test").Page): Promise<{
   fontSize: number;
 }> {
   await page.goto("/e2e-fixture");
-  // `1-projects/context-lc.md` is `SEYI_TREE.defaultSelection`, so the note
+  // `1-projects/context-lc.md` is `ADA_TREE.defaultSelection`, so the note
   // this measures is the one the console opens on with no navigation at all.
   const body = page.locator(".cm-line", { hasText: "Tenancy is bucket-level" }).first();
   await expect(body).toBeVisible();

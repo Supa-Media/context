@@ -17,7 +17,7 @@
  * 1440×900 the fixture had no context switcher at all: measured in Chromium,
  * the whole console answered three `[role=button]` elements — an avatar, one
  * breadcrumb crumb and the save pill — while the same fixture at 390×844 drew
- * `@lk` and `@public-worship` above the path.
+ * `@kim` and `@town-choir` above the path.
  *
  * **That is a hole in the fixture and not in the product** — `ConsoleRail` has
  * carried the contexts at medium and wide the whole time, and
@@ -80,7 +80,7 @@ afterEach(() => {
 });
 
 /** The fixture's three contexts — `placeholderData.ts`'s demo workspaces. */
-const CONTEXTS = ["@seyi", "@lk", "@public-worship"];
+const CONTEXTS = ["@ada", "@kim", "@town-choir"];
 
 function mountFixture(width: number) {
   // react-native-web measures `document.documentElement.clientWidth`, which
@@ -157,7 +157,7 @@ function mountFixture(width: number) {
     ).map((node) => `${node.getAttribute("aria-label") ?? ""} ${node.textContent ?? ""}`);
     /*
       The `@` is part of the match on purpose. A bare slug is a substring of
-      plenty of ordinary prose — a note called "Talk to @lk" would make this
+      plenty of ordinary prose — a note called "Talk to @kim" would make this
       pass with no switcher anywhere on the screen — and `atName` puts the `@`
       on every label either surface draws.
     */

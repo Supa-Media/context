@@ -52,12 +52,12 @@ const owned: VaultEntry = {
     ask: true,
     clients: [
       { id: "c-claude", name: "Claude Code", at: SAVED, by: "user_me", byName: "You", mine: true },
-      { id: "c-claude", name: "Claude Code", at: GIVEN, by: "user_sayo", byName: "Sayo Adeyemi", mine: false },
+      { id: "c-claude", name: "Claude Code", at: GIVEN, by: "user_grace", byName: "Grace Park", mine: false },
       { id: "c-codex", name: "Codex", at: GIVEN, by: "user_zay", byName: "Zay Okafor", mine: false },
     ],
     uses: [
       { id: "c-claude", name: "Claude Code", count: 31, at: SAVED, method: "GET", path: "/v1/x", by: "user_me", byName: "You", mine: true },
-      { id: "c-claude", name: "Claude Code", count: 12, at: NOW.getTime() - 4 * 60_000, method: "GET", path: "/api/deployments", by: "user_sayo", byName: "Sayo Adeyemi", mine: false },
+      { id: "c-claude", name: "Claude Code", count: 12, at: NOW.getTime() - 4 * 60_000, method: "GET", path: "/api/deployments", by: "user_grace", byName: "Grace Park", mine: false },
     ],
     refused: [],
     waiting: 0,
@@ -70,8 +70,8 @@ const owned: VaultEntry = {
   givenBy: null,
   givenToYou: false,
   people: [
-    { to: "user_me", kind: "person", name: "You", handle: "seyi", count: null, level: "see", at: SAVED, isYou: true },
-    { to: "user_sayo", kind: "person", name: "Sayo Adeyemi", handle: "sayo", count: null, level: "use", at: GIVEN, isYou: false },
+    { to: "user_me", kind: "person", name: "You", handle: "ada", count: null, level: "see", at: SAVED, isYou: true },
+    { to: "user_grace", kind: "person", name: "Grace Park", handle: "grace", count: null, level: "use", at: GIVEN, isYou: false },
     { to: "@supa-leads", kind: "group", name: "Leadership and engineering leads", handle: null, count: 3, level: "see", at: GIVEN, isYou: false },
   ],
 };
@@ -81,10 +81,10 @@ const given: VaultEntry = {
   entryId: "v000000000000000000000012",
   proxy: { ...owned.proxy!, clients: [{ ...owned.proxy!.clients[1], byName: "You", mine: true }], uses: [{ ...owned.proxy!.uses[1], byName: "You", mine: true }] },
   savedByYou: false,
-  savedBy: "Seyi",
+  savedBy: "Ada",
   level: "use",
   manage: false,
-  givenBy: "Seyi",
+  givenBy: "Ada",
   givenToYou: true,
   people: [],
 };
@@ -108,10 +108,10 @@ function actions(entries: VaultEntry[], kind: "personal" | "shared" = "shared"):
       remove: async () => ({ name: "" }),
     },
     choices: async () => ({
-      workspace: { handle: kind === "shared" ? "supa" : "seyi", kind },
+      workspace: { handle: kind === "shared" ? "supa" : "ada", kind },
       people: [
-        { userId: "user_me", name: "Seyi", handle: "seyi", role: "owner", isMe: true },
-        { userId: "user_sayo", name: "Sayo Adeyemi", handle: "sayo", role: "editor", isMe: false },
+        { userId: "user_me", name: "Ada", handle: "ada", role: "owner", isMe: true },
+        { userId: "user_grace", name: "Grace Park", handle: "grace", role: "editor", isMe: false },
         { userId: "user_olu", name: LONG, handle: "olumide", role: "member", isMe: false },
       ],
       groups: [{ to: "@supa-leads", label: "Leadership and engineering leads", count: 3 }],
@@ -182,7 +182,7 @@ test("vault sharing shots", async () => {
     await type("vault-give-input", "o");
   });
   await shot("2-take-back-desktop", [owned, sentry, given], 1440, async () => {
-    await press("vault-take-user_sayo");
+    await press("vault-take-user_grace");
   });
   await shot("3-given-to-you-desktop", [given, owned], 1440, async () => undefined);
   await shot("4-give-phone", [owned, sentry, given], 390, async () => {

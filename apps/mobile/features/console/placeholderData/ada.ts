@@ -8,9 +8,9 @@ import { DEMO_ACTIVITY } from "./activity";
 import { COMMS_LISTINGS, COMMS_NOTES } from "./communications";
 import { type DemoContextTree, exception, file, folder, listing, privacyNote, teamFile } from "./treeHelpers";
 
-// ── @seyi — personal, owner ──────────────────────────────────────────────────
+// ── @ada — personal, owner ──────────────────────────────────────────────────
 
-export const SEYI_TREE: DemoContextTree = {
+export const ADA_TREE: DemoContextTree = {
   listings: {
     "": listing("", "private", [
       folder("0-inbox", "private"),
@@ -46,17 +46,17 @@ export const SEYI_TREE: DemoContextTree = {
     "1-projects": listing("1-projects", "team", [
       teamFile("1-projects/context-lc.md"),
       teamFile("1-projects/dc-chapter.md"),
-      exception("1-projects/ltn-2026-rider.md", "private", "team"),
+      exception("1-projects/summer-sing-2026-rider.md", "private", "team"),
     ]),
     "2-areas": listing("2-areas", "private", [
-      folder("2-areas/public-worship", "team"),
-      folder("2-areas/supa-media", "private"),
+      folder("2-areas/town-choir", "team"),
+      folder("2-areas/day-job", "private"),
       file("2-areas/architecture-map.md"),
       file("2-areas/weekly-review.md"),
     ]),
-    "2-areas/public-worship": listing("2-areas/public-worship", "team", [
-      teamFile("2-areas/public-worship/org-chart.md"),
-      exception("2-areas/public-worship/board-notes.md", "private", "team"),
+    "2-areas/town-choir": listing("2-areas/town-choir", "team", [
+      teamFile("2-areas/town-choir/org-chart.md"),
+      exception("2-areas/town-choir/board-notes.md", "private", "team"),
     ]),
     "3-resources": listing("3-resources", "private", [
       file("3-resources/doxology-framework.md"),
@@ -93,9 +93,9 @@ export const SEYI_TREE: DemoContextTree = {
   },
   notes: {
     "index.md": [
-      "# Seyi",
+      "# Ada",
       "",
-      "Executive Director, Public Worship (New York). Founder, Supa Media.",
+      "Executive Director, Town Choir (New York).",
       "",
       "Everything here is plain markdown in a bucket I own. The folders are",
       "PARA: capture in 0-inbox, active work in 1-projects, standing",
@@ -189,16 +189,16 @@ export const SEYI_TREE: DemoContextTree = {
       "",
       "DC is the one being discussed. Open questions: who holds the",
       "local budget, and whether a chapter can host Worship With",
-      "Strangers before it has run PW 101.",
+      "Strangers before it has run Choir 101.",
       "",
     ].join("\n"),
-    "1-projects/ltn-2026-rider.md": [
+    "1-projects/summer-sing-2026-rider.md": [
       "---",
       "updated: 2026-08-19",
       "visibility: private",
       "---",
       "",
-      "# LTN 2026 — production rider",
+      "# Summer Sing 2026 — production rider",
       "",
       "Central Park Bandshell, 3–6 PM, planning for ~500 people.",
       "",
@@ -312,7 +312,7 @@ export const SEYI_TREE: DemoContextTree = {
       A seat per row is also what the prose above it describes, which is the
       other half of a fixture: it has to be a page somebody would really have.
     */
-    "2-areas/public-worship/org-chart.md": [
+    "2-areas/town-choir/org-chart.md": [
       "# Org chart",
       "",
       "Executive Director → Music, Production, Formation, Operations.",
@@ -321,14 +321,14 @@ export const SEYI_TREE: DemoContextTree = {
       "",
       "| Seat | Holder | Backup |",
       "| --- | --- | --- |",
-      "| Music | **Sayo** | LK |",
-      "| Production | John | LK |",
+      "| Music | **Grace** | Kim |",
+      "| Production | Jon | Kim |",
       "",
       "Shared with the team on purpose: everyone should be able to see",
       "who is responsible for what without asking.",
       "",
     ].join("\n"),
-    "2-areas/public-worship/board-notes.md": [
+    "2-areas/town-choir/board-notes.md": [
       "# Board notes",
       "",
       "Private inside a shared folder. Governance conversations under the",
@@ -373,13 +373,13 @@ export const SEYI_TREE: DemoContextTree = {
         "  0-inbox: private",
         "  1-projects: team",
         "  2-areas: private",
-        "  2-areas/public-worship: team",
+        "  2-areas/town-choir: team",
         "  3-resources: private",
         "  4-archive: private",
         "",
         "note_overrides:",
-        "  1-projects/ltn-2026-rider.md: private",
-        "  2-areas/public-worship/board-notes.md: private",
+        "  1-projects/summer-sing-2026-rider.md: private",
+        "  2-areas/town-choir/board-notes.md: private",
       ].join("\n"),
     ),
   },

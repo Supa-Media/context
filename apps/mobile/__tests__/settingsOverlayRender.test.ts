@@ -310,7 +310,7 @@ describe("the list is the context switcher too", () => {
 
   test("every context this person can reach is a row", () => {
     const host = list(() => {});
-    for (const slug of ["seyi", "lk", "public-worship"]) {
+    for (const slug of ["ada", "kim", "town-choir"]) {
       expect(host.querySelector(`[data-testid="settings-context-${slug}"]`)).not.toBeNull();
     }
   });
@@ -320,17 +320,17 @@ describe("the list is the context switcher too", () => {
     const host = list((slug) => asked.push(slug));
     act(() => {
       (
-        host.querySelector('[data-testid="settings-context-public-worship"]') as HTMLElement
+        host.querySelector('[data-testid="settings-context-town-choir"]') as HTMLElement
       ).click();
     });
-    expect(asked).toEqual(["public-worship"]);
+    expect(asked).toEqual(["town-choir"]);
   });
 
   test("pressing the context you are already in is not a navigation", () => {
     const asked: string[] = [];
     const host = list((slug) => asked.push(slug));
     act(() => {
-      (host.querySelector('[data-testid="settings-context-seyi"]') as HTMLElement).click();
+      (host.querySelector('[data-testid="settings-context-ada"]') as HTMLElement).click();
     });
     expect(asked).toEqual([]);
   });
@@ -490,7 +490,7 @@ describe("the workspace page answers rather than listing properties", () => {
     const facts = host.querySelector('[data-testid="overview-facts"]');
     expect(facts).not.toBeNull();
     const text = facts!.textContent ?? "";
-    expect(text).toContain("@seyi");
+    expect(text).toContain("@ada");
     expect(text).toContain("Personal workspace");
     expect(text).toContain("You're the owner");
     // `owner`, printed straight off the wire, is what this replaced.
@@ -648,7 +648,7 @@ function liveOverlay(section: SettingsSectionKey): {
 describe("a section follows the context it belongs to, not the one beside it", () => {
   test("a shared link belongs to the context that has it, not the one beside it", () => {
     const { host, data } = liveOverlay("sharing");
-    // @seyi is selected first, by `useDemoConsoleData`'s own default.
+    // @ada is selected first, by `useDemoConsoleData`'s own default.
     expect(host.textContent ?? "").toContain("Board update");
     expect(host.textContent ?? "").not.toContain("Roadmap");
 
@@ -758,7 +758,7 @@ describe("what a non-owner is told instead of the controls", () => {
               {
                 eventId: "write-1",
                 action: "file.write",
-                paths: ["1-projects/john-3.md"],
+                paths: ["1-projects/jon-3.md"],
                 at: Date.now(),
                 actorEmail: "owner@example.test",
                 details: { conflictCheck: true },

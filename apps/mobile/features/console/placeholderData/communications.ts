@@ -19,7 +19,7 @@ import { file, folder, listing } from "./treeHelpers";
 // message are the same `messageAnchor(event)` call, not two numbers somebody
 // kept in sync by hand.
 //
-// `@seyi` is the fixture `useDemoConsoleData` selects by default, so this is
+// `@ada` is the fixture `useDemoConsoleData` selects by default, so this is
 // the one tree that carries them.
 
 /** One communication, with the fields every fixture message shares. */
@@ -47,9 +47,9 @@ const EMAIL_DAY_EVENTS = [
     messageId: "<kickoff@mail.example.net>",
     threadId: "thread-kickoff",
     sentAt: "2026-09-07T09:05:00.000Z",
-    subject: "LTN 2026 kickoff",
+    subject: "Summer Sing 2026 kickoff",
     from: { name: "Bea Lindqvist", address: "bea@example.net" },
-    body: "Quick kickoff for LTN 2026 — notes are below, shout if anything is missing.",
+    body: "Quick kickoff for Summer Sing 2026 — notes are below, shout if anything is missing.",
   }),
   commsMessage({
     messageId: "<permit@mail.example.net>",
@@ -116,7 +116,7 @@ const EMAIL_DAY_EARLIER = {
       sentAt: "2026-09-05T08:00:00.000Z",
       subject: "Save the date",
       from: { name: "Bea Lindqvist", address: "bea@example.net" },
-      body: "Save September 7th for the LTN 2026 kickoff.",
+      body: "Save September 7th for the Summer Sing 2026 kickoff.",
     }),
   ],
 };
@@ -173,7 +173,7 @@ const GOOGLE_CHAT_DAY_PATH = channelDayNotePath({ channel: "google-chat", date: 
 
 const ADAM_CONTACT = {
   name: "Adam Okonkwo",
-  organization: "Public Worship",
+  organization: "Town Choir",
   identifiers: [{ kind: "email", value: "adam@example.net" }],
   activity: [
     {
@@ -184,7 +184,7 @@ const ADAM_CONTACT = {
       label: "Board wants a one-pager",
     },
   ],
-  notes: "Production lead for LTN 2026.",
+  notes: "Production lead for Summer Sing 2026.",
   now: "2026-09-07T18:04:11.221Z",
 };
 /**

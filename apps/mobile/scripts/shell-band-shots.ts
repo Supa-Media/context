@@ -80,7 +80,7 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => mockInsets,
 }));
 
-const mockUrl: { pathname: string; note?: string } = { pathname: "/console/@seyi" };
+const mockUrl: { pathname: string; note?: string } = { pathname: "/console/@ada" };
 
 jest.mock("expo-router", () => {
   const go = (href: string) => {
@@ -267,7 +267,7 @@ function shoot(
   size: { width: number; height: number } = { width: WIDTH, height: HEIGHT },
 ): void {
   stampViewport(size.width, size.height);
-  mockUrl.pathname = "/console/@seyi";
+  mockUrl.pathname = "/console/@ada";
 
   const container = document.createElement("div");
   document.body.appendChild(container);

@@ -122,13 +122,13 @@ function write(name: string, width: number, height: number): void {
 }
 
 const MEMBERS = [
-  { userId: "u1", role: "owner", name: "Seyi O", email: "seyi@example.invalid", isMe: true },
+  { userId: "u1", role: "owner", name: "Ada O", email: "ada@example.invalid", isMe: true },
   { userId: "u2", role: "editor", name: "Layomi A", email: "layomi@example.invalid", isMe: false },
-  { userId: "u3", role: "editor", name: "John B", email: "john@example.invalid", isMe: false },
+  { userId: "u3", role: "editor", name: "Jon B", email: "jon@example.invalid", isMe: false },
   { userId: "u4", role: "member", name: "Lara K", email: "lara@example.invalid", isMe: false },
 ];
 
-const GROUPS = [{ name: "public-worship-leads", label: "leads", liveCount: 3 }];
+const GROUPS = [{ name: "town-choir-leads", label: "leads", liveCount: 3 }];
 const NOTE = "artists/artist-role.md";
 
 const share = (overrides: Record<string, unknown>) => ({
@@ -160,10 +160,10 @@ function dialog(overrides: Record<string, unknown> = {}) {
     onSetScope: () => {},
     onSetSlug: async () => true,
     onSetCollecting: async () => true,
-    groupSlug: "public-worship",
+    groupSlug: "town-choir",
     entryKind: "file",
     groups: GROUPS,
-    context: { slug: "public-worship", kind: "shared", viewerIsOwner: true },
+    context: { slug: "town-choir", kind: "shared", viewerIsOwner: true },
     access: { visibility: "private", exception: true, members: MEMBERS },
     advanced: {
       action: {
@@ -272,7 +272,7 @@ describe("share dialog shots", () => {
 
   test("a note pointed at a group", () => {
     board("11-group", {
-      access: { visibility: "@public-worship-leads", exception: true, members: MEMBERS },
+      access: { visibility: "@town-choir-leads", exception: true, members: MEMBERS },
     });
   });
 

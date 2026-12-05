@@ -19,7 +19,7 @@ import { tap } from "./helpers";
  * arrive in, which is the state the jsdom suite was green through for months.
  */
 
-const ACCOUNT_MENU = "@seyi — account menu";
+const ACCOUNT_MENU = "@ada — account menu";
 const ACCOUNT_SETTINGS = "account-settings";
 
 async function openPlugins(page: import("@playwright/test").Page) {

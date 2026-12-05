@@ -7,7 +7,7 @@ import { dispatchTouch, openWeeklyReview, settledBox, tap } from "./helpers";
  * instead of jsdom simulating one. See that file and this directory's
  * `playwright.config.ts` for what a WebKit pass here proves and does not.
  *
- * All of them open the same note — `2-areas/weekly-review.md` on the `@seyi`
+ * All of them open the same note — `2-areas/weekly-review.md` on the `@ada`
  * fixture context, reached by `openWeeklyReview` exactly as a person would
  * reach it — because it is the one note carrying every construct these cases
  * need: a wikilink, a checked and an unchecked task, and a bullet long enough
