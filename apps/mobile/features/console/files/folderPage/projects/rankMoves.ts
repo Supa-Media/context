@@ -14,7 +14,8 @@
  *   is an ordinary property change with an undo.
  */
 
-import { planSet, type Planned } from "../tasks/taskEdits";
+import { planSet } from "../tasks/taskEdits";
+import type { Planned } from "../tasks/taskWrites";
 import type { FolderItem } from "../model";
 import { rankOf } from "../taskProps";
 

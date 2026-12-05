@@ -178,6 +178,50 @@ function BacklogBox({
   );
 }
 
+/**
+ * A group's head: its label in the group's tint, its count, and what sits at
+ * its end. The Board's columns and the List's groups both draw it, so a
+ * group reads the same on either page. `lead` goes before the label; `onDrop`,
+ * where given, makes the head a drop target for a dragged card.
+ */
+export function GroupHead({
+  label,
+  count,
+  tint,
+  rule,
+  lead,
+  end,
+  onDrop,
+  testID,
+}: {
+  label: string;
+  count: number;
+  /** The label's colour; the head's default is the page's secondary text. */
+  tint?: string;
+  /** The rule under the head; defaults to `tint`. */
+  rule?: string;
+  lead?: ReactNode;
+  end?: ReactNode;
+  onDrop?: (path: string) => void;
+  testID?: string;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const ref = useColumnDrop({ enabled: onDrop !== undefined, onOver: () => undefined, onDrop: onDrop ?? (() => undefined) });
+  return (
+    <View ref={ref as never} style={[styles.head, { borderBottomColor: rule ?? tint ?? colors.lineStrong }]} testID={testID}>
+      {lead}
+      <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint ?? colors.text2 }]}>
+        {label}
+      </Text>
+      <Text variant="tree" style={styles.count}>
+        {String(count)}
+      </Text>
+      {end === null || end === undefined ? null : <View style={styles.headEnd}>{end}</View>}
+    </View>
+  );
+}
+
 /** While a card is in the air: a tall place at the left of the columns to drop it and park it. */
 function DropPlace({ group, onDrop }: { group: FolderGroup; onDrop: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -243,15 +287,14 @@ function Column({
   );
   return (
     <View ref={ref as never} style={[styles.column, compact && styles.columnTouch]} testID={testID} aria-label={`${group.label}, ${group.items.length}`}>
-      <View style={[styles.head, { borderBottomColor: tone === "not-started" ? colors.lineStrong : tint }]}>
-        <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint }]}>
-          {group.label}
-        </Text>
-        <Text variant="tree" style={styles.count}>
-          {String(group.items.length)}
-        </Text>
-        {end === null ? null : <View style={styles.headEnd}>{end}</View>}
-      </View>
+      <GroupHead
+        label={group.label}
+        count={group.items.length}
+        tint={tint}
+        rule={tone === "not-started" ? colors.lineStrong : tint}
+        end={end}
+        testID={`${testID}-head`}
+      />
       <View style={[styles.cards, over && styles.cardsOver, dragging !== null && empty && styles.cardsWaiting]}>
         {shown.map(card)}
         {hidden > 0 ? (
@@ -274,6 +317,7 @@ function Column({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     board: { flexGrow: 1, gap: space.x3 },
+    boxRow: { flexDirection: "row" },
     columns: { flexGrow: 1, flexDirection: "row", gap: space.x4, paddingBottom: space.x2 },
     box: {
       flexDirection: "row",

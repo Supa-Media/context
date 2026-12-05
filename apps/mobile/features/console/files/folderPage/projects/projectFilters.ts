@@ -13,7 +13,7 @@
  *   line is a warning, and 14 days without an update is a quiet warning.
  */
 
-import type { PropertyValue } from "../../../listBlock/model";
+import type { PropertyValue } from "../../listBlock/model";
 import { projectAreaTag } from "../areas/areaProjects";
 import type { FolderItem } from "../model";
 import { groupByOwner } from "../ownerGroups";
