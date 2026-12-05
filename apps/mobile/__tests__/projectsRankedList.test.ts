@@ -8,7 +8,7 @@
  * the health word, owner and "N days ago" a row ends with.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,6 +20,8 @@ import { folderItems, type FolderItem } from "../features/console/files/folderPa
 import { DROP_HEADER_NOTE } from "../features/console/files/folderPage/projects/rankMoves";
 import { planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
 import { RankedList } from "../features/console/files/folderPage/projects/RankedList";
+import { clearBots, setBots } from "../features/console/faces/botIdentity";
+import type { Planned } from "../features/console/files/folderPage/tasks/taskWrites";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry } from "../features/console/files/types";
@@ -92,9 +94,11 @@ async function mount(node: (items: FolderItem[]) => ReturnType<typeof createElem
 
 const testIds = (container: HTMLElement, testID: string) => [...container.querySelectorAll<HTMLElement>(`[data-testid="${testID}"]`)];
 
+const STAMP = { by: "@ada", now: NOW };
+
 describe("planGroupDrop, by rank", () => {
   const rank = (dragged: string, group: string, before: string | null, onHeader = false, groupEmpty = false) =>
-    planGroupDrop({ by: "rank", items: ITEMS, dragged: `${FOLDER}/${dragged}`, group, before: before === null ? null : `${FOLDER}/${before}`, onHeader, groupEmpty, write: null });
+    planGroupDrop({ by: "rank", items: ITEMS, dragged: `${FOLDER}/${dragged}`, group, before: before === null ? null : `${FOLDER}/${before}`, onHeader, groupEmpty, write: null, stamp: STAMP });
 
   test("a ranked project dropped above another re-ranks, and the ranks come out 1..N", () => {
     const plan = rank("charlie.md", "ranked", "alpha.md");
@@ -134,6 +138,7 @@ describe("planGroupDrop, by status", () => {
       onHeader,
       groupEmpty,
       write,
+      stamp: STAMP,
     });
 
   test("a row of another non-empty status is refused, with the note saying to use the header", () => {
@@ -157,7 +162,7 @@ describe("planGroupDrop, by status", () => {
 describe("the ranked list", () => {
   test("two groups, Ranked by rank then Needs a rank newest first, with the counts", async () => {
     setProjectsRedesign(true);
-    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     const heads = testIds(container, "projects-group-head");
     expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
     const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, ""));
@@ -165,28 +170,96 @@ describe("the ranked list", () => {
   });
 
   test("a health word shows only when it is not on track, and the updated day sits at the end", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["At risk", "Stalled", "Quiet"]);
     expect(testIds(container, "projects-updated").map((node) => node.textContent)).toContain("3 days ago");
   });
 
   test("under 880 wide the owner's name and the percent are dropped, the health word kept", async () => {
     windowOf(800);
-    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 800 }));
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 800 }));
     expect(container.textContent).not.toContain("@ada");
     expect(container.textContent).not.toContain("80%");
     expect(container.textContent).toContain("At risk");
   });
 
   test("wide, the owner and the percent are drawn", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     expect(container.textContent).toContain("@ada");
     expect(container.textContent).toContain("80%");
   });
 
   test("a filter that matches nothing says so", async () => {
-    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: ["@nobody"], status: [], area: [] }, onState: () => undefined, now: NOW, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: ["@nobody"], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     expect(testIds(container, "folder-row")).toHaveLength(0);
     expect(testIds(container, "projects-empty")).toHaveLength(1);
+  });
+});
+
+/** Rank changes made by a bot, a person, and a bot too long ago to still say so (the Undo marker, 2026-12-05). */
+describe("the rank marker and its Undo", () => {
+  const stamp = (by: string, daysAgo: number, from: string | null = "5") => ({
+    "ranked-by": by,
+    "ranked-at": new Date(NOW - daysAgo * DAY).toISOString(),
+    ...(from === null ? {} : { "ranked-from": from }),
+  });
+  const MARKED: ListNote[] = [
+    note("kiln.md", { status: "to do", priority: "3", ...stamp("Lint Bot", 1) }, NOW - DAY, "Kiln"),
+    note("mill.md", { status: "to do", priority: "2", ...stamp("@ada", 1) }, NOW - DAY, "Mill"),
+    note("oven.md", { status: "to do", priority: "1", ...stamp("Lint Bot", 8) }, NOW - DAY, "Oven"),
+  ];
+  const MARK_ITEMS: FolderItem[] = folderItems(FOLDER, MARKED.map((each) => ({ kind: "file" as const, path: each.path, name: each.path.split("/").pop()!, visibility: "team" as const, inherited: "team" as const, exception: false, readOnly: false })), MARKED).items;
+  const MARK_ROWS: FileEntry[] = MARK_ITEMS.map((item) => ({ kind: "file" as const, path: item.path, name: item.path.split("/").pop()!, visibility: "team" as const, inherited: "team" as const, exception: false, readOnly: false }));
+
+  beforeEach(() => {
+    setProjectsRedesign(true);
+    setBots([{ name: "Lint Bot", keys: ["Lint Bot"], src: null }]);
+  });
+  afterEach(() => clearBots());
+
+  const list = (performMany: ((planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>) | null, canWrite = true, pageWidth = 1280) =>
+    createElement(RankedList, {
+      items: MARK_ITEMS,
+      rows: MARK_ROWS,
+      by: "rank",
+      filter: { owner: [], status: [], area: [] },
+      onState: () => undefined,
+      now: NOW,
+      viewer: "@ada",
+      canWrite,
+      performMany,
+      write: null,
+      onOpen: () => undefined,
+      pageWidth,
+    } as never);
+
+  test("a bot's rank change from the last 7 days says so; a person's, or an older one, says nothing", async () => {
+    const container = await mount(() => list(null, false));
+    expect(testIds(container, "projects-rank-mark").map((mark) => mark.textContent)).toEqual(["Lint Bot changed rank"]);
+    expect(container.textContent).not.toContain("@ada changed rank");
+    // Nobody who may not write gets an Undo.
+    expect(testIds(container, "projects-undo-rank")).toHaveLength(0);
+  });
+
+  test("the Undo writes priority back to ranked-from, and stamps the viewer", async () => {
+    const performMany = jest.fn<(planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>>(async () => null);
+    const container = await mount(() => list(performMany));
+    const undo = testIds(container, "projects-undo-rank");
+    expect(undo.map((node) => node.textContent)).toEqual(["Undo"]);
+    await act(async () => undo[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(performMany).toHaveBeenCalledTimes(1);
+    const [planned, message] = performMany.mock.calls[0]!;
+    expect(message(1)).toBe("Wrote priority: 5 to projects/shop/kiln.md");
+    const plan = planned[0];
+    if (plan?.ok !== true || plan.plan.steps[0]?.kind !== "set") throw new Error("expected a set");
+    expect(Object.fromEntries(plan.plan.steps[0].changes)).toMatchObject({ priority: "5", "ranked-by": "@ada", "ranked-from": "3" });
+  });
+
+  test("on a phone the marker's words are dropped and only Undo is kept, beside the health word", async () => {
+    windowOf(800);
+    const performMany = jest.fn<(planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>>(async () => null);
+    const container = await mount(() => list(performMany, true, 800));
+    expect(container.textContent).not.toContain("changed rank");
+    expect(testIds(container, "projects-undo-rank").map((node) => node.textContent)).toEqual(["Undo"]);
   });
 });

@@ -44,6 +44,7 @@ import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
 import { columnDropFor } from "./projects/dropPlans";
+import { viewerHandle } from "./projects/rankMoves";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
@@ -266,6 +267,8 @@ export function FolderPage({
   const siblingsInUse = useMemo(() => ownersInUse(siblings), [siblings]);
   // The viewer's own words are asked about only where a List can say "Mine": a projects folder.
   const me = isProjectsFolder(folder) ? host?.me : undefined;
+  // Who a rank write is stamped as (`ranked-by`): the viewer's handle, as the page holds it.
+  const viewer = viewerHandle(me);
   const ownerWords = useMemo(() => [...inUse, ...siblingsInUse, ...(me ?? [])], [inUse, siblingsInUse, me]);
   const resolved = useOwnerLabels(host?.source.resolveOwners, ownerWords);
   // The bots folder beside the Areas folder, and each bot's folder in it, is drawn as the bots (`areas/useBotsFolder.ts`).
@@ -360,7 +363,7 @@ export function FolderPage({
   // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
   const projectWrites = drawsRedesign
-    ? { items: projectItems, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
+    ? { items: projectItems, viewer, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
     : null;
 
   if (host === undefined) {
@@ -462,7 +465,7 @@ export function FolderPage({
           performMany: tasks.controls?.performMany ?? null,
           write: tasks.choose,
           say: (message) => host.tasks?.say(message),
-        });
+        }, { by: viewer, now });
   // The about note drawn atop the page: the folder's `about.md` (`aboutNoteName`), as the listing
   // names it, else as the device copy holds it. An `overview.md` is never drawn here: it is the
   // project's main note and stays a row (the owner, 2026-11-17).
@@ -664,6 +667,7 @@ export function FolderPage({
                     filter={projectLook.look.filter}
                     onState={projectLook.choose}
                     now={now}
+                    viewer={viewer}
                     owners={owners}
                     faceOf={faceOf}
                     canWrite={tasks.choose !== null}

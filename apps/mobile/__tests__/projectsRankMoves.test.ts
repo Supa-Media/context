@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { dropOutcome, rankPlans, renumber, type RankRow } from "../features/console/files/folderPage/projects/rankMoves";
+import { dropOutcome, rankPlans, rankUndoPlan, renumber, type RankRow, type RankStamp } from "../features/console/files/folderPage/projects/rankMoves";
 import { planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
 import { laneBands } from "../features/console/files/folderPage/projects/laneBands";
 import { folderItems } from "../features/console/files/folderPage/model";
@@ -19,6 +19,17 @@ const row = (name: string, priority?: string): RankRow => ({
 });
 
 const changed = (changes: ReturnType<typeof renumber>) => changes.map((each) => [each.path.slice(9), each.from, each.to]);
+
+/** Who ranks, and when (2026-12-05, noon, local): what every rank write stamps. */
+const NOW = new Date(2026, 11, 5, 12).getTime();
+const STAMP: RankStamp = { by: "@ada", now: NOW };
+const UTC_NOW = new Date(NOW).toISOString();
+
+/** The changes a plan writes to its note, as `[key, value]` pairs (the first step's). */
+function written(planned: ReturnType<typeof rankPlans>[number]): [string, string | null][] {
+  if (!planned.ok || planned.plan.steps[0]?.kind !== "set") throw new Error("not a set");
+  return [...planned.plan.steps[0].changes] as [string, string | null][];
+}
 
 describe("renumber", () => {
   test("a project moved to the top shifts the ones it passes down by one", () => {
@@ -115,15 +126,67 @@ describe("dropOutcome", () => {
 
 describe("rankPlans", () => {
   test("each change is a write of its priority, undone to what it held", () => {
-    const plans = rankPlans(renumber([row("a", "1"), row("b", "2")], "projects/b", "projects/a", false));
+    const plans = rankPlans(renumber([row("a", "1"), row("b", "2")], "projects/b", "projects/a", false), STAMP);
     expect(plans.every((planned) => planned.ok)).toBe(true);
     const first = plans[0];
-    expect(first?.ok && first.plan.steps[0]).toMatchObject({ kind: "set", path: "projects/b/about.md", changes: [["priority", "1"]], previous: [["priority", "2"]] });
+    expect(first?.ok && first.plan.steps[0]).toMatchObject({ kind: "set", path: "projects/b/about.md", changes: [["priority", "1"], ["ranked-by", "@ada"], ["ranked-at", UTC_NOW], ["ranked-from", "2"]], previous: [["priority", "2"], ["ranked-by", null], ["ranked-at", null], ["ranked-from", null]] });
   });
 
-  test("clearing a rank writes nothing in its place", () => {
-    const [planned] = rankPlans(renumber([row("a", "1")], "projects/a", null, true));
-    expect(planned?.ok && planned.plan.steps[0]).toMatchObject({ kind: "set", changes: [["priority", null]] });
+  test("clearing a rank clears priority, still stamps, and keeps the rank it had as ranked-from", () => {
+    const [planned] = rankPlans(renumber([row("a", "1")], "projects/a", null, true), STAMP);
+    expect(written(planned!)).toEqual([
+      ["priority", null],
+      ["ranked-by", "@ada"],
+      ["ranked-at", UTC_NOW],
+      ["ranked-from", "1"],
+    ]);
+  });
+
+  test("every changed note gets its own stamp: the rank it had as ranked-from, and none for a note that had no rank", () => {
+    // c takes rank 2 (it had none), b moves from 2 to 3.
+    const plans = rankPlans(renumber([row("a", "1"), row("b", "2"), row("c")], "projects/c", "projects/b", false), STAMP);
+    expect(plans.map((planned) => written(planned))).toEqual([
+      [
+        ["priority", "2"],
+        ["ranked-by", "@ada"],
+        ["ranked-at", UTC_NOW],
+      ],
+      [
+        ["priority", "3"],
+        ["ranked-by", "@ada"],
+        ["ranked-at", UTC_NOW],
+        ["ranked-from", "2"],
+      ],
+    ]);
+  });
+
+  test("with no viewer known, an earlier ranked-by is cleared rather than written empty", () => {
+    const rows = [{ ...row("a", "1"), properties: { priority: "1", "ranked-by": "Lint Bot" } }, row("b", "2")];
+    // b takes rank 1 and a moves to 2: a is the second change, and its earlier stamp is cleared.
+    const [, planned] = rankPlans(renumber(rows, "projects/b", "projects/a", false), { by: null, now: NOW });
+    expect(written(planned!)).toContainEqual(["ranked-by", null]);
+  });
+});
+
+describe("rankUndoPlan", () => {
+  const stamped = (priority: string, from: string | null): RankRow => ({
+    path: "projects/b",
+    target: "projects/b/about.md",
+    creates: false,
+    properties: { priority, "ranked-by": "Lint Bot", "ranked-at": new Date(NOW - 86_400_000).toISOString(), ...(from === null ? {} : { "ranked-from": from }) },
+  });
+
+  test("writes priority back to ranked-from, and stamps the viewer with the bot's value as ranked-from", () => {
+    expect(written(rankUndoPlan(stamped("3", "5"), STAMP))).toEqual([
+      ["priority", "5"],
+      ["ranked-by", "@ada"],
+      ["ranked-at", UTC_NOW],
+      ["ranked-from", "3"],
+    ]);
+  });
+
+  test("with no ranked-from, the undo clears the rank", () => {
+    expect(written(rankUndoPlan(stamped("3", null), STAMP))).toContainEqual(["priority", null]);
   });
 });
 
@@ -163,14 +226,14 @@ describe("lanes", () => {
   });
 
   test("a drop on another lane's header changes the owner", () => {
-    const plan = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/delta.md`, group: "Lint Bot", before: null, onHeader: true, groupEmpty: false, write: "Lint Bot", noteWord: "column" });
+    const plan = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/delta.md`, group: "Lint Bot", before: null, onHeader: true, groupEmpty: false, write: "Lint Bot", noteWord: "column", stamp: STAMP });
     expect(plan).toMatchObject({ kind: "field", key: "owner", value: "Lint Bot" });
   });
 
   test("a card dropped among its own lane's cards re-ranks; among another lane's, it is refused", () => {
-    const own = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/alpha.md`, group: "@ada", before: `${FOLDER}/bravo.md`, onHeader: false, groupEmpty: false, write: "@ada", noteWord: "column" });
+    const own = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/alpha.md`, group: "@ada", before: `${FOLDER}/bravo.md`, onHeader: false, groupEmpty: false, write: "@ada", noteWord: "column", stamp: STAMP });
     expect(own.kind).toBe("write");
-    const other = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/charlie.md`, group: "@ada", before: `${FOLDER}/alpha.md`, onHeader: false, groupEmpty: false, write: "@ada", noteWord: "column" });
+    const other = planGroupDrop({ by: "owner", items: ITEMS, dragged: `${FOLDER}/charlie.md`, group: "@ada", before: `${FOLDER}/alpha.md`, onHeader: false, groupEmpty: false, write: "@ada", noteWord: "column", stamp: STAMP });
     expect(other).toEqual({ kind: "refuse", note: "Drop it on the column's header to move it" });
   });
 });

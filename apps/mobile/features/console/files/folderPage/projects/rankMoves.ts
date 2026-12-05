@@ -11,13 +11,19 @@
  *   another group that has projects in it is refused, and the note says how
  *   to move it instead.
  * - `rankPlans` turns the changes into writes through `planSet`, so each one
- *   is an ordinary property change with an undo.
+ *   is an ordinary property change with an undo. Every rank write also
+ *   stamps the note: `ranked-by` (who set it), `ranked-at` (when, UTC) and
+ *   `ranked-from` (the rank it had). A stamp is passed in, never read here.
+ * - `rankUndoPlan` puts a rank back to its `ranked-from`, as a rank write with
+ *   a stamp of its own (the Undo the Projects List offers after a bot's change).
  */
 
 import { planSet } from "../tasks/taskEdits";
 import type { Planned } from "../tasks/taskWrites";
 import type { FolderItem } from "../model";
+import { textOf } from "../items";
 import { rankOf } from "../taskProps";
+import { botIdentityFor } from "../../../faces/botIdentity";
 
 /** What a rank change needs of a row: its listing path, the note it writes to, and its properties. */
 export type RankRow = Pick<FolderItem, "path" | "target" | "creates" | "properties">;
@@ -103,10 +109,81 @@ export function dropOutcome(drop: DropInput): DropOutcome {
   return { kind: "refuse", note: DROP_HEADER_NOTE };
 }
 
-/** One planned write per changed rank: `priority` set to its new rank, or cleared. */
-export function rankPlans(changes: readonly RankChange[]): Planned[] {
+/**
+ * Who made a rank write and when: `by` is the viewer's handle (null where the page does not know it, which clears
+ * `ranked-by`), `now` the time in milliseconds. Passed in so the planning stays pure.
+ */
+export interface RankStamp {
+  readonly by: string | null;
+  readonly now: number;
+}
+
+/** A rank write's stamp: `ranked-by`, `ranked-at` in UTC, and `ranked-from` (the rank it had, or cleared where none). */
+function stampChanges(previous: string | null, stamp: RankStamp): (readonly [string, string | null])[] {
+  return [
+    ["ranked-by", stamp.by],
+    ["ranked-at", new Date(stamp.now).toISOString()],
+    ["ranked-from", previous],
+  ];
+}
+
+/** The text a property holds, trimmed; null when it holds none (an empty value cannot be written, so it is cleared). */
+function heldBy(properties: FolderItem["properties"], key: string): string | null {
+  return textOf(properties, key) || null;
+}
+
+/** One planned write per changed rank: `priority` set to its new rank, or cleared, and the stamp beside it. */
+export function rankPlans(changes: readonly RankChange[], stamp: RankStamp): Planned[] {
   return changes.map((change) => {
     const word = change.to === null ? "Cleared the rank of" : `Ranked ${change.to}`;
-    return planSet(change, [["priority", change.to === null ? null : String(change.to)]], `${word} ${change.path}.`, `${change.path} already has that rank.`);
+    const previous = change.from === null ? null : String(change.from);
+    return planSet(
+      change,
+      [["priority", change.to === null ? null : String(change.to)], ...stampChanges(previous, stamp)],
+      `${word} ${change.path}.`,
+      `${change.path} already has that rank.`,
+    );
   });
+}
+
+/** The rank a project goes back to when its last rank change is undone: its `ranked-from`, or null for none. */
+export function undoneRank(row: Pick<RankRow, "properties">): string | null {
+  return heldBy(row.properties, "ranked-from");
+}
+
+/**
+ * Puts a project's rank back to the one it had before the change its Undo is for (`ranked-from`, cleared where none),
+ * and stamps the viewer as who did it, with the rank it had as `ranked-from`. One write, through `planSet`.
+ */
+export function rankUndoPlan(row: RankRow, stamp: RankStamp): Planned {
+  const current = heldBy(row.properties, "priority");
+  return planSet(row, [["priority", undoneRank(row)], ...stampChanges(current, stamp)], `Put ${row.path}'s rank back.`, `${row.path} already has that rank.`);
+}
+
+/** Who last set a project's rank, and when (`ranked-at`, ms; null when unreadable). Null when no stamp is there. */
+export function rankedBy(properties: FolderItem["properties"]): { readonly by: string; readonly at: number | null } | null {
+  const by = heldBy(properties, "ranked-by");
+  if (by === null) return null;
+  const at = Date.parse(heldBy(properties, "ranked-at") ?? "");
+  return { by, at: Number.isFinite(at) ? at : null };
+}
+
+/** How long a bot's rank change is offered an Undo, in days. */
+export const RANK_UNDO_DAYS = 7;
+
+/** A rank change a bot made in the last 7 days: the bot's name as drawn. Null for a person, an older one or none. */
+export function botRankChange(properties: FolderItem["properties"], now: number): { readonly name: string } | null {
+  const stamped = rankedBy(properties);
+  if (stamped === null || stamped.at === null || now - stamped.at > RANK_UNDO_DAYS * 24 * 60 * 60 * 1000) return null;
+  const bot = botIdentityFor(stamped.by);
+  return bot === undefined ? null : { name: bot.name };
+}
+
+/**
+ * The viewer's handle for a stamp: the `@handle` the page holds for them, else the first word it holds (their name),
+ * else null. `me` is `FolderPageHost.me`.
+ */
+export function viewerHandle(me: readonly string[] | undefined): string | null {
+  const words = (me ?? []).map((word) => word.trim()).filter((word) => word !== "");
+  return words.find((word) => word.startsWith("@")) ?? words[0] ?? null;
 }

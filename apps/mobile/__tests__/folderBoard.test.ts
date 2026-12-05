@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act } from "react";
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
+import { clearBots, setBots } from "../features/console/faces/botIdentity";
 import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, strip, unmountAll, windowOf, type Toast, type Write } from "./projectPage/fixtures";
 
 beforeEach(() => {
@@ -37,6 +38,7 @@ beforeEach(() => {
 afterEach(unmountAll);
 
 const column = (label: string) => all("folder-board-column").find((node) => node.getAttribute("aria-label")?.startsWith(`${label},`));
+const DAY = 24 * 60 * 60 * 1000;
 const card = (name: string) => all("folder-card-drag").find((node) => strip(node.textContent).includes(name))!;
 
 async function board(writes: Write[] | null, notes = NOTES, listing = LISTING) {
@@ -172,6 +174,7 @@ const REDESIGN_NOTES = NOTES.map((each) => {
 describe("the board with the Projects redesign", () => {
   beforeEach(() => setProjectsRedesign(true));
   afterEach(() => {
+    clearBots();
     setProjectsRedesign(null as unknown as boolean);
     projectsLook.redesign = false;
   });
@@ -181,6 +184,8 @@ describe("the board with the Projects redesign", () => {
     await press(one("folder-view-board"));
     return mounted;
   }
+  /** The priority writes of a change, as `[path, key, value]`: a rank write also stamps the note (`ranked-by`, `ranked-at`, `ranked-from`). */
+  const priorities = (writes: Write[]) => writes.filter(([, key]) => key === "priority").map((write) => write.slice(0, 3));
   const part = (node: HTMLElement | undefined, testID: string) => node!.querySelector<HTMLElement>(`[data-testid="${testID}"]`)!;
 
   test("a card dropped on another column's header changes its status, said with its Undo", async () => {
@@ -207,7 +212,7 @@ describe("the board with the Projects redesign", () => {
     await redesignBoard(writes, toasts);
     await dragOnto("Take photos", part(column("To do"), "folder-board-column-cards"));
     // Photos is ranked 2 and lands before the column's first card, Sign the lease (ranked 1).
-    expect(writes.map((write) => write.slice(0, 3))).toEqual([
+    expect(priorities(writes)).toEqual([
       [`${CAFE}/photos.md`, "priority", "1"],
       [`${CAFE}/lease.md`, "priority", "2"],
     ]);
@@ -220,7 +225,7 @@ describe("the board with the Projects redesign", () => {
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
     expect(strip(one("task-panel-rank").textContent)).toContain("#2");
     await press(one("task-panel-rank-remove"));
-    expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/photos.md`, "priority", null]]);
+    expect(priorities(writes)).toEqual([[`${CAFE}/photos.md`, "priority", null]]);
     expect(toasts).toHaveLength(1);
   });
 
@@ -229,7 +234,7 @@ describe("the board with the Projects redesign", () => {
     await redesignBoard(writes, []);
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Write the opening-day post"))!);
     await press(one("task-panel-rank-last"));
-    expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/post.md`, "priority", "3"]]);
+    expect(priorities(writes)).toEqual([[`${CAFE}/post.md`, "priority", "3"]]);
   });
 
   test("a percent is picked from the 0 to 100 menu in tens and written", async () => {
@@ -240,6 +245,33 @@ describe("the board with the Projects redesign", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await press(one("menu-item-40"));
     expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/lease.md`, "percent", "40"]]);
+  });
+
+  test("a rank's panel says who set it and how long ago, a bot by its own name; a note never ranked says nothing", async () => {
+    setBots([{ name: "Lint Bot", keys: ["Lint Bot"], src: null }]);
+    const stamped = REDESIGN_NOTES.map((each) =>
+      each.path === `${CAFE}/photos.md` ? note("photos.md", { status: "to do", priority: "2", "ranked-by": "Lint Bot", "ranked-at": new Date(Date.now() - DAY).toISOString(), "ranked-from": "5" }, 9, "Take photos for the menu") : each,
+    );
+    await mount(host([], { notes: stamped, files: [], toasts: [] }), LISTING);
+    await press(one("folder-view-board"));
+    await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    expect(strip(one("task-panel-ranked-by").textContent)).toContain("Lint Bot · 1 day ago");
+    await press(all("folder-card").find((node) => strip(node.textContent).includes("Sign the lease"))!);
+    expect(all("task-panel-ranked-by")).toHaveLength(0);
+  });
+
+  test("Remove rank stamps the viewer as who ranked it, and ranked-from as the rank it had", async () => {
+    const writes: Write[] = [];
+    await mount(host(writes, { notes: REDESIGN_NOTES, files: [], toasts: [], me: ["@ada"] }), LISTING);
+    await press(one("folder-view-board"));
+    await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    await press(one("task-panel-rank-remove"));
+    expect(writes.map((write) => write.slice(1, 3))).toEqual([
+      ["priority", null],
+      ["ranked-by", "@ada"],
+      ["ranked-at", expect.any(String)],
+      ["ranked-from", "2"],
+    ]);
   });
 });
 

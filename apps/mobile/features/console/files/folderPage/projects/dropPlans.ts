@@ -13,7 +13,7 @@ import { wroteMessage } from "../tasks/taskEdits";
 import type { FolderItem } from "../model";
 import { ownersOf, rankOf } from "../taskProps";
 import { areaLabelOf, type ProjectGroupBy } from "./projectFilters";
-import { dropOutcome, DROP_COLUMN_NOTE, DROP_HEADER_NOTE, rankPlans, renumber } from "./rankMoves";
+import { dropOutcome, DROP_COLUMN_NOTE, DROP_HEADER_NOTE, rankPlans, renumber, type RankStamp } from "./rankMoves";
 
 export interface GroupDropInput {
   readonly by: ProjectGroupBy;
@@ -31,6 +31,8 @@ export interface GroupDropInput {
   readonly write: string | null;
   /** The word a refusal uses for the group: "column" on the Board, where a group is a column. */
   readonly noteWord?: "group" | "column";
+  /** Who ranks and when, stamped on every rank change a drop makes (`rankMoves.ts`). */
+  readonly stamp: RankStamp;
 }
 
 export type GroupDropPlan =
@@ -50,7 +52,7 @@ export function keyOf(item: FolderItem, by: ProjectGroupBy): string {
   return rankOf(item.properties) === null ? "unranked" : "ranked";
 }
 
-function writesFor(dragged: FolderItem, changes: ReturnType<typeof renumber>): GroupDropPlan {
+function writesFor(dragged: FolderItem, changes: ReturnType<typeof renumber>, stamp: RankStamp): GroupDropPlan {
   if (changes.length === 0) return { kind: "none" };
   const own = changes.find((change) => change.path === dragged.path);
   const others = changes.length - (own === undefined ? 0 : 1);
@@ -58,7 +60,7 @@ function writesFor(dragged: FolderItem, changes: ReturnType<typeof renumber>): G
   const extra = others > 0 ? `${others} other${others === 1 ? "" : "s"} renumbered` : undefined;
   return {
     kind: "write",
-    planned: rankPlans(changes),
+    planned: rankPlans(changes, stamp),
     message: () => wroteMessage(dragged.target, [["priority", to === null ? null : String(to)]], extra),
   };
 }
@@ -74,9 +76,9 @@ export function planGroupDrop(drop: GroupDropInput): GroupDropPlan {
     // Unranked is a group, so a drop there takes the rank away; a drop on Ranked puts it in the order.
     if (drop.group === "unranked") {
       if (rankOf(dragged.properties) === null) return { kind: "none" };
-      return writesFor(dragged, renumber(drop.items, drop.dragged, null, true));
+      return writesFor(dragged, renumber(drop.items, drop.dragged, null, true), drop.stamp);
     }
-    return writesFor(dragged, renumber(drop.items, drop.dragged, onHeader || groupEmpty ? null : drop.before, false));
+    return writesFor(dragged, renumber(drop.items, drop.dragged, onHeader || groupEmpty ? null : drop.before, false), drop.stamp);
   }
 
   const outcome = dropOutcome({
@@ -87,7 +89,7 @@ export function planGroupDrop(drop: GroupDropInput): GroupDropPlan {
     onHeader,
     groupEmpty,
   });
-  if (outcome.kind === "rank") return writesFor(dragged, renumber(drop.items, drop.dragged, outcome.before, false));
+  if (outcome.kind === "rank") return writesFor(dragged, renumber(drop.items, drop.dragged, outcome.before, false), drop.stamp);
   if (outcome.kind === "refuse") return { kind: "refuse", note: drop.noteWord === "column" ? DROP_COLUMN_NOTE : DROP_HEADER_NOTE };
   return { kind: "field", key: outcome.field, value: drop.write, item: dragged };
 }
@@ -112,7 +114,7 @@ export function runGroupDrop(plan: GroupDropPlan, run: GroupDropRun): void {
  * A drop on a Board column's head or cards (or a Lanes lane's), as the page writes it: `by` is the status (the Board)
  * or the owner (Lanes), and `items` every project the drop may rank among.
  */
-export function columnDropFor(by: "status" | "owner", items: readonly FolderItem[], run: GroupDropRun) {
+export function columnDropFor(by: "status" | "owner", items: readonly FolderItem[], run: GroupDropRun, stamp: RankStamp) {
   return (path: string, column: string, spot: { readonly before: string | null; readonly onHeader: boolean; readonly groupEmpty: boolean }): void =>
     runGroupDrop(
       planGroupDrop({
@@ -125,6 +127,7 @@ export function columnDropFor(by: "status" | "owner", items: readonly FolderItem
         groupEmpty: spot.groupEmpty,
         write: column === "" ? null : column,
         noteWord: "column",
+        stamp,
       }),
       run,
     );

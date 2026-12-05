@@ -94,7 +94,7 @@ export function PanelProperties({
       </Row>
       {/* With the redesign on, a project's priority is its rank, and its rank, percent and area are their own rows below. */}
       {projectsLook.redesign && projects !== null ? (
-        <PanelProjectRows item={item} write={write} projects={projects} />
+        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} />
       ) : (
         <Row label="Priority" testID="task-panel-priority">
           <Value
