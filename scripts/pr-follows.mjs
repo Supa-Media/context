@@ -23,14 +23,26 @@
  *
  *   Missed case tested: <the run's link, or how it ran>
  *
- * A revert (a "Reverts #N" line) needs neither: it removes the change rather
+ * Every follow-up also shows its fix running for real before it merges (Bug
+ * Basher as DevOps lead, 2026-12-05, the step committed to Hermes in t_auyt):
+ *
+ *   Ran for real: <a run of this repository's Actions on this branch, or this pull request's preview>
+ *
+ * Why: on Dec 5, 24 of 45 follow-ups were opened within an hour of the merge
+ * they followed, and 17 fixed a pull request that was itself a follow-up. Their
+ * tests passed; the first real run (staging, production, a workflow run) found
+ * the next case. CI reads the run and refuses one on another branch or one of
+ * this guard's own workflow.
+ *
+ * A revert (a "Reverts #N" line) needs none of these: it removes the change rather
  * than finishing it. Why: from 05:34Z to 16:00Z on Dec 5, 26 of 57 merged pull
  * requests in Context and Tex were follow-ups, 23 of them `incomplete`, most
  * in chains (context#307, #310, #312; tex#508, #523, #526, #549), where each
  * fix finds the next missed case on main. A fix with nothing that runs its
  * case is the link a chain grows from.
  *
- *   node scripts/pr-follows.mjs                 # in CI: BASE_SHA, TEX_PR_BODY; fails on a missing or bad line,
+ *   node scripts/pr-follows.mjs                 # in CI: BASE_SHA, TEX_PR_BODY, PR, HEAD_REF, GH_TOKEN; fails on a missing or bad line,
+ *                                               # a follow-up with no run of its own (Ran for real),
  *                                               # or an `incomplete` one with no test and no stated run
  *                                               # (locally, an empty description passes: precheck before the PR exists)
  *   node scripts/pr-follows.mjs --label         # on main: PR_BODY, PR (number); prints the label to set
@@ -136,6 +148,48 @@ function changesSince(base) {
     });
 }
 
+/** The description line that shows a follow-up's fix running for real, before the merge. */
+export const RAN_LINE = "Ran for real:";
+const RUN_LINK = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)/i;
+const PREVIEW_LINK = /https:\/\/pr(\d+)\.preview\.context\.lc\b/i;
+
+/** The link on the `Ran for real:` line: `{ repo, id }` for an Actions run, `{ preview }` for a preview, or null. */
+export function ranLink(body) {
+  const text = statedRun(body, [RAN_LINE]);
+  const run = RUN_LINK.exec(text);
+  if (run) return { repo: run[1], id: Number(run[2]) };
+  const preview = PREVIEW_LINK.exec(text);
+  return preview ? { preview: Number(preview[1]) } : null;
+}
+
+/** Null when a follow-up names a run of its own fix (or is none, or a revert), else why not. `repo`, `pr`: this pull request's. */
+export function ranProblem(body, { repo = "", pr = "" } = {}) {
+  const read = readFollows(body);
+  if (!read.prs?.length || isRevert(body)) return null;
+  const link = ranLink(body);
+  if (!link) return `it follows ${read.prs.map((n) => `#${n}`).join(", ")} and has no "${RAN_LINE}" line with a run or preview link`;
+  if (link.repo && repo && link.repo.toLowerCase() !== repo.toLowerCase()) return `its run is in ${link.repo}, not ${repo}`;
+  if (link.preview && pr && link.preview !== Number(pr)) return `its preview is pull request ${link.preview}'s, not #${pr}'s`;
+  return null;
+}
+
+/** Null when the Actions run (GitHub's run object, or null if not found) ran this branch outside this guard's workflow. */
+export function runProblem(run, { headRef = "", ownWorkflow = "" } = {}) {
+  if (!run) return "the run linked on the Ran for real line was not found";
+  if (headRef && run.head_branch !== headRef) return `the linked run is on ${run.head_branch}, not this branch (${headRef})`;
+  if (ownWorkflow && run.path === ownWorkflow) return `the linked run is ${ownWorkflow}, this guard's own workflow, not a run of the fix`;
+  return null;
+}
+
+/** The Actions run, read with gh, or null. */
+function readRun({ repo, id }) {
+  try {
+    return JSON.parse(execFileSync("gh", ["api", `repos/${repo}/actions/runs/${id}`], { encoding: "utf8" }));
+  } catch {
+    return null;
+  }
+}
+
 /** The label for a description: `follow-up:none`, `follow-up:<kind>`, or `follow-up:unstated` when the line is missing or bad. */
 export function labelFor(body) {
   const read = readFollows(body);
@@ -185,6 +239,25 @@ function selfTest() {
     ["a revert named mid-sentence is not one", typeof caseProblem(`This Reverts #8 in part.\n${incomplete}`, []) === "string"],
     ["another kind needs no test", caseProblem("Follows: #7 (service-contract)", []) === null],
     ["none needs no test", caseProblem("Follows: none", []) === null],
+    ["a follow-up with no run fails", typeof ranProblem("Follows: #7 (service-contract)") === "string"],
+    ["a follow-up with a test and no run still fails", typeof ranProblem(`${incomplete}\nMissed case tested: the test above`) === "string"],
+    ["none needs no run", ranProblem("Follows: none") === null],
+    ["a revert needs no run", ranProblem(`Reverts #8 (aaaaaaa).\n${incomplete}`) === null],
+    [
+      "an Actions run link in this repository passes",
+      ranProblem(`${incomplete}\n- **Ran for real:** https://github.com/Supa-Media/context/actions/runs/123 on the branch`, { repo: "Supa-Media/context" }) === null,
+    ],
+    [
+      "a run in another repository fails",
+      typeof ranProblem(`${incomplete}\nRan for real: https://github.com/Supa-Media/tex/actions/runs/123`, { repo: "Supa-Media/context" }) === "string",
+    ],
+    ["this pull request's preview passes", ranProblem(`${incomplete}\nRan for real: https://pr42.preview.context.lc/dev-sign-in`, { pr: "42" }) === null],
+    ["another pull request's preview fails", typeof ranProblem(`${incomplete}\nRan for real: https://pr41.preview.context.lc/`, { pr: "42" }) === "string"],
+    ["words with no link fail", typeof ranProblem(`${incomplete}\nRan for real: yes, it worked on staging`) === "string"],
+    ["a run on this branch passes", runProblem({ head_branch: "b", path: ".github/workflows/x.yml" }, { headRef: "b", ownWorkflow: ".github/workflows/fast-guards.yml" }) === null],
+    ["a run on another branch fails", typeof runProblem({ head_branch: "main", path: "x" }, { headRef: "b" }) === "string"],
+    ["this guard's own run fails", typeof runProblem({ head_branch: "b", path: ".github/workflows/fast-guards.yml" }, { headRef: "b", ownWorkflow: ".github/workflows/fast-guards.yml" }) === "string"],
+    ["a run not found fails", typeof runProblem(null) === "string"],
   ];
   let failed = 0;
   for (const [name, good] of cases) {
@@ -229,6 +302,26 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           `own selfTest), or add one description line: "${CASE_LINE} <the run's link, or how it ran>".`,
           'A revert needs neither: say "Reverts #N" on a line of its own.',
           "Why: docs/decisions/observability/follow-up-rate.md (incomplete follow-ups come in chains).",
+        ].join("\n"),
+      );
+      process.exit(1);
+    }
+    const ran = ranProblem(TEX_PR_BODY, { repo: process.env.GITHUB_REPOSITORY ?? "", pr: process.env.PR ?? "" });
+    const link = ran ? null : ranLink(TEX_PR_BODY);
+    const runIssue =
+      link?.repo && process.env.GITHUB_ACTIONS === "true"
+        ? runProblem(readRun(link), { headRef: process.env.HEAD_REF ?? "", ownWorkflow: (process.env.GITHUB_WORKFLOW_REF ?? "").replace(/^[^/]+\/[^/]+\/|@.*$/g, "") })
+        : null;
+    if (ran || runIssue) {
+      console.error(`::error::This follow-up shows no run of its fix before the merge: ${ran ?? runIssue}.`);
+      console.error(
+        [
+          "A follow-up shows its fix running for real, so the next missed case is found here and not after the merge.",
+          `Add one description line: "${RAN_LINE} <link>", where the link is a run of this repository's Actions on this`,
+          "branch (a workflow_dispatch with ref, a staging or preview deploy) or this pull request's preview",
+          "(https://pr<N>.preview.context.lc). Then push: a description edit alone does not re-run this guard.",
+          'A revert needs none: say "Reverts #N" on a line of its own.',
+          "Why: docs/decisions/observability/follow-up-rate.md (most follow-ups were found by the first real run).",
         ].join("\n"),
       );
       process.exit(1);

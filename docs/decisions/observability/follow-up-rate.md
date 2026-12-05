@@ -93,3 +93,29 @@ merge); it does not make the test catch the next case, and today's chains had te
 What a simplification would cost: dropping the line makes a fix whose case only a live run can show unmergeable;
 dropping the revert exemption slows the 15-minute revert. `node scripts/pr-follows.mjs --self-test` fails when the
 kind, the test paths, the selfTest range, the line or the revert exemption stop being read.
+
+## The third guard: every follow-up runs its fix for real before it merges (2026-12-05)
+
+Bug Basher as DevOps lead, the step committed to Hermes in t_auyt at 3:43 PM ET, when the rate stood at 31% and was
+still rising after the two guards above. On Dec 5, 45 of the 121 pull requests opened in Context and Tex were
+follow-ups (Context 27, Tex 18; 37 `incomplete`). 17 of the 45 fixed a pull request that was itself a follow-up, and
+24 were opened within an hour of the merge they followed (median about 15 minutes). The tests were there: what found
+the next case was the first real run, on staging, in production or in a workflow run (context#282, #292, #297, #298
+ran out of memory in production; tex#561, #568, #570 waited on the staging runner; context#267, #284, #286, #288 were
+read off production screenshots).
+
+- **`scripts/pr-follows.mjs`, in Fast repository guards:** a pull request whose `Follows:` line names a pull request,
+  of any kind, carries `Ran for real: <link>`. The link is a run of this repository's Actions on this branch (a
+  `workflow_dispatch` with `ref`, a staging or preview deploy) or this pull request's own preview
+  (`https://pr<N>.preview.context.lc`). CI reads the run with the workflow's token (`actions: read`) and refuses one
+  on another branch, one that does not exist, or a run of Fast repository guards itself. A test change does not
+  replace it: a follow-up needs both what the second guard asks and this.
+- **A revert needs none:** a line of its own `Reverts #N`.
+- **Editing the line re-runs the guards** (`scripts/pr-description.mjs`).
+- **Reach:** from Dec 1 to Dec 5, 111 of 288 merged Context pull requests and 71 of 308 Tex ones were follow-ups; each
+  would have needed the line. Whether it turns the rate is measured by the share of follow-ups that follow a
+  follow-up, which stood at 17 of 45 on Dec 5.
+
+What a simplification would cost: accepting words without a link, or a run on another branch, lets a fix merge with
+nothing having run it outside tests, which is the chain's link. `node scripts/pr-follows.mjs --self-test` fails when
+the line, the link forms, the branch check or the revert exemption stop being read.
