@@ -60,6 +60,12 @@ export const PRUNE_PER_SAVE = 20;
 /** Versions one save lists, and bucket checks it makes, at most: an unmirrored version is checked again by later saves. */
 export const PRUNE_LISTED = 200;
 const PRUNE_CHECKS = PRUNE_PER_SAVE * 2;
+/**
+ * Versions with no bucket copy one save copies there at most. Their copy behind the response died with its isolate
+ * (no error is logged then), leaving the object the only holder: 347 such checks in @supa in an hour, 2026-12-05. The
+ * save after the copy prunes them as usual.
+ */
+export const REMIRROR_PER_SAVE = 5;
 
 
 /**
@@ -109,6 +115,18 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     return null;
   };
 
+  /** A saved version the bucket lacks, copied there from the object as it is. Never deletes; never fails the save. */
+  const remirror = async (key) => {
+    try {
+      const found = await object.get(key);
+      if (found === null || found === undefined) return;
+      await store.put(key, new Uint8Array(await found.arrayBuffer()), { onlyIf: { absent: true } });
+      log("workspace_revision_remirrored", { workspaceId, key });
+    } catch (error) {
+      log("workspace_mirror_failed", { workspaceId, op: "remirror", key, error: String(error?.message ?? error) });
+    }
+  };
+
   /**
    * After a document's state is saved in the object, drop the object's copies of that document's saved versions it
    * no longer names (its `revision` and `pending.revision` stay), once older than the grace. The bucket keeps them all.
@@ -126,6 +144,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     const before = now() - REVISION_GRACE_MS;
     let removed = 0;
     let checked = 0;
+    let remirrored = 0;
     {
       const page = await object.list({ prefix, limit: PRUNE_LISTED });
       for (const entry of page?.objects ?? []) {
@@ -140,6 +159,10 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         checked += 1;
         if ((await store.head(entry.key)) === null) {
           log("workspace_revision_unmirrored", { workspaceId, key: entry.key });
+          if (remirrored < REMIRROR_PER_SAVE) {
+            remirrored += 1;
+            await remirror(entry.key);
+          }
           continue;
         }
         await object.delete(entry.key);
