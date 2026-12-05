@@ -11,6 +11,11 @@
  *  - A phone must be a fictional 555-01XX number, which no real person holds: the persona links a fresh one per run.
  *  - A body naming a group, a chat or a line, or naming no subject at all (a "what is due" sweep), is refused, so no
  *    route can hand staging a list of other people.
+ *  - And the route must read that subject itself. A body is only a claim about what a request touches: a route that
+ *    reads no subject of its own (`/agent-texts/phones`, `/agent-texts/routines/due`, `/agent-texts/jobs/linked`)
+ *    answers for everyone whatever the body says, so naming the persona in a key it never reads proved nothing. Each
+ *    route declares the body key it takes its subject from (`agentWorkerRoute`'s `stagingSubject` in `http.ts`), and
+ *    one that declares none is closed to staging.
  */
 
 import { badRequest, json, readJsonBody, requestIsFromAgentWorker, requestIsFromStagingAgentWorker } from "./gatewayAuth";
@@ -54,12 +59,43 @@ export function stagingBodyIsPersonaOnly(body: Record<string, unknown>, env: Rec
 }
 
 /**
- * A texting door's body (`agentWorkerRoute` in `http.ts`), once the door has named which Worker's secret it carries:
- * production's is answered as before; staging's only for a body that names its persona alone.
+ * The body key a route takes its subject from, for the staging door (`agentWorkerRoute`'s `stagingSubject`). A route
+ * that declares none reads no subject of its own, and staging never reaches it. Declare a key only where the handler
+ * acts on that key alone: every other identifying field in the body is a claim nothing checks.
  */
-export async function agentWorkerBody(request: Request, door: "production" | "staging"): Promise<Record<string, unknown> | Response> {
+export type StagingSubject = "userId" | "actorUserId" | "ownerUserId" | "personalWorkspaceId" | "workspaceId" | "phone" | "from" | "to";
+
+/** Whether `body`'s own `subject` key names the persona (or a fictional phone), rather than merely carrying one. */
+export function stagingBodyNamesPersona(
+  body: Record<string, unknown>,
+  subject: StagingSubject,
+  env: Record<string, string | undefined>,
+): boolean {
+  const persona = stagingPersonaOf(env);
+  if (persona === null) return false;
+  const value = body[subject];
+  if (PERSON_KEYS.has(subject)) return value === persona.userId;
+  if (WORKSPACE_KEYS.has(subject)) return value === persona.workspaceId;
+  // Named rather than left as the fallback, so a key added to the union later is refused until it is placed here.
+  if (PHONE_KEYS.has(subject)) return typeof value === "string" && FICTIONAL_PHONE.test(value);
+  return false;
+}
+
+/**
+ * A texting door's body (`agentWorkerRoute` in `http.ts`), once the door has named which Worker's secret it carries:
+ * production's is answered as before; staging's only for a route that reads a subject of its own, whose subject is the
+ * persona, in a body that names nobody else.
+ */
+export async function agentWorkerBody(
+  request: Request,
+  door: "production" | "staging",
+  subject: StagingSubject | null = null,
+): Promise<Record<string, unknown> | Response> {
   const body = await readJsonBody(request);
   if (body === null) return badRequest();
-  if (door === "staging" && !stagingBodyIsPersonaOnly(body, process.env)) return json({ error: "forbidden" }, 403);
+  if (door === "staging") {
+    const allowed = subject !== null && stagingBodyNamesPersona(body, subject, process.env) && stagingBodyIsPersonaOnly(body, process.env);
+    if (!allowed) return json({ error: "forbidden" }, 403);
+  }
   return body;
 }
