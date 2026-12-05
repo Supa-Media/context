@@ -58,11 +58,11 @@ export const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
  * `{noted(key, change), treeChanged(change), drain()}`, like `botMailWatch`: `noted` is the object's `onPut` and only
  * remembers which notes changed; `drain` reads them once the write has landed.
  *
- * `reach` answers whether a person may open a path (`commentReach.js`; null is no), a note's owner and a person's
- * delegate; without it no person is told, only bots.
+ * `reach` answers whether a person may open a path (`commentReach.js`; null is no), a note's owner (a person, or a bot
+ * its `owner:` names, found with the `botOf` it is handed) and a person's delegate; without it no person is told, only bots.
  *
  * @param {any} sql
- * @param {{rows: any, objects: any, bots: () => any, pings: any, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string) => string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
+ * @param {{rows: any, objects: any, bots: () => any, pings: any, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string, botOf: (tag: string) => string | null) => string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
 export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
@@ -199,10 +199,13 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
       // Writing in the thread answers the writer's own item there.
       const self = authorKey(event.author, botOfTag);
       if (self !== null) pings.answer(self, noteId, thread.id, at);
+      // The writer's own comment is listed for them, already answered (never unread, emailed or sent to a webhook), so
+      // the person who pinned a comment on a mock can see in Agent Mail that it arrived (Seyi, 2026-12-05).
+      if (self !== null) pings.own({ who: self, noteId, thread: thread.id, commentKey: key, from: String(event.author ?? "").slice(0, 80), at });
       const prior = thread.events.slice(0, index).filter((each) => each.kind === "comment");
       const earlier = prior.map((each) => authorKey(each.author, botOfTag)).filter((who) => who !== null);
       const first = prior.length === 0;
-      const owner = first && reach !== null ? reach.owner(row.path) : null;
+      const owner = first && reach !== null ? reach.owner(row.path, botOfTag) : null;
       if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, thread: thread.id }), where)) return;
     }
   }

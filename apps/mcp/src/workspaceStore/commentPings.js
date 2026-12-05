@@ -105,6 +105,28 @@ export function commentPings(sql, { now = Date.now, onPing = () => {} } = {}) {
       onPing();
       return true;
     },
+    /**
+     * `who` wrote this comment: their item on the thread points at it, answered at once, so their own comment is listed
+     * for them without being news. A stronger reason they hold there is kept; a new item is `following` (commenting
+     * follows the thread). Never re-arms the email digest, and never answers a newer comment that waits there for them.
+     */
+    own({ who, noteId, thread, commentKey, from = null, at = now() }) {
+      const key = whoKey(who);
+      if (key === null || !NOTE_ID.test(noteId ?? "") || !THREAD.test(thread ?? "") || typeof commentKey !== "string") return false;
+      const when = Number.isFinite(at) ? Math.min(at, now()) : now();
+      sql.exec(
+        "INSERT INTO ws_comment_pings (who, note_id, thread, comment_key, sender, at, reason, via, answered_at) VALUES (?, ?, ?, ?, ?, ?, 'following', NULL, ?) ON CONFLICT(who, note_id, thread) DO UPDATE SET comment_key = CASE WHEN excluded.at >= at THEN excluded.comment_key ELSE comment_key END, sender = CASE WHEN excluded.at >= at THEN excluded.sender ELSE sender END, answered_at = CASE WHEN excluded.at >= at THEN MAX(COALESCE(answered_at, 0), excluded.answered_at) ELSE answered_at END, at = MAX(at, excluded.at)",
+        key,
+        noteId,
+        thread,
+        commentKey.slice(0, 200),
+        typeof from === "string" ? from.slice(0, 80) : null,
+        when,
+        when,
+      );
+      prune(key, now());
+      return true;
+    },
     /** `who` answered in this thread at `at` (replied, resolved, or closed it): their item there is answered. */
     answer(who, noteId, thread, at = now()) {
       const key = whoKey(who);

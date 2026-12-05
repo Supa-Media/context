@@ -268,7 +268,7 @@ export class WorkspaceStore {
       pings,
       reach: {
         sees: (who, path) => handleSees(store, pings, who, path),
-        owner: (path) => noteOwner(store, propsOf(store.facts, path)),
+        owner: (path, botOf) => noteOwner(store, propsOf(store.facts, path), botOf),
         delegateOf: (who) => delegateOf(routines.bots, store.facts, () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null, who),
       },
       tell: (message) => void tellBot(message),
