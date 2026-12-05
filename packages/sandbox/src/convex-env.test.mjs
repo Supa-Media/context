@@ -54,6 +54,11 @@ test('preview values set the preview identity and no staging identity', () => {
   assert.equal(set.STORAGE_MOVER_ORIGIN, 'https://context-mcp-pr42.fixture-sub.workers.dev');
 });
 
+test('sign-in codes on a preview go to its own Tex Worker, never staging\'s', () => {
+  const { set } = previewEnvValues({ ...env, TEX_AGENT_ORIGIN: 'https://context-agent-staging.fixture-sub.workers.dev' });
+  assert.equal(set.TEX_AGENT_ORIGIN, 'https://context-agent-pr42.fixture-sub.workers.dev');
+});
+
 test('Google on a preview is its emulators, with a fake client, never staging\'s real one', () => {
   const { set } = previewEnvValues(env);
   assert.equal(set.EMULATORS_ORIGIN, 'https://context-emulators-pr42.fixture-sub.workers.dev');
@@ -273,4 +278,9 @@ test("a preview's staff gains the fictional alpha persona, keeping staging's lis
   assert.equal(previewEnvValues(env).set.ADMIN_EMAILS, 'fixture@example.com,alpha@supa.media');
   assert.equal(previewEnvValues({ ...env, ADMIN_EMAILS: 'alpha@supa.media' }).set.ADMIN_EMAILS, 'alpha@supa.media');
   assert.equal(previewEnvValues({ ...env, ADMIN_EMAILS: '' }).set.ADMIN_EMAILS, 'alpha@supa.media');
+});
+
+test('with dev sign-in on, texted links use the preview.context.lc address; without it, none is set', () => {
+  assert.equal(previewEnvValues({ ...env, DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: 'team.example' }).set.TEXTS_LINK_ORIGIN, 'https://pr42.preview.context.lc');
+  assert.equal(previewEnvValues(env).set.TEXTS_LINK_ORIGIN, undefined);
 });

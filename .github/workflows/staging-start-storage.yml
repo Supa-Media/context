@@ -66,3 +66,21 @@ jobs:
           answer=$(npx convex run functions/stagingStorage:startStagingStorage "$args" 2>/dev/null)
           echo "$answer" | jq -c .
           if [ "$(echo "$answer" | jq -r .staging)" != "true" ]; then echo "refused: not staging"; exit 1; fi
+
+      - name: Check the gateway would open it
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          HANDLE: ${{ inputs.handle }}
+          PHONE_SHA256: ${{ inputs.phone_sha256 }}
+        run: |
+          # The row alone is not readiness: this opens the binding as the gateway's `/gateway/binding` does, and
+          # reports only whether it opens.
+          set -euo pipefail
+          if [ -n "$PHONE_SHA256" ]; then
+            args=$(jq -cn --arg hash "$PHONE_SHA256" '{phoneSha256: $hash}')
+          else
+            args=$(jq -cn --arg handle "$HANDLE" '{handle: $handle}')
+          fi
+          answer=$(npx convex run functions/stagingStorage:checkStagingStorage "$args" 2>/dev/null)
+          echo "$answer" | jq -c '{staging, found, opens}'
+          if [ "$(echo "$answer" | jq -r .opens)" = "true" ]; then echo "ready: the gateway opens this storage"; else echo "not ready: the gateway would refuse this storage (a new one can take a minute; run again)"; fi

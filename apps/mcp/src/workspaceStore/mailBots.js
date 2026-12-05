@@ -24,6 +24,8 @@ const SCHEMA = [
 
 /** The most bots bound in one workspace, over all its connections. */
 export const MAX_BOUND = 200;
+/** The most of a bot's other logins one bind names back. */
+export const MAX_LOGINS = 20;
 
 const isGrant = (value) => typeof value === "string" && /^[A-Za-z0-9_:.-]{1,128}$/.test(value);
 const isBot = (value) => typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(value);
@@ -40,7 +42,8 @@ export function mailBots(sql, { now = () => Date.now() } = {}) {
   };
   return {
     /**
-     * Adds `bot` to what `grantId` is here, or renames it. `{ok: true}` or `{error}`. `drop` names bots this same
+     * Adds `bot` to what `grantId` is here, or renames it. `{ok: true, logins}` (the other connections bound as `bot`)
+     * or `{error}`. `drop` names bots this same
      * connection stops being in the same step: a card that signed with its folder's name and now has a mail name of
      * its own leaves the old one to the other owner's bot that signs with it (`botBind.js`).
      */
@@ -58,7 +61,10 @@ export function mailBots(sql, { now = () => Date.now() } = {}) {
       for (const old of Array.isArray(drop) ? drop.slice(0, 4) : []) {
         if (isBot(old) && old !== bot) sql.exec("DELETE FROM ws_mail_bot_logins WHERE grant_id = ? AND bot = ?", grantId, old);
       }
-      return { ok: true };
+      // The other connections bound as this bot here, newest first: its earlier logins, whose mail joins a bot set up
+      // again at a new card takes over (`tools/notes/botBind.js`, `functions/noteMail.ts` `handOverBotJoins`).
+      const logins = rowsOf(sql.exec("SELECT grant_id FROM ws_mail_bot_logins WHERE bot = ? AND grant_id != ? ORDER BY at DESC LIMIT ?", bot, grantId, MAX_LOGINS)).map((row) => row.grant_id);
+      return { ok: true, logins };
     },
 
     /** Every bot `grantId` is here, `[{bot, name}]` in the order bound; empty when none. */

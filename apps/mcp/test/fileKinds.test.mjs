@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  FILE, NOTE, SHEET, TEXT_EXTENSIONS, extensionOf, isNotePath, isSheetPath, isTextFilePath, kindOf, takesExactOverride, withoutTextExtension,
+  FILE, MOCK, NOTE, SHEET, TEXT_EXTENSIONS, extensionOf, isMockPath, isNotePath, isSheetPath, isTextFilePath, kindOf, takesExactOverride, withoutTextExtension,
 } from "../../../packages/shared/src/fileKinds.cjs";
 
 test("a note is Markdown, a sheet is a .csv, and anything else is a file", () => {
@@ -27,7 +27,15 @@ test("a sheet is text, and so is a note; a picture is not", () => {
   assert.equal(isTextFilePath("a/b.csv"), true);
   assert.equal(isTextFilePath("a/b.md"), true);
   assert.equal(isTextFilePath("a/b.png"), false);
-  assert.deepEqual([...TEXT_EXTENSIONS], [".md", ".csv"]);
+  assert.deepEqual([...TEXT_EXTENSIONS], [".md", ".csv", ".html"]);
+});
+
+test("a live mock is .html text, a kind of its own", () => {
+  assert.equal(kindOf("projects/app/mock.html"), MOCK);
+  assert.equal(isMockPath("projects/app/Mock.HTML"), true);
+  assert.equal(isTextFilePath("projects/app/mock.html"), true);
+  assert.equal(isNotePath("projects/app/mock.html"), false);
+  assert.equal(isMockPath("projects/app/mock.html.md"), false);
 });
 
 test("the last extension decides: a Markdown subtype is a note, a .csv.md is a note", () => {
@@ -51,6 +59,8 @@ test("only an exact extension takes its own visibility", () => {
   assert.equal(takesExactOverride("a/Budget.CSV"), false);
   assert.equal(takesExactOverride("a/Plan.MD"), false);
   assert.equal(takesExactOverride("a/photo.png"), false);
+  // The parsers match only .md and .csv: a mock's own override line would make the whole manifest unreadable.
+  assert.equal(takesExactOverride("a/mock.html"), false);
 });
 
 test("a dot-file, a folder and a non-string have no text kind", () => {

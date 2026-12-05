@@ -36,18 +36,16 @@ export const radii = {
   /* ------------------------------------------------------------------ *
    * Phone geometry.
    *
-   * The radii above are a pointer application's: 6–16, drawn small because a
-   * 13px row inside a 12px card inside a 16px panel has to nest three
-   * corners inside 40px of height. A phone nests nothing — a sheet, a
-   * toolbar and a grouped card are each the widest thing on the screen — so
-   * they are drawn at the scale iOS and Obsidian mobile draw them at, and
-   * using the pointer scale there is the single loudest way a phone layout
-   * reads as a shrunken desktop.
+   * The owner picked one nesting family for desktop and phone on Dec 4, 2026
+   * (Radius A: 6, 10, 16). The phone names are kept because they say where a
+   * radius belongs, and they now resolve onto that family: a grouped card or
+   * sheet and anything floating is outer 16, and a square phone control is
+   * container 10.
    * ------------------------------------------------------------------ */
-  /** A grouped list card, and the drawer's trailing corners. */
-  sheet: 18,
-  /** The floating toolbar and anything else lying over the note. */
-  floating: 20,
-  /** A control on a phone: a circular button is `pill`, a square one is this. */
-  control: 14,
+  /** A grouped list card, and the drawer's trailing corners: the outer 16. */
+  sheet: 16,
+  /** The floating toolbar and anything else lying over the note: the outer 16. */
+  floating: 16,
+  /** A square control on a phone (a circular button is `pill`): the container 10. */
+  control: 10,
 } as const;

@@ -93,7 +93,7 @@ describe("a bot's webhook", () => {
       const error = await captureError(() => asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address, signingKey: KEY }));
       expect(error, address).not.toBeNull();
     }
-    for (const headerLine of ["Host: evil.example.com", "x-context-signature: v1=00", "not a header"]) {
+    for (const headerLine of ["Host: evil.example.com", "x-context-signature: v1=00", "X-Webhook-Signature-V2: 00", "x-webhook-timestamp: 1", "not a header"]) {
       const error = await captureError(() => asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, headerLine, signingKey: KEY }));
       expect(error, headerLine).not.toBeNull();
     }
@@ -117,6 +117,9 @@ describe("a bot's webhook", () => {
     expect(call.headers.get("authorization")).toBe("Bearer grok-abc-1234");
     const at = call.headers.get("x-context-timestamp")!;
     expect(call.headers.get("x-context-signature")).toBe(`v1=${await signHook(KEY, at, call.body)}`);
+    // Dev, 2026-12-01: the same signature also rides as X-Webhook-Timestamp and bare-hex X-Webhook-Signature-V2.
+    expect(call.headers.get("x-webhook-timestamp")).toBe(at);
+    expect(call.headers.get("x-webhook-signature-v2")).toBe(await signHook(KEY, at, call.body));
     const body = JSON.parse(call.body);
     expect(Object.keys(body).sort()).toEqual(["answer_in", "area", "at", "bot", "from", "instructions", "note", "type", "workspace"]);
     expect(body).toMatchObject({ type: "mail", workspace: "@supa-bots", bot: "finance", from: "@kim", area: "areas/finance", note: "areas/finance/mail/kim.md" });
@@ -169,6 +172,47 @@ describe("a bot's webhook", () => {
       expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...routine, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0 });
     }
     expect(seen).toHaveLength(1);
+  });
+
+  test("a comment that tagged a bot is a signed call of type comment naming the note and thread, never the words", async () => {
+    // Seyi, 2026-12-02: tagging a bot in a note comment reaches that bot.
+    const seen = stubNet();
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const tag = { workspaceId: supa, bot: "finance", note: "projects/launch/plan.md", from: "@kim", type: "comment", thread: "k7f2" };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", tag)).json()).toEqual({ ok: true, status: 200 });
+    const sent = JSON.parse(seen[0]!.body);
+    expect(Object.keys(sent).sort()).toEqual(["answer_in", "area", "at", "bot", "from", "instructions", "note", "thread", "type", "workspace"]);
+    expect(sent).toMatchObject({ type: "comment", bot: "finance", from: "@kim", area: "", note: "projects/launch/plan.md", thread: "k7f2", answer_in: "projects/launch/plan.md" });
+    expect(sent.instructions).toContain(RELAY_PROMPT);
+    expect(sent.instructions).toContain('args: { action: "reply", thread: "k7f2", text }');
+    // No thread, a thread that is not one, a path that climbs out or is not a note, or a bot with no webhook: nobody.
+    for (const odd of [
+      { thread: undefined },
+      { thread: "K7F2!" },
+      { note: "projects/../secrets.md" },
+      { note: "/projects/plan.md" },
+      { note: "files/picture.png" },
+      { bot: "payroll" },
+    ]) {
+      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...tag, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0 });
+    }
+    expect(seen).toHaveLength(1);
+  });
+
+  test("a comment call's retry carries the same comment id as its idempotency key", async () => {
+    // projects/doc-collaboration, part 1: webhook retries carry the comment id as the idempotency key.
+    const seen = stubNet(503);
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const comment = "k7f2|@kim|2026-12-03T14:00:00Z";
+    const tag = { workspaceId: supa, bot: "finance", note: "projects/launch/plan.md", from: "@kim", type: "comment", thread: "k7f2", comment };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", tag)).json()).toEqual({ ok: false, status: 503 });
+    expect(seen).toHaveLength(2);
+    for (const call of seen) {
+      expect(call.headers.get("idempotency-key")).toBe(`comment:${comment}`);
+      expect(JSON.parse(call.body).comment_id).toBe(comment);
+    }
   });
 
   test("a bot that fails is retried once and its status shown; an outsider's test reaches nobody", async () => {

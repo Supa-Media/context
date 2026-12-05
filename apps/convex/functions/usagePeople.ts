@@ -21,6 +21,7 @@ import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { SignupChannel } from "@context/shared";
 import { dayKey } from "./lib/usage";
+import { exportOnboarding, type OnboardingExport } from "./texOnboarding";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -100,17 +101,27 @@ export interface UsageExport {
   activity: { day: string; person: string; wrote: boolean; called: boolean }[];
   /** A person's own texts: a turn in their personal workspace (`kind` one), its owner's account. */
   texts: { at: number; userId: string; outcome: "answered" | "exhausted" | "failed" }[];
-  /** A new account, with its sign-up channel when one was recorded (`signupChannels.ts`), else none. */
-  signups: { at: number; userId: string; channel?: SignupChannel }[];
+  /** A new account, with its sign-up channel and `ref` token when they were recorded (`signupChannels.ts`), else none. */
+  signups: { at: number; userId: string; channel?: SignupChannel; ref?: string }[];
   /**
    * Reports people sent about a bug: the app's bug button, Tex by text or in a group chat, or another AI's
    * `report_problem`. Never one about content, never one still sending. Its reference (the event id the person was
-   * told, and a Tex bug note's `reference:`), its channel, when and whose account: never a word of it.
+   * told, and a Tex bug note's `reference:`), its channel, when and whose account, and when the person first heard
+   * back (`answeredAt`, once a reply reached them): never a word of it. A report answered inside the window comes
+   * again even when it was filed before it.
    */
-  bugs: { at: number; userId: string; channel: "app" | "tex" | "tex-group" | "agent"; reference: string }[];
+  bugs: { at: number; userId: string; channel: "app" | "tex" | "tex-group" | "agent"; reference: string; answeredAt?: number }[];
+  /**
+   * Tex onboarding (`functions/texOnboarding.ts`): its events since `since`, and each recent sign-up's life rung now and
+   * at each checkpoint, by account id for the gateway to MAC. Codes only.
+   */
+  onboarding: OnboardingExport;
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
+
+/** Rungs are worked out for people who signed up within this many days (the sheet keeps them as long). */
+export const RUNG_EXPORT_DAYS = 400;
 
 /** Everything since `since` (ms), each list oldest first. */
 export const exportRows = internalQuery({
@@ -158,10 +169,15 @@ export const exportRows = internalQuery({
       .withIndex("by_at", (q) => q.gte("at", since))
       .take(MAX_EXPORT_ROWS + 1);
     if (channelRows.length > MAX_EXPORT_ROWS) cut = true;
-    const channels = new Map(channelRows.slice(0, MAX_EXPORT_ROWS).map((row) => [row.userId as string, row.channel]));
+    const channels = new Map(channelRows.slice(0, MAX_EXPORT_ROWS).map((row) => [row.userId as string, row]));
     const signups = made.slice(0, MAX_EXPORT_ROWS).map((user) => {
-      const channel = channels.get(user._id as string);
-      return { at: Math.round(user._creationTime), userId: user._id as string, ...(channel === undefined ? {} : { channel }) };
+      const row = channels.get(user._id as string);
+      return {
+        at: Math.round(user._creationTime),
+        userId: user._id as string,
+        ...(row === undefined ? {} : { channel: row.channel }),
+        ...(row?.ref === undefined ? {} : { ref: row.ref }),
+      };
     });
 
     const receipts = await ctx.db
@@ -169,13 +185,32 @@ export const exportRows = internalQuery({
       .withIndex("by_createdAt", (q) => q.gte("createdAt", bugsSince))
       .take(MAX_EXPORT_ROWS + 1);
     if (receipts.length > MAX_EXPORT_ROWS) cut = true;
+    // A report filed before the window but answered inside it comes again, so its row gains its `answered`.
+    const answered = await ctx.db
+      .query("feedbackReceipts")
+      .withIndex("by_answeredAt", (q) => q.gte("answeredAt", Math.min(since, bugsSince)))
+      .take(MAX_EXPORT_ROWS + 1);
+    if (answered.length > MAX_EXPORT_ROWS) cut = true;
+    const seen = new Set<string>();
     const bugs: UsageExport["bugs"] = [];
-    for (const receipt of receipts.slice(0, MAX_EXPORT_ROWS)) {
+    for (const receipt of [...receipts.slice(0, MAX_EXPORT_ROWS), ...answered.slice(0, MAX_EXPORT_ROWS)]) {
       // A receipt from before channels were kept can't say it was a bug rather than a report about content.
       if (receipt.state !== "sent" || receipt.channel === undefined || receipt.channel === "content") continue;
-      bugs.push({ at: receipt.createdAt, userId: receipt.userId as string, channel: receipt.channel, reference: receipt.eventId });
+      if (seen.has(receipt._id)) continue;
+      seen.add(receipt._id);
+      bugs.push({
+        at: receipt.createdAt,
+        userId: receipt.userId as string,
+        channel: receipt.channel,
+        reference: receipt.eventId,
+        ...(receipt.answeredAt === undefined ? {} : { answeredAt: receipt.answeredAt }),
+      });
     }
+    bugs.sort((a, b) => a.at - b.at);
 
-    return { activity, texts, signups, bugs, cut };
+    const onboarding = await exportOnboarding(ctx, since, now - RUNG_EXPORT_DAYS * DAY_MS, MAX_EXPORT_ROWS, now);
+    if (onboarding.cut) cut = true;
+
+    return { activity, texts, signups, bugs, onboarding, cut };
   },
 });

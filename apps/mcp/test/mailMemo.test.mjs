@@ -71,9 +71,9 @@ async function world({ bot = null, botName = null, ...actor } = {}) {
 
 const said = (result) => result.content.map((part) => part.text).join("\n");
 const send = (store, path, words, extra = {}) =>
-  toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { text: words, used: 0, ...extra } });
+  toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { ...(extra.reply_to || extra.replyTo ? {} : { topic: "Memo" }), text: words, used: 0, ...extra } });
 const setMemo = (store, path, on) => toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path, mail: { read_only: on } });
-const lines = async (text, key) => mail.parseMail((await text(key)) ?? "").events.filter((event) => event.kind === "mail").map((event) => event.text);
+const lines = async (text, key) => mail.parseMail((await text(key)) ?? "").events.filter((event) => event.kind === "mail").map((event) => event.text.replace(/^\[topic: [^\]]*\] ?/, ""));
 
 test("someone else's line in a memo is refused, naming who can post, and nothing lands", async () => {
   const { store, text } = await world({ name: "@kim" });

@@ -1,5 +1,7 @@
 /* ------------------------------- rendering ------------------------------- */
 
+import { emptyCsvResponses, isCsvResponses, renderCsvResponses } from "./csvResponses.js";
+
 /** The marker that says a note is this form's response file, and nothing else. */
 export function responsesMarker(config) {
   return `<!-- context:form responses id=${config.id} layout=${config.layout} -->`;
@@ -9,6 +11,7 @@ export const MARKER_RE = /^<!--\s*context:form responses id=([a-z0-9-]+) layout=
 
 /** A brand-new, empty response file for this form. */
 export function emptyResponsesFile(config) {
+  if (isCsvResponses(config)) return emptyCsvResponses(config);
   return `${responsesMarker(config)}\n\n${renderBody(config, [])}`;
 }
 
@@ -32,7 +35,10 @@ export function responseStamp(date = new Date()) {
  * edit or a vote rewrites a response in place. One renderer for create, edit,
  * delete and vote means there is one shape to round-trip rather than four.
  */
-export function renderResponsesFile(config, responses) {
+export function renderResponsesFile(config, responses, previous) {
+  // A `.csv` answers file is a sheet (`csvResponses.js`); `previous` is what
+  // its parse read, so a person's own columns and layout survive the rewrite.
+  if (isCsvResponses(config)) return renderCsvResponses(config, responses, previous);
   return `${responsesMarker(config)}\n\n${renderBody(config, responses)}`;
 }
 

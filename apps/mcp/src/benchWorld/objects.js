@@ -19,6 +19,8 @@ import { TEXTS_CLIENT_ID, TEXTING_TOKEN_MS } from "../workspaceStore/personTexti
 import { rulesFor } from "./world.js";
 import { basesOf } from "./access.js";
 import { texKeyFor } from "../store/texRouting.js";
+import { callTexStore, texStoreStub } from "../texStore/wire.js";
+import { isPlumbing } from "../privacy/engine.js";
 
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -29,6 +31,27 @@ async function putNote(bench, workspaceId, key, text) {
     new Request("https://tex-store.internal/put", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "put", key, options: {} })) }, body: text }),
   );
   if (response.status !== 200) throw new Error(`the bench object refused a note (${response.status})`);
+}
+
+/**
+ * Whether a note of a world workspace is one of Tex's own: beneath a personal workspace's Tex folder, as every real
+ * person's `tex/about.md`, `tex/voice.md` and the rest are. Those live in the person's Tex tables, not among the
+ * workspace's notes (`workspaceStore/texHost.js`), and Tex's desk keeps only keys there (`tools/texDesk.js` `learn`).
+ */
+const isTexNote = (kind, path) => kind === "personal" && path.startsWith("tex/") && !isPlumbing(path);
+
+/**
+ * A world workspace's notes put in: each row's bytes under its own key, and Tex's own notes (`isTexNote`) in the
+ * person's Tex tables, their rows marked as living there, as a real person's are.
+ */
+async function putNotes(bench, { kind, workspaceId }, rows, notes) {
+  const tex = rows.filter((row) => row.kind === "file" && isTexNote(kind, row.path));
+  if (tex.length > 0) {
+    await workspaceClient(bench, workspaceId).rows.put(tex.map((row) => ({ ...row, storageKey: texKeyFor(`person:${workspaceId}`, row.storageKey) })));
+    const store = texStoreStub(bench, { person: workspaceId });
+    for (const row of tex) await callTexStore(store, "put", { key: row.storageKey, options: {} }, notes[row.path]);
+  }
+  for (const row of rows) if (row.kind === "file" && !isTexNote(kind, row.path)) await putNote(bench, workspaceId, row.storageKey, notes[row.path]);
 }
 
 /** One workspace of a checked plan (`world.js` `checkPlan`) set up in its object, its notes put in. */
@@ -42,7 +65,9 @@ export async function setUpWorldWorkspace(bench, w, at) {
   if (w.kind === "personal") await workspaceClient(bench, w.workspaceId).rows.put([{ id: "d-tex", path: "tex", kind: "folder", role: "tex", at }]);
   // Its access set, so the object judges the world's sharing (`set_visibility` by handle) as it would a real one's.
   await benchCall(bench, w.workspaceId, "/bench/access", { bases: basesOf(rules) });
-  for (const path of paths) await putNote(bench, w.workspaceId, `notes/${await noteIdOf(w.name, path)}.md`, w.notes[path]);
+  const ids = new Map();
+  for (const path of paths) ids.set(path, await noteIdOf(w.name, path));
+  await putNotes(bench, w, rowsOf(paths, ids).map((row) => ({ ...row, at })), w.notes);
 }
 
 /**
@@ -62,7 +87,7 @@ export async function putWorldNotes(bench, { name, kind, workspaceId, notes, hel
   const paths = [...new Set([...held.filter((r) => r.kind === "file").map((r) => r.path), ...added])];
   // The bases again over every path, and every share already made in the world kept (`access.js`).
   await benchCall(bench, workspaceId, "/bench/access", { bases: basesOf(rulesFor({ name, kind, paths, heldBack: [...new Set([...wasHeld, ...heldBack])] }, at)) });
-  for (const path of added) await putNote(bench, workspaceId, `notes/${ids.get(path)}.md`, notes[path]);
+  await putNotes(bench, { kind, workspaceId }, rows, notes);
 }
 
 const freshToken = (personalWorkspaceId) => objectToken("access", personalWorkspaceId, b64url(crypto.getRandomValues(new Uint8Array(32))));

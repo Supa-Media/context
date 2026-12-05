@@ -229,6 +229,7 @@ jobs:
           - 'apps/mcp/src/lists/**'
           - 'apps/mcp/src/sheets/**'
           - 'apps/mcp/src/live/**'
+          - 'apps/mcp/src/mail/**'
           - 'apps/mcp/src/mcp/**'
           - 'apps/mcp/src/moves/**'
           - 'apps/mcp/src/notes/**'
@@ -266,6 +267,7 @@ jobs:
           - 'apps/mcp/src/tools/moves/queuedFolder.js'
           - 'apps/mcp/src/tools/moves/references.js'
           - 'apps/mcp/src/tools/pathAddress.js'
+          - 'apps/mcp/src/tools/notes/botCards.js'
           - 'apps/mcp/src/tools/notes/namedAlike.js'
           - 'apps/mcp/src/tools/notes/write.js'
           - 'apps/mcp/src/tools/readImage.js'
@@ -319,7 +321,7 @@ jobs:
   # now say it does not.
   emulators:
     name: Test Emulators
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -346,7 +348,7 @@ jobs:
 
   desktop-bridge:
     name: Test Desktop Bridge
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -393,6 +395,10 @@ jobs:
           node --test scripts/ci-performance-report.test.mjs
           # The test inbox's mail check and the secret-names check (test-account-mail.yml, secret-names.yml).
           node --test scripts/test-account-mail.test.mjs scripts/secret-names-check.test.mjs
+          # The form-wake e2e's log keep-list and verdict (form-wake-live-staging.yml).
+          node --test scripts/staging-form-wake-logs.test.mjs
+          # The one-text staging fixture used before the form-wake e2e (form-wake-one-text.yml).
+          node --test scripts/staging-form-wake-one-text.test.mjs
           # The per-pull-request previews: their guards, config, and teardown (seed and smoke import convex, which this job does not install).
           node --test packages/sandbox/src/cleanup.test.mjs packages/sandbox/src/teardown.test.mjs packages/sandbox/src/config.test.mjs packages/sandbox/src/bootstrap.test.mjs packages/sandbox/src/tex-home.test.mjs packages/sandbox/src/convex-env.test.mjs packages/sandbox/src/guards.test.mjs packages/sandbox/src/sign-in-code.test.mjs
           node --test scripts/mcp-speed-budgets.test.mjs
@@ -480,7 +486,7 @@ jobs:
   # nothing is left pending; the filters themselves are unchanged.
   macos-scope:
     name: Which checks this change needs
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       desktop: ${{ steps.changes.outputs.desktop }}
@@ -631,7 +637,7 @@ jobs:
   # asks whether the bundle *builds*, and the deploy asks for the rest.
   native-bundle:
     name: The native bundle still builds (${{ matrix.platform }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     # One platform per runner: the two exports share nothing but the install,
     # and one runner doing both took ~104s of a ~137s job (2026-10-07).
@@ -697,7 +703,7 @@ jobs:
   # strips types, so no test saw it. Needs about 3 GB of heap.
   mobile-typecheck:
     name: The app typechecks
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -747,7 +753,7 @@ jobs:
   # `tsc` does not, so a stranded `@param` block once passed PR CI and broke staging.
   convex-deploy-typecheck:
     name: The Convex deploy typecheck passes
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -788,6 +794,7 @@ jobs:
             apps/mcp/src/lists/**
             apps/mcp/src/sheets/**
             apps/mcp/src/live/**
+            apps/mcp/src/mail/**
             apps/mcp/src/mcp/**
             apps/mcp/src/moves/**
             apps/mcp/src/notes/**
@@ -797,6 +804,7 @@ jobs:
             apps/mcp/src/plugins/**
             apps/mcp/src/presence.js
             apps/mcp/src/privacy/**
+            apps/mcp/src/scan/**
             apps/mcp/src/search/**
             apps/mcp/src/session.js
             apps/mcp/src/sessionPayload.js
@@ -825,6 +833,7 @@ jobs:
             apps/mcp/src/tools/moves/queuedFolder.js
             apps/mcp/src/tools/moves/references.js
             apps/mcp/src/tools/pathAddress.js
+            apps/mcp/src/tools/notes/botCards.js
             apps/mcp/src/tools/notes/namedAlike.js
             apps/mcp/src/tools/notes/write.js
             apps/mcp/src/tools/readImage.js
@@ -909,7 +918,7 @@ jobs:
     name: required gate (ci)
     if: ${{ always() }}
     needs: [ci, emulators, desktop-bridge, macos-scope, desktop-launch-smoke, native-bundle, mobile-typecheck, convex-deploy-typecheck, messages-extension]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v5

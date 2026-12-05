@@ -49,9 +49,13 @@ export function countAiMailRead(name, args, store, result) {
     // A bound bot's login reads as the bot (`tools/notes/botBind.js`, `./boundBot.js`), never as the app it connects through.
     // A connection bound as several bots reads as the one whose folder the note is in, or its only one.
     const fields = boundBotsOf(store).then((bots) => {
-      const named = botFor(bots, { path }).bot?.name ?? actor.clientName;
+      const bound = actor.helper ? null : (botFor(bots, { path }).bot ?? null);
+      const named = bound?.name ?? actor.clientName;
       const clientName = typeof named === "string" && named !== "" ? named.slice(0, 120) : null;
-      return { path, by: "ai", reader: `ai:${id(actor.userId)}:${id(actor.clientId)}`, name: handle(actor.name), clientName };
+      // Only a login bound as the bot marks that bot's waiting mail read (`workspaceStore/botInbox.js` `read`): a client
+      // that merely registered under a bot's name never does.
+      const bot = typeof bound?.bot === "string" && bound.bot !== "" ? bound.bot : null;
+      return { path, by: "ai", reader: `ai:${id(actor.userId)}:${id(actor.clientId)}`, name: handle(actor.name), clientName, ...(bot === null ? {} : { bot }) };
     });
     record(store, fields);
   } catch {

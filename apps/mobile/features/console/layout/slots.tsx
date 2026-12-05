@@ -123,12 +123,15 @@ export function consoleAsidePanel({
   onSearch = null,
   texSeen = null,
   vaultAt = null,
+  texAt = null,
   vaultIn = null,
 }: {
   data: ConsoleData;
   meetingsAt: number | null;
   /** When `?vault=1` last asked for the Vault tab. */
   vaultAt?: number | null;
+  /** When `?tex=1` last asked for the Tex tab. */
+  texAt?: number | null;
   /** The workspace whose vault the Vault tab shows; `null` hides the tab (the demo, a visitor, outside a workspace). */
   vaultIn?: string | null;
   router: ConsoleRouter;
@@ -178,6 +181,7 @@ export function consoleAsidePanel({
         tex={tex}
         vault={vaultIn === null || data.demo ? null : { workspaceId: vaultIn }}
         vaultAt={vaultAt}
+        texAt={texAt}
         /*
           The homepage's visitor and the demo get the Meetings tab alone:
           their demo meeting runs here, and no AI client acts for them.

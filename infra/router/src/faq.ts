@@ -14,7 +14,7 @@ export interface FaqEntry {
   readonly answer: string;
 }
 
-export const FREE_ACCOUNT_SENTENCE = "Context does not charge for an account. A new address joins the waitlist.";
+export const FREE_ACCOUNT_SENTENCE = "Context does not charge for an account. Anyone can sign up with an email or a phone number.";
 
 export const HOME_FAQ: readonly FaqEntry[] = [
   {

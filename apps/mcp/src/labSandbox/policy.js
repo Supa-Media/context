@@ -34,7 +34,7 @@ export const CONTROL_PLANE_READS = Object.freeze(
   new Set([
     "/gateway/access/profiles", "/gateway/agent/identity", "/gateway/connect/apps", "/gateway/links/list", "/gateway/machines/chat/people",
     "/gateway/machines/for-chat", "/gateway/machines/owned", "/gateway/mail-health", "/gateway/mail/get", "/gateway/mail/jobs",
-    "/gateway/note-ids/lookup", "/gateway/note-ids/resolve", "/gateway/objects/behind", "/gateway/tex-store/open", "/gateway/tex/chat-home",
+    "/gateway/tex-onboarding-state", "/gateway/note-ids/lookup", "/gateway/note-ids/resolve", "/gateway/objects/behind", "/gateway/tex-store/open", "/gateway/tex/chat-home",
     "/gateway/tex/page", "/gateway/time-zone", "/gateway/transcription/consent", "/gateway/tree/manifest", "/gateway/workspaces/connect-google",
     "/gateway/binding", "/gateway/email/search", "/gateway/email/read", "/gateway/calendar/days", "/gateway/chat/recent", "/gateway/chat/spaces",
   ]),
@@ -49,7 +49,7 @@ export const NO_NOTES_PERSONAL_READS = Object.freeze(
     "/gateway/email/search", "/gateway/email/read", "/gateway/calendar/days", "/gateway/chat/recent", "/gateway/chat/spaces",
     "/gateway/mail/get", "/gateway/mail/jobs", "/gateway/mail-health", "/gateway/connect/apps", "/gateway/workspaces/connect-google",
     "/gateway/links/list", "/gateway/access/profiles", "/gateway/machines/owned", "/gateway/machines/for-chat",
-    "/gateway/transcription/consent",
+    "/gateway/transcription/consent", "/gateway/tex-onboarding-state",
   ]),
 );
 
@@ -79,6 +79,7 @@ export function emptyPersonalRead(route, body) {
   if (route === "/gateway/mail/get") return { mailbox: null };
   if (route === "/gateway/mail/jobs" || route === "/gateway/mail-health") return { mailboxes: [] };
   if (route === "/gateway/connect/apps") return { apps: [] };
+  if (route === "/gateway/tex-onboarding-state") return { state: null };
   if (route === "/gateway/workspaces/connect-google") return { google: null };
   if (route === "/gateway/links/list") return { links: [] };
   if (route === "/gateway/access/profiles") return { profiles: [] };
@@ -239,7 +240,7 @@ export const READ_TOOLS = Object.freeze(
   new Set([
     "orient", "scope_info", "list_notes", "read_note", "read_notes", "evaluate_lists", "search_notes", "related_notes", "read_file", "read_sheet", "read_image",
     "list_meetings", "read_meeting", "read_calendar", "list_channel_days", "read_channel_day", "list_contacts", "read_contact", "read_activity",
-    "list_changes", "search_email", "read_email", "search_texts", "list_texts", "read_texts", "read_google_chat", "app_read", "list_links", "list_plugins",
+    "list_changes", "list_comments", "search_email", "read_email", "search_texts", "list_texts", "read_texts", "read_google_chat", "app_read", "list_links", "list_plugins",
     "read_back", "read_thread", "read_day", "search_chat", "group_chats", "earlier_texts", "earlier_chat", "tex_settings_get", "chat_status", "job_status", "ask_advisor", "open_page",
     "search_web", "travel_time", "draw_visual", "draw_picture", "make_picture", "read_skill", "read_learned_skill", "say_nothing", "search", "fetch",
     // Tex's reads of the computers a turn may name and its words about them (`machines/texTools.js`): reads, and the

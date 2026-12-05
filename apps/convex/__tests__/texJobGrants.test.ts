@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { DREAMS_CLIENT_ID } from "../functions/lib/dreams/model";
-import { HOUSEKEEPING_CLIENT_ID } from "../functions/lib/housekeeping/model";
+import { DREAMS_CLIENT_ID } from "../functions/lib/texJobClients";
+import { HOUSEKEEPING_CLIENT_ID } from "../functions/lib/texJobClients";
 import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
 
 /**
@@ -129,5 +129,29 @@ describe("who has a linked phone", () => {
     const { userId } = await linked(t);
     expect((await agentPost(t, "/agent-texts/jobs/person", { phone: PHONE })).body.person).toMatchObject({ userId });
     expect((await agentPost(t, "/agent-texts/jobs/person", { phone: "+15555550199" })).body).toEqual({ person: null });
+  });
+});
+
+describe("the check-in's grant", () => {
+  test("a delivery of pings is audited apart from a look; any other kind is a look", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    expect((await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "heartbeat", kind: "attention" })).status).toBe(200);
+    expect((await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "heartbeat", kind: "anything" })).status).toBe(200);
+    const actions = (await t.run((ctx) => ctx.db.query("auditEvents").collect())).map((a) => a.action);
+    expect(actions.filter((a) => a === "attention.run")).toHaveLength(1);
+    expect(actions.filter((a) => a === "heartbeat.run")).toHaveLength(1);
+  });
+
+  test("a look's grant marks it running until its end; a delivery's does not", async () => {
+    const t = setupTest();
+    const { userId } = await linked(t);
+    const state = () => t.run((ctx) => ctx.db.query("texCheckInState").withIndex("by_user", (q) => q.eq("userId", userId)).first());
+    await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "heartbeat", kind: "attention" });
+    expect((await state())?.lookGrantedAt).toBeUndefined();
+    await agentPost(t, "/agent-texts/jobs/grant", { userId, job: "heartbeat" });
+    expect(typeof (await state())?.lookGrantedAt).toBe("number");
+    expect((await agentPost(t, "/agent-texts/jobs/end", { userId, job: "heartbeat", texted: true })).body).toEqual({ status: "ended" });
+    expect((await state())?.lookGrantedAt).toBeUndefined();
   });
 });

@@ -71,6 +71,7 @@ import { httpAction } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { hashToken } from "./functions/lib/crypto";
 import { logIngest } from "./functions/lib/ingestLog";
+import { DEV_SIGN_IN_PATH, devSignInCodeHandler, devSignInRoute } from "./functions/lib/devSignInRoute";
 import {
   badRequest,
   json,
@@ -92,6 +93,7 @@ import {
 import * as sessions from "./functions/lib/gatewayRoutes/sessions";
 import * as connections from "./functions/lib/gatewayRoutes/connections";
 import { gatewayBotHookHandler, gatewayBotHookTicketHandler, gatewayBotMailHandler } from "./functions/lib/gatewayRoutes/botMail";
+import { gatewayCommentEmailHandler } from "./functions/lib/gatewayRoutes/commentEmail";
 import * as noteMail from "./functions/lib/gatewayRoutes/noteMail";
 import * as credentials from "./functions/lib/gatewayRoutes/credentials";
 import * as privacyRoute from "./functions/lib/gatewayRoutes/privacy";
@@ -145,7 +147,6 @@ import * as dreams from "./functions/lib/gatewayRoutes/dreams";
 import * as texIdentity from "./functions/lib/gatewayRoutes/texIdentity";
 import { gatewayTranscriptionConsentHandler } from "./functions/lib/gatewayRoutes/transcriptionConsent";
 import * as heartbeats from "./functions/lib/gatewayRoutes/heartbeats";
-import * as housekeeping from "./functions/lib/gatewayRoutes/housekeeping";
 import * as texJobGrants from "./functions/lib/gatewayRoutes/texJobGrants";
 import * as mailHealth from "./functions/lib/gatewayRoutes/mailHealth";
 import * as gmailPush from "./functions/lib/gatewayRoutes/gmailPush";
@@ -160,6 +161,7 @@ import { calendarChannelRoute, calendarPushHandler, pubsubPushHandler, pubsubPus
 import { sheetRowsHandler, sheetSourceRoute } from "./functions/lib/sheetSourceRoute";
 import { TEX_MACHINE_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texMachines";
 import { BOT_HELPER_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/botHelpers";
+import { TEX_ONBOARDING_GATEWAY_ROUTES } from "./functions/lib/gatewayRoutes/texOnboarding";
 import { ingestEncryptionSiblings } from "./functions/lib/managedEncryptionFns/storeOption";
 import { addAuthHttpRoutes, withSecurityHeaders } from "./functions/lib/httpSecurityHeaders";
 
@@ -311,6 +313,8 @@ export const gatewaySession = gatewayRoute(sessions.gatewaySessionHandler);
 export const gatewayToolsListed = gatewayRoute(sessions.gatewayToolsListedHandler);
 export const gatewayMailJoin = gatewayRoute(noteMail.gatewayMailJoinHandler);
 export const gatewayMailGet = gatewayRoute(noteMail.gatewayMailGetHandler);
+export const gatewayMailLeave = gatewayRoute(noteMail.gatewayMailLeaveHandler);
+export const gatewayMailHandOver = gatewayRoute(noteMail.gatewayMailHandOverHandler);
 export const gatewayMailRead = gatewayRoute(noteMail.gatewayMailReadHandler);
 export const gatewayMailJobs = gatewayRoute(noteMail.gatewayMailJobsHandler);
 export const gatewayMailTex = gatewayRoute(noteMail.gatewayMailTexHandler);
@@ -321,9 +325,7 @@ export const gatewayMailChat = gatewayRoute(noteMail.gatewayMailChatHandler);
 /* 1b. POST /gateway/sessions/by-grant — resolve live relay grant metadata    */
 /* -------------------------------------------------------------------------- */
 
-export const gatewaySessionsByGrant = gatewayRoute(
-  sessions.gatewaySessionsByGrantHandler,
-);
+export const gatewaySessionsByGrant = gatewayRoute(sessions.gatewaySessionsByGrantHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2. POST /gateway/binding — fetch a workspace's storage binding            */
@@ -345,9 +347,7 @@ export const gatewayAgentTurn = gatewayRoute(agentTurns.gatewayAgentTurnHandler)
 /* 2b. POST /gateway/search-index/progress — the backfill reporting in        */
 /* -------------------------------------------------------------------------- */
 
-export const gatewaySearchIndexProgress = gatewayRoute(
-  signals.gatewaySearchIndexProgressHandler,
-);
+export const gatewaySearchIndexProgress = gatewayRoute(signals.gatewaySearchIndexProgressHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2b-bis. POST /gateway/activity — a context changed                        */
@@ -391,9 +391,7 @@ export const gatewayRoutines = gatewayRoute(routines.gatewayRoutinesHandler);
 /* 2b-bis. POST /gateway/forms/notify — a form took an answer                */
 /* -------------------------------------------------------------------------- */
 
-export const gatewayFormsNotify = gatewayRoute(
-  signals.gatewayFormsNotifyHandler,
-);
+export const gatewayFormsNotify = gatewayRoute(signals.gatewayFormsNotifyHandler);
 
 /* -------------------------------------------------------------------------- */
 /* 2c. POST /gateway/jobs/create — mint queued gateway work                  */
@@ -721,6 +719,9 @@ http.route({ path: "/google/push/calendar", method: "POST", handler: googleCalen
 /** Rows a sheet source key adds to its one sheet, from anything that can POST. `lib/sheetSourceRoute.ts`. */
 export const sheetRows = sheetSourceRoute(sheetRowsHandler);
 http.route({ path: "/api/sheets/rows", method: "POST", handler: sheetRows });
+/** A persona code for a supa.media developer behind Cloudflare Access; previews and staging only, 404 elsewhere. */
+export const devSignInCode = devSignInRoute(devSignInCodeHandler);
+http.route({ path: DEV_SIGN_IN_PATH, method: "POST", handler: devSignInCode });
 
 export const gatewayUsage = gatewayRoute(signals.gatewayUsageHandler);
 /** The hourly Context usage run's read (`functions/usagePeople.ts`). */
@@ -779,6 +780,8 @@ http.route({ path: "/gateway/grants/revoke", method: "POST", handler: gatewayGra
 http.route({ path: "/gateway/grants/tools-listed", method: "POST", handler: gatewayToolsListed });
 http.route({ path: "/gateway/mail/join", method: "POST", handler: gatewayMailJoin });
 http.route({ path: "/gateway/mail/get", method: "POST", handler: gatewayMailGet });
+http.route({ path: "/gateway/mail/leave", method: "POST", handler: gatewayMailLeave });
+http.route({ path: "/gateway/mail/hand-over", method: "POST", handler: gatewayMailHandOver });
 http.route({ path: "/gateway/mail/read", method: "POST", handler: gatewayMailRead });
 http.route({ path: "/gateway/mail/jobs", method: "POST", handler: gatewayMailJobs });
 http.route({ path: "/gateway/mail/tex", method: "POST", handler: gatewayMailTex });
@@ -827,6 +830,8 @@ http.route({ path: "/gateway/connect/request", method: "POST", handler: gatewayC
 http.route({ path: "/gateway/connect/call", method: "POST", handler: gatewayConnectCall });
 export const gatewayBotMail = gatewayRoute(gatewayBotMailHandler); // a workspace object telling an area's bot mail arrived (`functions/botHooks.ts`)
 http.route({ path: "/gateway/bots/mail", method: "POST", handler: gatewayBotMail });
+export const gatewayCommentEmail = gatewayRoute(gatewayCommentEmailHandler); // a workspace object's comment email digest (`functions/commentEmail.ts`)
+http.route({ path: "/gateway/comments/email", method: "POST", handler: gatewayCommentEmail });
 export const gatewayBotHook = gatewayRoute(gatewayBotHookHandler); // an agent setting, testing or listing a bot's webhook (`manage area`)
 http.route({ path: "/gateway/bots/hook", method: "POST", handler: gatewayBotHook });
 export const gatewayBotHookTicket = gatewayRoute(gatewayBotHookTicketHandler); // a bot spending its one-time webhook command from its shell
@@ -891,14 +896,16 @@ export const gatewayWorkspacesCreate = gatewayRoute(workspaceRoutes.gatewayWorks
 export const gatewayWorkspacesLayout = gatewayRoute(workspaceRoutes.gatewayWorkspacesLayoutHandler);
 export const gatewayWorkspacesConnectGoogle = gatewayRoute(workspaceRoutes.gatewayWorkspacesConnectGoogleHandler);
 export const gatewayWorkspacesInvite = gatewayRoute(workspaceRoutes.gatewayWorkspacesInviteHandler);
+export const gatewayWorkspacesInvitations = gatewayRoute(workspaceRoutes.gatewayWorkspacesInvitationsHandler); // the person's own invitations, and their answer (t116)
 http.route({ path: "/gateway/workspaces/create", method: "POST", handler: gatewayWorkspacesCreate });
 http.route({ path: "/gateway/workspaces/layout", method: "POST", handler: gatewayWorkspacesLayout });
 http.route({ path: "/gateway/workspaces/connect-google", method: "POST", handler: gatewayWorkspacesConnectGoogle });
 http.route({ path: "/gateway/workspaces/invite", method: "POST", handler: gatewayWorkspacesInvite });
+http.route({ path: "/gateway/workspaces/invitations", method: "POST", handler: gatewayWorkspacesInvitations });
 http.route({ path: "/gateway/access/profiles", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessProfilesHandler) }); // names for a workspace object's members (`functions/accessProfiles.ts`)
 http.route({ path: "/gateway/access/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessMirrorHandler) }); // Convex written behind an object's access write (`functions/accessMirror.ts`)
 http.route({ path: "/gateway/rows/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayRowsMirrorHandler) }); // Convex written behind an object's note writes (`functions/objectRowsMirror.ts`)
-export const gatewayDreamsStart = gatewayRoute(dreams.gatewayDreamsStartHandler); // Tex's dream now, for the owner's own agent (`lib/dreams/now.ts`)
+export const gatewayDreamsStart = gatewayRoute(dreams.gatewayDreamsStartHandler); // Tex's dream now, for the owner's own agent (`lib/dreamNow.ts`)
 http.route({ path: "/gateway/dreams/start", method: "POST", handler: gatewayDreamsStart });
 for (const [path, handler] of texStyleRoutes.TEX_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // the agent's chat commands on its own grant, and the Tex page's two calls on the console's (`texCommands.ts`, `texPage.ts`)
 export const gatewayAgentIdentity = gatewayRoute(texIdentity.gatewayAgentIdentityHandler); // who is texting Tex (`lib/texIdentity/identity.ts`)
@@ -977,24 +984,15 @@ export const agentRoutinesDue = agentWorkerRoute(routines.agentRoutinesDueHandle
 export const agentRoutinesResult = agentWorkerRoute(routines.agentRoutinesResultHandler);
 http.route({ path: "/agent-texts/routines/due", method: "POST", handler: agentRoutinesDue });
 http.route({ path: "/agent-texts/routines/result", method: "POST", handler: agentRoutinesResult });
-http.route({ path: "/agent-texts/dreams/due", method: "POST", handler: agentWorkerRoute(dreams.agentDreamsDueHandler) });
-http.route({ path: "/agent-texts/dreams/result", method: "POST", handler: agentWorkerRoute(dreams.agentDreamsResultHandler) });
-/* Tex's check-ins (`functions/heartbeats.ts`): the same shape as dreams, plus the person's own phones to text. */
-http.route({ path: "/agent-texts/heartbeats/due", method: "POST", handler: agentWorkerRoute(heartbeats.agentHeartbeatsDueHandler) });
 // Tex in mail: a person's waiting runs, each with a texting session of theirs (`functions/texMail.ts`).
 http.route({ path: "/agent-texts/mail-runs/due", method: "POST", handler: agentWorkerRoute(noteMail.agentTexMailDueHandler) });
-http.route({ path: "/agent-texts/heartbeats/result", method: "POST", handler: agentWorkerRoute(heartbeats.agentHeartbeatsResultHandler) });
-/* Tex's housekeeping (`functions/housekeeping.ts`): the same shape as dreams; it texts nobody. */
-http.route({ path: "/agent-texts/housekeeping/due", method: "POST", handler: agentWorkerRoute(housekeeping.agentHousekeepingDueHandler) });
-http.route({ path: "/agent-texts/housekeeping/result", method: "POST", handler: agentWorkerRoute(housekeeping.agentHousekeepingResultHandler) });
 /* Tex's own jobs on Tex's own schedule (`functions/texJobGrants.ts`): a grant when one is due, its end, who has a linked phone, whose one is. */
 http.route({ path: "/agent-texts/jobs/grant", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobGrantHandler) });
 http.route({ path: "/agent-texts/jobs/end", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobEndHandler) });
 http.route({ path: "/agent-texts/jobs/linked", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobLinkedHandler) });
 http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler) });
 
-/* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`). Each path is built by the gateway factory. */
-for (const [path, handler] of TEX_MACHINE_GATEWAY_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
-for (const [path, handler] of BOT_HELPER_GATEWAY_ROUTES) http.route({ path, method: "POST", handler: gatewayRoute(handler) }); // a bot's helpers
+/* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`), a bot's helpers, and a person's own onboarding state for their Tex (`texOnboarding.ts`). */
+for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
 
 export default http;

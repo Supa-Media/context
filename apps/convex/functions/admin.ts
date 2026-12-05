@@ -851,6 +851,15 @@ export const secretEnvelope = internalQuery({
       .unique(),
 });
 
+/** The envelopes for `readIntegrationSecrets`, in the order asked. */
+export const secretEnvelopes = internalQuery({
+  args: { names: v.array(v.string()) },
+  handler: async (ctx, args): Promise<Array<Doc<"appSecrets"> | null>> =>
+    await Promise.all(
+      args.names.slice(0, 8).map(async (name) => await ctx.db.query("appSecrets").withIndex("by_name", (q) => q.eq("name", name)).unique()),
+    ),
+});
+
 /** Who sign-in codes come from, and whether they say Context. */
 export const signInTexts = query({
   args: {},
@@ -903,6 +912,22 @@ export const readIntegrationSecret = internalAction({
     return await decryptSecret(row.encryptedValue, requireKeyset(), {
       platform: "integration",
     });
+  },
+});
+
+/**
+ * Several integration secrets in one action and one read (`secretEnvelopes`), each answered as `readIntegrationSecret`
+ * answers it, in the order asked. The binding answer asks for both D1 secrets on every open (Convex overage cut).
+ */
+export const readIntegrationSecrets = internalAction({
+  args: { names: v.array(v.string()) },
+  handler: async (ctx, args): Promise<Array<string | null>> => {
+    if (args.names.length > 8) throw new Error("At most 8 secrets at once.");
+    const names = args.names.map(normalizeSecretName);
+    const rows: Array<Doc<"appSecrets"> | null> = await ctx.runQuery(internal.functions.admin.secretEnvelopes, { names });
+    return await Promise.all(
+      rows.map(async (row) => (row === null ? null : await decryptSecret(row.encryptedValue, requireKeyset(), { platform: "integration" }))),
+    );
   },
 });
 

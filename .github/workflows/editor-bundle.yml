@@ -38,7 +38,7 @@ jobs:
   # goes red and says so, which is the right direction to fail in.
   editor-bundle:
     name: The committed editor and map bundles are what their sources build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -168,7 +168,7 @@ jobs:
     name: required gate (editor-bundle)
     if: ${{ always() }}
     needs: [editor-bundle]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v5

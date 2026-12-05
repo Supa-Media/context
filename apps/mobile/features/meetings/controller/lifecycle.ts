@@ -20,6 +20,7 @@ import { newMeetingId } from "../ids";
 import { NOT_DURABLE_REASON, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
 import { mayResume } from "../resume";
+import { holdRecordingLease, recordingElsewhere, releaseRecordingLease } from "../recordingLease";
 import { PROTOCOL_VERSION, type Attendee } from "../protocol";
 import { can, hasNothingCaptured, isLive, seedProjection, transcriptionFor } from "../session";
 import { type ConfigureInput, type StartInput, type ContinueInput, DRAIN_DEADLINE_MS, DEFAULT_EMPTY_REASON, UNCONFIGURED } from "./types";
@@ -58,6 +59,13 @@ export class LifecycleMixin {
    * was missing. See `retainedRecorder`.
    */
   async configure(this: MeetingsControllerShape, input: ConfigureInput): Promise<void> {
+    // A meeting keeps its workspace while it records: a switch dropped its projections, and the running
+    // recorder's words with them, so it waits for `end()` (docs/decisions/meetings.md, 2026-12-01).
+    if (this.config !== null && this.config.workspaceId !== input.workspaceId && this.snapshot.live !== null) {
+      this.deferredConfigure = input;
+      return;
+    }
+    this.deferredConfigure = null;
     if (this.config?.workspaceId === input.workspaceId) {
       this.config = { ...input, recorder: this.retainedRecorder(input.recorder) };
       const canContinue = input.gateway.canContinue === true;
@@ -114,7 +122,14 @@ export class LifecycleMixin {
       rather than merely likely — so it is reconciled before anything else
       reads `live` off this snapshot and draws a timer for it.
     */
-    this.recoverInterruptedRecordings();
+    /*
+      Asked first, because in a browser "nothing else is recording it" is not
+      certain: another tab of this same browser shares this storage and may
+      be recording the meeting this controller just read back. See
+      `recordingLease.ts`.
+    */
+    const elsewhere = await recordingElsewhere();
+    this.recoverInterruptedRecordings(undefined, elsewhere);
     // A previous process cannot own a recorder after launch; clear any stale
     // system surface left visible by an unclean termination.
     this.activity.reconcile(null);
@@ -127,6 +142,7 @@ export class LifecycleMixin {
       records `loadMeetings` just restored.
     */
     this.recoverStaleFinalizes();
+    void this.healFinishedNotes();
 
     /*
       Audio a previous run kept and never sent — a meeting recorded
@@ -163,6 +179,7 @@ export class LifecycleMixin {
   /** Forget the configuration, for a sign-out or a context switch. */
   reset(this: MeetingsControllerShape): void {
     const activityMeetingId = this.snapshot.live?.session.id ?? null;
+    this.deferredConfigure = null;
     this.detachRecorder();
     this.audioOff?.();
     this.audioOff = null;
@@ -240,6 +257,8 @@ export class LifecycleMixin {
       attempts: 0,
     };
     this.put(record, { immediate: true });
+    // Held until End, so another tab of this browser does not end it for us.
+    holdRecordingLease(id);
 
     this.apply(id, { type: "start", at });
     this.set({
@@ -514,6 +533,11 @@ export class LifecycleMixin {
     */
     void this.drainAudio();
     await this.sync();
+    const deferred = this.deferredConfigure;
+    if (deferred !== null && this.snapshot.live === null) {
+      this.deferredConfigure = null;
+      await this.configure(deferred);
+    }
   }
 
   /** `end()`'s body, split out so one `finally` covers all of it. */
@@ -548,6 +572,7 @@ export class LifecycleMixin {
     if (live === null) return;
     const endedAt = this.nowIso();
     this.apply(live.session.id, { type: "end", at: endedAt });
+    releaseRecordingLease(live.session.id);
 
     /*
       Audio still on the phone is something captured. A meeting recorded

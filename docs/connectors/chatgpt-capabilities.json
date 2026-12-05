@@ -24,6 +24,7 @@
     "related_notes",
     "read_activity",
     "list_changes",
+    "list_comments",
     "list_links",
     "search_email",
     "read_email",
@@ -72,12 +73,14 @@
     "vault_view_link",
     "create_workspace",
     "invite_member",
+    "join_workspace",
     "apply_layout",
     "connect_google",
     "connect_app",
     "run_context_reflection",
     "fill_dates",
     "pair_device",
+    "tex_line",
     "set_area",
     "set_folder_job",
     "get_website_status",
@@ -306,6 +309,12 @@
       ]
     },
     {
+      "capability": "manage.join",
+      "tools": [
+        "join_workspace"
+      ]
+    },
+    {
       "capability": "manage.layout",
       "tools": [
         "apply_layout"
@@ -359,6 +368,12 @@
       ]
     },
     {
+      "capability": "manage.tex_line",
+      "tools": [
+        "tex_line"
+      ]
+    },
+    {
       "capability": "send.api",
       "tools": [],
       "exclusion": "Arbitrary vault-backed API execution is excluded: destinations and operations are not individually exposed for directory review."
@@ -374,6 +389,11 @@
       "tools": [
         "save_email_draft"
       ]
+    },
+    {
+      "capability": "send.answer_report",
+      "tools": [],
+      "exclusion": "Answering a bug report is Context staff's own, and is not part of this directory contract."
     },
     {
       "capability": "send.notify",

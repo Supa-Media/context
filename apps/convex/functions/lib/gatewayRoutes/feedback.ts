@@ -47,8 +47,44 @@ export function filedAsBugNote(clientId: string): boolean {
   return clientId === TEXTS_CLIENT_ID || clientId === TEXTS_GROUP_CLIENT_ID;
 }
 
+/**
+ * The same route answers a report (`lib/feedback/answers.ts`), by `mode`:
+ * `answer` (staff queue a reply: `{ reference, message }` → `{ answer }`),
+ * `answers` (the check-in collects its person's: `{ expectedWorkspaceId }` →
+ * `{ answers }`) and `answered` (it says which it appended: `{ expectedWorkspaceId,
+ * references }` → `{ stamped }`). Each is null for a caller who may not.
+ */
+async function answerModeHandler(ctx: ActionCtx, mode: string, accessToken: string, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashToken(accessToken);
+  if (mode === "close") {
+    const reference = stringField(body, "reference");
+    if (reference === null) return json({ answer: { status: "invalid" } });
+    return json({ answer: await ctx.runMutation(internal.functions.feedback.closeReport, { hashedAccessToken, reference }) });
+  }
+  if (mode === "answer") {
+    const reference = stringField(body, "reference");
+    const message = typeof body.message === "string" ? body.message : null;
+    if (reference === null || message === null) return json({ answer: { status: "invalid" } });
+    return json({ answer: await ctx.runMutation(internal.functions.feedback.queueReportAnswer, { hashedAccessToken, reference, message }) });
+  }
+  const expectedWorkspaceId = stringField(body, "expectedWorkspaceId");
+  if (expectedWorkspaceId === null) return json(mode === "answers" ? { answers: null } : { stamped: null });
+  if (mode === "answers") {
+    return json({ answers: await ctx.runMutation(internal.functions.feedback.pendingReportAnswers, { hashedAccessToken, expectedWorkspaceId }) });
+  }
+  const references = Array.isArray(body.references) ? body.references.filter((r): r is string => typeof r === "string").slice(0, 20) : [];
+  return json({ stamped: await ctx.runMutation(internal.functions.feedback.ackReportAnswers, { hashedAccessToken, expectedWorkspaceId, references }) });
+}
+
+const ANSWER_MODES = new Set(["answer", "close", "answers", "answered"]);
+
 export async function gatewayFeedbackHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const accessToken = stringField(body, "accessToken");
+  const mode = typeof body.mode === "string" ? body.mode : null;
+  if (mode !== null && ANSWER_MODES.has(mode)) {
+    if (accessToken === null) return json(mode === "answer" || mode === "close" ? { answer: null } : mode === "answers" ? { answers: null } : { stamped: null });
+    return await answerModeHandler(ctx, mode, accessToken, body);
+  }
   if (accessToken === null) return json({ report: null });
 
   const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {

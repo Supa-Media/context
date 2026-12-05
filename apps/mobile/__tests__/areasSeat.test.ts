@@ -523,9 +523,12 @@ describe("bot cards (the owner, 2026-11-25: Grok bots own areas)", () => {
     expect(card).toMatchObject({ kind: "agent", bot: "grok", belongsTo: "@seyi", reach: "webhook" });
   });
 
-  test("an unknown bot word is a plain agent, and a bot with no reach checks its own mail", () => {
-    const card = cardOf("Finance", "agent", ROOT_B, [note("areas/people/finance.md", { kind: "agent", bot: "toaster" })]);
-    expect(card).toMatchObject({ bot: "", reach: "mail", avatar: "" });
+  // Dev2, 2026-12-04: "in general just allow an open type". Dropping an unknown word showed the bot as Grok and
+  // erased the word the next time its card was saved.
+  test("an unknown bot word is kept as the bot's own type, and a bot with no reach checks its own mail", () => {
+    const card = cardOf("Finance", "agent", ROOT_B, [note("areas/people/finance.md", { kind: "agent", bot: "Toaster" })]);
+    expect(card).toMatchObject({ bot: "Toaster", reach: "mail", avatar: "" });
+    expect(cardChanges(card)).toEqual(expect.arrayContaining([["bot", "Toaster"]]));
   });
 
   test("a bot's lines are written for a bot, and never for a person or a plain agent", () => {

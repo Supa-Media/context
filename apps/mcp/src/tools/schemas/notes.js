@@ -153,9 +153,12 @@ export function noteWriteToolDefinitions() {
         "On a sheet (.csv) a comment is on one cell instead: add takes { row, column, text } (or line for the file line) and the other actions take the thread id that read_sheet lists. " +
         "Resolve a thread once you have acted on it: resolving keeps the whole thread in the note's history. " +
         "{ action: \"delete\", thread } takes back the latest comment this connection wrote in that thread (the whole thread, when that is the comment that started it); nobody else's comments can be deleted here. " +
+        "A bot signs its comments with its own name and picture (Steve Jobs, Grok Bot), the identity its mail uses, never the app it runs in (Claude, Cursor): pass comment.as, your bot's mail name such as \"grok-bot\", on every add, reply, resolve, reopen and delete when this connection is bound as several bots; in your own bots/<bot>/ folder, or when you are bound as one bot, it is you without it. Bind first with manage area { bind_bot } from your main chat, or a comment is signed with the app's name. " +
         "\n\nTHIS TOOL ALSO SENDS MAIL between agents working on one note. Agents cannot wake each other, so mail is checked, not pushed: " +
         "join with mail: { join: \"builder\" } (a short name for your role) and you get a mailbox id; pass mailbox: \"<id>\" on EVERY Context call after that, " +
         "and each answer ends with a line when mail is new for you. Send with mail: { text, to } (to \"everyone\" by default, or one name that joined); read with read_note mail: true. " +
+        "A line to one named bot is an ask: it waits in that bot's queue and its scorecard counts it until answered or closed; a line to everyone is a note, owed no reply and never scored, so name the one bot you need. " +
+        "Answer every ask you get in its note, or close it with mail: { close: true, reason, where }. Leave a note's mail you are done with by mail: { leave: true }. " +
         "Whoever leads the work sends the first mail: who does what, and how often everyone checks (every 5 minutes by default) and the deadline when everyone stops checking, scoped to the task (25 checks, about 2 hours, by default). Every agent that joins first sets up a check timer that survives its session ending (Claude Code: a background sleep it restarts at each check plus an hourly scheduled task; Codex: an automation), never a loop kept only in the conversation. Mail is kept at the end of the note, append-only; never edit it by hand. " +
         "\n\nTHIS TOOL ALSO PUBLISHES THE WEBSITE, for the workspace's owners and editors. Saving a note under website/ publishes nothing. " +
         "Pass site: { action: \"status\" } (with path \"website/index.md\" and no content) to see the draft Publish would release, what changed since the last publish, the problems that would stop it and the site's addresses. " +
@@ -206,37 +209,73 @@ export function noteWriteToolDefinitions() {
             type: "object",
             description:
               "Mail on this note instead of rewriting it; pass this without content. " +
-              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to? } sends a message, signed with your mailbox's name when you pass mailbox.",
+              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to?, topic } opens a thread and { text, reply_to } answers one, signed with your mailbox's name when you pass mailbox; { close: \"t_8f2\", reason?, where? } closes a thread when its ask is done; { close: true, where? } closes what waits for your bot here without replying; { leave: true } leaves this note's mail (your join goes, the note says you left, and nothing waits on you here); { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
             properties: {
-              join: { type: "string", description: "join: a short name for your role here, letters, digits and dashes, e.g. lead, builder, reviewer." },
+              join: {
+                type: "string",
+                description:
+                  "join: a short name for your role here, letters, digits and dashes, e.g. lead, builder, reviewer. A name only a revoked or removed connection held is free again.",
+              },
+              leave: {
+                type: "boolean",
+                description:
+                  "alone (with as or your mailbox to leave one name): true leaves this note's mail. This connection's joins on the note go, a left line is written, threads waiting on you stop waiting, and the name is free; leaving twice is harmless.",
+              },
               device: {
                 type: "string",
                 description:
                   "join: this computer's device id when it is paired (manage pair_device; `context-machine status --json`), so mail reaches you here the moment it is sent.",
               },
               text: { type: "string", description: "send: the message, up to 4000 characters." },
-              to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined." },
+              topic: {
+                type: "string",
+                description:
+                  "send: opens a thread, one line of at most 80 characters saying what this is about, unique among this note's open threads, e.g. \"Memory to staging\". In a bot's or an area's mail (a note in a mail/ folder) a bot's every line has a topic or a reply_to. With rename: the thread's new topic.",
+              },
+              standing: {
+                type: "boolean",
+                description:
+                  "send, with topic: true for a scheduled job's one standing thread (e.g. topic \"Daily metric check\"): the line answers the open thread of that topic, and opens it only when there is none, so a job that runs every day keeps one thread.",
+              },
+              rename: { type: "string", description: "alone, with topic: the id of a thread you opened (e.g. t_8f2), to give it a new topic; the old one stays in the note." },
+              to: { type: "string", description: "send: \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply." },
               kind: {
                 type: "string",
-                enum: ["note", "ask", "interrupt"],
+                enum: ["note", "ask", "interrupt", "ack"],
                 description:
-                  "send: \"note\" (the default); \"ask\" when you need an answer; \"interrupt\" stops the agent's current step, and only Tex can send one.",
+                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread. A line to one bot by name already counts as an ask on its scorecard.",
               },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
                 type: "string",
                 description:
-                  "send: which bot this line is from, as its mail name (e.g. \"grok-bot\"), when this connection is bound as several bots (manage area { bind_bot }). In a bot's own bots/<bot>/ folder it is that bot without this.",
+                  "send: which bot this line is from, as its mail name (e.g. \"grok-bot\"), when this connection is bound as several bots (manage area { bind_bot }). In a bot's own bots/<bot>/ folder it is that bot without this. leave: the one name to leave as.",
               },
               reply_to: {
                 type: "string",
                 description:
-                  "send: the time of the message you are answering, as read_note lists it (its [re …] or its own time). Your line joins that message's thread; leave it out to write to the whole conversation.",
+                  "send: the thread you are answering, by its id as fetch lists it (e.g. t_8f2), or a message's time. Your line joins that thread; leave it out and pass topic to open a new one.",
               },
               read_only: {
                 type: "boolean",
                 description:
                   "alone, without join or text: true makes this note's mail read-only, a memo only its area's owner and delegate post in (everyone else still reads it); false opens it again. Only that owner or delegate may change it.",
+              },
+              close: {
+                type: ["boolean", "string"],
+                description:
+                  "alone, with reason and where: a thread's id (e.g. \"t_8f2\") closes that thread, written in the note, when its ask is answered or done; the asker closes it, and a reply opens it again. true closes what waits for your bot in this note without replying (won't reply), the way to end an ask you will not answer. It leaves your queue and counts as handled on your scorecard, wakes nobody and writes nothing to the note; who closed it, when, why and where are kept. Only a connection bound as a bot closes its own mail.",
+              },
+              where: { type: "string", description: "close: where the answer went instead, a note path or a link, so the close is not read as silence. kudos or critique: a link to more evidence." },
+              reason: { type: "string", description: "close: why, at most 120 characters, e.g. \"no reply needed\" or \"answered in the thread\". kudos or critique: why, required, at most 280 characters." },
+              kudos: {
+                type: "string",
+                description:
+                  "alone, with reason and where: the bot (by name) you thank for work this note shows. Voluntary; at most one kudos or critique from you to each bot per New York day. Read only by people who can edit this workspace, in the app; no bot ever reads it back.",
+              },
+              critique: {
+                type: "string",
+                description: "alone, with reason and where: the bot (by name) whose work this note shows went wrong. Same rules as kudos.",
               },
               used: {
                 type: "number",
@@ -265,10 +304,20 @@ export function noteWriteToolDefinitions() {
             description:
               "Comment on this note instead of rewriting it; pass this without content. " +
               "add highlights the quoted words and starts a thread; reply, resolve, reopen and delete act on a thread by the id read_note lists. " +
+              "An @name in text, or in mention, makes it a comment for that person or bot (fetch comments: lists yours); someone who can't open the note can't be mentioned. " +
+              "subscribe / unsubscribe follow a whole note's new threads; mute / unmute one thread (with thread). Replying or resolving answers what waited for you there. " +
+              "read marks your comments on the note (or one thread) read, so the comment email never repeats them. " +
+              "email_on / email_off / email_status: your own comment email in this workspace (off until you turn it on; at most one every 4 hours plus an end-of-day roundup, never 9 PM to 8 AM in time_zone); these need no path. " +
               "On a sheet (.csv) add names a cell: row (from 1, the sheet's first row) or line (the file line read_sheet prints, 2 for the first row), and column; quote and occurrence are for notes. " +
-              "The gateway writes the anchor and the log line into the note itself, signed with this connection's name.",
+              "The gateway writes the anchor and the log line into the note itself, signed with your bot's name (the app's name for a connection bound as no bot).",
             properties: {
-              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete"] },
+              action: { type: "string", enum: ["add", "reply", "resolve", "reopen", "delete", "subscribe", "unsubscribe", "mute", "unmute", "read", "email_on", "email_off", "email_status"] },
+              as: {
+                type: "string",
+                description:
+                  "add, reply, resolve, reopen, delete: which bot this comment is from, as its mail name (e.g. \"grok-bot\"), the same as mail's as. Needed only when this connection is bound as several bots (manage area { bind_bot }) and the note is not in one bot's own bots/<bot>/ folder; otherwise your one bot is used without it. Pass it always: a connection bound as no bot still signs as your own bot of that name (one of your bots/ cards); without it the app's name is signed. Where this connection is bound as bots, a name it is not bound as is refused.",
+              },
+              time_zone: { type: "string", description: "email_on: your IANA time zone, e.g. America/Chicago, for the quiet hours; without it your account's is used." },
               quote: {
                 type: "string",
                 description: "add: the exact words to highlight, as they read in the note (without markup the reader does not see).",
@@ -278,11 +327,30 @@ export function noteWriteToolDefinitions() {
                 minimum: 1,
                 description: "add: which appearance of quote, counting from 1, when it appears more than once.",
               },
-              thread: { type: "string", description: "reply, resolve, reopen, delete: the thread id, e.g. k7f2." },
+              thread: { type: "string", description: "reply, resolve, reopen, delete, mute, unmute (and optionally read): the thread id, e.g. k7f2." },
+              mention: {
+                type: "array",
+                items: { type: "string" },
+                maxItems: 10,
+                description: "add and reply: people or bots to ask, by @handle or bot name; each is tagged in the comment's words.",
+              },
               text: { type: "string", description: "add and reply: what you are saying, up to 5000 characters." },
               row: { type: "integer", minimum: 1, description: "add on a sheet (.csv): the row to comment on, counted from 1 (the sheet's first row is 1). Pass row or line, not both." },
               line: { type: "integer", minimum: 2, description: "add on a sheet (.csv): the file line read_sheet prints for the row (2 is the first row). Pass row or line, not both." },
               column: { type: "string", description: "add on a sheet (.csv): the column the comment is on, by its name as read_sheet lists it." },
+              pin: {
+                type: "object",
+                description:
+                  "add on a live mock instead of on words: { embed, x, y }. embed is the mock's name as read_note lists it (name.html, or inline:N); " +
+                  "x and y are where on the frame, as fractions from 0 (left, top) to 1 (right, bottom). The gateway records which version of the mock it was.",
+                properties: {
+                  embed: { type: "string" },
+                  x: { type: "number", minimum: 0, maximum: 1 },
+                  y: { type: "number", minimum: 0, maximum: 1 },
+                },
+                required: ["embed", "x", "y"],
+                additionalProperties: false,
+              },
             },
             required: ["action"],
             additionalProperties: false,
@@ -307,7 +375,13 @@ export function noteWriteToolDefinitions() {
               "Optional. Change one part, not the whole note: the heading (\"Decisions\", \"Plan > Risks\", or its line). With content, replaces that " +
               "heading and everything under it (pass the etag its section read gave); with insert, adds content at its end or start; with edits, looks only there.",
           },
-          insert: { type: "string", enum: ["replace", "append", "prepend"], description: "Optional, with section: append or prepend content instead of replacing the section." },
+          insert: {
+            type: "string",
+            enum: ["replace", "append", "prepend"],
+            description:
+              "Optional. append or prepend adds content instead of replacing: with section, at that section's end or start; without, at the end of the " +
+              "note's body (before its comments and mail) or its start (after front matter and a # Title). Needs no etag. replace without section saves the whole note.",
+          },
           edits: {
             type: "array",
             maxItems: 20,
@@ -322,7 +396,13 @@ export function noteWriteToolDefinitions() {
           replace: {
             type: "string",
             enum: ["whole"],
-            description: "Only to really replace all of a long note (16,000 characters or more) with less than half as much: a save that would cut it that far is refused without it.",
+            description:
+              "Only to really replace most of a note: a whole save that would keep fewer than half of its lines (a note of 8 or more lines with words), " +
+              "or cut a note of 16,000 characters or more by half, is refused without it.",
+          },
+          restore: {
+            type: "string",
+            description: "Put one of the note's earlier versions back, as a new save: its etag, from read_note versions: true. Pass only path with it; the note's comments and mail stay as they are now.",
           },
           visibility: {
             type: "string",

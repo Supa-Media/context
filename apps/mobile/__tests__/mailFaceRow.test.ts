@@ -127,9 +127,11 @@ describe("the page", () => {
   test("All has no face row; Bots and Areas each have theirs", async () => {
     await mount();
     expect(all("mail-faces-bots")).toHaveLength(0);
+    await press(one("mail-tab-mail"));
     await press(one("mail-view-bots"));
     expect(all("mail-faces-bots")).toHaveLength(1);
     expect(all("mail-face-workhorse")).toHaveLength(1);
+    await press(one("mail-tab-mail"));
     await press(one("mail-view-areas"));
     expect(all("mail-faces-areas")).toHaveLength(1);
     // Sub-areas wait for their area to be picked.
@@ -138,6 +140,7 @@ describe("the page", () => {
 
   test("picking a bot narrows the list to its chats and opens their combined history, read-only", async () => {
     await mount();
+    await press(one("mail-tab-mail"));
     await press(one("mail-view-bots"));
     await press(one("mail-face-workhorse"));
     await settle();
@@ -186,6 +189,7 @@ describe("the page", () => {
       root.render(createElement(MailPage, { route, compact: false, onOpen: () => {}, onClose: () => {}, fixture }));
     });
     await settle();
+    await press(one("mail-tab-mail"));
     await press(one("mail-view-areas"));
     await press(one("mail-face-areas/devops"));
     await settle();
@@ -199,6 +203,7 @@ describe("the page", () => {
 
   test("picking an area opens its sub-areas; a sub-area shows only its own, and the area again shows them all", async () => {
     await mount();
+    await press(one("mail-tab-mail"));
     await press(one("mail-view-areas"));
     await press(one("mail-face-areas/devops"));
     await settle();

@@ -9,6 +9,7 @@ import {
   type SyncStep,
 } from "./record";
 import type { MeetingEvent } from "./protocol";
+import { checkpointDue, type MeetingCheckpoint } from "./checkpoint";
 
 /**
  * Emptying the device into the gateway.
@@ -131,8 +132,9 @@ async function sendOne(
 
   for (const step of pendingSteps(record)) {
     try {
-      const { events, folderRejected } = await run(current, step, deps);
+      const { events, folderRejected, checkpoint } = await run(current, step, deps);
       current = ackStep(current, step, deps.now());
+      if (checkpoint) current = { ...current, checkpoint };
       /*
         Carried on the record rather than folded as an event, because it is not
         one: the contract's events are things a client observed about the
@@ -191,7 +193,7 @@ async function run(
   record: MeetingRecord,
   step: SyncStep,
   deps: DrainDeps,
-): Promise<{ events: MeetingEvent[]; folderRejected?: boolean }> {
+): Promise<{ events: MeetingEvent[]; folderRejected?: boolean; checkpoint?: MeetingCheckpoint }> {
   const id = record.session.id;
   const to = record.destination;
   if (step.kind === "session") {
@@ -200,14 +202,14 @@ async function run(
   }
   if (step.kind === "segments") {
     await deps.gateway.putSegments(to, id, step.segments);
-    return { events: [] };
+    return { events: [], checkpoint: await saveAsYouGo(record, deps) };
   }
   if (step.kind === "notes") {
     await deps.gateway.putNotes(to, id, step.markdown);
     return { events: [] };
   }
 
-  const ack = await deps.gateway.finalize(to, record.session, record.continues ?? null);
+  const ack = await deps.gateway.finalize(to, record.session, record.continues ?? null, record.checkpoint ?? null);
   /*
     `IngestAck.folderRejected` says the folder this meeting named is not where
     the note is — refused as a key, or already claimed by an earlier finalize.
@@ -243,6 +245,33 @@ async function run(
     return { events: [], folderRejected };
   }
   return { events: [{ type: "written", notePath: ack.notePath }], folderRejected };
+}
+
+/**
+ * Save a meeting that is still recording into its note, at most once a
+ * minute, so a tab closed, a phone dropped or a finalize gone wrong costs a
+ * minute of somebody's meeting and never all of it.
+ *
+ * A resumed part is left to its finalize, which splices it in with its seam.
+ * A failure is logged and dropped: the words are still on the device, the
+ * next checkpoint or the finalize writes them, and a failed save must never
+ * park the recording it was protecting.
+ */
+async function saveAsYouGo(record: MeetingRecord, deps: DrainDeps): Promise<MeetingCheckpoint | undefined> {
+  const { session } = record;
+  if (deps.gateway.checkpoint === undefined || record.continues !== undefined) return undefined;
+  if (session.state !== "recording" && session.state !== "paused") return undefined;
+  const at = deps.now();
+  if (!checkpointDue(record.checkpoint, at)) return undefined;
+  try {
+    const saved = await deps.gateway.checkpoint(record.destination, session, record.checkpoint ?? null);
+    return saved === null ? undefined : { path: saved.path, title: saved.title, at };
+  } catch (error) {
+    console.warn(
+      `meeting_checkpoint_failed meeting=${session.id} reason=${error instanceof Error ? error.message : "unknown"}`,
+    );
+    return undefined;
+  }
 }
 
 function asGatewayError(error: unknown): { code: string; message: string } {

@@ -36,7 +36,7 @@ export const readLogForExport = action({
   handler: async (ctx, { workspaceId, after }): Promise<typeof pageValidator.type> => {
     const actorUserId = await callerId(ctx);
     try {
-      await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId, workspaceId, minimum: "owner" });
+      await ctx.runQuery(internal.functions.files.authorizeFileRole, { actorUserId, workspaceId, minimum: "owner" });
     } catch (error) {
       if (error instanceof ConvexError) return { objects: [], next: null };
       throw error;
@@ -60,7 +60,7 @@ export const deleteBackup = action({
   returns: v.null(),
   handler: async (ctx, { workspaceId }): Promise<null> => {
     const actorUserId = await callerId(ctx);
-    await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId, workspaceId, minimum: "owner" });
+    await ctx.runQuery(internal.functions.files.authorizeFileRole, { actorUserId, workspaceId, minimum: "owner" });
     await ctx.runMutation(internal.functions.messagesExport.recordDeleteAsked, { workspaceId, actorUserId });
     await ctx.scheduler.runAfter(0, internal.functions.messagesExport.eraseBackupPage, { workspaceId });
     return null;
@@ -126,7 +126,7 @@ export const recentReads = action({
   handler: async (ctx, { workspaceId }): Promise<(typeof readValidator.type)[]> => {
     const actorUserId = await callerId(ctx);
     try {
-      await ctx.runQuery(internal.functions.files.authorizeFileAccess, { actorUserId, workspaceId, minimum: "owner" });
+      await ctx.runQuery(internal.functions.files.authorizeFileRole, { actorUserId, workspaceId, minimum: "owner" });
     } catch (error) {
       if (error instanceof ConvexError) return [];
       throw error;

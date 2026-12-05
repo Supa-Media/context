@@ -52,7 +52,7 @@ jobs:
     name: Find the pull request and choose what to deploy
     # Only a successful build of a branch of this repository, pushed or dispatched here.
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     environment: preview
     permissions:
@@ -178,7 +178,7 @@ jobs:
     name: Deploy preview ${{ needs.resolve.outputs.pr }}
     needs: resolve
     if: ${{ needs.resolve.outputs.has_pr == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 15
     permissions:
@@ -325,6 +325,9 @@ jobs:
           CALENDAR_CONNECT_ENABLED: ${{ vars.CALENDAR_CONNECT_ENABLED || secrets.CALENDAR_CONNECT_ENABLED }}
           PLUGIN_EGRESS_URL: ${{ secrets.PLUGIN_EGRESS_URL }}
           PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
+          # Dev sign-in behind Cloudflare Access (`functions/lib/devSignIn.ts`); absent: none.
+          DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
+          DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
           # The managed account is the preview's own CLOUDFLARE_ACCOUNT_ID, set by convex-env.mjs.
           PREVIEW_DENY_IDENTIFIERS: ${{ secrets.PREVIEW_DENY_IDENTIFIERS }}
         # convex-env.mjs builds the preview's Worker hosts from this.
@@ -573,6 +576,36 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: printf '%s' "$PREVIEW_CONTROL_PLANE_URL" | node scripts/cloudflare-retry.mjs --stdin -- pnpm --dir infra/router exec wrangler secret put CONVEX_ORIGIN --config wrangler.preview.jsonc --name "context-router-pr$PR"
+
+      # A second address for the router, pr<N>.preview.context.lc, which one
+      # Cloudflare Access application can cover at /dev-sign-in for every
+      # preview (docs/decisions/identity-and-access/dev-sign-in.md). The
+      # workers.dev address stays the preview's own (APP_ORIGIN). Attaching is
+      # idempotent and never fails the deploy: without it, the preview works as
+      # before and only dev sign-in is missing there.
+      - name: Give the router its preview.context.lc address
+        if: ${{ (needs.resolve.outputs.app == 'true' || needs.resolve.outputs.router == 'true' || steps.webapp.outputs.missing == 'true') && env.PREVIEW_PR_CLOSED != 'true' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -uo pipefail
+          api=https://api.cloudflare.com/client/v4
+          zone="$(curl --silent -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/zones?name=context.lc" | jq -r '.result[0].id // empty')"
+          if [ -z "$zone" ]; then
+            echo "::warning::This token can't read the context.lc zone, so pr$PR.preview.context.lc was not attached. Dev sign-in needs it."
+            exit 0
+          fi
+          body="$(jq -n --arg host "pr$PR.preview.context.lc" --arg service "context-router-pr$PR" --arg zone "$zone" \
+            '{hostname: $host, service: $service, environment: "production", zone_id: $zone}')"
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' -X PUT \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+            --data "$body" "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")"
+          if [ "$status" = "200" ]; then
+            echo "Attached pr$PR.preview.context.lc."
+          else
+            echo "::warning::Cloudflare answered $status attaching pr$PR.preview.context.lc. Dev sign-in needs it; the rest of the preview is unaffected."
+          fi
 
       # Each Worker's own secret list must hold no texting, SMS, email or billing
       # name, and no name the workflow never puts. Only names are read.

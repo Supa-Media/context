@@ -72,6 +72,9 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       workspaceId: session.workspaceId,
       join: (path, name, jobId, machineId) => controlPlane.joinMailbox(session.accessToken, session.workspaceId, path, name, jobId, machineId),
       get: (mailboxId) => controlPlane.getMailbox(session.accessToken, mailboxId),
+      leave: (path, name) => controlPlane.leaveMailbox(session.accessToken, session.workspaceId, path, name),
+      // A bot bound at its new card takes over its earlier card's joins under its mail name (`tools/notes/botBind.js`).
+      handOver: (name, fromGrants) => controlPlane.handOverBotJoins(session.accessToken, session.workspaceId, name, fromGrants),
       read: (mailboxId, readThrough) => controlPlane.markMailRead(session.accessToken, mailboxId, readThrough),
       deliver: (line) =>
         deliverMail(env, {
@@ -137,6 +140,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       layout: (request) => controlPlane.layoutWorkspace(session.accessToken, session.workspaceId, request),
       connectGoogle: (kind) => controlPlane.connectGoogle(session.accessToken, session.workspaceId, kind),
       invite: (invitations) => controlPlane.inviteToWorkspace(session.accessToken, session.workspaceId, invitations),
+      // The person's own invitations, and their answer to one (`tools/workspaces.js` `toolJoinWorkspace`).
+      invitations: (request) => controlPlane.workspaceInvitations(session.accessToken, session.workspaceId, request),
     },
     enumerable: false,
     writable: false,
@@ -245,6 +250,18 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     writable: false,
     configurable: true,
   });
+  // `tex_line`: the person's own 1:1 between production and staging Tex. Tex's Worker asks the control plane whose
+  // number this grant is and moves that chat alone (`tools/texLine.js`); nothing here names a chat.
+  Object.defineProperty(store, "texLine", {
+    value: async (call) => {
+      const worker = env?.TEXTING;
+      if (typeof worker?.lineSelf !== "function") return null;
+      return await worker.lineSelf({ grantToken: session.accessToken, ...call });
+    },
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
   // Tex's machine tools (`machines/texTools.js`): its reads and changes of the person's computers, bound here so the
   // tool layer is handed functions, never the env.
   Object.defineProperty(store, MACHINE_DOOR, {
@@ -275,6 +292,14 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     const texDev = createTexDevForward({ env, session });
     Object.defineProperty(store, "texDev", { value: texDev, enumerable: false, writable: false, configurable: true });
   }
+  // `answer_report`: staff reply to one report; the control plane decides who is staff and whose report it is.
+  Object.defineProperty(store, "answerReport", {
+    value: (reference, message, { text = true } = {}) =>
+      text ? controlPlane.answerReport(session.accessToken, reference, message) : controlPlane.closeReport(session.accessToken, reference),
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
   // `notify_me`: a ping for this connection's person. The control plane
   // clears the owner of their personal workspace off this token and decides.
   Object.defineProperty(store, "requestAttention", {
@@ -289,6 +314,8 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     value: {
       read: () => controlPlane.readMailHealth(session.accessToken, session.workspaceId),
       raise: (mailboxes) => controlPlane.raiseMailNotices(session.accessToken, session.workspaceId, mailboxes),
+      // Their own onboarding state (life rung and catalog marks), the same owner rule, for their Tex's Nudge.
+      onboarding: () => controlPlane.readOnboardingState(session.accessToken, session.workspaceId),
     },
     enumerable: false,
     writable: false,

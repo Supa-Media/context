@@ -2,12 +2,13 @@
  * An agent asks for the person's attention
  * (`docs/decisions/texting-assistant.md`).
  *
- * Asking texts nothing here. It counts the ping against the day, works out
- * when it may go, and makes the person's check-in row due then; the texting
- * Worker's minute cron hands it out through `claimDueHeartbeatsHandler` with
- * the check-in client's own short grant, and the gateway texts what is waiting
- * in `tex/attention/`. So the path to their phone is the check-in's, and so
- * are its re-checks: still linked, not paused, still their workspace.
+ * Asking texts nothing here. It counts the ping against the day and tells
+ * Tex, whose own check-in schedule works out when it may go and hands it out
+ * with the check-in client's own short grant (`/agent-texts/jobs/grant`); the
+ * gateway texts what is waiting in `tex/attention/`. So the path to their
+ * phone is the check-in's, and so are its re-checks: still linked, not paused,
+ * still their workspace. The route (`gatewayRoutes/heartbeats.ts`) asks Tex
+ * when it goes, once this has counted it (`lib/texCheckIn.ts`).
  *
  * Who may ask: the owner of the personal workspace, through a live grant that
  * clears `gatewayOwnerClearance` there, for themselves only. Never another
@@ -25,27 +26,30 @@ import { phoneSignInPaused } from "../emailProof";
 import { accountTimeZone } from "../routines/access";
 import { effectiveTimeZone } from "../routines/model";
 import { personalWorkspaceOf } from "../../textLinks";
-import { HEARTBEAT_CLIENT_ID, armHeartbeat } from "../heartbeats/model";
-import { DAILY_EMERGENCIES, DAILY_PINGS, localDay, pingDueAt, type AttentionUrgency } from "./model";
+import { HEARTBEAT_CLIENT_ID } from "../texJobClients";
+import { checkInStateOf, patchCheckInState } from "../texCheckIn";
+import { DAILY_EMERGENCIES, DAILY_PINGS, localDay, type AttentionUrgency } from "./model";
 
 /**
- * What the agent is told, as a code. `soon`: it goes within a minute or two.
- * `later`: it waits until `dueAt` (night, or spaced after the last one).
- * `limit`: the day's pings of this kind are used up. `held`: the gateway held
+ * What the route is told, as a code; the agent hears `soon` (it goes within a
+ * minute or two) or `later` (it waits until `dueAt`) in place of `accepted`.
+ * `limit`: the day's pings of this kind are used up. `accepted` (this
+ * mutation's own answer, never the agent's): counted, and the route asks Tex
+ * when it goes, which it answers as `soon` or `later`. `held`: the gateway held
  * it by the person's own settings, so nothing was counted or armed; asked
  * anyway, so a caller who may not ask writes no log. `not_texting`: no linked
  * phone, or texting paused. `timeZone` dates the gateway's log entry.
  */
 export type AttentionAnswer =
-  | { status: "soon" | "later"; dueAt: number; timeZone: string }
+  | { status: "accepted"; userId: Id<"users">; timeZone: string }
   | { status: "limit" | "held"; timeZone: string }
   | { status: "not_texting" };
 
 /** A due time this close to now is "soon": the minute cron picks it up. */
-const SOON_MS = 2 * 60 * 1000;
+export const SOON_MS = 2 * 60 * 1000;
 
-function counts(row: Doc<"texHeartbeats">, day: string) {
-  if (row.attentionDay !== day) return { pings: 0, emergencies: 0 };
+function counts(row: Doc<"texCheckInState"> | null, day: string) {
+  if (row === null || row.attentionDay !== day) return { pings: 0, emergencies: 0 };
   return { pings: row.attentionCount ?? 0, emergencies: row.emergencyCount ?? 0 };
 }
 
@@ -84,16 +88,7 @@ export async function requestAttentionHandler(
     });
     return { status: "held", timeZone };
   }
-  const byUser = () =>
-    ctx.db
-      .query("texHeartbeats")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .first();
-  // The row pings ride on. One that exists keeps its check-in exactly as it was.
-  if ((await byUser()) === null) await armHeartbeat(ctx, { userId, workspaceId, timeZone, now });
-  const row = await byUser();
-  if (row === null) return { status: "not_texting" };
-
+  const row = await checkInStateOf(ctx, userId);
   const day = localDay(now, timeZone);
   const used = counts(row, day);
   const emergency = args.urgency === "emergency";
@@ -101,16 +96,12 @@ export async function requestAttentionHandler(
     return { status: "limit", timeZone };
   }
 
-  const dueAt = pingDueAt(args.urgency, now, timeZone, row.attentionTextedAt);
-  const waiting = typeof row.attentionDueAt === "number" ? row.attentionDueAt : null;
-  await ctx.db.patch(row._id, {
-    attentionDueAt: waiting === null ? dueAt : Math.min(waiting, dueAt),
-    attentionDay: day,
-    attentionCount: used.pings + (emergency ? 0 : 1),
-    emergencyCount: used.emergencies + (emergency ? 1 : 0),
-    attentionTries: 0,
-    updatedAt: now,
-  });
+  await patchCheckInState(
+    ctx,
+    userId,
+    { attentionDay: day, attentionCount: used.pings + (emergency ? 0 : 1), emergencyCount: used.emergencies + (emergency ? 1 : 0) },
+    now,
+  );
   await recordAudit(ctx, {
     workspaceId,
     actorUserId: userId,
@@ -118,5 +109,5 @@ export async function requestAttentionHandler(
     action: "attention.requested",
     details: { urgency: args.urgency },
   });
-  return { status: dueAt - now <= SOON_MS ? "soon" : "later", dueAt, timeZone };
+  return { status: "accepted", userId, timeZone };
 }

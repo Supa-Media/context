@@ -183,17 +183,17 @@ describe("html-preview fences", () => {
     expect(htmlPreviews(stateFor(empty, 10_000))).toEqual([]);
   });
 
-  test("an unterminated preview fence still draws what it has", () => {
+  test("an unterminated preview fence is code until it is closed", () => {
     /*
-      The state every fence passes through while somebody is typing one, and it
-      needs a line above it to be observable at all: an unterminated fence runs
-      to the end of the document, so the only caret positions left are inside
-      it, where the reveal rule correctly shows the source.
+      The state every fence passes through while somebody is typing one. It was
+      drawn as it stood until preview fences became live mocks (2026-12-03,
+      `docs/decisions/app-and-console/live-mocks.md`): an unterminated fence runs
+      to the end of the document, so a drawn one swallows every heading after
+      it. Now it stays code, and `mockFrame.test.ts` checks the headings.
     */
-    const open = ["# Title", "", "```html-preview", "<div>x</div>"].join("\n");
-    const previews = htmlPreviews(stateFor(open, 0));
-    expect(previews).toHaveLength(1);
-    expect(previews[0]!.html).toBe("<div>x</div>");
+    const open = ["# Title", "", "```html-preview", "<div>x</div>", "", "## After"].join("\n");
+    expect(htmlPreviews(stateFor(open, 0))).toEqual([]);
+    expect(htmlPreviews(stateFor(`${open}\n\`\`\``, 0))).toHaveLength(1);
   });
 
   test("nothing inside the frontmatter is ever a preview", () => {

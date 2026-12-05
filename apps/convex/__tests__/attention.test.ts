@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "../functions/lib/crypto";
-import { HEARTBEAT_CLIENT_ID } from "../functions/lib/heartbeats/model";
+import { HEARTBEAT_CLIENT_ID } from "../functions/lib/texJobClients";
 import {
   ASK_SETTLE_MS,
   DAILY_EMERGENCIES,
@@ -11,17 +11,17 @@ import {
   isQuietHour,
   pingDueAt,
 } from "../functions/lib/attention/model";
-import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
+import { asUser, createUser, createWorkspace, drainScheduled, gatewayPost, setupTest } from "./fixtures.helpers";
 
 /**
  * GETTING THE PERSON'S ATTENTION: WHO MAY ASK, HOW OFTEN, WHEN, AND HOW IT
  * REACHES THEM.
  *
- * Through the real `/gateway/attention/ask` route, then the real
- * `/agent-texts/heartbeats/due` and `/result` that deliver it on the person's
- * check-in row. Owner-only on their own personal workspace, a daily limit
- * for ordinary pings and another for emergencies, never at night but an
- * emergency, never moving the check-in's own slot.
+ * Through the real `/gateway/attention/ask` route, which counts the ping and
+ * tells Tex's Worker (a stand-in here), whose own check-in schedule delivers
+ * it (Tex's `checkInSchedule.ts`, which holds the delivery rules since
+ * 2026-12-01). Owner-only on their own personal workspace, a daily limit for
+ * ordinary pings and another for emergencies.
  */
 /*
  * ## Sabotage record
@@ -36,8 +36,10 @@ import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./f
  *     → "the check-in's own grant cannot make pings" fails
  *   `pingDueAt` ignoring the night
  *     → "an ordinary ping asked at night waits for 8:00; an emergency does not" fails
- *   the claim moving `nextBeatAt` for an attention claim too
- *     → "a due ping is handed out on the check-in row, flagged, without moving the check-in" fails
+ *
+ * Run 2026-12-01, when delivery moved to Tex's own schedule:
+ *   the route answering the estimate even when Tex answered `dueAt`
+ *     → "an accepted ping is told to Tex, and the agent hears when Tex says it goes" fails
  */
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -49,10 +51,29 @@ const OWNER_SCOPES = ["context:read", "context:write", "context:private"];
 const ZONE = "America/New_York";
 
 type T = ReturnType<typeof setupTest>;
-type Beat = { runId: string; accessToken: string; phones: string[]; attention: boolean };
+
+const TEX = "https://tex-agent.test";
+
+/** Tex's Worker, stood in: every signal it was sent, answering a ping with `dueAt` (or failing when `down`). */
+function texWorker(options: { down?: boolean; dueIn?: number } = {}) {
+  const signals: Array<{ auth: string | null; body: Record<string, unknown> }> = [];
+  const real = globalThis.fetch;
+  vi.stubEnv("TEX_AGENT_ORIGIN", TEX);
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (!url.startsWith(TEX)) return real(input, init);
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    signals.push({ auth: new Headers(init?.headers).get("authorization"), body });
+    if (options.down) return new Response(null, { status: 503 });
+    return Response.json(body.signal === "attention" ? { dueAt: Date.now() + (options.dueIn ?? 30_000) } : { status: "moved" });
+  });
+  return signals;
+}
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 async function agentPost(t: T, path: string, body: unknown) {
@@ -117,21 +138,10 @@ async function ask(t: T, accessToken: string, workspaceId: string, urgency: stri
 async function row(t: T, userId: Id<"users">) {
   return await t.run((ctx) =>
     ctx.db
-      .query("texHeartbeats")
+      .query("texCheckInState")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .first(),
   );
-}
-
-async function makePingsDue(t: T, userId: Id<"users">) {
-  const beat = await row(t, userId);
-  await t.run((ctx) => ctx.db.patch(beat!._id, { attentionDueAt: Date.now() - 1000 }));
-}
-
-async function due(t: T): Promise<Beat[]> {
-  const { status, body } = await agentPost(t, "/agent-texts/heartbeats/due", {});
-  if (status !== 200) throw new Error(`due answered ${status}`);
-  return body.heartbeats as Beat[];
 }
 
 async function audits(t: T, workspaceId: Id<"workspaces">, action: string) {
@@ -163,17 +173,19 @@ describe("when", () => {
 });
 
 describe("asking", () => {
-  test("the owner's own agent may ask: counted, armed on their check-in row, audited with the acting client", async () => {
+  test("the owner's own agent may ask: counted, told to Tex, audited with the acting client", async () => {
     const t = setupTest();
+    const signals = texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
     const { status, attention } = await ask(t, token, workspaceId, "emergency");
     expect(status).toBe(200);
     expect(attention).toMatchObject({ status: "soon", timeZone: ZONE });
     expect(attention!.dueAt as number).toBeGreaterThanOrEqual(Date.now());
-    const armed = await row(t, userId);
-    expect(armed).toMatchObject({ emergencyCount: 1, attentionCount: 0, attentionDueAt: attention!.dueAt });
-    expect(armed!.nextBeatAt).not.toBeNull();
+    expect(await row(t, userId)).toMatchObject({ emergencyCount: 1, attentionCount: 0 });
+    expect(signals).toEqual([
+      { auth: `Bearer ${AGENT_SECRET}`, body: { signal: "attention", userId, urgency: "emergency", timeZone: ZONE } },
+    ]);
     expect((await audits(t, workspaceId, "attention.requested"))[0]).toMatchObject({
       actorUserId: userId,
       actorClientId: MCP_CLIENT,
@@ -192,6 +204,7 @@ describe("asking", () => {
 
   test("ordinary pings stop at the day's limit; emergencies have their own", async () => {
     const t = setupTest();
+    texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
     for (let i = 0; i < DAILY_PINGS; i += 1) {
@@ -207,6 +220,7 @@ describe("asking", () => {
 
   test("the counts start again on a new day in their zone", async () => {
     const t = setupTest();
+    texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
     await ask(t, token, workspaceId, "asked");
@@ -261,79 +275,40 @@ describe("who may not ask", () => {
   });
 });
 
-describe("delivery", () => {
-  test("a due ping is handed out on the check-in row, flagged, without moving the check-in", async () => {
+describe("telling Tex", () => {
+  test("an accepted ping is told to Tex, and the agent hears when Tex says it goes", async () => {
     const t = setupTest();
+    texWorker({ dueIn: 60 * 60 * 1000 });
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
-    await ask(t, token, workspaceId, "emergency");
-    expect(await due(t)).toEqual([]); // half a minute to settle
-    await makePingsDue(t, userId);
-    // The check-in is due too: the pings go first, and the look keeps its turn.
-    const slot = Date.now() - 500;
-    const armed = await row(t, userId);
-    await t.run((ctx) => ctx.db.patch(armed!._id, { nextBeatAt: slot }));
-    const beats = await due(t);
-    expect(beats).toHaveLength(1);
-    expect(beats[0]).toMatchObject({ attention: true, phones: [PHONE] });
-    const claimed = await row(t, userId);
-    expect(claimed).toMatchObject({ runKind: "attention", attentionDueAt: null, nextBeatAt: slot });
-    expect(await audits(t, workspaceId, "attention.run")).toHaveLength(1);
-
-    expect((await agentPost(t, "/agent-texts/heartbeats/result", { runId: beats[0]!.runId, outcome: "texted" })).body).toEqual({ status: "recorded" });
-    const after = await row(t, userId);
-    expect(after!.attentionTextedAt!).toBeGreaterThan(0);
-    expect(after).toMatchObject({ nextBeatAt: slot, attentionDueAt: null });
-    expect(after!.lastTextedAt).toBeUndefined();
-    expect(after!.lastOutcome).toBeUndefined();
-    expect(after!.runKind).toBeUndefined();
-
-    const [look] = await due(t);
-    expect(look).toMatchObject({ attention: false });
-    expect((await row(t, userId))!.nextBeatAt!).toBeGreaterThan(Date.now());
+    const before = Date.now();
+    const { attention } = await ask(t, token, workspaceId, "fyi");
+    expect(attention!.status).toBe("later");
+    expect(attention!.dueAt as number).toBeGreaterThanOrEqual(before + 60 * 60 * 1000);
   });
 
-  test("a failed delivery is tried again a few times, then given up", async () => {
+  test("Tex not taking it now: the agent is told by the same rules, and it is sent again shortly", async () => {
     const t = setupTest();
+    const signals = texWorker({ down: true });
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
-    await ask(t, token, workspaceId, "emergency");
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
-      await makePingsDue(t, userId);
-      const [beat] = await due(t);
-      expect(beat!.attention).toBe(true);
-      await agentPost(t, "/agent-texts/heartbeats/result", { runId: beat!.runId, outcome: "failed" });
-      const after = await row(t, userId);
-      expect(after!.attentionTries).toBe(attempt);
-      if (attempt < 3) expect(after!.attentionDueAt!).toBeGreaterThan(Date.now());
-      else expect(after!.attentionDueAt).toBeNull();
-    }
+    const now = Date.now();
+    const { attention } = await ask(t, token, workspaceId, "emergency");
+    expect(attention).toMatchObject({ status: "soon", timeZone: ZONE });
+    expect(attention!.dueAt as number).toBeGreaterThanOrEqual(now + ASK_SETTLE_MS);
+    expect(signals).toHaveLength(1);
+    const queued = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(queued.filter((job) => job.name.includes("texCheckIns") && job.state.kind === "pending")).toHaveLength(1);
   });
 
-  // Dev2, 2026-11-08: quiet hours on the Tex page were shown and never kept.
-  test("pings held by their quiet hours come back when the hours end", async () => {
+  test("a refused or held ask tells Tex nothing", async () => {
     const t = setupTest();
+    const signals = texWorker();
     const { userId, workspaceId } = await person(t);
     const token = await grant(t, workspaceId, userId);
-    await ask(t, token, workspaceId, "fyi");
-    await makePingsDue(t, userId);
-    const [beat] = await due(t);
-    expect(beat!.attention).toBe(true);
-    const until = Date.now() + 6 * 60 * 60 * 1000;
-    await agentPost(t, "/agent-texts/heartbeats/result", { runId: beat!.runId, outcome: "quiet_hours", until });
-    expect((await row(t, userId))!.attentionDueAt).toBe(until);
-  });
-
-  test("a ping for someone who has since unlinked is never sent", async () => {
-    const t = setupTest();
-    const { userId, workspaceId } = await person(t);
-    const token = await grant(t, workspaceId, userId);
-    await ask(t, token, workspaceId, "emergency");
-    await makePingsDue(t, userId);
-    await t.run(async (ctx) => {
-      for (const link of await ctx.db.query("phoneLinks").collect()) await ctx.db.delete(link._id);
-    });
-    expect(await due(t)).toEqual([]);
-    expect((await row(t, userId))!.attentionDueAt).toBeNull();
+    await ask(t, token, workspaceId, "fyi", false);
+    await ask(t, await grant(t, workspaceId, userId, HEARTBEAT_CLIENT_ID), workspaceId, "emergency");
+    await drainScheduled(t);
+    expect(signals).toEqual([]);
   });
 });

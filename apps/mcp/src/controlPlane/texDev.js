@@ -24,11 +24,34 @@ export function createTexDevMethods({ post }) {
     /**
      * Whether the Lab page shows the developer `accessToken` belongs to the chat history `owner` names (`{ person }` or
      * `{ chat }`), for the read-only Lab ledger door (`tools/texLabLedger.js`). Only `{ status: "ok" }` is a yes; a
-     * refusal or a failure is no. `said`: the yeses Tex's Worker keeps, passed on for the control plane to count.
+     * refusal or a failure is no. `said`: the yeses Tex's Worker keeps, passed on for the control plane to count; `shares`:
+     * its live dev shares, which replace them when sent.
      */
-    async texLabReach(accessToken, owner, said) {
+    /** Whether `accessToken` is a Tex developer's (`/gateway/tex/lab-developer`), for the search bench door. A failure is no. */
+    async texLabDeveloper(accessToken) {
       try {
-        const parsed = await post("/gateway/tex/lab-reach", { accessToken, owner, ...(Array.isArray(said) ? { said } : {}) });
+        return (await post("/gateway/tex/lab-developer", { accessToken }))?.status === "ok";
+      } catch {
+        return false;
+      }
+    },
+
+    /**
+     * Every Tex chat's ledger owner, for a developer (`/gateway/tex/lab-all-chats`), for the counts-only door
+     * (`tools/texLabCounts.js`): `{ owners, cut }`, or null for a refusal or a failure. The owners never leave the gateway.
+     */
+    async texLabAllChats(accessToken) {
+      try {
+        const parsed = await post("/gateway/tex/lab-all-chats", { accessToken });
+        return parsed?.status === "ok" && Array.isArray(parsed.owners) ? { owners: parsed.owners, cut: parsed.cut === true } : null;
+      } catch {
+        return null;
+      }
+    },
+
+    async texLabReach(accessToken, owner, said, shares) {
+      try {
+        const parsed = await post("/gateway/tex/lab-reach", { accessToken, owner, ...(Array.isArray(said) ? { said } : {}), ...(Array.isArray(shares) ? { shares } : {}) });
         return parsed?.status === "ok";
       } catch {
         return false;

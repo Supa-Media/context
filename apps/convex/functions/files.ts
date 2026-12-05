@@ -110,7 +110,7 @@ import { operationResultValidator, operationValidator } from "./lib/filesFns/ope
 import {
   type OperationResult,
 } from "./lib/filesFns/operationTypes";
-import { resolveFileAccess } from "./lib/filesFns/access";
+import { resolveFileAccess, resolveFileRole } from "./lib/filesFns/access";
 import {
   type BlendedAnswer,
 } from "./lib/filesFns/searchDeadline";
@@ -187,7 +187,7 @@ import {
 import {
   runFileOperationHandler,
 } from "./lib/filesFns/fileOperationBarrier";
-export { scopeForRole, resolveFileAccess, callerId } from "./lib/filesFns/access";
+export { scopeForRole, resolveFileAccess, resolveFileRole, callerId } from "./lib/filesFns/access";
 export { executeOperation } from "./lib/filesFns/executeOperation";
 
 export { DELETE_CONFIRMATION };
@@ -267,6 +267,31 @@ export const authorizeFileAccess = internalQuery({
     actorName: v.union(v.string(), v.null()),
   }),
   handler: (ctx, args) => resolveFileAccess(ctx, args),
+});
+
+/**
+ * `authorizeFileAccess` for a caller that reads only the role or the scope: the same doors, in the same order,
+ * refusing with the same errors (`resolveFileRole`, which `resolveFileAccess` itself starts with), and none of the
+ * names. An owner-only action that only needs to be refused or let through, and blended search's per-context tier,
+ * ask this, so they do not read the workspace's access rows, groups, handles and addresses to throw them away.
+ *
+ * A caller that hands `scope` to anything that judges a path by name hands `grantedNames` with it, and asks
+ * `authorizeFileAccess`. `__tests__/files/authorizeFileRole.test.ts` holds both to the same answer.
+ */
+export const authorizeFileRole = internalQuery({
+  args: {
+    actorUserId: v.id("users"),
+    workspaceId: v.id("workspaces"),
+    minimum: v.union(v.literal("member"), v.literal("editor"), v.literal("owner")),
+  },
+  returns: v.object({
+    role: v.union(v.literal("owner"), v.literal("editor"), v.literal("member")),
+    scope: v.union(v.literal("private"), v.literal("team")),
+  }),
+  handler: async (ctx, args) => {
+    const { role, scope } = await resolveFileRole(ctx, args);
+    return { role, scope };
+  },
 });
 
 /* -------------------------------------------------------------------------- */

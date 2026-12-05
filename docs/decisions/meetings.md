@@ -266,3 +266,17 @@ Moved to [Joining from the calendar](./meetings/joining-from-the-calendar.md): o
 ## Cloud transcription consent (2026-10-28)
 
 Moved to [Cloud transcription consent](./meetings/transcription-consent.md): no audio goes to cloud transcription without the account's current yes to the named provider; every boundary refuses without it, and Settings takes it back mid-recording.
+
+## A browser tab that is recording keeps its meeting, and a short note is completed, not trusted (2026-11-30)
+
+A 39-minute meeting recorded in a browser was filed as its first two minutes. Every tab of context.lc shares one `localStorage`, and `recoverInterruptedRecordings` ended any meeting it read back as `recording`, on the phone's argument that no other process can be holding its microphone. A second tab is that other process. It filed the meeting early; when the recording tab ended it, its create-only write met that note at its own path, read the `CONFLICT` as "already written", and the rest was written nowhere but the device.
+
+Two rules close it. The tab that records holds a Web Lock named for the meeting until End (`features/meetings/recordingLease.ts`); recovery leaves a leased meeting alone, and the browser drops the lock when that tab closes or crashes, so a dead tab's meeting is still recovered as before. And a finalize that meets its own note no longer trusts it to be complete: `missingMeetingPart` (`@context/meetings/missingPart`) reads what the note lacks by its last clock and its words, and the writer splices that tail in after a seam over the version it read, keeping the note's own text byte for byte. Removing the lease brings back the early filing (`__tests__/meetingsController/twoTabs.test.ts`); removing the completion brings back the silent drop (`__tests__/meetingsNoteCompletion.test.ts`, `packages/meetings/test/missingPart.test.mjs`).
+
+## A meeting is saved as it records, healed on opening, and keeps its workspace (2026-12-01)
+
+The app and web writer save a recording meeting into its note about once a minute (`checkpoint.ts`, `noteSplice.ts`): the first save creates the note at the path finalize will use, later saves and the finalize add only what the note lacks, with no seam, and the finalize sets `status: complete` and adds the typed notes. The path and first title ride on the record, so a rename mid-meeting keeps one note and moves its heading. A failed save is logged and never parks the recording. A resumed part is not checkpointed; its finalize splices it in as before.
+
+Opening the app checks each finished meeting this device still holds against its note, once (`healFinishedNotes`, `noteChecked`), and adds what the note lacks, logging `meeting_note_completed`. A workspace switch asked for while a meeting records waits for its end, because the switch dropped the meeting's projections and its words with them.
+
+Simplifying any of this back costs a meeting's words living only on one device again. `saveAsYouGo.test.ts` and `workspaceSwitch.test.ts` fail if it is reversed.

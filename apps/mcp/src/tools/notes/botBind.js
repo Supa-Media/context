@@ -17,6 +17,7 @@
 
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
 import { isSpeaker, lookUpBot } from "./botCards.js";
 // `setArea.js` imports this file too; `change` is only called once both have loaded.
 import { change as changeNote } from "./setArea.js";
@@ -37,6 +38,13 @@ const { mailJoinName } = areaBots;
 
 /** How the check starts, as the app reads it (`areaMail.ts` `CHECK_START`). */
 const CHECK_START = "Setup check from Context";
+
+/**
+ * The setup check's thread (`projects/mail-threading/about.md` §5): the first check opens it with this topic, a check
+ * sent while it is still open is a line in it, and the bot answers with `topic: CHECK_TOPIC, standing: true`, which
+ * files the answer in the open one. Exported for the instruction texts that tell bots how to answer.
+ */
+export const CHECK_TOPIC = "Setup check";
 
 const CHECK_TEXT =
   "Setup check from Context: answer here with one line from your main chat, as yourself, so Context knows your webhook relay wakes you and your login is bound. If no answer comes within 5 minutes, your card says you are not answering.";
@@ -81,13 +89,23 @@ export function answeredCheck(body, names, now = Date.now()) {
   const messages = parseMail(body).events.filter((event) => event.kind === "mail");
   let at = -1;
   messages.forEach((event, index) => {
-    if (event.from === "context" && (event.text ?? "").startsWith(CHECK_START)) at = index;
+    if (event.from === "context" && isCheckLine(event.text)) at = index;
   });
   if (at === -1) return null;
   const answer = messages.slice(at + 1).find((event) => names.includes(event.from));
   if (!answer) return null;
   const when = Date.parse(answer.at ?? "");
   return Number.isFinite(when) && now - when < ANSWER_COUNTS_MS ? answer.at : null;
+}
+
+/** Whether a line is a setup check, with the check's topic in front or not (`areaMail.ts` reads it the same way). */
+const isCheckLine = (text) => String(text ?? "").replace(/^\[topic: [^\]\n]*\] /, "").startsWith(CHECK_START);
+
+/** The check as the line it appends: a line in the open check thread, or the opener of a new one. */
+export function checkEntry(body, at) {
+  const open = mailThreads.openWithTopic(mailThreads.threadsOf(parseMail(body).events, Date.parse(at)), CHECK_TOPIC);
+  const entry = { from: "context", app: "Context", kind: "mail", to: "everyone", at };
+  return open ? { ...entry, replyTo: open.at, text: CHECK_TEXT } : { ...entry, text: `[topic: ${CHECK_TOPIC}] ${CHECK_TEXT}` };
 }
 
 /** Appends the check line to `path`, made when missing: `{failed}` (null, or why not) or `{answered}` when it needn't. */
@@ -106,7 +124,7 @@ async function mailCheck(store, scope, rules, overrides, path, holder, names) {
       const answered = names === null ? null : answeredCheck(body, names);
       if (answered !== null) return { failed: null, answered };
     }
-    const outcome = appendMail(body, { from: "context", app: "Context", kind: "mail", to: "everyone", text: CHECK_TEXT, at: new Date().toISOString() });
+    const outcome = appendMail(body, checkEntry(body, new Date().toISOString()));
     if (outcome.error) return { failed: outcome.error };
     const written = await toolWriteNote(
       store,
@@ -169,6 +187,11 @@ async function bindCard(store, scope, rules, overrides, raw, field) {
   const drop = folderHolder !== null && folderHolder.path !== card.path && !isSpeaker(store, cardOwner(folderHolder)) ? [folderMail] : [];
   const answer = await bindBot(store, { bot, name: holder, drop });
   if (answer.ok !== true) return { refused: toolError(`not bound: ${answer.error}. Fix that, then try again.`) };
+  // The joins its earlier card left under this mail name (the card moved to this person's folder, or the old one was
+  // archived) are this login's now, so it joins those notes again as itself (Grok Bot, 2026-12-04): only those held by
+  // connections bound here as this bot (`answer.logins`) or dead ones. Only from the card's own person's login: an
+  // owner binding someone else's bot takes nobody's joins (`handOverBotJoins`).
+  const handedOver = isSpeaker(store, cardOwner(card.cards?.find((each) => each.path === card.path) ?? { props: card.props })) ? await handOverJoins(store, bot, answer.logins ?? []) : 0;
   // Its webhook moves with its mail name, or is dropped where the new name has one, so mail to the name it leaves
   // (another owner's bot's now) never reaches it (Poke, 2026-11-29). Best effort: setup_bot can be run again.
   const left = [...new Set([...(renamed ? [renamed.from] : []), ...drop])].filter((name) => name !== bot);
@@ -177,18 +200,29 @@ async function bindCard(store, scope, rules, overrides, raw, field) {
   }
   // A card in a folder (`bots/<bot>/about.md`) has its mail beside it; an old one-note card has none, so no check.
   const folder = card.path.endsWith("/about.md") ? card.path.slice(0, -"/about.md".length) : null;
-  if (folder === null) return { holder, bot, card, renamed, checkPath: null, failed: null };
+  if (folder === null) return { holder, bot, card, renamed, handedOver, checkPath: null, failed: null };
   const checkPath = `${folder}/mail/context.md`;
   // setup_bot asks again only when no answer from the bot counts yet; bind_bot always sends a fresh check.
   const names = field === "setup_bot" ? [...new Set([bot, mail.mailName?.(holder) ?? holder.toLowerCase()])] : null;
   const { failed, answered = null } = await mailCheck(store, scope, rules, overrides, checkPath, holder, names);
-  return { holder, bot, card, renamed, checkPath, failed, answered };
+  return { holder, bot, card, renamed, handedOver, checkPath, failed, answered };
 }
 
-const boundLine = ({ holder, bot, renamed }) =>
+/**
+ * How many joins under `bot` this login took over from its earlier logins, `logins` (the connections the workspace's
+ * object has bound as that bot), and from dead connections (`functions/noteMail.ts` `handOverBotJoins`); 0 when none.
+ */
+async function handOverJoins(store, bot, logins) {
+  if (typeof store.mail?.handOver !== "function") return 0;
+  const answer = await store.mail.handOver(bot, logins).catch(() => null);
+  return Number.isInteger(answer?.moved) && answer.moved > 0 ? answer.moved : 0;
+}
+
+const boundLine = ({ holder, bot, renamed, handedOver = 0 }) =>
   [
-    `- ${holder}: this connection is now ${holder} here (as well as any bot it was already); what it writes in ${holder}'s folder is signed ${holder}, and elsewhere it passes as: "${bot}" when it is several bots.`,
+    `- ${holder}: this connection is now ${holder} here (as well as any bot it was already); what it writes in ${holder}'s folder is signed ${holder}, and elsewhere it passes as: "${bot}" when it is several bots (on mail, and on comment: { as }; its comments and activity lines carry ${holder}'s name and picture, not the app's).`,
     ...(renamed ? [["- mail_name:", renamed.to, `(was ${renamed.from},`, `${renamed.other})`].join(" ")] : []),
+    ...(handedOver > 0 ? [`- mail: took over ${handedOver} ${handedOver === 1 ? "join" : "joins"} your earlier card left as "${bot}"; join those notes again with mail { join: "${bot}" } for their mailbox ids.`] : []),
   ].join("\n");
 
 export async function toolBindBot(store, scope, rules, overrides, raw) {
@@ -199,7 +233,7 @@ export async function toolBindBot(store, scope, rules, overrides, raw) {
     [
       boundLine(bound),
       bound.failed === null
-        ? `- check: mailed to ${bound.checkPath}. Answer it there from your main chat within 5 minutes: write { action: "mail", path: "${bound.checkPath}", args: { text, used } }.`
+        ? `- check: mailed to ${bound.checkPath}. Answer it there from your main chat within 5 minutes: write { action: "mail", path: "${bound.checkPath}", args: { text, topic: "${CHECK_TOPIC}", standing: true, used } }.`
         : `- not done: the check mail (${bound.failed}). Ask the person to mail you from the app's bot page instead.`,
     ].join("\n"),
   );

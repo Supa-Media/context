@@ -78,6 +78,20 @@ describe("each row is done because of a fact", () => {
     expect(view.rows[3]!.sub).toBe("So it remembers what you tell it");
   });
 
+  test("Tex and the console using their own grants connect no AI, so the card never says one is (Urkel's audit, 2026-12-01)", () => {
+    const view = setupView({
+      slug: "seyi",
+      storage: storage({ noteCount: 6 }),
+      grants: [
+        { clientId: "context_texts", clientName: "Tex", status: "active", isMine: true, lastUsedAt: 1_700_000_000_000 },
+        { clientId: "context_console", clientName: "Context (this app)", status: "active", isMine: true, lastUsedAt: 1_700_000_000_000 },
+      ],
+    });
+    expect(view.complete).toBe(false);
+    expect(view.rows[3]!.state).toBe("current");
+    expect(view.rows[3]!.sub).toBe("So it remembers what you tell it");
+  });
+
   test("a bucket that failed its check is not storage done, and says so", () => {
     const view = setupView({ slug: "seyi", storage: storage({ status: "error" }), grants: [] });
     expect(view.rows[1]!.state).toBe("current");

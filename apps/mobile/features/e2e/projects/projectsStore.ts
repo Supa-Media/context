@@ -14,8 +14,10 @@ import { noteLede, setNoteLede } from "../../console/files/folderPage/lede";
 import { entriesIn } from "../../console/files/folderPage/model";
 import type { FileEntry, FolderListing } from "../../console/files/types";
 import { baseName } from "../../console/files/paths";
+import { projectsFolderNow } from "../../console/files/jobIcons/jobFoldersNow";
 
-export const PROJECTS = "1-projects";
+/** The Projects folder the app looks for (`projectsFolderNow`): `1-projects` no longer is it, so the page lost its List and Board. */
+export const PROJECTS = projectsFolderNow();
 
 type Value = string | readonly string[] | null;
 
@@ -75,8 +77,9 @@ export interface ProjectsStore {
   subscribe(listener: () => void): () => void;
 }
 
-export function projectsStore(options: { canWrite: boolean; slowBodies?: number }): ProjectsStore {
-  const files = seed();
+export function projectsStore(options: { canWrite: boolean; slowBodies?: number; files?: readonly (readonly [string, string])[] }): ProjectsStore {
+  // A mock's own folder, handed in at run time and never committed (`ProjectsFixture`, `redesign=1`).
+  const files = options.files === undefined ? seed() : new Map(options.files.map(([path, text]) => [path, text] as [string, string]));
   const times = new Map<string, number>();
   let clock = Date.now() - 60 * 60_000;
   for (const path of files.keys()) times.set(path, (clock += 60_000));

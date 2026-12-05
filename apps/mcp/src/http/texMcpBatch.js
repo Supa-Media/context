@@ -38,7 +38,7 @@ import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
-import { texMcpWriteRefusal } from "./texMcpReadOnly.js";
+import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { activityHintOf } from "../live/activityHint.js";
 import { previewMarkFor } from "./texDoorPreview.js";
@@ -112,10 +112,14 @@ async function openBatch(batch, { tools, store, session, env, workerEnv, control
   const one = async (entry) => {
     try {
       if (entry.kind === "list") return { result: { tools: await mcp.step("answer", () => tools.list(session, store, { shape: entry.shape })) } };
-      if (entry.kind === "action") return { result: await mcp.step("answer", () => tools.action(entry.params, store, session, { env, controlPlane, token, meta })) };
+      if (entry.kind === "action") {
+        const testChat = texMcpTestChatActionRefusal(entry.params, meta);
+        if (testChat !== null) return { result: testChat };
+        return { result: await mcp.step("answer", () => tools.action(entry.params, store, session, { env, controlPlane, token, meta })) };
+      }
       // An outside service's call goes alone, so its outcome is one request's (`connectorCalls.js`).
       if (connectorOf(callOf({ method: "tools/call", params: entry.params })) !== null) return entryError(400, NOT_BATCHED);
-      const readOnly = texMcpWriteRefusal(entry.params, store, session, { legacy: entry.legacy });
+      const readOnly = texMcpWriteRefusal(entry.params, store, session, { legacy: entry.legacy, meta });
       if (readOnly !== null) return { result: readOnly };
       const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(entry.params, store, session, { legacy: entry.legacy }));
       if (homeOnly !== null) return { result: homeOnly };

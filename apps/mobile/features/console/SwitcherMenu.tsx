@@ -488,7 +488,7 @@ export function SwitcherMenu({
         <PressRow
           accessibilityLabel={
             signedOut
-              ? "Sign in or join the waitlist"
+              ? "Sign in or join"
               : `${current !== undefined ? `${atName(current.slug)} — workspaces and account` : `${data.viewer.name} — account menu`}${elsewhere ? ", another workspace has changed" : ""}${
                   whatsNew?.unread ? ", what's new is unread" : ""
                 }${sharedNew ? ", something new in @shared" : ""}`
@@ -542,7 +542,6 @@ export function SwitcherMenu({
           <AccountSheet
             {...phoneSheetParts(sections)}
             title={data.viewer.name}
-            detail={data.viewer.detail}
             onSelect={select}
             onDismiss={() => setSheetOpen(false)}
           />
@@ -596,7 +595,6 @@ export function SwitcherMenu({
         <AccountCard
           anchor={anchor}
           name={data.viewer.name}
-          detail={data.viewer.detail}
           initial={data.viewer.initial}
           sections={sections}
           onSelect={select}

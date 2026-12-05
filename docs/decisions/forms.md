@@ -694,3 +694,7 @@ stayed green; it now takes a `linkRefusal` hook answered from the live manifest.
 Dropping the implied publish reddens 10 `linkTools` checks; the real route is
 covered by `__tests__/controlPlane/linksCreate.test.ts`, and letting `refused`
 reach an uncleared caller would make link creation an existence oracle.
+
+## A form's answers may be a sheet
+
+A `responses:` line may name a `.csv` (forms cut A2, 2026-12-04): see [forms/answers-sheet.md](./forms/answers-sheet.md). Rows landing there wake the owner's Tex ([Form wakes (A3)](./forms/form-wakes.md)).

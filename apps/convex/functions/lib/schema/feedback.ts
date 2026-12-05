@@ -24,6 +24,18 @@ export const feedbackTables = {
     createdAt: v.number(),
     sentAt: v.optional(v.number()),
     /**
+     * When the person first heard back about it (`feedback.markFeedbackAnswered`): set once, by the reply that
+     * reached them, never moved. The usage source copies it to `bug-reports.csv`'s `answered` when that cell is empty.
+     */
+    answeredAt: v.optional(v.number()),
+    /**
+     * The team's reply, waiting for the person's check-in to text it (`lib/feedback/answers.ts`): one line, at most
+     * 600 characters, kept only from the approved send until the check-in collects it (or fourteen days), then
+     * removed. The team's words to them, never the report.
+     */
+    answerText: v.optional(v.string()),
+    answerQueuedAt: v.optional(v.number()),
+    /**
      * Which way it came in (`feedbackChannel`): the app's bug button, a text to
      * Tex, Tex in a group chat, another AI's `report_problem`, or a report about
      * content. One word, so the Context usage source can list user-reported
@@ -35,5 +47,7 @@ export const feedbackTables = {
   })
     .index("by_user_client", ["userId", "clientReportId"])
     .index("by_user_created", ["userId", "createdAt"])
-    .index("by_createdAt", ["createdAt"]),
+    .index("by_createdAt", ["createdAt"])
+    .index("by_eventId", ["eventId"])
+    .index("by_answeredAt", ["answeredAt"]),
 };

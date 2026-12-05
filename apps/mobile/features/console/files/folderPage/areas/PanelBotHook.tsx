@@ -39,6 +39,7 @@ export interface HookRow {
 /** The webhook, as drawn: what is saved and its last call, or the form to save one. */
 export function BotHookView({
   bot,
+  label = bot,
   row,
   canEdit,
   save,
@@ -47,6 +48,8 @@ export function BotHookView({
   extra,
 }: {
   bot: string;
+  /** The name to show people, when it is not the mail name `bot` (the copy only; `bot` keys the webhook). */
+  label?: string;
   row: HookRow | null | undefined;
   canEdit: boolean;
   save: (address: string, headerLine: string, signingKey: string) => Promise<void>;
@@ -119,7 +122,7 @@ export function BotHookView({
     setTested(null);
     try {
       const answer = await test();
-      setTested(answer.ok ? `${bot} answered (${answer.status}).` : answer.status === 0 ? `${bot} couldn't be reached.` : `${bot} answered ${answer.status}.`);
+      setTested(answer.ok ? `${label} answered (${answer.status}).` : answer.status === 0 ? `${label} couldn't be reached.` : `${label} answered ${answer.status}.`);
     } catch {
       setTested("The test didn't send. Try again.");
     } finally {
@@ -154,7 +157,7 @@ export function BotHookView({
           ) : null}
           {confirming ? (
             <View style={styles.confirm} testID="area-panel-hook-remove-confirm">
-              <Text variant="treeMeta" style={styles.muted}>{`Remove ${bot}'s webhook? Context stops calling it, and ${bot} finds new mail only when it checks in.`}</Text>
+              <Text variant="treeMeta" style={styles.muted}>{`Remove ${label}'s webhook? Context stops calling it, and ${label} finds new mail only when it checks in.`}</Text>
               <View style={styles.actions}>
                 <Pressable role="button" onPress={() => void onRemove()} disabled={busy} style={styles.danger} testID="area-panel-hook-remove-yes">
                   <Text variant="treeMeta" style={styles.dangerWord}>Remove</Text>
@@ -183,7 +186,7 @@ export function BotHookView({
             onChangeText={setAddress}
             autoCapitalize="none"
             autoCorrect={false}
-            accessibilityLabel={`${bot}'s webhook address`}
+            accessibilityLabel={`${label}'s webhook address`}
             placeholder="https://… the bot's webhook"
             placeholderTextColor={colors.muted}
             style={[styles.input, fieldFont]}
@@ -211,7 +214,7 @@ export function BotHookView({
         <View style={styles.key} testID="area-panel-hook-key">
           <Text variant="treeMeta" style={styles.strong}>Signing key, shown once</Text>
           <Text variant="treeMeta" style={styles.mono} selectable numberOfLines={1}>{shownKey}</Text>
-          <Text variant="treeMeta" style={styles.muted}>{`Give it to ${bot} to check each call's x-context-signature.`}</Text>
+          <Text variant="treeMeta" style={styles.muted}>{`Give it to ${label} to check each call's x-context-signature.`}</Text>
           <Pressable
             role="button"
             onPress={() => {
@@ -229,7 +232,7 @@ export function BotHookView({
 }
 
 /** The webhook of one bot in one workspace, read and saved through the account server. */
-export function BotHookFields({ workspaceId, bot, canEdit, extra }: { workspaceId: string; bot: string; canEdit: boolean; extra?: React.ReactNode }) {
+export function BotHookFields({ workspaceId, bot, label = bot, canEdit, extra }: { workspaceId: string; bot: string; label?: string; canEdit: boolean; extra?: React.ReactNode }) {
   const id = workspaceId as Id<"workspaces">;
   const rows = useQuery(api.functions.botHooks.botHookList, { workspaceId: id });
   const setHook = useAction(api.functions.botHooks.setBotHook);
@@ -240,6 +243,7 @@ export function BotHookFields({ workspaceId, bot, canEdit, extra }: { workspaceI
   return (
     <BotHookView
       bot={bot}
+      label={label}
       row={row}
       canEdit={canEdit}
       save={async (address, headerLine, signingKey) => {

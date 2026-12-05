@@ -1,5 +1,4 @@
 import { ownPersonalContext } from "../console/identity";
-import { DEFAULT_TARGET_FOLDER } from "../console/ingestion/settings";
 import { safeNotePath } from "../console/nav";
 
 /**
@@ -91,7 +90,7 @@ import { safeNotePath } from "../console/nav";
  *
  * ## It used to be the inbox itself, and that was the defect
  *
- * `DEFAULT_TARGET_FOLDER` is where forwarded mail lands, and this was derived
+ * The inbox folder was where forwarded mail landed, and this was derived
  * from it on the reasoning that a meeting is the same kind of thing: captured,
  * unfiled, moved later by a person. True about the *inbox*, wrong about the
  * folder, because of a rule one layer down that this file already documents:
@@ -108,7 +107,7 @@ import { safeNotePath } from "../console/nav";
  * `normalizeMeetingFolder`, and `meetingsDestination.test.ts` — which does
  * import the real package — is what holds the two together.
  */
-export const INBOX_FOLDER = `${DEFAULT_TARGET_FOLDER.replace(/\/+$/, "")}/meetings`;
+export const INBOX_FOLDER = "inbox/meetings";
 
 /**
  * Who can read a meeting written where this one is going.

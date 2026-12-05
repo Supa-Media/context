@@ -9,10 +9,13 @@ import {
 } from "@context/collaboration";
 import { describeDrawing, isDrawingPath, parseDrawing } from "../../../../../packages/drawings/src/excalidraw.js";
 import { drawingEmbedLine } from "../../notes/embeds.js";
+import { mockEmbedLines } from "../../notes/mockStubs.js";
+import { tableEmbedLines } from "../../notes/tableEmbeds.js";
 import { encryptedNoteRefusal, openStoredNote } from "../../notes/sealing.js";
 import { forwardPath, readForwarding } from "../../forwarding.js";
 import { listVisibleNoteKeys } from "../../notes/visibleKeys.js";
 import { isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
+import { isSheetPath } from "../../sheets/csv.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
 import { normalizePath } from "../../notes/paths.js";
 import { probeWithLegacyFallback } from "../../notes/storage.js";
@@ -21,6 +24,7 @@ import { withSyncLine } from "../../data/sync/aboutStatus.js";
 import { phaseTook } from "../../mcp/phase.js";
 import { toolError, toolText } from "../results.js";
 import { ownHistoryRead, toolReadOwnHistory } from "./historyRead.js";
+import { groupHistoryPage } from "./groupHistoryRead.js";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 
@@ -153,6 +157,9 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   // Both questions, asked once, in one place.
   if (!seen || !present) return toolError("not found");
   if (!obj) return toolError("not found");
+  // A group chat's history file paged back with `before` or `job`, only now that its row has passed (`groupHistoryRead.js`).
+  const page = await groupHistoryPage(view, path, effectiveVisibility(path, rules, overrides), history);
+  if (page !== null) return page;
   const stored = await obj.text();
   // Decrypted here, at request time, and nowhere else. The caller is handed the
   // plaintext plus a line saying the note is encrypted, so an agent can tell
@@ -213,13 +220,17 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
     ), { path, text: "", encrypted: false, noteId });
   }
   const actualText = collaboration?.text ?? opened.text;
+  // The live mocks it carries, one line each: never their script (`notes/mockStubs.js`).
+  const mockLines = await mockEmbedLines(view, { text: actualText, notePath: path, scope, rules, overrides });
+  // Each CSV the note embeds, as its first rows or as a gap where this reader may not open it (`notes/tableEmbeds.js`).
+  const tables = isSheetPath(path) ? "" : await tableEmbedLines({ store, view, fromPath: path, text: actualText, scope, rules, overrides });
   return withOpened(toolText(
     `etag: ${collaboration?.etag ?? obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}${marker}${collaborationMarker}` +
       // Said out loud rather than served silently: a caller that arrived on a
       // stale address is holding one somewhere, and the next write must use
       // the path it is being given rather than the one it asked for.
       `${path === requested ? "" : `\nmoved_from: ${requested}`}` +
-      `${drawingEmbedLine(actualText)}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
+      `${drawingEmbedLine(actualText)}${tables}${mockLines}${commentsLine(actualText)}${mailLine(actualText)}\n\n${actualText}`
   ), { path, text: actualText, encrypted: opened.encrypted, noteId });
 }
 
@@ -333,7 +344,7 @@ function mailLine(text) {
   const { events } = mail.parseMail(text);
   const sent = events.filter((event) => event.kind === "mail");
   if (!events.length) return "";
-  const joined = [...new Set(events.filter((event) => event.kind === "joined").map((event) => event.from))];
+  const joined = mail.joinedNames(events);
   return (
     `\nmail: ${sent.length} message${sent.length === 1 ? "" : "s"}` +
     `${joined.length ? ` between ${joined.join(", ")}` : ""}; ` +

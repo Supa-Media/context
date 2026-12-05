@@ -137,7 +137,7 @@ describe("the viewer's identity, from the live console hook", () => {
     expect(hook.data.selectedContextId).toBe("ws_guest");
     expect(hook.data.viewer.name).toBe("@fixture-person-1");
     expect(hook.data.viewer.initial).toBe("F");
-    expect(hook.data.viewer.detail).toBe("fixture-person-1@context.lc");
+    expect(JSON.stringify(hook.data.viewer)).not.toContain("@context.lc");
 
     hook.unmount();
   });
@@ -190,7 +190,6 @@ describe("the viewer's identity, from the live console hook", () => {
     // must not give.
     expect(hook.data.viewer.name).toBe("guest@example.com");
     expect(hook.data.viewer.initial).toBe("G");
-    expect(hook.data.viewer.detail).toBeUndefined();
 
     hook.unmount();
   });

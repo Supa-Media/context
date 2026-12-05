@@ -113,12 +113,6 @@ function panel(data: ConsoleData): HTMLElement {
   return mount(() => createElement(SourcesPanel, { data }));
 }
 
-/** Press "Edit senders" (or "See senders"), which reveals the sender controls. */
-function openSenders(container: HTMLElement): void {
-  const button = container.querySelector('[data-testid="ingestion-edit"]') as HTMLElement;
-  act(() => button.click());
-}
-
 const CONNECTION: GoogleConnection = {
   connectionId: "google_1",
   email: "person@example.invalid",
@@ -147,13 +141,16 @@ describe("one list, not three panels", () => {
     expect(text).not.toContain("Accounts we read");
   });
 
-  test("the forwarding address is on the same page, because it is the other way mail arrives", () => {
-    const container = panel(personal());
-    expect(container.textContent ?? "").toContain("Forward mail to");
+  test("no per-account forwarding address is advertised (Dev, 2026-12-01)", () => {
+    const container = panel(personal({ googleConnections: [CONNECTION] }));
+    const text = container.textContent ?? "";
+    expect(text).not.toContain("Forward mail to");
+    expect(text).not.toContain("@context.lc");
+    expect(container.querySelector('[data-testid="ingestion-edit"]')).toBeNull();
   });
 });
 
-describe("nothing here is a setting, except who may send", () => {
+describe("nothing here is a setting", () => {
   test("no destination field anywhere on the panel", () => {
     const container = panel(personal({ googleConnections: [CONNECTION] }));
     const text = container.textContent ?? "";
@@ -175,35 +172,6 @@ describe("nothing here is a setting, except who may send", () => {
     expect(text).not.toContain("What happens to attachments");
     expect(text).not.toContain("Describe them only");
   });
-
-  test("...and where mail actually arrives, the panel says what happens to them instead", () => {
-    /*
-      Only on a context that receives: the card deliberately says nothing about
-      folders, senders or attachments while mail sent to the address bounces,
-      and a sentence about attachments there would be a promise about a message
-      that is never delivered.
-    */
-    const base = personal();
-    const container = panel({
-      ...base,
-      ingestion: {
-        ...base.ingestion,
-        availability: "available",
-        settings: {
-          ...(base.ingestion.settings ?? { targetFolder: "0-inbox/", allowedSenders: [], allowedDomains: [], allowAnySender: false, attachmentPolicy: "metadata", address: "fixture-person-1@context.lc" }),
-          receiving: true,
-        },
-      },
-    } as ConsoleData);
-    openSenders(container);
-    expect(container.textContent ?? "").toContain("never written to your bucket");
-  });
-
-  test("who may send stays, because it decides who can write into the bucket", () => {
-    const container = panel(personal());
-    openSenders(container);
-    expect(container.textContent ?? "").toContain("Who may send to it");
-  });
 });
 
 describe("a shared workspace is told why, not offered a control", () => {
@@ -214,9 +182,9 @@ describe("a shared workspace is told why, not offered a control", () => {
     expect(container.querySelector('[data-testid="connect-google"]')).toBeNull();
   });
 
-  test("...and it is told it has no address of its own rather than shown an empty field", () => {
+  test("...and it is told it has no mailbox of its own rather than shown an empty field", () => {
     const container = panel(shared());
-    expect(container.textContent ?? "").toContain("forwarding address of its own");
+    expect(container.textContent ?? "").toContain("no mailbox or calendar of its own");
   });
 });
 

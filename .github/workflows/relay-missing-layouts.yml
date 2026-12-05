@@ -1,0 +1,100 @@
+# Lay out the five starting folders for new accounts whose first layout was
+# refused because Context's own first notes (the activity log, Tex's notes)
+# were already there (`apps/convex/functions/layoutHeal.ts`
+# `relayMissingLayouts`; 2026-12-01). It also runs hourly by itself.. Manual only. The scaffold's own guards
+# still decide each workspace: one with any note of the person's is left as it
+# is. Prints counts only: this repository is public, and so is this log.
+name: Relay missing layouts
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment."
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+      since:
+        description: "Only bindings made on or after this day (YYYY-MM-DD, UTC)."
+        type: string
+        default: "2026-11-15"
+      dry_run:
+        description: "Count only, queue nothing."
+        type: boolean
+        default: true
+      gmail:
+        description: "Report how long recent Gmail connects took, step by step (outcomes and times only), instead of queuing."
+        type: boolean
+        default: false
+      backups:
+        description: "Count workspaces whose managed bucket never landed, by reason (counts only), instead of queuing."
+        type: boolean
+        default: false
+      timings:
+        description: "Report how long recent new personal workspaces took to set up (times and action names only), instead of queuing."
+        type: boolean
+        default: false
+      explain:
+        description: "Say what each workspace still without folders holds, instead of queuing (names on staging only)."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-missing-layouts-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Relay
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          SINCE: ${{ inputs.since }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          EXPLAIN: ${{ inputs.explain }}
+          TIMINGS: ${{ inputs.timings }}
+          BACKUPS: ${{ inputs.backups }}
+          GMAIL: ${{ inputs.gmail }}
+          TARGET: ${{ inputs.environment }}
+        run: |
+          # pipefail: a failed `convex run` (bad deploy key, network) fails the step, not the jq/filter after it.
+          set -o pipefail
+          if ! [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "since must be YYYY-MM-DD"; exit 1; fi
+          ms=$(date -u -d "$SINCE" +%s)000
+          if [ "$GMAIL" = "true" ]; then
+            npx convex run functions/layoutHeal:gmailConnectTimings "{\"since\": $ms}" 2>/dev/null | jq -c '.[]'
+            exit 0
+          fi
+          if [ "$BACKUPS" = "true" ]; then
+            npx convex run functions/backupPending:pendingBackups '{}' 2>/dev/null | jq -c '.'
+            exit 0
+          fi
+          if [ "$TIMINGS" = "true" ]; then
+            npx convex run functions/layoutHeal:setupTimings "{\"since\": $ms}" 2>/dev/null | jq -c '.[]'
+            exit 0
+          fi
+          if [ "$EXPLAIN" = "true" ]; then
+            answer=$(npx convex run functions/layoutHeal:explainMissing "{\"since\": $ms}" 2>/dev/null)
+            if [ "$TARGET" = "staging" ]; then echo "$answer"; else echo "$answer" | jq -c 'map(del(.otherTop, .witness))'; fi
+            exit 0
+          fi
+          npx convex run functions/layoutHeal:relayMissingLayouts "{\"since\": $ms, \"dryRun\": $DRY_RUN}" 2>/dev/null

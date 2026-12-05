@@ -2,7 +2,8 @@
 
 import type { CommentChange, CommentsBlock } from "./comments.cjs";
 
-export type MailKind = "note" | "ask" | "interrupt";
+/** `ack`, `close` and `topic` are about a thread (`SILENT_KINDS`): they wake nobody and answer nobody. */
+export type MailKind = "note" | "ask" | "interrupt" | "ack" | "close" | "topic";
 
 export interface MailEvent {
   at: string;
@@ -10,8 +11,9 @@ export interface MailEvent {
   from: string;
   /** The app an agent wrote from, or null for a person. */
   app: string | null;
-  kind: "joined" | "mail";
-  /** `everyone` or a joined name; null for a join. */
+  /** `left`: the name left the note's mail (`write { action: "mail", args: { leave: true } }`). */
+  kind: "joined" | "left" | "mail";
+  /** `everyone` or a joined name; null for a join or a leave. */
   to: string | null;
   /** `note` when untagged; null for a join. */
   mailKind: MailKind | null;
@@ -19,6 +21,10 @@ export interface MailEvent {
   used: number | null;
   /** The time of the message this one answers, `[re <at>]`: its thread's root; null when it answers nobody. */
   replyTo: string | null;
+  /** The thread a mail line is in (`t_8f2`): its own id when it opens one; absent on a join. */
+  thread?: string;
+  /** An opener's topic (`[topic: …]` at the start of its text); null on a reply or an opener without one. */
+  topic?: string | null;
   text: string;
   /** The entry's lines in the file, `[start, end)`. */
   start: number;
@@ -27,7 +33,11 @@ export interface MailEvent {
 
 export declare const MAIL_INFO: "mail";
 export declare const EVERYONE: "everyone";
-export declare const MAIL_KINDS: readonly ["note", "ask", "interrupt"];
+export declare const MAIL_KINDS: readonly ["note", "ask", "interrupt", "ack", "close", "topic"];
+export declare const SILENT_KINDS: readonly ["ack", "close", "topic"];
+export declare const MAX_TOPIC: 80;
+export declare function threadIdOf(at: string, salt?: number): string;
+export declare function topicOf(text: string): string | null;
 export declare const MAX_ASK_DEPTH: 3;
 export declare const MAX_PER_PAIR_PER_HOUR: 20;
 export declare const MAX_USED: 100;
@@ -39,11 +49,13 @@ export declare function appWithOwner(raw: unknown, owner: unknown): string | nul
 export declare function splitApp(signed: unknown): { app: string | null; owner: string | null };
 export declare function appendMail(
   text: string,
-  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null },
+  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "left" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null },
 ): { changes: CommentChange[]; error?: undefined } | { error: string; changes?: undefined };
 export declare function stripMail(text: string): string;
 export declare function newFor(events: MailEvent[], name: string, since: string | null): MailEvent[];
 export declare function describeEntry(event: MailEvent): string;
+/** The names in the note's mail now: whose newest join or leave line is a join. */
+export declare function joinedNames(events: readonly MailEvent[]): string[];
 export declare function pairCount(
   events: MailEvent[],
   from: string,

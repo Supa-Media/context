@@ -14,10 +14,12 @@ export function objectFirstBots(options) {
   if (reader === null || typeof reader.client?.botsState !== "function") return null;
   const { client, judged, log, workspaceId } = reader;
   return {
-    async state() {
+    async state({ scorecards = false, feedback = false } = {}) {
       try {
-        const answer = await client.botsState({ ...judged });
-        return answer?.served === true ? { week: answer.week, routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [] } : null;
+        const answer = await client.botsState({ ...judged, ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) });
+        return answer?.served === true
+          ? { week: answer.week, routines: answer.routines ?? [], usage: answer.usage ?? [], checks: answer.checks ?? [], inbox: answer.inbox ?? [], ...(Array.isArray(answer.scorecards) ? { scorecards: answer.scorecards } : {}), ...(Array.isArray(answer.feedback) ? { feedback: answer.feedback } : {}) }
+          : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
@@ -31,6 +33,28 @@ export function objectFirstBots(options) {
         if (answer?.served !== true) return null;
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
         return { items: Array.isArray(answer.items) ? answer.items : [], previousAt };
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /** A won't-reply close: `{closed}` items left the bot's queue, or null where unserved. */
+    async close(bot, path, { where = null, reason = null } = {}) {
+      if (typeof client.botsClose !== "function") return null;
+      try {
+        const answer = await client.botsClose({ ...judged, bot, path, where, reason });
+        return answer?.served === true ? { closed: Number(answer.closed) || 0 } : null;
+      } catch (error) {
+        log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /** A bot's kudos or critique: `{given, why?}`, or null where unserved. */
+    async feedback({ giver, to, kind, reason, path, link = null }) {
+      if (typeof client.botsFeedback !== "function") return null;
+      try {
+        const answer = await client.botsFeedback({ ...judged, giver, to, kind, reason, path, link });
+        return answer?.served === true ? { given: answer.given === true, ...(typeof answer.why === "string" ? { why: answer.why } : {}) } : null;
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

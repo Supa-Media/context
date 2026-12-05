@@ -107,8 +107,38 @@ export const ROBOTS_PATH = "/robots.txt";
 export const SITEMAP_URL = "https://context.lc/sitemap.xml";
 export const ROBOTS_TXT = `${APEX_ROBOTS_TXT}\nSitemap: ${SITEMAP_URL}\n`;
 
-export function robotsResponse(): Response {
-  return new Response(ROBOTS_TXT, {
+/**
+ * Hosts that are copies of the site, not the site: staging, a pull request's
+ * preview, and any `*.workers.dev` address. Search engines found
+ * staging.context.lc because it served the apex's robots.txt, which allows
+ * everything. Named positively, so context.lc, www.context.lc and tex.lc (Tex's
+ * own Worker, never this one) can never fall in by a pattern that is too wide.
+ */
+export function isNonProductionHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  return host === "staging.context.lc" || host.endsWith(".preview.context.lc") || host.endsWith(".workers.dev");
+}
+
+/** A non-production host's whole robots.txt: nothing to crawl. */
+export const NOINDEX_ROBOTS_TXT = "User-agent: *\nDisallow: /\n";
+
+/** The header every non-production response carries, the same refusal the share previews give. */
+export const NOINDEX_HEADER = "noindex, nofollow, noarchive, nosnippet";
+
+/**
+ * A non-production host's answer with `X-Robots-Tag` on it, so a page a
+ * crawler reaches by a link (robots.txt only stops crawling) is still kept
+ * out of the index. Every other host's answer is returned as it is.
+ */
+export function withNoindex(response: Response, hostname: string): Response {
+  if (!isNonProductionHost(hostname) || response.status === 101) return response;
+  const marked = new Response(response.body, response);
+  marked.headers.set("X-Robots-Tag", NOINDEX_HEADER);
+  return marked;
+}
+
+export function robotsResponse(hostname = "context.lc"): Response {
+  return new Response(isNonProductionHost(hostname) ? NOINDEX_ROBOTS_TXT : ROBOTS_TXT, {
     status: 200,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",

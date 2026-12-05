@@ -6,9 +6,11 @@ import {
   useOptionalLocalSearchParams,
 } from "../../app/useOptionalLocalSearchParams";
 import { resolveContextRoute, settingsFromQuery, type ConsoleRoute } from "../nav";
+import { settingsHomeFromQuery } from "../settings/sections";
 import { formerHandleRedirect } from "../formerHandles";
 import { trashFromQuery } from "../trash/TrashRouteContext";
 import { vaultFromQuery } from "../vault/route";
+import { texFromQuery } from "../aside/texAsk";
 import { mapFromQuery } from "../map/live/route";
 import { mailFromQuery } from "../mailPage/MailRouteContext";
 import { inboxFolder } from "../files/jobIcons/folderJobs";
@@ -37,9 +39,12 @@ export function useConsoleParams() {
     trash?: string | string[];
     meetings?: string | string[];
     vault?: string | string[];
+    tex?: string | string[];
     mail?: string | string[];
   }>();
   const openSettingsSection = settingsFromQuery(settingsParams.settings);
+  // Opened plainly (`?settings=home`): the list, with the default section behind it.
+  const openSettingsHome = settingsHomeFromQuery(settingsParams.settings);
   /*
     Where Stripe put them. `?checkout=done` says the payment page handed the
     browser back — which is a different fact from "the plan is active", because
@@ -62,7 +67,9 @@ export function useConsoleParams() {
   const vaultOpen = vaultFromQuery(settingsParams.vault, settingsParams.settings);
   // The Mail page, drawn where a note would be — see `mailPage/MailPage.tsx`.
   const mailOpen = mailFromQuery(settingsParams.mail);
-  return { quickParams, openSettingsSection, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen };
+  // Tex: the rail's tab, or a phone's Tex page (`aside/texAsk.ts`).
+  const texOpen = texFromQuery(settingsParams.tex);
+  return { quickParams, openSettingsSection, openSettingsHome, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
 }
 
 /**

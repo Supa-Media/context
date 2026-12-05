@@ -162,6 +162,18 @@ describe("a split row and a row made before, side by side with the switch off", 
     }
   });
 
+  test("a partial AI consent names what it leaves out, and what AI can still read (Dev, 2026-12-01)", async () => {
+    const { t, alice: owner, aliceWs, connectionId } = await alice("split");
+    expect((await asUser(t, owner).query(api.functions.googleClientsAccess.myGoogleAiAccess, { workspaceId: aliceWs }))[0]?.missing).toEqual([
+      { product: "gmail", reads: false },
+      { product: "calendar", reads: false },
+    ]);
+    // Gmail allowed, Calendar's read only: AI reads both, and only Calendar's changes wait.
+    await t.run((ctx) => ctx.db.patch(connectionId, { agentGrant: { encryptedRefreshToken: "sealed-not-real", scopes: [...IDENTITY_SCOPES, GMAIL_SCOPES[0], CALENDAR_OWNED_READ_SCOPE], grantedAt: Date.now() } }));
+    const [row] = await asUser(t, owner).query(api.functions.googleClientsAccess.myGoogleAiAccess, { workspaceId: aliceWs });
+    expect(row).toMatchObject({ aiAccess: "needed", missing: [{ product: "calendar", reads: true }] });
+  });
+
   test("the app never shows a new row waiting for AI access as read-only, which would offer a reconnect", async () => {
     const { t, alice: owner, aliceWs } = await alice("split");
     const rows = await asUser(t, owner).query(api.functions.googleConnect.listGoogleConnections, { workspaceId: aliceWs });

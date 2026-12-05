@@ -15,9 +15,9 @@
 
 import { ConvexError, v } from "convex/values";
 import { requireAuthId } from "./lib/signedIn";
-import { query } from "../_generated/server";
+import { query, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { recordAudit } from "./lib/audit";
 import { CHAT_HOMES_CLIENT_ID, touchesChatHomes } from "./lib/nodes/sealedChats";
 import {
@@ -181,7 +181,7 @@ export const recordEvent = internalMutation({
  * argument for the shape rather than against it: an entry has to be defended
  * on the details it actually carries, and adding one is where that happens.
  */
-const MEMBER_VISIBLE_DETAIL_ACTIONS: ReadonlySet<string> = new Set([
+export const MEMBER_VISIBLE_DETAIL_ACTIONS: ReadonlySet<string> = new Set([
   // `{ conflictCheck }` and `{ recoverable }`. No count, no identity.
   "file.create",
   "file.write",
@@ -282,6 +282,105 @@ function readsEveryPath(role: WorkspaceRole): boolean {
 }
 
 /**
+ * The rows `listEvents` answers with, for one reader, from the events it read.
+ *
+ * Split out of the handler so a test can count the reads it makes
+ * (`__tests__/auditActorReads.test.ts`); the handler checks membership and
+ * reads the events, and this decides what each row shows.
+ */
+export async function eventRows(
+  db: QueryCtx["db"],
+  events: Doc<"auditEvents">[],
+  userId: Id<"users">,
+  role: WorkspaceRole,
+) {
+  // **A row's `details` are the owner's unless the action is on the
+  // allow-list above.** The rule is inverted from the obvious direction on
+  // purpose: an action nobody classified is withheld rather than published,
+  // so the failure mode of forgetting to think about a new event is a member
+  // seeing less than they could have rather than more than they should.
+  //
+  // The event itself always stays. "Something changed the capture policy /
+  // shared this note / invited somebody, and who" is the question the trail
+  // exists to answer, and a member losing the row entirely would lose that.
+  //
+  // What that leaves visible on a withheld row: the action name, the actor
+  // and their email, the client id, and the timestamp.
+  //
+  // **`paths` is gated separately, and by a different question** -- see
+  // `readsEveryPath` above for the whole argument. In one line: `details`
+  // are classified per action because an action's details are the same shape
+  // for everybody, while a path is classified per *note*, and the thing that
+  // classifies a note is a manifest this transaction cannot read. So paths
+  // are released on the two grounds a query can actually verify -- the
+  // reader has `private` clearance, or the reader is the actor who supplied
+  // them.
+  const readsEveryDetail = role === "owner";
+
+  // Deliberately NOT `readsEveryDetail`, even though both are `owner` today.
+  // They are two different rules that happen to agree, and folding them into
+  // one boolean is how a future change to either silently moves the other.
+  const everyPath = readsEveryPath(role);
+
+  const actors = new Map<Id<"users">, Doc<"users"> | null>();
+  const actorOf = async (id: Id<"users">): Promise<Doc<"users"> | null> => {
+    if (actors.has(id)) return actors.get(id) ?? null;
+    const found = await db.get(id);
+    actors.set(id, found);
+    return found;
+  };
+
+  // In every workspace, a row about group Tex's chat notes is its actor's alone: not its paths, and not who acted,
+  // since that names a chat's people to the people who run the workspace (`lib/nodes/sealedChats.ts`). A row the
+  // homes' own client wrote is one too, with or without paths: naming a home's people records only a row's id.
+  const rows = [];
+  for (const event of events) {
+    const aboutHomes = (event.paths ?? []).some(touchesChatHomes) || event.actorClientId === CHAT_HOMES_CLIENT_ID;
+    if (aboutHomes && event.actorUserId !== userId) continue;
+    // Resolve the actor to something a human recognizes. An audit line that
+    // reads "j57f2… wrote 1-projects/foo.md" is not an answer to "who did
+    // this?", which is the only question the trail exists to answer.
+    //
+    // Each actor is read once per call and reused: a trail of 200 rows is a
+    // handful of people repeated, and every row after an actor's first would
+    // otherwise read the same user document again. A deleted actor is
+    // remembered as `null`, so it still gives `actorEmail: undefined`. The
+    // read stays after the chat homes skip, so a skipped row's actor is
+    // never read at all.
+    const actor =
+      event.actorUserId === undefined
+        ? null
+        : await actorOf(event.actorUserId);
+
+    // Note what this does NOT consult: `event.paths`, `event.action`, or
+    // anything else on the row. A reader who is neither the owner nor this
+    // row's actor gets the same answer whatever the row holds, which is the
+    // property that keeps the marker from being an oracle. A row with no
+    // actor -- ingestion, a scheduled job -- is nobody's own row, so it
+    // falls to the clearance leg, which is the closed direction.
+    const pathsWithheld =
+      !everyPath &&
+      !(event.actorUserId !== undefined && event.actorUserId === userId);
+
+    rows.push({
+      eventId: event._id,
+      actorUserId: event.actorUserId,
+      actorEmail: actor?.email,
+      actorClientId: event.actorClientId,
+      action: event.action,
+      paths: pathsWithheld ? [] : event.paths,
+      pathsWithheld,
+      at: event.at,
+      details:
+        readsEveryDetail || MEMBER_VISIBLE_DETAIL_ACTIONS.has(event.action)
+          ? event.details
+          : undefined,
+    });
+  }
+  return rows;
+}
+
+/**
  * Read a workspace's audit trail, newest first.
  *
  * Any member may read it, including read-only members: the point of an audit
@@ -347,34 +446,6 @@ export const listEvents = query({
     const membership = await getMembership(ctx, args.workspaceId, userId);
     if (membership === null) throw workspaceNotFound();
 
-    // **A row's `details` are the owner's unless the action is on the
-    // allow-list above.** The rule is inverted from the obvious direction on
-    // purpose: an action nobody classified is withheld rather than published,
-    // so the failure mode of forgetting to think about a new event is a member
-    // seeing less than they could have rather than more than they should.
-    //
-    // The event itself always stays. "Something changed the capture policy /
-    // shared this note / invited somebody, and who" is the question the trail
-    // exists to answer, and a member losing the row entirely would lose that.
-    //
-    // What that leaves visible on a withheld row: the action name, the actor
-    // and their email, the client id, and the timestamp.
-    //
-    // **`paths` is gated separately, and by a different question** -- see
-    // `readsEveryPath` above for the whole argument. In one line: `details`
-    // are classified per action because an action's details are the same shape
-    // for everybody, while a path is classified per *note*, and the thing that
-    // classifies a note is a manifest this transaction cannot read. So paths
-    // are released on the two grounds a query can actually verify -- the
-    // reader has `private` clearance, or the reader is the actor who supplied
-    // them.
-    const readsEveryDetail = membership.role === "owner";
-
-    // Deliberately NOT `readsEveryDetail`, even though both are `owner` today.
-    // They are two different rules that happen to agree, and folding them into
-    // one boolean is how a future change to either silently moves the other.
-    const everyPath = readsEveryPath(membership.role);
-
     const limit = requireLimit(args.limit);
 
     const events = await ctx.db
@@ -383,46 +454,6 @@ export const listEvents = query({
       .order("desc")
       .take(limit);
 
-    // In every workspace, a row about group Tex's chat notes is its actor's alone: not its paths, and not who acted,
-    // since that names a chat's people to the people who run the workspace (`lib/nodes/sealedChats.ts`). A row the
-    // homes' own client wrote is one too, with or without paths: naming a home's people records only a row's id.
-    const rows = [];
-    for (const event of events) {
-      const aboutHomes = (event.paths ?? []).some(touchesChatHomes) || event.actorClientId === CHAT_HOMES_CLIENT_ID;
-      if (aboutHomes && event.actorUserId !== userId) continue;
-      // Resolve the actor to something a human recognizes. An audit line that
-      // reads "j57f2… wrote 1-projects/foo.md" is not an answer to "who did
-      // this?", which is the only question the trail exists to answer.
-      const actor =
-        event.actorUserId === undefined
-          ? null
-          : await ctx.db.get(event.actorUserId);
-
-      // Note what this does NOT consult: `event.paths`, `event.action`, or
-      // anything else on the row. A reader who is neither the owner nor this
-      // row's actor gets the same answer whatever the row holds, which is the
-      // property that keeps the marker from being an oracle. A row with no
-      // actor -- ingestion, a scheduled job -- is nobody's own row, so it
-      // falls to the clearance leg, which is the closed direction.
-      const pathsWithheld =
-        !everyPath &&
-        !(event.actorUserId !== undefined && event.actorUserId === userId);
-
-      rows.push({
-        eventId: event._id,
-        actorUserId: event.actorUserId,
-        actorEmail: actor?.email,
-        actorClientId: event.actorClientId,
-        action: event.action,
-        paths: pathsWithheld ? [] : event.paths,
-        pathsWithheld,
-        at: event.at,
-        details:
-          readsEveryDetail || MEMBER_VISIBLE_DETAIL_ACTIONS.has(event.action)
-            ? event.details
-            : undefined,
-      });
-    }
-    return rows;
+    return await eventRows(ctx.db, events, userId, membership.role);
   },
 });

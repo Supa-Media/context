@@ -18,6 +18,8 @@ export function createMailRoutes(grantForAccessToken, coveredContexts) {
   const mailboxes = new Map();
   // The Tex-in-mail asks the gateway made (`/gateway/mail/tex`), as `apps/convex/functions/noteMail.ts` `askTexMail` takes them.
   const texAsks = [];
+  // The hand-overs the gateway asked for (`/gateway/mail/hand-over`), from `setup_bot` and `bind_bot`.
+  const handOvers = [];
   const devices = { asks: [], answer: { name: "Claude Code · repo", os: "linux" }, machines: new Map() };
   let counter = 0;
   const view = ({ mailboxId, workspaceId, path, name, readThrough }) => ({ mailboxId, workspaceId, path, name, readThrough });
@@ -51,6 +53,7 @@ export function createMailRoutes(grantForAccessToken, coveredContexts) {
     const row = {
       mailboxId: `mb_${(++counter).toString(16).padStart(16, "0")}`,
       grantId: grant.grantId,
+      userId: grant.userId,
       clientId: grant.clientId,
       ownerWorkspaceId: grant.workspaceId,
       workspaceId: body.workspaceId,
@@ -77,6 +80,35 @@ export function createMailRoutes(grantForAccessToken, coveredContexts) {
       devices.asks.push({ accessToken: body.accessToken, workspaceId: body.workspaceId, code: body.code });
       if (typeof devices.answer.status === "number") return new Response(JSON.stringify({ code: "REFUSED" }), { status: devices.answer.status });
       return devices.answer;
+    }
+    if (path === "/gateway/mail/leave") {
+      // This grant's own joins on the note, all or `name`'s (`noteMail.ts` `leaveMailbox`).
+      const grant = await grantForAccessToken(body.accessToken);
+      if (!grant) return { error: "refused" };
+      const left = [];
+      for (const [id, row] of mailboxes) {
+        if (row.grantId !== grant.grantId || row.workspaceId !== body.workspaceId || row.path !== body.path) continue;
+        if (body.name !== undefined && row.name !== body.name) continue;
+        mailboxes.delete(id);
+        left.push(row.name);
+      }
+      return { left: [...new Set(left)] };
+    }
+    if (path === "/gateway/mail/hand-over") {
+      // Another person's joins under the bot's name, held by its earlier logins, move to this login (`noteMail.ts` `handOverBotJoins`).
+      const grant = await grantForAccessToken(body.accessToken);
+      const reach = grant ? coveredContexts(grant).some((entry) => entry.workspaceId === body.workspaceId) : false;
+      if (!reach || !NAME.test(body.name)) return { error: "refused" };
+      const from = Array.isArray(body.fromGrants) ? body.fromGrants : [];
+      handOvers.push({ workspaceId: body.workspaceId, name: body.name, fromGrants: from });
+      let moved = 0;
+      for (const row of mailboxes.values()) {
+        if (row.workspaceId !== body.workspaceId || row.name !== body.name || row.grantId === grant.grantId || row.userId === grant.userId) continue;
+        if (!from.includes(row.grantId)) continue;
+        Object.assign(row, { grantId: grant.grantId, userId: grant.userId, clientId: grant.clientId, jobId: undefined, machineId: undefined });
+        moved += 1;
+      }
+      return { moved };
     }
     if (path === "/gateway/mail/get") {
       const row = await own(body);
@@ -115,5 +147,5 @@ export function createMailRoutes(grantForAccessToken, coveredContexts) {
     return undefined;
   }
 
-  return { handle, mailboxes, devices, joinAnswers, texAsks };
+  return { handle, mailboxes, devices, joinAnswers, texAsks, handOvers };
 }

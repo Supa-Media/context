@@ -167,7 +167,7 @@ function mockConsoleData(): never {
 
   return {
     demo: false,
-    viewer: { name: "@fixture-person-1", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@fixture-person-1", initial: "A" },
     contexts: [
       {
         id: "w1",
@@ -185,8 +185,6 @@ function mockConsoleData(): never {
     clients: [],
     storage: null,
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files,
     // Required on `ConsoleData`, and read by the status strip and the phone's
     // tree footer for how much of this context is indexed. `status: null` is

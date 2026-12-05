@@ -129,7 +129,7 @@ describe("signing in", () => {
     mockEntered.length = 0;
     mockStatus = "admitted";
     const view = mount();
-    expect(view.text()).toContain("Invite only for now");
+    expect(view.text()).not.toMatch(/invite only|waitlist/i);
     await view.type("login-email", "Seyi@Example.com ");
     await view.press("login-submit");
     // No landing page was drawn, so none is sent (`features/auth/landingPage.ts`); the first touch is, with no referrer.
@@ -138,6 +138,11 @@ describe("signing in", () => {
     // Six digits and ten minutes are `@supa-media/convex`'s, not ours to change.
     expect(view.text()).toContain("six-digit code");
     expect(view.text()).toContain("ten minutes");
+    // What comes after the code depends on the account (a phone, a Gmail, a name, or straight in), so the code screen
+    // promises none of them (Urkel's onboarding audit, 2026-12-01: it promised a name, and the next page asked for a
+    // phone number).
+    expect(view.text()).not.toMatch(/\bNext:/);
+    expect(view.text()).not.toMatch(/pick the name/i);
     view.unmount();
   });
 
@@ -365,7 +370,7 @@ describe("the request screen on a phone", () => {
   test("says what happens in plain words", () => {
     atWidth(390);
     const view = mount();
-    expect(view.text()).toContain("Already in? We'll email you a code. Not yet? We'll add you to the waitlist.");
+    expect(view.text()).toContain("We'll email you a code to sign in or create your account.");
     expect(view.text()).not.toContain("control plane");
     // The phone check can be skipped (Dev2, 2026-10-29), so email never promises one is needed.
     expect(view.text()).not.toContain("You'll still need a phone number");

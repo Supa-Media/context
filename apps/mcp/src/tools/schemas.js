@@ -28,6 +28,7 @@ import { workspaceToolDefinitions } from "./schemas/workspaces.js";
 import { connectorToolDefinitions } from "./schemas/connectors.js";
 import { dreamToolDefinitions } from "./schemas/dreams.js";
 import { runModelToolDefinitions } from "./schemas/runModel.js";
+import { texLineToolDefinitions } from "./schemas/texLine.js";
 import { fillDatesToolDefinitions } from "./schemas/fillDates.js";
 import { areaToolDefinitions } from "./schemas/areas.js";
 import { deviceToolDefinitions } from "./schemas/devices.js";
@@ -61,6 +62,7 @@ export function baseToolDefinitions() {
     ...fillDatesToolDefinitions(),
     ...areaToolDefinitions(),
     ...deviceToolDefinitions(),
+    ...texLineToolDefinitions(),
     ...attentionToolDefinitions(),
     ...v2ToolDefinitions(),
   ];

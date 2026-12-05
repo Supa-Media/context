@@ -564,6 +564,8 @@ describe("every route is reachable, or says why not", () => {
       "/data/shopify/callback",
       // Shopify opens Context here after an install from the App Store or a store's admin (2026-11-29).
       "/data/shopify/install",
+      // Staff only: supa.media developers on previews and staging, behind Cloudflare Access (2026-12-01).
+      "/dev-sign-in",
       "/e2e-fixture",
       "/invite/[token]",
       /*

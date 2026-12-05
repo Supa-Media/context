@@ -38,7 +38,7 @@ export const HOME_DESCRIPTION =
  * interpolated, so there is nothing to escape but `<` (a `</script>` in a
  * future edit would otherwise close the block).
  */
-const HOME_STRUCTURED_DATA = JSON.stringify({
+export const HOME_STRUCTURED_DATA = JSON.stringify({
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -77,6 +77,14 @@ const HOME_STRUCTURED_DATA = JSON.stringify({
     faqJsonLd(HOME_FAQ, `${ORIGIN}/#faq`),
   ],
 }).replace(/</g, "\\u003c");
+
+/**
+ * The homepage's JSON-LD as one element. The crawler card carries it, and so
+ * does the app shell at `/` (`injectHomeHead` in `../homeSite.ts`), so a search
+ * engine that renders the SPA reads the same facts as one that gets the card.
+ * A data block, never run, so the shell's `script-src` does not apply to it.
+ */
+export const HOME_STRUCTURED_DATA_SCRIPT = `<script type="application/ld+json">${HOME_STRUCTURED_DATA}</script>`;
 
 /**
  * The favicon set, absolute so the tags mean the same on every host that
@@ -223,6 +231,7 @@ export function normalisePath(pathname: string): string {
  */
 export function previewFor(pathname: string): PreviewMeta {
   if (CONNECT_SLACK_LINK.test(normalisePath(pathname))) return CONNECT_SLACK_PREVIEW;
+  if (TEX_SIGN_IN_LINK.test(normalisePath(pathname))) return TEX_SIGN_IN_PREVIEW;
   return PREVIEW_ROUTES.get(normalisePath(pathname)) ?? GENERIC_PREVIEW;
 }
 
@@ -245,6 +254,22 @@ const CONNECT_SLACK_PREVIEW: PreviewMeta = Object.freeze({
   canonical: `${ORIGIN}/`,
   imageAlt: "The Slack logo and Tex.",
   imageUrl: `${ORIGIN}${CONNECT_SLACK_CARD_PATH}`,
+  robots: "noindex, nofollow",
+});
+
+/**
+ * The link Tex texts when someone's notes are ready, which signs them in and opens Connect Gmail
+ * (`/signin/<token>`, `functions/lib/gatewayRoutes/agentTexts.ts`). Mid-setup it unfurled as Context's home card,
+ * so it looked like another product (Sayo, through Billy, 2026-12-01). It shows Tex's own card, frozen like the
+ * Slack one: the token is never read, so nothing about whose link it is reaches the card.
+ */
+const TEX_SIGN_IN_LINK = /^\/signin\/[A-Za-z0-9_-]{16,128}$/;
+const TEX_SIGN_IN_PREVIEW: PreviewMeta = Object.freeze({
+  title: "Connect your Gmail to Tex",
+  description: "Tap to sign in and connect your Gmail. Tex is who you text; Context is where your notes live.",
+  canonical: `${ORIGIN}/`,
+  imageAlt: "Tex.",
+  imageUrl: "https://tex.lc/og/tex-card.png",
   robots: "noindex, nofollow",
 });
 
@@ -303,7 +328,7 @@ export function renderPreviewHtml(meta: PreviewMeta): string {
   // Somebody's website keeps its own icon; only Context's pages link ours.
   const icons = meta.siteName === undefined ? ICON_LINKS : "";
   const jsonLd = meta.structuredData
-    ? `\n  <script type="application/ld+json">${HOME_STRUCTURED_DATA}</script>`
+    ? `\n  ${HOME_STRUCTURED_DATA_SCRIPT}`
     : "";
   const robots = meta.robots
     ? `\n  <meta name="robots" content="${escapeHtml(meta.robots)}">`

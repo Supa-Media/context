@@ -35,6 +35,30 @@ function clientOf(via) {
 }
 
 /**
+ * The bot a line names: its short name on one line, or null for a line with none (every line before bots were
+ * named).
+ *
+ * Flattened the way `normalizeSummary` flattens a note's summary, and for the same reason: a bot's name is its
+ * card's `holder:`, which is note content, and the front matter reader understands `\n` inside a quoted value. The
+ * name is drawn straight into `- **HH:MM** <who> revised …`, next to the machine copy of the entry, so a name over
+ * two lines would put whatever the card's writer chose into the file as a line of its own. Every other place a
+ * display name reaches a line already does this: `appName` for a mail line, `sanitizeAuthor` for a comment,
+ * `normalizeClientName` where a stranger's client name arrives. Applied on the way in and on the way out
+ * (`botField`), so a file written before this reads back as one line too.
+ */
+function botOf(bot) {
+  if (typeof bot !== "string") return null;
+  const name = bot
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ")
+    .replace(/[<>`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80)
+    .trim();
+  return name === "" ? null : name;
+}
+
+/**
  * Who a line is about, in the possessive form the meeting asked for.
  *
  * "@sayo's Claude" rather than a client id, because the distinction that
@@ -42,6 +66,10 @@ function clientOf(via) {
  * at the context — "oh, Shyoh's Claude did this".
  */
 function actorLabel(entry) {
+  // A login bound as a bot signs as the bot, by its own name: "Billy revised billy", never "@shyoh's Cursor" (Seyi,
+  // 2026-12-03: "bots aren't commenting as their identity and instead commenting as their models").
+  const bot = botOf(entry.bot);
+  if (bot) return bot;
   const by = entry.by || null;
   const via = clientOf(entry.via);
   if (by && via) return `${by}'s ${via}`;
@@ -50,4 +78,10 @@ function actorLabel(entry) {
   return "Someone";
 }
 
-module.exports = { CONSOLE_CLIENT_NAME, actorLabel, clientOf };
+/** `{ bot }` for an entry whose line names a bot, else nothing: the field is absent on every line from before bots were named. */
+function botField(bot) {
+  const name = botOf(bot);
+  return name ? { bot: name } : {};
+}
+
+module.exports = { CONSOLE_CLIENT_NAME, actorLabel, botField, botOf, clientOf };

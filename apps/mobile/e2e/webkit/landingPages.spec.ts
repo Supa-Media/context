@@ -19,9 +19,9 @@ test("/ is page a: Dev2's words first, the sign-up, the editor, free workspaces,
   expect(wide).toBeLessThanOrEqual(1);
   // The sign-up is open from the start, asks for an email (tex.lc is the
   // texting one), and its button says what it does.
-  await expect(page.getByLabel("Join the waitlist")).toHaveAttribute("type", "email");
+  await expect(page.getByLabel("Sign in or sign up")).toHaveAttribute("type", "email");
   await expect(page.locator(".tp-cc")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Join the waitlist" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get started" })).toBeVisible();
   await expect(page.getByRole("region", { name: "The Context editor, with an example note" })).toContainText("Supper club");
   await expect(page.getByRole("heading", { name: "A workspace for each part of your life. Free." })).toBeAttached();
   await expect(page.getByRole("link", { name: "Meet Tex at tex.lc →" })).toHaveAttribute("href", "https://tex.lc");
@@ -34,7 +34,7 @@ test("making a workspace goes to the sign-up", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("[data-landing=a]")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("link", { name: "Make your first workspace" }).click();
-  await expect(page.getByRole("button", { name: "Join the waitlist" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Get started" })).toBeInViewport();
 });
 
 test("the sign-up is in the first screen, on a laptop and on a phone, and nothing is wider than the screen", async ({ page }) => {
@@ -51,7 +51,7 @@ test("the sign-up is in the first screen, on a laptop and on a phone, and nothin
     const wide = await page.locator(".np").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(wide).toBeLessThanOrEqual(1);
     const field = await page.locator(".tp-field").evaluate((el) => el.getBoundingClientRect());
-    const join = await page.getByRole("button", { name: "Join the waitlist" }).evaluate((el) => el.getBoundingClientRect());
+    const join = await page.getByRole("button", { name: "Get started" }).evaluate((el) => el.getBoundingClientRect());
     expect(join.bottom).toBeLessThanOrEqual(height);
     if (width < 600) {
       // The button sits under the field, so the address has the whole width.

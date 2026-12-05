@@ -17,7 +17,6 @@ import { internalQuery, type QueryCtx } from "../_generated/server";
 import { calendarConnectEnabled } from "./calendarConnect";
 import { mailConnectEnabled } from "./googleConnect";
 import { isDue, productBackingOff, SYNC_STALL_MS, syncableProductsOf } from "./lib/googleSchedule";
-import { HEARTBEAT_LEASE_MS } from "./lib/heartbeats/model";
 
 /** The sweep's own batch size (`googleSync.ts`). */
 const SWEEP_BATCH = 50;
@@ -30,35 +29,18 @@ function bump(counts: Record<string, number>, key: string) {
   counts[key] = (counts[key] ?? 0) + 1;
 }
 
-/** Where a workspace's check-in stands, as one of a few fixed words. */
+/**
+ * Whether a workspace's check-in ran in the last hour, from its own audit row.
+ * When the next is due is Tex's own schedule's now (its `/jobs/signal` health counts).
+ */
 async function checkInState(ctx: QueryCtx, workspaceId: Id<"workspaces">, now: number): Promise<string> {
-  const beat = await ctx.db
-    .query("texHeartbeats")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .first();
-  if (beat === null) return "noCheckIns";
   const ran = (
     await ctx.db
       .query("auditEvents")
       .withIndex("by_workspace_at", (q) => q.eq("workspaceId", workspaceId).gte("at", now - HOUR))
       .take(500)
   ).some((event) => event.action === "heartbeat.run");
-  if (ran) return "ranLastHour";
-  if (beat.nextBeatAt === null) return "waitingForText";
-  if (beat.nextBeatAt <= now) return "overdue";
-  return beat.nextBeatAt - now < HOUR ? "dueWithinHour" : "dueLater";
-}
-
-/** Every check-in row, as counts: how the last one ended, how long ago it looked, whether one is running now. */
-async function checkIns(ctx: QueryCtx, now: number): Promise<Record<string, number>> {
-  const counts: Record<string, number> = {};
-  for (const beat of await ctx.db.query("texHeartbeats").take(DUE_SCAN)) {
-    bump(counts, `lastOutcome:${beat.lastOutcome ?? "none"}`);
-    const since = beat.lastBeatAt === undefined ? Infinity : now - beat.lastBeatAt;
-    bump(counts, since < HOUR ? "lookedUnder1h" : since < 6 * HOUR ? "looked1to6h" : since < 24 * HOUR ? "looked6to24h" : "lookedOver24h");
-    if (beat.claimedAt !== undefined && now - beat.claimedAt < HEARTBEAT_LEASE_MS) bump(counts, "runningNow");
-  }
-  return counts;
+  return ran ? "ranLastHour" : "notInLastHour";
 }
 
 export const report = internalQuery({
@@ -112,7 +94,7 @@ export const report = internalQuery({
     const gmailQuotaUsed: Record<string, number> = {};
       const gmailFailure: Record<string, number> = {};
     const gmailWroteLastHour: Record<string, number> = {};
-    // For a mailbox that wrote lately: whether its owner's check-in was brought forward and ran (`lib/heartbeats/mail.ts`).
+    // For a mailbox that wrote lately: whether its owner's check-in was brought forward and ran (Tex's own schedule, told by `lib/texCheckIn.ts`).
     const checkInAfterMail: Record<string, number> = {};
     let openClaims = 0;
     let staleClaims = 0;
@@ -164,7 +146,6 @@ export const report = internalQuery({
       gmailFailure,
       gmailWroteLastHour,
       checkInAfterMail,
-      checkIns: await checkIns(ctx, now),
       health: Object.fromEntries(
         Object.entries(
           live.reduce<Record<string, number>>((counts, row) => {

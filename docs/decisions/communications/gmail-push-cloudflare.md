@@ -36,9 +36,11 @@ is not repeated).
    and its push is dropped without reaching the control plane.
 4. One call to the control plane, `POST /gateway/gmail-push/landed`
    (gateway secret), which asks the `mail.in-notes` flag for the mailbox's
-   owner and runs `lookSoonForMail`'s rules unchanged: two minutes to settle,
-   at most one look an hour started by mail, 08:00 by night, none once
-   today's three check-in texts are used. It writes `nextBeatAt`, and brings
+   owner and tells Tex's check-in schedule that mail landed (since
+   2026-12-01, `tellTexOfMail`; [tex-service](../texting-assistant/tex-service.md)),
+   which keeps the rules: two minutes to settle, at most one look an hour
+   started by mail, 08:00 by night, none once today's three check-in texts
+   are used. It brings
    forward the mailbox's group-chat mail looks and `wake: mail` routines
    (`wakeMailRoutines`, `lib/routines/wake.ts`: a minute out, never within
    five minutes of the last look), as the old Convex receiver did.

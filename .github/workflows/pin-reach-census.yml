@@ -1,0 +1,55 @@
+# Count what an account that reaches @context-lc through the pin alone can read there (Steve Jobs, 2026-12-02:
+# a brand-new account lists the pinned workspace; check the stored access, not the display;
+# `docs/decisions/privacy-and-sharing/all-context-users.md`).
+#
+# Manual only, read only. It runs `functions/pinReachCensus:run`, which answers counts only, by top-level folder of
+# the pinned workspace, never a person, an id or a note: this repository is public, and so is this job's log.
+# The job fails when pin readers do not yet read as guests, when any note under a folder that holds people's
+# words is open to them, or when the walk stopped at its row cap and so counted only part of the workspace.
+name: Pin reach census
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment to count."
+        type: choice
+        options:
+          - staging
+          - production
+        default: production
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Count what a pin reader can read
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+          answer=$(npx convex run functions/pinReachCensus:run '{}' 2>/dev/null)
+          echo "census: $(echo "$answer" | jq -c .)"
+          if [ "$(echo "$answer" | jq -r '.pinned')" != "true" ]; then echo "no pinned workspace here"; exit 0; fi
+          # A walk that stopped at the row cap counted part of the workspace, so its zeroes prove nothing.
+          if [ "$(echo "$answer" | jq -r '.truncated')" != "false" ]; then echo "::error::the census stopped at the row cap; raise it and run again"; exit 1; fi
+          if [ "$(echo "$answer" | jq -r '.switchOn')" != "true" ]; then echo "::error::pin readers still read at team"; exit 1; fi
+          open=$(echo "$answer" | jq '[.sensitive[]] | add')
+          if [ "$open" != "0" ]; then echo "::error::$open sensitive notes are open to every account"; exit 1; fi

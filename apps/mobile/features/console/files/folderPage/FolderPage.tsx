@@ -40,6 +40,9 @@ import type { FileEntry } from "../types";
 import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
+import { ProjectCounts } from "./ProjectCounts";
+import { ranksKey, ranksOf } from "./rankOrder";
+import { projectsLook, useProjectsRedesign } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
 
 import { makeItTaskStatus, tasksWithSubtasks } from "./taskBasics";
@@ -125,6 +128,7 @@ export function FolderPage({
   titleActions,
   files,
   listings,
+  onRanks,
 }: {
   folder: string;
   /** The listing as `FolderView` draws it: placeholder dropped, in the tree's order. */
@@ -156,9 +160,12 @@ export function FolderPage({
   files: ReactNode;
   /** The file browser's listings: the Areas page finds the data folder's metrics by them. */
   listings?: RowNesting;
+  /** With the Projects redesign on, the ranks the List sorts its rows by (`rankOrder.ts`); null when it draws the tree's order. */
+  onRanks?: (ranks: ReadonlyMap<string, number> | null) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const loaded = useFolderNotes(host, folder);
+  const redesign = useProjectsRedesign();
   // What the List itself just wrote, drawn before the device's copy and the listing catch up.
   const pending = usePendingNotes(folder, loaded.notes, rows);
   const notes = pending.notes;
@@ -185,6 +192,9 @@ export function FolderPage({
   const projectsParent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
   /** The rows here are projects: the Projects folder, or a folder of projects in it with no status of its own. */
   const projectRows = folder === projectsRoot || (projectsParent === projectsRoot && textOf(frontNoteOf(folder, notes ?? NO_NOTES)?.properties ?? {}, "status") === "");
+  // Read by the cards, rows, sort and faces this page draws: only the Projects folder's own rows are drawn the new way.
+  const drawsRedesign = redesign && projectRows;
+  projectsLook.redesign = drawsRedesign;
   /** This page is a project: directly in the Projects folder, or in a folder of projects there. */
   const projectPage =
     projectsRoot !== "" &&
@@ -194,6 +204,14 @@ export function FolderPage({
     [described, folder],
   );
   const { items, skipped } = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
+  // The List draws the listing in the tree's order: with the redesign on, it is told the ranks to put first.
+  const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
+  const ranksSaid = ranks === null ? null : ranksKey(ranks);
+  useEffect(() => {
+    onRanks?.(ranks);
+    // Told again only when the ranks change, not on every new map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ranksSaid, onRanks]);
   // The folder's status list says what its children's statuses mean; its parent's, what its own means.
   const statuses = useMemo(() => folderStatuses(folder, notes ?? []), [folder, notes]);
   const parentFolder = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
@@ -204,7 +222,9 @@ export function FolderPage({
   // The Board draws tasks only: a child with no status is a note, not a card; the Backlog folder is its rail.
   const groups = useMemo(
     () => groupFolderItems(items.filter((item) => item.status !== "" && item.path !== parkedIn?.path), "status", list),
-    [items, list, parkedIn],
+    // The redesign sorts ranked projects first (`compareTasks`), so a change of the flag sorts again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, list, parkedIn, drawsRedesign],
   );
   const people = host?.people;
   const choices = useMemo(() => {
@@ -541,6 +561,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
+      {drawsRedesign && !waiting && (view === "list" || view === "board") ? <ProjectCounts bands={bands} parked={parked} compact={compact} now={now} /> : null}
       <PanelBeside panel={beside} pageWidth={pageWidth} wide={view === "board" || wideAreas !== null} mainWidth={wideBoard ?? wideAreas} panelWidth={seats ? AREA_PANEL_WIDTH : null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />

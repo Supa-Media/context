@@ -24,8 +24,10 @@
 
 import { cronJobs } from "convex/server";
 import { internal } from "./_generated/api";
+import { paceForPreview } from "./functions/lib/previewCrons";
 
-const crons = cronJobs();
+// On a per-branch preview every job below runs at most hourly (`functions/lib/previewCrons.ts`).
+const crons = paceForPreview(cronJobs());
 
 /**
  * Sweep spent and abandoned authorization requests.
@@ -82,6 +84,8 @@ crons.interval(
 // Each person's feature flags in their person object, pushed again only where the set moved (`functions/flagObjects.ts`):
 // a failed push, a person switched since, a new account, a flag launched or removed in code.
 crons.interval("reconcile feature flags in person objects", { hours: 1 }, internal.functions.flagObjects.reconcile, {});
+/** A personal workspace that never got its five starting folders gets them (`functions/layoutHeal.ts`). */
+crons.interval("lay out starting folders that never landed", { hours: 1 }, internal.functions.layoutHeal.relayMissingLayouts, {});
 crons.interval("stamp share links with their note's id", { hours: 24 }, internal.functions.shares.stampEntryNoteIds, {});
 
 /**
@@ -101,24 +105,13 @@ crons.interval("re-check revoked Google grants", { hours: 24 }, internal.functio
  */
 crons.interval("read Gmail send-as addresses", { hours: 1 }, internal.functions.gmailSendAs.refreshDue, {});
 
-crons.interval("arm Tex's first dreams", { hours: 24 }, internal.functions.dreams.armLinkedDreams, {});
-
 /**
- * And a first look, now, for anyone Tex texts with who still has no
- * `tex/about.md` (`functions/lib/dreams/firstLook.ts`): once each, and only
- * a schedule row.
+ * A first look for every bound group chat that has none (`lib/textGroupLooks.ts`).
+ * Only a schedule row; whether it runs, and as whom, is asked again when it is
+ * handed out. A person's own dreams, check-ins and housekeeping are on Tex's
+ * own schedule (`lib/texCheckIn.ts`), not here.
  */
-crons.interval("give Tex's people a first look", { hours: 1 }, internal.functions.dreams.armFirstLooks, {});
-
-/**
- * The same for Tex's daytime check-in (`functions/heartbeats.ts`): a first one
- * for everyone with a linked phone who has none. Only a schedule row; whether
- * it runs, and as whom, is asked again when it is handed out.
- */
-crons.interval("arm Tex's first check-ins", { hours: 24 }, internal.functions.heartbeats.armLinkedHeartbeats, {});
-
-/** And for Tex's daily housekeeping (`functions/housekeeping.ts`). */
-crons.interval("arm Tex's first housekeeping", { hours: 24 }, internal.functions.housekeeping.armLinkedHousekeeping, {});
+crons.interval("arm group chats' first looks", { hours: 24 }, internal.functions.heartbeats.armChatLooks, {});
 
 /**
  * Empty the trash: erase for good what has been in a keyed workspace's trash
@@ -365,6 +358,13 @@ crons.interval(
  * Hourly, because the attempt's own deadline is fifteen minutes and a
  * credential nobody is using should not wait a day to stop existing.
  */
+crons.interval(
+  "retry managed buckets that never landed",
+  { minutes: 10 },
+  internal.functions.backupPending.retryPendingBackups,
+  {},
+);
+
 crons.interval(
   "sweep abandoned bucket provisioning",
   { hours: 1 },

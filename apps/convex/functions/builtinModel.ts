@@ -16,8 +16,8 @@
  * Only a grant for the texting client or the routine runner may start one: a
  * routine is the same assistant answering on a schedule instead of a text, and
  * is counted against the same cap on the workspace it runs in, and so is Tex's
- * nightly dream (`lib/dreams/`), one turn a night, and its daytime check-in
- * (`lib/heartbeats/`), at most three looks a day. The app's own
+ * nightly dream (Tex's own schedule), one turn a night, and its daytime check-in
+ * (the same), at most three looks a day. The app's own
  * agent panel is refused here, so since 2026-10-10 it has no model at all;
  * widening this set to it is a product decision, not a line here.
  *
@@ -65,9 +65,9 @@ import { GLM_MODEL } from "./lib/jev/models";
 import { TEXTS_CLIENT_ID } from "./textLinks";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
 import { ROUTINES_CLIENT_ID } from "./lib/routines/model";
-import { DREAMS_CLIENT_ID } from "./lib/dreams/model";
-import { HEARTBEAT_CLIENT_ID } from "./lib/heartbeats/model";
-import { HOUSEKEEPING_CLIENT_ID } from "./lib/housekeeping/model";
+import { DREAMS_CLIENT_ID } from "./lib/texJobClients";
+import { HEARTBEAT_CLIENT_ID } from "./lib/texJobClients";
+import { HOUSEKEEPING_CLIENT_ID } from "./lib/texJobClients";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";

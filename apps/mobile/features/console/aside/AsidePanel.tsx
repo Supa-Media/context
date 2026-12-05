@@ -56,6 +56,7 @@ export function AsidePanel({
   texSeen = null,
   vault = null,
   vaultAt = null,
+  texAt = null,
 }: {
   /**
    * The open workspace's vault, for the Vault tab: its id. `null` with no
@@ -65,6 +66,8 @@ export function AsidePanel({
   vault?: { workspaceId: string } | null;
   /** When something last asked for the Vault tab (`?vault=1`), a counter as `started` is. */
   vaultAt?: number | null;
+  /** When something last asked for the Tex tab (`?tex=1`), a counter as `started` is. */
+  texAt?: number | null;
   /** The workspaces whose meeting notes the Meetings tab lists under Past; `null` where there is no control plane. */
   pastFrom?: readonly PastWorkspace[] | null;
   /**
@@ -131,6 +134,9 @@ export function AsidePanel({
   useEffect(() => {
     if (changedSinceSeen("vaultAt", vaultAt) && vaultAt !== null) setChosen("vault");
   }, [vaultAt, setChosen]);
+  useEffect(() => {
+    if (changedSinceSeen("texAt", texAt) && texAt !== null) setChosen("tex");
+  }, [texAt, setChosen]);
 
   /*
     The map opening brings its Activity forward, and a note clicked on it

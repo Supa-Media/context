@@ -5,7 +5,9 @@ import { AiLibraryFixture } from "./AiLibraryFixture";
 import { FeaturesFixture } from "./FeaturesFixture";
 import { DomainFixture } from "./DomainFixture";
 import { MailFixture } from "./MailFixture";
+import { CommentCardFixture } from "./CommentCardFixture";
 import { MailPageFixture } from "./MailPageFixture";
+import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
 import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
@@ -86,6 +88,8 @@ export interface FixtureParams {
   site?: string | string[];
   /** `screen=projects`: how many milliseconds a note's words take to arrive, as the bucket's do. */
   slow?: string | string[];
+  /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
+  redesign?: string | string[];
   failed?: string | string[];
   available?: string | string[];
   /** `screen=resume`: which Resume surface to draw. See `ResumeFixture`. */
@@ -110,7 +114,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // A projects folder's List, Board and side peek on an in-memory folder. See its own header.
   if (first(params.screen) === "projects") {
     const slow = Number(first(params.slow) ?? "0");
-    return <ProjectsFixture member={first(params.role) === "member"} slowBodies={Number.isFinite(slow) ? slow : 0} />;
+    return <ProjectsFixture member={first(params.role) === "member"} slowBodies={Number.isFinite(slow) ? slow : 0} redesign={first(params.redesign) === "1"} />;
   }
   // The cast studio over a fixed scene; its stage is the real homepage.
   if (first(params.screen) === "cast-studio") return <CastStudioFixture />;
@@ -119,7 +123,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "mail") return <MailFixture />;
   // The Mail page beside the rail's Mail button, on long, real-shaped mail. See its own header.
   if (first(params.screen) === "mail-page") return <MailPageFixture />;
+  if (first(params.screen) === "area-mail") return <AreaMailFixture />;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
+  // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
+  if (first(params.screen) === "comment-card") return <CommentCardFixture />;
   // The notice band's lines for a move into another workspace. See its own header.
   if (first(params.screen) === "move-notice") return <MoveNoticeFixture at={first(params.at)} />;
   if (first(params.screen) === "meeting-join") return <MeetingJoinFixture view={first(params.at)} />;

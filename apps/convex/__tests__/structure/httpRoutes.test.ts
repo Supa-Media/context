@@ -84,12 +84,16 @@ export const SOURCE_KEY_ROUTE_FACTORIES: Record<string, string> = {
   sheetSourceRoute: "sourceKeyHash",
 };
 
+/** Dev sign-in's door (`lib/devSignInRoute.ts`): a signed Cloudflare Access token, previews and staging only; `devSignIn.test.ts`. */
+export const ACCESS_ROUTE_FACTORIES: Record<string, string> = { devSignInRoute: "verifyAccessToken" };
+
 /** Every factory a route in `http.ts` may be built by, of any kind. */
 const ALL_ROUTE_FACTORIES: Record<string, string> = {
   ...ROUTE_FACTORIES,
   ...SIGNED_ROUTE_FACTORIES,
   ...PUSH_ROUTE_FACTORIES,
   ...SOURCE_KEY_ROUTE_FACTORIES,
+  ...ACCESS_ROUTE_FACTORIES,
 };
 
 /**
@@ -195,6 +199,8 @@ describe("the gateway's HTTP routes", () => {
     "/gateway/grants/tools-listed": "gatewayToolsListed",
     "/gateway/mail/join": "gatewayMailJoin",
     "/gateway/mail/get": "gatewayMailGet",
+    "/gateway/mail/leave": "gatewayMailLeave",
+    "/gateway/mail/hand-over": "gatewayMailHandOver",
     "/gateway/mail/read": "gatewayMailRead",
     "/gateway/mail/jobs": "gatewayMailJobs",
     "/gateway/ingest/resolve": "gatewayIngestResolve",

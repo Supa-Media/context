@@ -15,3 +15,9 @@ export type LineRoute = { kind: "dm" | "group"; phone?: string; groupKey?: strin
 export type LineRouteList = { ok: true; routes: LineRoute[] } | { ok: false; error: string };
 /** `op: "switch"`: where the chat was, where it is, and whether it was told in one line. */
 export type LineRouteSwitch = { ok: true; to: LineRouteTarget; was: LineRouteTarget; told: boolean; stagingCommit?: string | null } | { ok: false; error: string };
+
+export declare const LINE_SELF_OPS: readonly ["get", "switch"];
+export type LineSelfRequest = { op: "get" } | { op: "switch"; to: LineRouteTarget };
+export declare function lineSelfRequest(body: unknown): LineSelfRequest | null;
+/** `lineSelf`: where the caller's own 1:1 is answered, and for a switch where it was and whether it was told. */
+export type LineSelfAnswer = { ok: true; to: LineRouteTarget; was?: LineRouteTarget; told?: boolean } | { ok: false; error: string };

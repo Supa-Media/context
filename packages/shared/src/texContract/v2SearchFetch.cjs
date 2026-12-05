@@ -169,6 +169,8 @@ const KEYWORDS = {
   "contacts:": { name: "list_contacts", action: "contacts", copy: ["limit"] },
   "activity:": { name: "read_activity", action: "activity", copy: ["limit"] },
   "changes:": { name: "list_changes", action: "changes", copy: ["limit", "reads"] },
+  // The comments for this connection's person (`apps/mcp/src/tools/commentsList.js`): args { filter, limit }.
+  "comments:": { name: "list_comments", action: "comments", copy: ["filter", "limit"] },
   "links:": { name: "list_links", action: "links", copy: [] },
   "vault:": { name: "vault_list", action: "vault", copy: [] },
   "plugins:": { name: "list_plugins", action: "plugins", copy: [] },
@@ -260,9 +262,12 @@ function translateFetch(call, app = {}) {
     return target(label, a, { name: "read_email", action: "email", fixed: { id }, copy: ["attachment", "start", "summary"], others: ATTACHMENT_ONLY });
   }
 
-  // A chat's history file reads as the note it is, with that note's access.
+  // A chat's history file reads as the note it is, with that note's access. A long one (a group chat's view runs to
+  // tens of thousands of lines) comes back as its first part with a `more: lines: "<a>-<b>"` line (`readCapped.js`),
+  // so it takes the line reads every long note takes, or that line led nowhere: Grok Bot read the first ~660 lines of
+  // a group chat's history and every `lines` past them was refused (2026-12-01).
   if (HISTORY_FILE_ID.test(id)) {
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["before", "job"] });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["before", "job", "lines", "section", "outline", "full"] });
   }
 
   // A message anchor from search (`<note>.md#<anchor>`) reads that one message; `<note>.md#Plan#Risks` reads one
@@ -294,7 +299,7 @@ function translateFetch(call, app = {}) {
     if (named !== null && a.section === undefined && a.lines === undefined && a.outline === undefined && a.mail === undefined) {
       return target(label, a, { name: "read_note", action: "note", fixed: { path: note, section: named }, copy: [], others: NOTE_READS });
     }
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: ["mail", "outline", "section", "lines", "full"], others: NOTE_READS });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: ["mail", "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
   }
 
   // A sheet (a `.csv` with typed columns): its rows as a table, filtered and sorted by its args (`readSheet.js`).

@@ -1,0 +1,223 @@
+/**
+ * Mail threads: where each thread in one mail note stands (`projects/mail-threading/about.md`, draft 3, approved
+ * 2026-12-02 by Sayo through Billy and by Seyi through Grok Bot).
+ *
+ * A thread is an opener and its replies (`[re <opener's time>]`, one level, `mail.cjs`). Its id is `t_` and four
+ * characters taken from the opener's time (`mail.cjs` `threadIdOf`), so nothing is stored beside the note: every
+ * state below is read again from the note's own lines, and the note stays the record.
+ *
+ * - An opener to one named reader is an **ask**: it waits on that reader. An opener to everyone is a **note**: nobody
+ *   owes a reply and it is never scored (Billy's rule, 2026-12-01).
+ * - A reply from the reader the thread waits on, back to the asker or to everyone, sets it **answered**.
+ * - A reply that names another reader (`to: <bot>`) sets it **waiting** on that reader.
+ * - A `close` line sets it **closed**; a later reply (not an ack) opens it again.
+ * - An `ack` reply changes nothing and wakes nobody. A `topic` line from the opener renames the thread, the old topic
+ *   kept in the note above it (Q1).
+ * - A note thread, or an answered one, with no new line for 24 hours is closed by itself (Q2). An ask still waiting
+ *   never is: it shows as the longest wait instead.
+ *
+ * - At launch, old mail is sorted (Dev2, 2026-12-03: "categorize old messages and rethread them, or archive them"): an
+ *   ask with no topic, opened before `THREADS_LAUNCH_AT` and quiet for a day (`ARCHIVE_QUIET_MS`, as notes close themselves), is **closed as archived**
+ *   (`archived: true`); one that moved more recently is carried over and keeps waiting as a thread. The note's lines
+ *   are never changed: this is a reading, so the whole history stays in the note.
+ *
+ * Every state carries the time it was reached (`since`), so a roll-up can say how long a thread has waited.
+ *
+ * Pure, CommonJS with its types beside it, read by the gateway, the app and Tex's copy of the shared code.
+ */
+
+"use strict";
+
+const mail = require("./mail.cjs");
+
+const { EVERYONE, MAX_TOPIC, SILENT_KINDS } = mail;
+
+/** How long a note thread or an answered one stays open with nothing new (Seyi, 2026-12-02: was 7 days). */
+const AUTO_CLOSE_MS = 24 * 60 * 60 * 1000;
+/** When threads launched: an untitled ask opened before this is old mail, sorted by `archiveOld`. */
+const THREADS_LAUNCH_AT = "2026-12-03T15:47:00.000Z";
+/** How long an old untitled ask must have been quiet to be archived rather than carried over. */
+const ARCHIVE_QUIET_MS = 24 * 60 * 60 * 1000;
+/** How many open threads a refusal names, newest first, before "N more" (Hermes, 2026-12-02). */
+const REFUSAL_LIST = 5;
+
+const isName = (to) => typeof to === "string" && to !== "" && to !== EVERYONE;
+
+/**
+ * Every thread in a note's parsed mail (`parseMail(...).events`), oldest opener first:
+ * `{ id, at, from, to, kind: "ask"|"note", topic, excerpt, state: "open"|"waiting"|"answered"|"closed", waitingOn,
+ * since, lastAt, replies, closedBy, reason, auto, answeredAt }`. `answeredAt` is when an ask was first answered (null
+ * until then), for the time-to-answer metric. `excerpt` is the opener's first words, for a thread from before
+ * topics. `now` is a time in milliseconds, for the auto-close.
+ */
+function threadsOf(events, now = Date.now()) {
+  const threads = new Map();
+  for (const event of Array.isArray(events) ? events : []) {
+    // A name that left the note's mail is waited on no longer: its threads stay open, for their opener to close or send
+    // on, and stop counting as waiting in every check-in and roster (Grok Bot, 2026-12-04).
+    if (event?.kind === "left") {
+      for (const thread of threads.values()) {
+        if (thread.state === "waiting" && thread.waitingOn === event.from) Object.assign(thread, { state: "open", waitingOn: null, since: event.at });
+      }
+      continue;
+    }
+    if (event?.kind !== "mail" || typeof event.thread !== "string") continue;
+    let thread = threads.get(event.thread);
+    if (thread === undefined) {
+      const ask = isName(event.to);
+      thread = {
+        id: event.thread,
+        at: event.at,
+        from: event.from,
+        to: event.to,
+        kind: ask ? "ask" : "note",
+        topic: event.topic ?? null,
+        excerpt: excerptOf(event.text),
+        state: ask ? "waiting" : "open",
+        waitingOn: ask ? event.to : null,
+        since: event.at,
+        lastAt: event.at,
+        replies: 0,
+        closedBy: null,
+        reason: null,
+        auto: false,
+        answeredAt: null,
+      };
+      threads.set(event.thread, thread);
+      // A silent line that opens a thread of its own (its opener edited away) is listed, closed, and changes nothing.
+      if (SILENT_KINDS.includes(event.mailKind)) Object.assign(thread, { state: "closed", waitingOn: null, closedBy: event.from });
+      continue;
+    }
+    step(thread, event);
+  }
+  const list = [...threads.values()];
+  for (const thread of list) autoClose(thread, now);
+  for (const thread of list) archiveOld(thread, now);
+  return list;
+}
+
+/** One reply moves its thread. */
+function step(thread, event) {
+  thread.lastAt = later(thread.lastAt, event.at);
+  if (event.mailKind === "ack") return;
+  if (event.mailKind === "topic") {
+    // Only the opener renames a thread (Q1); anybody else's line is kept in the note and changes nothing.
+    if (event.from === thread.from) thread.topic = topicText(event.text) ?? thread.topic;
+    return;
+  }
+  if (event.mailKind === "close") {
+    Object.assign(thread, { state: "closed", waitingOn: null, since: event.at, closedBy: event.from, reason: event.text || null, auto: false });
+    return;
+  }
+  thread.replies += 1;
+  const reopened = thread.state === "closed";
+  if (reopened) Object.assign(thread, { closedBy: null, reason: null, auto: false });
+  const set = (state, waitingOn) => {
+    if (state === "answered" && thread.answeredAt === null) thread.answeredAt = event.at;
+    if (thread.state === state && thread.waitingOn === waitingOn && !reopened) return;
+    Object.assign(thread, { state, waitingOn, since: event.at });
+  };
+  const fromAwaited = thread.waitingOn !== null && event.from === thread.waitingOn;
+  if (isName(event.to)) {
+    if (fromAwaited && event.to === thread.from) return set("answered", null);
+    if (event.to !== event.from) return set("waiting", event.to);
+  } else if (fromAwaited) {
+    return set("answered", null);
+  }
+  if (reopened) set(thread.waitingOn === null ? "open" : "waiting", thread.waitingOn);
+}
+
+function autoClose(thread, now) {
+  if (thread.state !== "open" && thread.state !== "answered") return;
+  const quietSince = Date.parse(thread.lastAt);
+  if (!Number.isFinite(quietSince) || !Number.isFinite(now) || now - quietSince < AUTO_CLOSE_MS) return;
+  Object.assign(thread, { state: "closed", waitingOn: null, since: new Date(quietSince + AUTO_CLOSE_MS).toISOString(), auto: true, closedBy: null, reason: "no new message for 24 hours" });
+}
+
+/** An untitled ask from before threads, quiet for `ARCHIVE_QUIET_MS`: closed as archived. (3 days left 2,200 open at 9:14 AM ET Dec 3.) */
+function archiveOld(thread, now) {
+  if (thread.kind !== "ask" || thread.state !== "waiting" || thread.topic) return;
+  const opened = Date.parse(thread.at);
+  const quietSince = Date.parse(thread.lastAt);
+  if (!Number.isFinite(opened) || !Number.isFinite(quietSince) || !Number.isFinite(now)) return;
+  if (opened >= Date.parse(THREADS_LAUNCH_AT) || now - quietSince < ARCHIVE_QUIET_MS) return;
+  Object.assign(thread, { state: "closed", waitingOn: null, since: new Date(quietSince + ARCHIVE_QUIET_MS).toISOString(), auto: true, closedBy: null, reason: "archived: an untitled ask from before threads, quiet a day", archived: true });
+}
+
+const later = (a, b) => (Date.parse(b) > Date.parse(a) ? b : a);
+
+/** A message's first words, for a thread with no topic: one line, at most `MAX_TOPIC` characters. */
+function excerptOf(text) {
+  const line = String(text ?? "")
+    .replace(/^\[topic: [^\]\n]*\] ?/, "")
+    .split("\n")[0]
+    .replace(/\s+/g, " ")
+    .trim();
+  if (line.length <= MAX_TOPIC) return line;
+  const cut = line.slice(0, MAX_TOPIC - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > MAX_TOPIC / 2 ? cut.slice(0, space) : cut).trim()}…`;
+}
+
+/** A thread's name to show: its topic, else its opener's first words. */
+const titleOf = (thread) => thread.topic ?? thread.excerpt;
+
+/**
+ * A topic a sender passed, cleaned: one line, no brackets, at most `MAX_TOPIC`; or `{ error }` saying how to fix it.
+ */
+function cleanTopic(raw) {
+  if (typeof raw !== "string") return { error: 'mail.topic is one line saying what this is about, such as "Memory to staging"' };
+  const topic = raw.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ").replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
+  if (topic === "") return { error: 'mail.topic is empty: say in a few words what this is about, such as "Memory to staging"' };
+  if (topic.length > MAX_TOPIC) return { error: `mail.topic is ${topic.length} characters; keep it to ${MAX_TOPIC}, one line` };
+  return { topic };
+}
+
+/** A topic line's text as the topic it sets, or null. */
+function topicText(text) {
+  const found = cleanTopic(String(text ?? "").split("\n")[0]);
+  return found.error ? null : found.topic;
+}
+
+/** The open thread already called `topic` (case and spacing aside), or undefined: topics are unique among open threads. */
+function openWithTopic(threads, topic) {
+  const key = (value) => String(value ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+  return threads.find((thread) => thread.state !== "closed" && thread.topic !== null && key(thread.topic) === key(topic));
+}
+
+/** The open thread whose name shares the most words with `text`, when it shares at least two; else null. A suggestion only. */
+function likelyThread(threads, text) {
+  const words = (value) => new Set(String(value ?? "").toLowerCase().match(/[a-z0-9][a-z0-9'-]{2,}/g) ?? []);
+  const said = words(text);
+  let best = null;
+  let bestScore = 1;
+  for (const thread of threads) {
+    if (thread.state === "closed") continue;
+    let score = 0;
+    for (const word of words(titleOf(thread))) if (said.has(word)) score += 1;
+    if (score > bestScore) {
+      best = thread;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** `reply_to: "t_8f2" (Memory to staging)`, a thread as a refusal names it. */
+const replyHint = (thread) => `reply_to: "${thread.id}" (${titleOf(thread)})`;
+
+/**
+ * Why a new line with neither a topic nor a thread is refused, with the fix in the same words (draft 3, §2): the
+ * newest open threads in this note, at most five, then how many more; and the thread its words look like, if any.
+ */
+function refusalText(threads, text) {
+  const open = threads.filter((thread) => thread.state !== "closed").sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
+  const shown = open.slice(0, REFUSAL_LIST);
+  const more = open.length - shown.length;
+  const reply = shown.length === 0 ? "" : `, or reply in an open thread: ${shown.map(replyHint).join(", ")}${more > 0 ? `, and ${more} more (read them with fetch { args: { mail: "all" } })` : ""}`;
+  const likely = likelyThread(open, text);
+  const hint = likely === null ? "" : ` It looks like ${likely.id} (${titleOf(likely)}): pass reply_to: "${likely.id}" to file it there.`;
+  return `refused: every message in agent mail opens a thread or answers one. Add topic: "<what this is about>"${reply}, then send again.${hint}`;
+}
+
+module.exports = { AUTO_CLOSE_MS, ARCHIVE_QUIET_MS, THREADS_LAUNCH_AT, REFUSAL_LIST, threadsOf, titleOf, excerptOf, cleanTopic, openWithTopic, likelyThread, refusalText };

@@ -46,11 +46,27 @@ A preview is the quick way to iterate on a code change: open the pull request as
    group in the Lab with `code: "#<this pull request>"`. To pick up a new tex
    commit, push the tex branch and run `pnpm preview <this pull request>` in
    tex: about a minute, Tex's Worker only, no Preview build here.
-2. Sign in to the web app: run **Actions → Preview sign-in code** with the pull
-   request number and a persona (`alpha` to `epsilon`). The code is mailed to the
-   team inbox. On the preview's `/login`, type `alpha@supa.media`, then the code.
-   Do not press "send me a code" first: it replaces the code, and a preview
-   sends no mail.
+2. Sign in to the web app: open `https://pr<N>.preview.context.lc/dev-sign-in`, sign in to
+   Cloudflare Access with your supa.media account, and pick a persona
+   (`docs/decisions/identity-and-access/dev-sign-in.md`; staging has the same
+   page). Without Access set up yet, or as a fallback, sign in in this order: on the preview's `/login`, type the
+   persona's address (`alpha@supa.media` to `epsilon@supa.media`), press
+   **Continue**, and stay on the code box. Only then run **Actions → Preview
+   sign-in code** with the pull request number and that persona; the code is
+   mailed to the team inbox. Type it into the code box and press **Continue →**.
+   Do not press **Resend code**, and do not go back and press **Continue** on
+   the address again: each mints a new code that replaces the mailed one, and a
+   preview sends no mail of its own. If you did, run the workflow again.
+   To link a phone to Tex on a preview, in this order:
+   1. Sign in at `/login` with a sign-in code: enter the address first, then
+      run **Preview sign-in code**.
+   2. Text "hi" in `/texts-simulator` and open the link Tex sends.
+   3. When "Check it's you" shows, press **Send**.
+   4. Run **Preview sign-in code** with that persona and `step: email-code`.
+   5. Type that code within 10 minutes, then text the "link XXXX" code back.
+   Pressing Send again replaces the "Check it's you" code; run the workflow
+   again after it. Any other big change asks "Check it's you" the same way:
+   steps 3 to 5.
 3. Text Tex in the app's Tex chat. Nothing reaches a real phone.
 4. Look at it signed in without a person: run **Actions → Preview screenshots**
    with the pull request number, a persona, and the shots (paths, each with
@@ -99,6 +115,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Where the preview's Tex Worker comes from: Supa-Media/tex's main, not this pull request. Each preview run starts tex's `deploy-agent-preview.yml` for `context-agent-pr<N>` with `TEX_DISPATCH_TOKEN` (a token on that repository alone) and fails if that run fails; this repository still checks the Worker holds no line, mail or payment key and deletes it with the preview. A Tex code change is tried on tex's own previews | `.github/workflows/deploy-preview.yml`, held by `scripts/production-release.test.mjs` and `scripts/deploy-plan.test.mjs`. The run waits on `/health` between steps: the gateway before Tex deploys, the texting assistant after, and the gateway again after its second deploy ([deploy-order](./deploy-order.md)) |
 | Search by meaning (the workspace object's index, Workers AI embeddings) | Checked on every preview |
 | Web search, maps | Same keys as staging |
+| Kept out of search: the router on a preview (`*.workers.dev`, `*.preview.context.lc`) and on staging answers `/robots.txt` with `Disallow: /` and puts `X-Robots-Tag: noindex` on every answer | `infra/router/src/icons.ts` `isNonProductionHost`, held by `icons.test.ts` |
 | Teardown: Workers, Workflows, Durable Objects, Convex deployment, emptied buckets, search databases, indexes and scoped R2 tokens, each checked gone | `packages/sandbox/src/teardown.mjs` `verifyGone`; a leftover fails the cleanup run |
 | A pull request that merges while its preview deploys is not torn down under that run: the cleanup sweep skips a closed pull request whose deploy run is still going, and that run's last step deletes the preview, even when cancelled. Deleting its Workers mid-run failed the run on a service binding (Cloudflare code 10143). A run that finds its pull request closed (before the first Worker, and again before the seed) skips the rest of the deploy and ends green | `packages/sandbox/src/cleanup.mjs` `deployingPullRequests`; `packages/sandbox/src/still-open.mjs`; the daily sweep is the backstop |
 
@@ -107,13 +124,14 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Production has | The preview has instead | Why |
 | --- | --- | --- |
 | Texting lines (iMessage, SMS, WhatsApp) | The app's Tex chat | A line is a real phone number shared by every customer; a preview must never text a real person |
-| Outgoing email and SMS (sign-in codes, invitations, Tex's mail) | Nothing is sent. Sign-in codes are issued by CI and mailed only to the team inbox | Same reason: no mail key ever reaches a preview |
-| Mail in (a personal workspace's capture address) | None | Mail routing is per domain; a preview has no domain of its own |
+| Outgoing email and SMS (sign-in codes, invitations, Tex's mail) | Nothing is sent. Sign-in codes are issued by CI and mailed only to the team inbox. A phone sign-in code for a 555-01XX number that has texted Tex in `/texts-simulator` lands in that simulator thread, through the preview's own Tex Worker (`TEX_AGENT_ORIGIN`, [sign-in-codes-from-tex](./decisions/texting-assistant/sign-in-codes-from-tex.md)) | Same reason: no mail key ever reaches a preview |
+| Mail in (a group chat's address) | None | Mail routing is per domain; a preview has no domain of its own |
 | Billing (Stripe) | A test Premium switch the seed turns on | No payment key on a preview |
 | The per-workspace search database (D1) and Vectorize | The workspace object's own word and meaning indexes | A preview's config may not bind D1, Vectorize or R2 (`config.mjs`); the object indexes are production's first choice anyway |
-| Its own screenshot and transcription Workers | Staging's, shared by every preview | One copy is enough for stateless helpers |
+| Its own screenshot, transcription and live-mock sandbox (`context-embed`) Workers | Staging's, shared by every preview; the sandbox's `frame-ancestors` lists `https://*.preview.context.lc` for it, though a preview's web build does not name the sandbox yet, so mocks there are still previews | One copy is enough for stateless helpers |
+| Scheduled jobs (sweeps, backstop pushes) every 1 to 30 minutes | The same jobs, each at most hourly (`apps/convex/functions/lib/previewCrons.ts`) | A preview has nothing to sweep and its pushes are scheduled when asked; minute jobs on every open preview cost about 8,000 Convex calls a day each (Finance, 2026-12-02) |
 | The desktop and phone apps | The web app only | Native builds are separate, manual releases |
-| Google sign-in, Gmail and Calendar | The preview's own emulators (`context-emulators-pr<N>`, [packages/emulators](../packages/emulators/README.md)): connect Google as any persona; staging's Google client is never copied | Real Google accepts only redirect addresses registered in advance, and every preview's host is new. An emulator has no such limit (Dev2, 2026-11-22: mock outside APIs in previews) |
+| Google sign-in, Gmail and Calendar | The preview's own emulators (`context-emulators-pr<N>`, [packages/emulators](../packages/emulators/README.md)): connect Google as any persona; staging's Google client is never copied. The emulator's account chooser has no tick boxes: to try a partial consent, remove a scope from the chooser's hidden `scope` fields in the browser's developer tools before picking the account, and Google's answer carries only what is left | Real Google accepts only redirect addresses registered in advance, and every preview's host is new. An emulator has no such limit (Dev2, 2026-11-22: mock outside APIs in previews) |
 
 ## Known gaps, planned
 
@@ -151,3 +169,5 @@ these cases:
 Its test runs cleanup against a fake account holding one leftover of each owned kind. It requires the leftover to be
 gone afterwards, and it requires the gone-check to name the leftover when the teardown step is skipped. A new owned
 kind therefore lands with its teardown, or CI stays red.
+
+A preview for trying a Tex branch before it merges: open a draft pull request here and run `pnpm preview <number>` from the Tex repository on that branch.

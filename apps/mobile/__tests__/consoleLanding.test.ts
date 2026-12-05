@@ -55,7 +55,9 @@ jest.mock("expo-router", () => ({
   },
   useRouter: () => ({ replace: () => {}, push: () => {} }),
   usePathname: () => "/console",
+  useLocalSearchParams: () => mockQuery,
 }));
+let mockQuery: Record<string, string> = {};
 
 let mockData: ConsoleData = null as unknown as ConsoleData;
 jest.mock("../features/console/ConsoleDataContext", () => ({
@@ -84,6 +86,7 @@ function dataWith(contexts: ConsoleData["contexts"]): ConsoleData {
 
 const roots: (() => void)[] = [];
 afterEach(() => {
+  mockQuery = {};
   while (roots.length > 0) roots.pop()!();
   document.body.innerHTML = "";
 });
@@ -142,6 +145,12 @@ describe("signing in lands on your notes", () => {
 
     expect(redirect).not.toBeNull();
     expect(redirect!.getAttribute("data-href")).toBe("/console/@seyi");
+  });
+
+  test("tex.lc's ?tex=1 rides the redirect, so the workspace opens on Tex (`aside/texAsk.ts`)", async () => {
+    mockQuery = { tex: "1" };
+    const container = await mountLanding(dataWith(CONTEXTS));
+    expect(container.querySelector('[data-testid="redirect"]')!.getAttribute("data-href")).toBe("/console/@seyi?tex=1");
   });
 
   test("and paints nothing at all while a device with contexts in hand is asked", () => {

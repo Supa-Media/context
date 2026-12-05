@@ -37,7 +37,8 @@ import { JoinWidget, joinFences } from "./joinBlock";
 import { quietHeadings, revealSelection } from "./engagement";
 import { markSelection, symbolsHidden } from "./symbols";
 import { frontmatterBlock, frontmatterHidden, frontmatterLine, frontmatterRange } from "./frontmatter";
-import { HtmlPreviewWidget, htmlPreviews } from "./htmlPreview";
+import { htmlPreviews } from "./htmlPreview";
+import { drawnMockEmbeds, mockDecorations } from "../mockFrame/decorate";
 import { MermaidWidget, diagramHost, mermaidFences } from "./diagram";
 import { completedTasks, hangingIndents, listGlyphs } from "./lists";
 import { BulletWidget, TaskWidget } from "./listWidgets";
@@ -50,6 +51,11 @@ import {
 } from "./reveal";
 import { tableGrids, tableLines } from "./tableModel";
 import { TableGridWidget } from "./tableWidget";
+import { csvFences } from "../csvEmbed/fence";
+import { CsvFenceWidget } from "../csvEmbed/fenceWidget";
+import { csvEmbedRows } from "../csvEmbed/model";
+import { CsvEmbedWidget } from "../csvEmbed/widget";
+import { TableTipWidget, tableTipKey, wantsTableTip } from "../csvEmbed/tip";
 
 const hideMark = Decoration.replace({});
 
@@ -259,6 +265,10 @@ export function decorationsFor(state: EditorState): DecorationSet {
     toolbar on the selected image is what replaced it.
   */
   const rows: ImageRow[] = imageRows(state, frontEnd);
+  /* A line that is one CSV embed is drawn as the table's first rows, under the reveal rule — see `csvEmbedRows`. */
+  const tables = csvEmbedRows(state, frontEnd);
+  /* A ```csv fence is drawn as the same table from the rows in the note, under the same rule — see `csvFences`. */
+  const csvBlocks = csvFences(state, frontEnd);
   /*
     A `cast` fence — the homepage's demo script — folds to one row while the
     caret is elsewhere, under the frontmatter's rule — see `castFences`.
@@ -268,12 +278,17 @@ export function decorationsFor(state: EditorState): DecorationSet {
   const joins = joinFences(state, frontEnd);
   /* A `mermaid` fence, drawn by a sandboxed frame where a host provides one — see `mermaidFences`. */
   const diagrams = mermaidFences(state, frontEnd);
+  /* A `![[name.html]]` line, a live mock in its own file, where a host provides the sandbox. */
+  const mockEmbeds = drawnMockEmbeds(state, frontEnd);
   const insidePreview = (pos: number): boolean =>
     previews.some((preview) => pos >= preview.from && pos < preview.to) ||
+    mockEmbeds.some((embed) => pos >= embed.from && pos < embed.to) ||
     diagrams.some((diagram) => pos >= diagram.from && pos < diagram.to) ||
     forms.some((form) => pos >= form.from && pos < form.to) ||
     lists.some((list) => pos >= list.from && pos < list.to) ||
     rows.some((row) => pos >= row.from && pos < row.to) ||
+    tables.some((table) => pos >= table.from && pos < table.to) ||
+    csvBlocks.some((block) => pos >= block.from && pos < block.to) ||
     casts.some((cast) => pos >= cast.from && pos < cast.to) ||
     joins.some((join) => pos >= join.from && pos < join.to) ||
     insideGrid(pos);
@@ -367,16 +382,10 @@ export function decorationsFor(state: EditorState): DecorationSet {
   /*
     `block: true` because this stands in for whole lines rather than for a run
     of characters inside one — which is also why `htmlPreviews` refuses a fence
-    that does not start at the margin.
+    that does not start at the margin. Live in the sandbox where a host gives
+    one, a still preview where none does (`mockFrame/decorate.ts`).
   */
-  for (const preview of previews) {
-    hides.push(
-      Decoration.replace({
-        widget: new HtmlPreviewWidget(preview.html, preview.height),
-        block: true,
-      }).range(preview.from, preview.to),
-    );
-  }
+  hides.push(...mockDecorations(state, previews, mockEmbeds));
 
   const diagramFrame = state.facet(diagramHost);
   for (const diagram of diagrams) {
@@ -457,6 +466,24 @@ export function decorationsFor(state: EditorState): DecorationSet {
         widget: new TableGridWidget(grid, !state.readOnly),
         block: true,
       }).range(grid.from, grid.to),
+    );
+    // A long one gets the "move it to a CSV" tip under it, in the editor only — see `wantsTableTip`.
+    const tipKey = tableTipKey(grid.source);
+    if (wantsTableTip(grid.rows.length, !state.readOnly, tipKey)) {
+      hides.push(Decoration.widget({ widget: new TableTipWidget(grid.rows.length, tipKey), block: true, side: 1 }).range(grid.to));
+    }
+  }
+
+  const tableHost = state.facet(listHost);
+  for (const table of tables) {
+    hides.push(
+      Decoration.replace({ widget: new CsvEmbedWidget(table, tableHost), block: true }).range(table.from, table.to),
+    );
+  }
+
+  for (const block of csvBlocks) {
+    hides.push(
+      Decoration.replace({ widget: new CsvFenceWidget(block), block: true }).range(block.from, block.to),
     );
   }
 

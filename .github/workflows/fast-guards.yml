@@ -30,7 +30,7 @@ concurrency:
 jobs:
   guards:
     name: Fast repository guards
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -180,6 +180,14 @@ jobs:
           node scripts/check-file-kinds.mjs --self-test
           node scripts/check-file-kinds.mjs
 
+      # Standardized UI step 1: a font size, colour, corner or shadow set by hand on a screen is a value the named
+      # tokens (apps/mobile/features/design/tokens) cannot change. The baseline only shrinks while step 2 moves screens
+      # onto the tokens; a new value goes in the tokens.
+      - name: No new hand-set style values outside the design tokens
+        run: |
+          node scripts/check-hand-set-styles.mjs --self-test
+          node scripts/check-hand-set-styles.mjs
+
       # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
       #
       # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does
@@ -200,9 +208,13 @@ jobs:
           node --test scripts/secrets-sync-plan.test.mjs
           node --test scripts/staging-config.test.mjs
           node --test scripts/staging-browser-use-e2e.test.mjs
+          node --test scripts/staging-text-signup-live.test.mjs
+          node --test scripts/staging-about-you-live.test.mjs
           # What a manual job prints into its own public log is the same rule:
           # the image probe repeats a provider's prose, and prose quotes ids.
           node --test scripts/image-model-probe.test.mjs
+          # The staging Google events job prints to its public log only event and reason words.
+          node --test scripts/google-connect-events.test.mjs
           # The reach-based test selection precheck runs before a push (scripts/precheck-tests.mjs), proved on a
           # throwaway repository: a break in a reached file fails, and an unrelated change runs nothing.
           node --test scripts/precheck-tests.test.mjs

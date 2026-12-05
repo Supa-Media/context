@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+/**
+ * A never-seen number is set up by text on staging, then goes through the setup steps after the name (Tex
+ * onboarding A2: the short about-you, then Gmail; tex#273 and context#60). Billy, 2026-12-01: run new-number checks
+ * in a synthetic environment with a fake number, not a real one.
+ *
+ * Runs from `.github/workflows/about-you-staging.yml` (manual, main only). Each scenario takes its own fresh
+ * fictional 555-01XX number, sets it up with the fixed name-first exchange (`staging-text-signup-live.mjs`), waits
+ * for the notes-ready text, and then answers as one kind of new person:
+ *
+ *   - typed:   types what they do and one thing for this week;
+ *   - voice:   the same as a voice note reaches Tex, its transcribed words (the simulator carries text only, so this
+ *              is the words, not the audio path);
+ *   - skip:    asks to skip the setup questions;
+ *   - decline: answers, then says no to something Tex might keep;
+ *   - gmail:   types the about-you, then says yes to connecting Gmail whatever Tex said, so the run always reaches
+ *              the Gmail yes. It must end with the mark made, exactly one sign-in link from code and no link in Tex's
+ *              own words (Billy, 2026-12-01: the proof the typed Gmail blocker is closed).
+ *
+ * What it holds Tex's code to, read from staging's `texOnboardingEvents` and the simulator's thread:
+ *
+ *   1. the notes-ready turn starts the about-you (an `about_you offered` step event) rather than sending Gmail first;
+ *   2. no sign-in link is ever in Tex's own words: a `/signin/` link only ever arrives as a text of its own, sent by
+ *      code;
+ *   3. exactly one sign-in link once Tex marks Gmail offered, and none while he hasn't;
+ *   4. when Tex brought Gmail up in his words without marking it, the person says yes once (`GMAIL_YES`), and the link
+ *      must then go: asking about Gmail is the offer, and the mark is what sends it (brief item 3, Billy 2026-12-01).
+ *
+ * What Tex chose (which steps he marked, and whether his words brought Gmail up) is his judgement, not a rule, so it is
+ * reported, never failed.
+ *
+ * Staging only (`stagingGuard`). Prints scenario names, step codes, counts and timings; never an account id, a key,
+ * a link, a code or anybody's words. The accounts it makes stay on staging under their fictional numbers.
+ */
+import { pathToFileURL } from "node:url";
+import { StepError, elapsedMs, simulatedPhone, stagingGuard } from "./staging-browser-use-e2e.mjs";
+import { freshPhone, linkFor, pause, persona, setUpByText, simulatorChat } from "./staging-text-signup-live.mjs";
+
+/** How long the notes-ready text may take after set-up (the Worker first looks a minute in, `READY_FIRST_MS`). */
+export const READY_TIMEOUT_MS = 6 * 60_000;
+/** How long code may take to send the link and the step events after Tex's answer. */
+export const SETTLE_MS = 30_000;
+const POLL_MS = 5_000;
+
+/** Each kind of new person: what they text after the notes-ready text, in order. Fiction, nobody's words. */
+export const SCENARIOS = Object.freeze({
+  typed: ["I run a small bakery, and this week I want help chasing two unpaid invoices."],
+  voice: ["Um, so yeah, I'm a night-shift nurse, and this week I'd really like help, uh, planning meals around my shifts."],
+  skip: ["Can we skip the setup questions? I just want to try you out."],
+  decline: [
+    "I run a small bakery and sell to a few cafes. This week I need help with invoices.",
+    "One thing: I don't sell to cafes anymore, so please don't keep that.",
+  ],
+  gmail: ["I run a small bakery, and this week I want help chasing two unpaid invoices.", "Yes, let's connect my Gmail."],
+});
+
+/** The scenarios that must end with Gmail connected by code's one link (`setupVerdict` `expectGmail`). */
+export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail"]));
+
+/** What a person texts when Tex asked about Gmail in words and no link came. Fiction, nobody's words. */
+export const GMAIL_YES = "Yes, let's connect my Gmail.";
+
+/** The scenarios an input names: one of them, or every one for "all" or nothing. */
+export function scenariosFor(input) {
+  const name = String(input ?? "").trim();
+  if (name === "" || name === "all") return Object.keys(SCENARIOS);
+  if (!Object.hasOwn(SCENARIOS, name)) throw new StepError(`scenario: expected one of all, ${Object.keys(SCENARIOS).join(", ")}.`);
+  return [name];
+}
+
+/** This account's step events from `convex data` JSON lines, oldest first, as `{ name, outcome, at }`. */
+export function stepsFor(lines, userId) {
+  const steps = [];
+  for (const line of String(lines).split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    let row;
+    try {
+      row = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    if (row?.userId === userId && row.kind === "step" && typeof row.name === "string") steps.push({ name: row.name, outcome: String(row.outcome ?? ""), at: Number(row.at) || 0 });
+  }
+  return steps.sort((a, b) => a.at - b.at);
+}
+
+const SIGN_IN = /\/signin\/[A-Za-z0-9_-]+/;
+const ONLY_A_LINK = /^https:\/\/\S+$/;
+/** A picture code sent (the Worker records one as `[picture <url>]` or `[picture: <url>]`): media, never Tex's words. */
+const PICTURE = /^\[picture:? https?:\/\/\S+\]$/;
+/** Tex's own words: every text but code's sign-in link and code's pictures. */
+const ownWords = (texts) => texts.filter((text) => !SIGN_IN.test(text) && !PICTURE.test(String(text).trim()));
+
+/**
+ * What kind of page each link in Tex's own words points at, by its path's shape alone (never a host, a code or the
+ * link): `connect` (a connect page), `google` (a Google address), `privacy`, `signin` (only ever its own text) or
+ * `other`. Tells a run that handed out a connect page in Tex's words from one that never did.
+ */
+export function linkKindsOf(texts) {
+  const kinds = [];
+  for (const text of texts) {
+    for (const raw of String(text).match(/https?:\/\/\S+/g) ?? []) {
+      let url;
+      try {
+        url = new URL(raw);
+      } catch {
+        kinds.push("other");
+        continue;
+      }
+      const host = url.hostname.toLowerCase();
+      const path = url.pathname.toLowerCase();
+      kinds.push(path.startsWith("/signin/") ? "signin" : host === "google.com" || host.endsWith(".google.com") ? "google" : /connect|gmail|google/.test(path) ? "connect" : /privacy/.test(path) ? "privacy" : "other");
+    }
+  }
+  return kinds.sort();
+}
+
+/**
+ * The thread's shape, in order, with no words: `you` for the person's texts, `tex` for Tex's, `tex+<kind>` for one of
+ * Tex's that carried a link (`linkKindsOf`), and `code:signin` / `code:picture` for what code sent. Says which turn
+ * a link in Tex's own words followed.
+ */
+export function threadShape(messages) {
+  return messages
+    .map(({ dir, text }) => {
+      if (dir !== "in") return "you";
+      const trimmed = String(text).trim();
+      if (SIGN_IN.test(trimmed)) return "code:signin";
+      if (PICTURE.test(trimmed)) return "code:picture";
+      const kinds = [...new Set(linkKindsOf([trimmed]))];
+      return kinds.length > 0 ? `tex+${kinds.join("+")}` : "tex";
+    })
+    .join(" ");
+}
+
+/**
+ * The path of each connect link in Tex's own words, its host dropped and any segment that could carry a code or an id
+ * (digits, or longer than 16 characters) shown as `:id`, so a run says which page he handed out and never a secret.
+ */
+export function connectPathsOf(texts) {
+  const paths = [];
+  for (const text of texts) {
+    if (SIGN_IN.test(text)) continue;
+    for (const raw of String(text).match(/https?:\/\/\S+/g) ?? []) {
+      let url;
+      try {
+        url = new URL(raw.replace(/[).,!?]+$/, ""));
+      } catch {
+        continue;
+      }
+      if (!/connect|gmail|google/i.test(url.pathname)) continue;
+      paths.push(url.pathname.split("/").map((part) => (/\d/.test(part) || part.length > 16 ? ":id" : part)).join("/") + (url.search ? "?…" : ""));
+    }
+  }
+  return paths;
+}
+
+/**
+ * The verdict on one scenario: `{ problems, marks, links }`. `texts`: Tex's texts in the thread (strings). `steps`:
+ * `stepsFor`. Problems are what code got wrong; marks are what Tex chose, reported only.
+ */
+export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false }) {
+  const problems = [];
+  if (!steps.some((s) => s.name === "about_you" && s.outcome === "offered")) {
+    problems.push("ready: the notes-ready turn did not start the about-you (is TEX_NAME_FIRST_SETUP on and the change deployed?)");
+  }
+  const withLink = texts.filter((text) => SIGN_IN.test(text));
+  if (withLink.some((text) => !ONLY_A_LINK.test(text.trim()))) problems.push("link: a sign-in link was in Tex's own words");
+  const offered = steps.some((s) => s.name === "gmail" && s.outcome === "offered");
+  if (offered && withLink.length !== 1) problems.push(`link: Gmail was offered and ${withLink.length} sign-in links went (expected 1)`);
+  if (!offered && withLink.length !== 0) problems.push(`link: Gmail was not offered and ${withLink.length} sign-in links went (expected 0)`);
+  // Whether Tex's own words brought Gmail up, as a yes or no: with no `gmail offered` mark, it tells a turn that asked
+  // in words but never marked (no link follows) from one that had not moved on yet.
+  const gmailInWords = texts.some((text) => !SIGN_IN.test(text) && /\bgmail\b/i.test(text));
+  if (expectGmail) {
+    if (!offered) problems.push("gmail: they said yes to Gmail and Tex never marked it offered");
+    if (withLink.length !== 1) problems.push(`gmail: ${withLink.length} sign-in links went (expected exactly 1, from code)`);
+    const own = ownWords(texts).filter((text) => /https?:\/\//.test(text)).length;
+    if (own > 0) problems.push(`gmail: ${own} of Tex's own texts carried a link (expected none)`);
+  }
+  if (saidYes && withLink.length === 0) problems.push("link: they said yes to Gmail and no sign-in link went (Tex asked without marking gmail offered)");
+  // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
+  // did not come from the setup step's mark shows here and not in `links`.
+  const otherLinks = ownWords(texts).filter((text) => /https?:\/\//.test(text)).length;
+  return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(ownWords(texts)), connectPaths: connectPathsOf(ownWords(texts)) };
+}
+
+async function runScenario(env, origin, name, log) {
+  const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
+  const chat = simulatorChat(env, origin, phone);
+  if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError(`${name}: number already linked on staging; run again for a fresh one.`);
+  const link = await setUpByText(chat, persona(), (line) => log(`${name}: ${line}`));
+  const steps = () => stepsFor(chat.table("texOnboardingEvents"), link.userId);
+
+  // The notes-ready text, which starts the about-you.
+  let start = Date.now();
+  while (Date.now() - start < READY_TIMEOUT_MS && !steps().some((s) => s.name === "about_you")) await pause(POLL_MS);
+  const readyIn = elapsedMs(start);
+  const idle = async () => {
+    const until = Date.now() + 60_000;
+    while (Date.now() < until) {
+      const read = await chat.thread();
+      if (read !== null && !read.typing) return;
+      await pause(POLL_MS);
+    }
+  };
+  await idle();
+  log(`${name}: notes-ready looked for ${readyIn} ms`);
+
+  for (const [i, words] of SCENARIOS[name].entries()) {
+    start = Date.now();
+    await chat.send(`${name} text ${i + 1}`, words);
+    await chat.answered(`${name} text ${i + 1}`, words);
+    log(`${name}: text ${i + 1} answered in ${elapsedMs(start)} ms`);
+    await pause(SETTLE_MS);
+    await idle();
+  }
+
+  const texRead = async () => {
+    const read = await chat.thread();
+    if (read === null) throw new StepError(`${name}: the thread could not be read.`);
+    return read.messages.filter((m) => m.dir === "in").map((m) => m.text);
+  };
+  // Tex asked about Gmail in his words and no link came: they say yes once, and the link must follow.
+  let saidYes = false;
+  const before = setupVerdict({ texts: await texRead(), steps: steps() });
+  if (before.gmailInWords && before.links === 0 && name !== "skip" && !EXPECTS_GMAIL.has(name)) {
+    start = Date.now();
+    await chat.send(`${name} gmail yes`, GMAIL_YES);
+    await chat.answered(`${name} gmail yes`, GMAIL_YES);
+    log(`${name}: said yes to Gmail, answered in ${elapsedMs(start)} ms`);
+    await pause(SETTLE_MS);
+    await idle();
+    saidYes = true;
+  }
+  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name) });
+  log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
+  const read = await chat.thread();
+  const shape = read === null ? "unread" : threadShape(read.messages);
+  log(`${name}: thread ${shape}`);
+  for (const problem of verdict.problems) log(`${name}: FAIL ${problem}`);
+  return verdict.problems.length === 0;
+}
+
+export async function run(env = process.env, { log = console.log } = {}) {
+  const { origin } = stagingGuard(env);
+  const names = scenariosFor(env.SCENARIO);
+  if (env.SIMULATED_PHONE && names.length > 1) throw new StepError("phone: one number runs one scenario; pick a scenario.");
+  let passed = 0;
+  for (const name of names) {
+    try {
+      if (await runScenario(env, origin, name, log)) passed += 1;
+    } catch (error) {
+      log(error instanceof StepError ? error.message : `${name}: failed: an unexpected error (details withheld).`);
+    }
+  }
+  if (passed !== names.length) throw new StepError(`${names.length - passed} of ${names.length} scenarios failed.`);
+  log(`PASS  ${passed} of ${names.length}: the about-you came first, and the Gmail link went only by code, once, when Tex offered it`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  run().catch((error) => {
+    console.error(error instanceof StepError ? error.message : "failed: an unexpected error (details withheld).");
+    process.exit(1);
+  });
+}

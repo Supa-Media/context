@@ -231,6 +231,18 @@ describe("route: crawlers get a preview, people get the app", () => {
     expect(previewFor("/")).not.toBe(GENERIC_PREVIEW);
   });
 
+  it("the link Tex texts to sign in and connect Gmail unfurls as Tex's card, the same for every token", () => {
+    // Sayo, through Billy, 2026-12-01: mid-setup it unfurled as Context's home card and looked like another product.
+    const one = at(`https://context.lc/signin/${"a".repeat(43)}`, SLACKBOT_UA);
+    expect(one.kind).toBe("preview");
+    const meta = (one as { meta: { title: string; imageUrl?: string | null } }).meta;
+    expect(meta.title).toMatch(/Tex/);
+    expect(meta.imageUrl).toBe("https://tex.lc/og/tex-card.png");
+    expect(at(`https://context.lc/signin/${"b".repeat(43)}`, SLACKBOT_UA)).toEqual(one);
+    expect(previewFor("/signin")).toBe(GENERIC_PREVIEW);
+    expect(previewFor("/signin/short")).toBe(GENERIC_PREVIEW);
+  });
+
   it("the query string never reaches a preview decision", () => {
     // previewFor is given the pathname only, so two links that differ solely
     // in their query are the same card.
@@ -396,5 +408,26 @@ describe("route: a short link's card is an image, not a page", () => {
       origin: "https://context.lc",
       prefix: "/@seyi",
     });
+  });
+});
+
+describe("route: where people guess sign-up is", () => {
+  it.each(["/signup", "/signup/", "/?page=signup", "/?page=signup&ref=invite"])(
+    "%s moves to /login, where a new person signs up",
+    (path) => {
+      expect(at(`https://context.lc${path}`)).toEqual({ kind: "redirect", location: "https://context.lc/login" });
+      expect(at(`https://context.lc${path}`, SLACKBOT_UA)).toEqual({ kind: "redirect", location: "https://context.lc/login" });
+    },
+  );
+
+  it("stays on a preview's own host", () => {
+    expect(at("https://pr-1.preview.context.lc/signup")).toEqual({
+      kind: "redirect",
+      location: "https://pr-1.preview.context.lc/login",
+    });
+  });
+
+  it.each(["/?page=pricing", "/signup-later", "/x/signup", "/login"])("leaves %s alone", (path) => {
+    expect(at(`https://context.lc${path}`, BROWSER_UA)).not.toEqual(expect.objectContaining({ kind: "redirect" }));
   });
 });

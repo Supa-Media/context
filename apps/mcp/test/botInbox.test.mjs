@@ -15,8 +15,12 @@ import { objectFirstBots } from "../src/store/objectBots.js";
 import { toolOrient } from "../src/orient/tool.js";
 import { callTool } from "../src/tools/dispatch.js";
 import { botCheckAnswer, FULL_AFTER_MS, recordCheckIn } from "../src/orient/botCheck.js";
+import { CHECK_ANSWER_LINE } from "../src/orient/botMailRules.js";
 import { parsePrivacyManifest, PRE_PARSED_RULES, PRIVACY_KEY, PrivacyOverrides } from "../src/privacy/engine.js";
 import { WorkspaceStore } from "../src/workspaceStore.js";
+import { botInbox, isOwedAsk } from "../src/workspaceStore/botInbox.js";
+import { botEvents } from "../src/workspaceStore/botEvents.js";
+import { botScorecards } from "../src/workspaceStore/botScorecard.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 let DatabaseSync = null;
@@ -41,6 +45,8 @@ function durableSql() {
     },
   };
 }
+
+const all = (cursor) => cursor.toArray();
 
 const AREA = "areas/operations/Scorecard";
 const ROUTINE = `${AREA}/routines/daily/score-every-area.md`;
@@ -84,7 +90,7 @@ function world() {
     mailWatch.noted(`notes/${id}.md`, { changed: true });
     mailWatch.drain();
   };
-  return { routines, save, notes, at: (iso) => (clock = Date.parse(iso)) };
+  return { routines, save, notes, sql, now: () => clock, at: (iso) => (clock = Date.parse(iso)) };
 }
 
 test("a routine and a mail line wait for the bot though no webhook took them", { skip }, () => {
@@ -92,7 +98,7 @@ test("a routine and a mail line wait for the bot though no webhook took them", {
   w.routines.run();
   w.at("2026-11-25T14:00:05.000Z");
   w.routines.run();
-  w.save("k1", KIM, withMail("", { from: "@kim", text: SECRET_WORDS, at: "2026-11-25T14:01:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: SECRET_WORDS, at: "2026-11-25T14:01:00.000Z" }));
   const items = w.routines.inbox.check("Grok Bot");
   assert.deepEqual(
     items.map(({ kind, note, from }) => ({ kind, note, from })),
@@ -105,7 +111,7 @@ test("a routine and a mail line wait for the bot though no webhook took them", {
   assert.doesNotMatch(JSON.stringify(items), /launch code|4471/);
   // A second line in the same note is still one item, at its newest time.
   w.at("2026-11-25T14:02:00.000Z");
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", text: "And another.", at: "2026-11-25T14:02:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "And another.", at: "2026-11-25T14:02:00.000Z" }));
   const mails = w.routines.inbox.check("grok-bot").filter((item) => item.kind === "mail");
   assert.equal(mails.length, 1);
   assert.equal(mails[0].at, Date.parse("2026-11-25T14:02:00.000Z"));
@@ -116,7 +122,7 @@ test("the bot's own answer clears what waited in that note, and its answer to a 
   w.routines.run();
   w.at("2026-11-25T14:00:05.000Z");
   w.routines.run();
-  w.save("k1", KIM, withMail("", { from: "@kim", text: "Anything new?", at: "2026-11-25T14:01:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: "Anything new?", at: "2026-11-25T14:01:00.000Z" }));
   w.at("2026-11-25T14:05:00.000Z");
   w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Nothing yet.", at: "2026-11-25T14:05:00.000Z" }));
   // A bot has one routine out at a time, so its next line in any of the area's mail notes answers it too
@@ -124,7 +130,7 @@ test("the bot's own answer clears what waited in that note, and its answer to a 
   assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
   // Kim writes again after the answer: new again.
   w.at("2026-11-25T14:10:00.000Z");
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", text: "Thanks!", at: "2026-11-25T14:10:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "Thanks!", at: "2026-11-25T14:10:00.000Z" }));
   assert.equal(w.routines.inbox.check("Grok Bot").length, 1);
 });
 
@@ -133,7 +139,7 @@ test("a bot's own line counts as it checking in, and never moves a later check-i
   // card still said "Not checking yet".
   const w = world();
   w.routines.run();
-  w.save("k1", KIM, withMail("", { from: "@kim", text: "Anything new?", at: "2026-11-25T12:01:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: "Anything new?", at: "2026-11-25T12:01:00.000Z" }));
   assert.deepEqual(w.routines.inbox.checks(), [], "someone else's line is not the bot checking in");
   w.at("2026-11-25T12:05:00.000Z");
   w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Nothing yet.", at: "2026-11-25T12:05:00.000Z" }));
@@ -157,13 +163,13 @@ test("a bot's answer in the routine's own note clears that routine", { skip }, (
 test("a check records its time, and items in notes the reader can't see are left out", { skip }, () => {
   const w = world();
   w.routines.run();
-  w.save("k1", KIM, withMail("", { from: "@kim", text: "Hi", at: "2026-11-25T12:00:00.000Z" }));
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: "Hi", at: "2026-11-25T12:00:00.000Z" }));
   w.at("2026-11-25T12:30:00.000Z");
   assert.deepEqual(w.routines.inbox.check("Grok Bot", (path) => path !== KIM), []);
   assert.deepEqual(w.routines.inbox.checks(), [{ bot: "grok-bot", at: Date.parse("2026-11-25T12:30:00.000Z") }]);
   const state = w.routines.state();
   assert.deepEqual(state.checks, [{ bot: "grok-bot", at: Date.parse("2026-11-25T12:30:00.000Z") }]);
-  assert.deepEqual(state.inbox, [{ bot: "grok-bot", count: 1, asks: 0 }]);
+  assert.deepEqual(state.inbox, [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
   assert.deepEqual(w.routines.state((path) => path !== KIM).inbox, []);
   // A note gone from the tree takes its item with it.
   w.notes.delete("k1");
@@ -172,7 +178,7 @@ test("a check records its time, and items in notes the reader can't see are left
 
 test("items older than two weeks go, a bot keeps at most fifty, and check-ins at most two hundred", { skip }, () => {
   const w = world();
-  for (let n = 0; n < 55; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/p${n}.md`, kind: "mail", area: AREA, from: `@p${n}`, at: Date.parse("2026-11-25T11:00:00.000Z") + n });
+  for (let n = 0; n < 55; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/p${n}.md`, kind: "mail", area: AREA, from: `@p${n}`, at: Date.parse("2026-11-25T11:00:00.000Z") + n, addressed: "one" });
   assert.equal(w.routines.inbox.check("Grok Bot").length, 50);
   w.at("2026-12-10T12:00:00.000Z");
   assert.equal(w.routines.inbox.check("Grok Bot").length, 0);
@@ -180,6 +186,105 @@ test("items older than two weeks go, a bot keeps at most fifty, and check-ins at
   for (let n = 0; n < 205; n++) w.routines.inbox.check(`bot ${n}`, () => true, Date.parse("2026-12-10T12:00:00.000Z") + n);
   assert.equal(w.routines.inbox.checks().length, 200);
 });
+
+test("mail to one bot by name waits as an ask; mail to everyone does not wait (Seyi, 2026-12-04)", { skip }, () => {
+  const w = world();
+  const at = Date.parse("2026-11-25T11:00:00.000Z");
+  w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/one.md`, kind: "mail", area: AREA, from: "@kim", at, addressed: "one" });
+  w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/all.md`, kind: "mail", area: AREA, from: "@kim", at: at + 1, addressed: "everyone" });
+  const items = w.routines.inbox.check("Grok Bot");
+  assert.deepEqual(items.map((item) => [item.note, item.ask]), [[`${AREA}/mail/one.md`, true]]);
+  assert.deepEqual(w.routines.inbox.counts(), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
+});
+
+test("a note to everyone, an ack, another bot's close and a helper line add no waiting item", { skip }, () => {
+  const w = world();
+  w.save("e1", `${AREA}/mail/all.md`, withMail("", { from: "@kim", text: "Everyone: the numbers are in.", at: "2026-11-25T12:01:00.000Z" }));
+  w.save("e2", `${AREA}/mail/ack.md`, withMail("", { from: "@kim", to: "grok-bot", mailKind: "ack", text: "Thanks.", at: "2026-11-25T12:02:00.000Z" }));
+  w.save("e3", `${AREA}/mail/muse.md`, withMail("", { from: "muse", mailKind: "close", text: "Done, no need.", replyTo: "2026-11-25T11:00:00.000Z", at: "2026-11-25T12:03:00.000Z" }));
+  w.save("e4", "bots/seyi/grok-bot/helpers/2026-12-04-search.md", withMail("", { from: "@seyi", to: "grok-bot", text: "Progress.", at: "2026-11-25T12:04:00.000Z" }));
+  assert.deepEqual(w.routines.inbox.counts(), []);
+  assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
+  assert.deepEqual(w.routines.state().inbox, []);
+  // Not kept at all, not just not counted: the queue holds only what is owed.
+  assert.deepEqual(all(w.sql.exec("SELECT note_key FROM ws_bot_inbox")), []);
+});
+
+test("a close line, by anyone, drops the ask waiting in its thread, and the log says so", { skip }, () => {
+  const w = world();
+  const asked = "2026-11-25T12:01:00.000Z";
+  w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", mailKind: "ask", text: "Can you check the totals?", at: asked }));
+  assert.equal(w.routines.inbox.check("Grok Bot").length, 1);
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", mailKind: "close", text: "Never mind, found it.", replyTo: asked, at: "2026-11-25T12:05:00.000Z" }));
+  assert.deepEqual(w.routines.inbox.counts(), []);
+  assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
+  const closed = w.routines.inbox.events.of("grok-bot").filter((event) => event.event === "closed");
+  assert.equal(closed.length, 1);
+  assert.equal(closed[0].by, "thread");
+  assert.equal(closed[0].note, KIM);
+  assert.equal(closed[0].mailKind, "ask");
+});
+
+// Seyi, 2026-12-04: the console said 40 waiting for one real ask. Replayed through the real add path: 39 lines that are
+// not asks, each in its own note, and one ask. Under the old rule every one of the 40 counted.
+test("this morning's queue: 40 waiting under the old rule, 1 real ask, and the scorecard agrees", { skip }, () => {
+  const w = world();
+  const at = Date.parse("2026-12-04T09:00:00.000Z");
+  const ask = `${AREA}/mail/ask.md`;
+  for (let n = 0; n < 10; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/every-${n}.md`, kind: "mail", area: AREA, from: "@kim", at: at + n, addressed: "everyone" });
+  for (let n = 0; n < 10; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `${AREA}/mail/ack-${n}.md`, kind: "mail", area: AREA, from: "@kim", at: at + n, ask: false, addressed: "everyone" });
+  // Other bots' close lines, fed through the save path: a close is never an ask.
+  for (let n = 0; n < 10; n++) w.save(`c${n}`, `${AREA}/mail/close-${n}.md`, withMail("", { from: "muse", mailKind: "close", text: "Closed.", replyTo: "2026-12-04T08:00:00.000Z", at: new Date(at + n).toISOString() }));
+  for (let n = 0; n < 9; n++) w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: `bots/seyi/grok-bot/helpers/2026-12-04-x${n}.md`, kind: "mail", area: null, from: "@seyi", at: at + n, addressed: "one" });
+  w.routines.inbox.add({ bot: "Grok Bot", noteId: null, note: ask, kind: "mail", area: AREA, from: "@kim", at: at + 100, ask: true, addressed: "one", thread: "t_abcd" });
+  assert.deepEqual(w.routines.inbox.counts(), [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
+  assert.deepEqual(w.routines.inbox.check("Grok Bot").map((item) => item.note), [ask]);
+  const card = botScorecards(w.sql, { at: w.now() }).find((each) => each.bot === "grok-bot");
+  assert.equal(card.open, 1);
+  assert.equal(card.windows[0].waiting, 1);
+  // Its close in the thread: the queue and the card agree that nothing is open.
+  assert.deepEqual(w.routines.inbox.closeThread({ note: ask }, "t_abcd", at + 200), { closed: 1 });
+  assert.deepEqual(w.routines.inbox.counts(), []);
+  assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
+  const after = botScorecards(w.sql, { at: w.now() }).find((each) => each.bot === "grok-bot");
+  assert.equal(after.open, 0);
+  assert.equal(after.windows[0].waiting, 0);
+});
+
+test("a helper's own line is never owed, even addressed to its bot by name", () => {
+  assert.equal(isOwedAsk({ kind: "mail", note: "bots/seyi/grok-bot/helpers/2026-12-04-x.md", addressed: "one", ask: 1 }), false);
+  assert.equal(isOwedAsk({ kind: "mail", note: KIM, addressed: "one", ask: 1 }), true);
+  assert.equal(isOwedAsk({ kind: "mail", note: KIM, addressed: "everyone", ask: 1 }), false);
+  assert.equal(isOwedAsk({ kind: "mail", note: KIM, addressed: null, ask: 1 }), true, "a row kept before addressed falls back to its ask flag");
+  assert.equal(isOwedAsk({ kind: "mail", note: KIM, addressed: null, ask: 0 }), false);
+  assert.equal(isOwedAsk({ kind: "routine", note: ROUTINE }), true);
+  assert.equal(isOwedAsk({ kind: "comment", note: KIM }), true);
+  assert.equal(isOwedAsk(null), false);
+});
+
+// A queue kept before `addressed` (the column is missing): one time, each mail row takes whom its log says it was
+// addressed to, and the rows that are not owed go.
+test("a queue kept before addressed is migrated once: only what is owed is kept", () => {
+  const T = Date.parse("2026-11-25T12:00:00.000Z");
+  const sql = durableSql();
+  sql.exec("CREATE TABLE ws_bot_inbox (bot TEXT NOT NULL, note_key TEXT NOT NULL, note_id TEXT, note TEXT NOT NULL, kind TEXT NOT NULL, area TEXT, sender TEXT, at INTEGER NOT NULL, ask INTEGER NOT NULL DEFAULT 0, read_at INTEGER, thread TEXT, PRIMARY KEY (bot, note_key))");
+  const log = botEvents(sql, { now: () => T });
+  const notes = { one: `${AREA}/mail/one.md`, all: `${AREA}/mail/all.md`, quiet: `${AREA}/mail/quiet.md`, legacyAsk: `${AREA}/mail/legacy.md` };
+  log.record({ bot: "grok-bot", event: "asked", noteKey: `path:${notes.one}`, note: notes.one, mailKind: "note", addressed: "one", at: T - 3000 });
+  log.record({ bot: "grok-bot", event: "asked", noteKey: `path:${notes.all}`, note: notes.all, mailKind: "note", addressed: "everyone", at: T - 3000 });
+  for (const [note, ask] of [[notes.one, 0], [notes.all, 1], [notes.quiet, 0], [notes.legacyAsk, 1]]) {
+    sql.exec("INSERT INTO ws_bot_inbox (bot, note_key, note_id, note, kind, area, sender, at, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", "grok-bot", `path:${note}`, null, note, "mail", AREA, "@kim", T - 1000, ask);
+  }
+  const inbox = botInbox(sql, { now: () => T });
+  assert.deepEqual(inbox.counts(), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
+  assert.deepEqual(inbox.check("Grok Bot", () => true, T).map((item) => item.note).sort(), [notes.legacyAsk, notes.one].sort());
+  const kept = all(sql.exec("SELECT note FROM ws_bot_inbox ORDER BY note")).map((row) => row.note);
+  assert.deepEqual(kept, [notes.legacyAsk, notes.one]);
+  // Once: a second open changes nothing.
+  botInbox(sql, { now: () => T });
+  assert.equal(all(sql.exec("SELECT note FROM ws_bot_inbox")).length, 2);
+});
+
 
 // ---- orient { for, check: true } ----
 
@@ -232,7 +337,7 @@ test("a check with something new lists who and where and how to read it, never t
       `- mail from @kim, 2026-11-25T14:01:00Z in ${AREA}: ${KIM}`,
       `- routine score-every-area in ${AREA}: ${ROUTINE}`,
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: orient { for: "Grok Bot" }.`,
-      "Answer in the note each line names, as a line of mail there: that is what tells the sender and clears it here.",
+      CHECK_ANSWER_LINE,
     ].join("\n"),
   );
   assert.doesNotMatch(out, /launch code|4471/);
@@ -386,7 +491,7 @@ test("the workspace object keeps mail for a bot with no webhook and answers ws.b
     const call = async (op, body) =>
       await (await object.fetch(new Request(`https://tex-store.internal/${op}`, { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op })) }, body: JSON.stringify(body) }))).json();
     const id = "0199a000-0000-7000-8000-0000000000b1";
-    const { changes } = mail.appendMail("", { from: "@ada", text: SECRET_WORDS, at: new Date().toISOString() });
+    const { changes } = mail.appendMail("", { from: "@ada", to: "grok-bot", text: SECRET_WORDS, at: new Date().toISOString() });
     const body = changes.reduce((out, change) => out.slice(0, change.from) + change.insert + out.slice(change.to), "");
     await call("ws.create", { workspaceId: "ws_fake", path: "areas/ops/mail/ada.md", noteId: id, key: `notes/${id}.md`, text: body, tier: "team", at: 5 });
     for (let i = 0; i < 5; i++) {
@@ -399,10 +504,11 @@ test("the workspace object keeps mail for a bot with no webhook and answers ws.b
     assert.equal(answer.previousAt, null);
     assert.equal(typeof (await call("ws.bots.check", { workspaceId: "ws_fake", bot: "Grok Bot", scope: "team", groups: [], audience: "member" })).previousAt, "number");
     assert.deepEqual(answer.items.map((item) => item.note), ["areas/ops/mail/ada.md"]);
-    assert.doesNotMatch(JSON.stringify(answer), /launch code|4471/);
+    // The code as a number of its own: the item's millisecond `at` may hold the same four digits.
+    assert.doesNotMatch(JSON.stringify(answer), /launch code|\b4471\b/);
     const after = await call("ws.bots.state", { workspaceId: "ws_fake", scope: "team", groups: [], audience: "member" });
     assert.equal(after.checks[0].bot, "grok-bot");
-    assert.deepEqual(after.inbox, [{ bot: "grok-bot", count: 1, asks: 0 }]);
+    assert.deepEqual(after.inbox, [{ bot: "grok-bot", count: 1, asks: 1, unread: 1 }]);
   } finally {
     globalThis.fetch = realFetch;
   }

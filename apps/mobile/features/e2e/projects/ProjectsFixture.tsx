@@ -28,6 +28,8 @@ import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditi
 import type { EditorState } from "../../console/files/editor";
 import { PROJECTS, projectsStore } from "./projectsStore";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
+import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
+import { setBots } from "../../console/faces/botIdentity";
 
 /** Emoji on some rows, as somebody's picks are: a folder's, a note's. */
 const ICONS: Readonly<Record<string, string>> = {
@@ -43,9 +45,30 @@ interface Toast {
   readonly undo?: () => void;
 }
 
-export function ProjectsFixture({ member = false, slowBodies = 0 }: { member?: boolean; slowBodies?: number }) {
+/**
+ * What a mock hands in before the page loads (`redesign=1`): a folder of its
+ * own and the bots its owners are. Set by the screenshot script with
+ * Playwright's `addInitScript`, so a mock can be drawn on a workspace's real
+ * projects without one of their names being committed here.
+ */
+interface MockFolder {
+  readonly files: readonly (readonly [string, string])[];
+  readonly bots?: readonly { name: string; keys: readonly string[]; src?: string | null }[];
+}
+
+function mockFolder(): MockFolder | undefined {
+  return (globalThis as { __PROJECTS_MOCK__?: MockFolder }).__PROJECTS_MOCK__;
+}
+
+export function ProjectsFixture({ member = false, slowBodies = 0, redesign = false }: { member?: boolean; slowBodies?: number; redesign?: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const store = useMemo(() => projectsStore({ canWrite: !member, slowBodies }), [member, slowBodies]);
+  // Set before the first draw, so every component reads the look it is mocked in.
+  setProjectsRedesign(redesign);
+  const store = useMemo(() => {
+    const mock = mockFolder();
+    if (mock?.bots !== undefined) setBots(mock.bots);
+    return projectsStore({ canWrite: !member, slowBodies, ...(mock === undefined ? {} : { files: mock.files }) });
+  }, [member, slowBodies]);
   const chaos = useMemo<ChaosView>(
     () => ({
       result: null,

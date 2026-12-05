@@ -20,8 +20,9 @@ import {
   serviceTone,
   type GoogleService,
 } from "./googleStatus";
-import { useGoogleAiAccess, type GoogleAiAsk } from "./useGoogleAiAccess";
+import { aiMissingSentence, useGoogleAiAccess, type GoogleAiRow } from "./useGoogleAiAccess";
 import { useGoogleStart } from "./useGoogleStart";
+import { narrowedSentence, reconnectWarning, type NarrowedProduct } from "./reconnectWords";
 
 export { accountStatus } from "./googleStatus";
 
@@ -73,6 +74,10 @@ export interface GoogleConnection {
   lastSyncCompletedAt?: number;
   errorCode?: string;
   lastError?: string;
+  /** The last reconnect came back with less than the account had, so nothing changed. */
+  narrowed?: { at: number; missing: NarrowedProduct[] };
+  /** What a grant Google cut short leaves out, when that is why it needs a reconnect. */
+  leftOut?: GoogleService[];
   gmail?: {
     backfillDays: number;
     folders: Array<"inbox" | "sent">;
@@ -207,7 +212,7 @@ function GoogleCardBody({
   actions?: GoogleActions;
   loading: boolean;
   google?: StartGoogle;
-  aiAsks?: ReadonlyMap<string, GoogleAiAsk>;
+  aiAsks?: ReadonlyMap<string, GoogleAiRow>;
 }) {
   const styles = useThemedStyles(makeStyles);
   const empty = connections.length === 0;
@@ -271,7 +276,7 @@ function GoogleAccountRow({
    * offered in the menu while that is optional, and on the row once AI
    * cannot read the account without it.
    */
-  aiAsk?: GoogleAiAsk;
+  aiAsk?: GoogleAiRow;
   first: boolean;
 }) {
   const colors = useColors();
@@ -279,6 +284,7 @@ function GoogleAccountRow({
   const triggerRef = useRef<View>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [warning, setWarning] = useState(false);
   const status = accountStatus(connection);
   const services = enabledServices(connection);
   const words = listWords(services.map((service) => SERVICE_TITLES[service]));
@@ -289,12 +295,16 @@ function GoogleAccountRow({
   // Reconnect is offered on the row only when signing in again is what fixes it.
   const offerReconnect = (off || needsReconnect(connection) || readOnlyOf(connection).length > 0) && canReconnect;
   // A broken grant is fixed by reconnecting first; AI access is the next step.
-  const offerAi = aiAsk === "needed" && canReconnect && !offerReconnect;
+  const offerAi = aiAsk?.ask === "needed" && canReconnect && !offerReconnect;
 
-  const sentence = offerAi ? `${status.text} Your AI can't read it until you allow it.` : status.text;
+  const said = offerAi ? `${withStop(status.text)} ${aiMissingSentence(aiAsk?.missing ?? [])}` : status.text;
+  const narrowed = off ? "" : narrowedSentence(connection.narrowed?.missing ?? []);
+  const sentence = narrowed === "" ? said : `${withStop(said)} ${narrowed}`;
   const tint = broken ? styles.critText : null;
 
-  const reconnect = () => google?.start(EVERYTHING, connection.email);
+  const goToGoogle = () => google?.start(EVERYTHING, connection.email);
+  // A live account is told first which boxes keep what it has; a disconnected one has nothing to keep.
+  const reconnect = () => (off || services.length === 0 ? goToGoogle() : setWarning(true));
   const allowAi = () => google?.allowAi(connection.connectionId);
   const items: MenuItem<RowAction>[] = [
     ...(canReconnect
@@ -410,6 +420,37 @@ function GoogleAccountRow({
           onSelect={choose}
           onDismiss={() => setMenu(null)}
         />
+      ) : null}
+      {warning ? (
+        <View style={styles.confirm}>
+          <Text variant="rowSub" role="status">
+            {reconnectWarning(services)}
+          </Text>
+          <View style={styles.confirmActions}>
+            <Text
+              variant="rowTitle"
+              role="button"
+              onPress={() => {
+                setWarning(false);
+                void goToGoogle();
+              }}
+              style={styles.reconnect}
+              accessibilityLabel={`Continue to Google to reconnect ${connection.email}`}
+              testID={`continue-google-${connection.connectionId}`}
+            >
+              Continue to Google
+            </Text>
+            <Text
+              variant="rowTitle"
+              role="button"
+              onPress={() => setWarning(false)}
+              style={styles.keep}
+              testID={`cancel-reconnect-${connection.connectionId}`}
+            >
+              Cancel
+            </Text>
+          </View>
+        </View>
       ) : null}
       {confirming && actions !== undefined ? (
         <View style={styles.confirm}>
@@ -563,3 +604,8 @@ const makeStyles = (colors: Colors) =>
     failure: { marginTop: 8 },
     note: { marginTop: 8, paddingHorizontal: 4 },
   });
+
+/** "Connected" ends a sentence when another follows it on the row. */
+function withStop(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}

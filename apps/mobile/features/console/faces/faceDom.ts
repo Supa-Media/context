@@ -1,5 +1,6 @@
 import { defaultFace } from "./defaultFace";
 import { faceFor } from "./faceStore";
+import { botInitial, type BotIdentity } from "./botIdentity";
 
 /**
  * A person's face as plain DOM, for the editor's comment cards and typing
@@ -68,5 +69,28 @@ export function robotNode(className: string): HTMLElement {
   shape("line", { x1: "2.4", y1: "12.3", x2: "2.4", y2: "16" });
   shape("line", { x1: "21.6", y1: "12.3", x2: "21.6", y2: "16" });
   box.appendChild(svg);
+  return box;
+}
+
+/**
+ * A bot's face as plain DOM: the logo its card names, else its initial on a tile, never the robot (Seyi, 2026-12-03:
+ * "i need pictures and names"). `bot` is `botIdentityFor(name)`. Built with `createElement` and properties only, for the
+ * reason `faceNode` gives.
+ */
+export function botNode(bot: BotIdentity, className: string): HTMLElement {
+  const box = document.createElement("span");
+  box.className = className;
+  box.setAttribute("aria-hidden", "true");
+  box.style.overflow = "hidden";
+  if (bot.src !== null) {
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = bot.src;
+    img.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block;";
+    box.appendChild(img);
+    return box;
+  }
+  box.textContent = botInitial(bot.name);
+  box.style.cssText += "display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px;";
   return box;
 }

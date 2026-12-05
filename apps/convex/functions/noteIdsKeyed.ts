@@ -18,7 +18,7 @@
 
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { internalQuery, type MutationCtx } from "../_generated/server";
+import { internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { isPlumbing } from "./lib/privacy";
 import { convexNodeTable } from "./lib/nodes/convexTable";
@@ -66,24 +66,27 @@ export const notesFor = internalQuery({
     /** Paths with no live note whose new note would be kept in Tex's Durable Object (`texHome.ts`), with its owner. */
     texHomes: v.array(v.object({ path: v.string(), owner: v.string() })),
   }),
-  handler: async (ctx, { workspaceId, paths }) => {
-    const notes: NoteEntry[] = [];
-    const empty: Array<{ asked: string; path: string }> = [];
-    const moving = await movingRowMoves(ctx.db, workspaceId);
-    for (const asked of [...new Set(paths)]) {
-      // A built-in folder's default name reaches the folder doing that job now (`folderJobs.ts`),
-      // answered under the path asked, which is the one the caller looks it up by.
-      const path = await keyedPathOf(ctx.db, workspaceId, asked, moving);
-      const row = await nodeAt(ctx.db, workspaceId, path);
-      const entry = row === null ? null : entryOf(row);
-      if (entry !== null) notes.push({ ...entry, path: asked });
-      if (entry === null || entry.state === "gone") empty.push({ asked, path });
-    }
-    const homes = await texHomesFor(ctx, workspaceId, empty.map(({ path }) => path));
-    const texHomes = empty.flatMap(({ asked, path }) => (homes.has(path) ? [{ path: asked, owner: homes.get(path)! }] : []));
-    return { keyed: true, notes, texHomes };
-  },
+  handler: async (ctx, { workspaceId, paths }) => await notesForPaths(ctx, workspaceId, paths),
 });
+
+/** `notesFor`'s answer, shared with `/gateway/note-ids/lookup`'s one query (`noteIdsLookup.ts`). */
+export async function notesForPaths(ctx: QueryCtx, workspaceId: Id<"workspaces">, paths: string[]) {
+  const notes: NoteEntry[] = [];
+  const empty: Array<{ asked: string; path: string }> = [];
+  const moving = await movingRowMoves(ctx.db, workspaceId);
+  for (const asked of [...new Set(paths)]) {
+    // A built-in folder's default name reaches the folder doing that job now (`folderJobs.ts`),
+    // answered under the path asked, which is the one the caller looks it up by.
+    const path = await keyedPathOf(ctx.db, workspaceId, asked, moving);
+    const row = await nodeAt(ctx.db, workspaceId, path);
+    const entry = row === null ? null : entryOf(row);
+    if (entry !== null) notes.push({ ...entry, path: asked });
+    if (entry === null || entry.state === "gone") empty.push({ asked, path });
+  }
+  const homes = await texHomesFor(ctx, workspaceId, empty.map(({ path }) => path));
+  const texHomes = empty.flatMap(({ asked, path }) => (homes.has(path) ? [{ path: asked, owner: homes.get(path)! }] : []));
+  return { keyed: true as const, notes, texHomes };
+}
 
 /** Whether another row of the workspace already holds this note id, at any path. */
 async function noteIdHeldElsewhere(ctx: MutationCtx, workspaceId: Id<"workspaces">, noteId: string, path: string): Promise<boolean> {
@@ -223,5 +226,36 @@ export const removeKeyed = internalMutation({
       gone: [path],
     });
     return (await nodeAt(ctx.db, workspaceId, path))?.goneAt !== undefined;
+  },
+});
+
+/** The most rows `productNoteKeys` reads: a new account has a handful, and a full answer is never needed to say no. */
+const PRODUCT_NOTE_ROWS = 200;
+
+/**
+ * The keys of the notes Context writes into a workspace on its own, before anybody files anything: the root
+ * `activity.md` log and Tex's notes under `tex/`. The starting layout does not count these as somebody's context
+ * (`lib/scaffold/detect.ts` `hasExistingContext`), so a new account's folders are laid out although Tex and the
+ * activity log got there first. Only keys a live row holds; capped, and a cap reached adds nothing more, which only
+ * ever makes the bucket look fuller. INTERNAL.
+ */
+export const productNoteKeys = internalQuery({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.array(v.string()),
+  handler: async (ctx, { workspaceId }) => {
+    const activity = await ctx.db
+      .query("nodes")
+      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).eq("path", "activity.md"))
+      .take(2);
+    const tex = await ctx.db
+      .query("nodes")
+      .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId).gte("path", "tex/").lt("path", "tex0"))
+      .take(PRODUCT_NOTE_ROWS);
+    const live = [...activity, ...tex].filter((row) => row.goneAt === undefined);
+    return [
+      ...live.filter((row) => typeof row.storageKey === "string").map((row) => row.storageKey as string),
+      // The log's own name too, for a copy of it kept under its path.
+      ...(activity.some((row) => row.goneAt === undefined) ? ["activity.md"] : []),
+    ];
   },
 });

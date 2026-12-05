@@ -77,7 +77,7 @@ export function workOut(metric: MetricNote, rowsOf: RowsOf, now: number, periods
     const latest: Value = { value: null, status: "error", note: metric.parsed.message };
     return { latest, now: false, periods: [], shown: NONE };
   }
-  const ctx = { rowsOf, every: metric.every, now, ...(kept === null ? {} : { kept }) };
+  const ctx = { rowsOf, every: metric.every, now, ...(metric.on ? { on: metric.on } : {}), ...(kept === null ? {} : { kept }) };
   const evaluated = evaluate(metric.parsed.ast, ctx) as { value: number | null; status: string; note?: string; now?: boolean };
   const latest = classify(evaluated);
   const list = (seriesOf(metric.parsed.ast, ctx, periods) as (Period & { status: string })[]).map((each) => ({

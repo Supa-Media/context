@@ -16,9 +16,10 @@ import { DEFAULT_ASIDE_TAB, type AsideTab } from "./tabs";
  * replay them: each takes the tab once, when it changes.
  */
 let chosen: AsideTab = DEFAULT_ASIDE_TAB;
-const seen: { started: number | null; vaultAt: number | null; mapOpen: boolean; noteKey: string | null; areaShown: boolean } = {
+const seen: { started: number | null; vaultAt: number | null; texAt: number | null; mapOpen: boolean; noteKey: string | null; areaShown: boolean } = {
   started: null,
   vaultAt: null,
+  texAt: null,
   mapOpen: false,
   noteKey: null,
   areaShown: false,
@@ -58,6 +59,7 @@ export function forgetAsideChoice(): void {
   beforeArea = null;
   seen.started = null;
   seen.vaultAt = null;
+  seen.texAt = null;
   seen.mapOpen = false;
   seen.noteKey = null;
   seen.areaShown = false;

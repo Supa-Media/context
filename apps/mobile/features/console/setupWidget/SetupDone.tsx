@@ -93,7 +93,7 @@ export function SetupDone({
   if (onInviteFriends && invitesLeft !== undefined && invitesLeft > 0) {
     rows.push({
       title: `You have ${invitesLeft} ${invitesLeft === 1 ? "invite" : "invites"}`,
-      body: "Friends you invite skip the waitlist.",
+      body: "Send a friend an invite to Context.",
       action: "Invite",
       onPress: onInviteFriends,
       testID: "setup-done-invite",

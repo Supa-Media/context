@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "./index";
-import { icoFromPng, ICON_PATHS, ROBOTS_TXT } from "./icons";
+import { icoFromPng, ICON_PATHS, isNonProductionHost, NOINDEX_ROBOTS_TXT, ROBOTS_TXT } from "./icons";
 import { APEX_ROBOTS_TXT } from "./robotsTxt";
 import { renderPreviewHtml, previewFor, GENERIC_PREVIEW } from "./preview";
 import { route } from "./route";
@@ -174,5 +174,53 @@ describe("icoFromPng", () => {
     expect(view.getUint32(14, true)).toBe(png.byteLength);
     expect(view.getUint32(18, true)).toBe(22);
     expect([...ico.subarray(22)]).toEqual([...new Uint8Array(png)]);
+  });
+});
+
+/*
+  staging.context.lc was in search results: it served the apex's robots.txt,
+  which allows everything. Staging, a pull request's preview and workers.dev
+  now say "crawl nothing" there and noindex on every answer; context.lc and
+  www.context.lc are untouched, and tex.lc is never this Worker's.
+*/
+describe("non-production hosts", () => {
+  const STAGING = ["staging.context.lc", "pr-12.preview.context.lc", "context-router-pr12.fake-sub.workers.dev", "STAGING.context.lc"];
+  const PRODUCTION = ["context.lc", "www.context.lc", "tex.lc", "www.tex.lc", "preview.context.lc", "evil-staging.context.lc", "workers.dev.example.test"];
+
+  it("are named exactly", () => {
+    for (const host of STAGING) expect(isNonProductionHost(host), host).toBe(true);
+    for (const host of PRODUCTION) expect(isNonProductionHost(host), host).toBe(false);
+  });
+
+  it.each(STAGING)("%s disallows everything in robots.txt and says noindex", async (host) => {
+    for (const ua of [GOOGLEBOT, BROWSER]) {
+      const response = await get(`https://${host}/robots.txt`, ua);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(await response.text()).toBe("User-agent: *\nDisallow: /\n");
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive, nosnippet");
+    }
+    expect(NOINDEX_ROBOTS_TXT).toBe("User-agent: *\nDisallow: /\n");
+  });
+
+  it("puts noindex on every answer there: the homepage, an app page, an icon", async () => {
+    fetchSpy.mockImplementation(() => new Response("<!DOCTYPE html><html><head></head><body></body></html>", { headers: { "Content-Type": "text/html" } }));
+    for (const path of ["/", "/login", "/favicon.ico"]) {
+      for (const ua of [GOOGLEBOT, BROWSER]) {
+        const response = await get(`https://staging.context.lc${path}`, ua);
+        expect(response.headers.get("X-Robots-Tag"), `${path} ${ua}`).toBe("noindex, nofollow, noarchive, nosnippet");
+      }
+    }
+  });
+
+  it("leaves context.lc's robots.txt and pages indexable", async () => {
+    fetchSpy.mockImplementation(() => new Response("<!DOCTYPE html><html><head></head><body></body></html>", { headers: { "Content-Type": "text/html" } }));
+    const robots = await get("https://context.lc/robots.txt", GOOGLEBOT);
+    expect(await robots.text()).toBe(ROBOTS_TXT);
+    expect(robots.headers.get("X-Robots-Tag")).toBeNull();
+    for (const path of ["/", "/login", "/favicon.ico"]) {
+      const response = await get(`https://context.lc${path}`, GOOGLEBOT);
+      expect(response.headers.get("X-Robots-Tag"), path).toBeNull();
+    }
   });
 });

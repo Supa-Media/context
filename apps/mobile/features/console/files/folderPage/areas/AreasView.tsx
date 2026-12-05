@@ -34,7 +34,7 @@ import type { FolderPageHost } from "../useFolderPage";
 import { areaReading, metricOptions, pickedEdit, workspaceMetricFor } from "./areaMetric";
 import { MetricPicker } from "./MetricPicker";
 import { useReadings, type ReadBody } from "./useReadings";
-import { useWorkspaceMetrics } from "./useWorkspaceMetrics";
+import { trackedMetrics, useWorkspaceMetrics } from "./useWorkspaceMetrics";
 import { newBotMailName, newCardPath, sameOwnerClash } from "@context/shared/src/botFolders.cjs";
 import {
   AREA_KEY,
@@ -117,6 +117,8 @@ export interface AreasViewProps {
   bot?: string;
 }
 
+const NO_METRICS: ReadonlySet<string> = new Set();
+
 /** Two presses on one area this close together are a double click: they open it. */
 export const DOUBLE_PRESS_MS = 400;
 
@@ -125,16 +127,25 @@ const parentOf = (path: string) => (path.includes("/") ? path.slice(0, path.last
 export function AreasView(props: AreasViewProps) {
   const { folder, root, rootName, notes, view, compact, canEdit, faceOf: plainFace, label, isAgent, people, agents, addAgent, workspace: handle, chooseMany, onSelect, readBody, onPanel, listings, host, bot } = props;
   const tree = useMemo(() => areaTree(folder, root, notes), [folder, root, notes]);
-  const readings = useReadings(tree, notes, readBody);
+  // The bots folder's page draws bots, never an area's reading or projects: it reads none of them.
+  const onBots = view === "bots";
+  const readings = useReadings(tree, notes, onBots ? undefined : readBody);
   // The projects that serve each area: the Projects folder's own read, front matter only.
-  const projectTools = useAreaProjects(host, projectsFolderNow());
-  // The workspace's metrics, worked out as they are read; an area naming one reads it, any other its metrics.csv.
-  const { metrics: workspace, ws } = useWorkspaceMetrics(host?.source, listings);
+  const projectTools = useAreaProjects(onBots ? undefined : host, projectsFolderNow());
+  // The workspace's metrics, worked out as they are read; an area naming one reads it, any other its metrics.csv. Only
+  // the metrics these areas track are worked out, and so only their sheets read, until a picker or builder wants all.
+  const [everyMetric, setEveryMetric] = useState(false);
+  const tracked = useMemo(() => (everyMetric ? null : onBots ? NO_METRICS : trackedMetrics(tree)), [everyMetric, onBots, tree]);
+  const { metrics: workspace, ws } = useWorkspaceMetrics(host?.source, listings, tracked, host?.workspaceId ?? null);
   const readingOf = useCallback(
     (seat: Seat) => areaReading(seat.metrics[0], workspace, readings.get(seat.folder)),
     [readings, workspace],
   );
   const [picking, setPicking] = useState<Seat | null>(null);
+  // The picker lists every metric with its value: from its first opening on, every metric is worked out.
+  useEffect(() => {
+    if (picking !== null) setEveryMetric(true);
+  }, [picking]);
   const options = useMemo(() => metricOptions(workspace), [workspace]);
   const making = useDataMaking({ host, listings, ws, compact, open: onSelect, stay: true });
   const pick = useCallback((seat: Seat) => setPicking(seat), []);

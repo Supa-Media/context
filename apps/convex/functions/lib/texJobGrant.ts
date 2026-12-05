@@ -17,9 +17,11 @@ import { applyTexJobGrant, endTexJobGrant, ensureTexJobClient, texJobWorkspace, 
 import { personalWorkspaceOf } from "../textLinks";
 import { accountTimeZone } from "./routines/access";
 import { effectiveTimeZone } from "./routines/model";
-import { DREAMS_CLIENT_ID, DREAMS_CLIENT_NAME, DREAM_GRANT_TTL_MS } from "./dreams/model";
-import { HEARTBEAT_CLIENT_ID, HEARTBEAT_CLIENT_NAME, HEARTBEAT_GRANT_TTL_MS } from "./heartbeats/model";
-import { HOUSEKEEPING_CLIENT_ID, HOUSEKEEPING_CLIENT_NAME, HOUSEKEEPING_GRANT_TTL_MS } from "./housekeeping/model";
+import { DREAMS_CLIENT_ID, DREAMS_CLIENT_NAME, DREAM_GRANT_TTL_MS } from "./texJobClients";
+import { HEARTBEAT_CLIENT_ID, HEARTBEAT_CLIENT_NAME, HEARTBEAT_GRANT_TTL_MS } from "./texJobClients";
+import { HOUSEKEEPING_CLIENT_ID, HOUSEKEEPING_CLIENT_NAME, HOUSEKEEPING_GRANT_TTL_MS } from "./texJobClients";
+import { checkInStateOf, patchCheckInState } from "./texCheckIn";
+import { liveNotices } from "./mailHealth/model";
 
 /** Each job: its own client, its grant's life, and the audit action it writes. */
 export const TEX_JOBS = {
@@ -54,10 +56,14 @@ async function ownPhones(ctx: MutationCtx, userId: Id<"users">): Promise<string[
   return [...new Set(links.map((link) => link.phone))];
 }
 
-/** A grant for `job`, or null for every reason the person may not be acted for now (one answer for all of them). */
+/**
+ * A grant for `job`, or null for every reason the person may not be acted for now (one answer for all of them).
+ * `kind: "attention"` is a check-in grant that delivers waiting pings rather than looking: audited as such, and it
+ * raises no mailbox notices.
+ */
 export async function grantTexJobHandler(
   ctx: MutationCtx,
-  args: { userId: Id<"users">; job: TexJob; token: MintedToken },
+  args: { userId: Id<"users">; job: TexJob; token: MintedToken; kind?: "attention" },
 ): Promise<GrantedJob | null> {
   const user = await ctx.db.get(args.userId);
   if (user === null) return null;
@@ -79,7 +85,18 @@ export async function grantTexJobHandler(
     expiresAt: now + spec.ttlMs,
     now,
   });
-  await recordAudit(ctx, { workspaceId, actorUserId: args.userId, actorClientId: spec.clientId, action: spec.action, details: {} });
+  const attention = args.job === "heartbeat" && args.kind === "attention";
+  // A look about to run: what it raises about their mailboxes is kept until its end says it texted (`lib/mailHealth/`).
+  if (args.job === "heartbeat") {
+    await patchCheckInState(ctx, args.userId, attention ? {} : { lookGrantedAt: now, mailRaising: undefined }, now);
+  }
+  await recordAudit(ctx, {
+    workspaceId,
+    actorUserId: args.userId,
+    actorClientId: spec.clientId,
+    action: attention ? "attention.run" : spec.action,
+    details: {},
+  });
   return {
     token: 0,
     workspaceId,
@@ -88,11 +105,32 @@ export async function grantTexJobHandler(
   };
 }
 
-/** End a job's grant once it has reported. Unknown people and workspaces change nothing. */
-export async function endTexJobHandler(ctx: MutationCtx, args: { userId: Id<"users">; job: TexJob }): Promise<"ended" | "unknown"> {
+/**
+ * End a job's grant once it has reported. `texted`: a check-in's text reached them, so what it raised about their
+ * mailboxes counts as told. Unknown people and workspaces change nothing.
+ */
+export async function endTexJobHandler(
+  ctx: MutationCtx,
+  args: { userId: Id<"users">; job: TexJob; texted?: boolean },
+): Promise<"ended" | "unknown"> {
   if ((await ctx.db.get(args.userId)) === null) return "unknown";
   const workspaceId = await personalWorkspaceOf(ctx, args.userId);
   if (workspaceId === null) return "unknown";
-  await endTexJobGrant(ctx, { clientId: TEX_JOBS[args.job].clientId, userId: args.userId, workspaceId, now: Date.now() });
+  const now = Date.now();
+  await endTexJobGrant(ctx, { clientId: TEX_JOBS[args.job].clientId, userId: args.userId, workspaceId, now });
+  if (args.job === "heartbeat") await settleMailNotices(ctx, args.userId, args.texted === true, now);
   return "ended";
+}
+
+/** A check-in ended: what its look raised becomes a notice only if it texted them; either way nothing is raising now. */
+async function settleMailNotices(ctx: MutationCtx, userId: Id<"users">, texted: boolean, now: number): Promise<void> {
+  const row = await checkInStateOf(ctx, userId);
+  if (row === null || (row.lookGrantedAt === undefined && row.mailRaising === undefined)) return;
+  const raised = row.mailRaising ?? [];
+  await ctx.db.patch(row._id, {
+    lookGrantedAt: undefined,
+    mailRaising: undefined,
+    ...(texted && raised.length > 0 ? { mailNotices: [...liveNotices(row.mailNotices, now), ...raised.map((notice) => ({ ...notice, at: now }))] } : {}),
+    updatedAt: now,
+  });
 }

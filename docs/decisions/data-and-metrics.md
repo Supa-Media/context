@@ -37,14 +37,17 @@ with Download as folders, and every agent reads it with `fetch`
   column `source/dataset.column`, and `count(distinct …)`, which counts each
   filled value once (people active, not their rows; added 2026-11-25 for the
   Context usage source), and `latest`, the value from the newest row in the
-  window by the row's time column (`on`, else the first date column; a tie
+  window by the row's time column (`on`, a metric note's `on:` front matter, read the same by the app and by orient since 2026-12-01 so a pull request metric can count by `merged`; a metric note's `empty:` is what a period with no rows reads as, "no reports" rather than "no data", read the same way since 2026-12-01; else the first date column; a tie
   goes to the later row), so a reading that drops shows the day it drops
   (added 2026-11-29 for Agent parity, approved by Billy for product; `where`
   narrows it like the others, and no row is no data), with per-row `+ − × ÷` inside
   (`deployed - opened`), an optional `where col = value` joined by `and` (or a
   per-row comparison with a number, `where deployed - opened < 1440`, in the
   expression's units; added 2026-11-26 so Open to live leaves out forgotten
-  pull requests over a day), and
+  pull requests over a day; a quoted value ending in `*` matches by prefix,
+  `where branch = "claude/project-thread-*"`, added 2026-12-01 so a metric
+  can count one bot's or one team's pull requests by branch, asked by Poke
+  for Metric health; a bare word cannot hold a `*`), and
   `+ − × ÷` between aggregates. In `+` and `−`, a side whose period has no
   rows adds nothing when the other side has rows (bills this month with no AI
   spend yet is the bills); both empty is no data, `×` and `÷` keep no data,
@@ -565,7 +568,7 @@ nothing, key only in the header, batches of 100).
 
 Context-wide activity, the app's own vitals, bug reports and outbound
 connector call outcomes, in owners-only sheets of the one workspace the
-gateway's config names, checked every run: [usage-source](./data-and-metrics/usage-source.md).
+gateway's config names, checked every run: [usage-source](./data-and-metrics/usage-source.md). Tex onboarding's events and life rungs ride in the same source: [onboarding-funnel](./data-and-metrics/onboarding-funnel.md). A workspace's own agent mail is a built-in source of its own, owners only, with no words in its rows: [mail-source](./data-and-metrics/mail-source.md).
 
 ## A source's sheet can live anywhere
 
@@ -593,3 +596,9 @@ working list in a folder nobody opening the area sees; scanning area folders
 for sheets makes every Data page load read the whole areas tree. Tests:
 `apps/mcp/test/dataSheetLinks.test.mjs`, the linked-sheet case in
 `apps/mcp/test/dataSyncSnap.test.mjs`, `apps/mobile/__tests__/dataLinkedSheets.test.ts`.
+
+## The Areas page's readings come from the gateway
+
+The Areas page asks the gateway for the readings it draws and reads no sheet
+(Architect, 2026-12-01). In full:
+[readings-from-the-gateway](./data-and-metrics/readings-from-the-gateway.md).

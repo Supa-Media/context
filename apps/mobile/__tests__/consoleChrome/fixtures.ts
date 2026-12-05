@@ -53,12 +53,15 @@ export const mockConsoleState: {
   paramsSet: Record<string, unknown>[];
   /** Every `router.push` the console made, oldest first. */
   pushed: string[];
+  /** Every `router.replace` the console made, oldest first. */
+  replaced: string[];
 } = {
   pathname: "/console/@seyi",
   selectedPath: null,
   query: {},
   paramsSet: [],
   pushed: [],
+  replaced: [],
 };
 
 /** What the `+` sheet asked the browser to make, as `<kind>:<folder>`. */
@@ -106,7 +109,7 @@ jest.mock("expo-router", () => ({
     return h(NavBand);
   },
   useRouter: () => ({
-    replace: () => {},
+    replace: (href: string) => mockConsoleState.replaced.push(href),
     push: (href: string) => mockConsoleState.pushed.push(href),
     setParams: (params: Record<string, unknown>) => mockConsoleState.paramsSet.push(params),
   }),
@@ -226,7 +229,7 @@ function mockConsoleData(): never {
 
   return {
     demo: false,
-    viewer: { name: "@ada", detail: "fixture-person-1@context.lc", initial: "A" },
+    viewer: { name: "@ada", initial: "A" },
     /*
       Two, not one, and the second is the point of the pair.
 
@@ -270,8 +273,6 @@ function mockConsoleData(): never {
       conditionalWrite: true,
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "fixture-person-1@context.lc",
-    ingestion: { settings: null, loading: false },
     files,
     // Read by the status strip and the phone's tree footer, which draw how much
     // of this context is indexed. `status: null` is "not answered yet", so

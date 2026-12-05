@@ -38,10 +38,7 @@ import { NavBandProvider } from "./NavBand";
 import { VoiceHostProvider } from "../voice/VoiceHost";
 import { hrefFor, sameRoute, type ConsoleRoute, type settingsFromQuery } from "./nav";
 import { useNavWithTags } from "./useNavWithTags";
-import {
-  DEFAULT_ACCOUNT_SETTINGS_SECTION,
-  DEFAULT_SETTINGS_SECTION,
-} from "./settings/sections";
+import { SETTINGS_HOME } from "./settings/sections";
 import { selectedContext, type ConsoleData, type VisitorActions } from "./types";
 import { useReadMode } from "./files/readMode";
 import { MEETINGS_ROUTE, type MeetingsPanelAsk } from "../meetings/route";
@@ -125,13 +122,15 @@ export function ConsoleFrame({
   /** The query the console acts on — `useConsoleParams` on a real route. */
   params: {
     openSettingsSection: ReturnType<typeof settingsFromQuery>;
+    /** `?settings=home`: Settings opened plainly, so it starts on the list. */
+    openSettingsHome?: boolean;
     checkoutReturn: CheckoutOutcome | null;
     connectAgent: SetupAgent | null;
     /** `?map=1`: the live map is open over Browse. */
     mapOpen?: boolean;
     /** `?trash=1`: the Trash page is open over Browse. */
     trashOpen?: boolean;
-    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; // `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
+    meetingsOpen?: MeetingsPanelAsk; vaultOpen?: boolean; mailOpen?: boolean; texOpen?: boolean; // `?meetings=`, `?vault=1`: the right panel's tab, once; `?mail=1`: the Mail page
   };
   /** The pane: the route's `<Slot/>`, or the homepage's `BrowsePane`. */
   children: ReactNode;
@@ -345,9 +344,9 @@ export function ConsoleFrame({
   }, [actionsEntry]);
 
   const {
-    meetingsAt, showMeetings, vaultAt, vaultIn, vaultRoute, contextHrefFrom, startMeetingFlow, meetingSheet, startMeeting,
+    meetingsAt, showMeetings, vaultAt, texAt, vaultIn, vaultRoute, contextHrefFrom, startMeetingFlow, meetingSheet, startMeeting,
     joinMeeting, canCreate, openAsideAt, approvals, resumeRow, voiceHost,
-  } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, vaultAsked: params.vaultOpen === true });
+  } = useConsoleAside({ data, router, phone, insideContext, current, selectedEntry, meetingsAsked: params.meetingsOpen ?? null, vaultAsked: params.vaultOpen === true, texAsked: params.texOpen === true });
 
   /**
    * Where the control is and where a press takes it.
@@ -415,8 +414,7 @@ export function ConsoleFrame({
     onNewWorkspace: data.demo ? undefined : () => router.push(NEW_WORKSPACE_ROUTE),
     onOpenSettings: () => {
       router.setParams({
-        settings:
-          route.kind === "context" ? DEFAULT_SETTINGS_SECTION : DEFAULT_ACCOUNT_SETTINGS_SECTION,
+        settings: SETTINGS_HOME,
       });
     },
     /*
@@ -444,7 +442,7 @@ export function ConsoleFrame({
     shared: sharedShown ? { unseen: sharedEntry.unseen, here: sharedHere, onOpen: () => router.push(SHARED_HREF) } : undefined,
   };
 
-  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen });
+  const aside = consoleAsidePanel({ data, meetingsAt, vaultAt, texAt, vaultIn, router, approvals, joinMeeting, onSearch: insideContext ? () => setPaletteOpen(true) : null, texSeen });
   return (
     <ConsoleDataProvider value={data}>
       <ChaosProvider value={chaos}>
@@ -609,7 +607,7 @@ export function ConsoleFrame({
 
         {/* An account's own surfaces, and a visitor has no account. */}
         {visitor === undefined
-          ? consoleSettings({ openSettingsSection, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
+          ? consoleSettings({ openSettingsSection, openSettingsHome: params.openSettingsHome === true, data, checkoutReturn, router, requestSignOut, requestSignOutEverywhere })
           : null}
 
         {visitor === undefined ? consoleAgentSetup({ connectAgent, data, router }) : null}

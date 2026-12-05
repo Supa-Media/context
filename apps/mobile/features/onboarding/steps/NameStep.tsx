@@ -25,8 +25,8 @@ import { useFieldFont } from "../../design/fieldFont";
  * the paragraph that used to sit above the field did — the owner cut that
  * paragraph as too wordy (2026-09-27). The preview updates as they type.
  *
- * The capture address is labelled reserved rather than working (see
- * `captureHonesty.test.ts`). The one sentence kept is how far it can change:
+ * No per-account email address is shown: there is none (Dev, 2026-12-01; see
+ * `onboardingScreens.test.ts`). The one sentence kept is how far it can change:
  * twice in a lifetime, and the old name stays theirs and keeps working
  * (`functions/lib/usernameChange.ts`, Dev2 2026-11-22). Finding that out later,
  * from a support reply, is the outcome it exists to prevent.
@@ -40,9 +40,9 @@ import { useFieldFont } from "../../design/fieldFont";
  * the `FormError` panel is kept for the failures that are not about the name.
  *
  * **The consequences panel only renders a name that could be theirs.** It shows
- * a live note path and a live capture address, and rendering those for a name
- * the field is currently rejecting put `ada fixture-person-4@context.lc` on screen
- * beside an error saying that is not a valid name.
+ * a live note path, and rendering one for a name the field is currently
+ * rejecting put `@ada fixture-person-4` on screen beside an error saying that
+ * is not a valid name.
  */
 export function NameStep({
   controller,
@@ -123,7 +123,6 @@ export function NameStep({
       <View style={styles.consequences}>
         <Consequence label="Workspace" value={shown.context} first />
         <Consequence label="A note in it" value={shown.path} />
-        <Consequence label="Reserved capture address" value={shown.mailbox} />
       </View>
 
       <Text variant="foot" style={styles.permanent}>

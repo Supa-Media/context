@@ -63,11 +63,25 @@ const EVERYONE = "everyone";
 const NAME = "[a-z0-9][a-z0-9-]{0,23}";
 const NAME_RE = new RegExp(`^${NAME}$`);
 const PERSON = "@[a-z0-9][a-z0-9-]{0,63}";
-const MAIL_KINDS = ["note", "ask", "interrupt"];
+const MAIL_KINDS = ["note", "ask", "interrupt", "ack", "close", "topic"];
 /** The kinds written with a tag; a note is written without one. */
-const TAGGED_KINDS = ["ask", "interrupt"];
+const TAGGED_KINDS = ["ask", "interrupt", "ack", "close", "topic"];
+/**
+ * Lines that are about a thread rather than a message in it (`projects/mail-threading`, draft 3, 2026-12-02): `ack`
+ * ("noted", "thanks"), `close` and `topic` (an opener's new topic). They wake nobody, answer nobody and are never
+ * scored; each names its thread with `[re <at>]`.
+ */
+const SILENT_KINDS = ["ack", "close", "topic"];
+/**
+ * A thread opener's topic, at the very start of its text: `[topic: Memory to staging] The ask itself`. It is part of
+ * the text, not a tag, so every reader built before threads (an app in a store, Tex's copy of this file) still reads
+ * the line, topic and all.
+ */
+const TOPIC_RE = /^\[topic: ([^\]\n]{1,80})\](?: |$)/;
+/** The longest topic, in characters. */
+const MAX_TOPIC = 80;
 const LINE_RE = new RegExp(
-  `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined)|to (${NAME})(?: \\[(ask|interrupt)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
+  `^- (\\S+) (${NAME}|${PERSON})(?: \\(([^()\\n]{1,40})\\))? (?:(joined|left)|to (${NAME})(?: \\[(ask|interrupt|ack|close|topic)\\])?(?: \\[used (\\d{1,3})%\\])?(?: \\[re (\\S+?)\\])?: ?(.*))$`
 );
 /** The most a `[used N%]` tag says: a bot's whole week. */
 const MAX_USED = 100;
@@ -86,9 +100,11 @@ function findMailBlock(text) {
 }
 
 /**
- * Every entry, oldest first: `{ at, from, app, kind: "joined" | "mail", to,
+ * Every entry, oldest first: `{ at, from, app, kind: "joined" | "left" | "mail", to,
  * mailKind, text, start, end }`, where `mailKind` is `"note" | "ask" |
- * "interrupt"` on a mail and null on a join. Lines the parser does not
+ * "interrupt"` on a mail and null on a join or a leave. A `left` line is written when
+ * an agent leaves the note's mail (`write { action: "mail", args: { leave: true } }`);
+ * a parser from before it skips the line, as it skips any line it does not know. Lines the parser does not
  * recognise are skipped: people may edit the file by hand.
  */
 function parseMail(text) {
@@ -113,7 +129,7 @@ function parseMail(text) {
         at: match[1],
         from: match[2],
         app: match[3] ?? null,
-        kind: match[4] ? "joined" : "mail",
+        kind: match[4] ?? "mail",
         to: match[4] ? null : match[5],
         mailKind: match[4] ? null : match[6] ?? "note",
         used: match[4] || match[7] === undefined || Number(match[7]) > MAX_USED ? null : Number(match[7]),
@@ -134,7 +150,54 @@ function parseMail(text) {
     blanks = 0;
     last = null;
   }
+  nameThreads(events);
   return { block, events };
+}
+
+/**
+ * A thread's id from its opener's time: `t_` and four letters or digits, stable for as long as the line is there, so
+ * nothing extra is written to the note and every line ever sent already has one. FNV-1a, which is plenty for the
+ * few hundred threads one note holds; two openers that land on one id are told apart by order (`nameThreads`).
+ */
+function threadIdOf(at, salt = 0) {
+  let hash = 0x811c9dc5;
+  const source = salt === 0 ? String(at) : `${at}#${salt}`;
+  for (let index = 0; index < source.length; index += 1) {
+    hash ^= source.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `t_${(hash % 1679616).toString(36).padStart(4, "0")}`;
+}
+
+/** The topic at the start of a message's text, or null. */
+function topicOf(text) {
+  const match = TOPIC_RE.exec(typeof text === "string" ? text : "");
+  return match === null ? null : match[1].trim() || null;
+}
+
+/**
+ * Each mail line's `thread` (its own id when it opens one, its opener's when it answers one) and an opener's `topic`.
+ * A reply whose opener is not in the note (edited away by hand) opens a thread of its own, so no line is lost.
+ */
+function nameThreads(events) {
+  const byAt = new Map();
+  const taken = new Set();
+  for (const event of events) {
+    if (event.kind !== "mail") continue;
+    const root = event.replyTo === null ? undefined : byAt.get(event.replyTo);
+    if (root !== undefined) {
+      event.thread = root.thread;
+      event.topic = null;
+      continue;
+    }
+    let salt = 0;
+    let id = threadIdOf(event.at);
+    while (taken.has(id)) id = threadIdOf(event.at, (salt += 1));
+    taken.add(id);
+    event.thread = id;
+    event.topic = SILENT_KINDS.includes(event.mailKind) ? null : topicOf(event.text);
+    if (!byAt.has(event.at)) byAt.set(event.at, event);
+  }
 }
 
 /**
@@ -223,8 +286,8 @@ function appendMail(text, entry) {
   const app = entry?.app ? appName(entry.app) : null;
   const who = app ? `${from} (${app})` : from;
   let line;
-  if (entry?.kind === "joined") {
-    line = `- ${at} ${who} joined`;
+  if (entry?.kind === "joined" || entry?.kind === "left") {
+    line = `- ${at} ${who} ${entry.kind}`;
   } else {
     const to = entry?.to ?? EVERYONE;
     if (!NAME_RE.test(to)) return { error: `mail.to must be "${EVERYONE}" or a name that joined` };
@@ -319,10 +382,24 @@ function newFor(events, name, since) {
   );
 }
 
+/**
+ * The names in the note's mail now: everyone whose newest join or leave line is a join, in the order they first joined.
+ * A name that left and joined again is in; one that left is out (Grok Bot, 2026-12-04: a left join stops counting).
+ */
+function joinedNames(events) {
+  const last = new Map();
+  for (const event of Array.isArray(events) ? events : []) {
+    if (event?.kind === "joined" || event?.kind === "left") last.set(event.from, event.kind);
+  }
+  const order = [];
+  for (const event of Array.isArray(events) ? events : []) if (event?.kind === "joined" && !order.includes(event.from)) order.push(event.from);
+  return order.filter((name) => last.get(name) === "joined");
+}
+
 /** One entry as an agent reads it. */
 function describeEntry(event) {
   const who = event.app ? `${event.from} (${event.app})` : event.from;
-  if (event.kind === "joined") return `- ${event.at} ${who} joined`;
+  if (event.kind === "joined" || event.kind === "left") return `- ${event.at} ${who} ${event.kind}`;
   const body = event.text.split("\n").join(`\n${CONTINUATION}`);
   const tag = TAGGED_KINDS.includes(event.mailKind) ? ` [${event.mailKind}]` : "";
   const used = typeof event.used === "number" ? ` [used ${event.used}%]` : "";
@@ -349,7 +426,7 @@ function askDepth(events, from) {
   const openFor = (ask, who) => ask.from !== who && (ask.to === who || ask.to === EVERYONE) && !ask.answeredBy.has(who);
   const deepestOpenFor = (who) => asks.reduce((max, ask) => (openFor(ask, who) ? Math.max(max, ask.depth) : max), 0);
   for (const event of events) {
-    if (event.kind !== "mail") continue;
+    if (event.kind !== "mail" || SILENT_KINDS.includes(event.mailKind)) continue;
     const sender = event.from;
     // The depth comes from what was open when the ask was sent, so it is read before this message closes anything.
     const depth = 1 + deepestOpenFor(sender);
@@ -369,7 +446,12 @@ function askDepth(events, from) {
 function openAsk(events) {
   const open = [];
   for (const event of events) {
-    if (event.kind !== "mail") continue;
+    // An ask to a name that left the note's mail waits on nobody any more.
+    if (event.kind === "left") {
+      for (let index = open.length - 1; index >= 0; index -= 1) if (open[index].to === event.from) open.splice(index, 1);
+      continue;
+    }
+    if (event.kind !== "mail" || SILENT_KINDS.includes(event.mailKind)) continue;
     for (let index = open.length - 1; index >= 0; index -= 1) {
       const ask = open[index];
       const fromAsked = ask.to === EVERYONE ? event.from !== ask.from : event.from === ask.to;
@@ -382,6 +464,11 @@ function openAsk(events) {
 
 module.exports = {
   openAsk,
+  joinedNames,
+  SILENT_KINDS,
+  MAX_TOPIC,
+  threadIdOf,
+  topicOf,
   MAIL_INFO,
   EVERYONE,
   MAIL_KINDS,

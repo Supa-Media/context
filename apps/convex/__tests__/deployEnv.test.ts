@@ -92,9 +92,18 @@ const SET_ELSEWHERE: Record<string, string> = {
   OPEN_SIGNUP:
     "a self-host's switch back to open sign-up, set by hand; our deployments are invite-only " +
     "and a deploy must never be able to open them",
+  TEX_NAME_FIRST_SETUP:
+    "set by hand once Sayo signs off the name-first texts (`lib/textSetup/nameFirst.ts`); absent, " +
+    "only staging and previews run name first, so a deploy must not switch production's sign-up copy",
+  SPLICED_SCAN_FULL:
+    "set by hand only after the splice scan's full scope is signed off (`functions/splicedScan.ts`); absent, " +
+    "the scan reads activity files only, so a deploy must never widen it",
   PHONE_CHECK_EXEMPT_EMAILS:
     "test inboxes set by hand on a deployment whose sign-in tests use them; absent exempts " +
     "nobody, which is the safe default",
+  TEXTS_LINK_ORIGIN:
+    "set only on a preview, by its own Convex env (`packages/sandbox/src/convex-env.mjs`) when dev sign-in " +
+    "is on; read only on an isolated preview, so staging and production never push it",
   HOME_SITE_HANDLE:
     "a self-host's own homepage handle; our deployments leave it unset and get the " +
     "default, `context-lc`, which is also the router's default",

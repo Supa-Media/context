@@ -31,8 +31,11 @@ import { LEASE_MS, RUN_LEASE_MS, claimLease, holderOf, releaseLease } from "./le
 import { OWNER_TAG, PROFILE_ID } from "./browserbase";
 import { proxyConnectFailure } from "./pageLoad";
 import { capRefusal, effectiveCaps, hostFromSteps, type BrowseOutcome, type BlockReason } from "./browserUsePolicy";
-import { PROFILE_GONE, browserUseConfigured, createBrowser, creditBalanceUsd, disableBrowserProxy, sessionSpend, stopBrowser, type BrowserUseKey, type BrowserUseSession } from "./browserUse";
+import { PROFILE_GONE, VENDOR_REASONS, browserUseConfigured, createBrowser, creditBalanceUsd, disableBrowserProxy, sessionSpend, stopBrowser, type BrowserUseKey, type BrowserUseSession } from "./browserUse";
 import { ledgerStub, safeRecord, type LedgerEnv, type OwnedSession } from "./browserUseLedger";
+
+/** What `createBrowser` throws that may leave this Worker: its own fixed words, a status and a documented reason code (`VENDOR_REASONS`). */
+const CREATE_FAILURE = new RegExp(`^browser-use (?:\\d{3}(?: (?:${VENDOR_REASONS.join("|")}))?|gave no session (?:no_id|cdp_null|cdp_host|cdp_ws|cdp_other)|call refused)$`);
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -126,7 +129,7 @@ export async function endBrowserUseSession(env: BrowserUseEnv, session: OwnedSes
   if (cost.estimated) console.log(JSON.stringify({ event: "site_shots_browser_use_cost_estimated", usd }));
   const stub = ledgerStub(env);
   try {
-    if (usd > 0) await stub?.addSpend(usd);
+    if (usd > 0) await stub?.addSpend(usd, session.caps);
   } catch {
     console.log(JSON.stringify({ event: "site_shots_browser_use_spend_failed" }));
   }
@@ -339,6 +342,7 @@ async function runOnBrowserUse(
       proxy,
       cleared: hadCleared(reused) || classified.outcome === "ok",
       charged: false,
+      caps,
     };
     if (keep && stub) {
       await stub.remember(owner, owned);
@@ -358,13 +362,16 @@ async function runOnBrowserUse(
       ...(result.jar ? { jar: result.jar } : {}),
       ...(profileGone ? { profileGone: true } : {}),
     });
-  } catch {
-    return json({ provider: "browser-use", session: created?.id, fallbackRefused: false, error: "the browser could not do that" }, created ? 502 : 503);
+  } catch (error) {
+    // A browser that never started says why, in this Worker's own words (`createBrowser`): the vendor's status and
+    // its reason code, so the gateway's log (tex `tex_browser_use_refused`) can tell a spend limit from a busy account.
+    const why = !created && error instanceof Error && CREATE_FAILURE.test(error.message) ? error.message : "the browser could not do that";
+    return json({ provider: "browser-use", session: created?.id, fallbackRefused: false, error: why }, created ? 502 : 503);
   } finally {
     // A session this call created is stopped unless it was kept for the next
     // step. A reused session stays up for its own idle stop.
     if (created && createdNew && !remembered) {
-      const owned: OwnedSession = settled ?? { id: created.id, cdpUrl: created.cdpUrl, host, started, outcome: "error", proxy, charged: false };
+      const owned: OwnedSession = settled ?? { id: created.id, cdpUrl: created.cdpUrl, host, started, outcome: "error", proxy, charged: false, caps };
       const ended = await endBrowserUseSession(env, owned, fetcher, typeof balance === "number" ? balance : null);
       if (!ended && stub) await stub.remember(owner, owned).catch(() => undefined);
     }

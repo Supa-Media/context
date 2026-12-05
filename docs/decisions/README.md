@@ -49,6 +49,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [The forwarding ledger is read from the workspace object](./storage-and-credentials/forwarding-in-objects.md) (2026-11-06)
 - [The app saves a note through the gateway, as an AI client does](./storage-and-credentials/app-saves-through-gateway.md) (2026-11-24)
+- [The app's note reads go through the gateway, for everyone](./storage-and-credentials/app-reads-through-gateway.md) (2026-12-02)
 - [One list of keys, by use, and a run may pick whose goes first](./storage-and-credentials/ai-keys.md) (2026-11-26)
 - Dropbox is not a storage option (decided by the owner, 2026-10-17)
 - The migration's outcome is recorded, because an offer nobody can answer is a nag
@@ -98,6 +99,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 
 ## [Identity, grants, invitations, and ingestion](./identity-and-access.md)
 
+- [No per-account address is advertised](./identity-and-access/ingestion.md#no-per-account-address-is-advertised-dev-2026-12-01)
 - Ingestion is on the apex, which makes the reserved-name list a security control
 - Mail lands in a personal context and nowhere else
 - A group chat's address
@@ -127,6 +129,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Who may reach what lives in the objects, one copy](./identity-and-access/access-in-objects.md)
 - [A workspace has one owner, plus co-owners](./identity-and-access/co-owners.md)
 - [The staff console takes a second factor: an authenticator code per session](./identity-and-access/staff-second-factor.md)
+- [Dev sign-in on previews and staging: Cloudflare Access, then a persona code](./identity-and-access/dev-sign-in.md)
 
 ## [Privacy, visibility, and sharing](./privacy-and-sharing.md)
 
@@ -253,6 +256,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A form on a share page draws itself, and is the page's one write
 - Asking for a link publishes the form, and a refused mint says why
 - What is deliberately not built
+- [A form's answers may be a sheet](./forms/answers-sheet.md) (2026-12-04)
+- [Form wakes (A3)](./forms/form-wakes.md) (2026-12-04)
+- [A collect link nearing its cap tells its creator, once](./forms/collect-cap-alert.md) (2026-12-04)
 
 ## [Folder lists](./folder-lists.md)
 
@@ -446,7 +452,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Archive keeps the workspace's shape](./app-and-console/folder-jobs.md#archive-keeps-the-workspaces-shape) (2026-10-18); [Built-in folders have no number in front](./app-and-console/folder-jobs.md#built-in-folders-have-no-number-in-front) (2026-10-21)
 - [Context fills a note's date created and date modified itself](./app-and-console/date-properties.md) (2026-11-10)
 - [Each folder has a Sort setting, shared by everyone in the workspace](./app-and-console/folder-sort.md) (2026-11-04)
-- [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28)
+- [Areas are seats: the Areas folder is a List and a Chart of who holds what](./app-and-console/areas-as-seats.md) (2026-11-23); [Sheet sources: a key adds rows to one sheet from anything that can send an HTTP request](./app-and-console/sheet-sources.md) (2026-11-24); [Bots hold areas: a Grok bot is an owner you can pick, prompt and talk to](./app-and-console/area-bots.md) (2026-11-25); [An area's routines and its bot's budget are the area's, and Context keeps the clock](./app-and-console/area-routines.md) (2026-11-25); [A bot's helpers are its visible sub-agents, never a bare "Claude"](./app-and-console/bot-helpers.md) (2026-11-27); [Bots are grouped by whose they are: `bots/<owner>/<bot>/`, and a mail name on the card](./app-and-console/bots-by-owner.md) (2026-11-28); [A bot's mail keeps its history: asked, read, answered, closed](./app-and-console/bot-mail-history.md) (2026-12-01); [Every bug report becomes a named ask to its area's holder](./app-and-console/bug-report-routing.md) (2026-12-04)
 - [Names, existence and front matter come only from the tree; a rename rewrites the heading inside the move](./app-and-console/one-name.md) (2026-10-14)
 - [The bucket catches up behind the tree on its own, within five hours](./app-and-console/storage-move-engine.md#the-bucket-catches-up-behind-the-tree-on-its-own-within-five-hours) (2026-10-14)
 - [Each note's links, front matter and chaos history live in Convex beside its row](./app-and-console/convex-facts.md) (2026-10-13)
@@ -524,6 +530,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Only a note in the Projects folder is offered the task chips](./app-and-console/property-chips.md) (2026-10-18)
 - [A scene's sounds are chosen in the note, and an uploaded one is stored like a pasted image](./app-and-console/scene-sounds.md)
 - [The script is edited on the studio's rail, and the note stays the only copy](./app-and-console/scene-sounds.md)
+- [An embedded CSV is its first rows, and a private one is a gap](./app-and-console/csv-embeds.md) (2026-12-03)
+- [A ```csv fence in a note is drawn as the same table](./app-and-console/csv-embeds.md#a-csv-fence-in-a-note-is-drawn-as-the-same-table-2026-12-03) (2026-12-03)
 - [A scene can be a chat with an assistant, and its workspace steps are real](./app-and-console/scene-sounds.md)
 - [People and agents working now share one bar, and it counts only who is active](./app-and-console/active-people-bar.md)
 - [People are drawn as faces, never initials](./app-and-console/faces.md)
@@ -547,6 +555,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [A replay reads the activity feed, and a move line carries its pairs](./app-and-console/live-map-history.md)
 - [Moves between workspaces are read from the control plane, and an agent's move now leaves a row there](./app-and-console/live-map-history.md#moves-between-workspaces-are-read-from-the-control-plane-and-an-agents-move-now-leaves-a-row-there-2026-10-07)
 - [A replay is served from a history index in the context's own database](./app-and-console/live-map-history.md#a-replay-is-served-from-a-history-index-in-the-contexts-own-database-2026-10-09)
+- [A live mock runs on a workers.dev sandbox, handed its page by postMessage](./app-and-console/live-mocks.md)
 
 ## [Meetings](./meetings.md)
 
@@ -783,6 +792,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A list every branch adds to is one entry per line, merged by union
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
+- Auto-merge turns itself on when a pull request is ready
 
 ## [Routines](./routines.md)
 
@@ -813,6 +823,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - CI sends its own numbers (2026-11-25)
 - A source's sheet can live anywhere (2026-11-25)
 - [The Context usage source: owners-only sheets of one named workspace, with its app vitals, bug reports and connector call outcomes](./data-and-metrics/usage-source.md) (2026-11-25, connector calls 2026-11-29)
+- [The agent mail source: a workspace's own mail threads and bot sends, owners only, no words](./data-and-metrics/mail-source.md) (2026-12-03)
+- [Tex onboarding metrics: events, life rungs and the Lab's counts](./data-and-metrics/onboarding-funnel.md) (2026-12-01)
+- [The Areas page's readings are worked out by the gateway](./data-and-metrics/readings-from-the-gateway.md) (2026-12-01)
 - [Every source says when it last synced, how many rows, and why it stopped](./data-and-metrics/sync-status.md) (2026-11-28)
 - [Shopify: one-click approval, or the store's own app](./data-and-metrics/shopify.md) (2026-11-29)
 - [Shopify: the store's own app, traded for a token each run](./data-and-metrics/shopify.md) (2026-11-29)

@@ -31,6 +31,8 @@ export const MAX_SHARED_CHATS = 200;
 
 /** A 1:1's key in the Lab: `u:` and the person's id, never confused with a group's 64-hex key or "me". */
 export const SHARED_ONE = /^u:[a-z0-9]{1,64}$/;
+/** A group chat's key: 64 hex. */
+const GROUP_KEY = /^[0-9a-f]{64}$/;
 
 export type SharedChat = {
   /** `u:<userId>` for a 1:1, the group's key for a group chat. */
@@ -40,6 +42,8 @@ export type SharedChat = {
   /** Who said yes, by handle: the 1:1's person, or a group's people who did. */
   sharedBy: string[];
   sharedAt: number;
+  /** When a dev share ends (`DevShare.until`); absent for the standing review yes. */
+  until?: number;
   people: number;
   /** Where the chat's history file lives (`agent/ledger.js` `ledgerFor`). */
   owner: { person: string } | { chat: string };
@@ -128,10 +132,64 @@ export async function devShareOf(ctx: QueryCtx, group: Pick<Doc<"textGroups">, "
   return { devPeople };
 }
 
+/**
+ * A chat shared with the developers for a while, as Tex's Worker keeps it (`texDevShares`, Steve Jobs's chat sharing,
+ * signed off 2026-12-02): `key` is `u:<userId>` for a 1:1 or the group's key, `sharedAt` when it started (its first
+ * readable text), `until` when it ends (seven days on). Tex's Worker sends only shares that are live now: a 1:1 its
+ * person said yes to, or a group every member said yes to, team or not. When Tex sends them, they are the whole list:
+ * the standing review yes (`said`) and the team rule list nothing.
+ */
+export type DevShare = { key: string; sharedAt: number; until: number };
+
+/** The shares Tex sent, live at `now`, as the Lab lists them; one that names nobody here is left out. */
+export async function devSharedChats(ctx: QueryCtx, shares: DevShare[], now: number = Date.now()): Promise<SharedChat[]> {
+  const out: SharedChat[] = [];
+  for (const share of shares.slice(0, MAX_SHARED_CHATS)) {
+    if (!(share.until > now) || !(share.sharedAt <= now)) continue;
+    if (SHARED_ONE.test(share.key)) {
+      const userId = ctx.db.normalizeId("users", share.key.slice(2));
+      if (userId === null) continue;
+      const workspaceId = await personalWorkspaceOf(ctx, userId);
+      if (workspaceId === null) continue;
+      const name = (await handleFor(ctx, userId)) || "Someone";
+      out.push({ key: share.key, kind: "1:1", name: `@${name}`, sharedBy: [name], sharedAt: share.sharedAt, until: share.until, people: 1, owner: { person: workspaceId }, lastAt: null });
+      continue;
+    }
+    if (!GROUP_KEY.test(share.key)) continue;
+    const group = await ctx.db.query("textGroups").withIndex("by_key", (q) => q.eq("groupKey", share.key)).first();
+    if (group === null) continue;
+    const people = [...new Set(group.homeUsers ?? [])];
+    const names = await Promise.all(people.map(async (id) => (await handleFor(ctx, id)) || "someone"));
+    out.push({
+      key: group.groupKey,
+      kind: "group",
+      name: group.chatName ?? (names.length === 0 ? "Group chat" : names.map((n) => "@" + n).slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "")),
+      sharedBy: names,
+      sharedAt: share.sharedAt,
+      until: share.until,
+      people: Math.max(1, people.length),
+      owner: { chat: group.groupKey },
+      lastAt: group.lastSeenAt ?? null,
+    });
+  }
+  return out.sort((a, b) => b.sharedAt - a.sharedAt);
+}
+
+/**
+ * The caller's own group chats, for the Lab's test-chat picker (plan `tex-test-chats` step 5): the groups they are in,
+ * by key, name and how many people, newest first. Only their own; nothing else is named.
+ */
+export async function ownGroupChats(ctx: QueryCtx, callerId: Id<"users">): Promise<Array<{ key: string; name: string; people: number }>> {
+  const mine = (await ctx.db.query("textGroups").take(CHAT_SCAN)).filter((group) => (group.homeUsers ?? []).includes(callerId));
+  return mine
+    .sort((a, b) => (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0))
+    .slice(0, MAX_SHARED_CHATS)
+    .map((group) => ({ key: group.groupKey, name: group.chatName ?? "Group chat", people: Math.max(1, new Set(group.homeUsers ?? []).size) }));
+}
+
 /** A Tex chat's history owner, as the Lab names one (`SharedChat.owner`). */
 export type LabOwner = { person?: string; chat?: string };
 
-const GROUP_KEY = /^[0-9a-f]{64}$/;
 
 /**
  * Whether a developer's Lab reaches one history owner: exactly the chats the Lab page shows them (`labWho.page` and
@@ -139,16 +197,21 @@ const GROUP_KEY = /^[0-9a-f]{64}$/;
  * Their own 1:1 (their personal workspace), a group chat they are in, or a chat in their "Shared with developers"
  * list. Anything else, and any owner that names both or neither, is no. `said`: Tex's own yeses, as `sharedChats`.
  */
-export async function labReaches(ctx: QueryCtx, callerId: Id<"users">, owner: LabOwner, said: Sharer[] = []): Promise<boolean> {
+export async function labReaches(ctx: QueryCtx, callerId: Id<"users">, owner: LabOwner, said: Sharer[] = [], shares?: DevShare[]): Promise<boolean> {
   const person = typeof owner.person === "string" ? owner.person : null;
   const chat = typeof owner.chat === "string" ? owner.chat : null;
   if ((person === null) === (chat === null)) return false;
   if (person !== null && (await personalWorkspaceOf(ctx, callerId)) === person) return true;
   if (chat !== null) {
     if (!GROUP_KEY.test(chat)) return false;
-    const mine = (await ctx.db.query("textGroups").take(CHAT_SCAN)).some((group) => group.groupKey === chat && (group.homeUsers ?? []).includes(callerId));
-    if (mine) return true;
+    // A group the developer is in holds other people's words: once Tex sends its dev shares, it is read only while
+    // shared, on every member's yes, like any other group (Steve Jobs, 2026-12-02). Their own 1:1 above stays theirs.
+    if (shares === undefined) {
+      const mine = (await ctx.db.query("textGroups").take(CHAT_SCAN)).some((group) => group.groupKey === chat && (group.homeUsers ?? []).includes(callerId));
+      if (mine) return true;
+    }
   }
-  const shared = await sharedChats(ctx, callerId, said);
+  // Tex's live dev shares, when it sent them, are the whole list (`devSharedChats`).
+  const shared = shares !== undefined ? await devSharedChats(ctx, shares) : await sharedChats(ctx, callerId, said);
   return shared.some((c) => (person !== null ? "person" in c.owner && c.owner.person === person : "chat" in c.owner && c.owner.chat === chat));
 }

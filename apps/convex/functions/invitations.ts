@@ -81,14 +81,14 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { invalidateInvitationSignInCode } from "./invitationEmail";
 import { recordAudit } from "./lib/audit";
-import { handleForUser, identifiersForUser, resolveAddressedUser } from "./lib/identities";
+import { handleForUser } from "./lib/identities";
 import { formatInvitee } from "./lib/invitees";
 import { findName } from "./lib/nameClaims";
 import { purgeExpiredInvitationsHandler } from "./lib/invitations/sweep";
 import { invitationForCaller, isPending } from "./lib/invitations/forCaller";
 import { MAX_INVITATIONS_RETURNED, inviteMemberHandler } from "./lib/invitations/invite";
 import { joinByInvitation } from "./lib/invitations/join";
-import { hasBlocked } from "./lib/blocks";
+import { myPendingInvitations } from "./lib/invitations/mine";
 import {
   getMembership,
   requireWorkspaceAccess,
@@ -349,36 +349,9 @@ export const listMyInvitations = query({
   ),
   handler: async (ctx) => {
     const userId = (await requireAuthId(ctx)) as Id<"users">;
-    const now = Date.now();
-
-    // Candidates only. `resolveAddressedUser` below is the authority, and
-    // anything gathered here that it disagrees with is dropped.
-    const identifiers = await identifiersForUser(ctx, userId);
-
-    const rows: Doc<"workspaceInvitations">[] = [];
-    for (const identifier of identifiers) {
-      const found = await ctx.db
-        .query("workspaceInvitations")
-        .withIndex("by_invitee", (q) =>
-          q.eq("inviteeKind", identifier.kind).eq("invitee", identifier.value),
-        )
-        .take(MAX_INVITATIONS_RETURNED);
-      rows.push(...found.filter((row) => isPending(row, now)));
-    }
-
     const summaries = [];
-    for (const row of rows) {
-      // The authority, not the gathering above.
-      const addressed = await resolveAddressedUser(ctx, {
-        kind: row.inviteeKind,
-        value: row.invitee,
-      });
-      if (addressed !== userId) continue;
-      // Somebody this person blocked: absent, as `acceptInvitation` refuses it.
-      if (await hasBlocked(ctx, userId, row.invitedBy)) continue;
-
-      const workspace = await ctx.db.get(row.workspaceId);
-      if (workspace === null) continue;
+    // `lib/invitations/mine.ts` holds the list, so an agent's `join_workspace` reads the same one.
+    for (const { invitation: row, workspace } of await myPendingInvitations(ctx, userId, Date.now())) {
       summaries.push({
         token: row.token,
         workspaceId: workspace._id,
@@ -391,7 +364,7 @@ export const listMyInvitations = query({
         expiresAt: row.expiresAt,
       });
     }
-    return summaries.sort((a, b) => a.createdAt - b.createdAt);
+    return summaries;
   },
 });
 

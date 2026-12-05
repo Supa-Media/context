@@ -10,6 +10,8 @@ import { migrate, pinnedWorld } from "./pinnedReaders.helpers";
  * many chats have a home and, for one chat picked by the hash its memory note is named by, which code it is.
  *
  * Sabotage record: `homeCode` answering "ok" whatever the row → "a chat with no home is counted as one" fails.
+ * `recent` (2026-12-02, staging's group with no shared workspace): `payer` answering payerPaused false whatever the
+ * pause row → "the newest chats say whether their payer can pay" fails.
  */
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -46,5 +48,29 @@ describe("the chat homes census", () => {
     expect(answer).toMatchObject({ pin: "ok", chats: 2, homes: { ok: 1, no_words: 1 } });
     expect(answer.matched).toEqual([expect.objectContaining({ home: "no_words", homeUsers: 0 })]);
     expect(JSON.stringify(answer)).not.toMatch(/eeee|tex\/groups|@/);
+  });
+
+  test("the newest chats say whether their payer can pay, and why the pin resolves, by codes only", async () => {
+    const w = await pinnedWorld();
+    await migrate(w);
+    const paused = await createUser(w.t, "paused@example.invalid");
+    await createWorkspace(w.t, paused, "paused", { kind: "personal" });
+    const noHome = await createUser(w.t, "nohome@example.invalid");
+    const now = Date.now();
+    await w.t.run(async (ctx) => {
+      await ctx.db.insert("phoneSignInPauses", { userId: paused, pausedAt: now });
+      await ctx.db.insert("textGroups", { groupKey: "a".repeat(64), lastSeenAt: now - 60_000, sponsorId: paused });
+      await ctx.db.insert("textGroups", { groupKey: "b".repeat(64), lastSeenAt: now - 120_000, boundBy: noHome });
+      await ctx.db.insert("textGroups", { groupKey: "c".repeat(64), lastSeenAt: now - 600_000 });
+    });
+    const answer = await w.t.query(internal.functions.texChatHomeCensus.census, { recent: 3 });
+    expect(answer.pinWhy).toBe("ok");
+    expect(answer.recent).toEqual([
+      expect.objectContaining({ home: "no_words", seen: "under_1h", payer: "sponsor", payerPaused: true, payerPersonal: true }),
+      expect.objectContaining({ home: "no_words", seen: "under_1h", payer: "bound_by", payerPaused: false, payerPersonal: false }),
+      expect.objectContaining({ home: "no_words", seen: "under_1h", payer: "none" }),
+    ]);
+    expect(JSON.stringify(answer)).not.toMatch(/aaaa|bbbb|example|@/);
+    expect(JSON.stringify(answer)).not.toMatch(/minutesSinceSeen/);
   });
 });

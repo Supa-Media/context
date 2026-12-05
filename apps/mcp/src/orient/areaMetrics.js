@@ -12,7 +12,7 @@
 import { evaluate, formatValue, parseFormula, plainReading, series } from "../data/formula/index.js";
 import { linkedSheets } from "../data/sheetLinks.js";
 import { canSee } from "../privacy/engine.js";
-import { parseSheet } from "../sheets/csv.js";
+import { dateMs, parseSheet } from "../sheets/csv.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { factProps } from "../tree/facts.js";
 import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
@@ -53,42 +53,72 @@ async function metricNote(store, entries, dataFolder, name) {
   return null;
 }
 
-/** A sheet's rows as this connection reads them, or null (missing and unseen alike). */
-async function sheetAt(store, scope, rules, overrides, path) {
-  if (!canSee(path, scope, rules, overrides)) return null;
+/** A sheet's text parsed as the app and the engine read it, or null for one too large to read. */
+function sheetOf(text) {
+  const sheet = parseSheet(text);
+  return sheet.tooLarge ? null : { columns: sheet.columns, rows: sheet.rows };
+}
+
+async function textOf(object) {
+  return typeof object.text === "function" ? await object.text() : new TextDecoder().decode(new Uint8Array(await object.arrayBuffer()));
+}
+
+/**
+ * A sheet's rows as this connection reads them, or null (missing and unseen alike). `cache` (`data/sheetCache.js`)
+ * keeps a parsed sheet by its stored etag; it is asked only after this connection's own `canSee` passed, never instead.
+ */
+async function sheetAt(store, scope, rules, overrides, path, groups, cache) {
+  if (!canSee(path, scope, rules, overrides, groups)) return null;
   try {
+    if (!cache) {
+      const object = await getWithLegacyFallback(store, path);
+      return object ? sheetOf(await textOf(object)) : null;
+    }
+    const head = typeof store.head === "function" ? await store.head(path).catch(() => null) : null;
+    const etag = typeof head?.etag === "string" && head.etag !== "" ? head.etag : null;
+    const kept = etag === null ? undefined : cache.get(path, etag);
+    if (kept !== undefined) return kept;
     const object = await getWithLegacyFallback(store, path);
     if (!object) return null;
-    const text = typeof object.text === "function" ? await object.text() : new TextDecoder().decode(new Uint8Array(await object.arrayBuffer()));
-    const sheet = parseSheet(text);
-    return sheet.tooLarge ? null : { columns: sheet.columns, rows: sheet.rows };
+    const text = await textOf(object);
+    const sheet = sheetOf(text);
+    const stored = typeof object.etag === "string" && object.etag !== "" ? object.etag : etag;
+    if (stored !== null) cache.set(path, stored, sheet, text.length);
+    return sheet;
   } catch {
     return null;
   }
 }
 
-/** A value as said: "$412.00", "hidden" (a sheet this connection can't read), "no data" or "can't be worked out". */
-function said(result, format) {
-  if (result.status === "ok" && typeof result.value === "number") return formatValue(result.value, format || undefined);
-  if (result.status === "error" && String(result.note ?? "").startsWith("can't read ")) return "hidden";
-  if (result.status === "no_data") return "no data";
-  return `can't be worked out${result.note ? ` (${result.note})` : ""}`;
+/** The newest date in a sheet's first date column, in ms, or null: as the app's `lastRowAt` reads it. */
+function lastRowAt(sheet) {
+  const column = sheet?.columns?.find((each) => each.type === "date");
+  if (!column) return null;
+  let latest = null;
+  for (const row of sheet.rows) {
+    const ms = dateMs(row[column.name] ?? "");
+    if (!Number.isNaN(ms) && (latest === null || ms > latest)) latest = ms;
+  }
+  return latest;
 }
 
 /**
- * The area's metric for this connection: `{name, target, path, reading, every, now, recent}`, or `{name, target,
- * missing: true}` when no metric note it can see has that name. `now` and each of `recent` are words.
+ * One metric note worked out over the sheets this connection may read: the one engine for `orient`, routine briefs
+ * and the app's Areas page (`live/metricsRoute.js`). `note` is `{path, properties}` and `dataFolder` the folder its
+ * `metrics/` is in. Answers `{parsed, every, format, empty, latest, series, newest}`: `latest` and each of `series`
+ * (oldest first, the current period last) are the engine's results, `newest` the newest dated row across the sheets
+ * read. Every sheet is judged by `canSee` on its own path, with `groups` the session's granted names.
  */
-export async function metricReading(store, scope, rules, overrides, entries, dataFolder, line, at = Date.now()) {
-  const metric = metricOfLine(line);
-  if (metric === null) return null;
-  const note = dataFolder ? await metricNote(store, entries, dataFolder, metric.name) : null;
-  if (note === null) return { ...metric, missing: true };
+export async function workMetric(store, scope, rules, overrides, note, dataFolder, { at = Date.now(), periods = PERIODS_SHOWN, groups, cache } = {}) {
   const formula = word(note.properties.formula);
   const every = word(note.properties.every) || "week";
   const format = word(note.properties.format);
+  // `on:` names the date column that places rows in a period, as the app reads it; none is each sheet's first.
+  const on = word(note.properties.on);
+  // `empty:` is what a period with no rows reads as, a count of nothing rather than missing data.
+  const empty = word(note.properties.empty).slice(0, 40);
   const parsed = parseFormula(formula);
-  if (!parsed.ok) return { ...metric, path: note.path, every, now: `can't be worked out (${parsed.error?.message ?? "the formula can't be read"})`, recent: [] };
+  if (!parsed.ok) return { parsed, every, format, empty, latest: null, series: [], newest: null };
 
   // Each input read once, as the app reads it: `<data>/<source>/<dataset>.csv`, or a sheet its source's about links.
   const sheets = new Map();
@@ -107,19 +137,47 @@ export async function metricReading(store, scope, rules, overrides, entries, dat
     if (sheets.has(key)) continue;
     if (!linksOf.has(source)) {
       const about = `${dataFolder}/${source}/about.md`;
-      const props = canSee(about, scope, rules, overrides) ? (await factProps(store, [about]))?.get(about)?.props?.properties : null;
+      const props = canSee(about, scope, rules, overrides, groups) ? (await factProps(store, [about]))?.get(about)?.props?.properties : null;
       linksOf.set(source, linkedSheets(props ?? {}));
     }
     const linked = linksOf.get(source).find((each) => each.name.toLowerCase() === String(dataset).toLowerCase());
-    sheets.set(key, await sheetAt(store, scope, rules, overrides, linked ? linked.path : `${dataFolder}/${source}/${dataset}.csv`));
+    sheets.set(key, await sheetAt(store, scope, rules, overrides, linked ? linked.path : `${dataFolder}/${source}/${dataset}.csv`, groups, cache));
   }
-  const kept = await sheetAt(store, scope, rules, overrides, `${withoutTextExtension(note.path)}.csv`);
-  const ctx = { rowsOf: (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null, every, now: at, ...(kept ? { kept } : {}) };
-  const latest = evaluate(parsed.ast, ctx);
-  const recent = series(parsed.ast, ctx, PERIODS_SHOWN)
-    .slice(0, -1)
-    .map((period) => `${period.from.slice(0, 10)}: ${said(period, format)}`);
-  return { ...metric, path: note.path, every, reading: plainReading(parsed.ast, every), now: said(latest, format), recent };
+  const kept = await sheetAt(store, scope, rules, overrides, `${withoutTextExtension(note.path)}.csv`, groups, cache);
+  const ctx = { rowsOf: (source, dataset) => sheets.get(`${source}\u0000${dataset}`.toLowerCase()) ?? null, every, now: at, ...(on ? { on } : {}), ...(kept ? { kept } : {}) };
+  let newest = null;
+  for (const sheet of sheets.values()) {
+    const last = lastRowAt(sheet);
+    if (last !== null && (newest === null || last > newest)) newest = last;
+  }
+  return { parsed, every, format, empty, latest: evaluate(parsed.ast, ctx), series: series(parsed.ast, ctx, periods), newest };
+}
+
+/**
+ * A value as said: "$412.00", "hidden" (a sheet this connection can't read), "no data" (or the note's `empty:` words,
+ * "no reports", for a period with no rows) or "can't be worked out".
+ */
+function said(result, format, empty = "") {
+  if (result.status === "ok" && typeof result.value === "number") return formatValue(result.value, format || undefined);
+  if (result.status === "error" && String(result.note ?? "").startsWith("can't read ")) return "hidden";
+  if (result.status === "no_data") return empty || "no data";
+  return `can't be worked out${result.note ? ` (${result.note})` : ""}`;
+}
+
+/**
+ * The area's metric for this connection: `{name, target, path, reading, every, now, recent}`, or `{name, target,
+ * missing: true}` when no metric note it can see has that name. `now` and each of `recent` are words.
+ */
+export async function metricReading(store, scope, rules, overrides, entries, dataFolder, line, at = Date.now()) {
+  const metric = metricOfLine(line);
+  if (metric === null) return null;
+  const note = dataFolder ? await metricNote(store, entries, dataFolder, metric.name) : null;
+  if (note === null) return { ...metric, missing: true };
+  const worked = await workMetric(store, scope, rules, overrides, note, dataFolder, { at });
+  const { parsed, every, format, empty } = worked;
+  if (!parsed.ok) return { ...metric, path: note.path, every, now: `can't be worked out (${parsed.error?.message ?? "the formula can't be read"})`, recent: [] };
+  const recent = worked.series.slice(0, -1).map((period) => `${period.from.slice(0, 10)}: ${said(period, format, empty)}`);
+  return { ...metric, path: note.path, every, reading: plainReading(parsed.ast, every), now: said(worked.latest, format, empty), recent };
 }
 
 /** The lines a brief or `orient { area }` says for one reading. */

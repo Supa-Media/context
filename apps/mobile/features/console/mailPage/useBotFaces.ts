@@ -5,12 +5,13 @@
  * the person images? also for mail we should show the images on the left").
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { knownAvatar, readAvatar, readPicture, themedCardKey, type FacePicture } from "../faces/botPictures";
 import { useScheme } from "../../design/theme";
 import type { Face } from "../files/folderPage/Glyphs";
 import { cardSlug } from "../files/folderPage/areas/seat";
 import { avatarOf, botCardOf, isPersonName, type Conversation } from "./model";
+import { botIdentityFor, botsVersion, subscribeBots } from "../faces/botIdentity";
 import { isClaudeApp } from "../faces/ClaudeFace";
 import { isContextSender } from "../faces/ContextFace";
 import { helperOfBot, helperParts } from "../faces/helperName";
@@ -66,6 +67,8 @@ export function useBotFaces(conversations: readonly Conversation[], io: MailNote
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardsKey, cardKey, readLeaf]);
 
+  // The workspace's bots, read once for the console (`faces/useBotDirectory.ts`): a face drawn before they came is drawn again.
+  const directory = useSyncExternalStore(subscribeBots, botsVersion, botsVersion);
   const faceOf = useCallback(
     (name: string, app?: string | null): Face => {
       if (isPersonName(name)) return { kind: "person", name };
@@ -80,6 +83,11 @@ export function useBotFaces(conversations: readonly Conversation[], io: MailNote
       if (card === undefined && isContextSender(name, app)) return { kind: "context" };
       const signed = splitApp(app ?? null);
       if (card === undefined && isClaudeApp(signed.app)) return { kind: "claude", owner: signed.owner };
+      // A bot known by the name its comment or line was signed with, with no mail of its own here: its own name and logo.
+      if (card === undefined) {
+        const bot = botIdentityFor(name);
+        if (bot !== undefined) return { kind: "bot", name: bot.name, src: bot.src };
+      }
       const read = io.picture;
       if (card === undefined || read === undefined) return { kind: "agent" };
       const leaf = knownAvatar(cardKey(card));
@@ -99,7 +107,7 @@ export function useBotFaces(conversations: readonly Conversation[], io: MailNote
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cardsKey, cardKey, io, readLeaf],
+    [cardsKey, cardKey, io, readLeaf, directory],
   );
   return useMemo(() => Object.assign((name: string, app?: string | null) => faceOf(name, app), { isBot: (name: string) => !isPersonName(name) && (cards.has(cardSlug(name)) || helperParts(name) !== null) }), [faceOf, cards]);
 }

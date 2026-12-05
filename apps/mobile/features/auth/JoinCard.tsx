@@ -60,9 +60,6 @@ export function JoinCard({
         <WaitlistResult flow={flow} />
       ) : step === "request" ? (
         <>
-          <Text variant="eyebrow" style={styles.eyebrow}>
-            Invite only for now
-          </Text>
           <View style={styles.row}>
             <TextField
               ref={field}
@@ -163,7 +160,6 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.surface2,
       maxWidth: 520,
     },
-    eyebrow: { color: colors.muted },
     row: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, alignItems: "center" },
     input: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
     title: { fontSize: t.body, fontWeight: "600", color: colors.text },

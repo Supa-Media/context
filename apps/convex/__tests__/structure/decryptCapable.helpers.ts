@@ -8,6 +8,11 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // The decrypt itself. internalAction, so Convex refuses to route it
       // from a client.
       "functions.storage.getBindingForGateway",
+      // Staff's staging readiness check: opens a binding as the gateway does
+      // and returns only whether it opens (`{staging, found, opens}`), never a
+      // field of it. internalAction, refuses off staging, run only by the
+      // manual staging workflow.
+      "functions.stagingStorage.checkStagingStorage",
       // Re-encrypts every binding during a key rotation. Reads plaintext by
       // definition; internal, batched, never client-reachable.
       "functions.storage.rekeyStorageBindings",
@@ -273,6 +278,10 @@ export const DECRYPT_CAPABLE_FUNCTIONS: readonly string[] = [
       // as a *public* function and be caught by the next test rather than
       // this one.
       "functions.admin.readIntegrationSecret",
+      // Its batch sibling (Convex overage cut, 2026-12-02): the same internalAction shape, the same rows and the same
+      // decrypt, several names in one call, so the binding answer reads both D1 secrets with one action and one
+      // query. Its one caller is `controlPlane.openStorageBinding`, which already reached `readIntegrationSecret`.
+      "functions.admin.readIntegrationSecrets",
       // THE PROVISIONER, AND ITS UNDERTAKER.
       //
       // Both open `SEARCH_D1_API_TOKEN` — a credential of *ours*, not a

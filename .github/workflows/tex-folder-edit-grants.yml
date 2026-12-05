@@ -1,7 +1,9 @@
 # Edit grants and team bases made on a person's Tex folder before they were refused (Architect, 2026-11-30):
 # counted, then taken away (a team base becomes private). It also counts the personal workspaces with an edit grant on
 # a folder above the Tex folder, and changes nothing there. Manual only, dry run first. It pages through `functions/texFolderEditGrants:sweep`, which answers counts and a
-# cursor only, because this repository is public and so is this job's log.
+# cursor only, because this repository is public and so is this job's log. The sweep only reads: a real run first takes edit grants away
+# (`functions/texFolderEditRevoke:revoke`) and, if asked, narrows team bases (`functions/texFolderTeamNarrow:narrow`), each with the
+# workspace's object told first, and then the sweep counts what is left.
 name: Tex folder edit grants
 
 on:
@@ -64,17 +66,43 @@ jobs:
           narrowed=0
           above=0
           detail='[]'
+          # Team bases are set private with each workspace's object told first (`texFolderTeamNarrow.ts`): a narrowing
+          # written to Convex alone came back on team. The sweep after it only counts them.
+          if [ "$NARROW" = "true" ] && [ "$DRY_RUN" = "false" ]; then
+            ncursor=""
+            for page in $(seq 1 2000); do
+              nargs='{}'
+              if [ -n "$ncursor" ]; then nargs=$(jq -cn --arg cursor "$ncursor" '{cursor: $cursor}'); fi
+              nanswer=$(npx convex run functions/texFolderTeamNarrow:narrow "$nargs" 2>/dev/null)
+              narrowed=$((narrowed + $(echo "$nanswer" | jq -r '.narrowed')))
+              failed=$((failed + $(echo "$nanswer" | jq -r '.failed')))
+              if [ "$(echo "$nanswer" | jq -r '.done')" = "true" ]; then break; fi
+              ncursor=$(echo "$nanswer" | jq -r '.cursor')
+            done
+          fi
+          # Edit grants are taken away the same way (`texFolderEditRevoke.ts`), each at its row's live path: a revoke from a
+          # bare mutation could come back from the object, and one at a stale stored path landed on another row.
+          if [ "$DRY_RUN" = "false" ]; then
+            rcursor=""
+            for page in $(seq 1 2000); do
+              rargs='{}'
+              if [ -n "$rcursor" ]; then rargs=$(jq -cn --arg cursor "$rcursor" '{cursor: $cursor}'); fi
+              ranswer=$(npx convex run functions/texFolderEditRevoke:revoke "$rargs" 2>/dev/null)
+              revoked=$((revoked + $(echo "$ranswer" | jq -r '.revoked')))
+              failed=$((failed + $(echo "$ranswer" | jq -r '.failed')))
+              if [ "$(echo "$ranswer" | jq -r '.done')" = "true" ]; then break; fi
+              rcursor=$(echo "$ranswer" | jq -r '.cursor')
+            done
+          fi
+          # The sweep counts what is left; after a real run, `found` and `team_bases` are what could not be taken away.
           for page in $(seq 1 2000); do
-            args=$(jq -cn --argjson dry "$DRY_RUN" --argjson narrow "$NARROW" '{dryRun: $dry, narrowTeam: $narrow}')
-            if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
+            args='{}'
+            if [ -n "$cursor" ]; then args=$(jq -cn --arg cursor "$cursor" '{cursor: $cursor}'); fi
             answer=$(npx convex run functions/texFolderEditGrants:sweep "$args" 2>/dev/null)
             people=$((people + $(echo "$answer" | jq -r '.people')))
             found=$((found + $(echo "$answer" | jq -r '.found')))
-            revoked=$((revoked + $(echo "$answer" | jq -r '.revoked')))
-            failed=$((failed + $(echo "$answer" | jq -r '.failed')))
             teamBases=$((teamBases + $(echo "$answer" | jq -r '.teamBases')))
             teamOther=$((teamOther + $(echo "$answer" | jq -r '.teamOther')))
-            narrowed=$((narrowed + $(echo "$answer" | jq -r '.narrowed')))
             above=$((above + $(echo "$answer" | jq -r '.above')))
             detail=$(jq -cn --argjson a "$detail" --argjson b "$(echo "$answer" | jq -c '.teamDetail')" '$a + $b')
             if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then break; fi

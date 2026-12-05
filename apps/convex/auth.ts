@@ -11,7 +11,7 @@ import { scheduleXConversion } from "./functions/xConversions";
 import { scheduleMetaConversion } from "./functions/metaConversions";
 import { scheduleSignupChannel } from "./functions/signupChannels";
 import { checkCode } from "./functions/phoneCodes";
-import { SIGN_IN_CODE_LENGTH, checkLinkCode } from "./functions/textSignIn";
+import { LINK_SIGN_IN_PROVIDER, SIGN_IN_CODE_LENGTH, checkLinkCode, linkSignIn } from "./functions/textSignIn";
 import { REVIEWER_PASSWORD_PROVIDER_ID, passwordAccount } from "./functions/lib/reviewerPassword";
 import { RENDER_PASS_PROVIDER_ID, spendRenderPass } from "./functions/renderPasses";
 
@@ -132,6 +132,11 @@ const supaAuth = createSupaAuth({
         const userId = await ctx.runMutation(internal.functions.reviewerPasswords.check, { email, password: params.password });
         return userId === null ? null : { userId: userId as never };
       },
+    },
+    // The page a link Tex texted opens signs in with the link and the code typed back; the phone comes from the link's row (`functions/textSignIn.ts`).
+    {
+      id: LINK_SIGN_IN_PROVIDER,
+      authorize: async (params, ctx) => await linkSignIn(ctx as never, params.token, params.code) as never,
     },
     // The page-picture browser, opening the app as the person whose AI connection asked for a picture
     // (`functions/renderPasses.ts`): a one-time pass the gateway minted a minute ago, spent here once.

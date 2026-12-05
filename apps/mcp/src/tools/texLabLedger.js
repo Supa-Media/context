@@ -14,7 +14,8 @@
  *   - Before anything is opened, the control plane is asked on the session's own token whether the Lab page shows this
  *     developer that owner (`/gateway/tex/lab-reach`, `labWho.reaches`): their own 1:1, a group chat they are in, or a
  *     chat shared with developers. Every other answer, a failure included, is the same refusal. `said`, when Tex's
- *     Worker sends it, is the sharing yeses it keeps (the Tex/Context split, 2026-11-30), passed on for that check.
+ *     Worker sends it, is the sharing yeses it keeps (the Tex/Context split, 2026-11-30), passed on for that check;
+ *     `shares`, its live dev shares (signed off 2026-12-02), are passed on the same way and replace `said` there.
  *   - Without the door's control plane and env (in-process) it refuses.
  *   - A group chat's ledger is read as its people read it outside a turn (`sealedLedger.js`): nothing said while
  *     someone in the chat now was away, which is left out and only counted (`sealed`), and no plain hash of anyone's
@@ -44,10 +45,11 @@ export async function texLabLedgerAction(args, session, door = {}) {
   if (a.chat !== labLedgerChatOf(owner)) return toolError("Pass the owner's own chat.");
   if (a.options !== undefined && !isObject(a.options)) return toolError("Pass options as an object.");
   if (a.said !== undefined && !Array.isArray(a.said)) return toolError("Pass said as a list.");
+  if (a.shares !== undefined && !Array.isArray(a.shares)) return toolError("Pass shares as a list.");
   const token = typeof session?.accessToken === "string" ? session.accessToken : null;
   const opener = typeof door.ledgerOf === "function" ? door.ledgerOf : door.env ? (o) => ledgerFor(door.env, o) : null;
   if (token === null || opener === null || typeof door.controlPlane?.texLabReach !== "function") return toolError(REFUSED);
-  if ((await door.controlPlane.texLabReach(token, owner, a.said)) !== true) return toolError(REFUSED);
+  if ((await door.controlPlane.texLabReach(token, owner, a.said, a.shares)) !== true) return toolError(REFUSED);
   const ledger = sealedLedger(opener(owner));
   if (ledger === null || typeof ledger?.read !== "function") return ok({ value: { entries: [] } });
   try {

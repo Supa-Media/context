@@ -61,6 +61,7 @@ import { ConvexError } from "convex/values";
 import { action, internalAction, internalQuery, query, type ActionCtx } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { internal } from "../_generated/api";
+import { recordOnboarding } from "./texOnboarding";
 import type { Id } from "../_generated/dataModel";
 import { hashToken } from "./lib/crypto";
 import { encryptSecret, decryptSecret, requireKeyset } from "./lib/crypto";
@@ -395,6 +396,8 @@ export const consumeAttemptAndExchange = internalMutation({
     // backfill window and a mailbox folder — out of a consent screen that
     // only ever named a calendar. An attempt is for the products it parked.
     if (!attempt.products.includes("gmail")) return null;
+    // Tex onboarding metrics: back from Google's screen with a code (`functions/texOnboarding.ts`).
+    for (const product of attempt.products) await recordOnboarding(ctx, attempt.startedBy, { kind: "connect", name: product, outcome: "returned" });
 
     await ctx.scheduler.runAfter(0, internal.functions.googleConnect.exchangeAndBind, {
       workspaceId: attempt.workspaceId,
@@ -421,13 +424,20 @@ export const consumeGoogleAttemptAndExchange = internalMutation({
       .query("googleConnectAttempts")
       .withIndex("by_hashed_state", (q) => q.eq("hashedState", args.hashedState))
       .unique();
-    if (attempt === null) return null;
+    // Each refusal says why in the deployment's log (a reason word only, never the state or a secret): the
+    // app shows one sentence for all of them, and a reconnect that failed on staging (2026-12-01) left no trace.
+    const refused = (reason: string) => {
+      console.log(JSON.stringify({ event: "google.connect_refused", reason, workspaceId: attempt?.workspaceId ?? null }));
+      return null;
+    };
+    if (attempt === null) return refused("no_attempt");
 
-    if ((attempt.flow as GoogleConnectFlow | undefined) !== "google") return null;
+    if ((attempt.flow as GoogleConnectFlow | undefined) !== "google") return refused("other_flow");
     requireGoogleProductsEnabled(attempt.products as GoogleProduct[]);
     await ctx.db.delete(attempt._id);
-    if (attempt.expiresAt < Date.now()) return null;
-    if (attempt.hashedCompletion !== args.hashedCompletion) return null;
+    if (attempt.expiresAt < Date.now()) return refused("expired");
+    if (attempt.hashedCompletion !== args.hashedCompletion) return refused("completion_mismatch");
+    for (const product of attempt.products) await recordOnboarding(ctx, attempt.startedBy, { kind: "connect", name: product, outcome: "returned" });
 
     await ctx.scheduler.runAfter(0, internal.functions.googleConnect.exchangeAndBindGoogle, {
       ...(attempt.client === "agent" ? { client: "agent" as const } : {}),
@@ -495,6 +505,14 @@ export const exchangeAndBind = internalAction({
       return null;
     }
 
+    const kept: boolean = await ctx.runMutation(internal.functions.googleNarrowing.keepRowIfNarrower, {
+      workspaceId: args.workspaceId,
+      googleAccountId: tokens.googleAccountId,
+      scopes: tokens.scopes,
+      agent: false,
+    });
+    if (kept) return null;
+
     await adoptVerifiedAddress(ctx, args.boundBy, tokens);
     const taken: string[] = await ctx.runQuery(internal.functions.googleConnect.listMailboxSlugs, {
       workspaceId: args.workspaceId,
@@ -551,9 +569,19 @@ export const exchangeAndBindGoogle = internalAction({
           error instanceof GoogleOAuthError
             ? error.message
             : "Google did not complete the connection.",
+        products: args.products,
       });
       return null;
     }
+
+    // A reconnect that came back with less than the account has today binds nothing (`googleNarrowing.ts`).
+    const kept: boolean = await ctx.runMutation(internal.functions.googleNarrowing.keepRowIfNarrower, {
+      workspaceId: args.workspaceId,
+      googleAccountId: tokens.googleAccountId,
+      scopes: tokens.scopes,
+      agent: agent !== null,
+    });
+    if (kept) return null;
 
     const encryptedRefreshToken = await encryptSecret(tokens.refreshToken, keyset, context);
     const encryptedAccessToken = await encryptSecret(tokens.accessToken, keyset, context);

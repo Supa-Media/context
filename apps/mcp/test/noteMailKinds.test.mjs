@@ -46,7 +46,13 @@ test("lines written before kinds existed parse unchanged, as notes", () => {
     "",
   ].join("\n");
   const { events } = mail.parseMail(text);
-  assert.deepEqual(events, [
+  // Every mail line also names its thread now (`projects/mail-threading`), and an old line has no topic; the rest is
+  // exactly as before.
+  for (const event of events.filter((each) => each.kind === "mail")) {
+    assert.match(event.thread, /^t_[a-z0-9]{4}$/);
+    assert.equal(event.topic, null);
+  }
+  assert.deepEqual(events.map(({ thread: _thread, topic: _topic, ...rest }) => rest), [
     {
       at: "2026-10-15T18:20:00.000Z",
       from: "lead",
@@ -167,7 +173,8 @@ test("appendMail refuses a kind it does not know, and writes nothing", () => {
 });
 
 test("the kinds, the depth cap and the pair limit are exported", () => {
-  assert.deepEqual([...mail.MAIL_KINDS], ["note", "ask", "interrupt"]);
+  assert.deepEqual([...mail.MAIL_KINDS], ["note", "ask", "interrupt", "ack", "close", "topic"]);
+  assert.deepEqual([...mail.SILENT_KINDS], ["ack", "close", "topic"]);
   assert.equal(mail.MAX_ASK_DEPTH, 3);
   assert.equal(mail.MAX_PER_PAIR_PER_HOUR, 20);
 });

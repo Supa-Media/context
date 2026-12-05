@@ -11,6 +11,13 @@
  *
  *   node scripts/check-public-values.mjs              check against the held counts
  *   node scripts/check-public-values.mjs --update     write the counts down (refused if any would rise)
+ *
+ * **Run `--update` in the change that lowers a count.** A held number above the truth is slack, and slack is where
+ * the next real value lands without this check making a sound: it compares `found <= held`, so while a sweep's
+ * removals sit unheld, that many new values pass. Measured on 2026-12-03: the email rule held 349 against 311 found,
+ * and a real address had just sat in a public file for eleven hours and merged green. The check already notices
+ * ("N rule(s) went down") and says only that; making it refuse is a decision for the owner, so until then the
+ * discipline is this line.
  *   node scripts/check-public-values.mjs --self-test  each rule fires on a planted value and spares its fakes
  *   node scripts/check-public-values.mjs --text <file|-> [--text <file>...]
  *                                                     scan text that is not a file in the tree yet (a brief, a draft
@@ -330,6 +337,25 @@ function selfTest() {
     ["fixture: email outside the reserved domains", join2("ada", "@example.test"), false],
     ["fixture: phone number outside the 555 exchange", join2("+1415", "7918000"), true],
     ["fixture: phone number outside the 555 exchange", join2("+1202", "5550143"), false],
+    // Formatted NANP numbers are real numbers in every punctuated form, and each is flagged. Built from pieces: this
+    // file must not hold a whole one.
+    ["fixture: phone number outside the 555 exchange", join2("(212) ", "487-3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("212-", "487-3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("212.", "487.3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("+1 212 ", "487 3391"), true],
+    ["fixture: phone number outside the 555 exchange", join2("+1 (212) ", "487-3391"), true],
+    // The 555 fakes in the same forms pass, as the compact 555 fakes do.
+    ["fixture: phone number outside the 555 exchange", "(212) 555-0142", false],
+    ["fixture: phone number outside the 555 exchange", "212-555-0199", false],
+    ["fixture: phone number outside the 555 exchange", "+1 555 010 0123", false],
+    // Dates, versions, IP addresses, long digit runs, SSN-shaped and 32-hex values are not phone numbers.
+    ["fixture: phone number outside the 555 exchange", "2026-11-30", false],
+    ["fixture: phone number outside the 555 exchange", "v1.212.4873", false],
+    ["fixture: phone number outside the 555 exchange", "10.0.0.1", false],
+    ["fixture: phone number outside the 555 exchange", "id 2124873391552", false],
+    ["fixture: phone number outside the 555 exchange", "id 4212-487-339155", false],
+    ["fixture: phone number outside the 555 exchange", "123-45-6789", false],
+    ["fixture: phone number outside the 555 exchange", "9f8e7d6c5b4a39281706f5e4d3c2b1a0", false],
   ];
   const failed = cases.filter(([rule, text, fires]) => scanText(text).some((finding) => finding.rule === rule) !== fires);
   for (const [rule, , fires] of failed) console.error(`self-test: "${rule}" ${fires ? "did not fire" : "fired on a fake"}`);

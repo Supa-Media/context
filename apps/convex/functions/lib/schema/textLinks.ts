@@ -25,6 +25,13 @@ export const textLinkTables = {
      * Either is the one list every reader goes by; only a `sign_in` row follows the account's sign-in number.
      */
     via: v.optional(v.union(v.literal("text"), v.literal("sign_in"))),
+    /**
+     * The Gmail page's two taps, as signals for Tex (Tex onboarding, req 6: quiet until done): when the person last
+     * pressed Connect or Add another (`gmailAddingAt`), and when they last pressed "I'm done" (`gmailDoneAt`). Times
+     * only, never an address. Tex reads them through `POST /agent-texts/gmail` and decides when to pick back up.
+     */
+    gmailAddingAt: v.optional(v.number()),
+    gmailDoneAt: v.optional(v.number()),
   })
     .index("by_phone", ["phone"])
     .index("by_user", ["userId"]),
@@ -75,12 +82,25 @@ export const textLinkTables = {
    * workspace was made and its free managed bucket is on the way; the first
    * verification of that bucket lays out the five starting folders for
    * `userId`, and the row goes. Never a message. Swept a day after `at`, and
-   * deleted with the account.
+   * deleted with the account. The name-first exchange
+   * (`lib/textSetup/nameFirst.ts`) keeps its step on an `asked` row too.
    */
   textSetups: defineTable({
     stage: v.union(v.literal("asked"), v.literal("layout")),
     /** E.164, on `asked` only: a `layout` row keeps no number. */
     phone: v.optional(v.string()),
+    /** Name first: asking for the name, or offering a handle made from `name`. Absent on a handle-first row. */
+    step: v.optional(v.union(v.literal("name"), v.literal("handle"))),
+    /** The name the person texted, cleaned (`cleanName`), kept for the account they are setting up. */
+    name: v.optional(v.string()),
+    /** The free handle offered from `name`, taken by a yes. */
+    suggested: v.optional(v.string()),
+    /** Over SMS: the handle picked, waiting on the code Tex texted the number. */
+    pending: v.optional(v.string()),
+    /** That code's keyed hash (`lib/oneTimeCodes.ts`, purpose `text-setup`), never the code. */
+    codeHash: v.optional(v.string()),
+    /** Wrong codes tried against it; five drop the pick. */
+    codeTries: v.optional(v.number()),
     userId: v.optional(v.id("users")),
     workspaceId: v.optional(v.id("workspaces")),
     at: v.number(),

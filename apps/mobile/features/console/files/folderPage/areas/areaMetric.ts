@@ -37,6 +37,8 @@ export interface WorkspaceMetrics {
   /** The data folder's notes have come, so "no metrics" is an answer and not a wait. */
   readonly known: boolean;
   readonly now: number;
+  /** The newest dated row behind each metric the gateway worked out, by its path: the page holds none of its sheets. */
+  readonly newest?: ReadonlyMap<string, number | null>;
 }
 
 const keyOf = metricKey;
@@ -73,6 +75,7 @@ export interface AreaReading extends Reading {
 
 /** The newest dated row across the sheets a metric reads, the Context source's counted ones aside: they are counted now. */
 function newestRow(metric: MetricNote, ws: WorkspaceMetrics): number | null {
+  if (ws.newest?.has(metric.path) === true) return ws.newest.get(metric.path) ?? null;
   if (!metric.parsed.ok) return null;
   const bySlug = sourceBySlug(ws.sources);
   let latest: number | null = null;
@@ -125,7 +128,8 @@ export function workspaceReading(metric: MetricNote, ws: WorkspaceMetrics, targe
     return { ...base, status: "loading", value: "…", series: [], state: "unknown", limit: null };
   }
   if (status === "hidden") return { ...base, status: "hidden", value: HIDDEN, series: [], state: "unknown", limit: null };
-  if (status !== "ok") return { ...base, status: "none", value: "", series: [], state: "unknown", limit: null };
+  // A period with no rows says the note's `empty:` words when it has them ("no reports"), else nothing.
+  if (status !== "ok") return { ...base, status: "none", value: status === "no_data" ? metric.empty : "", series: [], state: "unknown", limit: null };
   return { ...base, status: "ok", value: worked.shown, series: trendOf(worked), points: pointsOf(worked, metric.format), start: startOf(worked), state: stateOf(worked, target), limit: targetOnScale(worked, target) };
 }
 

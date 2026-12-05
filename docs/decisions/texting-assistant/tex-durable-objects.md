@@ -49,3 +49,21 @@ The store's Durable Object classes, their engine and their answering side live i
 **What a reversal would cost:** Tex's state goes back to many bucket reads per turn, which is what made a greeting take a minute before the warm copy.
 
 Tests: `apps/mcp/test/texStore.test.mjs`, `apps/mcp/test/texAlarms.test.mjs`.
+
+## Staff close a group chat's thread through one narrow path (2026-12-01, Billy and Seyi)
+
+A group chat's conversation threads (`<groupKey>.threads` in the chat's Tex object) are Tex's index, and Tex finishes
+them itself. When it keeps one open by mistake (the Tex Devs chat's "Launch day save bug", 2026-12-01), staff close it
+with `.github/workflows/tex-thread-close.yml`, which runs `functions/texThreadClose:close`. There is no ad hoc
+production access to the object. The path:
+
+- is internal: the deploy key runs it, and no client can call it;
+- reaches the chat's own object only, with a ticket naming that owner, through the gateway's `/internal/tex-store`;
+- reads the threads ledger first, leaves a finished thread alone, and refuses one it can't see;
+- appends one `finished` entry, with an owner (@name or `dropped`) and a one-line reason, and nothing else;
+- is idempotent: the id comes from the thread's newest entry, and the ledger keeps one copy of an id;
+- is audited (`tex_thread_closed_by_staff`): who ran it, whose yes it was, and the outcome, never the chat's words.
+
+What a simplification costs: a general ledger writer would let one run write anything into a sealed chat. What fails:
+`apps/convex/__tests__/texThreadClose.test.ts`. Dropping the finished check, building the id from the clock, or
+dropping the owner check each fails two cases.

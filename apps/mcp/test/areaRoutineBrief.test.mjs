@@ -186,3 +186,30 @@ test("a proposed target keeps the metric's name, so its note is still found, and
   assert.deepEqual(metricOfLine("Monthly cost · target under $600"), { name: "Monthly cost", target: "under $600" });
   assert.deepEqual(metricOfLine("Payroll run on time"), { name: "Payroll run on time", target: null });
 });
+
+test("a metric note's on: places rows by that date column, as the app reads it", async () => {
+  // Metric health, 2026-12-01: a follow-up fix rate counts pull requests by when they merged, not when they opened.
+  const old = new Date(Date.now() - 200 * 86_400_000).toISOString().slice(0, 10);
+  const notes = {
+    ...NOTES,
+    "data/metrics/monthly-cost.md": "---\nmetric: Monthly cost\nformula: sum(costs/charges.usd)\nevery: month\non: paid\nformat: $0.00\n---\n# Monthly cost\n",
+    "data/costs/charges.csv": `date:date,paid:date,usd:usd\n${old},${today},120\n${today},${old},30.5\n`,
+  };
+  const { store } = await world(notes);
+  const out = said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
+  assert.match(out, /- Metric: Monthly cost · target under \$600\n  - Now \(this month\): \$120\.00\n/);
+});
+
+test("a metric note's empty: is what a period with no rows reads as, and only that", async () => {
+  // Muse, 2026-12-01: a feedback count with no reports this week reads "no reports", not missing data.
+  const old = new Date(Date.now() - 200 * 86_400_000).toISOString().slice(0, 10);
+  const notes = {
+    ...NOTES,
+    "data/metrics/monthly-cost.md": "---\nmetric: Monthly cost\nformula: sum(costs/charges.usd) / count(costs/charges.usd)\nevery: month\nempty: no charges\n---\n# Monthly cost\n",
+    "data/costs/charges.csv": `date:date,usd:usd\n${old},120\n`,
+  };
+  const { store } = await world(notes);
+  const out = said(await toolOrient(store, "private", RULES, new PrivacyOverrides(), { area: "areas/finance" }));
+  assert.match(out, /- Metric: Monthly cost · target under \$600\n  - Now \(this month\): no charges\n/);
+  assert.doesNotMatch(out.split("- Metric: Monthly cost")[1].split("\n- ")[0], /no data/);
+});

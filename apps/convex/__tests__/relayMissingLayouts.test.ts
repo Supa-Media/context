@@ -1,0 +1,129 @@
+/**
+ * The keys Context wrote itself, and the repair for new accounts whose first layout was refused over them.
+ *
+ * `productNoteKeys` answers `activity.md` and `tex/` notes' keys and nothing else, so the layout's guard still
+ * counts every note of the person's. `relayMissingLayouts` (hourly) asks the first check again only for a personal
+ * workspace meant to start with the standard folders, never laid out, whose only rows are Context's own.
+ *
+ * Sabotage (checked): make `onlyProductRows` always true and the first healing case fails.
+ */
+
+import { describe, expect, test } from "vitest";
+import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { createUser, createWorkspace, seedStorageBinding, setupTest, type TestConvex } from "./fixtures.helpers";
+
+async function seedRow(t: TestConvex, workspaceId: Id<"workspaces">, path: string, storageKey?: string) {
+  await t.run((ctx) =>
+    ctx.db.insert("nodes", {
+      workspaceId,
+      path,
+      name: path.slice(path.lastIndexOf("/") + 1),
+      kind: path.endsWith(".md") ? "file" : "folder",
+      observedAt: 1,
+      ...(storageKey === undefined ? {} : { storageKey }),
+    }),
+  );
+}
+
+async function newAccount(t: TestConvex, slug: string, template: "para" | "custom" = "para") {
+  const owner = await createUser(t, `${slug}@example.invalid`);
+  const workspaceId = await createWorkspace(t, owner, slug);
+  await t.run((ctx) => ctx.db.patch(workspaceId, { structureTemplate: template }));
+  await seedStorageBinding(t, { workspaceId, boundBy: owner, status: "connected" });
+  await t.run(async (ctx) => {
+    const binding = await ctx.db
+      .query("storageBindings")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .unique();
+    await ctx.db.patch(binding!._id, { scaffoldReason: "existing-context" });
+  });
+  return workspaceId;
+}
+
+async function queuedFor(t: TestConvex): Promise<string[]> {
+  const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  return scheduled
+    .filter((job) => job.name.includes("verifyStorageBinding"))
+    .map((job) => (job.args as Array<{ workspaceId: string }>)[0].workspaceId);
+}
+
+describe("the notes Context writes itself", () => {
+  test("are the activity log and Tex's notes, by key", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "own-keys");
+    await seedRow(t, workspaceId, "activity.md", "notes/a.md");
+    await seedRow(t, workspaceId, "tex", undefined);
+    await seedRow(t, workspaceId, "tex/about.md", "notes/b.md");
+    await seedRow(t, workspaceId, "texts.md", "notes/c.md");
+    await seedRow(t, workspaceId, "inbox/mine.md", "notes/d.md");
+    const keys = await t.query(internal.functions.noteIdsKeyed.productNoteKeys, { workspaceId });
+    expect(keys.sort()).toEqual(["activity.md", "notes/a.md", "notes/b.md"]);
+  });
+});
+
+describe("healing a workspace that never got its folders", () => {
+  test("queues one whose only rows are Context's own, and only that one", async () => {
+    const t = setupTest();
+    const stuck = await newAccount(t, "stuck-one");
+    await seedRow(t, stuck, "activity.md", "notes/a.md");
+    await seedRow(t, stuck, "tex");
+    await seedRow(t, stuck, "tex/about.md", "notes/b.md");
+    const laidOut = await newAccount(t, "laid-out");
+    await seedRow(t, laidOut, "inbox");
+    const theirs = await newAccount(t, "has-notes");
+    await seedRow(t, theirs, "texts.md", "notes/c.md");
+    await newAccount(t, "custom-one", "custom");
+
+    const dry = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { since: 0, dryRun: true });
+    expect(dry.queued).toBe(1);
+    expect(await queuedFor(t)).toEqual([]);
+
+    const ran = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
+    expect(ran).toEqual({ looked: 4, queued: 1 });
+    expect(await queuedFor(t)).toEqual([stuck]);
+  });
+
+  test("a second run within the hour queues nothing more", async () => {
+    const t = setupTest();
+    await newAccount(t, "twice");
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {})).queued).toBe(1);
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {})).queued).toBe(0);
+    expect(await queuedFor(t)).toHaveLength(1);
+  });
+
+  test("stays paused for the hour after its verify answers a refusal", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "refused");
+    expect((await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {})).queued).toBe(1);
+    // The verify runs and answers: the layout was refused over an existing note, so the binding is
+    // `existing-context` again. This clears `scaffoldQueuedAt` (the console's marker), not the heal's pause.
+    await t.mutation(internal.functions.storage.recordVerification, {
+      workspaceId,
+      ok: true,
+      scaffolded: false,
+      scaffoldReason: "existing-context",
+    });
+    const again = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
+    expect(again).toEqual({ looked: 1, queued: 0 });
+    expect(await queuedFor(t)).toHaveLength(1);
+  });
+
+  test("schedules the verify with a retry window, so one transient failure does not mark the binding error", async () => {
+    const t = setupTest();
+    await newAccount(t, "retried");
+    const before = Date.now();
+    await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, {});
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const job = scheduled.find((j) => j.name.includes("verifyStorageBinding"));
+    const args = job?.args as Array<{ retryUntil?: number }> | undefined;
+    expect(args?.[0].retryUntil).toBeGreaterThanOrEqual(before + 60_000);
+  });
+
+  test("leaves bindings made before `since` alone", async () => {
+    const t = setupTest();
+    await newAccount(t, "too-old");
+    const ran = await t.mutation(internal.functions.layoutHeal.relayMissingLayouts, { since: Date.now() + 60_000 });
+    expect(ran).toEqual({ looked: 0, queued: 0 });
+  });
+});

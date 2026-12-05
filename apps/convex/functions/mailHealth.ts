@@ -11,6 +11,7 @@ import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { mailHealthHandler, raiseMailNoticesHandler } from "./lib/mailHealth/read";
 
+const product = v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat"));
 const mailboxState = v.union(
   v.literal("ok"),
   v.literal("needs_reconnect"),
@@ -31,6 +32,12 @@ export const mailHealth = internalQuery({
         tell: v.boolean(),
         readOnly: v.boolean(),
         sendsAs: v.array(v.string()),
+        products: v.object({
+          works: v.array(product),
+          leftOut: v.array(product),
+          needsAiAccess: v.array(product),
+          lastReconnectLeftOut: v.array(v.object({ product, reads: v.boolean() })),
+        }),
       }),
     ),
   ),

@@ -24,6 +24,7 @@ export interface MeetingsControllerShape {
   projections: Map<string, MeetingProjection>;
   config: ConfigureInput | null;
   epoch: number;
+  deferredConfigure: ConfigureInput | null;
   persistTimers: Map<string, ReturnType<typeof setTimeout>>;
   syncTimer: ReturnType<typeof setTimeout> | null;
   recorderOff: (() => void)[];
@@ -38,8 +39,9 @@ export interface MeetingsControllerShape {
   activityToken: () => string;
 
   configure(input: ConfigureInput): Promise<void>;
-  recoverInterruptedRecordings(now?: number): void;
+  recoverInterruptedRecordings(now?: number, recordingElsewhere?: ReadonlySet<string>): void;
   recoverStaleFinalizes(now?: number): void;
+  healFinishedNotes(): Promise<void>;
   retainedRecorder(incoming: MeetingRecorder): MeetingRecorder;
   reset(): void;
   start(input: StartInput): Promise<string>;

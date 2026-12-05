@@ -10,3 +10,5 @@ Tex, the assistant people text, is a separate service in its own private reposit
 - [invited-family](./texting-assistant/invited-family.md): an invited phone number counts as a member of a workspace for a chat.
 - [vault](./texting-assistant/vault.md): an AI uses a login, key or card without seeing it, and only Context seals and opens it.
 - [gateway-keys](./texting-assistant/gateway-keys.md): Tex's Worker may hold the model keys as Worker secrets, the one exception to non-negotiable 1.
+- [setup-by-text](./texting-assistant/setup-by-text.md): Tex asks the name first and suggests a handle; over SMS a pick waits on a code texted to the number.
+- [sign-in-codes-from-tex](./texting-assistant/sign-in-codes-from-tex.md): a phone that texts Tex gets its sign-in code in that thread; a link Tex texts opens sign-in and never signs in by itself.

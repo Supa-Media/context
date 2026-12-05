@@ -45,6 +45,7 @@ import worker from "../src/index.js";
 import { TEX_MCP_CALL_PATH, serveTexMcp } from "../src/http/texMcpDoor.js";
 import { DOOR_SESSION_TTL_MS, createDoorSessions, doorControlPlane, doorSessionsFor } from "../src/http/texDoorSessions.js";
 import { createControlPlane } from "../src/controlPlane.js";
+import { mcpSessionsFor } from "../src/http/mcpSessions.js";
 import { revokeAnywhere } from "../src/oauth/objectGrants.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend, sha256Hex } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
@@ -224,7 +225,7 @@ test("/mcp never uses the door's kept sessions", async () => {
         new Request("https://mcp.context.test/mcp", {
           method: "POST",
           headers: { Authorization: `Bearer ${DEV_TOKEN}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: {} }),
         }),
         env,
         ctx,
@@ -233,7 +234,10 @@ test("/mcp never uses the door's kept sessions", async () => {
       await settle();
     }
   });
-  assert.equal(count, 2, "each /mcp request resolved its token");
+  // `/mcp` keeps sessions in a copy of its own for ten seconds (`mcpSessions.test.mjs`), so its first request asks even
+  // though the door holds the token, and the door's copy is never what answers it.
+  assert.equal(count, 1, "the first /mcp request resolved its token despite the door's kept session");
+  assert.notEqual(mcpSessionsFor(env), doorSessionsFor(env));
 });
 
 test("a token's own expiry ends its entry sooner than the minute", async () => {

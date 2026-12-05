@@ -51,9 +51,37 @@ export const DETECT_PAGE_SIZE = 1000;
  * only content is `privacy.md` is still a context whose access rules must not
  * be reset.
  */
-export async function hasExistingContext(store: ScaffoldStore): Promise<boolean> {
-  for (const key of [PRIVACY_KEY, INDEX_KEY]) {
-    if ((await store.get(key)) !== null) return true;
+export async function hasExistingContext(
+  store: ScaffoldStore,
+  options: {
+    /**
+     * Note keys Context itself wrote in this workspace before anybody filed a
+     * note: the `activity.md` log and Tex's `tex/` notes (`productNoteKeys`).
+     *
+     * Every workspace is keyed, so a note lists at the root as the prefix
+     * `notes/`, and a Tex note's copy as `tex/`. A new account's bucket gets
+     * `activity.md` and Tex's first notes within seconds, while the first
+     * check is still waiting out the new key; without these the layout saw
+     * them, called the bucket somebody's context, and laid out nothing
+     * (2026-12-01: new sign-ups had no folders). Only exact keys count: a
+     * prefix is passed over only when every key under it is one of these.
+     * Absent, anything occupies, as before.
+     */
+    ownKeys?: ReadonlySet<string>;
+    /** Told what made the bucket count as somebody's context, by key or root prefix. */
+    witness?: (what: string) => void;
+  } = {},
+): Promise<boolean> {
+  const saw = (what: string): true => {
+    options.witness?.(what);
+    return true;
+  };
+  // With `ownKeys` the store is a keyed workspace's, whose `privacy.md` is no file: it is the access rules rendered
+  // from the tree's rows (`apps/mcp/src/store/privacyAuthority.js`), and the activity log's and Tex's own rows give
+  // a new account rules at once, so a `get` always answers (2026-12-01: why @seyi on staging got no folders). A
+  // real `privacy.md` in the bucket still lists at the root below and still occupies.
+  for (const key of options.ownKeys === undefined ? [PRIVACY_KEY, INDEX_KEY] : [INDEX_KEY]) {
+    if ((await store.get(key)) !== null) return saw(key);
   }
 
   let cursor: string | undefined = undefined;
@@ -64,11 +92,17 @@ export async function hasExistingContext(store: ScaffoldStore): Promise<boolean>
       cursor,
       limit: DETECT_PAGE_SIZE,
     });
+    const own = options.ownKeys;
     for (const object of listing.objects ?? []) {
-      if (!isPlumbingKey(object.key)) return true;
+      if (isPlumbingKey(object.key) || own?.has(object.key) === true) continue;
+      return saw(object.key);
     }
     for (const prefix of listing.delimitedPrefixes ?? []) {
-      if (!isPlumbingKey(prefix)) return true;
+      if (isPlumbingKey(prefix)) continue;
+      // A prefix is Context's own only when every key under it is one of the exact keys it holds: `notes/` for
+      // the activity log, and `tex/` for Tex's notes, whose keys are `tex/<owner>/notes/<id>.md`.
+      if (own !== undefined && (await onlyOwnKeysUnder(store, prefix, own, saw))) continue;
+      return saw(prefix);
     }
     if (!listing.truncated) return false;
     // A walk that did not finish knows nothing, and `false` here is the
@@ -84,6 +118,38 @@ export async function hasExistingContext(store: ScaffoldStore): Promise<boolean>
   }
   // The page cap, reached. Same reasoning: unfinished means occupied.
   return true;
+}
+
+/**
+ * Whether every key under `prefix` is one of `ownKeys`, and there is at least one. Unfinished means no, as
+ * everywhere here: `true` is the answer that lets a layout be written.
+ */
+async function onlyOwnKeysUnder(
+  store: ScaffoldStore,
+  prefix: string,
+  ownKeys: ReadonlySet<string>,
+  saw: (what: string) => true,
+): Promise<boolean> {
+  if (![...ownKeys].some((key) => key.startsWith(prefix))) return false;
+  let cursor: string | undefined = undefined;
+  for (let page = 0; page < DETECT_PAGE_CAP; page += 1) {
+    const listing: Awaited<ReturnType<ScaffoldStore["list"]>> = await store.list({
+      prefix,
+      cursor,
+      limit: DETECT_PAGE_SIZE,
+    });
+    for (const object of listing.objects ?? []) {
+      if (isPlumbingKey(object.key)) continue;
+      if (!ownKeys.has(object.key)) {
+        saw(object.key);
+        return false;
+      }
+    }
+    if (!listing.truncated) return true;
+    if (!listing.cursor) return false;
+    cursor = listing.cursor;
+  }
+  return false;
 }
 
 /**

@@ -12,6 +12,7 @@ import type { MenuItem } from "../files/menuItem";
 import { Icon } from "../../design/components/Icon";
 import { FaceView } from "../faces/PersonFace";
 import { useFace } from "../faces/useFace";
+import { BotAvatar, useBotIdentity } from "../faces/BotAvatar";
 import {
   memberWhere,
   pileFaces,
@@ -171,6 +172,8 @@ function Face({
   // An agent is a robot, never a person's face, its owner's included (Dev2,
   // 2026-09-28): the robot is how you tell at a glance it is not a person.
   const face = useFace(member.isAgent ? null : member.name);
+  // A login bound as a bot is named as that bot (`live/activityBot.js`), so it is drawn as one: its logo, never the robot.
+  const bot = useBotIdentity(member.isAgent ? member.name : null);
   const size = sized?.face.width ?? FACE;
   return (
     <View
@@ -187,7 +190,9 @@ function Face({
         stacked ? (sized?.stacked ?? styles.stacked) : null,
       ]}
     >
-      {member.isAgent ? (
+      {bot !== undefined ? (
+        <BotAvatar bot={bot} size={size} />
+      ) : member.isAgent ? (
         <Icon name="robot" size={Math.round(size * 0.6)} color={styles.robot.color} />
       ) : (
         <FaceView

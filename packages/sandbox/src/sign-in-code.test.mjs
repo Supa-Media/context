@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TEAM_INBOX, codeMail, main } from "./sign-in-code.mjs";
+import { TEAM_INBOX, codeMail, emailCodeMail, main } from "./sign-in-code.mjs";
 
 const ENV = { PR: "3786", PERSONA: "alpha", RESEND_API_KEY: "re_test", CONVEX_DEPLOY_KEY: "preview:t:p|s" };
 
@@ -31,8 +31,38 @@ test("the mail links the preview's login page when the host is known", () => {
   assert.match(mail.subject, /beta@supa\.media/);
 });
 
+test("the mail gives the order that keeps the mailed code alive: Continue first, then the workflow, no resend", () => {
+  const text = codeMail({ pr: "7", persona: "beta", code: "654321", expiresAt: 0 }).text;
+  const order = ["press Continue", "stay on the code box", "Run the workflow", "type this code"].map((step) => text.indexOf(step));
+  assert.ok(order.every((i) => i >= 0), text);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(text, /Do not press Resend code/);
+  assert.doesNotMatch(text, /send me a code/);
+});
+
 test("the personas here are the seed's", async () => {
   const { PERSONAS } = await import("./sign-in-code.mjs");
   const seed = await import("./seed.mjs").catch(() => null);
   if (seed) assert.deepEqual(PERSONAS, seed.PERSONAS);
+});
+
+test("step email-code issues the \"Check it's you\" code, mails it to the team inbox only, and never logs it", async () => {
+  const sent = [];
+  const logs = [];
+  const steps = [];
+  const fetchImpl = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
+  await main({ ...ENV, STEP: "email-code" }, { fetchImpl, find: async () => "happy-otter-1", issue: (_email, _options, step) => { steps.push(step); return "424242"; }, log: (l) => logs.push(l) });
+  assert.deepEqual(steps, ["email-code"]);
+  assert.equal(sent[0].to, TEAM_INBOX);
+  assert.match(sent[0].subject, /Check it's you/);
+  assert.match(sent[0].text, /424242/);
+  assert.ok(!logs.join("\n").includes("424242"));
+  await assert.rejects(main({ ...ENV, STEP: "other" }, { fetchImpl, find: async () => "x", issue: () => "1", log: () => {} }), /STEP must/);
+});
+
+test("the \"Check it's you\" mail gives the order: Send first, then the workflow, then the code", () => {
+  const text = emailCodeMail({ pr: "7", persona: "beta", code: "654321", expiresAt: 0 }).text;
+  const order = ["press Send", "Run the workflow", "type this code"].map((step) => text.indexOf(step));
+  assert.ok(order.every((i) => i >= 0), text);
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
 });

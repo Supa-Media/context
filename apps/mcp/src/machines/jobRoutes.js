@@ -32,6 +32,7 @@
  * exist would.
  */
 
+import { deliveredKind } from "../mail/kinds.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { workspaceStub } from "../workspaceStore/api.js";
@@ -277,7 +278,9 @@ const MAIL_FROM = /^@?[a-z0-9][a-z0-9_.-]{0,39}$/i;
 export function mailFrom(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   if (typeof value.from !== "string" || !MAIL_FROM.test(value.from)) return null;
-  const kind = value.kind === undefined || value.kind === "note" || value.kind === "interrupt" ? "note" : value.kind === "ask" ? "ask" : null;
+  // An interrupt handed on as mail is an ask to read now, as everywhere else (`mail/kinds.js`); only the person's own
+  // words stop a step (`interrupt: true`).
+  const kind = value.kind === undefined ? "note" : ["note", "ask", "interrupt"].includes(value.kind) ? deliveredKind(value.kind) : null;
   if (kind === null) return null;
   if (value.path !== undefined && (typeof value.path !== "string" || value.path === "" || value.path.length > 512 || /[\u0000-\u001f]/.test(value.path))) return null;
   return { from: value.from, kind, ...(value.path ? { path: value.path } : {}) };

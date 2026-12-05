@@ -1,7 +1,7 @@
 /** Types for `botHooks.cjs`; see that file for the reasons. */
 
 export interface HookPayload {
-  type: "test" | "mail" | "routine";
+  type: "test" | "mail" | "routine" | "comment";
   workspace: string;
   bot: string;
   from: string;
@@ -9,6 +9,11 @@ export interface HookPayload {
   note?: string;
   /** Where the answer goes: the mail note, or a routine's area mail (or the setup check's note). */
   answer_in?: string;
+  /** The mail thread the new line is in (`t_8f2`), and its topic; mail only. A `comment` call's comment thread. */
+  thread?: string;
+  topic?: string;
+  /** A `comment` call's comment key (`<thread>|<author>|<at>`), also its `Idempotency-Key`. */
+  comment_id?: string;
   at?: number;
 }
 

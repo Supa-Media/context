@@ -43,7 +43,9 @@
  *   browser instead (./browserbaseRoute.ts). `provider: "browser-use"` drives
  *   a Browser Use browser the gateway asked for after a site block
  *   (./browserUseRoute.ts); this Worker does not choose that on its own.
- *   POST /browse/log and POST /browse/blocks are the site-block log.
+ *   POST /browse/log and POST /browse/blocks are the site-block log; the
+ *   blocks summary also carries `warnings`, this New York day's and month's
+ *   Browser Use spend rows at 50% and 75% of the caps (warn-only).
  *   POST /render  `{ html, width?, height?, allow?, fit? }` → `{ png, width, height,
  *                 blocked }`: a page the texting assistant wrote, as a
  *                 picture, reaching only the addresses in `allow` (./render.ts)

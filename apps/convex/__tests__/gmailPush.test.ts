@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { MAIL_SETTLE_MS, mailLookAt } from "../functions/lib/heartbeats/mail";
 import { MAIL_IN_NOTES_FLAG } from "../functions/lib/googleSync/mailCopy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
 import { turnOnFlagFor } from "./featureFlags.helpers";
@@ -82,20 +81,14 @@ async function person(t: T, email: string, slug: string) {
   return { userId, workspaceId, connectionId, address: email };
 }
 
-async function nextBeatOf(t: T, userId: Id<"users">) {
-  const beat = await t.run((ctx) =>
-    ctx.db
-      .query("texHeartbeats")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .first(),
-  );
-  if (beat === null) throw new Error("no check-in row");
-  return { id: beat._id, nextBeatAt: beat.nextBeatAt };
-}
-
-async function setNextBeat(t: T, userId: Id<"users">, at: number) {
-  const beat = await nextBeatOf(t, userId);
-  await t.run((ctx) => ctx.db.patch(beat.id, { nextBeatAt: at }));
+/** The mail signals queued for Tex's check-in schedule (`lib/texCheckIn.ts`), by person. */
+async function mailSignals(t: T): Promise<string[]> {
+  const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  return jobs
+    .filter((job) => job.name.includes("texCheckIns"))
+    .map((job) => (job.args[0] as { signal: { signal: string; userId: string } }).signal)
+    .filter((signal) => signal.signal === "mail")
+    .map((signal) => signal.userId);
 }
 
 /** A Gmail pass due far in the future, last run long ago: the seed has neither, so the test sets both. */
@@ -172,48 +165,30 @@ describe("mailboxes", () => {
 });
 
 describe("landed", () => {
-  test("flag off: not_flagged, and the next check-in does not move", async () => {
+  test("flag off: not_flagged, and Tex is not told", async () => {
     const t = setupTest();
     const ada = await person(t, "ada@example.invalid", "ada");
-    const later = DAYTIME + 24 * HOUR;
-    await setNextBeat(t, ada.userId, later);
     const response = await gateway(t, "landed", { connectionId: ada.connectionId, address: ada.address });
     expect(response.body).toEqual({ status: "not_flagged" });
-    expect((await nextBeatOf(t, ada.userId)).nextBeatAt).toBe(later);
+    expect(await mailSignals(t)).toEqual([]);
   });
 
-  test("flag on: moved, to the same look a Gmail pass that wrote mail would set", async () => {
+  test("flag on: signalled, and Tex's check-in schedule is told of the mail, as a Gmail pass that wrote mail would", async () => {
     const t = setupTest();
     const ada = await person(t, "ada@example.invalid", "ada");
     await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, ada.userId);
-    await setNextBeat(t, ada.userId, DAYTIME + 24 * HOUR);
     const response = await gateway(t, "landed", { connectionId: ada.connectionId, address: "Ada@Example.invalid " });
-    expect(response.body).toEqual({ status: "moved" });
-    expect((await nextBeatOf(t, ada.userId)).nextBeatAt).toBe(mailLookAt(DAYTIME, "UTC", undefined));
-    expect((await nextBeatOf(t, ada.userId)).nextBeatAt).toBe(DAYTIME + MAIL_SETTLE_MS);
-  });
-
-  test("a look already sooner than the mail's is not_sooner, and does not move", async () => {
-    const t = setupTest();
-    const ada = await person(t, "ada@example.invalid", "ada");
-    await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, ada.userId);
-    const soon = DAYTIME + 60_000;
-    await setNextBeat(t, ada.userId, soon);
-    expect((await gateway(t, "landed", { connectionId: ada.connectionId, address: ada.address })).body).toEqual({
-      status: "not_sooner",
-    });
-    expect((await nextBeatOf(t, ada.userId)).nextBeatAt).toBe(soon);
+    expect(response.body).toEqual({ status: "signalled" });
+    expect(await mailSignals(t)).toEqual([ada.userId]);
   });
 
   test("an address that is not the connection's is unknown, and nothing moves", async () => {
     const t = setupTest();
     const ada = await person(t, "ada@example.invalid", "ada");
     await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, ada.userId);
-    const later = DAYTIME + 24 * HOUR;
-    await setNextBeat(t, ada.userId, later);
     const response = await gateway(t, "landed", { connectionId: ada.connectionId, address: "someone@example.invalid" });
     expect(response.body).toEqual({ status: "unknown" });
-    expect((await nextBeatOf(t, ada.userId)).nextBeatAt).toBe(later);
+    expect(await mailSignals(t)).toEqual([]);
   });
 
   test("a connection that does not exist is unknown", async () => {
@@ -230,13 +205,14 @@ describe("landed", () => {
     expect((await gateway(t, "landed", { connectionId: long, address: "x@example.invalid" })).body).toEqual({ status: "unknown" });
   });
 
-  test("a person with no check-in row is no_checkin and writes nothing", async () => {
+  test("a person who does not text Tex is no_checkin and tells Tex nothing", async () => {
     const t = setupTest();
     const userId = await createUser(t, "ada@example.invalid");
     const workspaceId = await createWorkspace(t, userId, "ada", { kind: "personal" });
     const connectionId = await seedGoogleConnection(t, { workspaceId, boundBy: userId, address: "ada@example.invalid" });
     await turnOnFlagFor(t, MAIL_IN_NOTES_FLAG, userId);
     expect((await gateway(t, "landed", { connectionId, address: "ada@example.invalid" })).body).toEqual({ status: "no_checkin" });
+    expect(await mailSignals(t)).toEqual([]);
   });
 
   test("flag on: marks push.pending.gmail and brings the mailbox's next pass forward", async () => {
@@ -246,7 +222,7 @@ describe("landed", () => {
     const farOff = DAYTIME + 6 * HOUR;
     await setNextGmailPass(t, ada.connectionId, farOff);
     const response = await gateway(t, "landed", { connectionId: ada.connectionId, address: ada.address });
-    expect(response.body).toEqual({ status: "moved" });
+    expect(response.body).toEqual({ status: "signalled" });
     const row = await gmailRowOf(t, ada.connectionId);
     expect(typeof row.push?.pending?.gmail).toBe("number");
     expect(row.nextSyncAt).toBeLessThan(farOff);

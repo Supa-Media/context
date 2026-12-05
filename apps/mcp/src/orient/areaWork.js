@@ -35,9 +35,8 @@ function healthWords(state, mail) {
   const check = state.checks.find((row) => row?.bot === name);
   const row = Array.isArray(state.inbox) ? state.inbox.find((each) => each?.bot === name) : undefined;
   const waiting = Number(row?.count ?? 0);
-  const asks = Number(row?.asks ?? 0);
   const checked = typeof check?.at === "number" ? `last check-in ${when(check.at)}` : "never checked in";
-  return ` — ${checked}${waiting > 0 ? `; ${waiting} waiting in its inbox${asks > 0 ? `, ${asks} of them ${asks === 1 ? "an ask" : "asks"} owed an answer` : ""}` : ""}`;
+  return ` — ${checked}${waiting > 0 ? `; ${waiting} ${waiting === 1 ? "ask" : "asks"} waiting for its answer` : ""}`;
 }
 
 /** The workspace object's routines and week for this reader, or null. */
@@ -134,7 +133,7 @@ export async function areaWorkSections(store, entries, area, areasRoot, properti
         (cap === null
           ? `No cap: ${bot} may spend any share of its week here. ${state ? `It has said it used ${used}% here this week${week}.` : ""}`.trim()
           : `${bot} may spend ${cap}% of its weekly usage here; it has said it used ${used}%${week}. ${used >= cap ? "That share is spent: routines and mail pings here wait until Monday." : `${cap - used}% is left.`}`) +
-        '\nSay what each answer used with write { action: "mail", ..., args: { text, used: <whole percent> } }.',
+        '\nSay what each answer used with write { action: "mail", ..., args: { text, reply_to: "<thread>" or topic, used: <whole percent> } }.',
     );
   }
   return parts;

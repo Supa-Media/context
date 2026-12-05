@@ -1,13 +1,10 @@
 import { StyleSheet, View, type ViewStyle } from "react-native";
-import { layout, space } from "../../design/tokens";
+import { space } from "../../design/tokens";
 import { motion } from "../../design/tokens/motion";
 import type { CastComments } from "./castComments";
 import { pressedKey } from "./castComments";
 import { CastCommentCard } from "./CastCommentCard";
 import { CastKeyboard, keyboardHeight } from "./CastKeyboard";
-
-/** The floating search bar's room, as the frame reserves it (`layout.floatingInset`). */
-const BAR_ROOM = layout.bottomBarHeight + layout.floatingInset + layout.floatingGap;
 
 /**
  * A phone's comments, at the foot of Context's window: the latest as a card,
@@ -16,25 +13,24 @@ const BAR_ROOM = layout.bottomBarHeight + layout.floatingInset + layout.floating
  * pushing the cards up with it (Dev2, 2026-10-01). `keyboard: off` in the
  * script leaves it down.
  *
- * `overBar`: the frame has its floating search bar, so the cards rest above
- * it (the keyboard, when it comes up, covers it, as an iPhone's does).
+ * Below the page rather than over it: the window gives up the cards' height
+ * while they show, so no card sits on the page's words (Dec 1 UI audit: a
+ * card over the pricing page's plan list).
  */
 export function CastPhoneComments({
   comments,
   keyboard,
   colors,
-  overBar,
   scale = 1,
 }: {
   comments: CastComments;
   keyboard: boolean;
   colors?: ReadonlyMap<string, string>;
-  overBar: boolean;
   scale?: number;
 }) {
   const { current, ghost } = comments;
   const typing = keyboard && current?.draft === true;
-  const room = typing ? keyboardHeight(scale) : overBar ? BAR_ROOM : space.x3;
+  const room = typing ? keyboardHeight(scale) : current === null ? 0 : space.x3;
   return (
     <View style={styles.foot} pointerEvents="none">
       {current === null ? null : (
@@ -60,7 +56,8 @@ export function CastPhoneComments({
 }
 
 const styles = StyleSheet.create({
-  foot: { position: "absolute", left: 0, right: 0, bottom: 0, overflow: "hidden" },
+  // In the window's column, after the page: the page is what gives up the height.
+  foot: { position: "relative", flexShrink: 0, overflow: "hidden" },
   // Room above for the cards' shadow, which the foot would otherwise clip.
   cards: { gap: space.x2, paddingHorizontal: space.x3, paddingTop: space.x5, paddingBottom: space.x2 },
   keyboard: { position: "absolute", left: 0, right: 0, bottom: 0 },

@@ -89,7 +89,8 @@
     "staging": {
       "name": "context-router-staging",
       "workers_dev": true,
-      "vars": {},
+      // Self-serve dev sign-in behind Cloudflare Access (`src/devSignIn.ts`). Never in production's vars.
+      "vars": { "DEV_SIGN_IN": "on" },
       // Staging only: /texts-simulator goes to the texting assistant's
       // simulator (Tex's worker/simulator.ts). Production has no binding,
       // so the path is an ordinary app 404 there.
@@ -116,7 +117,7 @@
     "preview": {
       "name": "context-router-__PREVIEW__",
       "workers_dev": true,
-      "vars": {},
+      "vars": { "DEV_SIGN_IN": "on" },
       "services": [
         { "binding": "TEXTS_SIMULATOR", "service": "context-agent-__PREVIEW__" },
         { "binding": "TEXTS", "service": "context-agent-__PREVIEW__" }

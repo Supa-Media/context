@@ -1,11 +1,14 @@
 import { MEETINGS_FOLDER, meetingNotePath } from "@context/meetings/paths";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress, type MeetingsGateway } from "./gateway";
-import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
+import { renderMeetingNote } from "./note";
+import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
-import { ERRORS, foreignSegmentSessions } from "./protocol";
+import { ERRORS } from "./protocol";
 import type { IngestAck, MeetingSession, MeetingSessionSummary } from "./protocol";
 import { hasNothingCaptured } from "./session";
+import { assertOwnTranscript, createNoteSplicer } from "./noteSplice";
+import { MEETING_WRITE_SENTENCES, asGatewayError } from "./writeRefusals";
 
 /**
  * The writer this app uses: a meeting becomes a note the same way a note does.
@@ -220,72 +223,13 @@ function localAck(session: Pick<MeetingSession, "id" | "state" | "transcript">):
 export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGateway {
   const now = options.now ?? (() => new Date().toISOString());
 
-  /**
-   * Add a resumed part to the note it continues, and answer with where it went.
-   *
-   * `null` means there is no note to add it to — it was deleted, or what is at
-   * that path now is not this meeting (a different note, an encrypted one) —
-   * and the caller files the part as a note of its own. That is the one
-   * outcome worse than a spliced note that is still acceptable, because the
-   * part is somebody's meeting and a missing destination is not a reason to
-   * lose it.
-   *
-   * ## Read, splice, write back conditionally
-   *
-   * The note has been the customer's since it landed, so it is read *now*
-   * rather than re-rendered from what this device remembers, and written back
-   * with the version that was read: the collaboration engine merges from that
-   * exact base, and anybody who typed into the note in between turns the write
-   * into a `CONFLICT` rather than an overwrite. A conflict is read again and
-   * spliced again — the splice is a pure function of the current text and the
-   * part — a few times, and then handed back to the queue as transient.
-   *
-   * ## The retry that already landed
-   *
-   * The create-only rule the first write relies on does not help here: this is
-   * an overwrite by design. So idempotency is the seam — a part whose seam is
-   * already in the note is a part whose write landed and whose answer was lost,
-   * and it is answered with the path and not added twice.
-   */
-  async function continueInto(
-    workspaceId: string,
-    continues: MeetingContinuation,
-    session: MeetingSession,
-  ): Promise<string | null> {
-    const readNote = options.readNote!;
-    const part = {
-      session,
-      offsetMs: continues.offsetMs,
-      previousEndedAt: continues.previousEndedAt,
-    };
-    for (let attempt = 0; attempt < CONTINUE_ATTEMPTS; attempt += 1) {
-      let current: Awaited<ReturnType<typeof readNote>>;
-      try {
-        current = await readNote({ workspaceId, path: continues.path });
-      } catch (error) {
-        if (toFileError(error).code === "FILE_NOT_FOUND") return null;
-        throw asGatewayError(error);
-      }
-      if (current.encrypted === true || current.readOnly === true) return null;
-      if (meetingNoteFacts(current.text)?.meetingId !== continues.meetingId) return null;
-      if (continuesMeetingNote(current.text, part)) return current.path;
-
-      const text = continueMeetingNote(current.text, part, { now: now() });
-      try {
-        const landed = await options.writeNote({
-          workspaceId,
-          path: current.path,
-          text,
-          expectedEtag: current.etag,
-        });
-        return landed.path;
-      } catch (error) {
-        if (toFileError(error).code === "CONFLICT") continue;
-        throw asGatewayError(error);
-      }
-    }
-    throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
-  }
+  const { continueInto, completeInto, checkpointNote } = createNoteSplicer({
+    readNote: options.readNote,
+    writeNote: options.writeNote,
+    resolveWorkspaceId: options.resolveWorkspaceId,
+    now,
+    pathFor: notePathFor,
+  });
 
   return {
     canContinue: options.readNote !== undefined,
@@ -311,10 +255,28 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
       notePath: null,
     }),
 
+    checkpoint: options.readNote === undefined ? undefined : checkpointNote,
+
+    /*
+      A finished meeting this device holds, checked once against its note:
+      whatever the note lacks is added. Tonight's lost meeting would have
+      repaired itself the next time the app was opened.
+    */
+    heal:
+      options.readNote === undefined
+        ? undefined
+        : async (to: MeetingAddress, session: MeetingSession) => {
+            if (session.notePath === null) return;
+            const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
+            if (workspaceId === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noWorkspaceYet);
+            await completeInto(workspaceId, session.notePath, session, { status: "complete" });
+          },
+
     async finalize(
       to: MeetingAddress,
       session: MeetingSession,
       continues?: MeetingContinuation | null,
+      checkpoint?: MeetingCheckpoint | null,
     ): Promise<IngestAck> {
       /*
         THE ONE GUARD THIS DOOR CAN STILL HAVE, ON THE ONE FACT THAT SURVIVES
@@ -420,7 +382,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
       let path: string;
       let text: string;
       try {
-        path = notePathFor(session, to);
+        path = checkpoint?.path ?? notePathFor(session, to);
         /*
           Rendered from the meeting as it will be once this write lands, not as
           it is mid-request. `renderMeetingNote` writes `status:
@@ -461,7 +423,10 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             rule ("finalizing twice answers with the note that already exists"),
             and *not overwriting* is the other half: a note somebody has since
             edited in Obsidian is not ours to replace with our copy of it.
+            But the note may hold fewer minutes than this device does, so
+            what it lacks is spliced in first (`completeInto`).
           */
+          await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
           return finalAck(session, path);
         }
         throw asGatewayError(error);
@@ -476,32 +441,6 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
     */
     list: async (): Promise<MeetingSessionSummary[]> => [],
   };
-}
-
-/**
- * REFUSE TO WRITE A TRANSCRIPT THAT NAMES ANOTHER MEETING.
- *
- * See the header comment inside `finalize`. `foreignSegmentSessions` answers
- * the meetings this transcript's own segment ids name that are not this
- * session's — the same function `apps/mcp/src/meetings/state.js`'s
- * `assertSegmentsAddressed` and this app's own `controller.apply` build on —
- * so the three checks agree on what "addressed" means without agreeing on
- * anything else about how they are reached.
- *
- * An id that names no meeting at all is not foreign: `foreignSegmentSessions`
- * already draws that line, and repeating it here would refuse every meeting
- * recorded before this repository gave phone chunk ids a meeting to name.
- *
- * The refusal never quotes a word of the transcript, and the sentence a
- * person sees never quotes the foreign meeting's id either — `console.warn`
- * carries that, the same way `controller.apply` logs it, for whoever reads a
- * device's logs rather than for the person waiting on their notes.
- */
-function assertOwnTranscript(session: MeetingSession): void {
-  const foreign = foreignSegmentSessions(session.id, session.transcript);
-  if (foreign.length === 0) return;
-  console.warn(`meeting_transcript_contaminated meeting=${session.id} from=${foreign.join(",")}`);
-  throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.contaminatedTranscript);
 }
 
 /**
@@ -569,129 +508,9 @@ function notePathFor(session: MeetingSession, to: MeetingAddress): string {
   }
 }
 
-/**
- * How many times a resumed part is read, spliced and written back before the
- * queue takes it. Each round is one person typing into the note in the second
- * between a read and a write; three in a row is a note being edited right now,
- * and the next drain is soon enough.
- */
-const CONTINUE_ATTEMPTS = 3;
 
-/**
- * Every sentence a refused meeting can put in front of a person.
- *
- * Exported so the suite can assert that the set is closed — see
- * `and neither does the server's own prose, vetted or not`. One readable place
- * for "what can this screen say" is worth more than reusing the server's
- * wording, and the server's wording is written for a file editor: `canSee`
- * refusing a write answers *"That file does not exist."*, which is exactly
- * right in a console and a lie on a meeting card.
- */
-export const MEETING_WRITE_SENTENCES = {
-  unreachable: "Your context could not be reached, so the meeting is being kept here.",
-  /** The destination named a context this account cannot reach. */
-  unknownContext:
-    "This device has not opened the context this meeting is going to, so it is being kept here.",
-  /** There was no destination, and no workspace to fall back to. */
-  noWorkspaceYet:
-    "You have not claimed your @name yet, so there is nowhere for this meeting to go. It is being kept here — claim one and it will be filed.",
-  noBucket: "No bucket is connected to that context yet, so the meeting is being kept here.",
-  signedOut: "This device is signing back in to your context, so the meeting is being kept here.",
-  unreadableFolder:
-    "Your context will not take a meeting in that folder at this account's access level. Choose another folder and try again.",
-  readOnly: "You can read that context but not write to it, so a meeting cannot land there.",
-  notAMember: "You are not a member of the context this meeting is addressed to any more.",
-  unwritable: "Your context could not write that note.",
-  noReadableDate:
-    "This meeting's start time is not a date this app can read, so it has no note to be filed under. Copy the note out from this screen.",
-  /** `assertOwnTranscript` refused a transcript naming another meeting. */
-  contaminatedTranscript:
-    "This meeting's transcript could not be verified as its own, so it was not written. Copy your notes out and start again.",
-  /** A resumed part's note kept changing under the write. Transient. */
-  noteBusy:
-    "The note this part is being added to changed while it was being saved, so it is being kept here and will be tried again.",
-} as const;
-
-/**
- * A control-plane refusal, in the protocol's four codes.
- *
- * ## The unwrapping is `browser.ts`'s funnel, not a second one
- *
- * `toFileError` is the single place in this app that decides what a thrown
- * thing may say, and the two checks it makes are the ones that matter here:
- * `instanceof ConvexError` **and** a shaped payload. Reading `.data` off
- * anything — which this file did — surfaces the code of any object that happens
- * to have one, and then classifies a meeting on it. And `error.message` is not
- * the server's message at all: on the real wire Convex builds it as
- * `` `[CONVEX A(functions/files:writeNote)] ${message}\n  Called by client` ``,
- * so forwarding it puts a stack-trace-shaped string carrying whatever the
- * storage adapter said — a bucket name, a host, a signed URL, a provider's raw
- * XML — on a meeting card.
- *
- * A throw that is not a `ConvexError` unwraps to `UNKNOWN`, which is what
- * `features/offline/sync.ts` already treats a dropped socket as. That is the
- * honest reading: nobody on the far end evaluated this request.
- *
- * ## The codes are the ones `files.writeNote` actually sends
- *
- * This mapping used to name `FORBIDDEN` and `NOT_FOUND`, and that action
- * produces neither, so the branch was dead and **every real refusal parked the
- * meeting permanently.** What it does send: `NOT_AUTHENTICATED` from
- * `callerId`; `WORKSPACE_NOT_FOUND` / `INSUFFICIENT_ROLE` from
- * `authorizeFileAccess`; `STORAGE_NOT_CONNECTED` / `STORAGE_UNUSABLE` /
- * `STORAGE_FAILED` from `runFileOperation`; and `fileOps`' own codes, of which
- * a write reaches `FILE_NOT_FOUND` (the `canSee` refusal), `PATH_INVALID`,
- * `CONTENT_TOO_LARGE`, `CONFLICT` (handled above, as this meeting's own note)
- * and the `PRIVACY_MANIFEST_*` family.
- *
- * ## The split is transient versus parked, because parked waits for a person
- *
- * Transient is still an allowlist, for `classifySyncFailure`'s reason: a code
- * this build has not heard of, retried on every reconnection, spends the
- * customer's quota on a write that was never going to succeed. What is on it:
- *
- *  - **`NOT_AUTHENTICATED`** — a token refresh is a second in which
- *    `getAuthUserId` answers `null`. Parking a meeting on that is losing it to
- *    a coincidence.
- *  - **`STORAGE_FAILED`, `PRIVACY_MANIFEST_BUSY`** — a bucket that was briefly
- *    unreachable, and somebody else mid-CAS on `privacy.md`.
- *  - **`STORAGE_NOT_CONNECTED`, `STORAGE_UNUSABLE`** — retried, then parked by
- *    `MAX_SYNC_ATTEMPTS` with a sentence, which is the right shape for
- *    something a person fixes elsewhere in the app and comes back from.
- *  - **`UNKNOWN`** — see above.
- *
- * `FILE_NOT_FOUND`, `INSUFFICIENT_ROLE` and `WORKSPACE_NOT_FOUND` park as
- * `forbidden` rather than `invalid`. Both park; the difference is the sentence,
- * and these three are the ones where a person can actually do something —
- * change the folder, ask for a role, pick another context — which is what a
- * parked meeting is waiting for them to do.
- */
-function asGatewayError(error: unknown): MeetingGatewayError {
-  const { code } = toFileError(error);
-
-  if (code === "UNKNOWN") {
-    return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.unreachable);
-  }
-  if (code === "NOT_AUTHENTICATED") {
-    return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.signedOut);
-  }
-  if (code === "STORAGE_FAILED" || code === "PRIVACY_MANIFEST_BUSY") {
-    return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.unreachable);
-  }
-  if (code === "STORAGE_NOT_CONNECTED" || code === "STORAGE_UNUSABLE") {
-    return new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noBucket);
-  }
-  if (code === "FILE_NOT_FOUND") {
-    return new MeetingGatewayError(ERRORS.forbidden, MEETING_WRITE_SENTENCES.unreadableFolder);
-  }
-  if (code === "INSUFFICIENT_ROLE") {
-    return new MeetingGatewayError(ERRORS.forbidden, MEETING_WRITE_SENTENCES.readOnly);
-  }
-  if (code === "WORKSPACE_NOT_FOUND") {
-    return new MeetingGatewayError(ERRORS.forbidden, MEETING_WRITE_SENTENCES.notAMember);
-  }
-  return new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.unwritable);
-}
+// What a refused write may say, and how a refusal is classified (`writeRefusals.ts`).
+export { MEETING_WRITE_SENTENCES } from "./writeRefusals";
 
 // The Convex calls a meeting's writer takes, in their own file (`noteCalls.ts`).
 export { readNoteThrough, writeNoteThrough, writeNoteWith } from "./noteCalls";

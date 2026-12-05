@@ -112,7 +112,15 @@ test("the full list stays compact", () => {
   // list stood at 17,601 with 78.
   // Raised to 18,000 on 2026-11-29 for `render_page` (fetch with args render: a picture of an app page, asked for by
   // the owner), unlisted but defined, and fetch's args line naming it: the list stood at 17,835 with 79.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 18_000);
+  // Raised to 18,100 on 2026-12-01 for read_note's versions and version and write_note's restore (a note's history,
+  // asked for by Billy and Grok Bot after a tool save wiped a note): the list stood at 18,005 with 79.
+  // Raised to 18,400 on 2026-12-01 for `answer_report` (send answer_report: staff answer a bug report, asked for by
+  // Billy): one more tool's line.
+  // Raised to 18,700 on 2026-12-01 for `join_workspace` (manage join: answer an invitation, t116, asked for by Billy):
+  // the list stood at 18,443 with one more tool.
+  // Raised to 19,100 on 2026-12-03 for `list_comments` (fetch comments:, a person's comment items, the doc-collaboration
+  // plan's part 1) beside main's staging undo tool: the list stood at 18,869.
+  assert.ok(liveToolListSection(toolDefinitions()).length < 19_100);
 });
 
 /* -------------------------------------------------------------------------- */

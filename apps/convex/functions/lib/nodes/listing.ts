@@ -30,7 +30,7 @@ import {
   jobAt,
   type RowRole,
 } from "@context/shared/src/folderRoles.cjs";
-import { nodeAt, nodePaths } from "./paths";
+import { nodeAt, nodePaths, treeRowOf } from "./paths";
 import { effectiveSort, isListingSort, type ListingSort } from "@context/shared/src/listingSort.cjs";
 
 export { readMirror };
@@ -134,11 +134,7 @@ export function folderRowsStore(
 /** Where this workspace's tree is now, read in the caller's transaction. */
 /** Whether the tree serves this workspace now (`treeServes`). */
 export async function treeServesNow(db: QueryCtx["db"], workspaceId: Id<"workspaces">): Promise<boolean> {
-  const tree = await db
-    .query("nodeTrees")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
-  return treeServes(tree);
+  return treeServes(await treeRowOf(db, workspaceId));
 }
 
 /** One folder's listing at `clearance`, from the tree's rows and its privacy mirror. */

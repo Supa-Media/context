@@ -20,14 +20,14 @@ import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
 import { threadOf, type Thread } from "./areaMail";
-import { botsOf, conversationsOf, withHooks, type Bot } from "./bots";
+import { botsOf, conversationsOf, mailOfBot, withHooks, type Bot, type Conversation } from "./bots";
 import { botsFolder } from "./seat";
 import { AnyBotPanel } from "./LiveBotPanel";
 import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, HealthWord, botLookups, useBotHealth } from "./botHealth";
+import { BotLookupsScope, HealthWord, MailCounts, botLookups, mailWords, useBotHealth, useBotMail } from "./botHealth";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
@@ -65,6 +65,11 @@ export interface BotsPageProps {
   routineState?: RoutineStateNow;
 }
 
+/** The mail notes the page reads in full: the open bot's own, none while only the list shows. */
+export function threadPathsFor(bot: Bot | undefined, conversations: readonly Conversation[]): string[] {
+  return bot === undefined ? [] : mailOfBot(bot, conversations).map((each) => each.path);
+}
+
 /** Each note's count and newest line, read once per path list. */
 export function useThreads(paths: readonly string[], read: BotsPageProps["read"]): ReadonlyMap<string, Thread> {
   const [threads, setThreads] = useState<ReadonlyMap<string, Thread>>(new Map());
@@ -96,10 +101,6 @@ export function BotsPage(props: BotsPageProps) {
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
   const bots = useMemo(() => withHooks(botsOf(root, notes, me), hooked), [root, notes, me, hooked]);
   const conversations = useMemo(() => conversationsOf(root, notes, bots, me), [root, notes, bots, me]);
-  const threads = useThreads(
-    conversations.map((each) => each.path),
-    read,
-  );
   const [selected, setSelected] = useState<string | null>(null);
   // "+ Add a bot" under the list, the same form an area's Owner menu opens (the owner, 2026-11-26: "no way to add new
   // bots on this page?"); the reader is offered first as whose it is.
@@ -112,6 +113,10 @@ export function BotsPage(props: BotsPageProps) {
   const ownersBots = only !== undefined && onlyBot === undefined ? bots.filter((each) => each.mailFolder.startsWith(`${only}/`)) : [];
   const listOnly = ownersBots.length > 0 ? undefined : only;
   const bot = listOnly !== undefined ? onlyBot : selected === null ? undefined : bots.find((each) => each.slug === selected);
+  // Only the open bot's mail is read, for its panel: every bot's was read in full as the page opened, up to 60 notes,
+  // while the list itself draws none of it (Dev, 2026-12-01: "the bots page" among the pages that "load super slow").
+  const threadPaths = useMemo(() => threadPathsFor(bot, conversations), [bot, conversations]);
+  const threads = useThreads(threadPaths, read);
 
   // The bot shows in the side panel where the page has one; on a phone it takes the page's place.
   const slot = useRef(panelSlot()).current;
@@ -203,11 +208,13 @@ export function capWords(bot: Bot): string {
 function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; face: Face; selected: boolean; compact: boolean; helpers: string | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const health = useBotHealth(bot.slug, bot.card.reach);
+  const mail = useBotMail(bot.slug);
+  const mailLine = mailWords(mail);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");
   return (
     <Pressable
       onPress={onPress}
-      accessibilityLabel={`${bot.name}, ${botLabel(bot.card.bot || "grok")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}`}
+      accessibilityLabel={`${bot.name}, ${(botLabel(bot.card.bot) || "Bot")}${health === undefined ? "" : `, ${health.word}`}${helpers === null ? "" : `, ${helpers}`}${mailLine === null ? "" : `, ${mailLine}`}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`areas-bot-${bot.name}`}
     >
@@ -217,7 +224,7 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
           {bot.shown}
         </Text>
         <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-          {`${botLabel(bot.card.bot || "grok")} · ${where}`}
+          {`${(botLabel(bot.card.bot) || "Bot")} · ${where}`}
         </Text>
         {/* "2 helpers working": the sessions it started for deep work, when any is live (`botHelpers.ts`). */}
         {helpers === null ? null : (
@@ -233,6 +240,8 @@ function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; 
           there is room (a phone leaves them to the bot's Works in tab). */}
       <View style={styles.side}>
         {health === undefined ? null : <HealthWord health={health} testID={`areas-bot-health-${bot.name}`} />}
+        {/* Its mail waiting, read or not (projects/legible-messaging-state): a silent bot reads apart from a busy one. */}
+        <MailCounts mail={mail} testID={`areas-bot-mail-${bot.name}`} />
         {compact ? null : (
           <Text variant="treeMeta" style={styles.muted} numberOfLines={1}>
             {capWords(bot)}

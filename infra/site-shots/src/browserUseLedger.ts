@@ -8,7 +8,18 @@
  */
 
 import { browserUseLedgerStub } from "./idle";
-import { browseLogRow, nyPeriod, summarizeBrowseLog, type BrowseLogRow, type BrowseLogSummary } from "./browserUsePolicy";
+import {
+  CAP_WARN_LEVELS,
+  browseLogRow,
+  capWarnings,
+  effectiveCaps,
+  nyPeriod,
+  summarizeBrowseLog,
+  type BrowseLogRow,
+  type BrowseLogSummary,
+  type BrowserUseCaps,
+  type CapWarnLevel,
+} from "./browserUsePolicy";
 
 export interface LedgerKv {
   get<T>(key: string): Promise<T | undefined>;
@@ -37,9 +48,29 @@ export interface OwnedSession {
    */
   cleared?: boolean;
   charged: boolean;
+  /** The effective caps the session started under, so its spend warns against them when the idle alarm stops it. */
+  caps?: BrowserUseCaps;
 }
 
+/**
+ * One warn row: a New York day or month whose spend reached 50% or 75% of
+ * its cap. One row per period and level, ever. Amounts only: no owner,
+ * host, phone or path.
+ */
+export interface CapWarnRow {
+  period: "day" | "month";
+  /** `YYYY-MM-DD` for a day, `YYYY-MM` for a month, New York time. */
+  key: string;
+  level: CapWarnLevel;
+  usd: number;
+  cap: number;
+  at: number;
+}
+
+export type LedgerSummary = BrowseLogSummary & { dayUsd: number; monthUsd: number; warnings: CapWarnRow[] };
+
 const MAX_LOGS = 500;
+const MAX_WARNS = 100;
 
 export class BrowseLedger {
   constructor(
@@ -66,13 +97,62 @@ export class BrowseLedger {
     return { dayUsd: spend.dayUsd, monthUsd: spend.monthUsd };
   }
 
-  /** Add a stopped session's cost. A day or month that has rolled over starts again first. */
-  async addSpend(usd: number): Promise<{ dayUsd: number; monthUsd: number }> {
+  /**
+   * Add a stopped session's cost. A day or month that has rolled over starts
+   * again first. `caps` are the effective caps the session ran under; when a
+   * caller has none (a record from before they were kept), the last caps
+   * given are used, and the ceiling when there were none.
+   */
+  async addSpend(usd: number, caps?: BrowserUseCaps): Promise<{ dayUsd: number; monthUsd: number }> {
     if (!Number.isFinite(usd) || usd < 0) throw new Error("browser-use cost");
     const spend = await this.spendRecord();
     const next = { ...spend, dayUsd: spend.dayUsd + usd, monthUsd: spend.monthUsd + usd };
     await this.kv.put("spend", next);
+    // A warning that cannot be written never undoes or fails the charge.
+    await this.warn(next, caps).catch(() => console.log(JSON.stringify({ event: "browser_use_cap_warn_failed" })));
     return { dayUsd: next.dayUsd, monthUsd: next.monthUsd };
+  }
+
+  /**
+   * Write a warn row, and log `browser_use_cap_warn`, for each level this
+   * day's or month's spend has newly reached. A level already written for
+   * the same New York day or month is not written again. Never refuses.
+   */
+  private async warn(spend: SpendRecord, given?: BrowserUseCaps): Promise<void> {
+    let caps: BrowserUseCaps;
+    if (given) {
+      caps = effectiveCaps(given);
+      await this.kv.put("caps", caps);
+    } else {
+      caps = effectiveCaps(await this.kv.get<BrowserUseCaps>("caps"));
+    }
+    const reached = capWarnings(spend, caps);
+    const rows = (await this.kv.get<CapWarnRow[]>("warns")) ?? [];
+    const added: CapWarnRow[] = [];
+    const periods = [
+      { period: "day" as const, key: spend.day, usd: spend.dayUsd, cap: caps.dayUsd, top: reached.day },
+      { period: "month" as const, key: spend.month, usd: spend.monthUsd, cap: caps.monthUsd, top: reached.month },
+    ];
+    for (const { period, key, usd, cap, top } of periods) {
+      if (top === null) continue;
+      for (const level of CAP_WARN_LEVELS) {
+        if (level > top) continue;
+        if (rows.some((row) => row.period === period && row.key === key && row.level === level)) continue;
+        added.push({ period, key, level, usd: Math.round(usd * 1_000_000) / 1_000_000, cap, at: this.now() });
+      }
+    }
+    if (added.length === 0) return;
+    await this.kv.put("warns", [...rows, ...added].slice(-MAX_WARNS));
+    for (const row of added) {
+      console.log(JSON.stringify({ event: "browser_use_cap_warn", period: row.period, level: row.level, usd: row.usd, cap: row.cap }));
+    }
+  }
+
+  /** Warn rows for the current New York day and month. */
+  async warnings(): Promise<CapWarnRow[]> {
+    const period = nyPeriod(new Date(this.now()));
+    const rows = (await this.kv.get<CapWarnRow[]>("warns")) ?? [];
+    return rows.filter((row) => (row.period === "day" ? row.key === period.day : row.key === period.month));
   }
 
   async record(raw: unknown): Promise<boolean> {
@@ -84,10 +164,10 @@ export class BrowseLedger {
     return true;
   }
 
-  async summary(): Promise<BrowseLogSummary & { dayUsd: number; monthUsd: number }> {
+  async summary(): Promise<LedgerSummary> {
     const logs = (await this.kv.get<BrowseLogRow[]>("logs")) ?? [];
     const spend = await this.spent();
-    return { ...summarizeBrowseLog(logs), ...spend };
+    return { ...summarizeBrowseLog(logs), ...spend, warnings: await this.warnings() };
   }
 
   async remember(owner: string, session: OwnedSession): Promise<void> {
@@ -117,9 +197,9 @@ export interface LedgerNamespace {
 /** The methods the object exposes. A test passes a plain object with the same shape. */
 export interface LedgerStub {
   spent(): Promise<{ dayUsd: number; monthUsd: number }>;
-  addSpend(usd: number): Promise<{ dayUsd: number; monthUsd: number }>;
+  addSpend(usd: number, caps?: BrowserUseCaps): Promise<{ dayUsd: number; monthUsd: number }>;
   record(row: unknown): Promise<boolean>;
-  summary(): Promise<BrowseLogSummary & { dayUsd: number; monthUsd: number }>;
+  summary(): Promise<LedgerSummary>;
   remember(owner: string, session: OwnedSession): Promise<void>;
   recall(owner: string): Promise<OwnedSession | null>;
   forget(owner: string): Promise<void>;
@@ -145,10 +225,12 @@ export async function safeRecord(env: object, row: unknown): Promise<void> {
   }
 }
 
-export async function blockSummary(env: LedgerEnv): Promise<BrowseLogSummary & { dayUsd: number; monthUsd: number }> {
+export async function blockSummary(env: LedgerEnv): Promise<LedgerSummary> {
   const stub = ledgerStub(env);
-  if (!stub) return { ...summarizeBrowseLog([]), dayUsd: 0, monthUsd: 0 };
-  return await stub.summary();
+  if (!stub) return { ...summarizeBrowseLog([]), dayUsd: 0, monthUsd: 0, warnings: [] };
+  const summary = await stub.summary();
+  // An object deployed before warn rows existed answers without them.
+  return { ...summary, warnings: Array.isArray(summary.warnings) ? summary.warnings : [] };
 }
 
 /** A gateway job row. Invalid rows are dropped. */

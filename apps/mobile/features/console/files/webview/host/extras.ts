@@ -9,6 +9,8 @@
  * request nobody answers is a list that says "Loading…" forever.
  */
 
+import { isSheetPath } from "../../../../../../mcp/src/sheets/csv.js";
+import type { BotFaceMap } from "../../../faces/botIdentity";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost, type WireListSource } from "../protocol";
 
 export interface ExtrasSink {
@@ -16,12 +18,17 @@ export interface ExtrasSink {
   onLoadList?: (folder: string, subfolders: boolean) => Promise<WireListSource | null>;
   /** Change one property of one listed note: `null` once written, or why not. */
   onSetListProperty?: (path: string, key: string, value: string | null) => Promise<string | null>;
+  /** One embedded CSV's text, as a folder page reads a note's body; `null` when this viewer has no such file. */
+  onReadSheet?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
 }
 
 export interface HostExtras {
   /** Who signs comments, and whether they may delete anybody's (a workspace owner) rather than only their own. */
   setCommenter: (author: string | null, moderator?: boolean) => void;
-  setLists: (available: boolean, editable: boolean) => void;
+  /** The workspace's bots, with their logos, for the comment cards (`bots` message). */
+  setBots: (faces: BotFaceMap) => void;
+  /** `readable`: an embedded CSV can be read here (`sheet-load`). */
+  setLists: (available: boolean, editable: boolean, readable?: boolean) => void;
   listsChanged: () => void;
   /** Everything the guest should hold, for a `ready`. */
   resend: (send: (message: ToGuest) => void) => void;
@@ -61,7 +68,7 @@ export function wireListSource(source: {
 export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): HostExtras {
   let author: string | null = null;
   let moderator = false;
-  let lists = { available: false, editable: false };
+  let lists = { available: false, editable: false, readable: false };
   /*
     The notes a list has been handed. A `list-set` may only name one of these:
     the web view is the least trusted thing in the app, and a write whose path
@@ -73,6 +80,8 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
     handed to one page of the editor is not still writable from the next.
   */
   const listed = new Set<string>();
+  let bots: BotFaceMap = {};
+  const botsMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "bots", faces: bots });
   const commenter = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "commenter", author, moderator });
   const listing = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "lists", ...lists });
 
@@ -83,9 +92,13 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       moderator = owner;
       post(commenter());
     },
-    setLists: (available, editable) => {
-      const next = { available, editable: available && editable };
-      if (next.available === lists.available && next.editable === lists.editable) return;
+    setBots: (faces) => {
+      bots = faces;
+      post(botsMessage());
+    },
+    setLists: (available, editable, readable = false) => {
+      const next = { available, editable: available && editable, readable: available && readable };
+      if (next.available === lists.available && next.editable === lists.editable && next.readable === lists.readable) return;
       if (!next.editable) listed.clear();
       lists = next;
       post(listing());
@@ -97,6 +110,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
       // A `ready` is a fresh page: whatever lists it draws, it loads again.
       listed.clear();
       send(commenter());
+      send(botsMessage());
       send(listing());
     },
     receive: (message, reply) => {
@@ -113,6 +127,23 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
             return true;
           }
           load(message.folder, message.subfolders === true).then(answer, () => answer(null));
+          return true;
+        }
+        case "sheet-load": {
+          /*
+            Only a `.csv` path, read through the list source, which holds only
+            what this viewer's clearance may see: the web view can ask for no
+            more than the person could open in the sheet view by hand.
+          */
+          const { token } = message;
+          const answer = (file: { text: string; encrypted: boolean } | null) =>
+            reply({ v: PROTOCOL_VERSION, type: "sheet-loaded", token, text: file?.text ?? null, encrypted: file?.encrypted === true });
+          const read = lists.readable ? sink.onReadSheet : undefined;
+          if (read === undefined || typeof message.path !== "string" || !isSheetPath(message.path)) {
+            answer(null);
+            return true;
+          }
+          read(message.path).then(answer, () => answer(null));
           return true;
         }
         case "list-set": {

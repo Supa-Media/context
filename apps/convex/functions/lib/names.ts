@@ -393,7 +393,7 @@ const PRODUCT_RESERVED_NAMES: readonly string[] = [
   "cli",
   "connections",
   "console",
-  "e2e-fixture",
+  "dev-sign-in", "e2e-fixture", // dev-sign-in: persona sign-in for supa.media developers on previews and staging
   "google",
   "not-me",
   "note",

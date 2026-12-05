@@ -22,6 +22,7 @@
 
 import { ViewPlugin } from "@codemirror/view";
 import type { EditorView, ViewUpdate } from "@codemirror/view";
+import { castStageOf } from "./castStage";
 
 /** A flag whose natural width does not fit on the side it opens toward. */
 export const FLIP_CLASS = "cm-presence-label-flip";
@@ -108,11 +109,51 @@ interface Measured {
   placement: FlagPlacement;
   /** px to lift this caret's flag by. */
   lift: number;
+  /** Not drawn: on the homepage's demo, a flag that would sit over the page's words (`castStage.ts`). */
+  hidden: boolean;
+}
+
+/** A box on screen, in client coordinates. */
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Whether a flag drawn at `flag` would sit over any of the note's characters. Points across the flag are asked of the
+ * editor, and a point counts when it falls inside the box of a character that draws something (not a space).
+ */
+export function coversText(view: EditorView, flag: Box): boolean {
+  const xs = [0.05, 0.3, 0.5, 0.7, 0.95].map((at) => flag.left + (flag.right - flag.left) * at);
+  const ys = [0.25, 0.75].map((at) => flag.top + (flag.bottom - flag.top) * at);
+  const doc = view.state.doc;
+  for (const y of ys) {
+    for (const x of xs) {
+      const pos = view.posAtCoords({ x, y });
+      if (pos === null) continue;
+      for (const [from, to] of [
+        [pos - 1, pos],
+        [pos, pos + 1],
+      ] as const) {
+        if (from < 0 || to > doc.length || /^\s?$/.test(doc.sliceString(from, to))) continue;
+        const box = view.coordsAtPos(from, 1);
+        const end = view.coordsAtPos(to, -1);
+        if (box === null || end === null) continue;
+        const left = Math.min(box.left, end.left);
+        const right = Math.max(box.right, end.right);
+        if (x >= left && x <= right && y >= box.top && y <= box.bottom) return true;
+      }
+    }
+  }
+  return false;
 }
 
 function read(view: EditorView): Measured[] {
   const labels = view.contentDOM.querySelectorAll<HTMLElement>(".cm-presence-label");
   if (labels.length === 0) return [];
+  const cast = castStageOf(view.dom);
   const box = view.contentDOM.getBoundingClientRect();
   const style = getComputedStyle(view.contentDOM);
   const left = box.left + (parseFloat(style.paddingLeft) || 0);
@@ -140,18 +181,26 @@ function read(view: EditorView): Measured[] {
         : { line: at.top, left: at.left - 1, right: at.left - 1 + drawn },
     );
     heights.push(label.getBoundingClientRect().height);
-    measured.push({ label, placement, lift: 0 });
+    measured.push({ label, placement, lift: 0, hidden: false });
   }
   // Levels are laid out in document order, which is the caret's order on a line.
   const levels = stackFlags(spans);
   measured.forEach((one, index) => {
     one.lift = levels[index]! * (heights[index]! + GAP);
+    if (cast === null) return;
+    // The homepage's demo: no flag over the page's words, and none at all on a phone (Dec 1 UI audit).
+    const span = spans[index]!;
+    const bottom = span.line - one.lift;
+    one.hidden = cast === "phone" || coversText(view, { left: span.left, right: span.right, top: bottom - heights[index]!, bottom });
+    if (one.hidden) one.lift = 0;
   });
   return measured;
 }
 
 function write(measured: Measured[]): void {
-  for (const { label, placement, lift } of measured) {
+  for (const { label, placement, lift, hidden } of measured) {
+    if (hidden) label.style.setProperty("visibility", "hidden");
+    else label.style.removeProperty("visibility");
     label.classList.toggle(FLIP_CLASS, placement.flip);
     if (placement.room === null) label.style.removeProperty(ROOM_PROPERTY);
     else label.style.setProperty(ROOM_PROPERTY, `${placement.room}px`);

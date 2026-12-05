@@ -9,6 +9,8 @@
  *
  *   x-context-timestamp: <unix seconds>
  *   x-context-signature: v1=<hex HMAC-SHA256(key, "<timestamp>.<body>")>
+ *   x-webhook-timestamp: <the same unix seconds>
+ *   x-webhook-signature-v2: <the same hex HMAC, with no v1= prefix>
  *
  * The body says mail arrived and where, never what it says:
  *   {"type":"mail","workspace":"@supa","bot":"finance","from":"@seyi",
@@ -26,6 +28,11 @@
  *    "area":"areas/operations/Scorecard",
  *    "note":"areas/operations/Scorecard/routines/weekly/score-every-area.md",
  *    "answer_in":"areas/operations/Scorecard/mail/grok-bot.md","at":"…"}
+ *
+ * A bot tagged in a note's comment (`@grok-bot`) is told which note and which thread, never the words; it reads the
+ * thread at its own clearance and answers in it (Seyi, 2026-12-02):
+ *   {"type":"comment","workspace":"@supa","bot":"grok-bot","from":"@seyi","area":"",
+ *    "note":"projects/launch/plan.md","thread":"k7f2","answer_in":"projects/launch/plan.md","at":"…"}
  */
 
 const { RELAY_PROMPT } = require("./botRelay.cjs");
@@ -49,7 +56,8 @@ function signingKeyShaped(key) {
 /** Headers a person may not set: the ones the call itself owns, and the ones a proxy would act on. */
 const RESERVED_HEADERS = new Set([
   "host", "content-length", "content-type", "transfer-encoding", "connection", "user-agent", "cookie",
-  "x-context-timestamp", "x-context-signature", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded",
+  "x-context-timestamp", "x-context-signature", "x-webhook-timestamp", "x-webhook-signature-v2",
+  "x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded",
 ]);
 
 /** `Name: value` as `{name, value}`, or null when it is not a header a person may add. */
@@ -70,7 +78,7 @@ function openArgs(workspace) {
 
 /** Where a call's answer goes: the mail note itself, or for a routine its area's mail under the bot's mail name. */
 function answerIn({ type, area, note, bot, answer_in: given }) {
-  if (type === "mail") return note;
+  if (type === "mail" || type === "comment") return note;
   if (type !== "routine") return "";
   if (typeof given === "string" && given !== "") return given;
   return `${area}/mail/${bot}.md`;
@@ -81,7 +89,7 @@ function answerIn({ type, area, note, bot, answer_in: given }) {
  * asks for in so many words, so a bot whose prompt is out of date still knows a routine is work, not mail (the
  * Capabilities bot, 2026-11-27: a routine wake was read as mail with nothing to answer, and dropped). Never the message.
  */
-function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
+function hookInstructions({ type, workspace, note, area, bot, answer_in, thread }) {
   const args = openArgs(workspace);
   if (type === "test") return `This is a test call from Context to check your webhook works; there is nothing to relay. ${RELAY_PROMPT}`;
   // Only a relay (Dev, 2026-11-26: "Make the webhook routine a pure relay that wakes the main bot, never a
@@ -91,10 +99,17 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
   // main chat reads that, never the call, so the brief is worked out at its clearance (`orient/routineBrief.js`).
   const brief = type === "routine" ? " It comes back with its run brief after the note: the area, its metric worked out now, its budget left and where heavy lifting goes." : "";
   const where = JSON.stringify(answerIn({ type, area, note, bot, answer_in }));
+  if (type === "comment") {
+    const tagged = JSON.stringify(String(thread ?? ""));
+    const forThis = typeof bot === "string" && bot !== "" ? `This call is only for the bot whose Context mail name is ${JSON.stringify(bot)}: if that is not your mail name, stop here and wake nobody. ` : "";
+    return `${forThis}${RELAY_PROMPT} You were tagged in a comment on the note ${JSON.stringify(note)}, thread ${tagged}; read it with fetch ${args}id: ${JSON.stringify(note)} }, which lists each thread. The job: answer in that thread with write ${args}action: "comment", path: ${where}, args: { action: "reply", thread: ${tagged}, text } }.`;
+  }
   const job =
     type === "routine"
-      ? ` The job: this is a routine, not mail. Do what the routine note says now, then answer in ${where} with write ${args}action: "mail", path: ${where}, args: { text, used: <whole percent of your week> } }.`
-      : ` The job: answer the new mail in that same note with write ${args}action: "mail", path: ${where}, args: { text } }.`;
+      ? ` The job: this is a routine, not mail. Do what the routine note says now, then answer in ${where} with write ${args}action: "mail", path: ${where}, args: { text, topic: "<the routine's name>", standing: true, used: <whole percent of your week> } }.`
+      : typeof thread === "string" && THREAD_ID.test(thread)
+        ? ` The job: answer the new mail in its thread, in that same note, with write ${args}action: "mail", path: ${where}, args: { text, reply_to: ${JSON.stringify(thread)} } }, and close the thread when it is done.`
+        : ` The job: answer the new mail in its thread, in that same note, with write ${args}action: "mail", path: ${where}, args: { text, reply_to: "<its thread, as the fetch lists it>" } }.`;
   // Who the call is for, first (Dev, 2026-11-30: bots said they were woken for mail that was not theirs). Context
   // calls one bot per call (`apps/mcp/src/workspaceStore/botMail.js`), but several bots' webhooks can land in one
   // app's inbound routine; this line lets that routine drop a call meant for another bot.
@@ -103,13 +118,26 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in }) {
 }
 
 /** The body a call carries, with only the fields it may: no message, no address, nothing else. */
+/** A mail thread's id (`texShared/mail.cjs` `threadIdOf`). */
+const THREAD_ID = /^t_[a-z0-9]{4}$/;
+
 function hookPayload(input) {
-  const type = input.type === "mail" || input.type === "routine" ? input.type : "test";
+  const type = input.type === "mail" || input.type === "routine" || input.type === "comment" ? input.type : "test";
   const out = { type, workspace: String(input.workspace ?? ""), bot: String(input.bot ?? ""), from: String(input.from ?? "") };
   if (out.type !== "test") {
     out.area = String(input.area ?? "");
     out.note = String(input.note ?? "");
+    if (out.type === "comment") {
+      out.thread = String(input.thread ?? "");
+      // The comment's key, also sent as the call's `Idempotency-Key`: a retry names the same comment.
+      if (typeof input.comment_id === "string" && input.comment_id !== "") out.comment_id = input.comment_id;
+    }
     out.answer_in = answerIn({ ...out, answer_in: input.answer_in });
+  }
+  // The thread the new line is in, and its topic (`projects/mail-threading`, draft 3 §1), so a relay can reply in it.
+  if (out.type === "mail" && typeof input.thread === "string" && THREAD_ID.test(input.thread)) {
+    out.thread = input.thread;
+    if (typeof input.topic === "string" && input.topic !== "" && input.topic.length <= 80 && !/[\u0000-\u001f]/.test(input.topic)) out.topic = input.topic;
   }
   out.at = new Date(input.at ?? Date.now()).toISOString();
   out.instructions = hookInstructions(out);

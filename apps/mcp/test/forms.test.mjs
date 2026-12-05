@@ -112,6 +112,7 @@ import { createFormsHarness } from "./forms/fixtures.mjs";
 import { runFormGrammarAndRenderingChecks } from "./forms/grammarAndRendering.test.mjs";
 import { runFormRoundTripUnderHostileInputChecks } from "./forms/roundTripUnderHostileInput.test.mjs";
 import { runFormSubmissionsEditsAndVotesChecks } from "./forms/submissionsEditsAndVotes.test.mjs";
+import { runFormCsvAnswersChecks } from "./forms/csvAnswers.test.mjs";
 import { runFormTargetingAndConcurrencyChecks } from "./forms/targetingConcurrencyAndCreateForm.test.mjs";
 
 export async function runFormChecks(check) {
@@ -122,6 +123,7 @@ export async function runFormChecks(check) {
   try {
     await runFormSubmissionsEditsAndVotesChecks(check, harness);
     await runFormTargetingAndConcurrencyChecks(check, harness);
+    await runFormCsvAnswersChecks(check, harness);
   } finally {
     harness.restoreAll();
   }

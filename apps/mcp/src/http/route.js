@@ -57,12 +57,14 @@ import { handleTexPageLive, TEX_PAGE_SOCKET_PATH } from "./texPage/live.js";
 import { ACCESS_SOCKET_PATH, handleAccess, handleAgentActivity, handlePresence, handleTree, TREE_SOCKET_PATH } from "../live/presenceRoute.js";
 import { handleCollaboration } from "../live/collaborationRoute.js";
 import { handleNoteRead, NOTE_READ_PATH } from "../live/noteReadRoute.js";
+import { handleNoteReadMany, NOTE_READ_MANY_PATH } from "../live/noteReadManyRoute.js";
 import { handleNoteWrite, NOTE_WRITE_PATH } from "../live/noteWriteRoute.js";
 import { handleNoteVisibility, NOTE_VISIBILITY_PATH } from "../live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH, handleFolderNotes } from "../live/folderNotesRoute.js";
 import { handleTrashList, TRASH_LIST_PATH } from "../live/trashListRoute.js";
 import { GRANT_PATHS, handleGrantRoute } from "../live/grantReadRoute.js";
 import { MAIL_NOTES_PATH, handleMailNotes } from "../live/mailNotesRoute.js";
+import { METRICS_PATH, handleMetrics } from "../live/metricsRoute.js";
 import { handleLiveTicket, LIVE_TICKET_PATH } from "../live/ticket.js";
 import { FILE_OP_PATHS, handleFileOp } from "../live/fileOpsRoute.js";
 import { handleInbox } from "../ingestion/inboxRoute.js";
@@ -94,6 +96,7 @@ import { handleBenchWorld, isWorldPath } from "../benchWorld/route.js";
 import { setBenchGateway } from "../searchBench/plans.js";
 import { landingResponse } from "./landing.js";
 import { GMAIL_PUSH_PATH, handleGmailPush } from "../gmailPush/receive.js";
+import { EMAIL_LINK_PATH, handleCommentEmailLink } from "./commentEmailLink.js";
 import { HEALTH_PATH, handleHealth } from "./health.js";
 
 // A bench runner object asks its searches through this handler (`searchBench/plans.js`).
@@ -106,6 +109,8 @@ export async function route(request, env, ctx) {
     if (url.pathname === HEALTH_PATH) return handleHealth(request, env);
     // Gmail push's Pub/Sub delivery (`gmailPush/receive.js`): its own OIDC token is the whole authority, so no selector is read.
     if (url.pathname === GMAIL_PUSH_PATH) return await handleGmailPush(request, env, ctx);
+    // A comment email's one-tap footer link (`http/commentEmailLink.js`): its signed token is the whole authority.
+    if (url.pathname === EMAIL_LINK_PATH) return await handleCommentEmailLink(request, env);
     // The control plane's own call to the mover, on the raw path so no workspace selector is ever read off it.
     // It takes no person's token: the gateway secret and a ticket the control plane minted (`moves/mover.js`).
     if (url.pathname === MOVER_PAGE_PATH) return await handleMoverPage(request, env);
@@ -293,6 +298,8 @@ export async function route(request, env, ctx) {
     const fileOpRoute = FILE_OP_PATHS.has(path);
     // The app opening a note, read in the workspace's object (`live/noteReadRoute.js`).
     const noteReadRoute = path === NOTE_READ_PATH;
+    // The app's batch reads (its offline copy, a folder List), read in the workspace's object (`live/noteReadManyRoute.js`).
+    const noteReadManyRoute = path === NOTE_READ_MANY_PATH;
     // The app saving a whole note, written into the workspace's object (`live/noteWriteRoute.js`).
     const noteWriteRoute = path === NOTE_WRITE_PATH;
     // The app changing a note's visibility, decided by the workspace's object (`live/noteVisibilityRoute.js`).
@@ -303,6 +310,8 @@ export async function route(request, env, ctx) {
     const trashListRoute = path === TRASH_LIST_PATH;
     // The Mail page's notes: every note with mail the reader may see, from the workspace's object (`live/mailNotesRoute.js`).
     const mailNotesRoute = path === MAIL_NOTES_PATH;
+    // The Areas page's metric readings, worked out from the sheets the reader may read (`live/metricsRoute.js`).
+    const metricsRoute = path === METRICS_PATH;
     // An outsider's grant, judged by the granting workspace's object (`live/grantReadRoute.js`).
     const grantRoute = GRANT_PATHS.has(path);
     if (
@@ -316,11 +325,13 @@ export async function route(request, env, ctx) {
       path === "/collaboration" ||
       fileOpRoute ||
       noteReadRoute ||
+      noteReadManyRoute ||
       noteWriteRoute ||
       noteVisibilityRoute ||
       folderNotesRoute ||
       trashListRoute ||
       mailNotesRoute ||
+      metricsRoute ||
       grantRoute ||
       appRoute ||
       texPageRoute ||
@@ -438,9 +449,11 @@ export async function route(request, env, ctx) {
       if (fileOpRoute) return handleFileOp(request, path, store, session);
       if (noteVisibilityRoute) return handleNoteVisibility(request, store, session);
       if (noteReadRoute) return handleNoteRead(request, store, session);
+      if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
       if (folderNotesRoute) return handleFolderNotes(request, store, session);
       if (trashListRoute) return handleTrashList(request, store, session);
       if (mailNotesRoute) return handleMailNotes(request, store, session);
+      if (metricsRoute) return handleMetrics(request, store, session);
       if (noteWriteRoute) {
         // The save's change is recorded as this person's, from the app (`activity/record.js`).
         store.actor = actorFor(session);

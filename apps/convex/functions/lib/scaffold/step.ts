@@ -57,10 +57,14 @@ export async function scaffoldStep(
   let store: ScaffoldStore;
   let sealing: Awaited<ReturnType<typeof managedEncryptionOption>> = null;
   try {
-    sealing = await managedEncryptionOption(ctx, options.workspaceId);
+    // Independent lookups, asked together: one after another they sat on every new workspace's setup (t114).
     // The layout is written through the id switch, as every other console write is (`lib/noteIds/consoleLayer.ts`).
-    const idLayout = await consoleIdLayoutHooks(ctx, options.workspaceId);
-    const routing = await consoleWorkspaceRouting(ctx, options.workspaceId, { caller: "step" });
+    const [sealed, idLayout, routing] = await Promise.all([
+      managedEncryptionOption(ctx, options.workspaceId),
+      consoleIdLayoutHooks(ctx, options.workspaceId),
+      consoleWorkspaceRouting(ctx, options.workspaceId, { caller: "step" }),
+    ]);
+    sealing = sealed;
     store = storeForBinding(routing.credential(options.credential), undefined, {
       probeCapabilities: true,
       managedEncryption: sealing,
@@ -80,7 +84,20 @@ export async function scaffoldStep(
     };
   }
 
+  // Notes Context wrote itself (the activity log, Tex's first notes) do not make a new bucket somebody's context.
+  let ownKeys: ReadonlySet<string> | undefined;
+  try {
+    ownKeys = new Set(await ctx.runQuery(internal.functions.noteIdsKeyed.productNoteKeys, { workspaceId: options.workspaceId }));
+  } catch {
+    // Without them every note counts, which only ever refuses a layout.
+    ownKeys = undefined;
+  }
+  let witness: string | undefined;
   const result = await scaffoldContext(store, {
+    ...(ownKeys === undefined ? {} : { ownKeys }),
+    witness: (what) => {
+      witness ??= what;
+    },
     structureTemplate: options.structure.template,
     customFolders: options.structure.folders,
     kind: options.structure.kind ?? "personal",
@@ -102,6 +119,16 @@ export async function scaffoldStep(
       folders,
       attempt: 0,
     });
+  }
+  if (result.reason === "existing-context" && witness !== undefined) {
+    try {
+      await ctx.runMutation(internal.functions.layoutHeal.recordWitness, {
+        workspaceId: options.workspaceId,
+        witness: witness.slice(0, 200),
+      });
+    } catch {
+      // Only an explanation: the layout's answer stands without it.
+    }
   }
   if (sealing === null && result.written.length > 0) {
     try {

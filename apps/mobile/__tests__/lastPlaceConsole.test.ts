@@ -216,8 +216,6 @@ function mockConsoleData(): never {
       conditionalWrite: true,
     },
     endpoint: "https://example.invalid/mcp",
-    ingestionAddress: "seyi@example.invalid",
-    ingestion: { settings: null, loading: false },
     files,
     fastSearch: { status: null, loading: false },
     members: { members: [], loading: false },

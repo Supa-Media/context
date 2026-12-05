@@ -17,13 +17,24 @@
  * (2026-11-30) The Lab ledger door's reach (`/gateway/tex/lab-reach`, `labReaches`):
  *   `labReaches` answering true for any person     1 failed ("reaches ... and nothing else")
  *   `reaches` skipping the developer check          1 failed ("a caller who is not a developer ...")
+ *
+ * (2026-12-01) A test chat's own 1:1 (`/agent-texts/lab-own-chat`, `ownChat`):
+ *   `ownChat` taking any live caller                1 failed ("a caller who is not a developer is refused ...")
+ *
+ * (2026-12-01) Whose line a connection is (`/agent-texts/own-line`, `ownLine`), for `manage tex_line`:
+ *   `ownLine` taking the oldest link                1 failed ("any person gets their own newest number ...")
+ *
+ * (2026-12-04) Every chat's ledger owner, for the gateway's counts door (`/gateway/tex/lab-all-chats`, `allChats`):
+ *   `allChats` skipping the developer check         2 failed ("a member of the pinned context ... refused, with no owners",
+ *                                                   "a context_* client grant of a staff developer is refused ...")
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { addMember, asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { api } from "../_generated/api";
-import { ACCESS_A, ACCESS_B, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
+import type { Id } from "../_generated/dataModel";
+import { ACCESS_A, ACCESS_B, seedConnectedClient, token, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
 
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
 const STAFF = "staff@example.invalid";
@@ -54,7 +65,7 @@ async function world() {
 describe("the Lab asks who its caller is", () => {
   test("only the agent Worker's secret opens them", async () => {
     const { t } = await world();
-    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats"]) {
+    for (const path of ["/agent-texts/lab-who", "/agent-texts/lab-page", "/agent-texts/lab-shared", "/agent-texts/lab-tool-stats", "/agent-texts/lab-tex-stats", "/agent-texts/lab-own-chat", "/agent-texts/own-line"]) {
       expect((await post(t, path, { accessToken: ACCESS_A }, "not-the-secret")).status).toBe(401);
     }
   });
@@ -98,6 +109,34 @@ describe("the Lab asks who its caller is", () => {
     for (const said of ["x", [{ userId: "Bad Id", sharedAt: 1 }], [{ userId: "abc", sharedAt: "1" }], Array(501).fill({ userId: "abc", sharedAt: 1 })]) {
       expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, said })).body).toEqual({ status: "bad_request" });
     }
+  });
+});
+
+describe("a Lab test chat finds its developer's own 1:1", () => {
+  const PHONE_OLD = "+15555550101";
+  const PHONE_NEW = "+15555550102";
+
+  test("a developer gets their newest linked number and their personal workspace, and nobody else's", async () => {
+    const { t, alice, bob, aliceWs } = await world();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: PHONE_OLD, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: PHONE_NEW, linkedAt: 2 });
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550103", linkedAt: 3 });
+    });
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_A })).body).toEqual({ status: "ok", phone: PHONE_NEW, personalWorkspaceId: aliceWs });
+  });
+
+  test("a caller who is not a developer is refused, even with a linked number, and a body naming someone else is not read", async () => {
+    const { t, bob, alice } = await world();
+    await t.run(async (ctx) => void (await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550103", linkedAt: 3 })));
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_B })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_B, userId: alice })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/lab-own-chat", {})).body).toEqual({ status: "bad_request" });
+  });
+
+  test("a developer with no linked number is told so", async () => {
+    const { t } = await world();
+    expect((await post(t, "/agent-texts/lab-own-chat", { accessToken: ACCESS_A })).body).toEqual({ status: "not_found" });
   });
 });
 
@@ -178,6 +217,54 @@ describe("the Lab ledger door's reach, asked by the gateway", () => {
     expect(await reach(t, { person: GROUP_SHARED })).toEqual({ status: "refused" });
   });
 
+  test("Tex's live dev shares, when sent, are the whole list: a group shared there needs no team rule, and an ended one reaches nothing", async () => {
+    const { t, kai, aliceWs, samWs, kaiWs } = await sharedWorld();
+    const now = Date.now();
+    const reachShares = async (owner: unknown, shares: unknown) =>
+      (await (await gatewayPost(t, "/gateway/tex/lab-reach", { accessToken: ACCESS_A, owner, said: kept, shares })).json()) as { status: string };
+    const live = [
+      { key: `u:${kai}`, sharedAt: now - 1000, until: now + 60_000 },
+      { key: GROUP_OTHER, sharedAt: now - 1000, until: now + 60_000 },
+    ];
+    expect(await reachShares({ person: kaiWs }, live)).toEqual({ status: "ok" });
+    expect(await reachShares({ chat: GROUP_OTHER }, live)).toEqual({ status: "ok" });
+    // Sam's standing review yes counts for nothing once shares are sent, and neither does a share that ended.
+    expect(await reachShares({ person: samWs }, live)).toEqual({ status: "refused" });
+    expect(await reachShares({ chat: GROUP_SHARED }, live)).toEqual({ status: "refused" });
+    expect(await reachShares({ person: kaiWs }, [{ key: `u:${kai}`, sharedAt: now - 2000, until: now - 1000 }])).toEqual({ status: "refused" });
+    expect(await reachShares({ chat: GROUP_OTHER }, [])).toEqual({ status: "refused" });
+    // The developer's own 1:1 stays theirs; a group they are in is read only while shared, like any other (Steve Jobs,
+    // 2026-12-02). Sabotage: keep the own-group shortcut when shares are sent and the refused line fails.
+    expect(await reachShares({ person: aliceWs }, [])).toEqual({ status: "ok" });
+    expect(await reachShares({ chat: GROUP_MINE }, [])).toEqual({ status: "refused" });
+    expect(await reachShares({ chat: GROUP_MINE }, [{ key: GROUP_MINE, sharedAt: now - 1000, until: now + 60_000 }])).toEqual({ status: "ok" });
+    // A malformed list is refused whole.
+    for (const bad of [{}, [{ key: GROUP_OTHER, sharedAt: 1 }], [{ key: "../x", sharedAt: 1, until: 2 }], "x"]) expect(await reachShares({ chat: GROUP_OTHER }, bad)).toEqual({ status: "refused" });
+  });
+
+  test("the Lab lists Tex's live dev shares, names a group's people, and lists a developer's own groups for the picker", async () => {
+    const { t, kai } = await sharedWorld();
+    const now = Date.now();
+    const shares = [
+      { key: `u:${kai}`, sharedAt: now - 2000, until: now + 60_000 },
+      { key: GROUP_OTHER, sharedAt: now - 1000, until: now + 60_000 },
+      { key: GROUP_SHARED, sharedAt: now - 3000, until: now - 1 },
+      { key: "f".repeat(64), sharedAt: now - 1000, until: now + 60_000 },
+    ];
+    const listed = (await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, said: kept, shares })).body as { status: string; chats: Array<Record<string, unknown>> };
+    expect(listed.status).toBe("ok");
+    expect(listed.chats.map((c) => [c.key, c.kind, c.people, c.until])).toEqual([
+      [GROUP_OTHER, "group", 2, now + 60_000],
+      [`u:${kai}`, "1:1", 1, now + 60_000],
+    ]);
+    expect(listed.chats[0].sharedBy).toEqual(["samperson", "kaiperson"]);
+    for (const bad of [[{ key: "Bad", sharedAt: 1, until: 2 }], Array(201).fill(shares[0])]) {
+      expect((await post(t, "/agent-texts/lab-shared", { accessToken: ACCESS_A, shares: bad })).body).toEqual({ status: "bad_request" });
+    }
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: ACCESS_A, chats: true })).body).toEqual({ status: "ok", chats: [{ key: GROUP_MINE, name: "Group chat", people: 2 }] });
+    expect((await post(t, "/agent-texts/lab-who", { accessToken: ACCESS_B, chats: true })).body).toEqual({ status: "refused" });
+  });
+
   test("a caller who is not a developer reaches nothing, not even their own", async () => {
     const { t, bobWs } = await sharedWorld();
     expect(await reach(t, { person: bobWs }, ACCESS_B)).toEqual({ status: "refused" });
@@ -191,5 +278,95 @@ describe("the Lab ledger door's reach, asked by the gateway", () => {
       expect(await reach(t, owner)).toEqual({ status: "refused" });
     }
     expect((await gatewayPost(t, "/gateway/tex/lab-reach", { accessToken: ACCESS_A, owner: { person: aliceWs } }, { secret: null })).status).toBe(401);
+  });
+});
+
+/*
+ * The search bench door asks whether a grant is a Tex developer's (`/gateway/tex/lab-developer`): it asked the Lab
+ * test chats' `who`, which left with them (2026-11-30), and refused every developer. Sabotage: answer `ok` for any
+ * caller and "a member who is not staff..." fails; drop the route and every case fails.
+ */
+describe("the search bench asks whether its caller is a Tex developer", () => {
+  const developer = async (t: T, accessToken: unknown, secret: string | null | undefined = undefined) =>
+    await gatewayPost(t, "/gateway/tex/lab-developer", accessToken === undefined ? {} : { accessToken }, secret === undefined ? {} : { secret });
+
+  test("a staff editor of the pinned context is one", async () => {
+    const { t } = await world();
+    expect(await (await developer(t, ACCESS_A)).json()).toEqual({ status: "ok" });
+  });
+
+  test("a member who is not staff, a dead token and a body without one are the same refusal, and the route needs the gateway's secret", async () => {
+    const { t } = await world();
+    for (const token of [ACCESS_B, "cat_not_a_real_token_0000000000", undefined, 7]) expect(await (await developer(t, token)).json()).toEqual({ status: "refused" });
+    expect((await developer(t, ACCESS_A, null)).status).toBe(401);
+  });
+});
+
+describe("any connection finds its own Tex line", () => {
+  test("any person gets their own newest number and handle, developer or not", async () => {
+    const { t, alice, bob } = await world();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550111", linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550112", linkedAt: 2 });
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: "+15555550113", linkedAt: 3 });
+    });
+    expect((await post(t, "/agent-texts/own-line", { accessToken: ACCESS_B })).body).toEqual({ status: "ok", userId: bob, handle: "alphabet", phone: "+15555550112" });
+  });
+
+  test("no linked number is not_found, a dead token is refused, never anyone the body names", async () => {
+    const { t, alice } = await world();
+    await t.run(async (ctx) => void (await ctx.db.insert("phoneLinks", { userId: alice, phone: "+15555550113", linkedAt: 3 })));
+    expect((await post(t, "/agent-texts/own-line", { accessToken: ACCESS_B, userId: alice })).body).toEqual({ status: "not_found" });
+    expect((await post(t, "/agent-texts/own-line", { accessToken: "cat_not_a_real_token_0000000000" })).body).toEqual({ status: "refused" });
+    expect((await post(t, "/agent-texts/own-line", {})).body).toEqual({ status: "bad_request" });
+  });
+});
+
+describe("the gateway's counts door lists every chat's ledger owner, for a developer", () => {
+  const GROUP_OLD = "1".repeat(64);
+  const GROUP_NEW = "2".repeat(64);
+
+  /** `POST /gateway/tex/lab-all-chats` `body`, through the gateway's secret. */
+  const listAll = async (t: T, body: unknown) => (await (await gatewayPost(t, "/gateway/tex/lab-all-chats", body)).json()) as Record<string, unknown>;
+
+  /** Two group chats and two linked numbers, so an unfiltered answer would show every owner. */
+  async function seedChats(t: T, alice: Id<"users">, bob: Id<"users">) {
+    await t.run(async (ctx) => {
+      await ctx.db.insert("textGroups", { groupKey: GROUP_OLD, lastSeenAt: 10, homeUsers: [alice] });
+      await ctx.db.insert("textGroups", { groupKey: GROUP_NEW, lastSeenAt: 30, homeUsers: [alice, bob] });
+      await ctx.db.insert("phoneLinks", { userId: alice, phone: "+15555550121", linkedAt: 20 });
+      await ctx.db.insert("phoneLinks", { userId: bob, phone: "+15555550122", linkedAt: 5 });
+    });
+  }
+
+  test("a developer gets every group chat and every linked person's personal workspace, newest first", async () => {
+    const { t, alice, bob, aliceWs, bobWs } = await world();
+    await seedChats(t, alice, bob);
+    expect(await listAll(t, { accessToken: ACCESS_A })).toEqual({
+      status: "ok",
+      owners: [{ chat: GROUP_NEW }, { person: aliceWs }, { chat: GROUP_OLD }, { person: bobWs }],
+      cut: false,
+    });
+  });
+
+  test("a member of the pinned context who is not staff, a dead token and a body with no token are all refused, with no owners", async () => {
+    const { t, alice, bob } = await world();
+    await seedChats(t, alice, bob);
+    for (const body of [{ accessToken: ACCESS_B }, { accessToken: "cat_not_a_real_token_0000000000" }, {}]) {
+      const answer = await listAll(t, body);
+      expect(answer).toEqual({ status: "refused" });
+      expect(answer).not.toHaveProperty("owners");
+    }
+  });
+
+  test("a context_* client grant of a staff developer is refused, while that developer's own AI client is not", async () => {
+    const { t, alice, bob, aliceWs } = await world();
+    await seedChats(t, alice, bob);
+    const CONTEXT_TOKEN = token("alice_context_client");
+    await seedConnectedClient(t, { workspaceId: aliceWs, userId: alice, clientId: "context_tex_fixture", accessToken: CONTEXT_TOKEN });
+    const refused = await listAll(t, { accessToken: CONTEXT_TOKEN });
+    expect(refused).toEqual({ status: "refused" });
+    expect(refused).not.toHaveProperty("owners");
+    expect((await listAll(t, { accessToken: ACCESS_A })).status).toBe("ok");
   });
 });

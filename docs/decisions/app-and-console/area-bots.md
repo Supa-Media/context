@@ -146,7 +146,11 @@ keeps its notes there and knows what its modes ask of it.
   already has a webhook in that workspace hear "mail arrived" for a path in
   its area's mail, within 120 calls an hour per bot. It reads nothing back.
 - **A call says where, never what.** It is a POST signed with
-  `x-context-signature: v1=<HMAC-SHA256(key, "<timestamp>.<body>")>`, and its body
+  `x-context-signature: v1=<HMAC-SHA256(key, "<timestamp>.<body>")>` beside
+  `x-context-timestamp`. The same signature also rides as bare hex in
+  `X-Webhook-Signature-V2` beside `X-Webhook-Timestamp` (Dev, 2026-12-01), the
+  header family some receivers read instead, so they accept the call with no shim;
+  `apps/convex/__tests__/botHooks.test.ts` checks both. Its body
   is the workspace, the bot, the area, the note's path and who wrote it. The bot reads
   the message and answers through its own Context connection, at its own
   clearance, so the control plane never carries a note's body.
@@ -349,3 +353,29 @@ every bot, or a step only in a tool's reply. Tests:
 `apps/mcp/test/botLogins.test.mjs` (Poke, 401, run again, logo),
 `apps/mobile/__tests__/areaBotPrompts.test.ts` (the logo step, Poke) and
 `apps/mcp/test/imageUploadLinks.test.mjs` (base64, what arrived).
+
+**A bot tagged in a note's comment hears it** (Seyi, 2026-12-02, signed off by
+Steve Jobs: "tagging a bot in a note comment should reach that bot"). The
+workspace object reads each saved note's comment threads, as it reads mail, so
+a comment from the app's margin, an agent's `write { action: "comment" }` or a
+hand edit all count. A comment that tags `@<name>`, where `<name>` is the mail
+name a bot card here signs, is kept as that bot's comment item (one per
+thread, `ws_comment_pings`, since 2026-12-03 beside people's: see
+[comments](../comments.md#every-comment-reaches-someone)), so its next
+check-in lists it, and when the bot has a webhook
+the control plane calls it with `type: "comment"`, the note and the thread.
+The call never carries the words; the check-in does, read from the note for a
+reader allowed to read it, since a tag is short and asked of that bot by name.
+A tag is the commenter's own words asking that bot in, so its webhook hears the
+note's path even when the note is private. Each comment tells once; a note
+first seen here tells only of comments from the last hour; a bot's own comment,
+and `@Tex` (answered in the editor) tell no bot; a person's handle tells that
+person. The bot
+answers in the thread, which takes the item off its queue, or closes it with
+`write { action: "mail", args: { close: true } }`. The mention menu offers the
+workspace's bots after Tex and the people. What a simplification would cost:
+copying the comment into a mail note (its words would reach whoever reads that
+mail, not who may read the note), or watching only the gateway's comment tool
+(the app's comments would reach nobody). Tests:
+`apps/mcp/test/commentTags.test.mjs`, `apps/convex/__tests__/botHooks.test.ts`
+("a comment that tagged a bot") and `apps/mobile/__tests__/mentionBots.test.ts`.

@@ -76,12 +76,138 @@ export async function createBrowser(env: BrowserUseKey, minutes: number, owner: 
   const profileId = profile !== null && ID.test(profile) ? profile : null;
   const response = await call(env, "POST", "/api/v4/browsers", { timeout, metadata: { owner }, ...(profileId !== null ? { profileId } : {}) }, fetcher);
   if (response.status === 404 && profileId !== null) throw new Error(PROFILE_GONE);
-  if (!response.ok) throw new Error(`browser-use ${response.status}`);
+  if (!response.ok) throw new Error(`browser-use ${response.status}${await vendorReason(response)}`);
   const body = (await response.json().catch(() => null)) as { id?: unknown; cdpUrl?: unknown } | null;
   const id = typeof body?.id === "string" && ID.test(body.id) ? body.id : "";
-  const cdpUrl = typeof body?.cdpUrl === "string" && /^wss:\/\//.test(body.cdpUrl) ? body.cdpUrl : "";
-  if (!id || !cdpUrl) throw new Error("browser-use gave no session");
+  // No usable id: nothing to stop, and nothing is fetched from the CDP url.
+  if (!id) throw new Error("browser-use gave no session no_id");
+  const cdpUrl = await socketUrl(body?.cdpUrl, fetcher);
+  if (!cdpUrl) {
+    const shape = cdpShape(body?.cdpUrl);
+    console.log(JSON.stringify({ event: "site_shots_browser_use_cdp_refused", shape }));
+    // The vendor started a browser we cannot drive: stop it, or it bills until its timeout.
+    await stopBrowser(env, id, fetcher).catch(() => console.log(JSON.stringify({ event: "site_shots_browser_use_stop_failed" })));
+    throw new Error(`browser-use gave no session ${shape}`);
+  }
   return { id, cdpUrl };
+}
+
+/** Browser Use's CDP hosts are `<id>.cdp.browser-use.com`, `<id>.cdp1.browser-use.com` and the like: a subdomain of this, matched with its leading dot. */
+const CDP_HOST_SUFFIX = ".browser-use.com";
+const HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+/** The most of a `/json/version` body that is read. Chrome's is a few hundred bytes. */
+export const VERSION_BODY_MAX = 4096;
+
+/**
+ * The parsed CDP url when it is one this Worker may open, else null: https or wss, a Browser Use host
+ * (a subdomain of `browser-use.com`, never a lookalike such as `evilbrowser-use.com`), no user or password,
+ * the default port, and not localhost or an IP. Checked before anything is fetched from it.
+ */
+export function vendorCdpUrl(value: unknown): URL | null {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  if (!/^(?:https|wss):\/\//i.test(value)) return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "wss:") return null;
+  if (url.username !== "" || url.password !== "" || url.port !== "") return null;
+  const host = url.hostname.toLowerCase();
+  if (!HOST.test(host) || /^[\d.]+$/.test(host) || host === "localhost" || host.endsWith(".localhost")) return null;
+  if (!host.endsWith(CDP_HOST_SUFFIX) || host.length === CDP_HOST_SUFFIX.length) return null;
+  return url;
+}
+
+/**
+ * The WebSocket this Worker drives the browser over, from the CDP url the vendor answered, or "". Only a url
+ * `vendorCdpUrl` accepts is used, rebuilt from its parsed parts. A `wss://` url is the socket. API v4 answers
+ * `https://` (staging, 2026-12-04: every create refused as `cdp_https`): its `/json/version` (no redirect
+ * followed, at most `VERSION_BODY_MAX` bytes read) names the DevTools endpoint, trusted only on the same host and
+ * only as `wss://`; without one, the url itself is the socket (`connectCdp` asks it over https with an Upgrade).
+ */
+async function socketUrl(value: unknown, fetcher: typeof fetch): Promise<string> {
+  const base = vendorCdpUrl(value);
+  if (!base) return "";
+  const asSocket = `wss://${base.host}${base.pathname}${base.search}`;
+  if (base.protocol === "wss:") return asSocket;
+  try {
+    const version = await fetcher(`${base.origin}${base.pathname.replace(/\/+$/, "")}/json/version`, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    if (!version.ok) return asSocket;
+    const text = await boundedText(version, VERSION_BODY_MAX);
+    if (text === null) return asSocket;
+    const named = (JSON.parse(text) as { webSocketDebuggerUrl?: unknown } | null)?.webSocketDebuggerUrl;
+    const endpoint = vendorCdpUrl(named);
+    if (!endpoint || endpoint.protocol !== "wss:" || endpoint.host !== base.host) return asSocket;
+    return `wss://${endpoint.host}${endpoint.pathname}${endpoint.search}`;
+  } catch {
+    return asSocket;
+  }
+}
+
+/** The body as text when it is at most `max` bytes, else null; the rest is never read. */
+async function boundedText(response: Response, max: number): Promise<string | null> {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
+/** The form of a CDP url this Worker could not use, never the url itself (it can open the browser). */
+function cdpShape(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "cdp_null";
+  if (typeof value !== "string") return "cdp_other";
+  // https or wss, but not a Browser Use host on the default port with no user: refused before any fetch.
+  if (/^(?:https|wss):\/\//i.test(value)) return "cdp_host";
+  if (/^ws:\/\//i.test(value)) return "cdp_ws";
+  return "cdp_other";
+}
+
+/**
+ * The reason codes Browser Use documents on a refused create: `PaymentRequiredReason` in its v4 OpenAPI spec
+ * (docs.browser-use.com/cloud/openapi/v4.json, read 2026-12-04), the 402 body's `reason`. Its other refusals (403,
+ * 404, 422, 429, 503) carry prose only, so they are said by their status alone.
+ */
+export const VENDOR_REASONS = [
+  "insufficient_credits",
+  "profile_limit_reached",
+  "api_key_monthly_spend_limit_reached",
+  "payment_failed",
+  "cost_limit_reached",
+  "wallet_insufficient_balance",
+] as const;
+
+/**
+ * The vendor's documented reason code on a refused create, as " <code>", or "". Only a code in `VENDOR_REASONS` is
+ * kept: never its message, which may name the key or the account, and never another token, however code-like.
+ */
+async function vendorReason(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { reason?: unknown; detail?: { reason?: unknown } } | null;
+  const reason = body?.detail?.reason ?? body?.reason;
+  return typeof reason === "string" && (VENDOR_REASONS as readonly string[]).includes(reason) ? ` ${reason}` : "";
 }
 
 /**

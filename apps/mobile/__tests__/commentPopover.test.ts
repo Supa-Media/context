@@ -60,7 +60,10 @@ const host: TexInNoteHost = {
   run: async function* () {},
   runs: async () => [],
   note: () => null,
-  people: () => [{ handle: "@sayo", name: "Sayo" }],
+  people: () => [
+    { handle: "@sayo", name: "Sayo", delegate: "Billy" },
+    { handle: "@ada", name: "Ada", cantOpen: true },
+  ],
 };
 
 let views: EditorView[] = [];
@@ -78,8 +81,9 @@ afterEach(() => {
   jest.clearAllMocks();
 });
 
-function mount(doc: string, options: { withHost?: boolean; author?: string } = {}) {
+function mount(doc: string, options: { withHost?: boolean; author?: string; cast?: "desk" } = {}) {
   const parent = document.createElement("div");
+  if (options.cast !== undefined) parent.setAttribute("data-cast", options.cast);
   document.body.append(parent);
   const { withHost = true, author = "@dev2" } = options;
   // Tex hears of a sent comment through commentSent, as texInNote() wires it (proven for real in texInNoteRunner.test.ts).
@@ -208,8 +212,12 @@ describe("the popover", () => {
     expect(menu().hidden).toBe(true);
     type("ask @");
     expect(menu().hidden).toBe(false);
-    const names = [...menu().querySelectorAll("button")].map((node) => node.textContent);
-    expect(names).toEqual(["Tex", "Sayo"]);
+    const names = [...menu().querySelectorAll("button .cm-mname")].map((node) => node.textContent);
+    expect(names).toEqual(["Tex", "Sayo", "Ada"]);
+    // Where a mention goes, and who can't be picked (projects/doc-collaboration, part 1).
+    const hints = [...menu().querySelectorAll(".cm-mhint")].map((node) => node.textContent);
+    expect(hints).toEqual(["Goes to Billy first", "Can't open this note"]);
+    expect(menu().querySelector('[aria-disabled="true"] .cm-mname')?.textContent).toBe("Ada");
     // Tex is its one blue mark (an SVG), never a "#" glyph (Dev2 2026-11-21).
     expect(menu().querySelector("button .cm-cav-tex svg")).not.toBeNull();
     type("no mention here");
@@ -219,6 +227,29 @@ describe("the popover", () => {
     expect(input()!.value).toBe("@Tex ");
     expect(startTexRun).not.toHaveBeenCalled();
     expect(parseComments(view.state.doc.toString()).threads[0]!.events).toHaveLength(2);
+  });
+
+  test("a hand-typed mention of someone who can't open the note keeps Send off and names them", () => {
+    const { view, card, type } = mount(WITH_TEX);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const send = card()!.querySelector<HTMLButtonElement>(".cm-send")!;
+    const line = card()!.querySelector<HTMLElement>(".cm-refusal")!;
+    type("@Ada does this match the brief?");
+    expect(send.disabled).toBe(true);
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toBe("Ada can't open this note. Share the note with Ada first, or take the mention out.");
+    expect(card()!.querySelector(".cm-refused")?.textContent).toBe("@Ada");
+    type("does this match the brief?");
+    expect(send.disabled).toBe(false);
+    expect(line.hidden).toBe(true);
+  });
+
+  test("a delegate's reply reads as the bot, for the person", () => {
+    const doc = WITH_TEX.replace("- 2026-09-27T07:31:40Z Tex: Here is a shorter version.", "- 2026-09-27T07:31:40Z Billy for @sayo: Sayo's view: no.");
+    const { view, card } = mount(doc);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const who = [...card()!.querySelectorAll(".cm-cwho")].map((node) => node.textContent);
+    expect(who).toContain("Billyfor Sayo");
   });
 
   test("the send button is disabled while the field is empty", () => {
@@ -299,5 +330,42 @@ describe("the card's subtitle", () => {
   test("a message to nobody still invites Tex", () => {
     expect(sub("who picks up the cake?")).toContain("Type @ to bring in Tex");
     expect(sub("email me at a@tex.test")).not.toContain("Tex is in this thread");
+  });
+});
+
+// Dec 1 UI audit: on the homepage's demo at 1440, the card docked at the pane's foot sat over the page's words.
+describe("on the homepage's demo", () => {
+  function placedCard(cast: "desk" | undefined) {
+    const measured: Array<{ read: () => unknown; write: (value: unknown) => void }> = [];
+    const original = EditorView.prototype.requestMeasure;
+    jest.spyOn(EditorView.prototype, "requestMeasure").mockImplementation(function (this: EditorView, request) {
+      if (request !== undefined) measured.push(request as never);
+      else original.call(this, request);
+    });
+    const { view, card, select, chord } = mount(NOTE, cast === undefined ? {} : { cast });
+    const at = view.state.doc.toString().indexOf("free");
+    select(at, at + 4);
+    chord("m");
+    // The card's own measurement; the selection toolbar's asks jsdom for layout it does not have, and is skipped.
+    for (const request of measured.splice(0)) {
+      let value: unknown;
+      try {
+        value = request.read();
+      } catch {
+        continue;
+      }
+      request.write(value);
+    }
+    return card()!;
+  }
+
+  test("a card with no room beside the words is not drawn over them", () => {
+    expect(placedCard("desk").style.visibility).toBe("hidden");
+  });
+
+  test("in the console, the same card docks at the pane's foot, as before", () => {
+    const card = placedCard(undefined);
+    expect(card.style.visibility).toBe("");
+    expect(card.classList.contains("cm-cw-dock")).toBe(true);
   });
 });

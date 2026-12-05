@@ -20,6 +20,7 @@ import { popover } from "../features/console/files/comments/popover";
 import { commentSheet, type SheetPlacement } from "../features/console/files/comments/sheet";
 import { commentStyles } from "../features/console/files/comments/styles";
 import { hasMargin, quoteLabel } from "../features/console/files/comments/model";
+import { texInNoteHost, type TexInNoteHost } from "../features/console/files/comments/tex/contract";
 import { darkColors } from "../features/design/tokens";
 
 const NOTE = [
@@ -46,11 +47,11 @@ afterEach(() => {
 
 function mount(
   doc: string,
-  options: { author?: string | null; signIn?: () => void; placement?: SheetPlacement; editable?: boolean } = {},
+  options: { author?: string | null; signIn?: () => void; placement?: SheetPlacement; editable?: boolean; host?: TexInNoteHost } = {},
 ) {
   const parent = document.createElement("div");
   document.body.append(parent);
-  const { author = "@dev2", signIn, placement = "viewport", editable = true } = options;
+  const { author = "@dev2", signIn, placement = "viewport", editable = true, host } = options;
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -60,6 +61,7 @@ function mount(
         comments({ author: () => author, signIn: () => signIn }),
         popover,
         commentSheet({ placement }),
+        ...(host ? [texInNoteHost.of(host)] : []),
       ],
     }),
   });
@@ -105,6 +107,31 @@ describe("the thread sheet", () => {
     const resolve = [...layer().querySelectorAll("button")].find((node) => node.textContent === "Resolve")!;
     resolve.click();
     expect(parseComments(view.state.doc.toString()).threads[0]!.status).toBe("resolved");
+  });
+
+  test("the reply box has the margin's @ list, and a mention of someone who can't open the note never sends", () => {
+    const people = [
+      { handle: "@sayo", name: "Sayo", delegate: "Billy" },
+      { handle: "@ada", name: "Ada", cantOpen: true },
+    ];
+    const host = { run: async function* () {}, runs: async () => [], note: () => null, people: () => people };
+    const { view, open, layer } = mount(NOTE, { host });
+    open("k7f2");
+    const input = layer().querySelector("textarea")!;
+    input.value = "agreed, @";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    const list = layer().querySelector<HTMLElement>(".cm-mention")!;
+    expect(list.hidden).toBe(false);
+    expect(list.textContent).toContain("Goes to Billy first");
+    expect(list.textContent).toContain("Can't open this note");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(input.value).toBe("agreed, @Tex ");
+    input.value = "agreed, @Ada";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(layer().querySelector(".cm-refusal")!.textContent).toContain("Ada can't open this note.");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    [...layer().querySelectorAll("button")].find((node) => node.textContent === "Reply")!.click();
+    expect(parseComments(view.state.doc.toString()).threads[0]!.events).toHaveLength(2);
   });
 
   test("a note with a resolved thread draws no Show resolved line, only the words (Dev2, 2026-11-21 roast)", () => {

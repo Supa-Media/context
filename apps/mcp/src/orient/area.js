@@ -22,8 +22,10 @@ import { factJobs, factProps } from "../tree/facts.js";
 import { toolError, toolText } from "../tools/results.js";
 import { relativeAge } from "./render.js";
 import { isVisibleTextFile } from "./survey.js";
+import { areaMailSummaries, areaThreadsSection, filedLines } from "./mailThreads.js";
 import { areaWorkSections, botOfSeat, botsState, capsFor, holderWorkLines, otherBotsSection } from "./areaWork.js";
 import { areaContextSections } from "./areaContext.js";
+import { botMailRulesText } from "./botMailRules.js";
 
 const { MODE_MEANINGS, knownModes, modeLines } = areaBots;
 
@@ -163,7 +165,7 @@ function projectLines(projects) {
  * `orient { area }`: one area's seat, what its modes ask, its notes and
  * sub-areas, its mail and attached projects, and where to write.
  */
-export async function areaAnswer(store, scope, rules, overrides, rawArea) {
+export async function areaAnswer(store, scope, rules, overrides, rawArea, { all = false } = {}) {
   const area = normalizePath(String(rawArea ?? "").replace(/\/+$/, ""));
   if (!area) return toolError('invalid: area must be an area\'s folder path, e.g. "areas/finance"');
   const entries = await visibleEntries(store, scope, rules, overrides);
@@ -234,12 +236,15 @@ export async function areaAnswer(store, scope, rules, overrides, rawArea) {
       now,
     })),
   );
+  // The area's open threads, asks waiting longest first (`mailThreads.js`); where the object can't say, its notes.
+  const threads = await areaThreadsSection(store, area, { all, now });
+  if (threads !== null) parts.push(threads);
   parts.push(
     `## Mail\n` +
       (mail.length
         ? mail.map(({ key, uploaded }) => `- ${key}${uploaded ? ` — last change ${relativeAge(uploaded, now)}` : ""}`).join("\n")
         : "No mail yet.") +
-      `\nOne note per sender in ${mailPrefix}. Read one with fetch { id: "<note>", args: { mail: true } }; answer in the same note with write { action: "mail", path: "<note>", args: { text } }.`,
+      `\nOne note per sender in ${mailPrefix}. Read one with fetch { id: "<note>", args: { mail: true } }; answer in the same note, in its thread, with write { action: "mail", path: "<note>", args: { text, reply_to: "<thread>" } }.\n${botMailRulesText()}`,
   );
   parts.push(...(await areaWorkSections(store, entries, area, areasRoot, props.get(`${area}/about.md`)?.properties, await botsState(store))));
   parts.push(
@@ -293,8 +298,11 @@ export async function holderAnswer(store, scope, rules, overrides, rawHolder) {
     parts.push(`No area this connection can see names ${holder} as its owner or delegate. An area's owner and delegate are the \`owner:\` and \`delegate:\` lines of its about.md in \`${areasRoot}/\`.`);
     return toolText(parts.join("\n\n"));
   }
+  // Each area's open asks and longest wait, from its mail threads (`mailThreads.js`): the org view.
+  const mailByArea = await areaMailSummaries(store, held.slice(0, HOLDER_AREAS_SHOWN).map(({ area }) => area));
   for (const { area, seat, role } of held.slice(0, HOLDER_AREAS_SHOWN)) {
     const lines = [`## ${titleOf(area)} (\`${area}/\`) — ${role === "owner" ? "owner" : `delegate, acting for ${seat.owner}`}`];
+    if (mailByArea.has(area)) lines.push(`- ${mailByArea.get(area)}`);
     lines.push(`- Modes: ${seat.modes.length ? seat.modes.join(", ") : "none set"}`);
     lines.push(`- Metric: ${seat.metric ?? "none set"}`);
     if (seat.approvals.length) lines.push(`- Needs ${role === "owner" ? holder : seat.owner}'s approval first: ${seat.approvals.join(" / ")}`);
@@ -345,7 +353,7 @@ export async function areaSeatsSection(store, scope, rules, overrides) {
       ...shown,
       "When you notice something another area is responsible for (a slow CI for a DevOps area, a cost spike for Finance), tell that area " +
         `in its mail rather than leaving it: in \`<area>/${AREA_MAIL_FOLDER}/<your name>.md\` (write it first if it is not there), ` +
-        'send with write { action: "mail", path, args: { text } }. Its delegate is alerted first; go to its owner only when it has no ' +
+        'send with write { action: "mail", path, args: { text, to, topic } }. Its delegate is alerted first; go to its owner only when it has no ' +
         "delegate, or for what its approvals name. orient { area } says one area in full.",
     ].join("\n");
   } catch {
@@ -373,5 +381,12 @@ export async function rosterAnswer(store, scope, rules, overrides) {
   }
   const seats = await areaSeatsSection(store, scope, rules, overrides);
   const bots = await otherBotsSection(store, entries, areasRoot, null, byBot, await botsState(store));
-  return toolText([seats || "No area here names an owner yet.", bots].join("\n\n"));
+  // The org view of the mail (draft 3 §3): every seated area's open asks, its longest wait and what moved today.
+  const seated = abouts.filter((path) => seatOf(props.get(path)?.properties).owner !== null).map((path) => path.slice(0, -"/about.md".length));
+  const mail = await areaMailSummaries(store, seated);
+  const mailLines = seated.filter((area) => mail.has(area)).map((area) => `- \`${area}/\` — ${mail.get(area)}`);
+  const org = mailLines.length ? `Mail by area, open asks and the longest wait:\n${mailLines.join("\n")}` : "";
+  // Every bot's lines in agent mail and how many launch would refuse (draft 3 §5, the dry run).
+  const filed = (await filedLines(store)).join("\n");
+  return toolText([seats || "No area here names an owner yet.", org, filed, bots].filter(Boolean).join("\n\n"));
 }

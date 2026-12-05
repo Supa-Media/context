@@ -568,7 +568,7 @@ export const ROUTE_REACHABILITY: readonly RouteReachability[] = [
         navigation: [
           {
             file: CONSOLE_LAYOUT,
-            contains: ["DEFAULT_SETTINGS_SECTION", "router.setParams"],
+            contains: ["SETTINGS_HOME", "router.setParams"],
           },
         ],
         region: "switcher",

@@ -25,13 +25,13 @@ import { createAccessProfileMethods } from "./accessProfiles.js";
 import { createAccessMirrorMethods } from "./accessMirror.js";
 import { createRowsMirrorMethods } from "./rowsMirror.js";
 import { createBotMailMethods } from "./botMail.js";
+import { createCommentEmailMethods } from "./commentEmail.js";
 import { createIdentityMethods } from "./identity.js";
 import { createGrantReaderMethods } from "./grantReader.js";
 import { createTranscriptionMethods } from "./transcription.js";
 import { createTexCommandMethods } from "./texCommands.js";
 import { createTexPageMethods } from "./texPage.js";
 import { createTexDevMethods } from "./texDev.js";
-import { createLabSandboxMethods } from "./texLabSandbox.js";
 import { createTexChatHomeMethods } from "./texChatHome.js";
 import { createTexMachineMethods } from "./texMachines.js";
 import { createTimeZoneMethods } from "./timeZone.js";
@@ -65,6 +65,7 @@ export function createControlPlane(env, options = {}) {
     ...createVaultMethods({ post, required }),
     ...createConnectionMethods({ post }),
     ...createBotMailMethods({ post }),
+    ...createCommentEmailMethods({ post }),
     ...createTreeMethods({ post }),
     ...createNoteIdMethods({ post, required }),
     ...createPrivacyMethods({ post }),
@@ -85,7 +86,6 @@ export function createControlPlane(env, options = {}) {
     ...createTexCommandMethods({ post }),
     ...createTexPageMethods({ post }),
     ...createTexDevMethods({ post }),
-    ...createLabSandboxMethods({ post }),
     ...createTexChatHomeMethods({ post }),
     ...createTexMachineMethods({ post }),
     ...createTimeZoneMethods({ post }),

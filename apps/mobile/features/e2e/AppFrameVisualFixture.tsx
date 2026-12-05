@@ -280,7 +280,6 @@ export function AppFrameVisualFixture({
         accountSlot={
           <AccountBlock
             name={data.viewer.name}
-            detail={data.viewer.detail}
             initial={data.viewer.initial}
             compact
             touch

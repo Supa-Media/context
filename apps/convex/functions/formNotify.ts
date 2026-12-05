@@ -646,7 +646,7 @@ export const resolveRecipientById = internalQuery({
  * throws: this runs in a scheduled job, so a throw would be a retry that mails
  * the same answer twice rather than an error anybody sees.
  */
-async function send(
+export async function send(
   ctx: ActionCtx,
   input: {
     workspaceId: Id<"workspaces">;
@@ -655,7 +655,7 @@ async function send(
     responsesPath: string;
     to: string;
     rendered: RenderedEmail;
-    action: "form.notify.sent" | "form.notify.digest";
+    action: "form.notify.sent" | "form.notify.digest" | "form.collect.near_cap";
     count: number;
   },
 ): Promise<void> {
@@ -748,7 +748,7 @@ export const recordSent = internalMutation({
     recipientUserId: v.id("users"),
     formId: v.string(),
     responsesPath: v.string(),
-    action: v.union(v.literal("form.notify.sent"), v.literal("form.notify.digest")),
+    action: v.union(v.literal("form.notify.sent"), v.literal("form.notify.digest"), v.literal("form.collect.near_cap")),
     count: v.number(),
   },
   returns: v.null(),

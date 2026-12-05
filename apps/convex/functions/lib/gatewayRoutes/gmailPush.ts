@@ -4,7 +4,7 @@
  * What a caller holding only that secret can do here: list the connection ids of
  * flagged people's connected Gmail, each with its mailbox key (hex SHA-256 of the
  * lowercased address; never the address) (`/mailboxes`); pull a
- * flagged owner's next check-in forward, within `lookSoonForMail`'s spacing and
+ * flagged owner's next check-in forward, within Tex's check-in spacing and
  * daily cap, and bring forward the mail looks and `wake: mail` routines of the
  * chats that mailbox is shared with (`/landed`); and renew a mailbox's Gmail watch to a topic of the
  * right shape (`/renew`). No Google token, no address, and no

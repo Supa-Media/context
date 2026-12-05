@@ -78,7 +78,7 @@ export async function updateStorageLayoutHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "storageMigrated" }>> {
   const actorUserId = await callerId(ctx);
-  await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  await ctx.runQuery(internal.functions.files.authorizeFileRole, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "owner",

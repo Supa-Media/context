@@ -56,9 +56,11 @@ function marginStyles(colors: CommentPalette): string {
   background: ${colors.accentDim}; color: ${colors.accent};
 }
 .cm-cmt-av-agent { border-radius: 6px; background: ${colors.chipFill}; color: ${colors.markTeam}; }
+.cm-cmt-av-bot { border-radius: 6px; background: ${colors.chipFill}; color: ${colors.text2}; }
 .cm-cmt-who { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; line-height: 1.3; }
 .cm-cmt-who b { font-weight: 600; }
 .cm-cmt-tag { font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: ${colors.markTeam}; }
+.cm-cmt-for { font-size: 11.5px; font-weight: 400; color: ${colors.muted}; }
 .cm-cmt-when { font-size: 11.5px; color: ${colors.muted}; font-variant-numeric: tabular-nums; }
 .cm-cmt-who .cm-cmt-del { margin-left: auto; }
 .cm-cmt-del[hidden] { display: none; }

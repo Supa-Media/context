@@ -27,7 +27,7 @@ export async function publishWebsiteHandler(
   args: { workspaceId: Id<"workspaces"> },
 ): Promise<WebsitePublishResult> {
   const actorUserId = await callerId(ctx);
-  await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  await ctx.runQuery(internal.functions.files.authorizeFileRole, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",

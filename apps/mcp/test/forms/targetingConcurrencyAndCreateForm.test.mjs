@@ -311,6 +311,50 @@ export async function runFormTargetingAndConcurrencyChecks(check, harness) {
     check("...in a file that still parses", !parseResponsesFile(after, cfg).error);
   }
 
+  /* -- (9b) two votes on one answer, the other landing mid-write ---------- */
+  //
+  // The response file is rebuilt whole from the version this call read, so a
+  // vote that landed since is a conflict to re-read, never a letter-by-letter
+  // merge of two rewrites of the same line (Dec 1 UI audit: the same merge
+  // spliced activity.md's lines together). Raced at the first collaboration
+  // write, after this call has read its base.
+
+  {
+    const path = "3-resources/requests.responses.md";
+    const told = await call(env, MEMBER_TOKEN, "submit_form", {
+      path: "3-resources/requests.md",
+      values: pairs({ title: "both votes count", area: "search" }),
+    });
+    const responseId = /submitted: (r-[0-9a-f]{8})/.exec(told.text)?.[1];
+    check("a response to vote on", typeof responseId === "string");
+    const realPut = bucket.put;
+    let raced = false;
+    bucket.put = async function (key, value, options) {
+      if (!raced && key.startsWith(".context/collaboration/")) {
+        raced = true;
+        bucket.put = realPut;
+        await call(env, OWNER_TOKEN, "vote_form", { path: "3-resources/requests.md", response_id: responseId, vote: "up" });
+      }
+      return await realPut.call(bucket, key, value, options);
+    };
+    const voted = await call(env, EDITOR_TOKEN, "vote_form", {
+      path: "3-resources/requests.md",
+      response_id: responseId,
+      vote: "up",
+    });
+    bucket.put = realPut;
+    check("the other vote landed in between", raced);
+    check("a vote racing another one still succeeds", !voted.isError);
+    const cfg = parseFormBlocks(REQUESTS_NOTE)[0].config;
+    const parsed = parseResponsesFile(bucket.text(path) || "", cfg);
+    check("...in a file that still parses", !parsed.error);
+    const answer = (parsed.responses || []).find((response) => response.id === responseId);
+    check(
+      "...and counts both voters, each named once",
+      JSON.stringify([...(answer?.votes || [])].sort()) === JSON.stringify(["@ed", "@seyi"]),
+    );
+  }
+
   /* -- (10) create_form, which makes one from fields rather than markdown -- */
   //
   // The authority is unchanged: this is `write_note` with a block it rendered

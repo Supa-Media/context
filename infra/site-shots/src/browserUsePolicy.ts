@@ -72,6 +72,32 @@ export function capRefusal(spent: SpendState, balanceUsd: number | null, balance
   return null;
 }
 
+/** A warn level: the share of an effective cap that spend has reached. Warn-only; `capRefusal` is the only refusal. */
+export type CapWarnLevel = 50 | 75;
+export const CAP_WARN_LEVELS: readonly CapWarnLevel[] = Object.freeze([50, 75]);
+
+/** Whole micro-dollars, so a sum of session costs that lands on $1.50 compares as $1.50. */
+function micros(usd: number): number {
+  return Math.round(usd * 1_000_000);
+}
+
+/**
+ * The highest warn level each period's spend has reached, at 50% and 75% of
+ * the effective caps (with dayUsd 3 and monthUsd 30: $1.50 and $2.25 a day,
+ * $15 and $22.50 a month). Reaching a level exactly counts. Spend that
+ * cannot be read warns nothing here: `capRefusal` already refuses it. This
+ * never refuses anything.
+ */
+export function capWarnings(spent: SpendState, caps: BrowserUseCaps): { day: CapWarnLevel | null; month: CapWarnLevel | null } {
+  const level = (usd: number, cap: number): CapWarnLevel | null => {
+    if (!Number.isFinite(usd) || !Number.isFinite(cap) || cap <= 0) return null;
+    let reached: CapWarnLevel | null = null;
+    for (const at of CAP_WARN_LEVELS) if (micros(usd) >= micros((cap * at) / 100)) reached = at;
+    return reached;
+  };
+  return { day: level(spent.dayUsd, caps.dayUsd), month: level(spent.monthUsd, caps.monthUsd) };
+}
+
 /** A URL's host, and only the host. A path or query can carry a search or an email. */
 export function hostFromUrl(url: unknown): string {
   if (typeof url !== "string") return "";
@@ -171,6 +197,10 @@ export interface BrowseLogSummary {
   fallbackCostUsd: number;
   /** Browser Use sessions by the proxy setting that produced the logged result. */
   byProxy: { managed: number; direct: number };
+  /** Job rows by the browser that produced the answer. */
+  jobsByProvider: Record<BrowseLogRow["provider"], number>;
+  /** Job rows on which the gateway tried the other browser after a site block. */
+  jobFallbacks: number;
 }
 
 /**
@@ -188,9 +218,13 @@ export function summarizeBrowseLog(rows: readonly BrowseLogRow[]): BrowseLogSumm
   let vendorRefused = 0;
   let fallbackCostUsd = 0;
   const byProxy = { managed: 0, direct: 0 };
+  const jobsByProvider: BrowseLogSummary["jobsByProvider"] = { cloudflare: 0, browserbase: 0, "browser-use": 0 };
+  let jobFallbacks = 0;
   for (const row of rows) {
     if (row.kind === "job") {
       jobs += 1;
+      jobsByProvider[row.provider] += 1;
+      if (row.fallback?.ran === true) jobFallbacks += 1;
       const reason = row.outcome === "site_blocked" ? (row.reason ?? row.trigger) : row.trigger;
       if (row.outcome === "site_blocked" || row.trigger) {
         blocks += 1;
@@ -218,5 +252,7 @@ export function summarizeBrowseLog(rows: readonly BrowseLogRow[]): BrowseLogSumm
     vendorRefused,
     fallbackCostUsd: Math.round(fallbackCostUsd * 1_000_000) / 1_000_000,
     byProxy,
+    jobsByProvider,
+    jobFallbacks,
   };
 }

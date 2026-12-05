@@ -19,11 +19,12 @@ import { homeSiteHandle, isHomeDocument, retiredHomePageRedirect, withHomeSite }
 import { notFoundResponse, publicPageResponse } from "./publicPages";
 import { labRedirectResponse } from "./labRedirect";
 import { textsSimulatorResponse } from "./textsSimulator";
+import { devSignInResponse } from "./devSignIn";
 import { messagesCardResponse } from "./messagesCards";
 import { pictureResponse } from "./messagesPicture";
 import { threadsResponse } from "./messagesThreads";
 import { agentDocResponse } from "./agentDocs";
-import { iconResponse, robotsResponse, staticAsset } from "./icons";
+import { iconResponse, robotsResponse, staticAsset, withNoindex } from "./icons";
 import { originFor, readOrigin, VAR_NAME } from "./upstream";
 // Bundled as bytes by the `Data` rule in wrangler.jsonc, so the OpenGraph card
 // ships with the Worker. Deliberately not an Expo bundle asset: the one thing
@@ -56,7 +57,11 @@ export default {
     if (!isPlatformHost(url.hostname)) {
       return await siteResponse(request, url, env, ctx, respond);
     }
-    return withSecurityHeaders(await platformResponse(request, url, env, ctx), url.pathname, env.CONVEX_ORIGIN);
+    // Staging, previews and workers.dev say noindex on everything (`icons.ts`).
+    return withNoindex(
+      withSecurityHeaders(await platformResponse(request, url, env, ctx), url.pathname, env.CONVEX_ORIGIN),
+      url.hostname,
+    );
   },
 };
 
@@ -68,6 +73,8 @@ async function platformResponse(request: Request, url: URL, env: Env, ctx: Execu
     if (lab !== null) return lab;
     const simulator = textsSimulatorResponse(request, url, env);
     if (simulator !== null) return await simulator;
+    const devSignIn = devSignInResponse(request, url, env); // previews and staging only
+    if (devSignIn !== null) return await devSignIn;
     const threads = await threadsResponse(request, url, env); // a chat's live view of its jobs
     if (threads !== null) return threads;
     const picture = await pictureResponse(request, url, env); // a drawn card's picture, for its opened card
@@ -236,7 +243,7 @@ async function respond(
         return iconResponse(decision.name);
 
       case "robots":
-        return robotsResponse();
+        return robotsResponse(new URL(request.url).hostname);
 
       case "agent-doc":
         return agentDocResponse(decision.doc, request.method);

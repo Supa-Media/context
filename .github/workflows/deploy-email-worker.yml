@@ -61,7 +61,7 @@ env:
 jobs:
   deploy:
     name: Deploy + verify context-email
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: production
     timeout-minutes: 20
     steps:

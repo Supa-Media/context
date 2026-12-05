@@ -5,8 +5,7 @@
  * so. The name someone types here becomes, all at once:
  *
  *  - their personal context — the one they are only ever allowed one of;
- *  - the path other people address them by, `@name/1-projects/note.md`;
- *  - the mailbox they forward things into, `name@context.lc`.
+ *  - the path other people address them by, `@name/1-projects/note.md`.
  *
  * And it can be changed only twice afterwards, ever, with the old name kept as
  * theirs (`functions/lib/usernameChange.ts`, Dev2 2026-11-22), so "you can sort
@@ -208,11 +207,11 @@ export function rejectionFeedback(reason: NameRejection, normalized: string): Na
  * Whether to show the name back to somebody as the thing it is about to become.
  *
  * Only for a name that could actually be theirs. The panel under the field
- * renders a live note path and a live capture address, and doing that for a
- * malformed name produced `ada fixture-person-4@context.lc` sitting directly beside an
- * error saying that is not a valid name — an address that cannot exist,
- * displayed as though it were one keystroke away. A taken or reserved name is
- * the same problem in a suit: that address is somebody else's, or ours.
+ * renders a live note path, and doing that for a malformed name produced a
+ * path that cannot exist sitting directly beside an error saying that is not a
+ * valid name, displayed as though it were one keystroke away. A taken or
+ * reserved name is the same problem in a suit: that path is somebody else's,
+ * or ours.
  *
  * `checking` counts as previewable. It is well formed and, as far as anyone
  * here knows, free — and the panel filling in as you type is the whole point of
@@ -225,21 +224,20 @@ export function isPreviewable(
 }
 
 /**
- * The three things the name becomes, ready to render.
+ * The things the name becomes, ready to render.
  *
  * Kept here rather than inline in the component so the examples cannot drift
- * from the format the gateway and the ingestion alias actually use, and so a
- * test can assert them.
+ * from the format the gateway actually uses, and so a test can assert them.
+ * No email address: a personal workspace has none to advertise (Dev,
+ * 2026-12-01).
  */
 export function nameConsequences(name: string): {
   context: string;
   path: string;
-  mailbox: string;
 } {
   const shown = name.length > 0 ? name : "yourname";
   return {
     context: `@${shown}`,
     path: `@${shown}/1-projects/note.md`,
-    mailbox: `${shown}@context.lc`,
   };
 }

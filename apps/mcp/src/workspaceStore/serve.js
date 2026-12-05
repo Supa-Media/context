@@ -7,6 +7,7 @@
  */
 
 import { serveMachineCall } from "./serveMachines.js";
+import { liveRowByPath } from "./rowsByPath.js";
 import { canSee, PrivacyOverrides } from "../privacy/engine.js";
 import { serveTexStore } from "../texStore/wire.js";
 import { HOMES, isWorkspaceObjectKey, MAX_READ_IDS } from "./api.js";
@@ -41,6 +42,7 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
+import { botCommentItems, COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
 
 const CALL = "x-tex-call";
 
@@ -187,6 +189,7 @@ async function settledAnswer(store, answer) {
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
  */
+
 function answerFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
   const judge = judgeFor(store.rows, fields, store.members ?? null);
@@ -280,6 +283,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // A note's mail, judged as a read is (`mailOps.js`).
     // Binding a connection to its bot reads no note, so it is not judged as a read is: it names no scope (2026-11-26,
     // Dev: "the workspace could not be reached" on every bind, because the read judge refused a call with no scope).
+    // Comments for a reader, a mention check, Subscribe and Mute (`serveComments.js`), judged as a read is.
+    // A comment email's one-tap link (`commentEmailLinks.js`): its signature is the whole authority, so no read is judged.
+    if (op === COMMENT_LINK_OP) return Response.json(await serveCommentLink(store, fields));
+    if (isCommentOp(op)) return Response.json(serveComments(store, op, fields, judgeFor(rows, fields, store.members ?? null)));
     if (isMailOp(op)) {
       const judge = op === MAIL_OPS.BIND || op === MAIL_OPS.BOUND ? null : judgeFor(rows, fields, store.members ?? null);
       return Response.json(await serveMail(store, op, fields, judge));
@@ -288,7 +295,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     if (op === "ws.bots.state") {
       if (store.areaRoutines === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
       const judge = judgeFor(rows, fields, store.members ?? null);
-      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path })) });
+      return Response.json({ served: true, ...store.areaRoutines.state((path) => judge.sees({ path }), undefined, { scorecards: fields.scorecards === true, feedback: fields.feedback === true }) });
     }
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
     if (op === "ws.bots.check") {
@@ -297,7 +304,36 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (bot === "") return Response.json({ served: true, items: [] });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const previousAt = store.areaRoutines.inbox.lastCheck(bot);
-      return Response.json({ served: true, previousAt, items: store.areaRoutines.inbox.check(bot, (path) => judge.sees({ path })) });
+      const items = store.areaRoutines.inbox.check(bot, (path) => judge.sees({ path }));
+      // Comments for the bot carry their words, read from notes this reader may read (`serveComments.js`).
+      return Response.json({ served: true, previousAt, items: [...botCommentItems(store, bot, (path) => judge.sees({ path })), ...items] });
+    }
+    // A bot closes what waits for it in one note without answering there (`botInbox.js` `close`): only a note this
+    // reader may read, and only for the bot the gateway found this connection bound as (`tools/notes/mail.js`).
+    if (op === "ws.bots.close") {
+      if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      const bot = typeof fields.bot === "string" ? fields.bot.trim().slice(0, 80) : "";
+      const path = typeof fields.path === "string" ? fields.path : "";
+      const row = path === "" ? null : liveRowByPath(store.sql, path);
+      if (bot === "" || row === null || row.kind !== "file" || !judge.sees(row)) return Response.json({ served: true, closed: 0 });
+      const noteId = /^notes\/([A-Za-z0-9-]{1,128})\.md$/.exec(row.storageKey ?? "")?.[1] ?? null;
+      const where = typeof fields.where === "string" ? fields.where : null;
+      const reason = typeof fields.reason === "string" ? fields.reason : null;
+      // Its comment items in the note close with it (`commentPings.js`).
+      const comments = noteId === null || !store.commentPings ? 0 : store.commentPings.answer(bot, noteId, null);
+      const closed = store.areaRoutines.inbox.close(bot, { noteId, note: row.path }, { where, reason });
+      return Response.json({ served: true, ...closed, closed: closed.closed + comments });
+    }
+    // A bot's kudos or critique for another bot (`botFeedback.js`): its evidence a note this reader may read, its giver
+    // the bot the gateway found this connection bound as (`tools/notes/mailFeedback.js`), its recipient a bot card here.
+    if (op === "ws.bots.feedback") {
+      if (store.areaRoutines?.feedback === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      const judge = judgeFor(rows, fields, store.members ?? null);
+      const path = typeof fields.path === "string" ? fields.path : "";
+      const row = path === "" ? null : liveRowByPath(store.sql, path);
+      if (row === null || row.kind !== "file" || !judge.sees(row)) return Response.json({ served: true, given: false, why: "invalid" });
+      return Response.json({ served: true, ...store.areaRoutines.giveFeedback({ giver: fields.giver, to: fields.to, kind: fields.kind, reason: fields.reason, evidence: row.path, link: fields.link ?? null }) });
     }
     // One routine sent now (`areaRoutines.js` `runNow`), only one this reader may read: an unseen path is "no routine".
     if (op === "ws.bots.run_now") {
@@ -306,6 +342,20 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       const path = typeof fields.path === "string" ? fields.path : "";
       if (path === "" || !judge.sees({ path })) return Response.json({ served: true, outcome: null });
       return Response.json({ served: true, ...store.areaRoutines.runNow(path) });
+    }
+    // A sheet's save and a Tex session's mark, for form wakes (`formRows.js`): only on a workspace whose notes live here.
+    if (op === "ws.form.saved" || op === "ws.form.own") {
+      if (store.formRows === undefined || rows.home() !== HOMES.OBJECT) {
+        // A code and nothing else, so a sheet saved where no wake can run is told apart from one never handed over.
+        if (op === "ws.form.saved") console.log(JSON.stringify({ event: "form_rows_wake", outcome: store.formRows === undefined ? "not_watched" : "not_home", rows: 0, batched: false }));
+        return Response.json({ served: false });
+      }
+      return Response.json(op === "ws.form.saved" ? store.formRows.saved(fields) : store.formRows.own(fields));
+    }
+    // Bug report routing's plan and hand-back (`workspaceStore/bugRoutes.js`): only on a workspace whose notes live here.
+    if (op === "ws.bugs.route" || op === "ws.bugs.failed") {
+      if (store.bugRoutes === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
+      return Response.json(op === "ws.bugs.route" ? store.bugRoutes.plan(fields) : store.bugRoutes.failed(fields));
     }
     switch (op) {
       case "ws.read": {

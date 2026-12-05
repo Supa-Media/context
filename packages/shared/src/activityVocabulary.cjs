@@ -89,4 +89,14 @@ const SUBSTANCE = Object.freeze({
   "vault.replace.clear": null,
 });
 
-module.exports = { KINDS, SUBSTANCE };
+/**
+ * An entry's time as every writer records it, `toISOString()`'s shape. A line two concurrent writes spliced together
+ * (Dec 1 UI audit) carries a time with another line's words in it, or digits from both, and drew as "Undated" with
+ * garbled words: it is not an entry, so the next write drops it rather than carrying it on.
+ */
+const ENTRY_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+function isEntryTime(at) {
+  return typeof at === "string" && ENTRY_TIME.test(at) && Number.isFinite(Date.parse(at));
+}
+
+module.exports = { KINDS, SUBSTANCE, isEntryTime };

@@ -24,7 +24,9 @@
  *     /favicon.ico etc -> the Worker's own icons (icons.ts)
  *     /robots.txt      -> search allowed, AI training crawlers disallowed
  *                         except GPTBot and ClaudeBot (robotsTxt.ts), then
- *                         the sitemap's address (icons.ts)
+ *                         the sitemap's address (icons.ts); on staging,
+ *                         previews and workers.dev, "Disallow: /", and every
+ *                         answer there carries X-Robots-Tag: noindex
  *     /llms.txt        -> the agent index, plain text (agentDocs.ts)
  *     /grokbot.md, /claude.md -> the setup guides, markdown
  *     /agents, /grokbot, /claude -> those guides as HTML, from the same source
@@ -32,6 +34,7 @@
  *     / with Accept: text/markdown -> the agent primer, not the app
  *     /sitemap.xml, /shared-ai-memory, /mcp, /mcp.md -> constants (publicPages.ts)
  *     /connect         -> 301 to /mcp (the bare path only; /connect/<...> is the app's)
+ *     /signup, /?page=signup -> 301 to /login on the same host
  *     /privacy, /terms -> 301 to /legal/privacy/, /legal/terms/ (static files)
  *     everything else  -> a link-preview crawler gets server-rendered meta
  *                         tags (a homepage website page's own card, or a
@@ -325,6 +328,12 @@ export function route(url: URL, userAgent?: string | null, accept?: string | nul
     return { kind: "redirect", location: `https://${APEX}${MCP_PAGE_PATH}` };
   }
 
+  // Sign-up has no page of its own: `/login` signs a new person up as well.
+  // `/signup` and `/?page=signup` are where people guess it is, and both drew
+  // the site's "Nothing here" (Urkel's audit, 2026-12-01), so they move there.
+  // To this host's `/login`, so a preview or staging keeps its own sign-in.
+  if (isSignupGuess(url)) return { kind: "redirect", location: `${url.origin}/login` };
+
   // The homepage, for an agent that asked for Markdown rather than HTML: the
   // primer, not an app whose words arrive with its JavaScript. A browser never
   // names text/markdown, so it is untouched. Ahead of the crawler check: an
@@ -455,4 +464,11 @@ export function route(url: URL, userAgent?: string | null, accept?: string | nul
   if (pathname.startsWith(PAGE_VIEWER_PREFIX)) return { kind: "page-viewer" };
 
   return { kind: "proxy", upstream: "expo", path };
+}
+
+/** `/signup`, or the homepage asking for a site page named `signup`. */
+function isSignupGuess(url: URL): boolean {
+  const path = normaliseTrailing(url.pathname);
+  if (path === "/signup") return true;
+  return url.pathname === "/" && url.searchParams.get("page") === "signup";
 }

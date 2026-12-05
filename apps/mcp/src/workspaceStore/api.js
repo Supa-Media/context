@@ -164,6 +164,13 @@ export function workspaceClient(env, workspaceId) {
     trash: {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
     },
+    // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
+    bugs: { route: async (body) => await ask("ws.bugs.route", body), failed: async (body) => await ask("ws.bugs.failed", body) },
+    // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
+    form: {
+      saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
+      own: async ({ path, etag }) => await ask("ws.form.own", { path, etag }),
+    },
     facts: async (request) => await ask("ws.facts", request),
     orientSurvey: async (request) => await ask("ws.orient.survey", request),
     factRows: async (request) => await ask("ws.facts.rows", request),
@@ -207,9 +214,19 @@ export function workspaceClient(env, workspaceId) {
       create: async (fields) => await ask("ws.create", fields),
     },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
-    botsState: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsState: async ({ scope, groups = [], audience = "member", userId = null, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     botsCheck: async ({ bot, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.check", { bot, scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // A bot's won't-reply close of what waits for it in one note, at that same clearance.
+    botsFeedback: async ({ giver, to, kind, reason, path, link = null, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.feedback", { giver, to, kind, reason, path, ...(link ? { link } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    botsClose: async ({ bot, path, where = null, reason = null, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.close", { bot, path, ...(where ? { where } : {}), ...(reason ? { reason } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
+    // A reader's comment items, a mention check, Subscribe or Mute, an item answered (`workspaceStore/serveComments.js`).
+    comments: async (action, fields) => {
+      if (!["inbox", "check", "follow", "answer", "read", "email"].includes(action)) throw new Error("not a comments call");
+      return await ask(`ws.comments.${action}`, fields);
+    },
+    // A comment email's one-tap link (`workspaceStore/commentEmailLinks.js`), checked by the object: no reader at all.
+    commentLink: async (token) => await ask("ws.comments.link", { token }),
     // One routine sent to its bot now, at that same clearance.
     botsRunNow: async ({ path, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.run_now", { path, scope, groups, audience, ...(userId ? { userId } : {}) }),
     // A note's mail, read here (`workspaceStore/mailOps.js`): what is new for a mailbox, and an ask's held wait.
@@ -222,6 +239,11 @@ export function workspaceClient(env, workspaceId) {
       // Which bot a connection is here (`workspaceStore/mailBots.js`).
       bind: async (fields) => await ask("ws.mail.bind", fields),
       bound: async (fields) => await ask("ws.mail.bound", fields),
+      // The open threads in some mail folders (`workspaceStore/mailThreadsOp.js`).
+      threads: async (fields) => await ask("ws.mail.threads", fields),
+      // Each line a bot sent to agent mail and how it was filed, and the tally per sender (`workspaceStore/mailRefusals.js`).
+      filed: async (fields) => await ask("ws.mail.filed", fields),
+      tally: async (fields) => await ask("ws.mail.tally", fields),
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),

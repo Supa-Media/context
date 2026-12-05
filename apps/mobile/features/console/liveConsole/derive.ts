@@ -7,7 +7,7 @@ import { hasNewActivity } from "../activity/activity";
 import { toBindStorageArgs, type Provider } from "../storage/connect";
 import { atName, contextToneFor, describeScopes, formatCount, grantTone, lastUsedLabel } from "../format";
 import { formatNotesTotal, notesTotalLabel, type totalNotes } from "../noteTotals";
-import { CONSOLE_CLIENT_ID } from "../../onboarding/tools";
+import { isOwnClient } from "../../onboarding/tools";
 import {
   buildConstellation,
   contextKindFor,
@@ -150,7 +150,7 @@ export function consoleClientsFrom(
     // has no business re-deciding it from a user id it would have to be told.
     mine: grant.isMine,
     machine: grant.isMachine === true,
-    app: grant.clientId === CONSOLE_CLIENT_ID,
+    app: isOwnClient(grant.clientId),
     status: grantTone(grant.status, grant.lastUsedAt),
     revoke: () => {
       void revoke({ grantId: grant.grantId });
@@ -248,6 +248,8 @@ export function googleConnectionsFrom(
           lastSyncCompletedAt: connection.lastSyncCompletedAt,
           errorCode: connection.errorCode,
           lastError: connection.lastError,
+          narrowed: connection.narrowed,
+          leftOut: connection.leftOut,
           gmail: connection.gmail,
           calendar: connection.calendar,
           chat: connection.chat,
@@ -389,7 +391,9 @@ export function consoleStats(
         { value: formatCount(contexts.length), label: "in your context" },
         // Apps, as `groupClients` draws them: one per name, not one per grant.
         {
-          value: formatCount(new Set(activeGrants.map((grant) => grant.clientName ?? grant.clientId)).size),
+          value: formatCount(
+            new Set(activeGrants.filter((grant) => !isOwnClient(grant.clientId)).map((grant) => grant.clientName ?? grant.clientId)).size,
+          ),
           label: "AI clients connected",
         },
       ];

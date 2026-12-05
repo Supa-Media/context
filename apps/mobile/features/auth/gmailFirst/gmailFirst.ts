@@ -13,12 +13,32 @@
 export type GmailFirstMode = "primary" | "another";
 
 const KEY = "context.gmailFirst";
+const BEFORE_KEY = "context.gmailFirst.before";
 
-export function rememberGmailFirst(mode: GmailFirstMode): void {
+/**
+ * `before`: the Gmails already added when this browser left for Google. The page Google returns to tells the new one
+ * by them, and it must know them from before leaving: the new Gmail's binding usually lands before that page's first
+ * read, and a list taken then already holds it, which left the page on "Finishing up" until its 30 s fallback
+ * (Billy, 2026-12-01: about 70 s on staging, with the server done 0.5 s after Google came back).
+ */
+export function rememberGmailFirst(mode: GmailFirstMode, before: readonly string[] = []): void {
   try {
     globalThis.sessionStorage?.setItem(KEY, mode);
+    globalThis.sessionStorage?.setItem(BEFORE_KEY, JSON.stringify(before));
   } catch {
     // Storage refused: the callback shows its ordinary page.
+  }
+}
+
+/** The Gmails added before this browser left for Google, or null when none were kept. */
+export function readGmailFirstBefore(): string[] | null {
+  try {
+    const kept = globalThis.sessionStorage?.getItem(BEFORE_KEY) ?? null;
+    if (kept === null) return null;
+    const parsed: unknown = JSON.parse(kept);
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === "string") ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -35,6 +55,7 @@ export function readGmailFirst(): GmailFirstMode | null {
 export function forgetGmailFirst(): void {
   try {
     globalThis.sessionStorage?.removeItem(KEY);
+    globalThis.sessionStorage?.removeItem(BEFORE_KEY);
   } catch {
     // Nothing kept.
   }

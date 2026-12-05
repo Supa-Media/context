@@ -129,16 +129,44 @@ export async function generatedCollaborationBase(store, path, previousText) {
   return null;
 }
 
-export async function writeGeneratedNote(store, path, body, collaborationBase = null) {
+/**
+ * `onlyCurrent`: the body was built from the base's whole text, so a base something has moved past is a `CONFLICT`
+ * for the caller to re-read and rebuild, never a merge. A character merge of two generated rewrites of the same
+ * lines splices their words together (`activity.md`, Dec 1 UI audit: "Currdwaresor added favorite-epucisode").
+ */
+export async function writeGeneratedNote(store, path, body, collaborationBase = null, { onlyCurrent = false } = {}) {
   if (collaborationBase) {
     return replaceCollaborationText(store, path, {
       documentId: collaborationBase.documentId,
       expectedEtag: collaborationBase.etag,
       text: body,
+      ...(onlyCurrent ? { onlyCurrent: true } : {}),
     });
   }
   return store.put(path, body);
 }
+
+/**
+ * Rewrite the note at `path` whole, from the version it was built from. `build(previousText)` gets the stored text
+ * (the editing history's where it has one) and returns the bytes to store, or `null` to leave the note alone, which
+ * this returns. A version that moved between the read and the write is a `CONFLICT`, so this reads and builds again,
+ * up to three times: two generated rewrites of the same lines are never merged letter by letter.
+ */
+export async function rewriteGeneratedNote(store, path, build) {
+  for (let attempt = 1; ; attempt += 1) {
+    const stored = await storedTextAt(store, path);
+    const collaborationBase = await generatedCollaborationBase(store, path, stored);
+    const body = await build(collaborationBase?.text ?? stored);
+    if (body === null) return null;
+    try {
+      return await writeGeneratedNote(store, path, body, collaborationBase, { onlyCurrent: true });
+    } catch (error) {
+      if (error?.code !== "CONFLICT" || attempt >= REWRITE_ATTEMPTS) throw error;
+    }
+  }
+}
+
+const REWRITE_ATTEMPTS = 3;
 
 /** The text currently stored at `key`, or `null` where there is nothing there. */
 export async function storedTextAt(store, key) {

@@ -307,6 +307,14 @@ Self-hosters get the same gate; their `ADMIN_EMAILS` are admitted, and
 `OPEN_SIGNUP=true`, set by hand, reopens sign-up. A deploy never sets it
 (`deployEnv.test.ts`).
 
+**Sign-up opened, and the public copy says so (2026-12-01).** Production signups
+are open (Billy, head of product, with Sayo's go, for the Dec 1 launch). The
+homepage, `/login`, the built-in welcome pages and the agent and SEO files
+(`llms.txt`, `agents.md`, the JSON-LD and the rest in `infra/router`) no longer
+say "waitlist" or "invite only": they say sign in or sign up. The gate and the
+waitlist itself stay in code for a deployment with `OPEN_SIGNUP` unset, where
+the server still answers "you're on the list" in place.
+
 
 ### No account signs in with a fixed code (2026-11-11)
 

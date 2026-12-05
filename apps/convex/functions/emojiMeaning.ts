@@ -18,7 +18,7 @@ import type { Id } from "../_generated/dataModel";
 import { internalAction, internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { emojiEmbedder } from "./lib/emojiMeaningLookup";
-import { resolveFileAccess } from "./lib/filesFns/access";
+import { resolveFileRole } from "./lib/filesFns/access";
 import { gate } from "./lib/jev/meter";
 
 /** A fill quiet this long is taken to have died and may be claimed again. */
@@ -60,7 +60,7 @@ export const prepareSuggest = internalQuery({
   args: { actorUserId: v.id("users"), workspaceId: v.id("workspaces"), set: v.string() },
   returns: v.object({ open: v.boolean(), state: v.union(v.literal("ready"), v.literal("filling"), v.null()) }),
   handler: async (ctx, args) => {
-    await resolveFileAccess(ctx, { actorUserId: args.actorUserId, workspaceId: args.workspaceId, minimum: "editor" });
+    await resolveFileRole(ctx, { actorUserId: args.actorUserId, workspaceId: args.workspaceId, minimum: "editor" });
     const allowed = await gate(ctx, "iconSuggest", args.workspaceId, Date.now());
     const row = await ctx.db
       .query("emojiMeaningSets")

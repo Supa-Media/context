@@ -48,8 +48,25 @@ const CHANGED = /^(written|saved|visibility changed|unchanged|moved|archived|enc
 const ETAG = /\(etag ([^\s)]+)\)|^(?:new_)?etag: (\S+)$/m;
 const VISIBILITY = /^(?:visibility|to): (private|team)\b/m;
 
-/** What `result` says happened, as data, or null for a tool that only reads. */
-export function outcomeOf(name, result) {
+/**
+ * Whether the call only asked what would happen (`dry_run`, top level or in the v2 tools' `args`). A dry run changes
+ * nothing, so its outcome says `applied: false` and `dry_run: true`, never that it applied (bug report
+ * CONTEXT-LC-MOBILE-65, Dec 2: a move_folder dry run answered `applied: true` with nothing moved).
+ *
+ * **Only the spelling the tools honour.** `dispatch.js` and `tools/workspaces.js` both read `args.dry_run === true`,
+ * and nothing reads a camelCase `dryRun`, so a call spelling it that way is a real change. Reading it here as a dry
+ * run would answer `applied: false` for a change that applied, which is the one direction this line must never get
+ * wrong: a client that believes nothing happened makes it happen again. A reader of a claim is never more generous
+ * than the code that acted on it.
+ */
+function isDryRun(args) {
+  if (!args || typeof args !== "object") return false;
+  const nested = args.args && typeof args.args === "object" ? args.args : null;
+  return args.dry_run === true || nested?.dry_run === true;
+}
+
+/** What `result` says happened, as data, or null for a tool that only reads. `args` are the call's arguments. */
+export function outcomeOf(name, result, args) {
   if (!result || typeof result !== "object" || !writes(name)) return null;
   // A tool that changed several things says so itself (`tools/v2/saveMany.js`): its prose names no one path to read.
   if (result.ownOutcome && typeof result.ownOutcome === "object") return result.ownOutcome;
@@ -58,7 +75,7 @@ export function outcomeOf(name, result) {
     const code = result.held === true ? "NEEDS_PERSON" : ERROR_CODES.find(([pattern]) => pattern.test(text))?.[1] ?? "FAILED";
     return { applied: false, error: code };
   }
-  const outcome = { applied: true };
+  const outcome = isDryRun(args) ? { applied: false, dry_run: true } : { applied: true };
   const changed = CHANGED.exec(text);
   if (changed) {
     if (changed[1] === "unchanged") outcome.unchanged = true;
@@ -72,9 +89,9 @@ export function outcomeOf(name, result) {
 }
 
 /** `result` with its outcome block added, when it has one. Never throws. */
-export function withOutcome(name, result) {
+export function withOutcome(name, result, args) {
   try {
-    const outcome = outcomeOf(name, result);
+    const outcome = outcomeOf(name, result, args);
     // A tool's own `ownOutcome` is said as the line, never sent as a field of the answer.
     const { ownOutcome: _own, ...answer } = result ?? {};
     if (outcome === null || !Array.isArray(result.content)) return _own === undefined ? result : answer;

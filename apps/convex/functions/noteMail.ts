@@ -16,6 +16,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { addressable, contextsForGrant, resolveLiveGrant, resolveRunGrant } from "./lib/controlPlane/liveGrants";
 import { resolveHelperGrant } from "./lib/controlPlane/helperGrants";
+import { getMembership } from "./lib/workspaceAuth";
 import { deviceStillLive } from "./texMachineDevices";
 import { TEXTS_CLIENT_ID } from "./textLinks";
 import { TEXTS_GROUP_CLIENT_ID } from "./textGroups";
@@ -40,6 +41,11 @@ const HOUR_MS = 60 * 60 * 1000;
 const CHAT_MAIL_NAME = "tex-group-chats";
 /** The most chats' Tex may hold a mailbox on one note: a note mailed from every chat stops at this many. */
 const MAX_CHAT_MAIL_ROWS = 10;
+/**
+ * Mail compares a row's id and its `homeOnly` / `chatHome` / `askerOwn` marks and never reads its `grantedNames`, so
+ * every reach check here skips reading them (`ContextsOptions.withoutNames`): the same rows, less the names.
+ */
+const NO_NAMES = { withoutNames: true } as const;
 
 /**
  * A person's own Tex's mailbox: joined as "tex" from their 1:1 texts (the texting grant, never a group chat's), by
@@ -102,15 +108,41 @@ async function ownMailbox(ctx: QueryCtx, hashedAccessToken: string, mailboxId: s
     .withIndex("by_mailboxId", (q) => q.eq("mailboxId", mailboxId))
     .unique();
   if (row === null || !mayUse(live, row)) return null;
-  const reach = addressable(await contextsForGrant(ctx, live));
+  const reach = addressable(await contextsForGrant(ctx, live, NO_NAMES));
   if (!reach.some((entry) => entry.workspaceId === row.workspaceId)) return null;
   return row;
 }
 
 /**
+ * Whether a mailbox row's connection is gone, so its name on the note is free again (Grok Bot, 2026-12-04: a join could
+ * never be released, and a dead connection's join kept refusing the name with `name_taken`). Dead is exact, from the
+ * rows that say so: its grant was deleted or revoked, its client no longer exists, its person is no longer a member of
+ * the grant's workspace, or the machine it joined as is no longer live (`deviceStillLive`). A group chat's row is
+ * dead when its chat is. An access token past its hour is not dead: the connection refreshes it.
+ */
+async function joinIsDead(ctx: QueryCtx, row: Doc<"noteMailboxes">): Promise<boolean> {
+  if (row.chatId !== undefined) return (await ctx.db.get(row.chatId)) === null;
+  const grant = await ctx.db.get(row.grantId);
+  if (grant === null || grant.status !== "active") return true;
+  const client = await ctx.db
+    .query("oauthClients")
+    .withIndex("by_clientId", (q) => q.eq("clientId", grant.clientId))
+    .unique();
+  if (client === null) return true;
+  // A home-only group grant is the pin's, and its sponsor is no member of it (`liveGrants.ts`): its chat decides.
+  if (grant.texGroup?.homeOnly !== true && (await getMembership(ctx, grant.workspaceId, grant.userId)) === null) return true;
+  if (row.machineId !== undefined) {
+    const machine = await ctx.db.get(row.machineId);
+    if (machine === null || !(await deviceStillLive(ctx, machine))) return true;
+  }
+  return false;
+}
+
+/**
  * Join a note's mail as `name`. Joining again with the same name from the
- * same grant returns the same mailbox; a name another connection holds on
- * that note is refused, so two agents never share one inbox by accident.
+ * same grant returns the same mailbox; a name another live connection holds on
+ * that note is refused, so two agents never share one inbox by accident. A
+ * name only a dead connection holds (`joinIsDead`) is freed and given to this one.
  */
 export const joinMailbox = internalMutation({
   args: {
@@ -155,7 +187,7 @@ export const joinMailbox = internalMutation({
       if (machine === null || machine.ownerId !== live.grant.userId || !(await deviceStillLive(ctx, machine))) return refused;
       machineId = machine._id;
     }
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
     if (!target) return refused;
     // A group chat's home in the pin is the one place in the pin it may hold a mailbox: its folder, never the pin.
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return refused;
@@ -186,7 +218,13 @@ export const joinMailbox = internalMutation({
       if (machineId !== undefined && mine.machineId !== machineId) await ctx.db.patch(mine._id, { machineId });
       return { ok: true as const, mailbox: view((await ctx.db.get(mine._id))!) };
     }
-    if (existing.length > 0) return { ok: false as const, error: "name_taken" as const };
+    // Another connection's join holds the name only while that connection lives; a dead one's row is removed here.
+    let held = false;
+    for (const row of existing) {
+      if (await joinIsDead(ctx, row)) await ctx.db.delete(row._id);
+      else held = true;
+    }
+    if (held) return { ok: false as const, error: "name_taken" as const };
     const id = await ctx.db.insert("noteMailboxes", {
       mailboxId: args.mailboxId,
       grantId: live.grant._id,
@@ -199,6 +237,94 @@ export const joinMailbox = internalMutation({
       createdAt: Date.now(),
     });
     return { ok: true as const, mailbox: view((await ctx.db.get(id))!) };
+  },
+});
+
+/**
+ * Leave a note's mail (`write { action: "mail", args: { leave: true } }`): this connection's own joins on the note are
+ * removed, every name it joined as, or only `name`. Nothing is delivered to a left mailbox, its footer stops, and the
+ * name is free for another connection. A run grant leaves only its job's own joins (`mayUse`); a group chat's row is
+ * its chat's and never left here. Idempotent: leaving again, or a note never joined, answers `left: []`.
+ */
+export const leaveMailbox = internalMutation({
+  args: { hashedAccessToken: v.string(), workspaceId: v.string(), path: v.string(), name: v.optional(v.string()) },
+  returns: v.union(v.object({ ok: v.literal(true), left: v.array(v.string()) }), v.object({ ok: v.literal(false) })),
+  handler: async (ctx, args) => {
+    if (!args.path || args.path.length > MAX_PATH) return { ok: false as const };
+    if (args.name !== undefined && !NAME_RE.test(args.name)) return { ok: false as const };
+    const live = await mailGrant(ctx, args.hashedAccessToken);
+    if (live === null) return { ok: false as const };
+    const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+    if (workspaceId === null) return { ok: true as const, left: [] };
+    const rows = await ctx.db
+      .query("noteMailboxes")
+      .withIndex("by_workspace_path_name", (q) =>
+        args.name === undefined ? q.eq("workspaceId", workspaceId).eq("path", args.path) : q.eq("workspaceId", workspaceId).eq("path", args.path).eq("name", args.name),
+      )
+      .collect();
+    const left: string[] = [];
+    for (const row of rows) {
+      if (row.chatId !== undefined || !mayUse(live, row)) continue;
+      await ctx.db.delete(row._id);
+      left.push(row.name);
+    }
+    return { ok: true as const, left: [...new Set(left)] };
+  },
+});
+
+/** The most joins one hand-over moves: a bot's joins over a workspace's notes. */
+const MAX_HANDED_OVER = 500;
+
+/**
+ * A bot set up again at a new card takes over the joins its earlier card left (Grok Bot, 2026-12-04: a bot moved
+ * between two people's cards, with its old card archived, could not join its own notes under its own name). The
+ * gateway asks this from `setup_bot` / `bind_bot` (`tools/notes/botBind.js`) with the bot's new login, once it is
+ * bound as `name` and only when that login is the card's own person's, so the card is theirs now. `fromGrants` are the
+ * other connections the workspace's object has bound as that bot (`workspaceStore/mailBots.js`): its earlier logins.
+ *
+ * Narrow on purpose: only joins under that one name in that one workspace; never a group chat's; only joins held by a
+ * dead connection (`joinIsDead`) or by one of `fromGrants`, so an agent that merely shares the name keeps its join;
+ * and never another live connection of the same person (a bot may have two logins). Each such join is re-bound to
+ * this login, with its read mark kept and its job and machine dropped; where this login already holds the name on
+ * that note, the old row is removed. Answers how many moved, or `ok: false` for every refusal alike.
+ */
+export const handOverBotJoins = internalMutation({
+  args: { hashedAccessToken: v.string(), workspaceId: v.string(), name: v.string(), fromGrants: v.array(v.string()) },
+  returns: v.union(v.object({ ok: v.literal(true), moved: v.number() }), v.object({ ok: v.literal(false) })),
+  handler: async (ctx, args) => {
+    const refused = { ok: false as const };
+    if (!NAME_RE.test(args.name) || args.name === "everyone" || ROSTER_NAMES.has(args.name) || args.name === CHAT_MAIL_NAME) return refused;
+    // The bot's own login only: never a helper's or a job part's token, which act as another grant.
+    const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
+    if (live === null) return refused;
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
+    if (!target || target.homeOnly === true || target.askerOwn === true) return refused;
+    // Binding a bot is an owner's or an editor's (`botBind.js`); so is taking over its joins.
+    const membership = await getMembership(ctx, target.workspaceId, live.grant.userId);
+    if (membership === null || (membership.role !== "owner" && membership.role !== "editor")) return refused;
+    const rows = await ctx.db
+      .query("noteMailboxes")
+      .withIndex("by_workspace_name", (q) => q.eq("workspaceId", target.workspaceId).eq("name", args.name))
+      .take(MAX_HANDED_OVER);
+    const earlier = new Set(args.fromGrants.slice(0, 50));
+    let moved = 0;
+    for (const row of rows) {
+      if (row.grantId === live.grant._id || row.chatId !== undefined) continue;
+      const dead = await joinIsDead(ctx, row);
+      if (!dead && !earlier.has(row.grantId)) continue;
+      const holder = await ctx.db.get(row.grantId);
+      // The same person's other live connection is that bot's other login: its joins stay its own.
+      if (!dead && holder !== null && holder.userId === live.grant.userId) continue;
+      const already = await ctx.db
+        .query("noteMailboxes")
+        .withIndex("by_workspace_path_name", (q) => q.eq("workspaceId", row.workspaceId).eq("path", row.path).eq("name", row.name))
+        .filter((q) => q.eq(q.field("grantId"), live.grant._id))
+        .first();
+      if (already !== null) await ctx.db.delete(row._id);
+      else await ctx.db.patch(row._id, { grantId: live.grant._id, jobId: undefined, machineId: undefined });
+      moved += 1;
+    }
+    return { ok: true as const, moved };
   },
 });
 
@@ -250,16 +376,21 @@ export const jobMailboxes = internalQuery({
   ),
   handler: async (ctx, args) => {
     if (!args.path || args.path.length > MAX_PATH) return [];
+    // The note's mailboxes first: most notes mail lands on have none a job or machine joined, and then the answer is
+    // empty whoever asks, so the grant's reach (several reads) is resolved only when there is something to judge.
+    const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
+    if (workspaceId === null) return [];
+    const rows = await ctx.db
+      .query("noteMailboxes")
+      .withIndex("by_workspace_path_name", (q) => q.eq("workspaceId", workspaceId).eq("path", args.path))
+      .collect();
+    if (rows.length === 0) return [];
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return [];
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === workspaceId);
     if (!target) return [];
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return [];
     if (target.askerOwn === true) return [];
-    const rows = await ctx.db
-      .query("noteMailboxes")
-      .withIndex("by_workspace_path_name", (q) => q.eq("workspaceId", target.workspaceId).eq("path", args.path))
-      .collect();
     const out: Array<{
       mailboxId: string;
       name: string;
@@ -318,7 +449,7 @@ export const askTexMail = internalMutation({
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return null;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return null;
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
     if (!target || target.askerOwn === true) return null;
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return null;
     const row = await ctx.db
@@ -393,7 +524,7 @@ async function chatSeatMailbox(
   chatId: Id<"textGroups">,
   args: { workspaceId: string; path: string; mailboxId: string },
 ): Promise<string | null> {
-  const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+  const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
   if (!target || target.askerOwn === true) return null;
   if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return null;
   const existing = await ctx.db
@@ -435,7 +566,7 @@ export const askChatMail = internalMutation({
     if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId)) return false;
     const live = await mailGrant(ctx, args.hashedAccessToken);
     if (live === null) return false;
-    const target = addressable(await contextsForGrant(ctx, live)).find((entry) => entry.workspaceId === args.workspaceId);
+    const target = addressable(await contextsForGrant(ctx, live, NO_NAMES)).find((entry) => entry.workspaceId === args.workspaceId);
     if (!target || target.askerOwn === true) return false;
     if (target.homeOnly === true && !(typeof target.chatHome === "string" && args.path.startsWith(`${target.chatHome}/`))) return false;
     const row = await ctx.db

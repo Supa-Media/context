@@ -23,12 +23,20 @@
  * What it keeps: paths, times, outcomes and percentages. Never a routine's words or a message.
  */
 
+import { botScorecards } from "./botScorecard.js";
+import { botFeedback } from "./botFeedback.js";
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import areaBotsLib from "../../../../packages/shared/src/areaBots.cjs";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { botOfArea, areaOfMailNote } from "./botMail.js";
 import { botInbox } from "./botInbox.js";
 import { botDirectory } from "./botDirectory.js";
 
+const { cardMailName } = botFolders;
+const { mailJoinName } = areaBotsLib;
+/** How far back the app's bot panel is shown kudos and critiques. */
+const FEEDBACK_SHOWN_MS = 30 * 24 * 60 * 60 * 1000;
 const { MAX_AREA_ROUTINES, DEFAULT_ROUTINE_ZONE, areaRoutineOf, areaRoutineNext, botCapIn, botCardPaths, parseWorksIn, weekOf } = areaRoutines;
 const { parseMail } = mail;
 
@@ -113,6 +121,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
   const bots = botDirectory({ rows, facts, areasRoot, now });
+  // Peer kudos and critiques (`botFeedback.js`), kept beside the bots' mail history and read only by the app.
+  const feedback = botFeedback(sql, { now });
 
   /** The bot's card, as its person wrote it: `{works}`, its caps (null when it lists nothing). */
   function cardOf(bot, root) {
@@ -287,6 +297,17 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
   return {
     /** The bot cards, read as `botDirectory.js` reads them. */
     bots,
+    /** Peer kudos and critiques (`botFeedback.js`). */
+    feedback,
+    /**
+     * One bot's kudos or critique for another, named as its card or mail name: `{given, why?}`. The recipient must be a
+     * bot with a card here ("no_bot" otherwise); both are kept by mail name.
+     */
+    giveFeedback({ giver, to, kind, reason, evidence, link = null }) {
+      const card = typeof to === "string" && to.trim() !== "" ? bots.cardOf(to.trim()) : null;
+      if (card === null) return { given: false, why: "no_bot" };
+      return feedback.give({ giver: typeof giver === "string" ? mailJoinName(giver) : "", recipient: cardMailName(card), kind, reason, evidence, link });
+    },
     noted(key, change) {
       const match = typeof key === "string" ? NOTE_KEY.exec(key) : null;
       if (match === null || change?.changed !== true) return;
@@ -378,7 +399,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
      * What a reader is shown: each routine and each bot's week, judged path by path with `sees`. Paths, times,
      * outcomes and percentages only.
      */
-    state(sees = () => true, at = now()) {
+    state(sees = () => true, at = now(), { scorecards = false, feedback: withFeedback = false } = {}) {
       const week = weekOf(at, DEFAULT_ROUTINE_ZONE);
       const routines = all(sql.exec("SELECT path, area, next_at, last_at, last_outcome, last_bot, answered_at, delivered_status, problem FROM ws_area_routines ORDER BY path"))
         .filter((row) => sees(row.path))
@@ -400,7 +421,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
         .filter((row) => sees(`${row.area}/about.md`))
         .map((row) => ({ bot: row.bot, area: row.area, used: Number(row.used) }));
       // When each bot last checked in, and how many items wait for it here (`botInbox.js`).
-      return { week, routines, usage, checks: inbox.checks(), inbox: inbox.counts(sees) };
+      // Each bot's scorecard (`botScorecard.js`), only for the app's bot page, which asks for it.
+      return { week, routines, usage, checks: inbox.checks(), inbox: inbox.counts(sees), ...(scorecards ? { scorecards: botScorecards(sql, { sees, at }) } : {}), ...(withFeedback ? { feedback: feedback.list({ since: at - FEEDBACK_SHOWN_MS, sees }) } : {}) };
     },
   };
 }

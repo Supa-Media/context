@@ -28,6 +28,7 @@ import type { EditorView } from "@codemirror/view";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
 import { commentSheet } from "../comments/sheet";
+import { setBotFaceMap } from "../../faces/botIdentity";
 import { listHost, type ListHostRef, type ListNote, type ListSource, type PropertyValue } from "../listBlock/model";
 import type { NoteLinkRef } from "../noteLinks";
 import { PROTOCOL_VERSION, type ToGuest, type ToHost } from "./protocol";
@@ -48,9 +49,10 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
   const listeners = new Set<() => void>();
   const pendingLoads = new Map<string, (source: ListSource | null) => void>();
   const pendingSets = new Map<string, (error: string | null) => void>();
+  const pendingSheets = new Map<string, (file: { text: string; encrypted: boolean } | null) => void>();
   let token = 0;
 
-  const host = (editable: boolean): ListHostRef["current"] => ({
+  const host = (editable: boolean, readable: boolean): ListHostRef["current"] => ({
     load: (folder, subfolders) =>
       new Promise((resolve) => {
         const id = `l${++token}`;
@@ -69,6 +71,17 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
               const id = `w${++token}`;
               pendingSets.set(id, resolve);
               post({ v: PROTOCOL_VERSION, type: "list-set", token: id, path, key, value });
+            }),
+        }
+      : {}),
+    // An embedded CSV's text (`csvEmbed/`), only where the host said it answers.
+    ...(readable
+      ? {
+          readBody: (path: string) =>
+            new Promise<{ text: string; encrypted: boolean } | null>((resolve) => {
+              const id = `c${++token}`;
+              pendingSheets.set(id, resolve);
+              post({ v: PROTOCOL_VERSION, type: "sheet-load", token: id, path });
             }),
         }
       : {}),
@@ -103,8 +116,13 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           // Nothing in the document changed, but who may comment did.
           view.dispatch({});
           return true;
+        case "bots":
+          // Who a comment's author is, drawn with the bot's logo: the comment cards read this directory (`comments/dom.ts`).
+          setBotFaceMap(message.faces ?? {});
+          view.dispatch({});
+          return true;
         case "lists": {
-          const next = message.available === true ? host(message.editable === true) : null;
+          const next = message.available === true ? host(message.editable === true, message.readable === true) : null;
           if (next === null && lists.current === null) return true;
           lists.current = next;
           redraw(view);
@@ -120,6 +138,13 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           const settle = pendingSets.get(message.token);
           pendingSets.delete(message.token);
           settle?.(typeof message.error === "string" ? message.error : null);
+          return true;
+        }
+        case "sheet-loaded": {
+          const settle = pendingSheets.get(message.token);
+          pendingSheets.delete(message.token);
+          // Checked, not trusted: the text is drawn into the note.
+          settle?.(typeof message.text === "string" ? { text: message.text, encrypted: message.encrypted === true } : null);
           return true;
         }
         case "lists-changed":

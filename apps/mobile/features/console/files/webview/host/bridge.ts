@@ -138,7 +138,7 @@ export interface HostSink extends ExtrasSink {
 }
 
 /** `setCommenter`, `setLists` and `listsChanged` are comments and lists: see `./extras.ts`. */
-export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setLists" | "listsChanged"> {
+export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" | "setLists" | "listsChanged"> {
   /** Authoritative text. A no-op when it is the echo of the last `change`. */
   setDoc: (text: string, revision?: string) => void;
   setRevision: (revision: string) => void;

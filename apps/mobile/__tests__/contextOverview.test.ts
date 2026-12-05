@@ -81,7 +81,7 @@ describe("the overview is six lines, in the order somebody needs them", () => {
   });
 });
 
-describe("the shared-buckets line does not promise a team capture address", () => {
+describe("the shared-buckets line does not promise an email address", () => {
   test("it exists and is marked as not built yet", () => {
     // Unqualified, beside five things that work today, it reads as a sixth.
     expect(SHARED).toBeDefined();
@@ -90,14 +90,6 @@ describe("the shared-buckets line does not promise a team capture address", () =
 
   test("the coming-soon marker is on the glass, not only in the data", () => {
     expect(render()).toContain("coming soon");
-  });
-
-  test("it says outright that a shared context has no address", () => {
-    // Silence is not enough here. A reader who knows their own context has a
-    // capture address will assume a shared one does too, and the refusal in
-    // the control plane is byte-identical to an unclaimed name's — so they
-    // would find out by forwarding mail into a void.
-    expect(SHARED!.body).toMatch(/a shared one has none/i);
   });
 
   test("no line anywhere offers an address on a context that cannot receive mail", () => {

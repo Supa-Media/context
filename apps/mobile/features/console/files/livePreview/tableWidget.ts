@@ -53,6 +53,9 @@ import {
 } from "./gridDom";
 import type { CellRun, TableGrid } from "./tableModel";
 import { showTableSource } from "./writingTable";
+import { csvViewAlign, tableAsCsv, tableRowCount } from "./tableCsvView";
+import { copyText } from "../csvEmbed/fenceWidget";
+import { icon } from "../csvEmbed/icons";
 
 /**
  * A table, drawn as a table — and, while the note can be typed into, edited as
@@ -107,7 +110,11 @@ export class TableGridWidget extends WidgetType {
     private readonly canEdit: boolean,
   ) {
     super();
+    this.align = csvViewAlign(grid);
   }
+
+  /** Each column as drawn: the delimiter row's word, else right for a column of figures (`tableCsvView.ts`). */
+  private readonly align: ReturnType<typeof csvViewAlign>;
 
   /*
     Compared on the table's own text. Like `FormWidget.eq` this is load-bearing
@@ -129,7 +136,7 @@ export class TableGridWidget extends WidgetType {
       one wide table.
     */
     const wrap = document.createElement("div");
-    wrap.className = this.canEdit ? "cm-lp-grid cm-lp-grid-live" : "cm-lp-grid";
+    wrap.className = this.canEdit ? "cm-lp-grid cm-lp-grid-csv cm-lp-grid-live" : "cm-lp-grid cm-lp-grid-csv";
     drawnGrids.set(wrap, { grid: this.grid, canEdit: this.canEdit, focused: null });
 
     /*
@@ -142,7 +149,7 @@ export class TableGridWidget extends WidgetType {
     frame.className = "cm-lp-grid-frame";
     frame.append(this.drawTable(view, wrap));
     if (this.canEdit) frame.append(this.drawAppends(view, wrap));
-    wrap.append(frame);
+    wrap.append(frame, this.drawCaption(wrap));
     return wrap;
   }
 
@@ -184,7 +191,7 @@ export class TableGridWidget extends WidgetType {
     drawnGrids.set(dom, { grid: this.grid, canEdit: this.canEdit, focused: drawn.focused });
 
     if (reshaped) {
-      dom.className = this.canEdit ? "cm-lp-grid cm-lp-grid-live" : "cm-lp-grid";
+      dom.className = this.canEdit ? "cm-lp-grid cm-lp-grid-csv cm-lp-grid-live" : "cm-lp-grid cm-lp-grid-csv";
       const frame = table.parentElement ?? dom;
       /*
         A menu open over a table whose shape has just changed is a menu
@@ -193,6 +200,7 @@ export class TableGridWidget extends WidgetType {
       closeGridMenu();
       frame.replaceChildren(this.drawTable(view, dom));
       if (this.canEdit) frame.append(this.drawAppends(view, dom));
+      this.refreshCount(dom);
       return true;
     }
 
@@ -200,8 +208,9 @@ export class TableGridWidget extends WidgetType {
     this.eachCell((row, column, runs) => {
       const cell = cellElement(dom, row, column);
       if (cell === null || cell === active) return;
-      paintCell(cell, runs, this.grid.align[column] ?? null);
+      paintCell(cell, runs, this.align[column] ?? null);
     });
+    this.refreshCount(dom);
     return true;
   }
 
@@ -271,6 +280,42 @@ export class TableGridWidget extends WidgetType {
     return table;
   }
 
+  /**
+   * The CSV view's caption, under the frame: `table · N rows` and Copy CSV, which copies the table as it is now
+   * (read from the drawn grid, so a row typed a moment ago is in it). Nothing here writes to the note.
+   */
+  private drawCaption(wrap: HTMLElement): HTMLElement {
+    const caption = document.createElement("div");
+    caption.className = "cm-lp-csv-cap cm-lp-grid-cap";
+    const label = document.createElement("span");
+    label.className = "cm-lp-csv-path";
+    label.textContent = "table";
+    const count = document.createElement("span");
+    count.className = "cm-lp-csv-count cm-lp-grid-count";
+    count.textContent = `\u00b7 ${tableRowCount(this.grid)}`;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "cm-lp-csv-open cm-lp-csv-copy";
+    copy.textContent = "Copy CSV";
+    copy.addEventListener("mousedown", (event) => event.preventDefault());
+    copy.addEventListener("click", (event) => {
+      event.preventDefault();
+      const grid = drawnGrids.get(wrap)?.grid ?? this.grid;
+      void copyText(tableAsCsv(grid)).then((done) => {
+        copy.textContent = done ? "Copied" : "Copy failed";
+        setTimeout(() => (copy.textContent = "Copy CSV"), 1500);
+      });
+    });
+    caption.append(icon("table"), label, count, copy);
+    return caption;
+  }
+
+  /** The caption's count, brought up to date when a row is added or taken away. */
+  private refreshCount(dom: HTMLElement): void {
+    const count = dom.querySelector(".cm-lp-grid-count");
+    if (count !== null) count.textContent = `\u00b7 ${tableRowCount(this.grid)}`;
+  }
+
   private drawCell(
     view: EditorView,
     wrap: HTMLElement,
@@ -282,7 +327,7 @@ export class TableGridWidget extends WidgetType {
     const cell = document.createElement(tag);
     cell.dataset.lpRow = String(row);
     cell.dataset.lpColumn = String(column);
-    paintCell(cell, runs, this.grid.align[column] ?? null);
+    paintCell(cell, runs, this.align[column] ?? null);
 
     /*
       A column GFM padded into a short row has no characters in the file, so

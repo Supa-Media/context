@@ -4,8 +4,9 @@
  * line in an area's mail (`apps/mcp/src/workspaceStore/botMail.js`), with nobody signed in.
  *
  * What a caller holding only that secret can do here: make a bot that already has a webhook in that workspace hear
- * "mail arrived" for a path under its area's `mail/`, or "a routine is due" (`type: "routine"`) for a path under its
- * area's `routines/`, within the bot's hourly allowance. It reads nothing back: no
+ * "mail arrived" for a path under its area's `mail/`, "a routine is due" (`type: "routine"`) for a path under its
+ * area's `routines/`, or "you were tagged in a comment" (`type: "comment"`) on a note path and a thread id, within the
+ * bot's hourly allowance. It reads nothing back: no
  * address, no key, no note. See `functions/botHooks.ts`.
  */
 
@@ -15,18 +16,44 @@ import { json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { hashToken } from "../crypto";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 
+/** A mail line's thread id and topic (`projects/mail-threading`), when they are well formed; nothing otherwise. */
+function threadOf(body: Record<string, unknown>, type: "mail" | "routine"): { thread?: string; topic?: string } {
+  const thread = stringField(body, "thread");
+  if (type !== "mail" || thread === null || !/^t_[a-z0-9]{4}$/.test(thread)) return {};
+  const topic = stringField(body, "topic");
+  return topic !== null && topic.length <= 80 && !/[\u0000-\u001f]/.test(topic) ? { thread, topic } : { thread };
+}
+
+/**
+ * A comment's key (`<thread>|<author>|<at>`, `apps/mcp/src/workspaceStore/commentTags.js`), the webhook call's
+ * idempotency key, when it is well formed; nothing otherwise.
+ */
+function commentIdOf(body: Record<string, unknown>): { comment_id?: string } {
+  const comment = stringField(body, "comment");
+  return comment !== null && comment.length <= 200 && !/[\u0000-\u001f]/.test(comment) ? { comment_id: comment } : {};
+}
+
 export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
-  const fields = { workspaceId: stringField(body, "workspaceId"), bot: stringField(body, "bot"), area: stringField(body, "area"), note: stringField(body, "note"), from: stringField(body, "from") };
+  // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note. A
+  // comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) names any note and its thread, no area.
+  const said = stringField(body, "type");
+  const type = said === "routine" ? "routine" : said === "comment" ? "comment" : "mail";
+  const fields = {
+    workspaceId: stringField(body, "workspaceId"),
+    bot: stringField(body, "bot"),
+    area: type === "comment" ? "" : stringField(body, "area"),
+    note: stringField(body, "note"),
+    from: stringField(body, "from"),
+    thread: type === "comment" ? stringField(body, "thread") : "",
+  };
   if (Object.values(fields).some((value) => value === null)) return json({ ok: false, status: 0 });
-  const { workspaceId, bot, area, note, from } = fields as Record<keyof typeof fields, string>;
-  // An area's routine that came due (`apps/mcp/src/workspaceStore/areaRoutines.js`): its note is the routine note.
-  const type = stringField(body, "type") === "routine" ? "routine" : "mail";
-  const cleared = await ctx.runMutation(internal.functions.botHooks.authorizeObjectMail, { workspaceId, bot, area, note, from, type });
+  const { workspaceId, bot, area, note, from, thread } = fields as Record<keyof typeof fields, string>;
+  const cleared = await ctx.runMutation(internal.functions.botHooks.authorizeObjectMail, { workspaceId, bot, area, note, from, type, ...(type === "comment" ? { thread } : {}) });
   if (cleared === null) return json({ ok: false, status: 0 });
   const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
     workspaceId: cleared.workspaceId,
     bot,
-    payload: { type, workspace: cleared.workspace, bot, from, area, note },
+    payload: { type, workspace: cleared.workspace, bot, from, area, note, ...(type === "comment" ? { thread, ...commentIdOf(body) } : threadOf(body, type)) },
   });
   return json(result);
 }

@@ -36,7 +36,7 @@
  *
  * Run (the workflow does):
  *   node scripts/secrets-sync-plan.mjs secret-allowlist <env> <out.json>
- *   node scripts/secrets-sync-plan.mjs variables <env> --vault Context [--dry-run] [--prune]
+ *   node scripts/secrets-sync-plan.mjs variables <env> --vault Context [--dry-run] [--prune] [--allow-flag-off]
  * Tests: `node --test scripts/secrets-sync-plan.test.mjs`
  */
 import { execFileSync } from "node:child_process";
@@ -122,16 +122,17 @@ export function isNotFound(message) {
  *
  * `io` is injected so the tests never touch 1Password or GitHub:
  *   read(ref) -> string (throws with the CLI's message on failure)
- *   listVariables(env) -> string[]
+ *   listVariables(env) -> string[], getVariable(env, name) -> string | null
  *   setVariable(env, name, value), deleteVariable(env, name)
  *   log(line), sleep(ms)
  */
-export async function syncVariables({ cfg, env, vault, dryRun, prune, io, attempts = 3 }) {
+export async function syncVariables({ cfg, env, vault, dryRun, prune, allowFlagOff = false, io, attempts = 3 }) {
   const wanted = variablesFor(cfg, env);
   const present = new Set(await io.listVariables(env));
   const plan = [];
   const missingRequired = [];
   const readErrors = [];
+  const flagsOff = [];
 
   for (const { name, required } of wanted) {
     const ref = `op://${vault}/${name}/${env}`;
@@ -159,14 +160,18 @@ export async function syncVariables({ cfg, env, vault, dryRun, prune, io, attemp
       readErrors.push(name);
       io.log(`  ERROR   ${name} (could not read from 1Password)`);
     } else if (outcome.status === "found") {
+      // The vault against what the environment holds now, name by name: a value never printed, only whether it moves.
+      const live = present.has(name) ? await io.getVariable(env, name) : null;
+      if (isSwitchOff(name, live, outcome.value)) flagsOff.push(name);
       plan.push({ action: "set", name, value: outcome.value });
-      io.log(`  SET     ${name}${present.has(name) ? "" : " (new)"}`);
+      io.log(`  SET     ${name}${!present.has(name) ? " (new)" : live === outcome.value ? " (same)" : " (changes)"}`);
     } else if (required) {
       missingRequired.push(name);
       io.log(`  MISSING ${name} (required)`);
     } else if (!present.has(name)) {
       io.log(`  ABSENT  ${name} (not in GitHub either)`);
     } else if (prune) {
+      if (isSwitchOff(name, await io.getVariable(env, name), null)) flagsOff.push(name);
       plan.push({ action: "delete", name });
       io.log(`  ABSENT  ${name} (will prune from GitHub)`);
     } else {
@@ -174,22 +179,35 @@ export async function syncVariables({ cfg, env, vault, dryRun, prune, io, attemp
     }
   }
 
-  if (missingRequired.length > 0 || readErrors.length > 0) {
+  const refusedOff = allowFlagOff ? [] : flagsOff;
+  if (flagsOff.length && allowFlagOff) io.log(`Turning off on the run's override: ${flagsOff.join(", ")}`);
+  if (missingRequired.length > 0 || readErrors.length > 0 || refusedOff.length > 0) {
     if (missingRequired.length) io.log(`Missing required variables: ${missingRequired.join(", ")}`);
     if (readErrors.length) io.log(`Unreadable variables: ${readErrors.join(", ")}`);
+    if (refusedOff.length)
+      io.log(`Would turn off ${refusedOff.join(", ")}, which ${env} has on: fix the vault's ${env} field, or rerun with allow-flag-off.`);
     io.log("Nothing was written.");
-    return { ok: false, plan, missingRequired, readErrors };
+    return { ok: false, plan, missingRequired, readErrors, flagsOff };
   }
   if (dryRun) {
     io.log(`Dry run: ${plan.length} change(s) planned for ${env}, nothing written.`);
-    return { ok: true, plan, missingRequired, readErrors };
+    return { ok: true, plan, missingRequired, readErrors, flagsOff };
   }
   for (const step of plan) {
     if (step.action === "set") await io.setVariable(env, step.name, step.value);
     else await io.deleteVariable(env, step.name);
   }
   io.log(`Wrote ${plan.length} variable change(s) to ${env}.`);
-  return { ok: true, plan, missingRequired, readErrors };
+  return { ok: true, plan, missingRequired, readErrors, flagsOff };
+}
+
+/**
+ * A product switch (`*_CONNECT_ENABLED`) the environment has on that a sync would turn off or delete. The vault
+ * is the source of truth, but on 2026-12-01 a staging sync copied the vault's stale "false" over a working "true"
+ * and turned Gmail and Calendar connects off on staging; so turning one off takes the run's explicit override.
+ */
+export function isSwitchOff(name, live, next) {
+  return /_CONNECT_ENABLED$/.test(name) && live === "true" && next !== "true";
 }
 
 /** The real CLIs. Values go over stdin; nothing here prints one. */
@@ -206,6 +224,14 @@ export function cliIo(repo) {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
       }),
+    getVariable: async (env, name) => {
+      try {
+        return gh(["variable", "get", name, "--env", env]).replace(/\n$/, "");
+      } catch (error) {
+        if (/not found|HTTP 404/i.test(String(error?.stderr ?? error?.message ?? ""))) return null;
+        throw error;
+      }
+    },
     listVariables: async (env) =>
       gh(["variable", "list", "--env", env, "--json", "name", "-q", ".[].name"])
         .split("\n")
@@ -249,6 +275,7 @@ async function main(argv) {
       vault,
       dryRun: flag("--dry-run"),
       prune: flag("--prune"),
+      allowFlagOff: flag("--allow-flag-off"),
       io: cliIo(repo),
     });
     if (!result.ok) process.exit(1);

@@ -51,7 +51,7 @@ const WAYS: readonly { id: Way; label: string }[] = [
 
 export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPath, chooseMany }: BotSetupProps) {
   const styles = useThemedStyles(makeStyles);
-  const row = useBotHookRow(bot.name);
+  const row = useBotHookRow(bot.slug);
   const mayChange = canEdit && (bot.mine || row?.canReplace === true);
   const [chosen, setChosen] = useState<Way | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -95,7 +95,7 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
     ) : workspaceId === undefined || workspaceId === "" ? (
       saved || mayChange ? null : <Text variant="treeMeta" style={styles.muted}>No webhook yet.</Text>
     ) : (
-      <BotHookFields workspaceId={workspaceId} bot={bot.name} canEdit={mayChange} {...(promptOpen ? {} : { extra: <CopyPrompt text={prompt} /> })} />
+      <BotHookFields workspaceId={workspaceId} bot={bot.slug} label={bot.name} canEdit={mayChange} {...(promptOpen ? {} : { extra: <CopyPrompt text={prompt} /> })} />
     );
 
   return (

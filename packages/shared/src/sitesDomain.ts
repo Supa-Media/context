@@ -2,9 +2,10 @@
  * The sites domain: every workspace's published website at
  * `<handle>.ctxlc.site`, beside `context.lc/@handle`.
  *
- * A domain of its own, on the Public Suffix List, so each site is its own
- * origin and nothing a site ever runs shares one with `context.lc`, where
- * people are signed in. It serves exactly what `context.lc/@handle` serves:
+ * A domain of its own, so each site is its own origin and nothing a site
+ * ever runs shares one with `context.lc`, where people are signed in. It is
+ * not on the Public Suffix List (docs/decisions/websites/sites-domain.md), so
+ * the router never sets or passes on a cookie there. It serves exactly what `context.lc/@handle` serves:
  * the same release, narrowed by the same `privacy.md`. The address publishes
  * nothing that was not already published.
  *

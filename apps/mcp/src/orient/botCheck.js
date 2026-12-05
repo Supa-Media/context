@@ -6,7 +6,9 @@
  * The workspace object records the check and hands back what waits for the bot in notes this connection may read
  * (`workspaceStore/botInbox.js`, `store/objectBots.js` `check`). The answer is one line when nothing is new, and
  * otherwise one line per note: who and when, or the routine's name, and its path. Never a message's words: the bot
- * opens what it wants with fetch, or a whole area with `orient { area }`.
+ * opens what it wants with fetch, or a whole area with `orient { area }`. The one exception is a comment that tagged
+ * the bot (`workspaceStore/commentTags.js`): its words come with it, read from a note this connection may read, since
+ * a tag is short and asked of this bot by name.
  *
  * Its first check-in, and the first after `FULL_AFTER_MS` without one, is answered with the full holder answer
  * instead: how Context works and every area it holds, once a working session (Dev, 2026-11-27: "the full orient does
@@ -16,6 +18,8 @@
 import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { toolError, toolText } from "../tools/results.js";
 import { boundBotsOf } from "../mail/boundBot.js";
+import { CHECK_ANSWER_LINE } from "./botMailRules.js";
+import { threadsMovedLines } from "./mailThreads.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
@@ -32,11 +36,31 @@ const routineName = (path) => withoutTextExtension(String(path).split("/").pop()
 
 /** One item as a line: paths, names and times only, whatever else the item carries. */
 function itemLine(item) {
+  if (item.kind === "comment") return commentLine(item);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
   const area = typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : "";
-  return `- ${item.ask === true ? "ask (an answer is owed)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}`;
+  return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}`;
+}
+
+/**
+ * A comment that tagged the bot: who, when, the note and the thread, and the words that tagged it, which the workspace
+ * object read from a note this connection may read (`workspaceStore/commentTags.js`), and how to answer in the thread.
+ */
+function commentLine(item) {
+  const sender = typeof item.from === "string" && item.from !== "" ? ` by ${item.from}` : "";
+  const at = when(item.at);
+  const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
+  const words = typeof item.text === "string" && item.text !== "" ? `: ${quoted(item.text)}` : "";
+  const answer = thread === null ? "" : `\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`;
+  // A mention of a person whose card names this bot as their delegate (`workspaceStore/commentRecipients.js`): the
+  // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
+  const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their delegate)` : "";
+  const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
+  // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
+  const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
+  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf) {
@@ -68,8 +92,10 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     [
       `${items.length} new for ${bot}:`,
       ...items.map(itemLine),
+      // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
+      ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,
-      "Answer in the note each line names, as a line of mail there: that is what tells the sender and clears it here.",
+      CHECK_ANSWER_LINE,
     ].join("\n"),
   );
 }

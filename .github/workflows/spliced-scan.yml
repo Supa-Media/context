@@ -1,0 +1,233 @@
+# The splice scan, run once (Steve Jobs' scope (b) and Reviewer's shape, 2026-12-02;
+# `apps/convex/functions/splicedScan.ts`). Manual only, from main only.
+#
+# `preflight` reads, and changes nothing: how many rows the scan's two tables
+# hold and whether the full scope is turned on, as counts and set/unset only.
+# It fails closed: every read runs under `set -e`, and a positive control (the
+# `workspaces` table must answer a row) proves the deployment was read at all.
+# `run` checks the same first, then calls `functions/splicedScan:run` until it
+# answers done, as the first staff address. The public log gets only done,
+# clean, how many workspaces failed and how many for each reason code. The
+# totals, the histogram and the failed workspaces' ids are sealed to the public
+# key passed in (`packages/sandbox/src/agent-sign-in.mjs` keygen), so only
+# whoever holds its private key reads them. Nothing printed names a workspace
+# or a note: this repository is public, and so is this log.
+#
+# To read the sealed line, call `unseal(line, privateKey)` from
+# agent-sign-in.mjs: its `open` command takes only sign-in payloads and fails
+# on this one ("Invalid URL").
+#
+# The one run is done (2026-12-02), and the gateway's scan door and the control
+# plane's /gateway/scan/open were removed after it (Architect). `run` cannot
+# scan anything until that pull request is reverted, which needs Billy's and
+# Architect's written yes first.
+#
+# Scope `full` (Billy for Sayo, 2026-12-02, option A): every workspace's
+# activity.md, form responses, gateway meeting notes and inbox captures, private
+# notes in, sealed notes out, counts only. A `full` run turns SPLICED_SCAN_FULL
+# on for the run alone and removes it after, whatever the run's outcome; the
+# preflight still requires it unset at the start.
+name: Splice scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which deployment."
+        type: choice
+        options: [staging, production]
+        default: production
+      mode:
+        description: "preflight reads only; run scans."
+        type: choice
+        options: [preflight, run]
+        default: preflight
+      scope:
+        description: "For run: activity, or full (every workspace's activity, forms, meeting notes and inbox captures)."
+        type: choice
+        options: [activity, full]
+        default: activity
+      accept_earlier_failures:
+        description: "For run: carry on a run that already counts failed workspaces (only with Billy's yes). Off, such a run is refused."
+        type: boolean
+        default: false
+      public_key:
+        description: "For run: the 43-character public key `agent-sign-in.mjs keygen` printed; the totals are sealed to it."
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spliced-scan-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    # A dispatch from any other branch would run that branch's copy of this file with the deployment's key.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Who and which run
+        env:
+          ACTOR: ${{ github.actor }}
+          RUN_ID: ${{ github.run_id }}
+        run: echo "dispatched by $ACTOR, run $RUN_ID"
+
+      - name: Preflight
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          MODE: ${{ inputs.mode }}
+          ACCEPT_FAILED: ${{ inputs.accept_earlier_failures }}
+        run: |
+          set -euo pipefail
+          # Rows only counted, never printed: a row names a workspace. A failed read fails the job (`set -e` on the capture).
+          rows() {
+            local out
+            # `set -e` does not reach inside $(...): a failed read must return, or it would count as 0 rows.
+            out=$(npx convex data "$1" --limit 1 --format jsonl 2>/dev/null) || return 1
+            printf '%s\n' "$out" | grep -c '^{' || true
+          }
+          if [ "$(rows workspaces)" != "1" ]; then echo "::error::cannot read the deployment"; exit 1; fi
+          tables=$(npx convex data 2>/dev/null)
+          for table in scanTickets splicedScanRuns; do
+            grep -qw "$table" <<<"$tables" || { echo "::error::no $table table on this deployment"; exit 1; }
+          done
+          tickets=$(rows scanTickets)
+          runs=$(rows splicedScanRuns)
+          if [ "$runs" != "0" ]; then
+            # Where an earlier run stands, as its status and two counts: never its totals, which only the sealed line carries.
+            state=$(npx convex data splicedScanRuns --limit 5 --format jsonl 2>/dev/null) || { echo "::error::cannot read splicedScanRuns"; exit 1; }
+            printf '%s\n' "$state" | grep '^{' | jq -c '{status, scope, workspacesScanned, workspacesFailed}'
+            # A run that already counts failed workspaces is never clean: carrying it on is a decision, not a default.
+            earlier=$(printf '%s\n' "$state" | grep '^{' | jq -s '[.[] | select(.status == "running") | .workspacesFailed] | add // 0')
+            if [ "$MODE" = "run" ] && [ "$earlier" != "0" ] && [ "$ACCEPT_FAILED" != "true" ]; then echo "::error::the running scan already counts failed workspaces; pass accept_earlier_failures only with Billy's yes"; exit 1; fi
+          fi
+          listed=$(npx convex env list 2>/dev/null)
+          # Positive control: a blank list must not read as "unset". The scan's staff check needs ADMIN_EMAILS.
+          if [ "$(printf '%s\n' "$listed" | grep -c '^ADMIN_EMAILS=' || true)" = "0" ]; then echo "::error::cannot read the deployment's environment"; exit 1; fi
+          flag=$(printf '%s\n' "$listed" | grep -c '^SPLICED_SCAN_FULL=' || true)
+          if [ "$flag" = "0" ]; then full=unset; else full=set; fi
+          echo "preflight: scanTickets=$tickets splicedScanRuns=$runs SPLICED_SCAN_FULL=$full"
+          # In preflight, both tables empty is the check that a schema push adding a required field can land.
+          if [ "$MODE" = "preflight" ] && { [ "$tickets" != "0" ] || [ "$runs" != "0" ]; }; then echo "::error::the scan's tables are not empty"; exit 1; fi
+          # Unset at the start for either scope: a full run sets it itself and removes it after.
+          if [ "$full" = "set" ]; then echo "::error::SPLICED_SCAN_FULL is set; it must be unset before a run"; exit 1; fi
+
+      - name: Check the run's inputs
+        # Before the flag is turned on, so a bad key, scope or seal never leaves it set even briefly.
+        if: ${{ inputs.mode == 'run' }}
+        working-directory: apps/convex
+        env:
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          if ! grep -Eqx '[A-Za-z0-9_-]{43}' <<<"$PUBLIC_KEY"; then echo "::error::pass the public key agent-sign-in.mjs keygen printed"; exit 1; fi
+          operator=$(printf '%s' "$ADMIN_EMAILS" | cut -d, -f1 | tr -d ' ')
+          if [ -z "$operator" ]; then echo "::error::no staff address"; exit 1; fi
+          case "$SCOPE" in activity|full) ;; *) echo "::error::unknown scope"; exit 1;; esac
+          # One helper for the probe and the final seal, so the probe proves what seals the totals.
+          seal_stdin() { node ../../scripts/splice-scan-seal.mjs; }
+          # The scan runs once, so the seal is proven on an empty object before it starts, never found broken after.
+          probe=$(echo '{}' | seal_stdin)
+          grep -q '^AGENT_SIGN_IN v1\.' <<<"$probe" || { echo "::error::the totals could not be sealed"; exit 1; }
+          echo "inputs ok, seal probe ok"
+
+      - name: Turn on the full scope
+        if: ${{ inputs.mode == 'run' && inputs.scope == 'full' }}
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          # The code accepts exactly "on".
+          npx convex env set SPLICED_SCAN_FULL on >/dev/null 2>&1
+          echo "SPLICED_SCAN_FULL=set"
+
+      - name: Run
+        if: ${{ inputs.mode == 'run' }}
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          PUBLIC_KEY: ${{ inputs.public_key }}
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          operator=$(printf '%s' "$ADMIN_EMAILS" | cut -d, -f1 | tr -d ' ')
+          echo "::add-mask::$operator"
+          args=$(jq -nc --arg e "$operator" --arg s "$SCOPE" '{operatorEmail: $e, scope: $s}')
+          # One helper for the probe and the final seal, so the probe proves what seals the totals.
+          seal_stdin() { node ../../scripts/splice-scan-seal.mjs; }
+          # A call that comes back empty (the CLI stopped waiting at five minutes) or IN_PROGRESS is still running on the
+          # deployment: wait for its lease, then carry on. Six waits with no workspace added is a stuck run, not a slow one.
+          scanned_now() {
+            { npx convex data splicedScanRuns --limit 5 --format jsonl 2>/dev/null || true; } | { grep '^{' || true; } | jq -s '[.[] | .workspacesScanned + .workspacesFailed] | add // 0'
+          }
+          waits=0
+          lost=0
+          seen=$(scanned_now)
+          for call in $(seq 1 400); do
+            # stderr is dropped: `convex run` prints the function's own log lines there (`scripts/check-convex-run-stderr.mjs`).
+            answer=$(npx convex run functions/splicedScan:run "$args" 2>/dev/null) || answer=""
+            error=$(printf '%s' "$answer" | jq -r '.error // empty' 2>/dev/null || true)
+            if [ -z "$answer" ] || [ "$error" = "IN_PROGRESS" ]; then
+              [ -z "$answer" ] && lost=1
+              now=$(scanned_now)
+              if [ "$now" != "$seen" ]; then seen=$now; waits=0; fi
+              waits=$((waits + 1))
+              echo "call $call: ${error:-no answer}, wait $waits of 6"
+              if [ "$waits" -ge 6 ]; then echo "::error::the run is stuck"; exit 1; fi
+              sleep 180
+              continue
+            fi
+            waits=0
+            # The call that finished the run may be the one whose answer the CLI dropped: read the result instead, once.
+            if [ "$error" = "ALREADY_RUN" ] && [ "$lost" = "1" ]; then
+              answer=$(npx convex run functions/splicedScan:result "$(jq -nc --arg e "$operator" '{operatorEmail: $e}')" 2>/dev/null)
+              error=$(printf '%s' "$answer" | jq -r '.error // empty' 2>/dev/null || true)
+            fi
+            if [ "$(printf '%s' "$answer" | jq -r '.ok')" != "true" ]; then echo "refused: ${error:-unknown}"; exit 1; fi
+            if [ "$(echo "$answer" | jq -r '.done')" = "true" ]; then
+              # Failures as counts per reason code only: never an id in the public log.
+              echo "done: $(echo "$answer" | jq -c '{done, clean, workspacesFailed, failedByReason}')"
+              # The totals, the histogram, the coverage label and the failed workspaces' ids, sealed: only the key's holder reads them.
+              echo "$answer" | jq -c '{clean, coverage, workspacesScanned, workspacesFailed, failedByReason, totals, histogram, failedWorkspaceIds}' | seal_stdin
+              exit 0
+            fi
+            echo "call $call: $(echo "$answer" | jq -c '{done, workspacesFailed}')"
+          done
+          echo "::error::not done after 400 calls"; exit 1
+
+      - name: Turn off the full scope
+        # Runs whatever happened before it, so the flag never outlives the run.
+        if: ${{ always() && inputs.mode == 'run' && inputs.scope == 'full' }}
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          npx convex env remove SPLICED_SCAN_FULL >/dev/null 2>&1 || true
+          listed=$(npx convex env list 2>/dev/null)
+          if [ "$(printf '%s\n' "$listed" | grep -c '^ADMIN_EMAILS=' || true)" = "0" ]; then echo "::error::cannot read the deployment's environment; check SPLICED_SCAN_FULL by hand"; exit 1; fi
+          # Counted, not `printf | grep -q`: under pipefail a long list closes the pipe early and a set flag would read as gone.
+          if [ "$(printf '%s\n' "$listed" | grep -c '^SPLICED_SCAN_FULL=' || true)" != "0" ]; then echo "::error::SPLICED_SCAN_FULL is still set; remove it by hand"; exit 1; fi
+          echo "SPLICED_SCAN_FULL=unset"

@@ -5,100 +5,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { IdleTimer, type IdleNamespace, type IdleStorage } from "./idle";
 import { BrowseLedger } from "./browserUseLedger";
 import { browseOnBrowserUse, type Drive, type DriveResult } from "./browserUseRoute";
-import { browserUseAllowed, createBrowser, estimatedSessionUsd, sessionSpend } from "./browserUse";
+import { VENDOR_REASONS, browserUseAllowed, createBrowser, estimatedSessionUsd, sessionSpend } from "./browserUse";
 import { BROWSER_USE_CEILING, browseLogRow, capRefusal, effectiveCaps, nyPeriod, summarizeBrowseLog, type BrowseLogRow } from "./browserUsePolicy";
 import { documentForbidden, digestLogs } from "./sessionLogs";
 
-const OWNER = "a".repeat(64);
-const SESSION = "11111111-1111-1111-1111-111111111111";
-
-/** One real IdleTimer behind a namespace, as the Durable Object would be (the lease lives there). */
-function fakeIdle(): IdleNamespace {
-  const data = new Map<string, unknown>();
-  const storage: IdleStorage = {
-    get: async <T>(key: string) => data.get(key) as T | undefined,
-    put: async (key, value) => void data.set(key, value),
-    delete: async (key) => data.delete(key),
-    deleteAll: async () => data.clear(),
-    getAlarm: async () => null,
-    setAlarm: async () => undefined,
-  };
-  const timer = new IdleTimer(storage, {}, (async () => Response.json([])) as typeof fetch);
-  return {
-    idFromName: (name) => ({ name }) as unknown as DurableObjectId,
-    get: () => ({
-      touch: (owner, ms) => timer.touch(owner, ms),
-      claim: (holder, ms) => timer.claim(holder, ms),
-      release: (holder) => timer.release(holder),
-    }),
-  };
-}
-
-function kv(seed: Record<string, unknown> = {}) {
-  const map = new Map<string, unknown>(Object.entries(seed));
-  return {
-    map,
-    async get<T>(key: string) {
-      return map.get(key) as T | undefined;
-    },
-    async put(key: string, value: unknown) {
-      map.set(key, value);
-    },
-    async delete(key: string) {
-      return map.delete(key);
-    },
-  };
-}
-
-function ledgerEnv(book: BrowseLedger, key = "bu_test_key") {
-  return {
-    BROWSER_USE_API_KEY: key,
-    BROWSER_USE_LEDGER: {
-      idFromName: () => ({ toString: () => "browser-use" }) as unknown as DurableObjectId,
-      get: () => book,
-    },
-  };
-}
-
-function vendor(balance: number | "down" = 10) {
-  const calls: Array<{ method: string; url: string; body: unknown }> = [];
-  const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    calls.push({ method, url, body });
-    if (url.endsWith("/api/v2/billing/account")) {
-      if (balance === "down") return new Response("down", { status: 503 });
-      return Response.json({ totalCreditsBalanceUsd: balance });
-    }
-    if (method === "POST" && url.endsWith("/api/v4/browsers")) {
-      return Response.json({ id: SESSION, cdpUrl: `wss://cdp.example/${SESSION}`, liveUrl: "https://live.browser-use.example/secret-view" }, { status: 201 });
-    }
-    if (method === "GET" && /\/api\/v4\/browsers\/[^/]+$/.test(new URL(url).pathname)) {
-      return Response.json({ id: SESSION, status: "stopped", browserCost: "0.010000", proxyCost: "0.002000", proxyUsedMb: "2.5" });
-    }
-    if (method === "PATCH") return Response.json({ ok: true });
-    return new Response("missing", { status: 404 });
-  }) as typeof fetch;
-  return { calls, fetcher };
-}
-
-const page: DriveResult = {
-  ran: [{ do: "goto", ok: true }],
-  page: { url: "https://wwws.airfrance.com/check-in" },
-  captcha: null,
-  captchaKind: null,
-  invisibleCaptcha: false,
-  jar: null,
-};
-
-const driveOk = async () => page;
-const driveThrows = async () => {
-  throw new Error("the page threw");
-};
+import { OWNER, SESSION, driveOk, driveThrows, fakeIdle, kv, ledgerEnv, page, vendor } from "./browserUseTestKit";
 
 describe("caps", () => {
   const caps = { ...BROWSER_USE_CEILING };
@@ -157,7 +70,7 @@ describe("the vendor client", () => {
   it("creates a CDP browser with the job cap and no profile", async () => {
     const api = vendor();
     const session = await createBrowser({ BROWSER_USE_API_KEY: "bu_test_key" }, 15, OWNER, api.fetcher);
-    expect(session).toEqual({ id: SESSION, cdpUrl: `wss://cdp.example/${SESSION}` });
+    expect(session).toEqual({ id: SESSION, cdpUrl: `wss://s1.cdp.browser-use.com/${SESSION}` });
     expect(api.calls[0]).toMatchObject({
       method: "POST",
       url: "https://api.browser-use.com/api/v4/browsers",
@@ -166,6 +79,104 @@ describe("the vendor client", () => {
     expect(api.calls[0].body).not.toHaveProperty("proxyCountryCode");
     expect(JSON.stringify(api.calls[0].body)).not.toContain("profile");
     expect(JSON.stringify(api.calls[0].body)).not.toContain("liveUrl");
+  });
+});
+
+describe("a browser Browser Use would not start", () => {
+  const refusing = (status: number, body: unknown) => {
+    const base = vendor();
+    return (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST" && String(input).endsWith("/api/v4/browsers")) return Response.json(body, { status });
+      return await base.fetcher(input, init);
+    }) as typeof fetch;
+  };
+
+  it("says the vendor's status and its documented reason code, and nothing else it sent", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, { detail: { reason: "api_key_monthly_spend_limit_reached", message: "key bu_live_secret over its limit" } }), driveOk);
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toMatchObject({ provider: "browser-use", fallbackRefused: false, error: "browser-use 402 api_key_monthly_spend_limit_reached" });
+    expect(JSON.stringify(body)).not.toContain("secret");
+  });
+
+  it("says a concurrency limit by its status alone when no reason code comes", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(429, { detail: "Too many concurrent active sessions. Please wait" }), driveOk);
+    expect(await response.json()).toMatchObject({ error: "browser-use 429" });
+  });
+
+  it("drops a reason that is not a plain code", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, { reason: "Owner a1b2 has https://x.example/secret" }), driveOk);
+    expect(await response.json()).toMatchObject({ error: "browser-use 402" });
+  });
+
+  it("says a browser that came with no CDP url, and stops it", async () => {
+    const stops: string[] = [];
+    const base = refusing(201, { id: SESSION, status: "active", cdpUrl: null });
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH" && String(input).endsWith(`/api/v4/browsers/${SESSION}`)) stops.push(String(init.body));
+      return await base(input, init);
+    }) as typeof fetch;
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, fetcher, driveOk);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "browser-use gave no session cdp_null" });
+    // A browser the vendor started and we could not use is stopped, not left to bill until its timeout.
+    expect(stops).toEqual([JSON.stringify({ action: "stop" })]);
+  });
+
+  it("keeps each reason code the vendor documents", async () => {
+    for (const reason of VENDOR_REASONS) {
+      const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, { reason, detail: "words" }), driveOk);
+      expect(await response.json()).toMatchObject({ error: `browser-use 402 ${reason}` });
+    }
+  });
+
+  it("never says a snake_case token the vendor does not document, at the top or in detail", async () => {
+    for (const body of [{ reason: "owner_jane_doe" }, { detail: { reason: "account_acme_widgets" } }, { reason: "insufficient_credits_for_jane" }, { reason: "Insufficient_credits" }]) {
+      const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, refusing(402, body), driveOk);
+      const json = await response.json();
+      expect(json).toMatchObject({ error: "browser-use 402" });
+      expect(JSON.stringify(json)).not.toMatch(/jane|acme|owner_|Insufficient/);
+    }
+  });
+
+  const stopsOn = (status: number, body: unknown) => {
+    const stops: string[] = [];
+    const elsewhere: string[] = [];
+    const base = refusing(status, body);
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "PATCH" && url.endsWith(`/api/v4/browsers/${SESSION}`)) stops.push(String(init.body));
+      if (!url.startsWith("https://api.browser-use.com/")) elsewhere.push(url);
+      return await base(input, init);
+    }) as typeof fetch;
+    return { fetcher, stops, elsewhere };
+  };
+
+  it("names the shape of a CDP url it cannot use, never the url, and stops that browser exactly once", async () => {
+    for (const [cdpUrl, shape] of [["http://s1.cdp.browser-use.com/s3cr3t", "cdp_other"], ["ws://s1.cdp.browser-use.com/s3cr3t", "cdp_ws"], ["s1.cdp.browser-use.com/s3cr3t", "cdp_other"], ["https://evil.example/s3cr3t", "cdp_host"]] as const) {
+      const api = stopsOn(201, { id: SESSION, cdpUrl });
+      const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, api.fetcher, driveOk);
+      const body = await response.json();
+      expect(body).toMatchObject({ error: `browser-use gave no session ${shape}` });
+      expect(JSON.stringify(body)).not.toContain("s3cr3t");
+      expect(api.stops).toEqual([JSON.stringify({ action: "stop" })]);
+      expect(api.elsewhere).toEqual([]);
+    }
+  });
+
+  it("says an id it cannot use, and stops nothing", async () => {
+    const api = stopsOn(201, { id: "../x", cdpUrl: "https://s1.cdp.browser-use.com/x" });
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, api.fetcher, driveOk);
+    expect(await response.json()).toMatchObject({ error: "browser-use gave no session no_id" });
+    expect(api.stops).toEqual([]);
+    // Nothing is fetched from a CDP url that came with no usable id.
+    expect(api.elsewhere).toEqual([]);
+  });
+
+  it("keeps the old words for a page that threw, after the browser started", async () => {
+    const response = await browseOnBrowserUse(ledgerEnv(new BrowseLedger(kv())), "/browse", { owner: OWNER, steps: [{ do: "read" }] }, vendor().fetcher, driveThrows);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: "the browser could not do that" });
   });
 });
 
@@ -328,7 +339,7 @@ describe("browseOnBrowserUse", () => {
         balanceReads += 1;
         return Response.json({ totalCreditsBalanceUsd: balanceReads === 1 ? 4.977575 : 4.967575 });
       }
-      if (method === "POST" && url.endsWith("/api/v4/browsers")) return Response.json({ id: SESSION, cdpUrl: `wss://cdp.example/${SESSION}` }, { status: 201 });
+      if (method === "POST" && url.endsWith("/api/v4/browsers")) return Response.json({ id: SESSION, cdpUrl: `wss://s1.cdp.browser-use.com/${SESSION}` }, { status: 201 });
       if (method === "PATCH") return Response.json({ ok: true });
       if (method === "GET" && url.includes("/api/v4/browsers/")) return Response.json({ browserCost: "0", proxyCost: "0", proxyUsedMb: "0" });
       return new Response("no", { status: 404 });
@@ -346,7 +357,7 @@ describe("browseOnBrowserUse", () => {
         if (accountReads === 1) return Response.json({ totalCreditsBalanceUsd: 5 });
         return new Response("no", { status: 503 });
       }
-      if (method === "POST" && url.endsWith("/api/v4/browsers")) return Response.json({ id: SESSION, cdpUrl: `wss://cdp.example/${SESSION}` }, { status: 201 });
+      if (method === "POST" && url.endsWith("/api/v4/browsers")) return Response.json({ id: SESSION, cdpUrl: `wss://s1.cdp.browser-use.com/${SESSION}` }, { status: 201 });
       if (method === "PATCH") return Response.json({ ok: true });
       return new Response("no", { status: 404 });
     }) as typeof fetch;
@@ -415,6 +426,11 @@ describe("the block log", () => {
       { at: 4, kind: "job", provider: "browserbase", host: "shop.example", outcome: "ok", durationMs: 500, fallback: { ran: false } },
     ];
     expect(summarizeBrowseLog(rows)).toMatchObject({ jobs: 2, blocks: 1, byReason: { "403": 1 }, fallbacks: 1, vendorRefused: 1, fallbackCostUsd: 0.012, byProxy: { managed: 0, direct: 1 } });
+    // Job rows by the browser that answered, and how many tried the other browser: a staging run proves its job stayed on Browser Use.
+    expect(summarizeBrowseLog(rows)).toMatchObject({ jobsByProvider: { cloudflare: 0, browserbase: 2, "browser-use": 0 }, jobFallbacks: 1 });
+    const onBrowserUse = summarizeBrowseLog([{ at: 6, kind: "job", provider: "browser-use", host: "en.wikipedia.org", outcome: "ok", durationMs: 900, fallback: { ran: false } }]);
+    expect(onBrowserUse).toMatchObject({ jobs: 1, jobsByProvider: { cloudflare: 0, browserbase: 0, "browser-use": 1 }, jobFallbacks: 0, fallbacks: 0 });
+    expect(summarizeBrowseLog([])).toMatchObject({ jobsByProvider: { cloudflare: 0, browserbase: 0, "browser-use": 0 }, jobFallbacks: 0 });
     const after = summarizeBrowseLog([...rows, { at: 5, kind: "call", provider: "browserbase", host: "wwws.airfrance.com", outcome: "site_blocked", reason: "403", durationMs: 200 }]);
     expect(after.blocks).toBe(2);
     expect(after.byReason["403"]).toBe(2);

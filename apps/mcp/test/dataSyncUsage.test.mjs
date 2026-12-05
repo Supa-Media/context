@@ -13,6 +13,10 @@
  * 7. `usageRows` taking the held channel before the exported one: "a sign-up's channel: a real exported one fills" fails.
  * 8. `ownersOnly` checking `present` (the sheets found) instead of every path: "a missing optional sheet's path is
  *    still checked owners only" fails on the guest-listed missing connector-calls.csv.
+ * 9. `usageRows` taking any ref value: "a sign-up's ref token ..." fails; dropping `addedColumns` from the merge:
+ *    "a sign-ups sheet made before the ref column gains it ..." fails.
+ * 10. `mergeSynced` filling a fill column over a typed cell: "a bug's answered fills itself ..." fails; dropping
+ *     `fillColumns` from the merge fails the same test on `b`.
  */
 
 import assert from "node:assert/strict";
@@ -22,7 +26,7 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { SIGNUP_CHANNELS, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
 import { forgetSentMarks, markPersonActive } from "../src/usage/mark.js";
@@ -53,6 +57,18 @@ const EXPORT = {
     { at: NOW - 90_000, userId: "uBea", channel: "tex", reference: "a".repeat(32) },
     { at: NOW - 80_000, userId: "uBea", channel: "app", reference: "b".repeat(32) },
   ],
+  onboarding: {
+    events: [
+      { at: NOW - 70_000, userId: "uBea", kind: "step", name: "about_you", outcome: "done" },
+      { at: NOW - 65_000, userId: "uBea", kind: "connect", name: "gmail", outcome: "failed", cause: "google_exchange_failed" },
+      { at: NOW - 64_000, userId: "uBea", kind: "fact", name: "real_asks", value: 2 },
+      // Not one of the codes: never written.
+      { at: NOW - 63_000, userId: "uBea", kind: "step", name: "Tell me about you", outcome: "done" },
+      { at: NOW - 62_000, userId: "uBea", kind: "note", name: "about_you", outcome: "done" },
+    ],
+    rungs: [{ userId: "uBea", joined: NOW - 2 * 3_600_000, now: "b", day1: null, day7: null, has: ["email", "nonsense"] }],
+    cut: false,
+  },
   vitals: [
     { at: NOW - 70_000, platform: "ios", kind: "start", ms: 1834, session: "0123456789abcdef" },
     { at: NOW - 69_000, platform: "ios", kind: "session", ms: null, session: "0123456789abcdef" },
@@ -62,7 +78,7 @@ const EXPORT = {
 };
 
 /**
- * Alice's workspace with a usage source, its seven sheets owners only, and a sync object that reads `exported`.
+ * Alice's workspace with a usage source, its nine sheets owners only, and a sync object that reads `exported`.
  * `without` names sheets not made (the connector sheet is optional: a deployment that armed before it shipped).
  */
 async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXPORT, without = [] } = {}) {
@@ -81,8 +97,8 @@ async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXP
     openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
   });
   const who = w.alice;
-  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27) };
-  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv" };
+  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27), onboarding: noteId(28), rungs: noteId(29) };
+  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv", onboarding: "onboarding.csv", rungs: "rungs.csv" };
   const made = Object.entries(files).filter(([name]) => !without.includes(name));
   who.object.store.rows.put([
     { id: "d-usage", path: "data/usage", kind: "folder", at: 1 },
@@ -105,7 +121,7 @@ test("the deployment names its usage workspace by slug, with or without @", () =
   for (const bad of [undefined, "", "a b", "@", "x/y", 7]) assert.equal(usageWorkspaceOf({ USAGE_WORKSPACE: bad }), null);
 });
 
-test("an owner of the named workspace arms it, and its seven sheets fill, by person id only", { skip }, async () => {
+test("an owner of the named workspace arms it, and its nine sheets fill, by person id only", { skip }, async () => {
   const w = await usageWorld();
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
@@ -120,7 +136,7 @@ test("an owner of the named workspace arms it, and its seven sheets fill, by per
   assert.deepEqual({ ...byId.get(`2026-11-25:${bea}`) }, { id: `2026-11-25:${bea}`, day: "2026-11-25", person: bea, texted: "1", wrote: "0", called: "0", active: "1", returning: "0" });
   assert.deepEqual({ ...byId.get("2026-11-25:aaaaaaaaaaaaaaaa") }, { id: "2026-11-25:aaaaaaaaaaaaaaaa", day: "2026-11-25", person: "aaaaaaaaaaaaaaaa", texted: "0", wrote: "0", called: "1", active: "0", returning: "0" });
   const signups = await w.usage.sheet("signups");
-  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1" }]);
+  assert.deepEqual(signups.rows.map((row) => ({ ...row })), [{ person: bea, day: "2026-11-25", channel: "", day1_active: "1", ref: "" }]);
   const replies = await w.usage.sheet("replies");
   assert.deepEqual(replies.rows.map((row) => [row.kind, row.seconds, row.answered]).sort(), [["one", "", "0"], ["one", "4.2", "1"]]);
   const calls = await w.usage.sheet("calls");
@@ -135,12 +151,23 @@ test("an owner of the named workspace arms it, and its seven sheets fill, by per
   assert.deepEqual(app.columns.map((column) => column.name), ["id", "at", "platform", "kind", "ms", "session"]);
   assert.deepEqual(app.rows.map((row) => [row.kind, row.platform, row.ms]), [["start", "ios", "1834"], ["session", "ios", ""]]);
   const bugs = await w.usage.sheet("bugs");
-  assert.deepEqual(bugs.columns.map((column) => column.name), ["reference", "filed", "person", "channel", "status"]);
+  assert.deepEqual(bugs.columns.map((column) => column.name), ["reference", "filed", "person", "channel", "status", "answered"]);
   assert.deepEqual(bugs.rows.map((row) => ({ ...row })), [
-    { reference: "a".repeat(32), filed: new Date(NOW - 90_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "tex", status: "open" },
-    { reference: "b".repeat(32), filed: new Date(NOW - 80_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "app", status: "open" },
+    { reference: "a".repeat(32), filed: new Date(NOW - 90_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "tex", status: "open", answered: "" },
+    { reference: "b".repeat(32), filed: new Date(NOW - 80_000).toISOString().replace(/\.\d{3}Z$/, "Z"), person: bea, channel: "app", status: "open", answered: "" },
   ]);
   assert.equal(w.bugReads[0], NOW - 30 * DAY);
+  // Tex onboarding: one row per event by its codes, and one rung row per person; anything not a code is not written.
+  const onboarding = await w.usage.sheet("onboarding");
+  assert.deepEqual(onboarding.columns.map((column) => column.name), ["id", "at", "person", "kind", "name", "outcome", "cause", "value"]);
+  assert.deepEqual(
+    onboarding.rows.map((row) => [row.person, row.kind, row.name, row.outcome, row.cause, row.value]),
+    [[bea, "step", "about_you", "done", "", ""], [bea, "connect", "gmail", "failed", "google_exchange_failed", ""], [bea, "fact", "real_asks", "", "", "2"]],
+  );
+  const rungs = await w.usage.sheet("rungs");
+  assert.deepEqual(rungs.rows.map((row) => ({ ...row })), [
+    { person: bea, day: "2026-11-25", rung: "b", day1: "", day7: "", habit: "0", calendar: "0", email: "1", checkins: "0", connectors: "0", logins: "0", knows_context: "0" },
+  ]);
 
   // No account id reaches a sheet.
   for (const name of Object.keys(USAGE_SHEETS)) {
@@ -157,16 +184,50 @@ test("an owner of the named workspace arms it, and its seven sheets fill, by per
   assert.equal(w.bugReads.at(-1), NOW + 3_600_000 - 2 * DAY);
 });
 
-test("a bug's status is the team's: a run adds it as open and never writes over it", { skip }, async () => {
+test("a bug's status and answer are the team's: a run adds it as open and unanswered and never writes over them", { skip }, async () => {
   const w = await usageWorld();
   await arm(w, w.alice, "data/usage/about.md");
   const key = `files/${w.usage.ids.bugs}.csv`;
   const text = await (await w.alice.bucket.get(key)).text();
-  await w.alice.bucket.put(key, text.replace(`${"a".repeat(32)},`, `${"a".repeat(32)},`).replace(/open(\r?\n|$)/, "fixed in #1$1"));
+  await w.alice.bucket.put(key, text.replace(/open,(\r?\n|$)/, "fixed in #1,2026-11-25T12:00:00Z$1"));
   w.clock.now = NOW + 3_600_000;
   await dataObject(w, "pAlice").instance.alarm();
   const bugs = await w.usage.sheet("bugs");
-  assert.deepEqual(bugs.rows.map((row) => [row.reference.slice(0, 1), row.status]), [["a", "fixed in #1"], ["b", "open"]]);
+  assert.deepEqual(bugs.rows.map((row) => [row.reference.slice(0, 1), row.status, row.answered]), [["a", "fixed in #1", "2026-11-25T12:00:00Z"], ["b", "open", ""]]);
+});
+
+test("a bug's answered fills itself once a reply reached the person, only while the cell is empty", { skip }, async () => {
+  const exported = structuredClone(EXPORT);
+  const w = await usageWorld({ exported });
+  await arm(w, w.alice, "data/usage/about.md");
+  const key = `files/${w.usage.ids.bugs}.csv`;
+  // The team typed an answer on `a` by hand; `b` has none.
+  const text = await (await w.alice.bucket.get(key)).text();
+  await w.alice.bucket.put(key, text.replace(/open,(\r?\n|$)/, "open,2026-11-25T12:00:00Z$1"));
+  for (const bug of exported.bugs) bug.answeredAt = NOW + 60_000;
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  const stamped = new Date(NOW + 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  let bugs = await w.usage.sheet("bugs");
+  assert.deepEqual(bugs.rows.map((row) => [row.reference.slice(0, 1), row.status, row.answered]), [["a", "open", "2026-11-25T12:00:00Z"], ["b", "open", stamped]]);
+  // A later run never moves a filled answer, even when the export says otherwise.
+  for (const bug of exported.bugs) bug.answeredAt = NOW + 120_000;
+  w.clock.now = NOW + 7_200_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  bugs = await w.usage.sheet("bugs");
+  assert.deepEqual(bugs.rows.map((row) => row.answered), ["2026-11-25T12:00:00Z", stamped]);
+});
+
+test("a bug-reports sheet made before the answered column gains it, empty, and keeps the team's status", { skip }, async () => {
+  const w = await usageWorld();
+  const filed = new Date(NOW - 90_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  await w.alice.bucket.put(`files/${w.usage.ids.bugs}.csv`, ["reference,filed:date,person,channel,status", `${"a".repeat(32)},${filed},aaaaaaaaaaaaaaaa,tex,triaged`, ""].join("\n"));
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  const bugs = await w.usage.sheet("bugs");
+  assert.deepEqual(bugs.columns.map((column) => column.name), ["reference", "filed", "person", "channel", "status", "answered"]);
+  const a = bugs.rows.find((row) => row.reference === "a".repeat(32));
+  assert.deepEqual([a.status, a.answered], ["triaged", ""]);
 });
 
 test("a bug row is a reference, a time, a person id and a channel: nothing else gets in", async () => {
@@ -179,11 +240,15 @@ test("a bug row is a reference, a time, a person id and a channel: nothing else 
         { at: NOW, userId: "bad id with spaces", channel: "app", reference: "e".repeat(32) },
         { at: "yesterday", userId: "uBea", channel: "app", reference: "f".repeat(32) },
         { at: NOW, userId: "uBea", channel: "agent", reference: "0".repeat(32), message: "secret words" },
+        { at: NOW, userId: "uBea", channel: "app", reference: "1".repeat(32), answeredAt: NOW + 1000 },
+        { at: NOW, userId: "uBea", channel: "app", reference: "2".repeat(32), answeredAt: NOW - 1000 },
       ],
     },
     { key: KEY, held: { activity: new Map(), signups: new Map() }, now: NOW },
   );
-  assert.deepEqual(rows.bugs.map((row) => [row.reference.slice(0, 1), row.channel]), [["c", "tex-group"], ["0", "agent"]]);
+  assert.deepEqual(rows.bugs.map((row) => [row.reference.slice(0, 1), row.channel]), [["c", "tex-group"], ["0", "agent"], ["1", "app"], ["2", "app"]]);
+  // An answer is a time after the report; one before it is no answer.
+  assert.deepEqual(rows.bugs.map((row) => row.answered), ["", "", new Date(NOW + 1000).toISOString().replace(/\.\d{3}Z$/, "Z"), ""]);
   assert.equal(JSON.stringify(rows.bugs).includes("secret"), false);
   assert.equal(JSON.stringify(rows.bugs).includes("uBea"), false);
 });
@@ -242,7 +307,7 @@ test("a connector-calls sheet anyone but owners can open stops the source before
   assert.equal(listed.reads.length, 0);
 });
 
-test("a missing connector-calls sheet is skipped and said so; the other six still fill", { skip }, async () => {
+test("a missing connector-calls sheet is skipped and said so; the other eight still fill", { skip }, async () => {
   const w = await usageWorld({ without: ["connectors"] });
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
@@ -345,7 +410,7 @@ test("returning means active on another day in the 7 before; a day-1 mark is nev
   assert.ok(today.filter((row) => row.returning === "1").length <= today.filter((row) => row.active === "1").length);
   assert.equal(rows.activity.some((row) => row.person === "not-a-mac"), false);
   const old = await usageRows({ signups: [{ at: Date.parse("2026-01-01T10:00:00Z"), userId: "uOld" }] }, { key: KEY, held: { activity: new Map(), signups: new Map([[await usagePersonId(KEY, "uOld"), { day1_active: "1", channel: "invite" }]]) }, now: NOW });
-  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1" });
+  assert.deepEqual({ ...old.signups[0], person: "x" }, { person: "x", day: "2026-01-01", channel: "invite", day1_active: "1", ref: "" });
 });
 
 test("a person id is a MAC under its own key, never the search log's, and never the account", async () => {
@@ -448,4 +513,74 @@ test("the gateway's channel list is the shared classifier's", () => {
   const listed = /export const SIGNUP_CHANNELS = \[([^\]]*)\]/.exec(shared)?.[1];
   assert.ok(listed, "SIGNUP_CHANNELS is still a literal list");
   assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z]+)"/g)].map((m) => m[1]));
+});
+
+test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is kept as its own column, beside the coarse channel", async () => {
+  const at = Date.parse("2026-11-30T10:00:00Z");
+  const held = new Map([
+    [await usagePersonId(KEY, "uHeld"), { channel: "other", day1_active: "0", ref: "x-contextdotlc" }],
+    [await usagePersonId(KEY, "uOld"), { channel: "unknown", day1_active: "0" }],
+  ]);
+  const rows = await usageRows(
+    {
+      signups: [
+        // The channel a tagged visit with no referrer names is `other`; the token rides beside it.
+        { at, userId: "uTagged", channel: "other", ref: "x-contextdotlc" },
+        // An export without a token never clears one the sheet holds.
+        { at, userId: "uHeld", channel: "other" },
+        // An account from before this shipped stays empty: nothing is backfilled.
+        { at, userId: "uOld" },
+        // Not a token: a URL, another query key, spaces. None reaches the sheet.
+        { at, userId: "uUrl", channel: "other", ref: "https://evil.example/?q=secret" },
+        { at, userId: "uQuery", channel: "other", ref: "x&utm_source=y" },
+        { at, userId: "uSpace", channel: "other", ref: "two words" },
+      ],
+    },
+    { key: KEY, held: { activity: new Map(), signups: held }, now: NOW },
+  );
+  const byPerson = new Map(rows.signups.map((row) => [row.person, row]));
+  const tagged = byPerson.get(await usagePersonId(KEY, "uTagged"));
+  assert.deepEqual([tagged.channel, tagged.ref], ["other", "x-contextdotlc"]);
+  assert.equal(byPerson.get(await usagePersonId(KEY, "uHeld")).ref, "x-contextdotlc");
+  assert.equal(byPerson.get(await usagePersonId(KEY, "uOld")).ref, "");
+  for (const who of ["uUrl", "uQuery", "uSpace"]) assert.equal(byPerson.get(await usagePersonId(KEY, who)).ref, "", who);
+  assert.equal(JSON.stringify(rows.signups).includes("evil"), false);
+  assert.ok(USAGE_SHEETS.signups.columns.some((column) => column.name === "ref"));
+  assert.deepEqual(USAGE_SHEETS.signups.added, ["ref"]);
+});
+
+test("the gateway's ref token is the shared cleaner's", () => {
+  const shared = readFileSync(new URL("../../../packages/shared/src/signupChannel.ts", import.meta.url), "utf8");
+  const listed = /export const REF_TOKEN = (\/.*\/);/.exec(shared)?.[1];
+  assert.ok(listed, "REF_TOKEN is still a literal");
+  assert.equal(String(REF_TOKEN), listed);
+});
+
+test("a sign-ups sheet made before the ref column gains it: the tagged account's token, empty for the older rows", { skip }, async () => {
+  const w = await usageWorld({ exported: { ...EXPORT, signups: [{ at: NOW - 2 * 3_600_000, userId: "uBea", channel: "other", ref: "x-contextdotlc" }] } });
+  await w.alice.bucket.put(`files/${w.usage.ids.signups}.csv`, ["person,day:date,channel,day1_active:number", "cccccccccccccccc,2026-11-20,unknown,0", ""].join("\n"));
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  const signups = await w.usage.sheet("signups");
+  assert.deepEqual(signups.columns.map((column) => column.name), ["person", "day", "channel", "day1_active", "ref"]);
+  const bea = await usagePersonId(KEY, "uBea");
+  const byPerson = new Map(signups.rows.map((row) => [row.person, row]));
+  assert.deepEqual([byPerson.get(bea).channel, byPerson.get(bea).ref], ["other", "x-contextdotlc"]);
+  assert.equal(byPerson.get("cccccccccccccccc").ref, "");
+});
+
+test("the onboarding sheets' capability columns are the control plane's catalog", () => {
+  const source = readFileSync(new URL("../../convex/functions/lib/texOnboarding.ts", import.meta.url), "utf8");
+  const listed = source.match(/export const CAPABILITIES = \[([^\]]*)\]/)?.[1] ?? "";
+  assert.deepEqual([...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]), [...ONBOARDING_CAPABILITIES]);
+  assert.deepEqual(USAGE_SHEETS.rungs.columns.slice(5).map((column) => column.name), [...ONBOARDING_CAPABILITIES]);
+});
+
+test("missing onboarding sheets are skipped and said so; the others still fill", { skip }, async () => {
+  const w = await usageWorld({ without: ["onboarding", "rungs"] });
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  assert.match(armed.body.last.said, /onboarding\.csv is missing, so onboarding events weren't written\./);
+  assert.match(armed.body.last.said, /rungs\.csv is missing, so rungs weren't written\./);
+  assert.equal((await w.usage.sheet("calls")).rows.length, 1);
 });

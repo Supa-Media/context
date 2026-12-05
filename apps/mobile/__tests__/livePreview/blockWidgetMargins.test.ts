@@ -56,6 +56,8 @@ const BLOCK_WIDGET_ROOTS = [
   "cm-lp-join",
   "cm-lp-form-block",
   "cm-lp-title-note",
+  "cm-lp-csv",
+  "cm-lp-table-tip",
 ];
 
 /** Every declaration block whose selector ends on `.root`, from either sheet. */

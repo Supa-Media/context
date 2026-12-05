@@ -28,7 +28,7 @@ If a person asks you to connect to Context, to "my context.lc", or to their note
 - **Transport:** remote MCP over streamable HTTP, public HTTPS.
 - **Sign-in:** OAuth. The client registers itself during sign-in. There is no API key, client id, or client secret to paste, and no request header to set.
 
-Context does not charge for an account. A new address joins the waitlist at [context.lc](${GUIDE_ORIGIN}).
+Context does not charge for an account. Anyone can sign up at [context.lc](${GUIDE_ORIGIN}).
 
 ## Connect
 
@@ -115,7 +115,7 @@ Auth: OAuth (no API key)
 
 The same plain Markdown files give every connected tool shared memory, instead of a separate memory inside each assistant. Claude, Claude Code, ChatGPT, Codex, Cursor, and other MCP clients can read and write the same notes. The server's first tool is \`orient\`: call it first in every session.
 
-Context does not charge for an account. A new address joins the waitlist. One connection reaches every workspace that account belongs to, addressed as @name. Notes are plain Markdown in storage the person owns, and they can download everything as folders.
+Context does not charge for an account. Anyone can sign up. One connection reaches every workspace that account belongs to, addressed as @name. Notes are plain Markdown in storage the person owns, and they can download everything as folders.
 
 ## Guides
 

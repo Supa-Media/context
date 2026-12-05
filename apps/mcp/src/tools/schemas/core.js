@@ -54,6 +54,10 @@ export function coreToolDefinitions() {
             description:
               "Optional, with for naming a bot. true is a bot's cheap check-in: one line when nothing is new, or what is new and its path.",
           },
+          all: {
+            type: "boolean",
+            description: "Optional, with area. true lists every mail thread there, closed ones too; without it only open threads are listed.",
+          },
         },
         additionalProperties: false,
       },
@@ -103,7 +107,7 @@ export function coreToolDefinitions() {
             description:
               "A note path or search result id; a file path (a PDF, Word, Excel or picture file, such as an email attachment a note links) returns the words in it; " +
               "a folder path (ending in /) lists it; tex/history.ledger.json is the person's whole chat with Tex, as Tex sees it, and history.ledger.json in a group chat's home is that chat's; orient lists the other ids " +
-              "(meetings:, messages:, contacts:, activity:, changes:, links:, vault:, apps:, and email:<address>/<id> from an email search); " +
+              "(meetings:, messages:, contacts:, activity:, changes:, comments:, links:, vault:, apps:, and email:<address>/<id> from an email search); " +
               "notes: with args { paths: [up to 100 note paths] } reads several notes in one call.",
           },
           args: {
@@ -162,7 +166,8 @@ export function coreToolDefinitions() {
         "with your mailbox, just what is new for you; mail: \"all\" for all of it. " +
         "For a long note, read only part of it: outline: true for its headings with line ranges and sizes, " +
         "section: \"Heading\" (or \"Parent > Heading\", or a heading's line) for one heading and everything under it, " +
-        "lines: \"120-180\" for a range. A part's etag ends in ;part: save that part back with write_note's section or edits, never as the whole note.",
+        "lines: \"120-180\" for a range. A part's etag ends in ;part: save that part back with write_note's section or edits, never as the whole note. " +
+        "versions: true lists its recent versions; version: \"<etag>\" reads one.",
       inputSchema: {
         type: "object",
         properties: {
@@ -196,11 +201,20 @@ export function coreToolDefinitions() {
           before: {
             type: "integer",
             minimum: 1,
-            description: "Only for tex/history.ledger.json: the entries before this seq, to page back (each answer names the next one as view.before).",
+            description: "Only for a chat's history file (tex/history.ledger.json, or history.ledger.json in a group chat's home): the entries before this seq, to page back (each answer names the next one as view.before).",
           },
           job: {
             type: "string",
-            description: "Only for tex/history.ledger.json: just the entries a background job wrote (its id, from a job entry).",
+            description: "Only for a chat's history file (tex/history.ledger.json, or history.ledger.json in a group chat's home): just the entries a background job wrote (its id, from a job entry).",
+          },
+          versions: {
+            type: "boolean",
+            enum: [true],
+            description: "Optional. true: the note's recent versions, newest first, each with its etag, when it was saved and how many lines it had.",
+          },
+          version: {
+            type: "string",
+            description: "Optional. One earlier version's etag, from versions: true: that version's text.",
           },
         },
         required: ["path"],

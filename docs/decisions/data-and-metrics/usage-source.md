@@ -27,7 +27,10 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   wrote, called, `active` = texted or wrote, `returning` = active that day
   and on another day in the 7 before, so a day with only an AI client's call
   is neither and Returning users never passes 100%; 90 days), `sign-ups.csv` (one row per person: day,
-  channel, `day1_active` = active that day or the next; 400 days),
+  channel, `day1_active` = active that day or the next, and `ref`, the
+  first touch's `ref` parameter cleaned to a short token such as
+  `x-contextdotlc` (never a URL or another query key; empty for an account
+  made before it shipped, nothing backfilled; Billy, 2026-12-01); 400 days),
   `tex-replies.csv` (one row per answered text with the seconds to its first
   bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
   (one row per sampled MCP tool call: tool, ms, ok, the client's product name
@@ -78,7 +81,33 @@ sheet overnight, either through tex or in the app".*
 - **One row per report, in `bug-reports.csv`** beside the other sheets,
   so it inherits every check above: the named workspace only, armed by an
   owner, owners only by both renderings, re-checked every run. Columns:
-  `reference`, `filed`, `person`, `channel`, `status`.
+  `reference`, `filed`, `person`, `channel`, `status`, `answered`. `status`
+  and `answered` (when the person first heard back) are the team's: a run
+  adds a row open and unanswered and never writes over either. `answered`
+  was added 2026-12-01 for User Feedback's 2-day replies, which reads
+  `answered - filed` per row; an older sheet gains it empty. It also fills
+  itself (Billy, 2026-12-01: "so nobody has to hand-set it"): the control
+  plane stamps a report's `answeredAt` once, when a reply first reached the
+  person (`feedback.markFeedbackAnswered`, never from a client), the export
+  carries it, and a run copies it into `answered` only while that cell is
+  empty (`fillColumns`), so a date the team typed always stays. A report
+  answered inside the window is exported again though filed before it.
+- **Answering a report** (Billy, 2026-12-01, the privacy call; Architect,
+  2026-12-01, option B for delivery). Staff answer one report by reference
+  with `send` action `answer_report` (staff only, held for a person's yes to
+  the exact reply, shown as the report's reference, never a number). The
+  control plane keeps the reply on the report's receipt (`answerText`, one
+  line, at most 600 characters) only until the reporter's own check-in
+  collects it (`tex_control` ops `reportAnswers` and `reportAnswered`, the
+  check-in's grant alone) and appends it to their `tex/attention/` log as a
+  waiting ping keyed by the reference, which the usual delivery texts as data.
+  The acknowledgement drops the reply and stamps `answeredAt` once; a reply
+  not collected in fourteen days is dropped unsent and the report stays
+  unanswered. One answer per report. The reply is never logged, audited or
+  mailed: audit rows carry the reference only
+  (`apps/convex/functions/lib/feedback/answers.ts`). A report from staff or an
+  internal one is closed with `text: false` (Billy, 2026-12-01): it is stamped
+  answered at once, nobody is texted, and so nothing waits for a yes.
 - **Which reports.** Every report sent through the one intake
   (`lib/feedback/deliver.ts`): the app's bug button (`app`), a text to Tex
   (`tex`), Tex in a group chat (`tex-group`) and another AI's
@@ -171,3 +200,8 @@ timing points brings back the sampling that weighted one call as six and
 dropped others. Tests: `apps/mcp/test/dataSyncUsage.test.mjs`,
 `apps/mcp/test/mcpEntryPoint.test.mjs`, `apps/mcp/test/texMcpDoor.test.mjs`,
 `apps/convex/__tests__/usagePeople.test.ts`.
+
+## Tex onboarding in the same source
+
+*2026-12-01, approved by Sayo through Billy.* `onboarding.csv` and `rungs.csv` sit beside the other sheets and
+inherit every check above; what they hold and why is [onboarding-funnel](./onboarding-funnel.md).

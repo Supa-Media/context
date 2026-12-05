@@ -9,8 +9,8 @@
  *
  * Every claim on the page below is one the guides (`agentDocs.ts`) or the
  * product already make: the endpoint, OAuth sign-in, plain Markdown in
- * storage you own, download as folders, no charge for an account, the
- * waitlist. Do not add a price, a limit, a directory listing or a feature
+ * storage you own, download as folders, no charge for an account, open
+ * sign-up. Do not add a price, a limit, a directory listing or a feature
  * that has not shipped.
  */
 
@@ -137,7 +137,7 @@ Then run \`/mcp\` and sign in. In Cursor, add the same server address as a remot
 
 - Notes are plain Markdown in storage you own.
 - You can download everything as folders.
-- Context does not charge for an account. A new address joins the waitlist.
+- ${FREE_ACCOUNT_SENTENCE}
 
 ## Questions
 

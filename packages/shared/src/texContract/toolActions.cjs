@@ -158,6 +158,11 @@ const ACTIONS = {
       summary: "Invite people into a shared workspace the person owns; they are emailed once the person says yes.",
       take: plain,
     },
+    join: {
+      tool: "join_workspace",
+      summary: "List the workspaces the person was invited to, or join or decline one (workspace, answer) on their own yes or no.",
+      take: plain,
+    },
     layout: { tool: "apply_layout", summary: "Lay down a workspace's starting folders, or add one built-in folder.", take: plain },
     folder_job: {
       tool: "apply_layout",
@@ -183,6 +188,11 @@ const ACTIONS = {
       summary: "Approve the code this session's own computer shows, so it gets note mail at once (mail only, never jobs).",
       take: plain,
     },
+    tex_line: {
+      tool: "tex_line",
+      summary: "Switch the person's own 1:1 with Tex to staging or production Tex ({ to }), or see where it is (no args); staff and opted-in testers only.",
+      take: plain,
+    },
   },
   send: {
     api: {
@@ -198,6 +208,11 @@ const ACTIONS = {
     email_draft: {
       tool: "save_email_draft",
       summary: "Save one email as a draft in the person's Gmail, for them to send; nothing is sent.",
+      take: plain,
+    },
+    answer_report: {
+      tool: "answer_report",
+      summary: "Staff only: Tex texts your reply to whoever filed a bug report (reference, message), after a person's yes; it marks the report answered.",
       take: plain,
     },
     notify: {

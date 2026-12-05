@@ -152,6 +152,8 @@ describe("a phone let in off the waitlist", () => {
     await setup(t);
     expect(await setup(t, "admin")).toMatchObject({ status: "rejected", reason: "reserved" });
     expect(await setup(t, "tex")).toMatchObject({ status: "rejected", reason: "reserved" });
+    // A greeting is never the pick (production rerun, 2026-12-01: "hi" mid-setup became @hi).
+    expect(await setup(t, "Hi")).toMatchObject({ status: "rejected", reason: "reserved" });
     expect(await setup(t, "a")).toMatchObject({ status: "rejected", reason: "too_short" });
     expect(await setup(t, "ada_l")).toMatchObject({ status: "rejected", reason: "invalid_characters" });
     expect(await setup(t, "xn--80ak6aa92e")).toMatchObject({ status: "rejected", reason: "reserved_label_form" });

@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import type { LiveEditorProps } from "../../liveEditorWeb/contract";
 import type { HostBridge } from "./bridge";
+import { botFaceMap, subscribeBots } from "../../../faces/botIdentity";
 import { wireListSource, type ExtrasSink } from "./extras";
 
 type FolderLists = LiveEditorProps["folderLists"];
@@ -21,6 +22,7 @@ export function listSink(current: () => FolderLists): Required<ExtrasSink> {
     },
     onSetListProperty: (path, key, value) =>
       current()?.setProperty?.(path, key, value) ?? Promise.resolve("This list can’t be changed here."),
+    onReadSheet: async (path) => (await current()?.readBody?.(path)) ?? null,
   };
 }
 
@@ -41,10 +43,16 @@ export function useExtras(
   useEffect(() => {
     bridge.setCommenter(commenter ?? null, commentModerator);
   }, [bridge, commenter, commentModerator]);
+  // The workspace's bots and their logos, for the comment cards drawn in the web view.
+  useEffect(() => {
+    bridge.setBots(botFaceMap());
+    return subscribeBots(() => bridge.setBots(botFaceMap()));
+  }, [bridge]);
   const listsAvailable = folderLists !== undefined && canOpenNotes;
   const listsEditable = folderLists?.setProperty !== undefined;
+  const sheetsReadable = folderLists?.readBody !== undefined;
   useEffect(() => {
-    bridge.setLists(listsAvailable, listsEditable);
+    bridge.setLists(listsAvailable, listsEditable, sheetsReadable);
     return folderLists?.subscribe?.(() => bridge.listsChanged());
-  }, [bridge, folderLists, listsAvailable, listsEditable]);
+  }, [bridge, folderLists, listsAvailable, listsEditable, sheetsReadable]);
 }

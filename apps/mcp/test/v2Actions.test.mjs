@@ -182,6 +182,7 @@ const MANAGE = [
   ["vault_view", "vault_view_link", { entry: "e1" }],
   ["create_workspace", "create_workspace", { slug: "acme", name: "Acme", dry_run: true }],
   ["invite", "invite_member", { people: [{ who: "ada@example.com" }] }],
+  ["join", "join_workspace", { workspace: "@acme", answer: "join" }],
   ["layout", "apply_layout", { template: "business" }],
   ["folder_job", "apply_layout", { job: "tex", path: "Life/Assistant" }],
   ["connect_google", "connect_google", { kind: "gmail" }],
@@ -190,6 +191,7 @@ const MANAGE = [
   ["fill_dates", "fill_dates", { after: "a.md" }],
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@seyi", reach: "webhook" } }],
   ["pair_device", "pair_device", { code: "KQ7-4MP" }],
+  ["tex_line", "tex_line", { to: "staging" }],
   ["run_model", "run_model", { model: "@cf/cloudflare/clef", input: { state: "x" } }],
 ];
 
@@ -250,6 +252,15 @@ test("send notify is notify_me with its args as they are", () => {
     name: "notify_me",
     arguments: args,
     v2: { tool: "send", action: "notify" },
+  });
+});
+
+test("send answer_report is answer_report with its args as they are", () => {
+  const args = { reference: "a".repeat(32), message: "Fixed: your note saves whole now." };
+  assert.deepEqual(translated("send", { action: "answer_report", args }), {
+    name: "answer_report",
+    arguments: args,
+    v2: { tool: "send", action: "answer_report" },
   });
 });
 
@@ -425,7 +436,7 @@ test("every row of ACTIONS names a tool, and every row is covered above", () => 
     // `write.save_many` is covered through the worker in `bulkNotes.test.mjs`.
     ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows"],
     ...MANAGE.map(([action]) => `manage.${action}`),
-    ...["manage.website", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.slack", "send.google_chat", "send.app"],
+    ...["manage.website", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.app"],
   ]);
   assert.deepEqual(rows.filter((row) => !covered.has(row)), []);
   assert.deepEqual([...covered].filter((row) => !rows.includes(row)), []);

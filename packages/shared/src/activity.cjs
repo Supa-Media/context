@@ -112,8 +112,8 @@ const MAX_ENTRY_PATHS = 5;
 /** A summary longer than this is a paragraph, and this is a list. */
 const MAX_SUMMARY_LENGTH = 140;
 
-const { KINDS, SUBSTANCE } = require("./activityVocabulary.cjs");
-const { CONSOLE_CLIENT_NAME, actorLabel, clientOf } = require("./activityActors.cjs");
+const { KINDS, SUBSTANCE, isEntryTime } = require("./activityVocabulary.cjs");
+const { CONSOLE_CLIENT_NAME, actorLabel, botField, botOf, clientOf } = require("./activityActors.cjs");
 const { decodeMoves, mergeMoves, movePairsOf } = require("./activityMoves.cjs");
 const { unseenCount, unseenPaths, visibleEntries } = require("./activityReading.cjs");
 
@@ -202,10 +202,9 @@ function mayBeReportable(action, paths) {
 /**
  * One change, as the entry it becomes — or `null`, which is the common answer.
  *
- * Takes the same three things both writers already have: what happened, which
- * paths it touched, and the details they recorded about it. `actor` is the
- * acting identity; a change with no actor (a meeting landing) keeps `by: null`
- * rather than inventing one.
+ * Takes what both writers already have: what happened, which paths it touched, the details they recorded, and
+ * `actor`, the acting identity (a change with no actor, a meeting landing, keeps `by: null`). `bot` is the short name
+ * of the bot a login bound as one is, so the line says "Billy", not "@shyoh's Cursor" (`activity/record.js`).
  */
 function entryFor(input) {
   const { action, paths, details, actor, at } = input || {};
@@ -251,6 +250,7 @@ function entryFor(input) {
     vis: meta.team_visible === true ? "team" : "private",
     by: actor && typeof actor.name === "string" ? actor.name : null,
     via: actor ? clientOf(actor.client) : null,
+    ...botField(input.bot),
     note: normalizeSummary(meta.summary),
     ...(moves.length ? { moves } : {}),
   };
@@ -298,9 +298,8 @@ function countFor(kind, action, details, touched) {
 /**
  * Whether a new entry belongs to a line that is already there.
  *
- * One hand, one kind, one window — and then either the same note or the same
- * folder. Never across two people, never across one person's two clients, and
- * never across a kind: "moved 3 notes" and "revised 3 notes" are different
+ * One hand, one kind, one window — and then either the same note or the same folder. Never across two people, one
+ * person's two clients or two bots, and never across a kind: "moved 3 notes" and "revised 3 notes" are different
  * sentences about different work.
  */
 function mergeable(existing, entry, windowMs) {
@@ -320,7 +319,7 @@ function mergeable(existing, entry, windowMs) {
     (existing.kind === "added" && entry.kind === "revised");
   if (!sameWork) return false;
   if ((existing.by || null) !== (entry.by || null)) return false;
-  if (clientOf(existing.via) !== clientOf(entry.via)) return false;
+  if (clientOf(existing.via) !== clientOf(entry.via) || botOf(existing.bot) !== botOf(entry.bot)) return false;
   const gap = Date.parse(entry.at) - Date.parse(existing.at);
   if (!Number.isFinite(gap) || gap < 0 || gap > windowMs) return false;
   if (existing.paths.includes(entry.paths[0])) return true;
@@ -508,7 +507,7 @@ function decodeEntry(raw) {
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== "object") return null;
-    if (typeof value.at !== "string") return null;
+    if (!isEntryTime(value.at)) return null;
     if (!KINDS.includes(value.kind)) return null;
     const paths = Array.isArray(value.paths)
       ? value.paths.filter((path) => typeof path === "string" && path !== "")
@@ -523,6 +522,7 @@ function decodeEntry(raw) {
       vis: value.vis === "team" ? "team" : "private",
       by: typeof value.by === "string" ? value.by : null,
       via: clientOf(value.via),
+      ...botField(value.bot),
       note: typeof value.note === "string" ? value.note : null,
       ...(moves.length ? { moves } : {}),
     };

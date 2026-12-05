@@ -27,6 +27,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { clockAt, type RoutineStateNow } from "./areaRoutines";
+import type { BotFeedback, BotScorecard } from "./botScorecard";
 import { cardSlug } from "./seat";
 import type { HookRow } from "./PanelBotHook";
 
@@ -101,9 +102,30 @@ export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: n
   return { state: "reachable", tone: "ok", word: "Reachable", why: `Webhook took the last call (${row.lastCallStatus})${when}.${waiting}`, routines, bad: false, via: "webhook" };
 }
 
+/** A bot's mail waiting in notes this reader may read: unreplied, and of those not read by it (-1: not known). */
+export interface BotMail {
+  readonly unreplied: number;
+  readonly unread: number;
+}
+
+/**
+ * "2 unread · 5 unreplied", "5 unreplied", or null for none (projects/legible-messaging-state, Seyi 2026-12-01: "being
+ * able to see in the chart and the bot page how many unread or unreplied things"). Unread is never more than unreplied.
+ */
+export function mailWords(mail: BotMail | undefined): string | null {
+  if (mail === undefined || mail.unreplied <= 0) return null;
+  return mail.unread > 0 ? `${mail.unread} unread · ${mail.unreplied} unreplied` : `${mail.unreplied} unreplied`;
+}
+
 /** What a page knows of every bot: its webhook row (null for none, undefined while asking) and its health. */
 export interface BotLookups {
   readonly hookRowOf: (bot: string) => HookRow | null | undefined;
+  /** Its mail waiting here; undefined while asking, or where the gateway doesn't count it. */
+  readonly mailOf?: (bot: string) => BotMail | undefined;
+  /** Its scorecard; undefined while asking, where the gateway doesn't count it, or for a bot with no mail logged. */
+  readonly scorecardOf?: (bot: string) => BotScorecard | undefined;
+  /** The kudos and critiques it was given; undefined for a reader the gateway sends none to. */
+  readonly feedbackOf?: (bot: string) => readonly BotFeedback[] | undefined;
   /** Its health; `reach` is its card's, where the caller has the card. */
   readonly healthOf: (bot: string, reach?: string | null) => BotHealth | undefined;
 }
@@ -121,8 +143,16 @@ export function botLookups(rows: readonly HookRow[] | undefined, state: RoutineS
   const hookRowOf = (bot: string) => rows.find((row) => key(row.bot) === key(bot)) ?? null;
   const runs = state === null || state === "loading" ? [] : state.routines;
   const checks = state === null || state === "loading" ? [] : (state.checks ?? []);
+  const inbox = state === null || state === "loading" ? undefined : state.inbox;
   return {
     hookRowOf,
+    mailOf: (bot) => {
+      if (inbox === undefined) return undefined;
+      const found = inbox.find((each) => key(each.bot) === key(bot));
+      return found === undefined ? { unreplied: 0, unread: 0 } : { unreplied: found.count, unread: found.unread };
+    },
+    feedbackOf: (bot) => (state === null || state === "loading" || state.feedback === undefined ? undefined : state.feedback.filter((each) => key(each.recipient) === key(bot))),
+    scorecardOf: (bot) => (state === null || state === "loading" ? undefined : state.scorecards?.find((each) => key(each.bot) === key(bot))),
     healthOf: (bot, reach) =>
       botHealth(hookRowOf(bot), runs.filter((run) => run.bot !== null && key(run.bot) === key(bot)), now, {
         reach: reach ?? null,
@@ -145,6 +175,35 @@ export const useBotHealth = (bot: string | null, reach?: string | null): BotHeal
 
 /** The states where nothing reaches the bot yet, so Context has nothing to send it to. */
 export const unreachable = (health: BotHealth | undefined) => health?.state === "not set up" || health?.state === "not checking";
+
+export const useBotScorecard = (bot: string | null): BotScorecard | undefined => {
+  const { scorecardOf } = useContext(BotLookupsContext);
+  return bot === null || scorecardOf === undefined ? undefined : scorecardOf(bot);
+};
+
+export const useBotFeedback = (bot: string | null): readonly BotFeedback[] | undefined => {
+  const { feedbackOf } = useContext(BotLookupsContext);
+  return bot === null || feedbackOf === undefined ? undefined : feedbackOf(bot);
+};
+
+export const useBotMail = (bot: string | null): BotMail | undefined => {
+  const { mailOf } = useContext(BotLookupsContext);
+  return bot === null || mailOf === undefined ? undefined : mailOf(bot);
+};
+
+/** "2 unread · 5 unreplied" in muted meta text, the unread part in the warning ink; nothing when no mail waits. */
+export function MailCounts({ mail, testID }: { mail: BotMail | undefined; testID?: string }) {
+  const colors = useColors();
+  const words = mailWords(mail);
+  if (words === null || mail === undefined) return null;
+  const [first, rest] = mail.unread > 0 ? [`${mail.unread} unread`, ` · ${mail.unreplied} unreplied`] : ["", words];
+  return (
+    <Text variant="treeMeta" numberOfLines={1} style={{ color: colors.muted }} testID={testID} accessibilityLabel={words}>
+      {first === "" ? null : <Text variant="treeMeta" style={{ color: colors.warnText }}>{first}</Text>}
+      {rest}
+    </Text>
+  );
+}
 
 export const useBotHookRow = (bot: string): HookRow | null | undefined => useContext(BotLookupsContext).hookRowOf(bot);
 

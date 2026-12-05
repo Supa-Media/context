@@ -437,7 +437,7 @@ describe("the chat checks in on its own", () => {
     const t = setupTest();
     await family(t);
     await patchLook(t, { nextLookAt: undefined });
-    await t.mutation(internal.functions.heartbeats.armLinkedHeartbeats, {});
+    await t.mutation(internal.functions.heartbeats.armChatLooks, {});
     expect((await lookRow(t)).nextLookAt).toBeGreaterThan(Date.now());
   });
 

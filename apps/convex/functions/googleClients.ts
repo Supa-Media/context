@@ -178,6 +178,8 @@ export const consumeAgentAttempt = internalMutation({
     if (attempt === null) return null;
     await ctx.db.delete(attempt._id);
     if (attempt.expiresAt < Date.now() || attempt.hashedCompletion !== args.hashedCompletion) {
+      const reason = attempt.expiresAt < Date.now() ? "expired" : "completion_mismatch";
+      console.log(JSON.stringify({ event: "google.agent_connect_refused", reason, workspaceId: attempt.workspaceId }));
       return { workspaceId: attempt.workspaceId, spent: false };
     }
     await ctx.scheduler.runAfter(0, internal.functions.googleClients.exchangeAndBindAgent, {

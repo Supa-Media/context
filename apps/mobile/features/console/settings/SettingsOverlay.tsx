@@ -16,6 +16,7 @@ import { selectedContext, type ConsoleData } from "../types";
 import {
   DEFAULT_SETTINGS_SECTION,
   isAccountSection,
+  opensWhileEmpty,
   settingsSectionsFor,
   type SettingsSectionKey,
 } from "./sections";
@@ -148,9 +149,18 @@ export function SettingsOverlay({
     section the moment one was prepended, so a positional fallback silently
     started answering "the section you asked for is gone" with AI apps.
   */
-  const active = sections.some((entry) => entry.key === section)
-    ? section
-    : DEFAULT_SETTINGS_SECTION;
+  /*
+    Invitations is the exception: its row is absent while nothing is waiting,
+    but a link naming it (an invitation already answered, a bookmark) opens its
+    own page, which says "Nothing pending", rather than General (Urkel's
+    settings audit S-B3, 2026-12-04). Plan and Plugins still fall back: they
+    are absent by the owner's decisions (Context is free; plugins are
+    deprecated in the console), not because they are empty.
+  */
+  const active =
+    sections.some((entry) => entry.key === section) || opensWhileEmpty(section)
+      ? section
+      : DEFAULT_SETTINGS_SECTION;
 
   const account = isAccountSection(active);
 

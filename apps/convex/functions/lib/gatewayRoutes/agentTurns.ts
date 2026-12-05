@@ -33,10 +33,10 @@ function traceOf(value: unknown): TraceEntry[] | null {
   for (const entry of value) {
     if (typeof entry !== "object" || entry === null) return null;
     const { kind, tool, action, six, tier, confidence, model, status, retried, cut, held, ask, state, ok, ms } = entry as Record<string, unknown>;
-    // A reply gate's verdict (`replyJudge.js` via `wireTraceEntry`): kept in the chat's history
-    // (`judgeEvent`), not in this log. Skipped, so a judged turn keeps its row and its priced usage.
-    if (kind === "judge") continue;
-    if (kind !== "model" && kind !== "tool" && kind !== "router" && kind !== "fallback") return null;
+    // Any other kind is skipped, never the turn: a reply gate's verdict (`judge`, kept in the chat's history), the
+    // examples step (`examples`), a retried call (`retry`) and whatever kind Tex adds next. Refusing one lost every
+    // turn's row and priced usage, `judge` on 2026-11-05 and `examples` from 2026-12-02 (activity.csv's texted).
+    if (kind !== "model" && kind !== "tool" && kind !== "router" && kind !== "fallback") continue;
     if (typeof ok !== "boolean" || typeof ms !== "number") return null;
     if (tool !== undefined && typeof tool !== "string") return null;
     if (action !== undefined && typeof action !== "string") return null;

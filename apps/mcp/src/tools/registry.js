@@ -35,6 +35,8 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   "search_texts",
   "list_texts",
   "read_texts",
+  // The person's own invitations, answered only from their personal workspace by its owner (`tools/workspaces.js`).
+  "join_workspace",
   // A picture of an app page shows what the person sees, private notes included (`renderPage.js`).
   "render_page",
   "list_plugins",
@@ -54,13 +56,18 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   "list_links",
   "revoke_link",
   // Starting Tex's dream is the personal workspace's owner's, for the same
-  // reason: the control plane refuses anyone else (`lib/dreams/now.ts`).
+  // reason: the control plane refuses anyone else (`lib/dreamNow.ts`).
   "dream_now",
   // Filling date properties across the whole context writes many notes at once: the owner's (`tools/fillDates.js`).
   "fill_dates",
   // Texting the person is theirs alone: the control plane refuses anyone
   // but the owner of their own personal workspace (`lib/attention/ask.ts`).
   "notify_me",
+  // Moving the person's own 1:1 with Tex between production and staging is
+  // theirs (`tools/texLine.js`), and `callTool` refuses a lower tier by name:
+  // nothing downstream would have, since the gateway decides nothing here and
+  // the control plane answers any live grant its own number.
+  "tex_line",
 ]);
 
 /**
@@ -69,7 +76,7 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
  * them, and a call to one is refused before it is routed (`tools/runModel.js`).
  * Tex is never offered them either (`WITHHELD_TOOLS`).
  */
-export const STAFF_ONLY_TOOLS = new Set(["run_model", "tex_dev"]);
+export const STAFF_ONLY_TOOLS = new Set(["run_model", "tex_dev", "answer_report"]);
 
 /**
  * The subset of those whose *existence* is masked, not merely refused.

@@ -33,8 +33,10 @@ import { actionManual, actionNames, findAction, toolsManual } from "./manual.js"
 import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./workspaces.js";
 import { orientMailSection, readMailHealth } from "../../../../packages/shared/src/texContract/mailHealth.cjs";
 import { phase } from "../mcp/phase.js";
+import { invitationsSection, readInvitations } from "./invitations.js";
 import { areaAnswer, areaSeatsSection, holderAnswer, rosterAnswer } from "./area.js";
 import { botCheckAnswer, recordCheckIn } from "./botCheck.js";
+import { commentsOrientSection } from "../tools/commentsList.js";
 
 export { ORIENT_OTHER_WORKSPACE_WAIT_MS, surveyOtherContexts } from "./workspaces.js";
 
@@ -170,7 +172,7 @@ async function overview(store, scope, rules, overrides) {
   // `index.md` read once for the front page and the save procedure, and only where this caller may see it.
   let indexText = null;
   const indexOnce = () => (indexText ??= canSee("index.md", scope, rules, overrides) ? readIndexText(store) : Promise.resolve(null));
-  const [survey, page, procedure, privateIndex, globalNote, others, mailboxes, areaSeats] = await Promise.all([
+  const [survey, page, procedure, privateIndex, globalNote, others, mailboxes, areaSeats, invitations, comments] = await Promise.all([
     timed("survey", () => surveyOf(store, store, scope, rules, overrides)),
     timed("front_page", () => frontParagraphOf(store, scope, rules, overrides, indexOnce())),
     timed("save_procedure", () => readSaveProcedure(store, scope, rules, overrides, indexOnce())),
@@ -189,6 +191,10 @@ async function overview(store, scope, rules, overrides) {
     scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("mail_health", () => readMailHealth(store)) : Promise.resolve([]),
     // Who holds each area and how to reach it, so an agent routes a problem to the area that owns it.
     timed("area_seats", () => areaSeatsSection(store, scope, rules, overrides)),
+    // The workspaces the person was invited to (t116): theirs alone, so only on their own workspace.
+    scope === "private" && currentEntryOf(store)?.kind !== "shared" ? timed("invitations", () => readInvitations(store)) : Promise.resolve([]),
+    // The comments waiting for this person (or bound bot): the same counts the app's mail page reads (`tools/commentsList.js`).
+    timed("comments", () => commentsOrientSection(store)),
   ]);
 
   const parts = [CONTEXT_INTRO];
@@ -231,8 +237,11 @@ async function overview(store, scope, rules, overrides) {
         (procedure.text ? `\n${procedure.text}` : "")
     );
   }
+  if (comments) parts.push(say(comments));
   const mail = orientMailSection(mailboxes, Date.now(), { v2 });
   if (mail) parts.push(mail);
+  const invited = invitationsSection(invitations);
+  if (invited) parts.push(say(invited));
   parts.push(say(`## How to work here\n\n${HOW_TO_WORK}`));
   parts.push(markLine());
   return toolText(parts.join("\n\n---\n\n"));
@@ -289,7 +298,7 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   // One area, or every area one person or bot holds (the owner, 2026-11-25). Also
   // as `about: "area <path>"` and `about: "for @who"`, for an app that drops arguments it
   // was not told about when it connected.
-  if (typeof options.area === "string" && options.area.trim() !== "") return await areaAnswer(store, scope, rules, overrides, options.area);
+  if (typeof options.area === "string" && options.area.trim() !== "") return await areaAnswer(store, scope, rules, overrides, options.area, { all: options.all === true || options.all === "true" });
   // A bot's cheap check-in: one line, or what is new and where (`botCheck.js`), never the full holder answer.
   // `check` as the word "true" too: some apps send a flag as text.
   const checking = options.check === true || options.check === "true";

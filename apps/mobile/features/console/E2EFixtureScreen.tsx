@@ -13,7 +13,6 @@ import type { CheckoutOutcome } from "@context/shared";
 import { SettingsOverlay } from "./settings/SettingsOverlay";
 import {
   DEFAULT_ACCOUNT_SETTINGS_SECTION,
-  opensOnSettingsList,
   DEFAULT_SETTINGS_SECTION,
   type SettingsSectionKey,
 } from "./settings/sections";
@@ -173,6 +172,8 @@ export function E2EFixtureScreen({
     [follow, followed],
   );
   const [settings, setSettings] = useState<SettingsSectionKey | null>(null);
+  // Opened plainly (no section named), as the real route's `?settings=home`: it starts on the list.
+  const [settingsHome, setSettingsHome] = useState(false);
   /*
     The density, decided the way the product decides it — `densityFor`, not a
     width literal.
@@ -229,7 +230,8 @@ export function E2EFixtureScreen({
     not — there is no note in the URL to preserve off a context, and the
     account scope is what somebody with nothing selected can act on.
   */
-  const openSettings = (section?: SettingsSectionKey) =>
+  const openSettings = (section?: SettingsSectionKey) => {
+    setSettingsHome(section === undefined);
     setSettings(
       // A named section wins, exactly as the real route's `setParams` lets it:
       // Browse's "Connect a bucket" asks for `storage`, and a fixture that
@@ -237,6 +239,7 @@ export function E2EFixtureScreen({
       section ??
         (current === null ? DEFAULT_ACCOUNT_SETTINGS_SECTION : DEFAULT_SETTINGS_SECTION),
     );
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -301,7 +304,6 @@ export function E2EFixtureScreen({
               <View style={styles.accountSpacer} />
               <AccountBlock
                 name={data.viewer.name}
-                detail={data.viewer.detail}
                 initial={data.viewer.initial}
                 compact
                 touch
@@ -351,7 +353,7 @@ export function E2EFixtureScreen({
             browser-reachable screen otherwise. `settings.spec.ts` drives it.
           */
           returned={returned}
-          startOnList={opensOnSettingsList(settings)}
+          startOnList={settingsHome}
           onSelect={setSettings}
           onSwitchContext={openContext}
           onDismiss={() => setSettings(null)}

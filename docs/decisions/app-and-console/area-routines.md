@@ -182,11 +182,14 @@ give it options to view the mail ... as long as the agent is pinging every 5
 minutes it can be in good standing".
 
 - **An inbox per bot, in the workspace object** (`workspaceStore/botInbox.js`,
-  `ws_bot_inbox`). Every routine sent to a bot and every mail line told to it
-  is kept as one row per bot and note, newest time kept, whether or not a
-  webhook took it. The bot's own mail line in that note clears it; a routine is
-  also cleared where it is marked answered (its line in any of the area's mail
-  notes).
+  `ws_bot_inbox`). Only what is owed waits: a routine, a comment that tags the
+  bot, or a mail line sent to that one bot by name (`to:<bot>`). A note to
+  everyone, an ack, a close and a line in a helper's own note add nothing. One
+  row per bot and note, newest time kept, whether or not a webhook took it. The
+  bot's own mail line in that note clears it; a close line in the thread, by the
+  bot or anyone, drops it; a routine is also cleared where it is marked answered
+  (its line in any of the area's mail notes). Counts, check-ins and the
+  scorecard read one rule, `isOwedAsk` in `botInbox.js` (Seyi, 2026-12-04).
   Rows older than two weeks go, and a bot keeps at most fifty. Note ids, paths,
   areas, senders and times only: never a message's words.
 - **The cheap call.** `orient { for: "<bot>", check: true }` records the

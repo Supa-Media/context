@@ -6,6 +6,8 @@ import type { Id } from "../_generated/dataModel";
 import { hashToken } from "./lib/crypto";
 import { personalWorkspaceOf } from "./textLinks";
 import { hashOneTimeCode } from "./lib/oneTimeCodes";
+import { startStatus, textCodeToHolder, type StartStatus } from "./phoneSignIn";
+import { checkCode } from "./phoneCodes";
 
 /**
  * A ten-digit code that signs `userId` in through `phone-verify`, for a page that has just proved `phone` with a texted
@@ -32,24 +34,30 @@ export async function mintPhoneSignInCode(ctx: MutationCtx, userId: Id<"users">,
 }
 
 /**
- * The link Tex texts once somebody's notes are ready, which signs them in
- * (Dev2, 2026-10-18: "since it's coming from that number already, then it's
- * pre-authenticated, and then they just go to what's your email immediately").
+ * The link Tex texts once somebody's notes are ready, which opens sign-in for
+ * the phone it was texted to.
  *
- * Somebody set up by text has never signed in to the app, and the first thing
- * Tex sends them to is the app, to connect Google. A phone code there proves
- * the phone a second time: the link is texted to the phone that set itself up,
- * through the same line Apple authenticates its sender on, so the link is that
- * proof. What the link may do is kept as narrow as a texted code:
+ * It signed in by itself until 2026-12-01 (Dev2, 2026-10-18: "since it's
+ * coming from that number already, then it's pre-authenticated"). That made a
+ * forwarded link sign in whoever opened it first, so it no longer does (Q14,
+ * decided by Sayo and Billy, 2026-11-30: "no auto-login from a chat link; the
+ * link opens sign-in, and Tex sends a code to the same number"; built on
+ * Billy's conditions of 2026-12-01: the person types the code back, it is
+ * short-lived and single-use, and attempts are rate-limited).
  *
- *  - It signs in only the account holding the phone it was texted to, through
- *    the same `phone-verify` provider a code uses, so every refusal there
- *    (paused phone sign-in, a phone that changed hands) still applies.
- *  - It is opened once, within a day. Opening it mints a ten-digit code that
- *    lives five minutes, which the page signs in with at once. The code is not
- *    the six-digit kind, so it never meets a texted code's records.
- *  - The token is 256 bits and only its hash is kept. The model never sees a
- *    link: the texting Worker asks for it and sends it (Tex's Worker).
+ *  - Opening it texts a six-digit code to the phone it was texted to, from
+ *    Tex's line when that phone texts Tex (`lib/texLineCodes.ts`), under the
+ *    sign-in page's own limits (`phoneSignIn.textCodeToHolder`). The page then
+ *    asks for that code, and the code signs in through `text-sign-in-link`
+ *    (`linkSignIn`), which reads the phone from the link's own row and applies
+ *    every refusal `phone-verify` does (paused phone sign-in, a phone that
+ *    changed hands, five wrong tries, ten minutes).
+ *  - Opening hands back nothing that signs in: only the phone's last four
+ *    digits, so the page can say where the code went, and where to go once
+ *    signed in.
+ *  - It is opened once, within a day. The token is 256 bits and only its hash
+ *    is kept. The model never sees a link: the texting Worker asks for it and
+ *    sends it (Tex's Worker).
  *  - Where it goes once signed in is built here, never taken from the link.
  *
  * Opening is a button-free page action, not the link itself, so a preview
@@ -63,6 +71,9 @@ export const SIGN_IN_CODE_TTL_MS = 5 * 60 * 1000;
 export const SIGN_IN_CODE_LENGTH = 10;
 
 const TOKEN_SHAPE = /^[0-9a-f]{64}$/;
+
+/** The provider `auth.ts` registers for the link page's sign-in: the link and the code typed back. */
+export const LINK_SIGN_IN_PROVIDER = "text-sign-in-link";
 
 /**
  * Whether `phone`'s notes are ready and, when they are, a fresh link's row.
@@ -108,41 +119,45 @@ export const readyLink = internalMutation({
   },
 });
 
-type OpenAnswer = { status: "spent"; next?: string } | { status: "open"; phone: string; code: string; next: string };
+type OpenAnswer = { status: "spent"; next?: string } | { status: "open"; ending: string; next: string; sent: StartStatus };
 
 const openAnswer = v.union(
   v.object({ status: v.literal("spent"), next: v.optional(v.string()) }),
-  v.object({ status: v.literal("open"), phone: v.string(), code: v.string(), next: v.string() }),
+  v.object({
+    status: v.literal("open"),
+    ending: v.string(),
+    next: v.string(),
+    // How texting the code went (`phoneSignIn.start`'s statuses); only `sent` leaves a code to type.
+    sent: startStatus,
+  }),
 );
 
 /**
- * The page's one call: open the link in `token`. `open` hands back the phone
- * and a code to sign in with straight away; `spent` (opened before, expired,
- * or never issued) carries where it would have gone, when known, so the page
- * can send them to the ordinary sign-in on the way there.
+ * The page's one call: open the link in `token`. `open` texts the phone a code
+ * and hands back the phone and where to go once the code is typed; `spent`
+ * (opened before, expired, or never issued) carries where it would have gone,
+ * when known, so the page can send them to the ordinary sign-in on the way there.
  */
 export const open = action({
   args: { token: v.string() },
   returns: openAnswer,
   handler: async (ctx, { token }): Promise<OpenAnswer> => {
     if (!TOKEN_SHAPE.test(token)) return { status: "spent" as const };
-    const code = newLinkCode();
     const opened: { status: "spent"; next?: string } | { status: "open"; phone: string; next: string } =
-      await ctx.runMutation(internal.functions.textSignIn.openByHash, {
-        tokenHash: await hashToken(token),
-        codeHash: await hashOneTimeCode("text-sign-in", code),
-      });
-    return opened.status === "open" ? { ...opened, code } : opened;
+      await ctx.runMutation(internal.functions.textSignIn.openByHash, { tokenHash: await hashToken(token) });
+    if (opened.status !== "open") return opened;
+    const sent = await textCodeToHolder(ctx, opened.phone);
+    return { status: "open", ending: opened.phone.slice(-4), next: opened.next, sent };
   },
 });
 
 export const openByHash = internalMutation({
-  args: { tokenHash: v.string(), codeHash: v.string() },
+  args: { tokenHash: v.string() },
   returns: v.union(
     v.object({ status: v.literal("spent"), next: v.optional(v.string()) }),
     v.object({ status: v.literal("open"), phone: v.string(), next: v.string() }),
   ),
-  handler: async (ctx, { tokenHash, codeHash }) => {
+  handler: async (ctx, { tokenHash }) => {
     const row = await ctx.db
       .query("textSignInLinks")
       .withIndex("by_token", (q) => q.eq("tokenHash", tokenHash))
@@ -150,14 +165,62 @@ export const openByHash = internalMutation({
     if (row === null) return { status: "spent" as const };
     const now = Date.now();
     if (row.openedAt !== undefined || row.expiresAt <= now) return { status: "spent" as const, next: row.next };
-    await ctx.db.patch(row._id, { openedAt: now, codeHash, codeExpiresAt: now + SIGN_IN_CODE_TTL_MS });
+    // Opened, and nothing minted: the code that signs in is the six-digit one texted to the phone.
+    await ctx.db.patch(row._id, { openedAt: now });
     return { status: "open" as const, phone: row.phone, next: row.next };
   },
 });
 
+/** A link that was opened and is within its day: the phone its code went to, from the link's own row. */
+export const openedLinkPhone = internalMutation({
+  args: { tokenHash: v.string() },
+  returns: v.union(v.null(), v.object({ phone: v.string(), userId: v.id("users") })),
+  handler: async (ctx, { tokenHash }) => {
+    const row = await ctx.db
+      .query("textSignInLinks")
+      .withIndex("by_token", (q) => q.eq("tokenHash", tokenHash))
+      .first();
+    if (row === null || row.openedAt === undefined || row.expiresAt <= Date.now()) return null;
+    return { phone: row.phone, userId: row.userId };
+  },
+});
+
 /**
- * Asked by `auth.ts` for a ten-digit code: `approved` once, for the phone the
- * link was texted to, within five minutes of opening; `wrong` otherwise.
+ * The link page's sign-in (Pass 19 F-10): the page holds the link and the code
+ * typed back, never the number. The phone is read from the link's own row, and
+ * the same guess limit, code check and refusals as `phone-verify` apply.
+ */
+export async function linkSignIn(ctx: ActionCtx, token: unknown, code: unknown): Promise<{ userId: Id<"users"> } | null> {
+  if (typeof token !== "string" || !TOKEN_SHAPE.test(token)) return null;
+  if (typeof code !== "string") return null;
+  const digits = code.replace(/\s/g, "");
+  if (!/^\d{6}$/.test(digits)) return null;
+  const link = await ctx.runMutation(internal.functions.textSignIn.openedLinkPhone, { tokenHash: await hashToken(token) });
+  if (link === null) return null;
+  if (!(await ctx.runMutation(internal.functions.phoneSignIn.spendCheck, { phone: link.phone }))) return null;
+  if ((await checkCode(ctx, link.phone, digits)) !== "approved") return null;
+  const userId = await ctx.runMutation(internal.functions.phoneSignIn.signInUser, { phone: link.phone });
+  // The phone must still be held by the account the link was made for.
+  return userId !== null && userId === link.userId ? { userId } : null;
+}
+
+/** Texts the code again to the link's own phone, for the page's "send again"; the page never holds the number. */
+export const resend = action({
+  args: { token: v.string() },
+  returns: v.object({ status: startStatus }),
+  handler: async (ctx, { token }): Promise<{ status: StartStatus }> => {
+    if (!TOKEN_SHAPE.test(token)) return { status: "failed" };
+    const link = await ctx.runMutation(internal.functions.textSignIn.openedLinkPhone, { tokenHash: await hashToken(token) });
+    if (link === null) return { status: "failed" };
+    return { status: await textCodeToHolder(ctx, link.phone) };
+  },
+});
+
+/**
+ * Asked by `auth.ts` for a ten-digit code: `approved` once, for the phone it
+ * was minted for, within five minutes; `wrong` otherwise. Only a guest pass
+ * mints one now (`mintPhoneSignInCode`), for a page that has just proved the
+ * phone with a texted code; opening a link mints none.
  */
 export const consumeCode = internalMutation({
   args: { phone: v.string(), codeHash: v.string() },

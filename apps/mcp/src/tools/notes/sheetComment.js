@@ -10,7 +10,8 @@
  * Nothing here decides access. The sheet is read the way `sheetRows.js` reads
  * it (`canSee` and the bytes), and saved through `toolWriteNote`, so commenting
  * needs write access to the sheet and reading needs only read access, exactly
- * as in the app. The author is `commentAuthor(store.actor)`, never an argument.
+ * as in the app. The author is the bot this connection is bound as, else its client name (`commentSigner`); `as` only
+ * picks among the bots it is bound as.
  *
  * Rows are numbered the way the app's grid and Tex's in-app runs number them:
  * `row` counts from 1 (row 1 is the first data row), and `line` is the file line
@@ -24,7 +25,7 @@ import { addColumn, commentsColumnOf, isCommentsColumn, parseSheet, serializeShe
 import cellComments from "../../../../../packages/shared/src/cellComments.cjs";
 import { toolError, toolText } from "../results.js";
 import { toolWriteNote } from "./write.js";
-import { commentAuthor } from "./comment.js";
+import { commentSigner } from "./comment.js";
 
 const SUMMARY = {
   add: "commented on a cell",
@@ -112,7 +113,7 @@ function addOn(sheet, request, author) {
 }
 
 /** A reply, resolve, reopen or delete on a thread wherever its row now is. */
-function eventOn(sheet, request, author) {
+function eventOn(sheet, request, author, client = author) {
   const { name, threads } = threadsOf(sheet);
   const found = threads.find((t) => t.thread.id === request.thread);
   if (!found) return { refused: toolError(`there is no comment thread "${request.thread}" on this sheet; fetch the sheet with args { comments: true }, which lists each thread's id, and pass one`) };
@@ -121,9 +122,10 @@ function eventOn(sheet, request, author) {
 
   if (request.action === "delete") {
     const said = found.thread.events.filter((event) => event.kind === "comment");
-    const index = said.map((event) => event.author).lastIndexOf(author);
+    const own = said.map((event) => event.author);
+    const index = Math.max(own.lastIndexOf(author), own.lastIndexOf(client));
     if (index === -1) return { refused: toolError(`thread ${id} has no comment by ${author}; only your own comments can be deleted. Use resolve on the thread instead.`) };
-    const removed = cellComments.deleteCellComment(cell, { thread: id, index, expect: { at: said[index].at, author } });
+    const removed = cellComments.deleteCellComment(cell, { thread: id, index, expect: { at: said[index].at, author: own[index] } });
     if (removed.error !== undefined) return { refused: toolError(removed.error) };
     // The whole thread goes when the agent's comment started it; otherwise only that reply.
     return { sheet: withCell(sheet, found.row, name, removed.cell), done: done(index === 0 ? "deleted thread" : "deleted reply", id, found.row, found.thread.quote, author) };
@@ -160,7 +162,9 @@ export async function toolCommentSheet(store, scope, rules, overrides, args) {
     return toolError("comment.thread is required; fetch the sheet with args { comments: true }, which lists each thread's id, and pass one");
   }
 
-  const author = commentAuthor(store.actor);
+  const signer = await commentSigner(store, path, request, args);
+  if (signer.error) return toolError(signer.error);
+  const author = signer.author;
   // One retry, as on a note: a comment is a change to one cell, so a sheet that
   // moved under it is read again and the same change made against the new text.
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -174,7 +178,7 @@ export async function toolCommentSheet(store, scope, rules, overrides, args) {
       return toolError(`the sheet does not read back whole (${lines}). Use write save to fix it, then try again.`);
     }
 
-    const outcome = adding ? addOn(sheet, request, author) : eventOn(sheet, request, author);
+    const outcome = adding ? addOn(sheet, request, author) : eventOn(sheet, request, author, signer.client);
     if (outcome.refused) return outcome.refused;
 
     const written = await toolWriteNote(store, scope, rules, overrides, {
@@ -186,7 +190,7 @@ export async function toolCommentSheet(store, scope, rules, overrides, args) {
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0 && request.action !== "delete") continue;
     if (written?.isError) return written;
-    return toolText(`${written.content[0].text}\n${outcome.done}`);
+    return toolText(`${written.content[0].text}\n${outcome.done}${signer.hint ? `\n${signer.hint}` : ""}`);
   }
   return toolError("conflict: the sheet kept changing while the comment was being added; try again");
 }

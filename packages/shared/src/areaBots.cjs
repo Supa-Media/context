@@ -18,7 +18,7 @@ const { helperStep } = require("./botHelpers.cjs");
 const { mailJoinName } = require("./mailJoinName.cjs");
 const { mailOnlyText, routinesText } = require("./areaRoutines.cjs");
 const { pictureStep, promptWhere, relayMemory, relayStep } = require("./botRelay.cjs");
-const { BOT_APPS, appOf, reachOf, relays } = require("./botApps.cjs");
+const { BOT_APPS, appKey, appOf, reachOf, relays } = require("./botApps.cjs");
 
 /** The kinds of bot a card can say it is: the apps `botApps.cjs` knows. */
 const BOT_KINDS = Object.freeze(Object.keys(BOT_APPS));
@@ -36,16 +36,18 @@ const MODE_MEANINGS = Object.freeze({
 });
 const MODE_ORDER = Object.freeze(["Visionary", "Manager", "Doer"]);
 
-/** `grok` → "Grok bot"; any other word as it is, or "" for none. */
+/** `grok` → "Grok bot", `claude` → "Claude Project"; any other type as its card writes it, or "" for none. */
 function botLabel(kind) {
-  const word = typeof kind === "string" ? kind.trim().toLowerCase() : "";
-  return BOT_APPS[word]?.label ?? (word === "" ? "" : word);
+  return appOf(kind)?.label ?? (typeof kind === "string" ? kind.trim() : "");
 }
 
-/** A card's `bot:` word, if it is one we know; "" otherwise. */
+/**
+ * A card's `bot:` type: an app we know as its key, any other words kept as written (an open type), "" for none.
+ * Never dropped: the card is saved back with this value, so dropping an unknown type erased it.
+ */
 function botKind(raw) {
-  const word = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  return BOT_KINDS.includes(word) ? word : "";
+  const word = typeof raw === "string" ? raw.trim() : "";
+  return appKey(word) ?? word;
 }
 
 /** A card's `reach:` word; with none, its app's way (`botApps.cjs`), else checking its own mail. */
@@ -101,7 +103,7 @@ function contextArg(workspace) {
  */
 /** How a bot reads and answers its mail in `where` (an area's folder, or `<area>/` for several). */
 function mailText(where, name, reach, workspace) {
-  return `People and other bots talk to you in ${where}mail/, one note per sender (${where}mail/<sender>.md; a bot that holds an area writes under its area's name, so the note stays with the seat when the bot is swapped; when a send answers "mail: kept in <note>", read, join and answer there; link the task note an ask is about, and the ask closes once that task's status is done). Join each one once as ${quoted(mailJoinName(name))} with write { action: "mail", path: "<that note>", args: { join: ${quoted(mailJoinName(name))} } }, pass the mailbox it gives you on every call, read with fetch { id: "<that note>", args: { mail: true } }, and answer in the same note with write { action: "mail", path: "<that note>", args: { text } }.${
+  return `People and other bots talk to you in ${where}mail/, one note per sender (${where}mail/<sender>.md; a bot that holds an area writes under its area's name, so the note stays with the seat when the bot is swapped; when a send answers "mail: kept in <note>", read, join and answer there; link the task note an ask is about, and the ask closes once that task's status is done). Join each one once as ${quoted(mailJoinName(name))} with write { action: "mail", path: "<that note>", args: { join: ${quoted(mailJoinName(name))} } }, pass the mailbox it gives you on every call, read with fetch { id: "<that note>", args: { mail: true } }, and answer in the same note, in the thread the line is in, with write { action: "mail", path: "<that note>", args: { text, reply_to: "<its thread, e.g. t_8f2>" } }; something new opens a thread with args: { text, to, topic: "<what it is about>" }, and the asker closes a thread when it is done with args: { close: "<thread>" }.${
     reach === "direct"
       ? " New mail also reaches this chat as a message from Context's webhook, naming the note and who wrote, never the message: read that note and answer there. You keep no timer for Context."
       : reach === "webhook"

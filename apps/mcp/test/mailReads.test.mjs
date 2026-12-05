@@ -70,12 +70,12 @@ test("a malformed read is refused, never kept", { skip }, () => {
 test("a workspace keeps which bot each connection is, one row per connection", { skip }, () => {
   const bots = mailBots(sqlOf(), { now: () => 1000 });
   assert.deepEqual(bots.of("g1"), []);
-  assert.deepEqual(bots.bind("g1", { bot: "grok-bot", name: "Grok Bot" }), { ok: true });
+  assert.deepEqual(bots.bind("g1", { bot: "grok-bot", name: "Grok Bot" }), { ok: true, logins: [] });
   assert.deepEqual(bots.of("g1"), [{ bot: "grok-bot", name: "Grok Bot" }]);
   // A second bot on the same connection is added, never in place of the first (Grok Bot, 2026-11-26).
-  assert.deepEqual(bots.bind("g1", { bot: "pipeline", name: "Pipeline" }), { ok: true });
+  assert.deepEqual(bots.bind("g1", { bot: "pipeline", name: "Pipeline" }), { ok: true, logins: [] });
   assert.deepEqual(bots.of("g1"), [{ bot: "grok-bot", name: "Grok Bot" }, { bot: "pipeline", name: "Pipeline" }]);
-  assert.deepEqual(bots.bind("g1", { bot: "grok-bot", name: "Grok" }), { ok: true });
+  assert.deepEqual(bots.bind("g1", { bot: "grok-bot", name: "Grok" }), { ok: true, logins: [] });
   assert.deepEqual(bots.of("g1"), [{ bot: "grok-bot", name: "Grok" }, { bot: "pipeline", name: "Pipeline" }]);
   assert.deepEqual(bots.of("g2"), []);
   assert.ok(bots.bind("g2", { bot: "Not A Slug", name: "x" }).error);
@@ -87,16 +87,27 @@ test("a bind can drop a name this same connection held, and only for that connec
   const bots = mailBots(sqlOf(), { now: () => 1000 });
   bots.bind("g1", { bot: "poke", name: "Poke" });
   bots.bind("g2", { bot: "poke", name: "Poke · Delegate for Growth" });
-  assert.deepEqual(bots.bind("g1", { bot: "poke-seyi", name: "Poke", drop: ["poke", "Not A Slug", "poke-seyi"] }), { ok: true });
+  assert.deepEqual(bots.bind("g1", { bot: "poke-seyi", name: "Poke", drop: ["poke", "Not A Slug", "poke-seyi"] }), { ok: true, logins: [] });
   assert.deepEqual(bots.of("g1"), [{ bot: "poke-seyi", name: "Poke" }]);
   assert.deepEqual(bots.of("g2"), [{ bot: "poke", name: "Poke · Delegate for Growth" }]);
+});
+
+// Grok Bot, 2026-12-04: a bot set up again at a new card takes over the mail joins its earlier logins left
+// (`tools/notes/botBind.js`, `functions/noteMail.ts` `handOverBotJoins`), so a bind names them back.
+test("a bind answers the other connections bound as that bot, newest first, and never another bot's", { skip }, () => {
+  let at = 1000;
+  const bots = mailBots(sqlOf(), { now: () => (at += 1) });
+  bots.bind("g-old", { bot: "urkel", name: "Urkel" });
+  bots.bind("g-other", { bot: "muse", name: "Muse" });
+  bots.bind("g-older", { bot: "urkel", name: "Urkel" });
+  assert.deepEqual(bots.bind("g-new", { bot: "urkel", name: "Urkel" }), { ok: true, logins: ["g-older", "g-old"] });
 });
 
 test("the object binds and answers a connection's bot, with no note named", { skip }, async () => {
   const store = { sql: sqlOf(), rows: { home: () => HOMES.OBJECT }, objects: { get: () => null } };
   const judge = { sees: () => false };
   assert.deepEqual(await serveMail(store, MAIL_OPS.BOUND, { grantId: "g1" }, judge), { served: true, bots: [] });
-  assert.deepEqual(await serveMail(store, MAIL_OPS.BIND, { grantId: "g1", bot: "grok-bot", name: "Grok Bot" }, judge), { served: true, ok: true });
+  assert.deepEqual(await serveMail(store, MAIL_OPS.BIND, { grantId: "g1", bot: "grok-bot", name: "Grok Bot" }, judge), { served: true, ok: true, logins: [] });
   assert.deepEqual(await serveMail(store, MAIL_OPS.BOUND, { grantId: "g1" }, judge), { served: true, bots: [{ bot: "grok-bot", name: "Grok Bot" }] });
   // A workspace whose notes are not here keeps no bots.
   assert.deepEqual(await serveMail({ ...store, rows: { home: () => "bucket" } }, MAIL_OPS.BOUND, { grantId: "g1" }, judge), { served: false });
@@ -125,6 +136,7 @@ test("an AI read of a note with mail is that client's receipt, for the person wh
   assert.equal(kept.length, 1);
   assert.deepEqual({ path: kept[0].path, by: kept[0].by, reader: kept[0].reader, name: kept[0].name, clientName: kept[0].clientName }, { path: "bots/grok/mail/seyi.md", by: "ai", reader: "ai:u1:c1", name: "@seyi", clientName: "Claude Code" });
   assert.equal(kept[0].scope, "team", "judged as a read is");
+  assert.equal(kept[0].bot, undefined, "an unbound client marks no bot's mail read");
 });
 
 test("a bound bot's login reads as the bot, not as the app it connects through", async () => {
@@ -135,6 +147,8 @@ test("a bound bot's login reads as the bot, not as the app it connects through",
   countAiMailRead("read_note", { path: "bots/grok/mail/seyi.md" }, store, answer("# Mail\n\n```mail\n- 2026-11-26T00:00:00.000Z @seyi to everyone: yo\n```\n"));
   await Promise.all(deferred);
   assert.equal(kept[0].clientName, "Grok Bot");
+  // Only a bound login names the bot whose waiting mail it marks read (`workspaceStore/botInbox.js` `read`).
+  assert.equal(kept[0].bot, "grok-bot");
 });
 
 test("an AI read of a note without mail keeps nothing, nor a failed read", async () => {
@@ -179,7 +193,7 @@ test("a connection binds its bot through the object's own dispatch, with no scop
   const ws = workspaceClient(env, "ws_bots");
   await ws.setHome(HOMES.OBJECT);
   assert.deepEqual(await ws.mail.bound({ grantId: "g1" }), { served: true, bots: [] });
-  assert.deepEqual(await ws.mail.bind({ grantId: "g1", bot: "grok-bot", name: "Grok Bot" }), { served: true, ok: true });
+  assert.deepEqual(await ws.mail.bind({ grantId: "g1", bot: "grok-bot", name: "Grok Bot" }), { served: true, ok: true, logins: [] });
   assert.deepEqual(await ws.mail.bound({ grantId: "g1" }), { served: true, bots: [{ bot: "grok-bot", name: "Grok Bot" }] });
   // With the reader's details too, as the gateway sends them (`mail/boundBot.js`).
   assert.deepEqual(await ws.mail.bound({ grantId: "g1", scope: "team", groups: [], audience: "member", userId: "u1" }), { served: true, bots: [{ bot: "grok-bot", name: "Grok Bot" }] });
@@ -192,7 +206,7 @@ test("a connection bound before it could be several bots keeps its bot", { skip 
   sql.exec("INSERT INTO ws_mail_bots (grant_id, bot, name, at) VALUES (?, ?, ?, ?)", "g1", "reviewer", "Reviewer", 5);
   const bots = mailBots(sql, { now: () => 1000 });
   assert.deepEqual(bots.of("g1"), [{ bot: "reviewer", name: "Reviewer" }]);
-  assert.deepEqual(bots.bind("g1", { bot: "grok-bot", name: "Grok Bot" }), { ok: true });
+  assert.deepEqual(bots.bind("g1", { bot: "grok-bot", name: "Grok Bot" }), { ok: true, logins: [] });
   assert.deepEqual(bots.of("g1"), [{ bot: "reviewer", name: "Reviewer" }, { bot: "grok-bot", name: "Grok Bot" }]);
   // A second start carries nothing twice.
   assert.deepEqual(mailBots(sql).of("g1").length, 2);

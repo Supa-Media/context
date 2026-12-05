@@ -50,7 +50,7 @@ jobs:
 
   plan:
     name: Choose what to deploy
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -80,7 +80,7 @@ jobs:
     name: Deploy Convex
     needs: plan
     if: ${{ needs.plan.outputs.convex == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
@@ -117,6 +117,11 @@ jobs:
       AUTH_EMAIL_FROM: ${{ vars.AUTH_EMAIL_FROM || secrets.AUTH_EMAIL_FROM }}
       GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID || secrets.GOOGLE_OAUTH_CLIENT_ID }}
       GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      # The agent client, so a connect asks for Gmail on staging as it does in
+      # production (Seyi via Grok Bot, 2026-12-01). Its switch,
+      # GOOGLE_AGENT_CLIENT_ACTIVE, stays production's alone.
+      GOOGLE_AGENT_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_AGENT_OAUTH_CLIENT_ID || secrets.GOOGLE_AGENT_OAUTH_CLIENT_ID }}
+      GOOGLE_AGENT_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_AGENT_OAUTH_CLIENT_SECRET }}
       # The Slack connector's app (`docs/decisions/connectors.md`). Absent: off.
       SLACK_CLIENT_ID: ${{ vars.SLACK_CLIENT_ID || secrets.SLACK_CLIENT_ID }}
       SLACK_CLIENT_SECRET: ${{ secrets.SLACK_CLIENT_SECRET }}
@@ -133,6 +138,10 @@ jobs:
       PLUGIN_EGRESS_SECRET: ${{ secrets.PLUGIN_EGRESS_SECRET }}
       STRIPE_PRICE_ID: ${{ secrets.STRIPE_PRICE_ID }}
       STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+      # The human check on public collect links. Absent refuses every
+      # stranger's submit (lib/turnstile.ts), so staging could not test a
+      # public form until this was passed on.
+      TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
       MANAGED_R2_ACCOUNT_ID: ${{ secrets.MANAGED_R2_ACCOUNT_ID }}
       # Staging uses its own SaaS zone and provisioning credential; never
       # point these at production's registry or wildcard router.
@@ -150,6 +159,11 @@ jobs:
       # The CUJ account's address (`functions/lib/testAccount.ts`), a GitHub
       # variable: never written in this public repository.
       TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
+      # Self-serve dev sign-in behind Cloudflare Access (`functions/lib/devSignIn.ts`):
+      # the Access team domain and application audience tag(s). Staging and
+      # previews only; production is never given them. Absent: no dev sign-in.
+      DEV_SIGN_IN_ACCESS_TEAM_DOMAIN: ${{ vars.DEV_SIGN_IN_ACCESS_TEAM_DOMAIN }}
+      DEV_SIGN_IN_ACCESS_AUD: ${{ vars.DEV_SIGN_IN_ACCESS_AUD }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -162,6 +176,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify staging configuration
         run: node --test scripts/staging-config.test.mjs
+      # Where Tex's Worker answers, for sign-in codes texted from Tex's line (`functions/lib/texLineCodes.ts`):
+      # its workers.dev host, read from Cloudflare because the subdomain names the account, so it is masked and never
+      # written in this repository. A Cloudflare answer without one leaves TEX_AGENT_ORIGIN unset, and codes go by SMS.
+      - name: Find Tex's Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TEX_WORKER_NAME: context-agent-staging
+        run: |
+          set -uo pipefail
+          sub="$(curl --fail --silent --show-error --max-time 20 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{try{process.stdout.write(JSON.parse(s).result?.subdomain??"")}catch{}})')" || sub=""
+          if [ -z "$sub" ]; then echo "No workers.dev subdomain: sign-in codes stay on SMS."; exit 0; fi
+          echo "::add-mask::$sub"
+          echo "TEX_AGENT_ORIGIN=https://$TEX_WORKER_NAME.$sub.workers.dev" >> "$GITHUB_ENV"
       - name: Sync staging backend variables
         run: node scripts/staging-env.mjs --sync
       - name: Deploy staging Convex
@@ -171,7 +202,7 @@ jobs:
     name: Test ${{ matrix.worker.name }}
     needs: plan
     if: ${{ needs.plan.outputs.any_worker == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -200,7 +231,7 @@ jobs:
     name: Test router
     needs: plan
     if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -223,7 +254,7 @@ jobs:
     name: Deploy ${{ matrix.worker.name }}
     needs: [plan, convex]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.any_worker == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 15
     strategy:
@@ -311,6 +342,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$WORKER" in
+            embed)
+              # The live-mock sandbox (infra/embed-sandbox) holds no secret, by design.
+              ;;
             transcribe)
               printf '%s' "$TRANSCRIBE_WORKER_SECRET" | pnpm --dir infra/transcribe-worker exec wrangler secret put TRANSCRIBE_WORKER_SECRET --env staging
               ;;
@@ -360,12 +394,13 @@ jobs:
     name: Export web
     needs: plan
     if: ${{ needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
       APP_ENV: staging
       EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
       # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
       EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
       EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
@@ -382,6 +417,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build drawing editor
         run: node scripts/build-drawing-editor.mjs
+      # The live-mock sandbox's address, read from Cloudflare (docs/staging.md); without it, mocks are still previews.
+      - name: Name the live-mock sandbox
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if origin="$(node scripts/workers-dev-origin.mjs context-embed-staging)"; then
+            echo "::add-mask::$origin"
+            echo "EXPO_PUBLIC_EMBED_SANDBOX_ORIGIN=$origin" >> "$GITHUB_ENV"
+          else
+            echo "::warning::The live-mock sandbox's address could not be read; mocks are still previews in this build."
+          fi
       - name: Export staging web
         working-directory: apps/mobile
         run: pnpm exec expo export --platform web --clear
@@ -397,7 +445,7 @@ jobs:
     name: Deploy router with web assets
     needs: [plan, convex, web-build, router-test]
     if: ${{ !cancelled() && !failure() && (needs.plan.outputs.app == 'true' || needs.plan.outputs.router == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 15
     env:
@@ -437,12 +485,13 @@ jobs:
     name: Build OTA bundle
     needs: plan
     if: ${{ needs.plan.outputs.app == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
       APP_ENV: staging
       EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
       # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
       EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
       EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
@@ -477,12 +526,13 @@ jobs:
     name: Publish OTA
     needs: [plan, convex, workers, ota-bundle]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.app == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 20
     env:
       APP_ENV: staging
       EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL || secrets.EXPO_PUBLIC_CONVEX_URL }}
+      EXPO_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.EXPO_PUBLIC_TURNSTILE_SITE_KEY || secrets.EXPO_PUBLIC_TURNSTILE_SITE_KEY }}
       # The CUJ account's address (features/auth/email.ts), a GitHub variable; unset routes it like anyone.
       EXPO_PUBLIC_TEST_ACCOUNT_EMAIL: ${{ vars.TEST_ACCOUNT_EMAIL }}
       EXPO_PUBLIC_SITE_ORIGIN: https://staging.context.lc
@@ -515,7 +565,7 @@ jobs:
     name: Verify live staging
     needs: [plan, convex, worker-tests, workers, router, ota]
     if: ${{ !cancelled() && !failure() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: staging
     timeout-minutes: 15
     env:

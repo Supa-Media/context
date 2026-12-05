@@ -113,12 +113,16 @@ export function isTransportPath(path) {
     path === "/files/visibility" ||
     // The app opening a note (`live/noteReadRoute.js`): it answers a note's words.
     path === "/files/read" ||
+    // The app's batch reads (`live/noteReadManyRoute.js`): it answers notes' words.
+    path === "/files/read-many" ||
     // A folder page's notes (`live/folderNotesRoute.js`): it names notes and answers their front matter.
     path === "/files/folder-notes" ||
     // The Trash page's list (`live/trashListRoute.js`): it names trashed notes, so a page on another origin must not read it.
     path === "/files/trash-list" ||
     // The Mail page's notes (`live/mailNotesRoute.js`): it names notes and answers their newest message.
     path === "/files/mail" ||
+    // The Areas page's metric readings (`live/metricsRoute.js`): it answers values worked out from the reader's sheets.
+    path === "/files/metrics" ||
     // Authenticated and read by the console from a browser. It changes
     // nothing, but it names notes, so a page on another origin must not be
     // able to ask it with somebody else's token.

@@ -21,7 +21,7 @@ import { readOnlyServices } from "../googleWriteAccess";
 import { syncStatusOf } from "../googleSchedule";
 import { destinationPattern } from "../../../../../packages/communications/src/destination.js";
 import { defaultGoogleDestinationFolder } from "./validation";
-import { aiAccessNeeded, aiScopesOf } from "./aiScopes";
+import { aiAccessNeeded, aiScopesOf, googleEnvForRow, standardGrantCovers } from "./aiScopes";
 
 export const listMailboxSlugsArgs = { workspaceId: v.id("workspaces") };
 
@@ -85,6 +85,20 @@ export const listGoogleConnectionsReturns = v.array(
     }),
     errorCode: v.optional(v.string()),
     lastError: v.optional(v.string()),
+    /**
+     * The products a grant Google cut short does not cover (`SCOPES_INCOMPLETE`), by the rule the bind used
+     * (`standardGrantCovers`), so the app can name what was left out rather than "sign in again".
+     */
+    leftOut: v.optional(v.array(v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat")))),
+    /** The last reconnect left these out, so nothing changed (`lib/googleConnect/narrowing.ts`). */
+    narrowed: v.optional(
+      v.object({
+        at: v.number(),
+        missing: v.array(
+          v.object({ product: v.union(v.literal("gmail"), v.literal("calendar"), v.literal("chat")), reads: v.boolean() }),
+        ),
+      }),
+    ),
     gmail: v.optional(
       v.object({
         backfillDays: v.number(),
@@ -211,6 +225,11 @@ export async function listGoogleConnectionsHandler(
       lastSyncCompletedAt: lastSyncCompletedAt === 0 ? undefined : lastSyncCompletedAt,
       errorCode: row.errorCode,
       lastError: row.lastError,
+      narrowed: row.narrowedConnect,
+      leftOut:
+        row.errorCode === "SCOPES_INCOMPLETE"
+          ? row.products.filter((product) => !standardGrantCovers(product, row.scopes, googleEnvForRow(row)))
+          : undefined,
       gmail: gmail
         ? {
             backfillDays: gmail.backfillDays,

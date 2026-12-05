@@ -206,3 +206,31 @@ activation an agent call never uses the standard grant", "switched on with the
 agent client missing fails closed", "the agent grant refreshes with the agent
 client", "a consent from another Google account binds nothing", "allowing AI
 access again ... never calls Google's revoke").
+
+### A reconnect never takes a product away (Billy, 2026-12-01)
+
+Google's consent screen lets a person untick a box. A first connect binds
+whatever Google gave, as before. A reconnect of an account whose grant still
+works is different: binding the answer replaces the row's grant, so an
+unticked box would quietly cost a product the account had. So before a
+connect binds, the account's live row is compared with the new grant,
+product by product, on what the person and AI can do (read it, and act in
+it: drafts, event changes, Chat sends), never on exact scopes, so moving
+between Calendar's two scope pairs is not a loss. An agent-client connect
+counts both of the row's grants, since it replaces both; a standard-client
+connect counts only the row's own. If anything would be lost, nothing binds:
+the row keeps its grant, the new one is set aside without a revoke (a revoke
+ends every grant of the project for that account), and the row records what
+Google left out (`narrowedConnect`), which Connected apps says until the next
+connect that binds clears it. A row Google already stopped (anything but
+`SCOPES_INCOMPLETE`) has nothing to keep and takes what the reconnect gives.
+Falling back to the old grant field by field was ruled out by the
+2026-10-28 review. Connected apps also says, before Reconnect leaves for
+Google, which boxes keep what the account has.
+
+`lib/googleConnect/narrowing.ts`, `functions/googleNarrowing.ts`. What
+reversing this costs: a reconnect with one box unticked loses that product
+in Context without a word. The tests that fail are
+`apps/convex/__tests__/googleConnect/reconnectNarrower.test.ts` and, for the
+warning, "a live account is told which boxes to tick" in
+`apps/mobile/__tests__/googleConnectionsCard.test.ts`.

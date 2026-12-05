@@ -211,13 +211,39 @@ export function treePaths(db: DatabaseReader, workspaceId: Id<"workspaces">): Tr
  * Whether this workspace's readers build paths from parents (`nodeTrees.paths`). `CONTEXT_TREE_PATHS=built` builds
  * them for every workspace, whatever its row says: how the suite runs every test against built paths.
  */
-export async function pathsBuilt(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<boolean> {
+export async function pathsBuilt(
+  db: DatabaseReader,
+  workspaceId: Id<"workspaces">,
+  read?: Pick<Doc<"nodeTrees">, "paths"> | null,
+): Promise<boolean> {
   if (process.env.CONTEXT_TREE_PATHS === "built") return true;
-  const tree = await db
-    .query("nodeTrees")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
+  // A query that has read the workspace's `nodeTrees` row already hands it in (`read`), so it is not read again.
+  const tree = read !== undefined ? read : await treeRowOf(db, workspaceId);
   return tree?.paths === "built";
+}
+
+/**
+ * The workspace's `nodeTrees` row, read once per query.
+ *
+ * Every row lookup asks it whether paths are built (`pathsBuilt`), and a folder listing asks it whether the tree
+ * serves (`treeServesNow`): one listing read the same row fourteen times. A query cannot change it, so its first
+ * answer is the answer for the rest of the query, as `accessStateOf` keeps the access state. A mutation (a `db` that
+ * can write) always reads afresh, as it may have just written it.
+ */
+const treeReads = new WeakMap<object, Map<string, Promise<Doc<"nodeTrees"> | null>>>();
+
+export async function treeRowOf(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<Doc<"nodeTrees"> | null> {
+  const read = () =>
+    db
+      .query("nodeTrees")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .unique();
+  if ("insert" in db) return await read();
+  let reads = treeReads.get(db);
+  if (reads === undefined) treeReads.set(db, (reads = new Map()));
+  let tree = reads.get(workspaceId);
+  if (tree === undefined) reads.set(workspaceId, (tree = read()));
+  return await tree;
 }
 
 /** The same answers from the stored `path`: what every reader read before the switch. */
@@ -262,8 +288,12 @@ export function storedPaths(db: DatabaseReader, workspaceId: Id<"workspaces">): 
  * ones. A reader that takes its paths from here reads the same answer either way while the two agree, which the
  * `Tree parents` check confirms before a workspace is flipped.
  */
-export async function nodePaths(db: DatabaseReader, workspaceId: Id<"workspaces">): Promise<TreePaths & { built: boolean }> {
-  const built = await pathsBuilt(db, workspaceId);
+export async function nodePaths(
+  db: DatabaseReader,
+  workspaceId: Id<"workspaces">,
+  tree?: Pick<Doc<"nodeTrees">, "paths"> | null,
+): Promise<TreePaths & { built: boolean }> {
+  const built = await pathsBuilt(db, workspaceId, tree);
   return { ...(built ? treePaths(db, workspaceId) : storedPaths(db, workspaceId)), built };
 }
 

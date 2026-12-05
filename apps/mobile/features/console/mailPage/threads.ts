@@ -8,6 +8,7 @@
  */
 
 import type { MailEvent } from "@context/shared/src/mail.cjs";
+import { threadsOf as noteThreadsOf, type MailThread } from "@context/shared/src/texShared/mailThreads.cjs";
 
 /** A message on screen: the note's line and the note it is in. */
 export type PlacedMessage = MailEvent & { readonly path: string };
@@ -52,4 +53,44 @@ export function threadsOf(
 /** "1 reply", "14 replies". */
 export function repliesWord(count: number): string {
   return `${count} ${count === 1 ? "reply" : "replies"}`;
+}
+
+/** A mail thread's state, read from its note's own lines (`texShared/mailThreads.cjs`), with the note it is in. */
+export type NoteThread = MailThread & { readonly path: string };
+
+/**
+ * Each thread's state by its opener's key (`messageKey`), read from every note in the conversation with the rules the
+ * gateway and orient use, so the app and an area's view never disagree (`projects/mail-threading`, draft 3 §1).
+ */
+export function threadStates(notes: readonly { readonly path: string; readonly events: readonly MailEvent[] }[], now: number = Date.now()): ReadonlyMap<string, NoteThread> {
+  const out = new Map<string, NoteThread>();
+  for (const note of notes) for (const thread of noteThreadsOf(note.events, now)) out.set(messageKey({ path: note.path, at: thread.at }), { ...thread, path: note.path });
+  return out;
+}
+
+/** How a thread's state reads, and its tone: a wait in amber, an answer in green, the rest muted. */
+export interface StateWords {
+  readonly words: string;
+  readonly tone: "warn" | "ok" | "muted";
+}
+
+/**
+ * "Waiting on Workhorse · 26 h", "Answered", "Open", "Closed by Billy · 2 h". `name` turns a mail name into the name
+ * shown (the reader is "you"). A note to everyone that nobody owes is "Open"; it closes itself after a quiet day.
+ */
+export function stateWords(thread: MailThread, name: (mailName: string) => string, now: number = Date.now()): StateWords {
+  const since = waitLabel(thread.since, now);
+  if (thread.state === "waiting" && thread.waitingOn !== null) return { words: `Waiting on ${name(thread.waitingOn)} · ${since}`, tone: "warn" };
+  if (thread.state === "answered") return { words: "Answered", tone: "ok" };
+  if (thread.state === "closed") return { words: thread.archived === true ? "Archived at launch" : thread.auto ? "Closed after a quiet day" : thread.closedBy ? `Closed by ${name(thread.closedBy)} · ${since}` : "Closed", tone: "muted" };
+  return { words: "Open", tone: "muted" };
+}
+
+/** How long since `iso`, as a wait is read (draft 3 §3, "how long it has waited", in hours): "12 min", "26 h", "3 days". */
+export function waitLabel(iso: string, now: number = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - (Date.parse(iso) || now)) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.floor(hours / 24)} days`;
 }

@@ -41,7 +41,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Compartment } from "@codemirror/state";
 import type { PluginSuggestRef } from "../pluginSuggest";
 import type { PluginPreviewRef } from "../pluginPreview";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { Menu } from "../../../design/components/Menu";
 import { isApplePlatform } from "../../../design/applePlatform";
 import { editorMenuItems, type EditorMenuId } from "../editorMenu";
@@ -73,6 +73,7 @@ import { forgetIgnoredWords } from "../spelling/extension";
 import { canComment, commentUi, setActiveThread } from "../comments/extension";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
+import { takeWantedThread } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
 
 export function LiveEditor({
@@ -230,6 +231,8 @@ export function LiveEditor({
           ...(folderLists.setProperty === undefined ? {} : { setProperty: folderLists.setProperty }),
           ...(folderLists.searchOwners === undefined ? {} : { searchOwners: folderLists.searchOwners }),
           ...(folderLists.suggestOwner === undefined ? {} : { suggestOwner: folderLists.suggestOwner }),
+          // An embedded CSV's rows (`csvEmbed/`), read the way a folder page reads a note's body.
+          ...(folderLists.readBody === undefined ? {} : { readBody: folderLists.readBody }),
           open: (path, background) => onOpenNote(path, background ? "background" : "foreground"),
           selfPath: notePath ?? null,
         };
@@ -542,6 +545,16 @@ export function LiveEditor({
     // back into the note before this one. See `replaceDocument`.
     replaceDocument(current, value);
   }, [value]);
+
+  // A thread asked for from Agent Mail's "Open in note" opens once this note holds it (`comments/wantedThread.ts`).
+  useEffect(() => {
+    const current = view.current;
+    if (current === null) return;
+    const thread = takeWantedThread(notePath, (id) => current.state.doc.toString().includes(`<!--c:${id}-->`));
+    // Opened at the thread: its highlight scrolled to the middle of the pane, the thread's card or sheet open on it.
+    const at = thread === null ? -1 : current.state.doc.toString().indexOf(`<!--c:${thread}-->`);
+    if (thread !== null) current.dispatch({ effects: [setActiveThread.of(thread), ...(at >= 0 ? [EditorView.scrollIntoView(at, { y: "center" })] : [])] });
+  }, [notePath, value]);
 
   useEffect(() => {
     const current = view.current;

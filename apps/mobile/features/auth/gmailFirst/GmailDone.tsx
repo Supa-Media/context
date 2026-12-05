@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../design/components/Button";
 import { CenteredScroll } from "../../design/components/CenteredScroll";
 import { Icon } from "../../design/components/Icon";
+import { FormError } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { CONSOLE_ROUTE } from "../redirect";
-import { newGmail, type GmailFirstMode } from "./gmailFirst";
+import { useGoogleStart } from "../../console/google/useGoogleStart";
+import { textBackHref } from "../../texts/textsLink";
+import { GmailAddedList } from "./GmailAddedList";
+import { GMAIL_SERVICES, newGmail, readGmailFirstBefore, rememberGmailFirst, type GmailFirstMode } from "./gmailFirst";
 import { makeGmailStyles } from "./gmailStyles";
 
 /** How long to wait for the binding before saying "Connected" without the address. */
@@ -17,18 +21,25 @@ const LANDING_MS = 30_000;
 
 /**
  * Google came back from a Gmail-first page (board 08, 09b). Says which
- * address is connected and what it is now, with Back to Messages first: Tex
- * texts on its own when the first Gmail connects (Tex's `worker/gmailWatch.ts`),
- * so one tap returns them to the reply. The binding lands a
- * moment after Google returns, so the address is read live: `primary` waits
- * for the first Gmail, `another` for one not there when the page opened.
+ * address is connected and what it is now, lists every Gmail added so far,
+ * and offers the two ways on (Tex onboarding, req 5 and 6;
+ * `gmail-list-artboards` in the project files): "I'm done", which tells Tex
+ * (`texHome.gmailStep`) and opens the text thread, and "Add another Gmail".
+ * Tex stays quiet while Gmails are being added and picks back up when they
+ * are done (Tex's `worker/gmailWatch.ts`). The binding lands a moment after
+ * Google returns, so the address is read live: `primary` waits for the first
+ * Gmail, `another` for one not there when the page opened.
  */
 export function GmailDone({ mode }: { mode: GmailFirstMode }) {
   const colors = useColors();
   const styles = useThemedStyles(makeGmailStyles);
   const router = useRouter();
   const home = useQuery(api.functions.texHome.mine, {});
-  const before = useRef<string[] | null>(null);
+  // The Gmails kept from before leaving for Google (`rememberGmailFirst`), read once, before the callback forgets them;
+  // only without them, the first list this page reads.
+  const kept = useRef<string[] | null | undefined>(undefined);
+  if (kept.current === undefined) kept.current = readGmailFirstBefore();
+  const before = useRef<string[] | null>(kept.current);
   if (before.current === null && home) before.current = home.gmails;
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -47,11 +58,26 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
   const settled = address !== null || late;
 
   const line = home?.line ?? null;
+  const backToTex = textBackHref(line, "");
   const openConsole = () => router.replace(CONSOLE_ROUTE);
+  const google = useGoogleStart(home?.workspaceId ?? null);
+  const step = useMutation(api.functions.texHome.gmailStep);
+  const adding = google.state.kind === "starting";
+  const addAnother = () => {
+    if (adding) return;
+    void step({ step: "adding" }).catch(() => undefined);
+    rememberGmailFirst("another", gmails);
+    google.start(GMAIL_SERVICES);
+  };
+  const done = () => {
+    void step({ step: "done" }).catch(() => undefined);
+    if (backToTex !== null) void Linking.openURL(backToTex);
+    else openConsole();
+  };
   const strong = (text: string) => <Text style={styles.strong}>{text}</Text>;
 
-  // Tex texts on its own only to somebody it set up by text (`gmailWatch.ts`).
-  const next = home?.firstText === false ? "Tex is reading your mail now and will text you." : "Text Tex to get started.";
+  // Somebody Tex set up by text hears from Tex once they're done (`gmailWatch.ts`); anybody else starts the thread.
+  const next = home?.firstText === false ? "Add any other Gmail you use, like one for work or a side project." : "Text Tex to get started.";
   let body: React.ReactNode;
   if (address === null) body = mode === "primary" ? next : "Tex can read it now.";
   else if (mode === "another")
@@ -80,23 +106,34 @@ export function GmailDone({ mode }: { mode: GmailFirstMode }) {
               <Text style={styles.body} role="status">
                 {body}
               </Text>
+              <GmailAddedList gmails={gmails} mainEmail={main} />
               <View style={styles.primaryRow}>
-                {line !== null ? (
-                  <Button
-                    label="Back to Messages"
-                    variant="accent"
-                    leading={<Icon name="chat" size={18} color={colors.ink} />}
-                    onPress={() => void Linking.openURL(`sms:${line}`)}
-                    testID="gmail-done-messages"
-                  />
-                ) : null}
                 <Button
-                  label="Open console"
-                  variant={line !== null ? "decision" : "accent"}
-                  onPress={openConsole}
-                  testID="gmail-done-console"
+                  label={backToTex !== null ? "I'm done, back to Tex" : "I'm done"}
+                  variant="accent"
+                  leading={backToTex !== null ? <Icon name="chat" size={18} color={colors.ink} /> : undefined}
+                  onPress={done}
+                  testID="gmail-done-finished"
+                />
+                <Button
+                  label="Add another Gmail"
+                  variant="decision"
+                  disabled={adding || google.redirectUri === null}
+                  leading={adding ? <ActivityIndicator color={colors.text} size="small" /> : <Icon name="plus" size={16} color={colors.text} />}
+                  onPress={addAnother}
+                  testID="gmail-done-another"
                 />
               </View>
+              {google.state.kind === "failed" ? (
+                <View style={styles.error}>
+                  <FormError headline={google.state.headline} next={google.state.message} />
+                </View>
+              ) : null}
+              {backToTex !== null && home?.firstText === false ? (
+                <Text variant="foot" style={styles.foot}>
+                  Tex waits until you're done before he texts you.
+                </Text>
+              ) : null}
               {mode === "primary" && address !== null && main === address ? (
                 <Text variant="foot" style={styles.foot}>
                   You can change your main email in Settings › Account.

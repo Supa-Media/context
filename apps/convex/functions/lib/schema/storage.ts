@@ -223,6 +223,12 @@ export const storageTables = {
      */
     scaffoldMissing: v.optional(v.array(v.string())),
     /**
+     * What made the last layout attempt call the bucket somebody's context: `privacy.md`, `index.md`, or the first
+     * key or root prefix that is not Context's own (`lib/scaffold/detect.ts`). Key names only, never note content;
+     * read by `layoutHeal.explainMissing`, whose workflow prints it on staging alone.
+     */
+    scaffoldWitness: v.optional(v.string()),
+    /**
      * When a layout was last asked for and not yet answered.
      *
      * Stamped by `applyStructure`, cleared by the next recorded verification
@@ -234,6 +240,11 @@ export const storageTables = {
      * the console in "setting up" for ever (`layoutWriting` caps it).
      */
     scaffoldQueuedAt: v.optional(v.number()),
+    /**
+     * When `relayMissingLayouts` last asked for a layout here. Its own pause: `recordVerification` does not clear
+     * it, so a layout the verify refused is not asked for again within the hour (`functions/layoutHeal.ts`).
+     */
+    layoutHealAt: v.optional(v.number()),
     /**
      * HOW MANY NOTES WERE IN THE BUCKET WHEN SOMETHING LAST LOOKED.
      *

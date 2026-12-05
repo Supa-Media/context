@@ -1,0 +1,282 @@
+// The Mail page's notes through the gateway's front door, from the workspace object (`live/mailNotesRoute.js`,
+// `workspaceStore/mailIndex.js`).
+//
+// 2026-11-25 (owner, approving the boards): "a mail icon underneath the map that opens up in a full page view - and
+// it can show special views for mail to bots, mail to areas, and other regular notes". These cases send the request
+// the app sends and check the answer is every note with mail the reader may see, newest first, never naming a note
+// the reader may not see, and that a note's change is read again.
+//
+// Sabotage, confirmed (applied, run, named case failing, reverted):
+//  1. `canSee` dropped from `handleMailNotes` and `sees` from the index → "a member is never told of a private note's
+//     mail" fails.
+//  2. The etag check dropped from the index (a summary kept forever) → "a new message is read again" fails.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import worker from "../src/index.js";
+import { texObjects } from "../src/texStore/objects.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { personRows } from "../src/workspaceStore/personRows.js";
+import { workspaceMembers } from "../src/workspaceStore/members.js";
+import { bindingRows } from "../src/workspaceStore/bindingRows.js";
+import { workspaceMarks } from "../src/workspaceStore/marks.js";
+import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
+import { workspaceFacts } from "../src/workspaceStore/facts.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { workspaceClient } from "../src/workspaceStore/api.js";
+import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
+import { sha256Hex } from "../src/controlPlane/index.js";
+import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
+import { splitWorkspacePath } from "../src/workspacePath.js";
+import { METRICS_PATH, MAX_METRICS, METRICS_VERSION } from "../src/live/metricsRoute.js";
+import { forgetSheets, sheetsKept } from "../src/data/sheetCache.js";
+import { readingOf } from "../src/live/metricsRoute.js";
+import { workMetric } from "../src/orient/areaMetrics.js";
+import { loadPrivacyState } from "../src/privacy/state.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
+import { createWorkerCtx } from "./workerCtx.mjs";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  DatabaseSync = null;
+}
+const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
+
+function durableSql() {
+  const db = new DatabaseSync(":memory:");
+  return {
+    exec(query, ...binds) {
+      const statement = db.prepare(query);
+      if (/^\s*SELECT/i.test(query)) {
+        const all = statement.all(...binds);
+        return { toArray: () => all };
+      }
+      statement.run(...binds);
+      return { toArray: () => [] };
+    },
+  };
+}
+
+/** Workspace objects by name, each answering as the real object's `serveWorkspaceStore` does, writes included. */
+function namespace() {
+  const objects = new Map();
+  const ops = [];
+  return {
+    ops,
+    idFromName: (name) => ({ name, toString: () => name }),
+    get(id) {
+      if (!objects.has(id.name)) {
+        const sql = durableSql();
+        const bodies = texObjects(sql);
+        const store = {
+          sql,
+          objects: bodies,
+          facts: workspaceFacts(sql, bodies),
+          rows: workspaceRows(sql),
+          person: personRows(sql),
+          members: workspaceMembers(sql),
+          binding: bindingRows(sql),
+          marks: workspaceMarks(sql),
+          mirror: mirrorOutbox(sql),
+          transact: (fn) => fn(),
+          flushMirror: async () => ({ done: true }),
+          mirrorSoon: async () => {},
+        };
+        objects.set(id.name, {
+          store,
+          fetch: (request) => {
+            ops.push(JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op);
+            return serveWorkspaceStore(store, request);
+          },
+        });
+      }
+      return objects.get(id.name);
+    },
+  };
+}
+
+const SECRET = "gateway-secret-for-tests-only-0123456789";
+const RULES = {
+  etag: "m.1",
+  accessVersion: 1,
+  folders: [{ prefix: "data", visibility: "team" }, { prefix: "data/stripe", visibility: "private" }],
+  notes: [{ path: "data/metrics/secret.md", visibility: "private" }],
+};
+
+function answerFor(workspaceId, notesHome) {
+  return {
+    binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-folders.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome, notesBackfilledAt: 1, status: "active" },
+    searchIndex: null,
+    meaningIndex: null,
+    encryptionKey: null,
+    rotation: null,
+    noteCap: null,
+    managedEncryption: null,
+    privacy: RULES,
+    idLayout: "keys",
+    features: {},
+    keyed: true,
+  };
+}
+
+const id = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+
+/** One person's own workspace on its object: their session, access, sealed binding and notes, all there. */
+async function workspace(ns, env, { pwid, user, slug, notes, notesHome = "object" }) {
+  const token = objectToken("access", pwid, "a".repeat(43));
+  const teamToken = objectToken("access", pwid, "b".repeat(43));
+  const access = workspaceClient(env, pwid).access;
+  await access.pin(user);
+  await access.reach.put([{ workspaceId: pwid, slug, kind: "personal", role: "owner", groups: [], at: 1 }]);
+  await access.connections.put([
+    { grantId: `g-${pwid}`, clientId: "context-console", clientName: "Context", workspaceId: pwid, scopes: ["context:read", "context:write", "context:private"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: `t-${pwid}`, clientId: "team-app", clientName: "Team app", workspaceId: pwid, scopes: ["context:read"], tokenHash: await sha256Hex(teamToken), refreshHash: await sha256Hex(`${teamToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+  ]);
+  await access.setHome(ACCESS_HOMES.OBJECT);
+  const client = workspaceClient(env, pwid);
+  await client.setHome("object");
+  await client.setEncryption("none");
+  await client.rules.put(RULES, "member");
+  const object = ns.get(ns.idFromName(`workspace:${pwid}`));
+  object.store.rows.pinWorkspace(pwid);
+  const dirs = new Set(); for (const p of Object.keys(notes)) { const parts = p.split("/"); for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join("/")); }
+  const rows = [...dirs].map((path) => ({ id: `d-${path}-${pwid}`, path, kind: "folder", at: 1 }));
+  let n = 0;
+  for (const [path, text] of Object.entries(notes)) {
+    n += 1;
+    const noteId = id(n + (slug === "alice" ? 0 : 100));
+    rows.push({ id: `f-${pwid}-${n}`, path, kind: "file", at: n + 1, storageKey: `notes/${noteId}.md`, noteId, etag: `e-${pwid}-${n}` });
+    await object.store.objects.put(`notes/${noteId}.md`, text);
+  }
+  for (let at = 0; at < rows.length; at += 2000) object.store.rows.put(rows.slice(at, at + 2000));
+  object.store.rows.putRules(RULES);
+  object.store.members.put("members", [{ userId: user, personalWorkspaceId: pwid, role: "owner", groups: [], at: 1 }]);
+  object.store.members.setHome("object");
+  object.store.rows.markBackfilled(1);
+  object.store.binding.put({ sealed: await sealBinding(answerFor(pwid, notesHome), { secret: SECRET, workspaceId: pwid }), at: Date.now(), epoch: object.store.binding.get().epoch });
+  return { token, teamToken, object, pwid, user, slug };
+}
+
+
+const DAY = (n) => `2026-11-${String(n).padStart(2, "0")}`;
+const NOTES = {
+  "data/github/about.md": "---\nsource: github\n---\n# GitHub\n",
+  "data/github/pull-requests.csv": `id,state,merged:date\n${[1, 2, 3, 4, 5].map((n) => `${n},merged,${DAY(20 + n)}`).join("\n")}\n`,
+  "data/stripe/about.md": "---\nsource: stripe\n---\n# Stripe\n",
+  "data/stripe/revenue.csv": "id,amount:number,paid:date\n1,512,2026-11-25\n2,100,2026-11-26\n",
+  "data/metrics/merged.md": "---\nmetric: Merged\nformula: count(github/pull-requests.id where state = merged)\nevery: month\n---\n# Merged\n",
+  "data/metrics/revenue.md": "---\nmetric: Revenue\nformula: sum(stripe/revenue.amount)\nevery: month\nformat: $0.00\n---\n# Revenue\n",
+  "data/metrics/per-pr.md": "---\nmetric: Revenue per PR\nformula: sum(stripe/revenue.amount) / count(github/pull-requests.id)\nevery: month\n---\n# Revenue per PR\n",
+  "data/metrics/secret.md": "---\nmetric: Secret\nformula: count(github/pull-requests.id)\n---\n# Secret\n",
+  "data/metrics/broken.md": "---\nmetric: Broken\nformula: count(\n---\n# Broken\n",
+  "areas/plain.md": "# Not a metric\n",
+};
+
+async function world() {
+  forgetSheets();
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
+  const alice = await workspace(ns, env, { pwid: "pAlice", user: "uAlice", slug: "alice", notes: NOTES });
+  return { ns, env, alice };
+}
+
+const ask = async (w, token, body, prefix = "/@alice") => {
+  const response = await worker.fetch(
+    new Request(`https://gateway.test${prefix}${METRICS_PATH}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }),
+    w.env,
+    createWorkerCtx(),
+  );
+  const text = await response.text();
+  return { status: response.status, body: JSON.parse(text), bytes: text.length };
+};
+const metrics = (...names) => ({ version: METRICS_VERSION, metrics: names.map((name) => `data/metrics/${name}.md`) });
+const byPath = (body) => new Map(body.readings.map((each) => [each.path.slice("data/metrics/".length, -3), each]));
+
+test("the route's address is never read as a workspace name", () => {
+  assert.deepEqual(splitWorkspacePath(METRICS_PATH), { slug: null, path: METRICS_PATH });
+});
+
+test("each metric named is worked out from its sheets, in the order asked, with its periods and newest row", { skip }, async () => {
+  const w = await world();
+  const { status, body, bytes } = await ask(w, w.alice.token, metrics("revenue", "merged"));
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.kind, "metricReadings");
+  assert.equal(body.version, METRICS_VERSION);
+  assert.equal(body.complete, true);
+  assert.deepEqual(body.readings.map((each) => each.path), ["data/metrics/revenue.md", "data/metrics/merged.md"]);
+  const merged = byPath(body).get("merged");
+  assert.equal(merged.found, true);
+  assert.equal(merged.periods.length, 7);
+  assert.equal(merged.periods.at(-1).from.slice(0, 7), merged.latest.status === "ok" ? merged.periods.at(-1).from.slice(0, 7) : "");
+  assert.equal(merged.newest, Date.parse("2026-11-25"));
+  assert.ok(bytes < 8 * 1024, `${bytes} bytes`);
+});
+
+// Architect, 2026-12-01: "test this with a caller who can see one sheet but not another".
+test("a caller who sees one sheet but not another: the other's metrics are hidden with nothing more", { skip }, async () => {
+  const w = await world();
+  const owner = byPath((await ask(w, w.alice.token, metrics("revenue", "per-pr", "merged"))).body);
+  assert.notEqual(owner.get("revenue").latest.status, "hidden");
+  const { status, body } = await ask(w, w.alice.teamToken, metrics("revenue", "per-pr", "merged", "secret"));
+  assert.equal(status, 200, JSON.stringify(body));
+  const team = byPath(body);
+  // The GitHub sheet is the team's: its metric reads as for the owner.
+  assert.deepEqual(team.get("merged").latest, owner.get("merged").latest);
+  // The Stripe sheet is held back: a metric reading it alone, or with another, says "hidden" and nothing else.
+  for (const name of ["revenue", "per-pr"]) {
+    assert.deepEqual(team.get(name), { path: `data/metrics/${name}.md`, found: true, latest: { value: null, status: "hidden" }, now: false, periods: [], newest: null });
+  }
+  assert.ok(!JSON.stringify(body).toLowerCase().includes("stripe"), JSON.stringify(body));
+  // A metric note the caller may not see is not found, as a missing one is.
+  assert.deepEqual(team.get("secret"), { path: "data/metrics/secret.md", found: false });
+});
+
+test("a note that is missing or not a metric note is not found; a formula that cannot be read is an error", { skip }, async () => {
+  const w = await world();
+  const { body } = await ask(w, w.alice.token, { version: METRICS_VERSION, metrics: ["data/metrics/nope.md", "areas/plain.md", "data/metrics/broken.md"] });
+  assert.deepEqual(body.readings[0], { path: "data/metrics/nope.md", found: false });
+  assert.deepEqual(body.readings[1], { path: "areas/plain.md", found: false });
+  assert.equal(body.readings[2].latest.status, "error");
+});
+
+test("an ask is capped, versioned and strict", { skip }, async () => {
+  const w = await world();
+  const many = Array.from({ length: MAX_METRICS + 1 }, (_, n) => `data/metrics/m${n}.md`);
+  assert.equal((await ask(w, w.alice.token, { version: METRICS_VERSION, metrics: many })).status, 400);
+  assert.equal((await ask(w, w.alice.token, { version: 2, metrics: [] })).status, 400);
+  assert.equal((await ask(w, w.alice.token, { metrics: [] })).status, 400);
+  assert.equal((await ask(w, w.alice.token, { version: METRICS_VERSION, metrics: [], extra: 1 })).status, 400);
+});
+
+test("a sheet is parsed once while its etag stands, and read again when it changes", { skip }, async () => {
+  const w = await world();
+  await ask(w, w.alice.token, metrics("merged"));
+  assert.equal(sheetsKept(), 1);
+  const before = byPath((await ask(w, w.alice.token, metrics("merged"))).body).get("merged").newest;
+  assert.equal(before, Date.parse("2026-11-25"));
+  // A new row: a new etag, so the next ask reads the sheet again rather than serve the kept one.
+  const key = `notes/${id(2)}.md`;
+  await w.alice.object.store.objects.put(key, `${NOTES["data/github/pull-requests.csv"]}6,merged,2026-11-28\n`);
+  const after = byPath((await ask(w, w.alice.token, metrics("merged"))).body).get("merged").newest;
+  assert.equal(after, Date.parse("2026-11-28"));
+});
+
+// The route above runs on an object that also holds back what the reader may not see, so this checks the engine's own
+// gate alone: a store that hands over every sheet, and rules that hold one back.
+// SABOTAGE: drop the `canSee` line in `orient/areaMetrics.js` `sheetAt` → this fails.
+test("the engine judges every sheet with canSee itself, whatever the store would hand over", async () => {
+  const texts = { "data/github/pull-requests.csv": NOTES["data/github/pull-requests.csv"], "data/stripe/revenue.csv": NOTES["data/stripe/revenue.csv"] };
+  const open = { get: async (key) => (texts[key] === undefined ? null : { etag: `e-${key}`, text: async () => texts[key] }), head: async (key) => (texts[key] === undefined ? null : { etag: `e-${key}` }) };
+  const state = await loadPrivacyState(withPrivacyAuthority(open, { rules: { etag: "v1", accessVersion: 1, folders: [{ prefix: "data", visibility: "team" }, { prefix: "data/stripe", visibility: "private" }], notes: [] } }));
+  const note = (formula) => ({ path: "data/metrics/x.md", properties: { formula, every: "month" } });
+  const at = Date.parse("2026-11-30T12:00:00Z");
+  const seen = await workMetric(open, "team", state.rules, state.overrides, note("count(github/pull-requests.id)"), "data", { at });
+  assert.equal(readingOf("data/metrics/x.md", seen).latest.status, "ok");
+  const held = await workMetric(open, "team", state.rules, state.overrides, note("sum(stripe/revenue.amount)"), "data", { at });
+  assert.deepEqual(readingOf("data/metrics/x.md", held), { path: "data/metrics/x.md", found: true, latest: { value: null, status: "hidden" }, now: false, periods: [], newest: null });
+  const owner = await workMetric(open, "private", state.rules, state.overrides, note("sum(stripe/revenue.amount)"), "data", { at });
+  assert.equal(readingOf("data/metrics/x.md", owner).latest.value, 612);
+});

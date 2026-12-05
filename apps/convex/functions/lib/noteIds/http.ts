@@ -100,9 +100,9 @@ export async function gatewayNoteIdsLookupHandler(ctx: ActionCtx, body: Record<s
     // A path the reader may not see is answered as a path with no row in `copies`: its copy is not named to them.
     const distinct = [...new Set(paths)];
     const seen = distinct.filter((path) => canSee(path, reader.scope, state.rules, state.overrides, clearanceOf(reader.scope, reader.names).names));
-    const found =
-      seen.length === 0 ? [] : await ctx.runQuery(internal.functions.noteIds.copiesFor, { workspaceId: reader.workspaceId, paths: seen });
-    const noted = await ctx.runQuery(internal.functions.noteIdsKeyed.notesFor, { workspaceId: reader.workspaceId, paths: distinct });
+    // The copies and the tree's answer in one query (`noteIdsLookup.ts`), not two calls.
+    const noted = await ctx.runQuery(internal.functions.noteIdsLookup.lookup, { workspaceId: reader.workspaceId, seen, paths: distinct });
+    const found = noted.copies;
     // Object.fromEntries, not an assignment per path: a path named `__proto__` stays a key.
     return json({
       copies: Object.fromEntries(found.map(({ path, key, etag, keyEtag, fresh }) => [path, { key, etag, keyEtag, fresh }])),

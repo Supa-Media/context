@@ -156,6 +156,10 @@ export class SnapshotTypingMixin {
       // part that forgot what it continues is filed as a second note of the
       // same meeting. `meetingsResume.test.ts` fails if this goes.
       ...(existing?.continues === undefined ? {} : { continues: existing.continues }),
+      // Carried too: an `end` that forgot where the meeting was saved files it
+      // at a fresh path after a rename. `saveAsYouGo.test.ts` fails if this goes.
+      ...(existing?.checkpoint === undefined ? {} : { checkpoint: existing.checkpoint }),
+      ...(existing?.noteChecked === true ? { noteChecked: true as const } : {}),
       acked: existing?.acked ?? emptyAck(),
       runningSince: after.runningSince,
       updatedAt: config.now?.() ?? Date.now(),

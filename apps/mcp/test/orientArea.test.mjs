@@ -5,6 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { toolOrient } from "../src/orient/tool.js";
+import { callTool } from "../src/tools/dispatch.js";
+import { PRE_PARSED_RULES, PRIVACY_KEY } from "../src/privacy/engine.js";
 import { areaSeatsSection } from "../src/orient/area.js";
 import { connectedBlock } from "../src/orient/workspaces.js";
 import { parsePrivacyManifest } from "../src/privacy/engine.js";
@@ -163,7 +165,7 @@ test("the overview says who holds each area, delegate first, and to mail the are
   assert.match(out, /- `areas\/support\/` — owner Finance · mail/);
   assert.doesNotMatch(out, /payroll|areas\/about/);
   assert.match(out, /slow CI for a DevOps area/);
-  assert.match(out, /write \{ action: "mail", path, args: \{ text \} \}/);
+  assert.match(out, /write \{ action: "mail", path, args: \{ text, to, topic \} \}/);
   assert.match(out, /Its delegate is alerted first; go to its owner only when it has no delegate, or for what its approvals name/);
   // An area this connection cannot see is never named; its owner sees it.
   assert.doesNotMatch(out, /secret/);
@@ -256,7 +258,7 @@ test("orient about roster says when each bot last checked in and what waits for 
   });
   const served = { week: "2026-11-23", routines: [], usage: [], checks: [{ bot: "finance", at: Date.parse("2026-11-28T01:20:00Z") }], inbox: [{ bot: "finance", count: 2 }] };
   const out = text(await toolOrient(withState(served), "team", RULES, OVERRIDES, { about: "roster" }));
-  assert.match(out, /- Finance \(@seyi's\)[^\n]* — last check-in 2026-11-28T01:20:00Z; 2 waiting in its inbox/);
+  assert.match(out, /- Finance \(@seyi's\)[^\n]* — last check-in 2026-11-28T01:20:00Z; 2 asks waiting for its answer/);
   assert.match(out, /- Pipeline \(@kim's\)[^\n]* — never checked in/);
   // Where the object did not answer, nothing is said about check-ins rather than "never".
   const unserved = text(await toolOrient(withState(null), "team", RULES, OVERRIDES, { about: "roster" }));
@@ -273,7 +275,7 @@ test("orient about bots is one setup guide for any bot, with the webhook's exact
   const key = "ctxbot_" + "a".repeat(64);
   const { createHmac } = await import("node:crypto");
   assert.equal(await signHook(key, "1700000000", "{}"), createHmac("sha256", key).update("1700000000.{}").digest("hex"));
-  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct"]) assert.ok(out.includes(app), app);
+  for (const app of ["## Grok bot", "## Poke", "## Muse", "## Instinct", "## Hermes bot", "## Claude Project", "## Antigravity thread"]) assert.ok(out.includes(app), app);
   assert.match(out, /401 or 403: Context reached your receiver and it refused the call/);
   // Sandboxes' curl turns a picture's bytes into text (2026-11-29): the guide sends bots to the Node helper instead.
   assert.match(out, /node scripts\/context-image-upload\.mjs meta <file>/);
@@ -285,5 +287,24 @@ test("orient about bots is one setup guide for any bot, with the webhook's exact
   assert.match(poke, /poke\.com\/api\/v1\/inbound\/api-message/);
   assert.match(poke, /No relay routine and no schedule/);
   assert.doesNotMatch(poke, /## Grok bot/);
-  assert.match(text(await toolOrient(store(), "team", RULES, OVERRIDES, { about: "bots hermes" })), /no guide of its own for "hermes"[\s\S]*# Setting up a bot/);
+  // Hermes has its own section since 2026-12-04 (Dev2: "make one for Hermes Bots, Claude Projects, Antigravity Threads").
+  assert.match(text(await toolOrient(store(), "team", RULES, OVERRIDES, { about: "bots hermes" })), /^## Hermes bot \(bot: hermes\)/);
+  assert.match(text(await toolOrient(store(), "team", RULES, OVERRIDES, { about: "bots codex" })), /no guide of its own for "codex"[\s\S]*# Setting up a bot/);
+});
+
+test("orient { area, all: true } through the tool call lists closed threads too", async () => {
+  // Found on the PR 185 preview: the dispatcher dropped `all`, so the area's view stayed open-only.
+  const closed = { id: "t_aaaa", kind: "note", from: "billy", to: "everyone", topic: "Old thing", excerpt: "x", state: "closed", waitingOn: null, since: new Date().toISOString(), lastAt: new Date().toISOString(), replies: 0, closedBy: "billy", reason: "done", auto: false };
+  const asked = [];
+  const withMail = {
+    ...store(),
+    // The dispatcher lists the tree through the control plane's manifest (`servedListing.cjs`).
+    treeManifest: async () => ({ served: true, entries: ENTRIES.map(({ key, uploaded }) => ({ path: key, size: 10, uploaded: uploaded.toISOString() })), cursor: null }),
+    get: async (key) => (key === PRIVACY_KEY ? { etag: "p1", [PRE_PARSED_RULES]: { rules: RULES, overrides: OVERRIDES } } : null),
+    objectMail: { threads: async (prefixes, { all }) => (asked.push(all), { notes: all ? [{ path: "areas/finance/mail/seyi.md", folder: prefixes[0], threads: [closed] }] : [], truncated: false }) },
+  };
+  const out = text(await callTool("orient", { area: "areas/finance", all: true }, withMail, "team"));
+  assert.deepEqual(asked, [true]);
+  assert.match(out, /## Mail threads \(all, as of/);
+  assert.match(out, /- t_aaaa Old thing — billy, closed/);
 });

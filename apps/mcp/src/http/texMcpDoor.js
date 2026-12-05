@@ -28,6 +28,8 @@
  *   A console grant's call (the app's own, a try or a note run) is refused unless it reads (`texMcpReadOnly.js`).
  *   A group chat that reads only its home is refused a call that would publish, share, change a row it holds to view,
  *   or move a note out of what it reads (`texMcpHomeOnly.js`).
+ *   `params._meta.testChat` true marks a Lab test chat's turn, run in Tex's Worker on the developer's grant: its tool
+ *   calls only read, and only Tex's actions that write nothing of the person's run (`texMcpReadOnly.js`).
  *   Nothing else in `_meta` is read, and nothing in it can widen what a call may do. A named turn's sharing judge
  *   reads only the words the inbound handoff kept for it (`tex_turn` op `open` with `words`), never `person_said`.
  *   A `tools/list` here is the tools that token may call, through `toolsForSession`, the filter `/mcp` lists with
@@ -56,11 +58,11 @@ import { callOf, mcpEntry } from "../mcp/mcpEntryPoint.js";
 import { callTexAction, callToolForSession } from "../tools/session.js";
 import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
-import { actorFor, contextsFor } from "../context/identity.js";
+import { actorFor, contextsFor, stampedActor } from "../context/identity.js";
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
-import { texMcpWriteRefusal } from "./texMcpReadOnly.js";
+import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { addressChatHomeWhenNamed } from "../tools/texChatHome.js";
 import { activityHintOf } from "../live/activityHint.js";
@@ -129,7 +131,7 @@ async function sessionOrRefusal(request, controlPlane) {
  * The `TexMcp` entrypoint's fetch. `tools` is a seam for tests: the two dispatchers a call is answered by; `sessions`
  * the isolate's kept sessions (`texDoorSessions.js`), a test's own with a fake clock.
  */
-export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: callToolForSession, action: callTexAction, list: toolsForSession }, sessions = doorSessionsFor(workerEnv) } = {}) {
+export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: callToolForSession, action: callTexAction, list: toolsForSession }, sessions = doorSessionsFor(workerEnv), deployment = null } = {}) {
   const path = new URL(request.url).pathname;
   if (path !== TEX_MCP_CALL_PATH && path !== TEX_MCP_ACTION_PATH && path !== TEX_MCP_BATCH_PATH) return new Response(null, { status: 404 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
@@ -145,7 +147,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   mcp.workspace = session.workspaceId;
   mcp.client = session.actorClientName;
   if (!hasScope(session, SCOPE_READ)) return mcp.done(refusal(403, "forbidden"));
-  if (path === TEX_MCP_BATCH_PATH) return serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools });
+  if (path === TEX_MCP_BATCH_PATH) return serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools, deployment });
   const call = await mcp.step("read_body", () => readCall(request, path));
   if (call === null) return mcp.done(refusal(400, "invalid_request"));
   mcp.call = callOf(call.body);
@@ -158,7 +160,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
   // Who acts, on every record a call raises (a held ask's `actor`, which only its own person may arm or settle), as
   // `/mcp` names it (`mcp/handlers.js`): a hold raised here with no actor matched nobody's yes.
-  store.actor = actorFor(session);
+  store.actor = stampedActor(actorFor(session), deployment);
   // Every workspace the grant reaches, as `/mcp` sets it: without it a turn's search covered only the grant's own.
   store.contexts = contextsFor(session);
   // A group chat's `@context-lc` is its own home on every call, as it was in-process once the turn opened it.
@@ -167,9 +169,15 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   if (call.list !== undefined) return answer({ tools: await mcp.step("answer", () => tools.list(session, store, { shape: call.list })) });
   // The call's own token goes with the env, for an ask of the control plane about this grant alone (`tools/texTurnWords.js`).
   const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  if (path === TEX_MCP_ACTION_PATH) return answer(await mcp.step("answer", () => tools.action(call.params, store, session, { env, controlPlane, token, meta: call.meta })));
-  // The app's own grant only reads here (`texMcpReadOnly.js`): a write is refused before anything is routed.
-  const readOnly = texMcpWriteRefusal(call.params, store, session, { legacy: call.legacy });
+  if (path === TEX_MCP_ACTION_PATH) {
+    // A test chat's turn makes none of Tex's actions that keep the person's records (`texMcpReadOnly.js`).
+    const testChat = texMcpTestChatActionRefusal(call.params, call.meta);
+    if (testChat !== null) return answer(testChat);
+    return answer(await mcp.step("answer", () => tools.action(call.params, store, session, { env, controlPlane, token, meta: call.meta })));
+  }
+  // The app's own grant, and a Lab test chat's turn on any grant, only read here (`texMcpReadOnly.js`): a write is
+  // refused before anything is routed.
+  const readOnly = texMcpWriteRefusal(call.params, store, session, { legacy: call.legacy, meta: call.meta });
   if (readOnly !== null) return answer(readOnly);
   // A group chat that reads only its home keeps what it writes there and never publishes (`texMcpHomeOnly.js`).
   const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(call.params, store, session, { legacy: call.legacy }));
@@ -213,7 +221,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
  * A batch (`texMcpBatch.js`): the session above, then one store, equipped as a single call's is, and every entry on it.
  * The other workspaces its entries name open once each, as a single call's do.
  */
-async function serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools }) {
+async function serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools, deployment }) {
   const batch = await mcp.step("read_body", () => readBatch(request));
   if (batch === null) return mcp.done(refusal(400, "invalid_request"));
   mcp.call = "tools/batch";
@@ -224,7 +232,7 @@ async function serveBatch(request, { workerEnv, env, ctx, mcp, session, controlP
   const store = await mcp.step("open_store", () => storeOrRefusal(session, env, controlPlane));
   if (store instanceof Response) return mcp.done(store);
   equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
-  store.actor = actorFor(session);
+  store.actor = stampedActor(actorFor(session), deployment);
   store.contexts = contextsFor(session);
   // A group chat's `@context-lc` is its own home in a batch too, whichever entry names it.
   addressChatHomeWhenNamed(store);

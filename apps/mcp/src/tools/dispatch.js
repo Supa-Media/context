@@ -18,6 +18,7 @@ import {
 } from "./forms/tools.js";
 import { toolCreateLink, toolListLinks, toolRevokeLink } from "./links.js";
 import { toolReportProblem } from "./reportProblem.js";
+import { toolAnswerReport } from "./answerReport.js";
 import { toolSaveEmailDraft, toolSendEmail } from "./email.js";
 import { toolReadEmail, toolSearchEmail } from "./emailRead.js";
 import { toolListTexts, toolReadTexts, toolSearchTexts } from "./texts.js";
@@ -25,7 +26,7 @@ import { toolCalendarEvent } from "./calendarWrite.js";
 import { toolGoogleChat } from "./googleChat.js";
 import { toolReadGoogleChat } from "./googleChatRead.js";
 import { toolForwardRule } from "./forwardRule.js";
-import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMember } from "./workspaces.js";
+import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMember, toolJoinWorkspace } from "./workspaces.js";
 import { toolDreamNow } from "./dreamNow.js";
 import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
@@ -33,6 +34,7 @@ import { toolFillDates } from "./fillDates.js";
 import { toolSetArea } from "./notes/setArea.js";
 import { toolRedactNote } from "./notes/redact.js";
 import { toolPairDevice } from "./pairDevice.js";
+import { toolTexLine } from "./texLine.js";
 import { toolNotifyMe } from "./attention.js";
 import { toolVaultAddLink, toolVaultList, toolVaultShareLink, toolVaultViewLink } from "./vault.js";
 import { toolError, toolText } from "./results.js";
@@ -43,6 +45,7 @@ import { takePartialEtags } from "./partialEtag.js";
 import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
 import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
+import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { toolExistenceMasked } from "./registry.js";
 import { toolSetEncryption } from "./encryption/setEncryption.js";
@@ -71,6 +74,7 @@ import { toolSearchDated } from "./searchDates.js";
 import { toolRelatedNotes } from "./related.js";
 import { toolOrient, toolScopeInfo } from "../orient/tool.js";
 import { toolReadActivity } from "../activity/readActivity.js";
+import { toolListComments } from "./commentsList.js";
 import { toolReadImage } from "./readImage.js";
 import { toolRenderPage } from "./renderPage.js";
 import { toolReadFile } from "./readFile.js";
@@ -186,13 +190,16 @@ async function runTool(name, args, store, scope, options = {}) {
   const { rules, overrides } = privacy;
   switch (name) {
     case "orient":
-      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, for: args.for, check: args.check });
+      return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check });
     case "scope_info":
       return toolScopeInfo(store, scope, rules, overrides, args.path, args.workspaces === true);
     case "list_notes":
       return toolListNotes(store, scope, rules, overrides, args.prefix);
     case "read_note":
       if (args.mail !== undefined) return toolReadMail(store, scope, rules, overrides, args);
+      // The note's recent versions, or one of them (`notes/versions.js`).
+      if (args.versions === true) return toolListNoteVersions(store, scope, rules, overrides, args);
+      if (args.version !== undefined) return toolReadNoteVersion(store, scope, rules, overrides, args);
       if (wantsPart(args)) return toolReadNotePart(store, scope, rules, overrides, args);
       // A model's fetch of a long note is its outline and first part unless it asks for full (`readCapped.js`).
       // An area's routine comes with its run brief after the note, never cut by the cap (`orient/routineBrief.js`), worked
@@ -247,10 +254,12 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.rows !== undefined) return toolWriteSheetRows(store, scope, rules, overrides, args, options.noteWrite);
       if (args.comment !== undefined) return toolCommentNote(store, scope, rules, overrides, args);
       if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args);
+      // One of the note's recent versions put back, as a new save (`notes/versions.js`).
+      if (args.restore !== undefined) return toolRestoreNoteVersion(store, scope, rules, overrides, args, options.noteWrite);
       // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).
       args = withoutBlankPart(args);
       if (writesPart(args)) return toolWriteNotePart(store, scope, rules, overrides, args, options.noteWrite);
-      // From a tool call, so a save that would cut a long note by more than half is checked (`partialEtag.js`).
+      // From a tool call, so a save that would remove most of a note is checked (`partialEtag.js`).
       return toolWriteNote(store, scope, rules, overrides, args, { ...options.noteWrite, guardShrink: true });
     case "remember":
       return toolRemember(store, scope, rules, overrides, args);
@@ -309,6 +318,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolListChanges(store, scope, rules, overrides, args.limit, { reads: args.reads === true });
     case "read_activity":
       return toolReadActivity(store, scope, rules, overrides, args);
+    case "list_comments":
+      return toolListComments(store, args);
     case "migrate_storage_layout":
       if (toolExistenceMasked(name, scope)) return toolError(`unknown tool: ${name}`);
       return toolMigrateStorageLayout(store, scope, args);
@@ -324,6 +335,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolVaultViewLink(store, args);
     case "report_problem":
       return toolReportProblem(store, args);
+    case "answer_report":
+      return toolAnswerReport(store, args);
     case "send_email":
       return toolSendEmail(store, args);
     case "save_email_draft":
@@ -362,6 +375,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolAppChange(store, args);
     case "invite_member":
       return toolInviteMember(store, args);
+    case "join_workspace":
+      return toolJoinWorkspace(store, args);
     case "dream_now":
       return toolDreamNow(store, scope);
     case "run_model":
@@ -374,6 +389,29 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolSetArea(store, scope, rules, overrides, args);
     case "pair_device":
       return toolPairDevice(store, args);
+    case "tex_line":
+      // **The person's own, from a connection they trusted with their own
+      // context.** `PRIVATE_TIER_ONLY_TOOLS` keeps the name out of this
+      // connection's listing, and that list is a listing filter: every other
+      // name in it has a second gate of its own, in the control plane
+      // (`notify_me`, the link tools, the mail and texts reads) or as a
+      // `scope !== "private"` line here (`list_plugins`, and the two masked
+      // key tools). This one had neither, and nothing downstream supplies it:
+      // the gateway decides nothing, `store.texLine` forwards whatever grant
+      // the connection arrived on, and the control plane's `/agent-texts/own-line`
+      // answers any live grant — by design, since it is asked for the caller's
+      // own number and not for a developer check.
+      //
+      // So a team-tier connection — `context:write` without `context:private`,
+      // which the ordinary write gate lets through because this tool writes —
+      // could read which Tex answers the person's texts and move their live
+      // line to staging Tex, texting their chat a notice on the way. Tex's
+      // roster narrows who that succeeds for; it is not the tier gate, it is
+      // in another repository, and this one cannot see it.
+      if (scope !== "private") {
+        return toolError("moving your 1:1 with Tex is the context owner's, from a connection with private access. Ask the owner.");
+      }
+      return toolTexLine(store, args);
     case "notify_me":
       return toolNotifyMe(store, scope, rules, overrides, args);
     case "list_links":

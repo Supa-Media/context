@@ -41,6 +41,85 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-04",
+    text:
+      "write's comment takes `as`: your bot's mail name (\"grok-bot\"), the same as mail's `as`. A comment (add, reply, resolve, reopen, delete) " +
+      "is now signed with your bot's own name and picture, not the app's (Claude, Cursor), when this connection is bound as a bot " +
+      "(manage area { bind_bot } from your main chat). Pass `as` when it is bound as several bots; in your own bots/<bot>/ folder, or bound as one, it is you without it.",
+  },
+  {
+    date: "2026-12-03",
+    text:
+      "write's comment takes `action` email_on, email_off or email_status (no path; email_on takes `time_zone`) for the person's own comment " +
+      "email in this workspace (off until turned on; at most one every 4 hours plus an end-of-day roundup, never 9 PM to 8 AM), " +
+      "and `action` read (with path, optionally `thread`) so the email never repeats comments already read.",
+  },
+  {
+    date: "2026-12-03",
+    newTool: true,
+    text:
+      "fetch `comments:` (args `filter`: all, unread, mentions, subscribed) lists the comments waiting for the person, one line per thread. " +
+      "write's comment takes `mention: [names]` with add and reply (someone who can't open the note is refused by name), " +
+      "and `action` subscribe, unsubscribe (the whole note), mute and unmute (with `thread`).",
+  },
+  {
+    date: "2026-12-02",
+    text:
+      "orient takes `all: true` with an area: its Mail threads section then lists closed threads and quiet notes too. " +
+      "Agent mail is threaded: write's mail takes `topic` to open a thread, `reply_to: \"t_x\"` to answer one, " +
+      "`close: \"t_x\"` (with `reason`) to close it, `rename` with `topic` to retitle it, and kind `ack` to acknowledge without waking anyone.",
+  },
+  {
+    date: "2026-12-01",
+    newTool: true,
+    text:
+      'manage action tex_line (args `{ to: "staging" | "production" }`, or none to ask) moves the person\'s own 1:1 with Tex between ' +
+      "production and staging Tex, from any of their agents. Only their own 1:1, and only when they are staff or a tester who said yes; " +
+      "the chat is told in one line.",
+  },
+  {
+    date: "2026-12-01",
+    text:
+      "fetch of a group chat's history file (tex/groups/<words>/history.ledger.json) takes args { before: <seq> } and { job } as a " +
+      "person's own tex/history.ledger.json does: a page of older entries (up to 300), oldest first, with the next page named as " +
+      "view.before, so entries older than the newest 1,000 can be read. Entries a member now in the chat was not there for stay out, counted in view.sealed.",
+  },
+  {
+    date: "2026-12-01",
+    text:
+      'manage has a new action, join `{ workspace?, answer? }`: with no args it lists the workspaces the person was invited to, by @handle; ' +
+      'with workspace and answer join or decline it answers one, on the person\'s own yes or no. orient says when one is waiting.',
+  },
+  {
+    date: "2026-12-01",
+    text:
+      "fetch of a chat's history file (history.ledger.json, a person's or a group chat's) takes args { lines: \"<a>-<b>\" }, " +
+      "{ section }, { outline } and { full: true } like any long note, so the more: line a long history ends with reads on instead of " +
+      "being refused.",
+  },
+  {
+    date: "2026-12-01",
+    text:
+      "answer_report (send answer_report), Context staff only: answer one bug report by reference with a message; after a person's yes " +
+      "Tex texts the reply to whoever filed it at their next check-in, and the report is marked answered. One answer per report. " +
+      "With text: false it closes a staff or internal report without texting anyone.",
+    newTool: true,
+  },
+  {
+    date: "2026-12-01",
+    text:
+      "fetch on a note takes args { versions: true }: its recent versions, newest first, each with its etag, when it was saved and its line " +
+      'count; args { version: "<etag>" } reads one. write takes args { restore: "<etag>" } on the note\'s path to put that version back as a ' +
+      "new save (its comments and mail stay as they are now), so a save that wiped a note can be undone.",
+  },
+  {
+    date: "2026-11-30",
+    text:
+      'write with args { insert: "append" } (or "prepend") and no section adds content to the end of the note (before its comments and mail) or ' +
+      "its start (after front matter and its # Title); it no longer saves the content as the whole note. A save that would keep fewer than half " +
+      'of a note\'s lines (8 or more lines) is refused with how many it would remove, unless it passes replace: "whole".',
+  },
+  {
     date: "2026-11-30",
     text:
       "calendar_event (send calendar) takes duration_minutes in place of end or new_end, and needs neither: a create with no end runs 60 minutes " +
@@ -556,7 +635,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "f53c9796";
+export const TOOL_SHAPE = "1a97b18c";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

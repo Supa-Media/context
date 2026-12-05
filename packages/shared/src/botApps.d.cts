@@ -16,6 +16,8 @@ export interface BotApp {
   readonly keyGuide?: string;
 }
 export declare const BOT_APPS: Readonly<Record<string, BotApp>>;
+/** The key of the app a `bot:` names (by key or label, any case), or null for an open type. */
+export declare function appKey(kind: unknown): string | null;
 export declare function appOf(kind: unknown): BotApp | null;
 export declare function reachOf(reach: unknown, kind: unknown): "webhook" | "mail";
 export declare function relays(kind: unknown): boolean;

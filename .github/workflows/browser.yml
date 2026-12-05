@@ -57,7 +57,7 @@ jobs:
   # `TouchEvent` by hand.
   webkit_build:
     name: Build the browser fixture once
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     outputs:
       affected: ${{ steps.scope.outputs.affected }}
@@ -221,7 +221,7 @@ jobs:
     name: WebKit full suite (${{ matrix.shard }})
     needs: webkit_build
     if: needs.webkit_build.outputs.affected == 'true' && needs.webkit_build.outputs.daily == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 12
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -276,7 +276,7 @@ jobs:
     name: Note editor in WebKit
     needs: webkit_build
     if: needs.webkit_build.outputs.affected == 'true' && needs.webkit_build.outputs.daily != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -325,7 +325,7 @@ jobs:
     name: Script policy enforced in WebKit
     needs: webkit_build
     if: needs.webkit_build.outputs.affected == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -419,7 +419,7 @@ jobs:
     name: Style nonce enforced in WebKit
     needs: webkit_build
     if: needs.webkit_build.outputs.affected == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -544,7 +544,7 @@ jobs:
     name: Published website drawn styled in WebKit
     needs: webkit_build
     if: needs.webkit_build.outputs.affected == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -598,7 +598,7 @@ jobs:
     name: Offline shell in Chromium
     needs: webkit_build
     if: needs.webkit_build.outputs.affected == 'true' && needs.webkit_build.outputs.daily == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 8
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -637,7 +637,7 @@ jobs:
   # is fulfilled by `page.route`, so it needs no web export and no network.
   plugin_sandbox_scope:
     name: Does this touch the plugin sandbox?
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       affected: ${{ steps.scope.outputs.affected }}
@@ -663,7 +663,7 @@ jobs:
     name: Plugin sandbox in WebKit
     needs: plugin_sandbox_scope
     if: needs.plugin_sandbox_scope.outputs.affected == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -697,7 +697,7 @@ jobs:
     name: Editor in WebKit
     needs: [webkit_build, webkit_full, webkit_editor, webkit_offline, webkit_csp_script, webkit_csp_nonce, webkit_website]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
@@ -774,7 +774,7 @@ jobs:
     name: required gate (browser)
     if: ${{ always() }}
     needs: [webkit_build, webkit_full, webkit_editor, webkit_csp_script, webkit_csp_nonce, webkit_website, webkit_offline, plugin_sandbox_scope, plugin_sandbox_webkit, editor_webkit]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v5

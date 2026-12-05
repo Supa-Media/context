@@ -185,7 +185,10 @@ breaking one, stop and say so rather than working around it.
 Only a *personal* context has an ingestion alias; a shared context has no capture
 address at all, and a Tex group chat's own `group-<words>@` files into its sealed
 home (decided by the owner, 2026-11-08;
-[identity-and-access](./docs/decisions/identity-and-access.md)).
+[identity-and-access](./docs/decisions/identity-and-access.md)). No screen,
+doc or agent page advertises a per-account `<name>@context.lc` address (Dev,
+2026-12-01;
+[ingestion](./docs/decisions/identity-and-access/ingestion.md#no-per-account-address-is-advertised-dev-2026-12-01)).
 
 ## Architecture
 

@@ -69,6 +69,18 @@ Workers, a gateway-job queue, Durable Objects and transcription rate limits.
 Cloudflare deployment credentials and the EAS project can be shared because
 resource names and update channels select distinct targets.
 
+Live mocks in notes run on their own Worker, `context-embed-staging` on
+staging and `context-embed` in production (`infra/embed-sandbox`), on the
+account's free `*.workers.dev` address and never on a `context.lc` route. It
+deploys from the staging Worker matrix and from `deploy-embed-sandbox.yml` in
+production, holds no binding or secret, and differs between the two only in
+`FRAME_ANCESTORS`, the app origins allowed to frame it (staging adds every
+preview and `localhost`). Staging's copy is the one previews will frame; a preview's web build does not name it yet, so a mock there is the still preview. The web build learns
+its address from Cloudflare at build time
+(`scripts/workers-dev-origin.mjs`), so the account's subdomain is never written
+into the repository
+([live-mocks](./decisions/app-and-console/live-mocks.md)).
+
 The web deployment uses the EAS `staging` alias, never `--prod`. Native builds
 select the GitHub environment matching their EAS profile, and the staging
 profile sets the staging MCP endpoint and sharing origin. Creating a native
@@ -211,6 +223,55 @@ installs and uninstalls Cursor's MCP entry, and logs out. It archives the
 capture note and revokes the grant it made, so repeated runs leave the persona
 as the seed left it. It needs no secret, only the staging environment's
 `STAGING_CONVEX_DEPLOYMENT` variable.
+
+## A form answer waking Tex, live
+
+**Actions → Form wake live (staging)** runs `scripts/staging-form-wake-live.mjs`
+from `main` only (forms cut A3, `docs/decisions/forms/form-wakes.md`). The alpha
+persona signs in on its personal workspace through the CLI's OAuth login,
+writes a form named for the run with its answers at `forms/<name>/<name>.csv`
+and a playbook with `mode: none`, writes a `.csv` no form names, and submits
+one fake answer through the gateway. After the 2-minute window it reads
+Workers Observability for `context-mcp-staging` and `context-agent-staging`,
+keeping only `event`, `outcome`, `rows`, `batched`, `reason` and `why` as
+codes, and passes only when the gateway logged one `form_rows_wake
+outcome=sent rows=1`, Tex logged `form_rows_in outcome=queued`, and the
+unnamed sheet woke nothing. `form_rows_in outcome=no_chat` means the persona
+has no Tex chat on staging. **Actions → Form wake one text (staging)** (`scripts/staging-form-wake-one-text.mjs`) sends exactly one staging text from the persona's simulated number and does not unlink, so a 1:1 exists for that e2e. Everything it made is archived and its grant
+revoked, whatever happened. The deploy key sits on the run step alone and the
+Cloudflare token on the log step alone.
+
+## A new number texting Tex, live
+
+**Actions → Text sign-up live (staging)** runs
+`scripts/staging-text-signup-live.mjs` from `main` only. A fresh fictional
+number (+1, a random area code, 555-01XX) texts Tex through
+`https://staging.context.lc/texts-simulator`, introduces itself by name and
+takes the handle Tex suggests (or texts one of its own), the fixed name-first
+setup a real never-seen number gets. It passes when the number's new account
+has a `signupChannels` row with channel `tex` and the usage export that
+`sign-ups.csv` is written from carries the same sign-up. Staging names no usage
+workspace, so there is no sheet here: the export is the check. The account
+stays on staging under its fictional number. The log holds step names,
+timings, the channel and the ref, never an account id, a key or Tex's words.
+The staging environment's `CONVEX_DEPLOY_KEY` is its only secret.
+
+**Actions → About-you setup live (staging)** runs
+`scripts/staging-about-you-live.mjs` from `main` only. Each scenario (typed,
+voice, skip, decline, gmail; all by default) sets a fresh fictional number up the
+same way, waits for the notes-ready text, then answers as that kind of new
+person. The voice scenario sends the words a voice note's transcript would
+carry, since the simulator takes text only. It fails when the notes-ready
+turn sends Gmail first instead of starting the about-you, when a sign-in link
+is in Tex's own words, or when the Gmail link does not go exactly once, by
+code, after Tex marks Gmail offered. When Tex brings Gmail up in his own
+words and no link has gone (any scenario but skip), the person says yes once,
+and the run fails if the link still does not follow: asking about Gmail is the
+offer, and the mark is what sends it. The gmail scenario always says yes to
+Gmail after the about-you, and passes only with the mark made, exactly one
+sign-in link from code and no link in Tex's own words. Which steps Tex marked
+(`texOnboardingEvents`) is otherwise reported, never failed. Same secret, same
+log rule.
 
 ## Tex's browser, live
 

@@ -16,7 +16,7 @@ import type { FolderListing } from "../types";
 import { ABOUT_NOTE, baseName } from "../paths";
 import { linkedSheets } from "../../../../../mcp/src/data/sheetLinks.js";
 
-export type SourceKind = "github" | "cloudflare" | "stripe" | "shopify" | "posthog" | "context" | "usage" | "push" | "fetch" | "other";
+export type SourceKind = "github" | "cloudflare" | "stripe" | "shopify" | "posthog" | "context" | "usage" | "mail" | "push" | "fetch" | "other";
 
 /** The apps a workspace connects once, by the name the board draws. */
 const KIND_NAMES: Readonly<Record<SourceKind, string | null>> = {
@@ -27,6 +27,7 @@ const KIND_NAMES: Readonly<Record<SourceKind, string | null>> = {
   posthog: "PostHog",
   context: "Context",
   usage: "Context usage",
+  mail: "Agent mail",
   push: null,
   fetch: null,
   other: null,
@@ -35,9 +36,15 @@ const KIND_NAMES: Readonly<Record<SourceKind, string | null>> = {
 /**
  * The Context usage source's sheets (`apps/mcp/src/data/sync/runUsage.js`): Context-wide activity, kept up to date
  * every hour in the one workspace the deployment names, owners only, one row per bug report people sent, and one row
- * per sampled outbound connector call (its outcome, for the Call success metric).
+ * per sampled outbound connector call (its outcome, for the Call success metric), and Tex onboarding's events and
+ * each recent sign-up's life rung.
  */
-export const USAGE_SHEETS = ["activity", "sign-ups", "tex-replies", "calls", "connector-calls", "bug-reports"] as const;
+export const USAGE_SHEETS = ["activity", "sign-ups", "tex-replies", "calls", "connector-calls", "bug-reports", "onboarding", "rungs"] as const;
+/** The agent mail source's sheets (`apps/mcp/src/data/sync/runMail.js` `MAIL_SHEETS`). */
+export const MAIL_SHEETS = ["threads", "senders"] as const;
+
+/** A built-in source's sheets, made empty before Sync now asks the sync to fill them; null for any other source. */
+export const builtInSheets = (kind: SourceKind): readonly string[] | null => (kind === "usage" ? USAGE_SHEETS : kind === "mail" ? MAIL_SHEETS : null);
 
 /** The built-in Context source's datasets, worked out from notes when read (`contextSource.ts`). */
 export const CONTEXT_DATASETS = ["notes-by-status", "time-to-answered"] as const;
@@ -83,7 +90,7 @@ export function listOf(value: PropertyValue | undefined): string[] {
 
 export function sourceKindOf(value: PropertyValue | undefined): SourceKind {
   const word = textOf(value).toLowerCase();
-  if (word === "github" || word === "cloudflare" || word === "stripe" || word === "shopify" || word === "posthog" || word === "context" || word === "usage" || word === "push" || word === "fetch") return word;
+  if (word === "github" || word === "cloudflare" || word === "stripe" || word === "shopify" || word === "posthog" || word === "context" || word === "usage" || word === "mail" || word === "push" || word === "fetch") return word;
   // "Fetch from a URL" writes `source: url` (`dataWrites.ts`), as the sync object reads it.
   if (word === "url") return "fetch";
   // "Send from your code", as the connect dialog calls it.

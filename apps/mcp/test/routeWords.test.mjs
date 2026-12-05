@@ -40,11 +40,13 @@ import { BENCH_PATH } from "../src/searchBench/route.js";
 import { MESSAGES_BACKUP_LOG_ROUTE } from "../src/communications/messagesBackupRead.js";
 import { MESSAGES_BACKUP_ROUTE } from "../../../packages/communications/src/backup.js";
 import { NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
+import { NOTE_READ_MANY_PATH } from "../src/live/noteReadManyRoute.js";
 import { NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
 import { NOTE_VISIBILITY_PATH } from "../src/live/noteVisibilityRoute.js";
 import { FOLDER_NOTES_PATH } from "../src/live/folderNotesRoute.js";
 import { TRASH_LIST_PATH } from "../src/live/trashListRoute.js";
 import { MAIL_NOTES_PATH } from "../src/live/mailNotesRoute.js";
+import { METRICS_PATH } from "../src/live/metricsRoute.js";
 
 /** Every route set `http/route.js` dispatches on by exact path, by name. */
 const ROUTE_SETS = {
@@ -75,11 +77,13 @@ const ROUTE_SETS = {
   MESSAGES_BACKUP_LOG_ROUTE: [MESSAGES_BACKUP_LOG_ROUTE],
   MESSAGES_BACKUP_ROUTE: [MESSAGES_BACKUP_ROUTE],
   NOTE_READ_PATH: [NOTE_READ_PATH],
+  NOTE_READ_MANY_PATH: [NOTE_READ_MANY_PATH],
   NOTE_WRITE_PATH: [NOTE_WRITE_PATH],
   NOTE_VISIBILITY_PATH: [NOTE_VISIBILITY_PATH],
   FOLDER_NOTES_PATH: [FOLDER_NOTES_PATH],
   TRASH_LIST_PATH: [TRASH_LIST_PATH],
   MAIL_NOTES_PATH: [MAIL_NOTES_PATH],
+  METRICS_PATH: [METRICS_PATH],
   GRANT_PATHS,
   // Exact paths `route.js` names inline.
   INLINE: ["/mcp", "/mcp/chatgpt", "/mcp/chatgpt/v2", "/inbox", "/agent", "/presence", "/collaboration", "/agent-activity", "/approvals"],

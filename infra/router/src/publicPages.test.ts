@@ -144,7 +144,7 @@ describe("/llms.txt", () => {
       "The same plain Markdown files give every connected tool shared memory, instead of a separate memory inside each assistant.",
       "Claude, Claude Code, ChatGPT, Codex, Cursor, and other MCP clients can read and write the same notes.",
       "Context does not charge for an account.",
-      "A new address joins the waitlist.",
+      "Anyone can sign up.",
       "One connection reaches every workspace that account belongs to, addressed as @name.",
       "Notes are plain Markdown in storage the person owns, and they can download everything as folders.",
     ]) {
@@ -184,7 +184,7 @@ describe("the homepage a crawler reads", () => {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
-      description: "Context does not charge for an account. A new address joins the waitlist.",
+      description: "Context does not charge for an account. Anyone can sign up with an email or a phone number.",
     });
     const faq = graphNode(data, "FAQPage");
     const questions = (faq.mainEntity as { name: string; acceptedAnswer: { text: string } }[]).map((entry) => entry.name);
@@ -279,7 +279,8 @@ describe("/mcp", () => {
     const html = await (await get("https://context.lc/mcp", BROWSER)).text();
     expect(html).not.toMatch(FORBIDDEN);
     expect(html).not.toMatch(/\$\d|per month|\/mo\b|notes? limit|up to [\d,]+ notes/i);
-    expect(html).toContain("Context does not charge for an account. A new address joins the waitlist.");
+    expect(html).toContain("Context does not charge for an account. Anyone can sign up with an email or a phone number.");
+    expect(html).not.toMatch(/waitlist|invite only/i);
   });
 
   it("refuses writes", async () => {
@@ -348,7 +349,8 @@ describe("/shared-ai-memory", () => {
     const html = await (await get("https://context.lc/shared-ai-memory", BROWSER)).text();
     expect(html).not.toMatch(FORBIDDEN);
     expect(html).not.toMatch(/\$\d|per month|\/mo\b|notes? limit|up to [\d,]+ notes/i);
-    expect(html).toContain("Context does not charge for an account. A new address joins the waitlist.");
+    expect(html).toContain("Context does not charge for an account. Anyone can sign up with an email or a phone number.");
+    expect(html).not.toMatch(/waitlist|invite only/i);
   });
 
   it("refuses writes", async () => {

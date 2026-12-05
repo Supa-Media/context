@@ -7,21 +7,23 @@
  * (`model.ts`, from `/files/mail`). Open one and it reads like a thread, with a box that says it is mail, not a chat:
  * a bot answers when it answers, and what it thinks in between stays in its own app. On a phone the list is the page
  * and a conversation takes the whole screen.
+ *
+ * One inbox (projects/doc-collaboration, part 1): the tabs are All · Mail · Comments · Subscribed. A comment for the
+ * reader (`commentInbox.ts`) is a row like a mail row with the commented words under it, and opens as a comment item
+ * with the reply box and Resolve (`CommentItem.tsx`). Today's views are pills under Mail.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useFieldFont } from "../../design/fieldFont";
 import { Text } from "../../design/components/Text";
-import { pointerType, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { agoLabel } from "../files/mail/model";
-import { MAIL_VIEWS, groupsFor, isMe, sideName, waitedFor, waitingCount, type Conversation, type MailView } from "./model";
+import { pointerType } from "../../design/tokens";
+import { useColors, useThemedStyles } from "../../design/theme";
+import { groupsFor, waitingCount, type MailView } from "./model";
 import { OwnerFace } from "../files/folderPage/Glyphs";
-import { cardSlug } from "../files/folderPage/areas/seat";
-import { useBotFaces, type FaceOf } from "./useBotFaces";
+import { useBotFaces } from "./useBotFaces";
 import { onWantedThread, takeWantedThread, type MailRoute } from "./MailRouteContext";
-import { MAIL_BAR, MailThread, type MailFocus, type MailHit, type MailNoteIO } from "./MailThread";
+import { MailThread, type MailFocus, type MailHit, type MailNoteIO } from "./MailThread";
 import { useConversations } from "./useConversations";
 import { useMailIO } from "./useMailIO";
 import { MailHits } from "./MailHits";
@@ -29,7 +31,22 @@ import { mailboxNames, mailboxQuery, suggestedMailboxes } from "./mailQuery";
 import type { MailNoteRow } from "./model";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { FaceRow } from "./FaceRow";
+import { MAIL_ROWS, firstEntries, nearEnd } from "./listWindow";
 import { areaFacets, botFacets, combinedConversation, facetOf, inFacet } from "./facets";
+import { ROW_FACE, makeStyles } from "./mailPageStyles";
+import { MailRow } from "./MailRow";
+import { CommentRow } from "./CommentRow";
+import { CommentItem } from "./CommentItem";
+import { EmailToggle, InboxTabs, MailPills } from "./InboxTabs";
+import { commentKey, matchesQuery, unreadCount, type InboxTab } from "./commentInbox";
+import { allGroups, commentGroups, fromMailGroups } from "./inboxList";
+import { useCommentInbox } from "./useCommentInbox";
+import { useCommentEmail } from "./useCommentEmail";
+import { useCommentsAsk } from "../files/comments/useCommentsAsk";
+import { wantThreadIn } from "../files/comments/wantedThread";
+import type { CommentsAsk } from "../files/comments/commentsRoute";
+
+export { rowFaces } from "./MailRow";
 
 /** The combined history's place in the selection: never a note's path. */
 const COMBINED = "\u0000combined";
@@ -45,16 +62,21 @@ export function MailPage({
   compact: boolean;
   onOpen: (path: string) => void;
   onClose: () => void;
-  /** The e2e fixture's notes and their text, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
-  fixture?: { load: () => Promise<{ notes: MailNoteRow[]; complete: boolean }>; io: MailNoteIO };
+  /** The e2e fixture's notes, their text and its comments door, in place of the gateway (`features/e2e/MailPageFixture.tsx`). */
+  fixture?: { load: () => Promise<{ notes: MailNoteRow[]; complete: boolean }>; io: MailNoteIO; ask?: CommentsAsk };
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
+  const fieldFont = useFieldFont(compact ? 16 : pointerType.ui);
   const { state, conversations, refresh, markSeen } = useConversations(route, fixture?.load);
   const appIO = useMailIO(route.workspaceId);
   const io = fixture?.io ?? appIO;
   const faceOf = useBotFaces(conversations, io, route.workspaceId);
+  const appAsk = useCommentsAsk(fixture === undefined ? route.workspaceId : null, route.slug);
+  const ask = fixture === undefined ? appAsk : (fixture.ask ?? null);
+  const inbox = useCommentInbox(ask);
+  const email = useCommentEmail(ask);
+  const [tab, setTab] = useState<InboxTab>("all");
   const [view, setView] = useState<MailView>("all");
   // The bot or area picked on the face row (`facets.ts`), on Bots and Areas only.
   const [facet, setFacet] = useState<string | null>(null);
@@ -83,6 +105,7 @@ export function MailPage({
     () =>
       onWantedThread((path) => {
         takeWantedThread();
+        setTab("all");
         setView("all");
         setFacet(null);
         setFocus(null);
@@ -92,37 +115,55 @@ export function MailPage({
   );
   // Asked again as the page opens, so it never shows a two-minute-old list.
   useEffect(() => refresh(), [refresh]);
-  const faceView = view === "bots" || view === "areas" ? view : null;
+  const faceView = tab === "mail" && (view === "bots" || view === "areas") ? view : null;
   const facets = useMemo(
     () => (faceView === "bots" ? botFacets(conversations) : faceView === "areas" ? areaFacets(conversations, areasFolderNow()) : []),
     [faceView, conversations],
   );
   const picked = faceView === null ? null : facetOf(facets, facet);
   // A pick narrows the list to its conversations, newest first, and opens their combined history before any one of them.
-  const groups = useMemo(
-    () => (picked !== null && faceView !== null ? groupsFor("all", conversations.filter((each) => inFacet(each, faceView, picked.key))) : groupsFor(view, conversations)),
-    [picked, faceView, view, conversations],
-  );
+  const groups = useMemo(() => {
+    if (picked !== null && faceView !== null) return fromMailGroups(groupsFor("all", conversations.filter((each) => inFacet(each, faceView, picked.key))));
+    if (tab === "mail") return fromMailGroups(groupsFor(view, conversations));
+    if (tab === "all") return allGroups(conversations, inbox.items);
+    return commentGroups(tab, inbox.items);
+  }, [picked, faceView, tab, view, conversations, inbox.items]);
   const combined = useMemo(() => (picked !== null && faceView !== null ? combinedConversation(picked, conversations, faceView) : null), [picked, faceView, conversations]);
   const showCombined = combined !== null && (selected === COMBINED || (selected === null && !compact));
   const owed = useMemo(() => waitingCount(conversations), [conversations]);
-  const shown = groups.flatMap((group) => group.conversations);
+  const shown = groups.flatMap((group) => group.entries);
+  // The list draws its newest rows first and more as it is scrolled (`listWindow.ts`); a new view or pick starts again.
+  const [rows, setRows] = useState(MAIL_ROWS);
+  useEffect(() => setRows(MAIL_ROWS), [tab, view, facet]);
+  const drawn = useMemo(() => firstEntries(groups, rows), [groups, rows]);
+  const more = drawn.hidden > 0 ? () => setRows((count) => count + MAIL_ROWS) : null;
+  const onListScroll = (event: { nativeEvent: Parameters<typeof nearEnd>[0] }) => {
+    if (more !== null && nearEnd(event.nativeEvent)) more();
+  };
   // A wide page reads the newest at once; a phone waits for a tap.
+  const first = selected === null && !compact && picked === null ? shown[0] : undefined;
+  const openComment = showCombined
+    ? undefined
+    : selected !== null
+      ? inbox.items.find((each) => commentKey(each) === selected)
+      : first?.kind === "comment"
+        ? first.item
+        : undefined;
   const open = showCombined
     ? undefined
     : selected !== null
       ? conversations.find((each) => (each.paths ?? [each.path]).includes(selected))
-      : compact || picked !== null
-        ? undefined
-        : shown[0];
+      : first?.kind === "mail"
+        ? first.conversation
+        : undefined;
   useEffect(() => {
     const at = open?.last?.at;
     if (open === undefined || at === undefined) return;
     for (const path of open.paths ?? [open.path]) markSeen(path, at);
   }, [open, markSeen]);
-  const pick = (path: string | null, at: MailFocus | null = null) => {
+  const pick = (key: string | null, at: MailFocus | null = null) => {
     setFocus(at);
-    setSelected(path);
+    setSelected(key);
   };
   // Every sender the reader's mail holds, for "Poke Bot: Sent, Received" as their name is typed.
   const mailboxes = useMemo(() => mailboxNames(conversations), [conversations]);
@@ -134,6 +175,26 @@ export function MailPage({
   };
 
   const titleOf = (path: string) => conversations.find((each) => (each.paths ?? [each.path]).includes(path))?.title ?? path;
+  const leave = compact ? { onBack: () => pick(null) } : { onClose };
+  const commentPane =
+    openComment !== undefined ? (
+      <CommentItem
+        key={commentKey(openComment)}
+        item={openComment}
+        io={io}
+        ask={ask}
+        me={route.me}
+        faceOf={faceOf}
+        wide={!compact}
+        onOpenNote={(path, thread) => {
+          wantThreadIn(path, thread);
+          onOpen(path);
+        }}
+        onAnswered={inbox.markAnswered}
+        onChanged={inbox.take}
+        {...leave}
+      />
+    ) : null;
   const combinedThread =
     showCombined && combined !== null ? (
       <MailThread
@@ -147,11 +208,11 @@ export function MailPage({
         wide={!compact}
         combined={{ chats: shown.length, sourceTitle: titleOf, onSource: (path) => pick(path) }}
         onSender={(from) => showQuery(mailboxQuery("from", from))}
-        {...(compact ? { onBack: () => pick(null) } : { onClose })}
+        {...leave}
       />
     ) : null;
   const thread =
-    open === undefined ? combinedThread : (
+    open === undefined ? (commentPane ?? combinedThread) : (
       <MailThread
         key={open.path}
         conversation={open}
@@ -163,32 +224,43 @@ export function MailPage({
         focus={focus !== null && (open.paths ?? [open.path]).includes(focus.path) ? focus : null}
         wide={!compact}
         onSender={(from) => showQuery(mailboxQuery("from", from))}
-        {...(compact ? { onBack: () => pick(null) } : { onClose })}
+        {...leave}
       />
     );
   if (compact && thread !== null) return <View style={styles.page}>{thread}</View>;
 
+  // Comments the words are in, above the mail lines a search found: comments are not in mail search.
+  const commentHits = searching && tab !== "mail" ? commentGroups(tab === "all" ? "comments" : tab, inbox.items.filter((each) => matchesQuery(each, query))).flatMap((group) => group.entries) : [];
   const found = searching ? (
-    <MailHits
-      query={query}
-      hits={hits}
-      suggested={suggestedMailboxes(query, mailboxes, route.me)}
-      conversations={conversations}
-      me={route.me}
-      faceOf={faceOf}
-      focus={focus}
-      onPick={(hit) => pick(hit.path, { path: hit.path, at: hit.at })}
-      onQuery={showQuery}
-    />
+    <View>
+      {commentHits.map((entry) =>
+        entry.kind === "comment" ? <CommentRow key={entry.key} item={entry.item} selected={openComment !== undefined && commentKey(openComment) === entry.key} faceOf={faceOf} onPress={() => pick(entry.key)} /> : null,
+      )}
+      {tab === "comments" || tab === "subscribed" ? null : (
+        <MailHits
+          query={query}
+          hits={hits}
+          suggested={suggestedMailboxes(query, mailboxes, route.me)}
+          conversations={conversations}
+          me={route.me}
+          faceOf={faceOf}
+          focus={focus}
+          onPick={(hit) => pick(hit.path, { path: hit.path, at: hit.at })}
+          onQuery={showQuery}
+        />
+      )}
+    </View>
   ) : null;
 
+  const mailEmpty = view === "all" ? "No mail yet." : view === "waiting" ? "Nothing is waiting on an answer." : view === "bots" ? "No mail with a bot yet." : view === "areas" ? "No area mail yet." : "No note has mail yet.";
+  const empty = tab === "mail" ? mailEmpty : tab === "all" ? "No mail or comments yet." : tab === "comments" ? "No comments for you yet." : "No new threads on docs you follow yet.";
   const list = found ?? (
     <View style={styles.list} testID="mail-list">
-      {state.status === "loading" ? (
+      {state.status === "loading" && tab !== "comments" && tab !== "subscribed" ? (
         <Text variant="treeMeta" style={styles.muted}>
           Gathering mail…
         </Text>
-      ) : state.status === "unavailable" ? (
+      ) : state.status === "unavailable" && tab === "mail" ? (
         state.retrying ? (
           <Text variant="treeMeta" style={styles.muted} testID="mail-retrying">
             Mail is taking longer than usual to load. Trying again…
@@ -200,7 +272,7 @@ export function MailPage({
         )
       ) : shown.length === 0 ? (
         <Text variant="treeMeta" style={styles.muted} testID="mail-empty">
-          {view === "all" ? "No mail yet." : view === "waiting" ? "Nothing is waiting on an answer." : view === "bots" ? "No mail with a bot yet." : view === "areas" ? "No area mail yet." : "No note has mail yet."}
+          {empty}
         </Text>
       ) : null}
       {picked !== null && combined !== null ? (
@@ -224,19 +296,30 @@ export function MailPage({
           </View>
         </Pressable>
       ) : null}
-      {groups.map((group) => (
+      {drawn.groups.map((group) => (
         <View key={group.key} style={styles.group}>
           {group.title !== "" ? (
             <Text variant="treeMeta" style={styles.groupTitle}>
               {group.title}
             </Text>
           ) : null}
-          {group.conversations.map((each) => (
-            <MailRow key={`${group.key}:${each.path}`} conversation={each} selected={open?.path === each.path} me={route.me} faceOf={faceOf} onPress={() => pick(each.path)} />
-          ))}
+          {group.entries.map((entry) =>
+            entry.kind === "mail" ? (
+              <MailRow key={`${group.key}:${entry.key}`} conversation={entry.conversation} selected={open?.path === entry.conversation.path} me={route.me} faceOf={faceOf} onPress={() => pick(entry.key)} />
+            ) : (
+              <CommentRow key={`${group.key}:${entry.key}`} item={entry.item} selected={openComment !== undefined && commentKey(openComment) === entry.key} faceOf={faceOf} onPress={() => pick(entry.key)} />
+            ),
+          )}
         </View>
       ))}
-      {state.status === "ready" && !state.complete ? (
+      {more !== null ? (
+        <Pressable onPress={more} accessibilityRole="button" style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, hovered && styles.rowOn]} testID="mail-more">
+          <Text variant="treeMeta" style={styles.muted}>
+            {`Show ${Math.min(MAIL_ROWS, drawn.hidden)} more of ${drawn.hidden}`}
+          </Text>
+        </Pressable>
+      ) : null}
+      {state.status === "ready" && !state.complete && tab !== "comments" && tab !== "subscribed" ? (
         <Text variant="treeMeta" style={styles.muted}>
           Still gathering: more mail shows when you look again.
         </Text>
@@ -259,7 +342,7 @@ export function MailPage({
           setQuery(next);
           setFocus(null);
         }}
-        placeholder="Search mail, or from:name"
+        placeholder={compact ? "Search mail and comments" : "Search mail and comments, or from:name"}
         placeholderTextColor={colors.muted}
         accessibilityLabel="Search Agent Mail"
         style={[styles.searchInput, fieldFont]}
@@ -274,35 +357,36 @@ export function MailPage({
       ) : null}
     </View>
   );
+  // The comment email's toggle, under the search with the list's other controls (`InboxTabs.tsx` `EmailToggle`).
+  const emailToggle = email !== null && inbox.served ? <EmailToggle email={email} /> : null;
   const views = (
-    <View style={styles.views} role="tablist">
-      {MAIL_VIEWS.map((each) => (
-        <Pressable
-          key={each.id}
-          role="tab"
-          aria-selected={view === each.id}
-          accessibilityLabel={each.id === "waiting" ? `Waiting, ${owed} ${owed === 1 ? "conversation" : "conversations"}` : each.label}
-          onPress={() => {
-            setView(each.id);
-            setFacet(null);
-            setQuery("");
-            pick(null);
-          }}
-          style={[styles.view, view === each.id && styles.viewOn]}
-          testID={`mail-view-${each.id}`}
-        >
-          <Text variant="treeMeta" style={view === each.id ? styles.viewWordOn : styles.muted}>
-            {each.label}
-          </Text>
-          {each.id === "waiting" && owed > 0 ? (
-            <Text variant="treeMeta" style={view === each.id ? styles.viewWordOn : styles.waitCount} testID="mail-waiting-count">
-              {owed}
-            </Text>
-          ) : null}
-        </Pressable>
-      ))}
-    </View>
+    <InboxTabs
+      tab={tab}
+      comments={inbox.served}
+      unread={unreadCount(inbox.items)}
+      onTab={(next) => {
+        setTab(next);
+        setView("all");
+        setFacet(null);
+        setQuery("");
+        pick(null);
+      }}
+    />
   );
+  // Today's views, as pills under Mail only: never two rows of tabs.
+  const pills =
+    tab === "mail" ? (
+      <MailPills
+        view={view}
+        owed={owed}
+        onView={(next) => {
+          setView(next);
+          setFacet(null);
+          setQuery("");
+          pick(null);
+        }}
+      />
+    ) : null;
 
   const faceRow =
     faceView !== null && !searching && facets.length > 0 ? (
@@ -322,13 +406,19 @@ export function MailPage({
     return (
       <View style={[styles.page, styles.pagePhone]} testID="mail-page">
         <View style={styles.head}>
-          <Text variant="paneTitle">Agent Mail</Text>
+          <Text variant="paneTitle" style={styles.phoneTitle}>
+            Agent Mail
+          </Text>
           {close}
         </View>
         <View style={styles.viewsPhone}>{views}</View>
+        {pills}
         {search}
+        {emailToggle}
         {faceRow}
-        <ScrollView>{list}</ScrollView>
+        <ScrollView onScroll={onListScroll} scrollEventThrottle={200}>
+          {list}
+        </ScrollView>
       </View>
     );
   }
@@ -344,9 +434,13 @@ export function MailPage({
           <Text variant="paneTitle">Agent Mail</Text>
           {views}
         </View>
+        {pills}
         {search}
+        {emailToggle}
         {faceRow}
-        <ScrollView style={styles.listScroll}>{list}</ScrollView>
+        <ScrollView style={styles.listScroll} onScroll={onListScroll} scrollEventThrottle={200}>
+          {list}
+        </ScrollView>
       </View>
       <View style={styles.reading}>
         {thread ?? (
@@ -362,139 +456,6 @@ export function MailPage({
   );
 }
 
-function MailRow({
-  conversation,
-  selected,
-  me,
-  faceOf,
-  onPress,
-}: {
-  conversation: Conversation;
-  selected: boolean;
-  me: string | undefined;
-  faceOf: FaceOf;
-  onPress: () => void;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const { last } = conversation;
-  // Who the mail is with, on the left as a messages list draws it (Dev2, 2026-11-26): the bot, else the others in it.
-  const [first, second] = rowFaces(conversation, me);
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${conversation.title}${conversation.fresh ? ", new" : ""}${conversation.waitingOn !== null && conversation.waiting ? `, waiting on ${conversation.waitingOn} for ${waitedFor(agoLabel(conversation.waiting.at))}` : ""}`}
-      style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
-      testID={`mail-row-${conversation.path}`}
-    >
-      <View style={styles.rowFaces} aria-hidden testID={`mail-row-face-${conversation.path}`}>
-        {first !== undefined ? <OwnerFace face={faceOf(first, conversation.apps?.[first])} size={ROW_FACE} /> : null}
-        {second !== undefined ? (
-          <View style={styles.rowFaceSecond}>
-            <OwnerFace face={faceOf(second, conversation.apps?.[second])} size={ROW_FACE_SECOND} />
-          </View>
-        ) : null}
-      </View>
-      <View style={[styles.rowText, styles.grow]}>
-        <View style={styles.rowTop}>
-          <Text variant="tree" numberOfLines={1} style={[styles.name, styles.grow]}>
-            {conversation.title}
-          </Text>
-          <Text variant="treeMeta" style={styles.muted}>
-            {last === null ? "" : agoLabel(last.at)}
-          </Text>
-          {conversation.fresh ? <View style={[styles.newDot, { backgroundColor: colors.ok }]} testID={`mail-new-${conversation.path}`} /> : null}
-        </View>
-        {conversation.waitingOn !== null && conversation.waiting ? (
-          // An ask owed an answer says who owes it and for how long, in place of the newest line (the artboards, 2026-11-28).
-          <View style={styles.waitLine} testID={`mail-waiting-${conversation.path}`}>
-            <View style={[styles.waitDot, { backgroundColor: colors.warn }]} />
-            {/* The name gives way before the age does: how long it has waited is what to chase. */}
-            <Text variant="treeMeta" numberOfLines={1} style={[styles.waitWord, styles.shrink]}>
-              {`Waiting on ${conversation.waitingOn}`}
-            </Text>
-            <Text variant="treeMeta" numberOfLines={1} style={[styles.waitWord, styles.keep]}>
-              {`· ${waitedFor(agoLabel(conversation.waiting.at))}`}
-            </Text>
-          </View>
-        ) : (
-          <Text variant="treeMeta" numberOfLines={1} style={styles.muted}>
-            {last === null ? conversation.where : `${sideName(last.from, me)}: ${last.text}`}
-          </Text>
-        )}
-        {(conversation.threads ?? 0) > 0 ? (
-          <View style={styles.chip} testID={`mail-threads-${conversation.path}`}>
-            <Text variant="treeMeta" style={styles.chipWord}>
-              {`${conversation.threads} ${conversation.threads === 1 ? "thread" : "threads"}`}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-    </Pressable>
-  );
-}
-
-const ROW_FACE = 36;
 /** Letters typed before Agent Mail searches, and how long after the last one it asks. */
 const SEARCH_MIN = 2;
 const SEARCH_WAIT_MS = 250;
-const ROW_FACE_SECOND = 18;
-
-/** The faces a row leads with: the bot first, then whoever else is in the mail, never the reader unless alone. */
-export function rowFaces(conversation: Pick<Conversation, "place" | "joined" | "last">, me: string | undefined): string[] {
-  const names = [...conversation.joined];
-  if (conversation.last !== null && !names.includes(conversation.last.from)) names.push(conversation.last.from);
-  const others = names.filter((name) => !isMe(name, me));
-  if (conversation.place.kind === "bot") {
-    const bot = conversation.place.bot;
-    return [bot, ...others.filter((name) => cardSlug(name) !== bot)].slice(0, 2);
-  }
-  return (others.length > 0 ? others : names).slice(0, 2);
-}
-
-const makeStyles = (colors: Colors) =>
-  StyleSheet.create({
-    page: { flex: 1, flexDirection: "row", minHeight: 0 },
-    pagePhone: { flexDirection: "column", gap: space.x2, paddingTop: space.x2 },
-    column: { width: 360, flexShrink: 0, minHeight: 0, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.line },
-    bar: { height: MAIL_BAR, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, paddingHorizontal: space.x4 },
-    listHead: { justifyContent: "center", gap: space.x2 },
-    emptyHead: { flexDirection: "row", alignItems: "center" },
-    head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4 },
-    close: { paddingVertical: space.x1, paddingHorizontal: space.x2, borderRadius: radii.control },
-    closeHover: { backgroundColor: colors.chrome },
-    muted: { color: colors.muted },
-    views: { flexDirection: "row", gap: space.x4 },
-    viewsPhone: { paddingHorizontal: space.x4 },
-    // Tabs underlined, not pills (the boards Dev2 approved, 2026-11-28).
-    view: { flexDirection: "row", alignItems: "center", gap: space.x1, paddingVertical: space.x1, borderBottomWidth: 2, borderBottomColor: "transparent" },
-    viewOn: { borderBottomColor: colors.text },
-    viewWordOn: { color: colors.text, fontWeight: "700" },
-    search: { flexDirection: "row", alignItems: "center", marginHorizontal: space.x4, marginTop: space.x3, marginBottom: space.x1, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, paddingHorizontal: space.x3 },
-    searchInput: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text },
-    searchClear: { paddingHorizontal: space.x1 },
-    chip: { alignSelf: "flex-start", marginTop: 4, paddingHorizontal: space.x2, paddingVertical: 1, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.line },
-    chipWord: { color: colors.muted, fontWeight: "600" },
-    listScroll: { flex: 1 },
-    list: { paddingHorizontal: space.x4, paddingVertical: space.x2, gap: 2 },
-    reading: { flex: 1, minWidth: 0 },
-    group: { gap: 2, marginBottom: space.x2 },
-    groupTitle: { color: colors.muted, textTransform: "uppercase", letterSpacing: 0.4, fontSize: pointerType.meta, marginVertical: space.x1 },
-    row: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x2, paddingHorizontal: space.x2, marginHorizontal: -space.x2, borderRadius: radii.sm },
-    rowFaces: { width: ROW_FACE, height: ROW_FACE },
-    rowFaceSecond: { position: "absolute", right: -4, bottom: -4, borderRadius: radii.pill, borderWidth: 2, borderColor: colors.ground },
-    rowOn: { backgroundColor: colors.rowSelected },
-    rowText: { gap: 2, minWidth: 0 },
-    rowTop: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    grow: { flexGrow: 1, flexShrink: 1 },
-    name: { fontWeight: "600" },
-    combinedWord: { color: colors.accentText },
-    newDot: { width: 8, height: 8, borderRadius: 4 },
-    waitLine: { flexDirection: "row", alignItems: "center", minWidth: 0, gap: space.x1 },
-    waitDot: { width: 6, height: 6, borderRadius: 3, marginRight: 2 },
-    shrink: { flexShrink: 1, minWidth: 0 },
-    keep: { flexShrink: 0 },
-    waitWord: { color: colors.warnText },
-    waitCount: { color: colors.warnText, fontWeight: "600" },
-  });

@@ -5,14 +5,15 @@
  * one fixed cause code. It never carries a message, an error's words, a path or an address: a tool's answer is read
  * for two booleans only (`isError`, `held`), never its text.
  *
- * `notify` is Tex texting the person itself, not an outside service, so it is not counted. `vault_list` is `send.api`'s
+ * `notify` is Tex texting the person itself, not an outside service, so it is not counted; nor is `answer_report`,
+ * Tex texting a reporter at their check-in. `vault_list` is `send.api`'s
  * old tool name and only lists the vault, so a call to it is not clearly outbound and is not counted either.
  */
 
 import { ACTIONS } from "../tools/v2/actions.js";
 
 /** `send` actions that do not reach an outside service. */
-const NOT_CONNECTORS = new Set(["notify"]);
+const NOT_CONNECTORS = new Set(["notify", "answer_report"]);
 /** Legacy tool names that are not clearly outbound (`send.api` also just lists the vault). */
 const NOT_CONNECTOR_TOOLS = new Set(["vault_list"]);
 const CALL_PREFIX = "tools/call:";

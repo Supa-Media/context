@@ -1,7 +1,7 @@
 /**
  * Gmail push, the control plane's half: which mailboxes are watched, a
  * landed push's check-in, and a watch's renewal. The reasons are
- * `lib/gmailPush/mailboxes.ts` and `lib/heartbeats/mail.ts`; the gateway
+ * `lib/gmailPush/mailboxes.ts` and `lib/texCheckIn.ts`; the gateway
  * reaches these through `lib/gatewayRoutes/gmailPush.ts`.
  *
  * The Google token is minted and used here, in the action, and never returned.
@@ -15,7 +15,7 @@ import { internalAction, internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { listPushMailboxes, pushMailboxFor } from "./lib/gmailPush/mailboxes";
 import { stalledMailboxes } from "./lib/gmailPush/stalled";
-import { lookSoonForMail } from "./lib/heartbeats/mail";
+import { tellTexOfMail } from "./lib/texCheckIn";
 import { wakeMailRoutines } from "./lib/routines/wake";
 import { markPushPending } from "./lib/googlePush/pending";
 import { TOPIC_SHAPE } from "./lib/googlePush/config";
@@ -92,7 +92,7 @@ async function landedStatus(
   if (mailbox === null) return { status: "not_flagged", woken: 0 };
   const now = Date.now();
   await markPushPending(ctx, mailbox.connection, "gmail", now);
-  const status = await lookSoonForMail(ctx, { workspaceId: mailbox.workspaceId, now });
+  const status = await tellTexOfMail(ctx, { workspaceId: mailbox.workspaceId });
   const woken = await wakeMailRoutines(ctx, mailbox.connection, now);
   return { status, woken };
 }

@@ -101,7 +101,7 @@ concurrency:
 jobs:
   contracts:
     name: Gateway contracts
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -179,7 +179,7 @@ jobs:
     name: required gate (gateway-contracts)
     if: ${{ always() }}
     needs: [contracts]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v5

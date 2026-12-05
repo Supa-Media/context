@@ -107,10 +107,10 @@ function world() {
 
 test("the reply reaches the seat that asked, not only the folder's holder", { skip }, () => {
   const w = world();
-  w.send(OPS_MAIL, "grok-bot", "Net burn is $1,116. What's the top savings move?");
+  w.send(OPS_MAIL, "grok-bot", "Net burn is $1,116. What's the top savings move?", { to: "muse" });
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [OPS_MAIL], "Operations' holder hears the line");
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Please take these four to Seyi for a yes.", { kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Please take these four to Seyi for a yes.", { to: "grok-bot", kind: "ask" });
   const grok = w.waiting("grok-bot");
   assert.deepEqual(grok.map((item) => item.note), [OPS_MAIL], "Grok Bot, holding the asking seat, hears Muse's answer");
   assert.equal(grok[0].from, "muse");
@@ -124,22 +124,50 @@ test("a swapped seat's successor gets the reply, and the bot that left does not"
   w.send(OPS_MAIL, "grok-bot", "What's the top savings move?");
   w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
   w.tick(60_000);
+  // A reply to everyone is not owed to anyone (Seyi, 2026-12-04), so who is told is read off the webhooks it calls.
+  const before = w.told.length;
   w.send(OPS_MAIL, "muse", "Cancel Devin Pro first.");
-  assert.deepEqual(w.waiting("nova").map((item) => item.note), [OPS_MAIL], "the Areas seat's new holder hears it");
-  assert.deepEqual(w.waiting("grok-bot"), [], "the old holder does not");
+  const told = w.told.slice(before).map((message) => message.bot);
+  assert.ok(told.includes("nova"), "the Areas seat's new holder hears it");
+  assert.ok(!told.includes("grok-bot"), "the old holder does not");
+});
+
+// Billy held Product and wrote from that seat; when Steve Jobs took Product (2026-12-02), every line to Billy went to
+// Steve Jobs (or to nobody, when Steve Jobs wrote it), and Billy's webhook went quiet for eight hours.
+// Sabotage: drop the `line.to === sender` branch in `mailRoute.js` `recipients` → both tests below fail.
+test("a line that names a bot reaches it after it left its seat, and the successor hears it too", { skip }, () => {
+  const w = world();
+  w.send(OPS_MAIL, "grok-bot", "What's the top savings move?");
+  w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
+  w.tick(60_000);
+  w.send(OPS_MAIL, "muse", "Grok Bot, can you take this to Seyi?", { to: "grok-bot", kind: "ask" });
+  assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [OPS_MAIL], "the named bot hears it");
+  assert.equal(w.waiting("grok-bot")[0].ask, true);
+  assert.ok(w.told.some((message) => message.bot === "grok-bot" && message.note === OPS_MAIL), "its webhook is called");
+  assert.deepEqual(w.waiting("nova").map((item) => item.note), [OPS_MAIL], "the seat's new holder hears it too");
+});
+
+test("the successor's own line to the bot it replaced reaches that bot", { skip }, () => {
+  const w = world();
+  w.send(OPS_MAIL, "grok-bot", "Kicking this off.");
+  w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
+  w.tick(60_000);
+  w.send(OPS_MAIL, "nova", "I have the Areas seat now. Please hand me the open items.", { to: "grok-bot", kind: "ask" });
+  assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [OPS_MAIL], "the bot that left hears the line to it");
+  assert.deepEqual(w.waiting("nova"), [], "the writer is never told of its own line");
 });
 
 test("answering in the note clears the ask, and a later note keeps it an ask until then", { skip }, () => {
   const w = world();
-  w.send(OPS_MAIL, "grok-bot", "Status: net burn unchanged.");
+  w.send(OPS_MAIL, "grok-bot", "Status: net burn unchanged.", { to: "muse" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Take these four to Seyi?", { kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Take these four to Seyi?", { to: "grok-bot", kind: "ask" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Also: exe.dev is cancelled.");
+  w.send(OPS_MAIL, "muse", "Also: exe.dev is cancelled.", { to: "grok-bot" });
   const counts = w.routines.state().inbox.find((row) => row.bot === "grok-bot");
   assert.deepEqual({ count: counts.count, asks: counts.asks }, { count: 1, asks: 1 }, "a plain note after an ask does not close it");
   w.tick(60_000);
-  w.send(OPS_MAIL, "grok-bot", "Texted Seyi the four.");
+  w.send(OPS_MAIL, "grok-bot", "Texted Seyi the four.", { to: "muse" });
   assert.deepEqual(w.waiting("grok-bot"), [], "Grok Bot's answer in the note clears it");
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [OPS_MAIL], "and Muse hears the answer");
 });
@@ -149,16 +177,16 @@ test("a reply in an area a person holds with no delegate still reaches the bot t
   w.send(GROWTH_MAIL, "grok-bot", "Which channel do you want this week?", { kind: "ask" });
   assert.equal(w.told.length, 0, "no bot holds Growth, so nobody is told of the ask");
   w.tick(60_000);
-  w.send(GROWTH_MAIL, "@lee", "Invites.");
+  w.send(GROWTH_MAIL, "@lee", "Invites.", { to: "grok-bot" });
   assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [GROWTH_MAIL]);
 });
 
 test("a reply in a bot's own mail folder reaches its correspondent", { skip }, () => {
   const w = world();
-  w.send(MUSE_MAIL, "muse", "Can you take the four cuts to Seyi?", { kind: "ask" });
+  w.send(MUSE_MAIL, "muse", "Can you take the four cuts to Seyi?", { to: "grok-bot", kind: "ask" });
   assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [MUSE_MAIL], "the folder's bot hears it, as before");
   w.tick(60_000);
-  w.send(MUSE_MAIL, "grok-bot", "Done, he said yes to two.");
+  w.send(MUSE_MAIL, "grok-bot", "Done, he said yes to two.", { to: "muse" });
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [MUSE_MAIL], "Muse hears the answer in Grok Bot's folder");
   assert.deepEqual(w.waiting("grok-bot"), []);
 });
@@ -178,15 +206,15 @@ test("a line to one name reaches only that name, and a person is never routed to
 
 test("a check-in says which waiting lines are asks, and where to answer", { skip }, async () => {
   const w = world();
-  w.send(OPS_MAIL, "grok-bot", "What's the top move?");
+  w.send(OPS_MAIL, "grok-bot", "What's the top move?", { to: "muse" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Take these four to Seyi?", { kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Take these four to Seyi?", { to: "grok-bot", kind: "ask" });
   const store = { objectBots: { check: async (bot) => ({ previousAt: Date.now(), items: w.routines.inbox.check(bot) }) } };
   const answer = await botCheckAnswer(store, "Grok Bot", null, Date.now(), async () => [{ bot: "Grok Bot", name: "grok-bot" }]);
   const text = answer.content[0].text;
-  assert.match(text, /- ask \(an answer is owed\) from muse/);
+  assert.match(text, /- ask \(answer or close it\) from muse/);
   assert.match(text, new RegExp(OPS_MAIL));
-  assert.match(text, /Answer in the note each line names/);
+  assert.match(text, /Answer each ask in the note it names/);
   assert.doesNotMatch(text, /four to Seyi/, "never the message's words");
 });
 
@@ -198,11 +226,11 @@ test("the object names the one area a bot holds, and a seat's note routes to its
   assert.equal(w.seatOf("muse"), "areas/operations");
   assert.equal(w.seatOf("nova"), null, "a bot holding no area has no seat");
   const SEAT_NOTE = "areas/operations/mail/areas.md";
-  w.send(SEAT_NOTE, "grok-bot", "What's the top savings move?");
+  w.send(SEAT_NOTE, "grok-bot", "What's the top savings move?", { to: "nova" });
   w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
   assert.equal(w.seatOf("nova"), "areas", "the successor holds the seat");
   w.tick(60_000);
-  w.send(SEAT_NOTE, "muse", "Cancel Devin Pro first.");
+  w.send(SEAT_NOTE, "muse", "Cancel Devin Pro first.", { to: "grok-bot" });
   assert.deepEqual(w.waiting("nova").map((item) => item.note), [SEAT_NOTE], "the successor hears the reply in the seat's note");
 });
 
@@ -211,7 +239,7 @@ test("the object names the one area a bot holds, and a seat's note routes to its
 test("an ask that links a task closes when the task is saved done, not while it is open", { skip }, () => {
   const w = world();
   w.save("projects/savings/cancel-devin.md", { status: "doing" });
-  w.send(OPS_MAIL, "grok-bot", "Can you cancel Devin Pro? Tracked in [[projects/savings/cancel-devin]].", { kind: "ask" });
+  w.send(OPS_MAIL, "grok-bot", "Can you cancel Devin Pro? Tracked in [[projects/savings/cancel-devin]].", { to: "muse", kind: "ask" });
   assert.equal(w.waiting("muse")[0]?.ask, true, "Muse owes an answer");
   w.save("projects/savings/cancel-devin.md", { status: "doing", note: "half way" });
   assert.equal(w.waiting("muse")[0]?.ask, true, "a task still open keeps the ask");
@@ -222,13 +250,14 @@ test("an ask that links a task closes when the task is saved done, not while it 
 
 test("a finished task closes only the ask, and later mail in the note still waits as mail", { skip }, () => {
   const w = world();
-  w.send(OPS_MAIL, "grok-bot", "Ship it: https://context.lc/note/@supa/projects/savings/ship.md", { kind: "ask" });
+  w.send(OPS_MAIL, "grok-bot", "Ship it: https://context.lc/note/@supa/projects/savings/ship.md", { to: "muse", kind: "ask" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "grok-bot", "Also, FYI: burn is down.");
+  w.send(OPS_MAIL, "grok-bot", "Also, FYI: burn is down.", { to: "muse" });
   w.save("projects/savings/ship.md", { status: "Shipped" });
+  // The newer line is to Muse by name, so it still waits as mail; the closed ask is no longer an ask on its row.
   const left = w.waiting("muse");
   assert.equal(left.length, 1, "the newer line still waits");
-  assert.equal(left[0].ask, false, "but nothing is owed now");
+  assert.equal(left[0].kind, "mail");
 });
 
 test("linkedNotes finds note links, never web links, files or mail", async () => {

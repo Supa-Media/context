@@ -1,3 +1,6 @@
+import { useBotDirectory } from "../faces/useBotDirectory";
+import { useThreadReads } from "../files/comments/useThreadReads";
+import { useNoteSubscription } from "../files/comments/useNoteSubscription";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isDrawingPath } from "@context/drawings";
 import { View } from "react-native";
@@ -104,6 +107,10 @@ export function BrowsePane({
   // layout — the landing page's demo pane — see `ConsoleNavContext`.
   const nav = useConsoleNav();
   const current = selectedContext(data);
+  // Subscribe to comments, the bell beside Read (`files/comments/useNoteSubscription.ts`).
+  const subscription = useNoteSubscription(data.visitor !== undefined ? null : data.selectedContextId, current?.slug, files.editor.path, files.say);
+  // A thread opened in the note's margin or sheet is read: the comment email leaves it out (`files/comments/useThreadReads.ts`).
+  useThreadReads(data.visitor !== undefined ? null : data.selectedContextId, current?.slug, files.editor.path);
   const contextLabel = atName(current?.slug ?? "your context");
 
   /*
@@ -224,6 +231,8 @@ export function BrowsePane({
     takeSelect,
     holdSelect,
   } = useFolderListing({ files, contextLabel, settled, current, data, onShare: files.canShare ? setSharing : undefined });
+  // The workspace's bots and their logos, so a comment, an activity line or a face in the pile names the bot (`faces/botIdentity.ts`).
+  useBotDirectory(folderLists, data.visitor !== undefined ? null : data.selectedContextId);
   /*
     A folder page is drawn from three reads besides its listing (`pageCache`):
     until they land the page on screen stays, and the press that chose the
@@ -476,6 +485,7 @@ export function BrowsePane({
           presence={presence}
           summary={summary}
           you={data.viewer?.name ?? null}
+          subscription={subscription}
         />
       ) : null}
 

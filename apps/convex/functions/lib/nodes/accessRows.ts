@@ -136,11 +136,16 @@ export async function accessVersionOf(ctx: QueryCtx, workspaceId: Id<"workspaces
  * The access rows a reader judges by: the snapshot one document holds when a
  * finished derivation left one, else the scan.
  */
-export async function accessRowsOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<AccessRow[]> {
+export async function accessRowsOf(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  movingNow?: Doc<"rowMoves">[],
+): Promise<AccessRow[]> {
   const state = await accessStateOf(ctx, workspaceId);
   const rows = await settingRowsOf(ctx, workspaceId, state);
-  // A folder moving in pages is judged by the same rules at both its names (`rowMoveChunks.ts`).
-  const moving = withMovingAccess(rows, await movingRowMoves(ctx.db, workspaceId));
+  // A folder moving in pages is judged by the same rules at both its names (`rowMoveChunks.ts`). A query that has
+  // read the moves still moving already (`movingRowMoves`) hands them in, so they are not read twice.
+  const moving = withMovingAccess(rows, movingNow ?? (await movingRowMoves(ctx.db, workspaceId)));
   // A private access waiting for its row closes the path before the row exists (`pendingAccess.ts`).
   const pending = withPendingPrivate(moving, state?.pending, Date.now());
   const honoured = await withAccountsHonoured(ctx, workspaceId, pending);

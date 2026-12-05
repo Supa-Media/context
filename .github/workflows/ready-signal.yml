@@ -1,0 +1,21 @@
+# A pull request opened, was pushed to, was marked ready or lost a label. This job holds no secret and runs nothing:
+# it only has to finish, so auto-merge-on-ready.yml (main's copy, run by workflow_run) sweeps. The default three
+# types and merge_group are kept because check-workflow-triggers.mjs asks every pull request workflow for them.
+
+name: Ready signal
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, unlabeled]
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+jobs:
+  signal:
+    name: Signal the auto-merge sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "A pull request changed; auto-merge-on-ready.yml sweeps next."

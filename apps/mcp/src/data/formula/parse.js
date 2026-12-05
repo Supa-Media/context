@@ -10,6 +10,7 @@
  *   ref     := source "/" dataset "." column  |  column
  *   where   := "where" cond ("and" cond)*
  *   cond    := column ("=" | "≠" | "!=") value   value: a bare word or words, a number, or quoted text
+ *              (quoted text ending in `*` matches by prefix: `branch = "claude/*"`)
  *            | colexpr ("<" | "≤" | "<=" | ">" | "≥" | ">=") ["-"] NUMBER   per row, in the expression's
  *              units (a date minus a date is minutes): `where deployed - opened < 1440` keeps the rows under a day
  *

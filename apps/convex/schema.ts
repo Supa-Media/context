@@ -61,6 +61,7 @@ import { archivedAccountTables } from "./functions/lib/schema/archivedAccounts";
 import { agentTurnTables } from "./functions/lib/schema/agentTurns";
 import { usagePeopleTables } from "./functions/lib/schema/usagePeople";
 import { signupChannelTables } from "./functions/lib/schema/signupChannels";
+import { texOnboardingTables } from "./functions/lib/schema/texOnboarding";
 import { appVitalsTables } from "./functions/lib/schema/appVitals";
 import { mcpToolFailureTables } from "./functions/lib/schema/mcpToolFailures";
 import { searchTimingTables } from "./functions/lib/schema/searchTimings";
@@ -69,9 +70,7 @@ import { oldCopiesTables } from "./functions/lib/schema/oldCopies";
 import { meaningTables } from "./functions/lib/schema/meaning";
 import { noteMailTables } from "./functions/lib/schema/noteMail";
 import { routineTables } from "./functions/lib/schema/routines";
-import { dreamTables } from "./functions/lib/schema/dreams";
-import { heartbeatTables } from "./functions/lib/schema/heartbeats";
-import { housekeepingTables } from "./functions/lib/schema/housekeeping";
+import { texCheckInTables } from "./functions/lib/schema/texCheckIns";
 import { nodeTables } from "./functions/lib/schema/nodes";
 import { nodeAccessTables } from "./functions/lib/schema/nodeAccess";
 import { smallDataTables } from "./functions/lib/schema/smallData";
@@ -175,6 +174,7 @@ const schema = defineSchema({
   ...agentTurnTables,
   ...usagePeopleTables,
   ...signupChannelTables,
+  ...texOnboardingTables,
   ...appVitalsTables,
   ...mcpToolFailureTables,
   ...searchTimingTables,
@@ -186,9 +186,7 @@ const schema = defineSchema({
   ...oldCopiesTables,
   ...meaningTables,
   ...routineTables,
-  ...dreamTables,
-  ...heartbeatTables,
-  ...housekeepingTables,
+  ...texCheckInTables,
   ...nodeTables,
   ...nodeAccessTables,
   ...workspaceObjectOutboxTables,

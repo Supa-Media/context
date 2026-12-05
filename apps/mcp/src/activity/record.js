@@ -26,6 +26,7 @@ import { followChangeAfterResponse, indexWrittenNotesAfterResponse } from "../se
 import { treeEditsOf, treeTouchOf } from "../tree/record.js";
 import { keepHistoryActivityLater } from "../history/record.js";
 import { phase } from "../mcp/phase.js";
+import { activityBot } from "../live/activityBot.js";
 
 export async function recordChange(store, action, actorScope, paths, details = {}) {
   const at = new Date().toISOString();
@@ -38,6 +39,9 @@ export async function recordChange(store, action, actorScope, paths, details = {
     entry.actor_user_id = store.actor.userId;
     entry.actor_client_id = store.actor.clientId;
     entry.workspace_id = store.actor.workspaceId;
+    // Which Tex deployment made it, stamped by the door it came through (`http/texMcpDoor.js`): `tex-staging`'s writes
+    // are found and put back by `tex_staging_undo` (`tools/texStagingUndo.js`).
+    if (typeof store.actor.deployment === "string") entry.deployment = store.actor.deployment;
   }
   await keepBookkeeping(store, `${AUDIT_PREFIX}${timestampSlug(new Date(at))}-${id}.json`, entry, { action, paths, details, at });
   markWriter(store, action);
@@ -46,6 +50,16 @@ export async function recordChange(store, action, actorScope, paths, details = {
   announceWebsiteChange(store, action, paths);
   announceRoutineChange(store, paths);
   await indexChangedNotes(store, action, paths, details);
+}
+
+/** The bot this store's connection shows as for a change to `paths`, or null (a person, the app, an unbound client). */
+async function botOf(store, paths) {
+  if (!store?.actor || store.actor.clientId === CONSOLE_CLIENT_ID) return null;
+  try {
+    return await activityBot(store, { path: Array.isArray(paths) && typeof paths[0] === "string" ? paths[0] : null });
+  } catch {
+    return null;
+  }
 }
 
 /** A person's own note saves in the app: what the Context usage source counts as `wrote` (`usage/mark.js`). */
@@ -118,8 +132,13 @@ export const AUDITED_BEFORE_ANSWER = new Set(["route_suggestion"]);
 function keepBookkeeping(store, auditKey, entry, change) {
   const keep = async (timed) => {
     const run = (name, work) => (timed ? phase(store, name, work) : work());
-    await run("record_audit", () => store.put(auditKey, JSON.stringify(entry)));
-    await run("record_activity", () => recordActivity(store, change));
+    // Which bot this login is, if it is bound as one: the line says "Billy", never "@shyoh's Cursor", and the audit
+    // record keeps it. Worked out here, behind the response, so a save does not wait for it.
+    const bot = await botOf(store, change.paths);
+    const named = bot === null ? change : { ...change, bot: bot.name };
+    const audited = bot === null ? entry : { ...entry, actor_bot: bot.name, actor_bot_id: bot.bot };
+    await run("record_audit", () => store.put(auditKey, JSON.stringify(audited)));
+    await run("record_activity", () => recordActivity(store, named));
   };
   if (typeof store.defer !== "function" || AUDITED_BEFORE_ANSWER.has(change.action)) return keep(true);
   const before = BOOKKEEPING_TAIL.get(store) ?? Promise.resolve();
@@ -524,7 +543,8 @@ async function recordActivity(store, change) {
       let put;
       try {
         put = collaborationBase
-          ? await writeGeneratedNote(store, ACTIVITY_PATH, next.text, collaborationBase)
+          ? // Rebuilt from the whole file, so a write that landed since is a conflict to re-read, not a merge.
+            await writeGeneratedNote(store, ACTIVITY_PATH, next.text, collaborationBase, { onlyCurrent: true })
           : conditional
             ? await store.put(ACTIVITY_PATH, next.text, { onlyIf: conditional })
             : await store.put(ACTIVITY_PATH, next.text);

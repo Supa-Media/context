@@ -57,7 +57,7 @@ import { normalizePath } from "./lib/fileOps";
 import { findName } from "./lib/nameClaims";
 import { linkStamp } from "./lib/formOps";
 import { shortLinkSlugFrom } from "./lib/shareSlug";
-import { DEFAULT_COLLECT_CAP } from "./lib/collectLimits";
+import { DEFAULT_COLLECT_CAP, reachesNearCap } from "./lib/collectLimits";
 import { challengeRefusal, verifyHumanChallenge } from "./lib/turnstile";
 
 /** One refusal for everything about the link itself. See the module comment. */
@@ -187,7 +187,13 @@ export const spendCollectSlot = internalMutation({
     const cap = row.collectCap ?? DEFAULT_COLLECT_CAP;
     const taken = row.collectCount ?? 0;
     if (taken >= cap) return false;
-    await ctx.db.patch(args.shareId, { collectCount: taken + 1 });
+    // Crossing 80% tells the link's creator once, so a flood that fills the
+    // cap is never silent (forms cut A2b). Scheduled, so nothing a stranger
+    // posts waits on mail, and in this transaction, so two answers crossing
+    // together alert once.
+    const warn = row.collectNearCapAt === undefined && reachesNearCap(taken + 1, cap);
+    await ctx.db.patch(args.shareId, { collectCount: taken + 1, ...(warn ? { collectNearCapAt: Date.now() } : {}) });
+    if (warn) await ctx.scheduler.runAfter(0, internal.functions.collectCapAlert.deliver, { shareId: args.shareId });
     return true;
   },
 });

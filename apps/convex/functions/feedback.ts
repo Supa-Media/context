@@ -45,6 +45,7 @@ import { action, query } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { deliverFeedback, feedbackTarget } from "./lib/feedback/deliver";
 import { parseFeedbackReport } from "./lib/feedback/report";
+import { ackReportAnswersHandler, closeReportHandler, pendingReportAnswersHandler, queueReportAnswerHandler } from "./lib/feedback/answers";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -160,6 +161,58 @@ export const markFeedbackSent = internalMutation({
     if (row !== null) await ctx.db.patch(receiptId, { state: "sent", sentAt: Date.now() });
     return null;
   },
+});
+
+/**
+ * The person heard back about a report: stamp when, once. The first reply is the one the 2-day replies metric
+ * measures, so a later reply never moves it, and a report still sending, or one nobody has, answers false.
+ * Called by whatever delivered the reply to the reporter, after it reached them; never from a client.
+ */
+export const markFeedbackAnswered = internalMutation({
+  args: { eventId: v.string(), at: v.optional(v.number()) },
+  returns: v.boolean(),
+  handler: async (ctx, { eventId, at }) => {
+    const row = await ctx.db
+      .query("feedbackReceipts")
+      .withIndex("by_eventId", (q) => q.eq("eventId", eventId))
+      .first();
+    if (row === null || row.state !== "sent") return false;
+    if (row.answeredAt !== undefined) return true;
+    const when = at ?? Date.now();
+    await ctx.db.patch(row._id, { answeredAt: Math.max(when, row.createdAt) });
+    return true;
+  },
+});
+
+/** Staff queue the team's reply to one report (`lib/feedback/answers.ts`); null for anyone else. */
+export const queueReportAnswer = internalMutation({
+  args: { hashedAccessToken: v.string(), reference: v.string(), message: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({ status: v.union(v.literal("queued"), v.literal("not_found"), v.literal("already_answered"), v.literal("not_texting"), v.literal("invalid")) }),
+  ),
+  handler: queueReportAnswerHandler,
+});
+
+/** Staff close one report without a text: stamped answered now. Null for a caller who is not staff. */
+export const closeReport = internalMutation({
+  args: { hashedAccessToken: v.string(), reference: v.string() },
+  returns: v.union(v.null(), v.object({ status: v.union(v.literal("closed"), v.literal("not_found"), v.literal("already_answered"), v.literal("invalid")) })),
+  handler: closeReportHandler,
+});
+
+/** The check-in's own person's waiting replies; null for any other caller. */
+export const pendingReportAnswers = internalMutation({
+  args: { hashedAccessToken: v.string(), expectedWorkspaceId: v.string() },
+  returns: v.union(v.null(), v.array(v.object({ reference: v.string(), message: v.string() }))),
+  handler: pendingReportAnswersHandler,
+});
+
+/** The check-in appended these replies: drop each one's text and stamp its report answered. */
+export const ackReportAnswers = internalMutation({
+  args: { hashedAccessToken: v.string(), expectedWorkspaceId: v.string(), references: v.array(v.string()) },
+  returns: v.union(v.null(), v.number()),
+  handler: ackReportAnswersHandler,
 });
 
 /** A send that failed: gone, so it neither counts nor blocks its own retry. */

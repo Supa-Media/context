@@ -10,6 +10,8 @@
  * - **The Context app only** (`context_console`): an agent reads the same through `orient { area }`.
  * - **The session's own workspace only**, checked before anything is asked of an object.
  * - `{served: false}` where the workspace's notes are not yet in their object, or the object can't answer.
+ * - Each bot's scorecard (`workspaceStore/botScorecard.js`), and, for a session that may change this workspace, the
+ *   bots' peer kudos and critiques (`workspaceStore/botFeedback.js`), which nothing else reads.
  * - `run: <routine path>` sends that routine to its bot now, as its clock would (its bot, list and share: Run now never
  *   sends past a cap), for a session that may write here; the answer adds `ran`, the outcome, or null for no routine
  *   this session can read.
@@ -46,6 +48,9 @@ export async function handleAreaRoutines(request, store, session) {
   if (body === null) return json({ error: "invalid_request" }, 400);
   // Checked before anything is read: a call filed under one workspace never reaches another's object.
   if (body.workspaceId !== session.workspaceId) return json({ error: "wrong_workspace" }, 409);
+  // Peer kudos and critiques go only to a person who may change this workspace (`botFeedback.js`): never to an agent,
+  // which this route already refuses, and never to a member who only reads.
+  const mayChange = (session.scopes ?? []).includes(SCOPE_WRITE);
   // Run now: one routine sent to its bot out of turn, by someone who may change this workspace, then the state as after.
   let ran;
   if (body.run !== undefined) {
@@ -53,7 +58,7 @@ export async function handleAreaRoutines(request, store, session) {
     ran = typeof store?.objectBots?.runNow === "function" ? await store.objectBots.runNow(body.run) : undefined;
     if (ran === undefined) return json({ served: false });
   }
-  const state = typeof store?.objectBots?.state === "function" ? await store.objectBots.state() : null;
+  const state = typeof store?.objectBots?.state === "function" ? await store.objectBots.state({ scorecards: true, feedback: mayChange }) : null;
   if (state === null) return json({ served: false });
-  return json({ served: true, week: state.week, routines: state.routines, usage: state.usage, checks: state.checks ?? [], inbox: state.inbox ?? [], ...(body.run === undefined ? {} : { ran: ran ?? null }) });
+  return json({ served: true, week: state.week, routines: state.routines, usage: state.usage, checks: state.checks ?? [], inbox: state.inbox ?? [], ...(Array.isArray(state.scorecards) ? { scorecards: state.scorecards } : {}), ...(mayChange && Array.isArray(state.feedback) ? { feedback: state.feedback } : {}), ...(body.run === undefined ? {} : { ran: ran ?? null }) });
 }

@@ -9,7 +9,7 @@ import {
 import { useWriteNote } from "./files/useWriteNote";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
-import { MCP_ENDPOINT, placeholderIngestionAddress } from "./placeholderData";
+import { MCP_ENDPOINT } from "./placeholderData";
 import { describeQueryFailure } from "./failure";
 import { prefetchWorkspacePhotos } from "./useWorkspaceIcons";
 import { capabilitiesForRole } from "./capabilities";
@@ -48,6 +48,7 @@ import { useContextSurfaces } from "./liveConsole/useContextSurfaces";
 import { useOfflineUpkeep } from "./liveConsole/useOfflineUpkeep";
 import { accountActionsFor } from "./liveConsole/accountActions";
 import { useNoteLimit } from "./noteLimit";
+import { useReadNotes } from "./files/useReadNotes";
 
 /**
  * The live console.
@@ -77,7 +78,15 @@ import { useNoteLimit } from "./noteLimit";
  * that made a *cached* tree impossible.
  */
 
-export function useLiveConsoleData(): ConsoleData {
+export function useLiveConsoleData(
+  options: {
+    /**
+     * Whether Settings' Activity section is open: the audit trail is
+     * subscribed only then (see `useAdvanced`). Absent is closed.
+     */
+    auditOpen?: boolean;
+  } = {},
+): ConsoleData {
   // `useQueries`, not `useQuery`, and this is the whole point of the exercise.
   // `listMyWorkspaces` is the query the console cannot render without, and a
   // `useQuery` re-throws a failure *during render* — with no boundary above it
@@ -193,7 +202,7 @@ export function useLiveConsoleData(): ConsoleData {
   */
   const writeNoteAction = useWriteNote();
   const syncManifestAction = useAction(api.functions.files.syncManifest);
-  const readNotesAction = useAction(api.functions.files.readNotes);
+  const readNotesAction = useReadNotes();
   /** The bytes behind a workspace's icon. See the prefetch below for why here. */
   const workspaceIconPhotoAction = useAction(api.functions.files.workspaceIconPhoto);
   // People's faces, for every surface that draws a person (`faces/faceStore.ts`).
@@ -359,7 +368,6 @@ export function useLiveConsoleData(): ConsoleData {
   });
 
   const {
-    ingestion,
     members,
     activity,
     agents,
@@ -384,6 +392,7 @@ export function useLiveConsoleData(): ConsoleData {
     canEdit,
     isOwner,
     storage,
+    auditOpen: options.auditOpen === true,
   });
 
   const mirrors = useOfflineUpkeep({
@@ -437,9 +446,6 @@ export function useLiveConsoleData(): ConsoleData {
               }),
           },
     endpoint: MCP_ENDPOINT,
-    ingestionAddress:
-      ingestion.settings?.address ?? placeholderIngestionAddress(selected?.slug ?? "you"),
-    ingestion,
     files,
     members,
     shares,

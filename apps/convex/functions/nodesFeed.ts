@@ -21,66 +21,16 @@
  */
 
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import { internalQuery, query, type QueryCtx } from "../_generated/server";
+import { internalQuery, query } from "../_generated/server";
 import { clearanceOf } from "./lib/clearance";
 import { callerId, resolveFileAccess } from "./lib/filesFns/access";
 import { treeChangesValidator } from "./lib/filesFns/validators";
 import type { TreeChangesResult } from "./lib/filesFns/operationTypes";
-import { treeServesNow } from "./lib/nodes/listing";
-import { readerMirror, readerView } from "./lib/nodes/readerRules";
-import { rulesForReaders } from "./lib/nodes/readerRules";
+import { treeServes } from "./lib/nodes/listing";
+import { readerView } from "./lib/nodes/readerRules";
 import { audienceOfNames } from "./lib/pinnedReaders";
-import { accessVersionOf } from "./lib/nodes/accessRows";
-import type { PrivacyMirror } from "./lib/nodes/table";
-import { movingRowMoves } from "./lib/nodes/rowMoveChunks";
-import {
-  NODE_HEAD_SCAN,
-  NODE_LOG_PAGE,
-  feedToken,
-  judgeRows,
-  logReachesBack,
-  movesMark,
-  newestTold,
-  seqAt,
-  settleFolders,
-  NODE_LOG_OVERLAP_MS,
-  underPendingMove,
-  type CurrentFile,
-  type FeedMove,
-} from "./lib/nodes/log";
-import { nodeAt } from "./lib/nodes/paths";
-
-/** The keyed moves every listing draws already (`moving`), as the feed reads them. */
-async function feedMoves(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<FeedMove[]> {
-  return (await movingRowMoves(ctx.db, workspaceId)).map((row) => ({ id: row._id, from: row.from, to: row.to }));
-}
-
-/**
- * The feed token for this workspace's rules: the `privacy.md` version and the pending moves and, while rows
- * judge, the access rows' version (`feedToken`). `null` as `feedToken` gives it.
- */
-async function feedPrivacy(
-  ctx: QueryCtx,
-  workspaceId: Id<"workspaces">,
-  mirror: PrivacyMirror | null,
-  moves: FeedMove[],
-): Promise<string | null> {
-  // A folder moved on built paths renames everything beneath it with no log row, so the count of them is in
-  // the token too, and a device walks after one (`builtMove.ts`).
-  const tree = await ctx.db
-    .query("nodeTrees")
-    .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-    .unique();
-  const folders = tree?.folderMoves ?? 0;
-  const marks = [movesMark(moves), folders === 0 ? "" : `f${folders}`].filter((mark) => mark !== "").join(".");
-  return feedToken(mirror, marks, await rowsVersionOf(ctx, workspaceId));
-}
-
-/** The access rows' version while rows judge the workspace, else `undefined`. */
-async function rowsVersionOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<number | undefined> {
-  return await accessVersionOf(ctx, workspaceId);
-}
+import { catchUpFor, feedMoves, feedPrivacy, feedTree } from "./lib/nodes/feedChanges";
+import { NODE_HEAD_SCAN, NODE_LOG_OVERLAP_MS, newestTold, seqAt, underPendingMove } from "./lib/nodes/log";
 
 /**
  * What a device watches: a token that changes when a change this reader may
@@ -93,10 +43,11 @@ export const head = query({
   handler: async (ctx, { workspaceId }) => {
     const actorUserId = await callerId(ctx);
     const { scope, grantedNames } = await resolveFileAccess(ctx, { actorUserId, workspaceId, minimum: "member" });
-    if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    const { mirror, judged } = await readerView(ctx, workspaceId, audienceOfNames(grantedNames));
-    const moves = await feedMoves(ctx, workspaceId);
-    const privacy = await feedPrivacy(ctx, workspaceId, mirror, moves);
+    const tree = await feedTree(ctx, workspaceId);
+    if (!treeServes(tree)) return null;
+    const { moving, moves } = await feedMoves(ctx, workspaceId);
+    const { mirror, judged } = await readerView(ctx, workspaceId, audienceOfNames(grantedNames), moving);
+    const privacy = await feedPrivacy(ctx, workspaceId, tree, mirror, moves);
     if (privacy === null) return null;
     const newestFirst = ctx.db
       .query("nodeLog")
@@ -118,9 +69,11 @@ export const walkStart = internalQuery({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
   returns: v.union(v.null(), v.object({ since: v.number(), privacy: v.string() })),
   handler: async (ctx, { workspaceId, now }) => {
-    if (!(await treeServesNow(ctx.db, workspaceId))) return null;
-    const moves = await feedMoves(ctx, workspaceId);
-    const privacy = await feedPrivacy(ctx, workspaceId, await readerMirror(ctx, workspaceId), moves);
+    const tree = await feedTree(ctx, workspaceId);
+    if (!treeServes(tree)) return null;
+    const { moving, moves } = await feedMoves(ctx, workspaceId);
+    const { mirror } = await readerView(ctx, workspaceId, "member", moving);
+    const privacy = await feedPrivacy(ctx, workspaceId, tree, mirror, moves);
     if (privacy === null) return null;
     return { since: seqAt(now - NODE_LOG_OVERLAP_MS), privacy };
   },
@@ -148,77 +101,6 @@ export const changes = internalQuery({
       workspaceId: args.workspaceId,
       minimum: "member",
     });
-    if (!(await treeServesNow(ctx.db, args.workspaceId))) return null;
-    // A pin reader's rules are a guest's (`lib/pinnedReaders.ts`). Their version differs from the one `walkStart`
-    // hands out, so a pin reader's catch-up always walks: slower, never wider.
-    const audience = audienceOfNames(grantedNames);
-    const mirror = await readerMirror(ctx, args.workspaceId, audience);
-    const moves = await feedMoves(ctx, args.workspaceId);
-    const privacy = await feedPrivacy(ctx, args.workspaceId, mirror, moves);
-    const manifestUsable = mirror !== null && mirror.etag !== undefined && !mirror.invalid;
-    const full: TreeChangesResult = {
-      kind: "treeChanges",
-      full: true,
-      entries: [],
-      folders: [],
-      gone: [],
-      goneFolders: [],
-      since: args.since,
-      after: "",
-      more: false,
-      privacy,
-      manifestUsable,
-    };
-    if (privacy === null || args.privacy !== privacy || !logReachesBack(args.since, args.now)) return full;
-
-    const limit = Math.max(1, Math.min(Math.floor(args.limit ?? NODE_LOG_PAGE), NODE_LOG_PAGE));
-    const rows = await ctx.db
-      .query("nodeLog")
-      .withIndex("by_workspace_seq", (q) => q.eq("workspaceId", args.workspaceId).gt("seq", args.since))
-      .take(limit);
-    const current = new Map<string, CurrentFile | null>();
-    const skip = (path: string) => underPendingMove(path, moves);
-    for (const row of rows) {
-      if (row.gone || current.has(row.path) || skip(row.path)) continue;
-      const node = await nodeAt(ctx.db, args.workspaceId, row.path);
-      current.set(
-        row.path,
-        node === null || node.kind !== "file" || node.goneAt !== undefined
-          ? null
-          : { etag: node.etag, size: node.size, uploaded: node.uploaded },
-      );
-    }
-    const clearance = clearanceOf(scope, grantedNames);
-    const rules = await rulesForReaders(ctx, args.workspaceId, audience);
-    const page = judgeRows({
-      rows,
-      current,
-      clearance,
-      rules,
-      since: args.since,
-      now: args.now,
-      reachedHead: rows.length < limit,
-      skip,
-    });
-    if (page.since === null) return full;
-    const live = new Set<string>();
-    for (const folder of page.unsettled) {
-      const node = await nodeAt(ctx.db, args.workspaceId, folder);
-      if (node !== null && node.kind === "folder" && node.goneAt === undefined) live.add(folder);
-    }
-    const settled = settleFolders(page, live, clearance, rules);
-    return {
-      kind: "treeChanges",
-      full: false,
-      entries: page.entries,
-      folders: settled.folders,
-      gone: page.gone,
-      goneFolders: settled.goneFolders,
-      since: page.since,
-      after: "",
-      more: page.more,
-      privacy,
-      manifestUsable,
-    };
+    return await catchUpFor(ctx, args, { scope, grantedNames });
   },
 });

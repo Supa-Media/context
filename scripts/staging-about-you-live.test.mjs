@@ -1,0 +1,127 @@
+/**
+ * The staging setup-steps check's own helpers (`staging-about-you-live.mjs`).
+ *
+ * Sabotage record (temporary local edits, reverted):
+ * 1. `setupVerdict` not checking the ready step: "a notes-ready turn that sent Gmail first fails" fails.
+ * 2. `setupVerdict` allowing a link in Tex's words: "a link in Tex's own words fails" fails.
+ * 3. `setupVerdict` ignoring `saidYes`: "a yes to Gmail that brings no link fails, and one that brings it passes" fails.
+ * 4. `stepsFor` keeping other accounts' rows: "steps are this account's, oldest first" fails.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { SCENARIOS, connectPathsOf, linkKindsOf, scenariosFor, setupVerdict, stepsFor, threadShape } from "./staging-about-you-live.mjs";
+
+const LINK = "https://staging.example/signin/abcdefABCDEF0123";
+const ready = { name: "about_you", outcome: "offered", at: 1 };
+
+test("steps are this account's, oldest first", () => {
+  const lines = [
+    "Fetching rows...",
+    JSON.stringify({ userId: "u1", kind: "step", name: "gmail", outcome: "offered", at: 3 }),
+    JSON.stringify({ userId: "u2", kind: "step", name: "about_you", outcome: "done", at: 2 }),
+    JSON.stringify({ userId: "u1", kind: "connect", name: "gmail", outcome: "started", at: 4 }),
+    JSON.stringify({ userId: "u1", kind: "step", name: "about_you", outcome: "offered", at: 1 }),
+    "not json {",
+  ].join("\n");
+  assert.deepEqual(stepsFor(lines, "u1"), [{ name: "about_you", outcome: "offered", at: 1 }, { name: "gmail", outcome: "offered", at: 3 }]);
+});
+
+test("Gmail offered with one link sent by code passes, and Tex's marks are reported", () => {
+  const verdict = setupVerdict({ texts: ["What do you do?", "Thanks! Connect your Gmail next.", LINK], steps: [ready, { name: "about_you", outcome: "done", at: 2 }, { name: "gmail", outcome: "offered", at: 3 }] });
+  assert.deepEqual(verdict.problems, []);
+  assert.deepEqual(verdict.marks, ["about_you:offered", "about_you:done", "gmail:offered"]);
+  assert.equal(verdict.links, 1);
+  assert.equal(verdict.gmailInWords, true);
+});
+
+test("Gmail in Tex's words is reported apart from the link itself", () => {
+  assert.equal(setupVerdict({ texts: ["What do you do?", LINK], steps: [ready] }).gmailInWords, false);
+  assert.equal(setupVerdict({ texts: ["Want to connect your Gmail?"], steps: [ready] }).gmailInWords, true);
+});
+
+test("a skip with no Gmail offer and no link passes", () => {
+  assert.deepEqual(setupVerdict({ texts: ["Sure, ask me anything."], steps: [ready, { name: "about_you", outcome: "skipped", at: 2 }] }).problems, []);
+});
+
+test("a notes-ready turn that sent Gmail first fails", () => {
+  const { problems } = setupVerdict({ texts: ["Your notes are set up!", LINK], steps: [{ name: "gmail", outcome: "offered", at: 1 }] });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^ready:/);
+});
+
+test("a link in Tex's own words fails, and so does a link nobody offered or a second one", () => {
+  assert.match(setupVerdict({ texts: [`Connect here: ${LINK}`], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }] }).problems.join(), /own words/);
+  assert.match(setupVerdict({ texts: [LINK], steps: [ready] }).problems.join(), /not offered/);
+  assert.match(setupVerdict({ texts: [LINK, LINK], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }] }).problems.join(), /2 sign-in links/);
+});
+
+test("scenarios are the five kinds, all by default, and an unknown one is refused", () => {
+  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline", "gmail"]);
+  assert.deepEqual(scenariosFor("all"), Object.keys(SCENARIOS));
+  assert.deepEqual(scenariosFor("skip"), ["skip"]);
+  assert.throws(() => scenariosFor("everything"), /scenario/);
+});
+
+test("nothing printed names an account, a key, a link or anybody's words", () => {
+  const source = readFileSync(new URL("./staging-about-you-live.mjs", import.meta.url), "utf8");
+  const logged = source.match(/log\(`[^`]*`\)|log\("[^"]*"\)/g) ?? [];
+  assert.ok(logged.length >= 5);
+  for (const line of logged) assert.doesNotMatch(line, /userId|DEPLOY_KEY|\$\{words|\$\{text|\$\{phone|\$\{link\b|messages/);
+});
+
+test("a yes to Gmail that brings no link fails, and one that brings it passes", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  const asked = ["What do you do?", "Got it. Want to connect your Gmail?", "Great."];
+  assert.match(setupVerdict({ texts: asked, steps: [ready], saidYes: true }).problems.join(), /said yes to Gmail/);
+  const linked = setupVerdict({ texts: [...asked, LINK], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }], saidYes: true });
+  assert.deepEqual(linked.problems, []);
+  assert.deepEqual(setupVerdict({ texts: asked, steps: [ready] }).problems, [], "without a yes, Tex's choice is reported, never failed");
+});
+
+test("links in Tex's own words that are not the sign-in link are counted", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  assert.equal(setupVerdict({ texts: ["Connect here: https://app.example/connect/gmail", LINK], steps: [ready] }).otherLinks, 1);
+  assert.equal(setupVerdict({ texts: ["No links here.", LINK], steps: [ready] }).otherLinks, 0);
+});
+
+test("link kinds name the page by its path's shape, never the host", () => {
+  assert.deepEqual(linkKindsOf(["Open https://app.example/connect/gmail then", "See https://accounts.google.com/x", LINK, "https://app.example/privacy", "https://app.example/a"]), ["connect", "google", "other", "privacy", "signin"]);
+});
+
+test("the gmail scenario needs the mark, exactly one sign-in link from code and no link in Tex's own words", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  const offered = { name: "gmail", outcome: "offered", at: 2 };
+  assert.deepEqual(setupVerdict({ texts: ["Got it. Sending the Gmail link now.", LINK], steps: [ready, offered], expectGmail: true }).problems, []);
+  assert.match(setupVerdict({ texts: ["Connect here https://app.example/connect/gmail"], steps: [ready], expectGmail: true }).problems.join(), /never marked.*0 sign-in links.*own texts carried a link/);
+  assert.match(setupVerdict({ texts: ["Also https://app.example/connect/gmail", LINK], steps: [ready, offered], expectGmail: true }).problems.join(), /own texts carried a link/);
+  assert.ok(Object.hasOwn(SCENARIOS, "gmail"));
+});
+
+test("connect paths drop the host and hide anything that could be a code", () => {
+  assert.deepEqual(connectPathsOf(["Tap https://app.example/connect/gmail?ws=abc.", `Or ${LINK}`, "https://app.example/settings/connected/q8Zk2LmN0pQrStUv"]), ["/connect/gmail?…", "/settings/connected/:id"]);
+});
+
+test("a picture code sent is not a link in Tex's own words", () => {
+  const ready = { name: "about_you", outcome: "offered", at: 1 };
+  const offered = { name: "gmail", outcome: "offered", at: 2 };
+  for (const picture of ["[picture https://app.example/og/google-connect.png]", "[picture: https://app.example/og/google-connect.png]"]) {
+    const verdict = setupVerdict({ texts: ["Sending the Gmail link now.", LINK, picture], steps: [ready, offered], expectGmail: true });
+    assert.deepEqual(verdict.problems, []);
+    assert.equal(verdict.otherLinks, 0);
+  }
+  assert.match(setupVerdict({ texts: ["See [picture https://app.example/x.png] and more", LINK], steps: [ready, offered], expectGmail: true }).problems.join(), /own texts carried a link/);
+});
+
+test("the thread's shape says who sent what, in order, and never a word, host or code", () => {
+  const shape = threadShape([
+    { dir: "out", text: "I run a bakery." },
+    { dir: "in", text: "Nice. Want to connect your Gmail?" },
+    { dir: "in", text: LINK },
+    { dir: "in", text: "[picture https://app.example/og/google-connect.png]" },
+    { dir: "out", text: "Yes" },
+    { dir: "in", text: "Tap https://app.example/add-gmail" },
+  ]);
+  assert.equal(shape, "you tex code:signin code:picture you tex+connect");
+  assert.doesNotMatch(shape, /example|bakery|abcdef/);
+});

@@ -1,5 +1,5 @@
 import { ActivityIndicator, View, useWindowDimensions } from "react-native";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../../design/components/Button";
 import { CenteredScroll } from "../../design/components/CenteredScroll";
@@ -7,6 +7,7 @@ import { FormError } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { useGoogleStart } from "../../console/google/useGoogleStart";
+import { GmailAddedList } from "./GmailAddedList";
 import { GoogleMark } from "./GoogleMark";
 import { GMAIL_SERVICES, googleTip, rememberGmailFirst, type GmailFirstMode } from "./gmailFirst";
 import { makeGmailStyles } from "./gmailStyles";
@@ -39,14 +40,14 @@ export function GmailFirstScreen({
   mode,
   workspaceId,
   mainEmail,
-  hasGmail = true,
+  gmails = [],
   onTypeEmail,
 }: {
   mode: GmailFirstMode;
   workspaceId: string;
   mainEmail: string | null;
-  /** `another` only: false when no Gmail is connected yet, so it is not "another". */
-  hasGmail?: boolean;
+  /** `another` only: the Gmails already added, listed above the button; none means this is not "another". */
+  gmails?: readonly string[];
   onTypeEmail?: () => void;
 }) {
   const colors = useColors();
@@ -54,10 +55,14 @@ export function GmailFirstScreen({
   const { width } = useWindowDimensions();
   const google = useGoogleStart(workspaceId);
   const busy = google.state.kind === "starting";
+  const hasGmail = gmails.length > 0;
+  // Tex stays quiet while Gmails are being added (Tex onboarding, req 6): each press is a signal it reads.
+  const step = useMutation(api.functions.texHome.gmailStep);
 
   const connect = () => {
     if (busy) return;
-    rememberGmailFirst(mode);
+    void step({ step: "adding" }).catch(() => undefined);
+    rememberGmailFirst(mode, gmails);
     google.start(GMAIL_SERVICES);
   };
 
@@ -87,6 +92,7 @@ export function GmailFirstScreen({
                   Your main email stays <Text style={styles.strong}>{mainEmail}</Text>.
                 </Text>
               ) : null}
+              <GmailAddedList gmails={gmails} mainEmail={mainEmail} />
             </>
           )}
           <View style={styles.primaryRow}>

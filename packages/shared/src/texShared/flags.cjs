@@ -54,6 +54,12 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  *   },
  */
 const FLAGS = Object.freeze({
+  "areas.metrics-in-browser": {
+    label: "Area metrics in the browser",
+    description: "The Areas page works its metrics out in the browser from the sheets, as before the gateway served them: the rollback while the gateway's readings settle in.",
+    added: "2026-12-01",
+    expires: "2026-12-15",
+  },
   "mail.in-notes": {
     label: "Mail in notes",
     description: "Gmail is copied into the person's notes again, so new mail starts a Tex check-in at once.",
@@ -65,13 +71,6 @@ const FLAGS = Object.freeze({
     description: "The app saves whole notes through the gateway into the workspace object, not through Convex.",
     added: "2026-11-24",
     expires: "2027-02-21",
-    staff: true,
-  },
-  "files.app-reads-in-objects": {
-    label: "App reads in objects",
-    description: "The app's previews, peeks, mail and admin note reads go through the gateway to the workspace object, not through Convex.",
-    added: "2026-11-29",
-    expires: "2027-02-26",
     staff: true,
   },
   "files.app-trash-list-in-objects": {
@@ -103,6 +102,13 @@ const FLAGS = Object.freeze({
     description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
     added: "2026-11-29",
     expires: "2027-02-26",
+  },
+  "projects.redesign": {
+    label: "Projects page redesign",
+    description: "The Projects page leads with how many projects there are and where, each Board column says its count, and every project shows its rank, percent and owner.",
+    added: "2026-12-04",
+    expires: "2027-01-03",
+    staff: true,
   },
 });
 

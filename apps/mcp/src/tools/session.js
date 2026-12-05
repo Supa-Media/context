@@ -4,6 +4,7 @@
  * toolArguments.test.mjs and crossContext.test.mjs (see test/gatewaySource.mjs).
  */
 
+import { formWatchedStore } from "../forms/wakeFeed.js";
 import { withAppLink } from "../notes/appLink.js";
 import "./texConnection.js"; // hands Tex the parts it takes from the gateway, this dispatcher among them, once it loads
 import { sandboxGateOf, toolAnswer } from "../labSandbox/policy.js";
@@ -133,7 +134,8 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
   const slack = name === "slack_api" ? await slackPlace(targetStore ?? store, args) : null;
   const held = irreversibleOf(name, args, { into: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : null, slack });
   if (held === null) return null;
-  const { because, ...claim } = held;
+  // `detail` is what the person reads in full before a yes, when the summary cannot hold it (an answer's reply).
+  const { because, detail, ...claim } = held;
   const userId = session.actorUserId;
   // Their 👍 on Tex's own preview of exactly this message (`likedPreview.js`).
   if (name === "slack_api" && likedPreviewAllows(session, args, slack)) {
@@ -168,6 +170,7 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
       tier: session.scope,
       scopes: session.scopes,
       widening: claim,
+      ...(typeof detail === "string" ? { detail } : {}),
       workspaceId: target.workspaceId,
       texting,
       armed: false, // armed by `textedAsk` once the ask goes out whole
@@ -291,6 +294,7 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_turn") return (await import("./texTurn.js")).texTurnAction(store, session, params.arguments, { ...door, callTool: callToolForSession });
   if (params?.name === "tex_ledger") return (await import("./texLedger.js")).texLedgerAction(store, params.arguments);
   if (params?.name === "tex_lab_ledger") return (await import("./texLabLedger.js")).texLabLedgerAction(params.arguments, session, door);
+  if (params?.name === "tex_lab_counts") return (await import("./texLabCounts.js")).texLabCountsAction(params.arguments, session, door);
   if (params?.name === "tex_connectors") return (await import("./texConnectors.js")).texConnectors(store, params.arguments, session);
   if (params?.name === "tex_chat_home") return (await import("./texChatHome.js")).texChatHome(params.arguments, store, { callTool: callToolForSession });
   if (params?.name === "tex_setup") return (await import("./texSetup.js")).texSetup(params.arguments, store, session);
@@ -302,6 +306,12 @@ export async function callTexAction(params, store, session, door = {}) {
   if (params?.name === "tex_session") return (await import("./texSession.js")).texSessionAction(store, session, params.arguments, door);
   if (params?.name === "tex_web") return (await import("./texWeb.js")).texWebAction(params.arguments, session, door);
   if (params?.name === "tex_control") return (await import("./texControl.js")).texControlAction(store, session, params.arguments, door);
+  // Put back what Tex's staging Worker wrote here since a time, as this session, every write gate met (`texStagingUndo.js`).
+  if (params?.name === "tex_staging_undo") {
+    if (!hasScope(session, SCOPE_WRITE)) return toolError("tex_staging_undo needs write access.");
+    const callTool = (name, args) => callToolForSession({ name, arguments: args }, store, session, { legacy: true });
+    return (await import("./texStagingUndo.js")).texStagingUndo(params.arguments, store, { callTool });
+  }
   if (params?.name !== TEX_ASKS_TOOL) return toolError(`Call ${TEX_ASKS_TOOL} here.`);
   return texAsks(params.arguments, store, session, {
     replay: (approver, record) => callToolForSession({ name: record.tool, arguments: record.args }, store, approver),
@@ -649,7 +659,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
 
   // A move inside one context adds no note, so it runs in the cap's
   // relocation window (`store/noteCap.js`); everything else is capped.
-  const dispatch = async () => await callTool(params?.name, args, targetStore, target.scope, options);
+  // Each sheet the call saves is handed to the workspace's object for form wakes, marked when Tex wrote it as its own
+  // edit (`forms/wakeFeed.js`); the store itself when wakes are off.
+  const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
+  const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, options);
   let result = await answeringNoteCap(() =>
     RELOCATING_TOOLS.has(params?.name) ? asRelocation(targetStore, dispatch) : dispatch()
   );

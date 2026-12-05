@@ -1,0 +1,57 @@
+/**
+ * Won't reply: a bot closes what waits for it in one mail note without answering there
+ * (`projects/legible-messaging-state`, approved by Seyi 2026-12-01: "giving agents the ability to mark things as wont
+ * reply for example, so it can leave their queue").
+ *
+ *   write { action: "mail", path, args: { close: true, where?, reason? } }
+ *
+ * The item leaves the bot's queue (`workspaceStore/botInbox.js` `close`), and the bots' event log keeps who closed it,
+ * when, and `where` the answer went if it went somewhere else (a note path or a link), so a close is never silence.
+ * Nothing is written to the note and nobody is woken: a close replaces the acknowledgement a bot would otherwise send.
+ *
+ * Only a connection bound as a bot closes, and only that bot's own items (`mail/boundBot.js`), in a note it may read.
+ */
+
+import mail from "../../../../../packages/shared/src/mail.cjs";
+import { toolError, toolText } from "../results.js";
+import { toolReadNote } from "./read.js";
+import { parseRead } from "./comment.js";
+import { botFor, boundBotsOf } from "../../mail/boundBot.js";
+import { MAX_REASON, MAX_WHERE } from "../../workspaceStore/botEvents.js";
+
+const { mailName } = mail;
+
+/** Whether `args.mail` asks for a close. */
+export const isMailClose = (request) => request !== null && typeof request === "object" && request.close !== undefined;
+
+export async function toolCloseMail(store, scope, rules, overrides, args) {
+  const request = args.mail;
+  if (request.close !== true) return toolError("mail.close is true, to close what waits for you here without replying");
+  const extra = ["join", "text", "to", "kind", "used", "reply_to", "read_only", "device", "wait"].find((key) => request[key] !== undefined);
+  if (extra) return toolError(`mail.close goes alone with where and reason: drop ${extra}, then close again`);
+  if (request.where !== undefined && (typeof request.where !== "string" || request.where.trim() === "" || request.where.length > MAX_WHERE || /[\u0000-\u001f]/.test(request.where))) {
+    return toolError(`mail.where is where the answer went: a note path or a link, at most ${MAX_WHERE} characters`);
+  }
+  if (request.reason !== undefined && (typeof request.reason !== "string" || request.reason.trim() === "" || request.reason.length > MAX_REASON || /[\u0000-\u001f]/.test(request.reason))) {
+    return toolError(`mail.reason is a short phrase, at most ${MAX_REASON} characters, such as "no reply needed"`);
+  }
+  if (request.as !== undefined && !mailName(request.as)) return toolError('mail.as is the bot closing, as a mail name such as "grok-bot"');
+  if (store.actor?.helper) return toolError("refused: a bot's helper does not close its bot's mail; its bot closes it");
+  const bots = await boundBotsOf(store);
+  if (bots.length === 0) return toolError("refused: only a bot closes its own mail, and this connection is bound as no bot here. Run manage area { bind_bot: \"<your name>\" } from your main chat, then close again");
+  const read = await toolReadNote(store, scope, rules, overrides, args.path);
+  if (read?.isError) return read;
+  const parsed = parseRead(read);
+  const path = parsed?.fields?.path;
+  if (typeof path !== "string" || path === "") return toolError("this note cannot carry mail: close mail in a mail note");
+  const speaking = botFor(bots, { path, named: request.as === undefined ? null : mailName(request.as) });
+  if (speaking.error) return toolError(`refused: ${speaking.error}, then close again`);
+  const bot = speaking.bot?.bot;
+  if (typeof bot !== "string" || bot === "") return toolError("refused: say which bot is closing with mail.as");
+  if (typeof store.objectBots?.close !== "function") return toolError("this workspace can't close mail yet: answer in the note instead");
+  const answer = await store.objectBots.close(bot, path, { where: request.where?.trim() ?? null, reason: request.reason?.trim() ?? null });
+  if (answer === null) return toolError("the workspace could not be reached. Wait a moment, then close again");
+  if (answer.closed === 0) return toolText(`mail: nothing waits for ${bot} in ${path}, so there was nothing to close`);
+  const where = request.where === undefined ? "" : `; the answer went to ${request.where.trim()}`;
+  return toolText(`mail: closed ${answer.closed === 1 ? "1 item" : `${answer.closed} items`} for ${bot} in ${path} without replying${where}. Nobody was told, and nothing was written to the note.`);
+}

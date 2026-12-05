@@ -75,6 +75,8 @@ export {
   referrerOriginOf,
   SIGNUP_CHANNELS,
   signupChannelOf,
+  refTokenOf,
+  REF_TOKEN,
   type FirstTouch,
   type SignupChannel,
   type SignupFacts,
