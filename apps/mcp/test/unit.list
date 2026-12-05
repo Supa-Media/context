@@ -519,3 +519,4 @@ test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
 test/stagingPersona.test.mjs
+test/texContractDownloads.test.mjs
