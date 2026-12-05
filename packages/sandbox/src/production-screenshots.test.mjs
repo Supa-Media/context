@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DEFAULT_SHOTS, PRODUCTION_ORIGIN, WIDTHS, main, parseSchemes } from "./production-screenshots.mjs";
+import { DEFAULT_SHOTS, PRODUCTION_ORIGIN, WIDTHS, logPicture, main, parseOverlapFrames, parseSchemes } from "./production-screenshots.mjs";
 import { parseShots } from "./screenshots.mjs";
 
 test("the widths are the defect sheet's: 390, 1440 and 1920", () => {
@@ -48,7 +48,7 @@ test("every shot goes to production's origin, in each width and scheme, signed o
   };
   const out = mkdtempSync(join(tmpdir(), "prod-shots-"));
   try {
-    const { problems } = await main({ SHOTS: "/;/?page=pricing", SCHEMES: "light,dark", OUT_DIR: out }, { log: () => {}, launch: async () => fakeBrowser });
+    const { problems } = await main({ SHOTS: "/;/?page=pricing", SCHEMES: "light,dark", OUT_DIR: out, OVERLAP_FRAMES: "0" }, { log: () => {}, launch: async () => fakeBrowser });
     assert.deepEqual(problems, []);
     assert.equal(visited.length, 2 * WIDTHS.length * 2);
     for (const url of visited) assert.ok(url.startsWith(`${PRODUCTION_ORIGIN}/`), url);
@@ -56,4 +56,22 @@ test("every shot goes to production's origin, in each width and scheme, signed o
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
+});
+
+test("overlap samples are 20 by default, 0 skips them, and more than 60 is refused", () => {
+  assert.equal(parseOverlapFrames(undefined), 20);
+  assert.equal(parseOverlapFrames(""), 20);
+  assert.equal(parseOverlapFrames("0"), 0);
+  assert.throws(() => parseOverlapFrames("61"), /0 to 60/);
+  assert.throws(() => parseOverlapFrames("2.5"), /0 to 60/);
+});
+
+test("a picture in the log is base64 between begin and end lines, in lines a runner keeps whole", () => {
+  const lines = [];
+  logPicture((line) => lines.push(line), "01-home-phone-light", Buffer.alloc(9000, 7));
+  assert.match(lines[0], /^picture-begin 01-home-phone-light\.jpg 12000$/);
+  assert.equal(lines.at(-1), "picture-end 01-home-phone-light.jpg");
+  const body = lines.slice(1, -1).map((line) => line.replace(/^picture /, ""));
+  assert.ok(body.every((part) => part.length <= 4000));
+  assert.deepEqual(Buffer.from(body.join(""), "base64"), Buffer.alloc(9000, 7));
 });
