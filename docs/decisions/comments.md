@@ -204,10 +204,19 @@ decides who each new comment is for (`commentRecipients.js`) and keeps one
 "comment for you" item per person (or bot) per thread
 (`commentPings.js`, `ws_comment_pings`), so replies in one thread update one
 item rather than adding one each. In order, each holder once: a person or bot
-the comment `@mentions`; the note's owner (its `owner:` front matter, else a
-personal workspace's own person) on a new thread; who commented earlier in
-that thread or already holds an item on it; who subscribed to the note.
-Someone who is owner, mentioned and subscribed at once gets one item.
+the comment `@mentions`; the note's owner (its `owner:` front matter, an
+`@handle` or a bot's card name such as `owner: Steve Jobs`, else a personal
+workspace's own person) on a new thread; who commented earlier in that thread
+or already holds an item on it; who subscribed to the note. Someone who is
+owner, mentioned and subscribed at once gets one item. A comment pinned on a
+mock is a thread like any other and is routed the same way.
+
+The writer is never told of their own comment, but it is listed for them,
+already answered (never unread, emailed or sent to a webhook), so the person
+who left a comment, a pin on a mock included, sees in Agent Mail's Comments tab
+that it arrived (Seyi's unseen pins, 2026-12-05). The test that fails if either
+is reversed: "a pin on a mock reaches the bot the note's owner line names, and
+shows for its writer" (`apps/mcp/test/commentPings.test.mjs`).
 
 - **Privacy.** A person is told only where the object judges they may open
   the note (`commentReach.js`, `canSee` over their own clearance, built as

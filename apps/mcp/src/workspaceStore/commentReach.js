@@ -24,8 +24,10 @@ import { ACCESS_HOMES } from "./access.js";
 import { judgedReader } from "./members.js";
 import { handleKey } from "./handleCache.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 
 const { cardMailName, cardOwner } = botFolders;
+const { mailJoinName } = areaBots;
 
 function parsed(held) {
   const overrides = new PrivacyOverrides();
@@ -91,12 +93,20 @@ export function ownerHandle(store) {
 const word = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
 
 /**
- * The note's owner as `@handle`: its `owner:` front matter when that names a person, else a personal workspace's own
- * person; null otherwise (a shared workspace's note with no owner line tells no owner of new threads).
+ * The note's owner: its `owner:` front matter when that names a person (`@handle`) or a bot (`owner: Steve Jobs`, as
+ * `botOf` finds its card by mail name, answered as that mail name), else a personal workspace's own person; null
+ * otherwise (a shared workspace's note with no owner line tells no owner of new threads).
+ *
+ * A bot named as owner is told too (Seyi's pins on a mock in a note owned by Steve Jobs reached nobody, 2026-12-05):
+ * most project notes name their owning bot by its card's name, not by an `@handle`.
  */
-export function noteOwner(store, props) {
+export function noteOwner(store, props, botOf = () => null) {
   const said = word(props?.owner);
   if (said !== null && /^@[a-z0-9][a-z0-9._-]{0,63}$/i.test(said)) return said.toLowerCase();
+  if (said !== null && !said.startsWith("@")) {
+    const bot = botOf(mailJoinName(said));
+    if (typeof bot === "string" && bot !== "") return bot;
+  }
   const own = ownerHandle(store);
   return own === null ? null : `@${own}`;
 }

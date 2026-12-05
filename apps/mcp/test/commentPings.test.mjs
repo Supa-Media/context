@@ -8,6 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import comments from "../../../packages/shared/src/comments.cjs";
+import mockPins from "../../../packages/shared/src/mockPins.cjs";
 import { commentTagWatch, moveBotCommentItems } from "../src/workspaceStore/commentTags.js";
 import { commentPings, DELEGATE_OVERDUE_MS } from "../src/workspaceStore/commentPings.js";
 import { commentInbox } from "../src/workspaceStore/commentInbox.js";
@@ -91,8 +92,49 @@ test("one item for someone who is owner, mentioned and subscribed at once", { sk
   assert.equal(items[0].from, "@kim");
   assert.equal(items[0].noteId, "n1");
   assert.equal(items[0].unread, true);
-  // The author is never told of their own comment.
-  assert.equal(inbox("@kim").items.length, 0);
+  // The author is never told of their own comment: it is listed for them, already answered, so they can see it arrived.
+  const own = inbox("@kim");
+  assert.deepEqual(own.items.map(({ text, from, unread, reason }) => ({ text, from, unread, reason })), [{ text: "@ada is Monday right?", from: "@kim", unread: false, reason: "following" }]);
+  assert.equal(own.counts.unread, 0);
+  assert.equal(inbox("@kim", "unread").items.length, 0);
+});
+
+// Seyi pinned two comments on a mock in a note whose front matter says `owner: Steve Jobs` (2026-12-05): no @mention,
+// so the owning bot was the only one who should hear, and nobody did, and Seyi's own Comments tab showed nothing.
+test("a pin on a mock reaches the bot the note's owner line names, and shows for its writer", { skip }, async () => {
+  const { noteOwner } = await import("../src/workspaceStore/commentReach.js");
+  const botOf = (tag) => (CARDS.has(tag) ? tag : null);
+  const shared = { members: { getMeta: () => ({ kind: "shared", slug: "acme" }) } };
+  assert.equal(noteOwner(shared, { owner: "Grok Bot" }, botOf), "grok-bot");
+  assert.equal(noteOwner(shared, { owner: "Nobody Here" }, botOf), null, "a name no card signs tells nobody");
+  assert.equal(noteOwner(shared, { owner: "@Ada" }, botOf), "@ada");
+  // Without a bot directory, as before.
+  assert.equal(noteOwner(shared, { owner: "Grok Bot" }), null);
+
+  const { save, inbox, told } = world({ owner: "grok-bot" });
+  const mock = "# Redesign\n\n```html-preview\n<p>mock</p>\n```\n";
+  const outcome = mockPins.addPin(mock, { embed: "inline:1", x: 0.25, y: 0.5, hash: mockPins.mockHash("<p>mock</p>"), author: "@seyi", body: "No way to drag the ranks?", at: iso(NOW - 60_000) });
+  assert.equal(outcome.error, undefined, outcome.error);
+  save("n1", comments.applyChanges(mock, outcome.changes));
+  const bot = inbox("grok-bot");
+  assert.deepEqual(bot.items.map(({ reason, text, from, unread, quote }) => ({ reason, text, from, unread, quote })), [{ reason: "owner", text: "No way to drag the ranks?", from: "@seyi", unread: true, quote: "inline:1" }]);
+  // No mention, so no webhook call: the owner hears it in its check-in.
+  assert.equal(told.length, 0);
+  const mine = inbox("@seyi");
+  assert.equal(mine.items.length, 1);
+  assert.equal(mine.items[0].unread, false);
+  assert.equal(mine.items[0].text, "No way to drag the ranks?");
+});
+
+test("writing in a thread never answers a newer comment waiting there for the writer", { skip }, () => {
+  const { pings } = world();
+  pings.ping({ who: "@ada", noteId: "n1", thread: "abcd", commentKey: "abcd|@kim|late", from: "@kim", at: NOW - 1_000, reason: "mention" });
+  // Ada's own older comment syncs in after Kim's newer one.
+  pings.own({ who: "@ada", noteId: "n1", thread: "abcd", commentKey: "abcd|@ada|early", from: "@ada", at: NOW - 60_000 });
+  const [item] = pings.itemsOf("@ada");
+  assert.equal(item.answeredAt, null);
+  assert.equal(item.commentKey, "abcd|@kim|late");
+  assert.equal(item.reason, "mention");
 });
 
 test("saving the whole note unchanged, or edited elsewhere, tells nobody again", { skip }, () => {
