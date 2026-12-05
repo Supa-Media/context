@@ -108,7 +108,7 @@ const FLAGS = Object.freeze({
     description: "The Projects page leads with how many projects there are and where, each Board column says its count, and every project shows its rank, percent and owner.",
     added: "2026-12-04",
     expires: "2027-01-03",
-    staff: true,
+    staff: false,
   },
 });
 
