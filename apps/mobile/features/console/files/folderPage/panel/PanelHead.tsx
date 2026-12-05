@@ -26,6 +26,7 @@ export function PanelHead({
   onExpand,
   onNewTab,
   onClose,
+  onBack,
 }: {
   /** What the page is called. */
   where: string;
@@ -36,10 +37,18 @@ export function PanelHead({
   /** Null where there is no tab to open it in. */
   onNewTab: (() => void) | null;
   onClose: () => void;
+  /** Where a phone's panel is drawn in place of the list: back to the list. Absent beside it. */
+  onBack?: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   return (
     <View style={styles.crumb} testID="task-panel-crumb">
+      {onBack === undefined ? null : (
+        <Pressable onPress={onBack} role="button" accessibilityLabel="Back to the list" hitSlop={6} testID="task-panel-back">
+          <Icon name="chevronLeft" size={13} color={colors.chromeMuted} />
+        </Pressable>
+      )}
       <Text variant="treeMeta" numberOfLines={1} style={[styles.muted, styles.shrink]}>
         {where}
       </Text>

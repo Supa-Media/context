@@ -33,6 +33,7 @@ import { SETTLE_AFTER } from "../features/console/files/folderPage/useFolderPage
 import { forgetViews, rememberView } from "../features/console/files/folderPage/viewMemory";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
+import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
 
 const roots: (() => void)[] = [];
 
@@ -667,5 +668,54 @@ describe("opening a board before the device has the folder's notes", () => {
     // Nothing it has says a status, so nothing is a task yet: it says so rather than drawing notes as cards.
     expect(all("folder-card")).toHaveLength(0);
     expect(strip(one("folder-no-tasks").textContent)).toContain("Nothing here is a task yet");
+  });
+});
+
+describe("the Projects List with the redesign on (step 7)", () => {
+  beforeEach(() => setProjectsRedesign(true));
+  afterEach(() => {
+    projectsLook.forced = null;
+    projectsLook.redesign = false;
+  });
+
+  test("the switch offers List, Board and Lanes, and the List is the ranked one", async () => {
+    await mount(entry("folder", "projects"), PROJECTS, host([]));
+    expect(strip(one("folder-view-switch").textContent)).toBe("ListBoardLanes");
+    expect(one("projects-ranked")).toBeTruthy();
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["Needs a rank4"]);
+    expect(all("projects-toolbar")).toHaveLength(1);
+  });
+
+  test("grouping by status is picked from the Group menu and remembered for this folder, with the folder's empty statuses as drop places", async () => {
+    await mount(entry("folder", "projects"), PROJECTS, host([]));
+    await press(one("projects-group"));
+    // The menu is placed where the button is measured, which answers a tick later.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await press(one("menu-item-by:status"));
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused1", "No status2", "active1", "backlog0", "to do0", "in progress0", "finished0"]);
+    roots.pop()!();
+    await mount(entry("folder", "projects"), PROJECTS, host([]));
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused1", "No status2", "active1", "backlog0", "to do0", "in progress0", "finished0"]);
+  });
+
+  test("a row opens beside the List in the side panel, where the window has room for one", async () => {
+    await mount(entry("folder", "projects"), PROJECTS, host([]));
+    await press(rowNamed("web"));
+    expect(all("task-panel-peek")).toHaveLength(1);
+  });
+
+  test("Lanes draws the tasks in one lane per owner, nobody's last", async () => {
+    await mount(entry("folder", "projects"), PROJECTS, host([]));
+    await press(one("folder-view-lanes"));
+    expect(one("folder-view-lanes").getAttribute("aria-selected")).toBe("true");
+    expect(all("projects-ranked")).toHaveLength(0);
+    expect(all("folder-board-column").map((node) => node.getAttribute("aria-label"))).toEqual(["Seyi, 1", "No owner, 1"]);
+  });
+
+  test("with the flag off the List is the Notes rows, and a remembered Lanes is not drawn", async () => {
+    setProjectsRedesign(false);
+    await mount(entry("folder", "projects"), PROJECTS, host([]));
+    expect(all("projects-ranked")).toHaveLength(0);
+    expect(all("folder-view-lanes")).toHaveLength(0);
   });
 });

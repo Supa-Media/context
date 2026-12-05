@@ -1,46 +1,15 @@
 /**
- * The Projects page redesign's follow-up (Steve Jobs, 2026-12-04): the count
- * strip's Done pill counts only projects finished in the last 7 days, and the
- * Board's In progress column groups its cards by owner, each group with its
- * count and ranked inside.
+ * The Projects page redesign's owner grouping (2026-12-04):
+ * groups by first owner, biggest first, nobody last; and the List's rank
+ * order (`rankOrder.ts`).
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { finishedAt, finishedWithin, groupByOwner, RECENT_DAYS } from "../features/console/files/folderPage/ownerGroups";
+import { groupByOwner } from "../features/console/files/folderPage/ownerGroups";
 import { orderByRank, ranksKey, ranksOf } from "../features/console/files/folderPage/rankOrder";
 
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = new Date(2026, 11, 5, 9, 0).getTime();
 
 const item = (path: string, properties: Record<string, string | string[]> = {}, updatedAt: number | null = null) => ({ path, properties, updatedAt });
-
-describe("finishedAt", () => {
-  test("a finished date wins, then the updated date, then the last save", () => {
-    expect(finishedAt(item("a", { finished: "2026-12-01", updated: "2026-11-01" }, NOW))).toBe(new Date(2026, 11, 1).getTime());
-    expect(finishedAt(item("b", { updated: "2026-11-30" }, NOW))).toBe(new Date(2026, 10, 30).getTime());
-    expect(finishedAt(item("c", {}, NOW - DAY))).toBe(NOW - DAY);
-    expect(finishedAt(item("d"))).toBeNull();
-  });
-
-  test("a date that is not a day is not a finished date", () => {
-    expect(finishedAt(item("a", { finished: "soon" }, 5))).toBe(5);
-    expect(finishedAt(item("b", { updated: "2026-02-31" }))).toBeNull();
-  });
-});
-
-describe("finishedWithin", () => {
-  test("counts only what finished in the last 7 days", () => {
-    const items = [
-      item("today", { updated: "2026-12-05" }),
-      item("six", { updated: "2026-11-29" }),
-      item("eight", { updated: "2026-11-27" }),
-      item("saved", {}, NOW - 2 * DAY),
-      item("never"),
-    ];
-    expect(RECENT_DAYS).toBe(7);
-    expect(finishedWithin(items, NOW).map((each) => each.path)).toEqual(["today", "six", "saved"]);
-  });
-});
 
 describe("groupByOwner", () => {
   test("one group per first owner, biggest first, nobody's last, order kept inside", () => {

@@ -200,6 +200,17 @@ async function undoAll(together: readonly Undo[], inTurn: readonly Undo[]): Prom
   return answers.find((answer) => answer !== null) ?? null;
 }
 
+/**
+ * The Projects page's toast for a property write (2026-12-05): what was
+ * written, to which note, and any others a rank moved (`extra`, after a dot).
+ * A cleared value reads as "none".
+ */
+export function wroteMessage(target: string, changes: readonly (readonly [string, PropertyWriteValue])[], extra?: string): string {
+  const parts = changes.map(([key, value]) => `${key}: ${value === null ? "none" : typeof value === "string" ? value : value.join(", ")}`);
+  const base = `Wrote ${parts.join("; ")} to ${target}`;
+  return extra === undefined ? base : `${base} · ${extra}`;
+}
+
 /** "1 task" / "3 tasks". */
 export function countTasks(count: number): string {
   return count === 1 ? "1 task" : `${count} tasks`;

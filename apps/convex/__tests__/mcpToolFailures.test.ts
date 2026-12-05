@@ -17,6 +17,7 @@ import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./f
  *  1. The row keeps the grant's workspace. → "a row names nobody" fails.
  *  2. `keptWhy` without the digit rule. → "a reason loses any value the gateway left" fails.
  *  3. The report groups by tool alone. → "the report groups by tool, cause and reason" fails.
+ *  4. `not_this_turn` left out of `TOOL_FAILURE_CAUSES`. → "a not-this-turn refusal is kept with its own cause" fails.
  */
 
 const ADMIN = "staff@example.invalid";
@@ -80,6 +81,19 @@ describe("tool failures", () => {
     expect(row.at % 3_600_000).toBe(0);
     expect(JSON.stringify(row)).not.toContain(adaWs);
     expect(Object.keys(row).sort()).toEqual(["_creationTime", "_id", "at", "cause", "day", "kind", "model", "tool", "why"]);
+  });
+
+  test("a not-this-turn refusal is kept with its own cause, not dropped and not folded into refused", async () => {
+    const t = setupTest();
+    const { accessToken } = await world(t);
+    const result = await send(t, {
+      accessToken,
+      kind: "check_in",
+      failures: [{ tool: "orient", cause: "not_this_turn", why: "orient isn't on this turn." }],
+    });
+    expect(result.kept).toBe(1);
+    const [row] = await rows(t);
+    expect(row).toMatchObject({ kind: "check_in", tool: "orient", cause: "not_this_turn", why: "orient isn't on this turn." });
   });
 
   test("nothing is kept without a live grant or with an unknown kind", async () => {

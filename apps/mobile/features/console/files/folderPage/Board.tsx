@@ -23,10 +23,6 @@
  * pointer, or its status button. Either way the card moves at once and comes
  * back, with the reason, if the write is refused. The columns scroll sideways
  * when they outgrow the page, on a phone as on a desktop.
- *
- * With the Projects redesign on (`projectsLook.ts`), the In progress column
- * groups its cards by owner, each group headed by the owner's face, name and
- * count, and folding on a press (Steve Jobs, 2026-12-04; `groupByOwner`).
  */
 
 import { StyleSheet, ScrollView, Pressable, View } from "react-native";
@@ -43,11 +39,17 @@ import { dropValue, type FolderGroup, type FolderItem } from "./model";
 import type { StatusBand } from "./statuses";
 import { toneColor, type StatusTone } from "./StatusPill";
 import { projectsLook } from "./projectsLook";
-import { Icon } from "../../../design/components/Icon";
-import { OwnerFace } from "./Glyphs";
-import { ownerLabel } from "./items";
-import { groupByOwner } from "./ownerGroups";
-import { faceFor } from "./taskFace";
+
+/**
+ * Where a card was let go of on a column, with the Projects redesign on (`FolderBoard`'s `onSpotDrop`):
+ * on the column's head or in an empty column it changes the status; among a column's cards it re-ranks.
+ * `before` is the card a re-rank lands before (null: the end).
+ */
+export interface ColumnSpot {
+  readonly before: string | null;
+  readonly onHeader: boolean;
+  readonly groupEmpty: boolean;
+}
 
 /** A column's width at rest; columns narrow to `BOARD_COLUMN_MIN` before the board scrolls. */
 export const BOARD_COLUMN = 240;
@@ -61,6 +63,8 @@ export function FolderBoard({
   now,
   actions,
   parked = null,
+  onSpotDrop,
+  laneLead,
 }: {
   bands: readonly StatusBand[];
   compact: boolean;
@@ -68,6 +72,13 @@ export function FolderBoard({
   actions: ItemActions;
   /** Where Backlog is a folder: its cards, and the moves in and out of it. */
   parked?: BoardParked | null;
+  /**
+   * With the Projects redesign on, a drop on a column's header or cards is said here, with where it was let go
+   * (`ColumnSpot`), and the page decides what it writes (`projects/dropPlans.ts`). Absent, a drop is a status change.
+   */
+  onSpotDrop?: (path: string, column: string, spot: ColumnSpot) => void;
+  /** What a column's head draws before its label: Lanes' owner face. */
+  laneLead?: (group: FolderGroup) => ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -94,6 +105,13 @@ export function FolderBoard({
     if (edit === null) return;
     const value = dropValue(item, column);
     if (value !== undefined) edit(item, "status", value);
+  };
+  const split = onSpotDrop !== undefined && projectsLook.redesign;
+  const spotDrop = (path: string, column: string, spot: ColumnSpot) => {
+    const parkedMove = (parked !== null && backlog !== null && column === backlog.value) || isParked(path);
+    if (!split || parkedMove) return drop(path, column);
+    setDragging(null);
+    onSpotDrop?.(path, column, spot);
   };
   const shared = { compact, now, actions, dragging, onLift: setDragging, canMove: edit !== null };
   const canPark = parked === null ? edit !== null : parked.park !== null;
@@ -132,6 +150,8 @@ export function FolderBoard({
             group={group}
             tone={tone}
             onDrop={(path) => drop(path, group.value)}
+            split={split ? (path, spot) => spotDrop(path, group.value, spot) : undefined}
+            lead={laneLead?.(group) ?? null}
             testID="folder-board-column"
             end={
               tone === "unplaced" && actions.onPlaceStatus !== null ? (
@@ -188,6 +208,50 @@ function BacklogBox({
   );
 }
 
+/**
+ * A group's head: its label in the group's tint, its count, and what sits at
+ * its end. The Board's columns and the List's groups both draw it, so a
+ * group reads the same on either page. `lead` goes before the label; `onDrop`,
+ * where given, makes the head a drop target for a dragged card.
+ */
+export function GroupHead({
+  label,
+  count,
+  tint,
+  rule,
+  lead,
+  end,
+  onDrop,
+  testID,
+}: {
+  label: string;
+  count: number;
+  /** The label's colour; the head's default is the page's secondary text. */
+  tint?: string;
+  /** The rule under the head; defaults to `tint`. */
+  rule?: string;
+  lead?: ReactNode;
+  end?: ReactNode;
+  onDrop?: (path: string) => void;
+  testID?: string;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
+  const ref = useColumnDrop({ enabled: onDrop !== undefined, onOver: () => undefined, onDrop: onDrop ?? (() => undefined) });
+  return (
+    <View ref={ref as never} style={[styles.head, { borderBottomColor: rule ?? tint ?? colors.lineStrong }]} testID={testID}>
+      {lead}
+      <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint ?? colors.text2 }]}>
+        {label}
+      </Text>
+      <Text variant="tree" style={styles.count}>
+        {String(count)}
+      </Text>
+      {end === null || end === undefined ? null : <View style={styles.headEnd}>{end}</View>}
+    </View>
+  );
+}
+
 /** While a card is in the air: a tall place at the left of the columns to drop it and park it. */
 function DropPlace({ group, onDrop }: { group: FolderGroup; onDrop: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
@@ -213,6 +277,8 @@ function Column({
   dragging,
   onLift,
   onDrop,
+  split,
+  lead,
   end,
   testID,
 }: {
@@ -225,6 +291,10 @@ function Column({
   dragging: string | null;
   onLift: (path: string | null) => void;
   onDrop: (path: string) => void;
+  /** With the redesign on: the head and the cards are two drop places (`ColumnSpot`); the column itself takes none. */
+  split?: (path: string, spot: ColumnSpot) => void;
+  /** Drawn before the head's label. */
+  lead?: ReactNode;
   /** Drawn at the end of the head: Choose group for a word nobody placed. */
   end: ReactNode;
   testID: string;
@@ -233,8 +303,15 @@ function Column({
   const colors = useColors();
   const [over, setOver] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const ref = useColumnDrop({ enabled: canMove, onOver: setOver, onDrop });
   const empty = group.items.length === 0;
+  const splitOn = split !== undefined && canMove;
+  const ref = useColumnDrop({ enabled: canMove && !splitOn, onOver: setOver, onDrop });
+  // Among the cards: a card of this column re-ranks before the column's first; anything else is said by the page.
+  const cardsRef = useColumnDrop({
+    enabled: splitOn,
+    onOver: setOver,
+    onDrop: (path) => split?.(path, { before: group.items[0]?.path ?? null, onHeader: false, groupEmpty: empty }),
+  });
   const done = tone === "done";
   const shown = done && !showAll ? group.items.slice(0, DONE_SHOWN) : group.items;
   const hidden = group.items.length - shown.length;
@@ -253,30 +330,22 @@ function Column({
   );
   return (
     <View ref={ref as never} style={[styles.column, compact && styles.columnTouch]} testID={testID} aria-label={`${group.label}, ${group.items.length}`}>
-      <View style={[styles.head, { borderBottomColor: tone === "not-started" ? colors.lineStrong : tint }]}>
-        <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint }]}>
-          {group.label}
-        </Text>
-        {projectsLook.redesign ? (
-          // The redesign's count: a filled pill in the column's tint, read from across the room.
-          <View style={[styles.countPill, { borderColor: tone === "not-started" ? colors.lineStrong : tint }]} testID="folder-board-count">
-            <Text variant="badge" style={[styles.countLoud, { color: tone === "not-started" ? colors.text : tint }]}>
-              {String(group.items.length)}
-            </Text>
-          </View>
-        ) : (
-          <Text variant="tree" style={styles.count}>
-            {String(group.items.length)}
-          </Text>
-        )}
-        {end === null ? null : <View style={styles.headEnd}>{end}</View>}
-      </View>
-      <View style={[styles.cards, over && styles.cardsOver, dragging !== null && empty && styles.cardsWaiting]}>
-        {projectsLook.redesign && tone === "in-progress" && !empty ? (
-          <ByOwner items={shown} actions={actions} card={card} />
-        ) : (
-          shown.map(card)
-        )}
+      <GroupHead
+        label={group.label}
+        count={group.items.length}
+        lead={lead}
+        tint={tint}
+        rule={tone === "not-started" ? colors.lineStrong : tint}
+        end={end}
+        {...(splitOn ? { onDrop: (path: string) => split?.(path, { before: null, onHeader: true, groupEmpty: empty }) } : {})}
+        testID={`${testID}-head`}
+      />
+      <View
+        ref={(splitOn ? cardsRef : undefined) as never}
+        style={[styles.cards, over && styles.cardsOver, dragging !== null && empty && styles.cardsWaiting]}
+        testID={`${testID}-cards`}
+      >
+        {shown.map(card)}
         {hidden > 0 ? (
           <Pressable onPress={() => setShowAll(true)} role="button" style={styles.more} testID="folder-board-more">
             <Text variant="tree" style={styles.count}>
@@ -294,55 +363,11 @@ function Column({
   );
 }
 
-/** The redesign's In progress column: its cards under one folding head per owner, biggest group first. */
-function ByOwner({ items, actions, card }: { items: readonly FolderItem[]; actions: ItemActions; card: (item: FolderItem) => ReactNode }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = (key: string) =>
-    setFolded((now) => {
-      const next = new Set(now);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  return (
-    <>
-      {groupByOwner(items).map(({ owner, items: mine }) => {
-        const key = owner === null ? "" : owner.toLowerCase();
-        const open = !folded.has(key);
-        const name = owner === null ? "No owner" : ownerLabel(actions.owners, owner);
-        return (
-          <View key={key} style={styles.ownerGroup} testID="folder-board-owner-group">
-            <Pressable
-              onPress={() => toggle(key)}
-              role="button"
-              aria-expanded={open}
-              accessibilityLabel={`${name}, ${mine.length}`}
-              style={styles.ownerHead}
-              testID="folder-board-owner-head"
-            >
-              <Icon name={open ? "chevronDown" : "chevronRight"} size={12} color={colors.chromeMuted} />
-              <OwnerFace face={faceFor(actions, owner ?? undefined)} size={18} />
-              <Text variant="tree" numberOfLines={1} style={styles.ownerName}>
-                {name}
-              </Text>
-              <Text variant="tree" style={styles.count}>
-                {String(mine.length)}
-              </Text>
-            </Pressable>
-            {open ? mine.map(card) : null}
-          </View>
-        );
-      })}
-    </>
-  );
-}
-
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     board: { flexGrow: 1, gap: space.x3 },
-    columns: { flexGrow: 1, flexDirection: "row", gap: space.x4, paddingBottom: space.x2 },
     boxRow: { flexDirection: "row" },
+    columns: { flexGrow: 1, flexDirection: "row", gap: space.x4, paddingBottom: space.x2 },
     box: {
       flexDirection: "row",
       alignItems: "center",
@@ -363,8 +388,6 @@ const makeStyles = (colors: Colors) =>
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingBottom: space.x2, borderBottomWidth: 2 },
     headLabel: { flexShrink: 1, fontWeight: "600" },
     count: { color: colors.chromeMuted },
-    countPill: { minWidth: 28, paddingHorizontal: space.x2, borderRadius: radii.pill, borderWidth: 1.5, alignItems: "center", backgroundColor: colors.surface3 },
-    countLoud: { fontWeight: "700", fontVariant: ["tabular-nums"] },
     headEnd: { marginLeft: "auto" },
     // A column is a drop target down its whole height, not only where its cards end.
     cards: { gap: space.x2, marginTop: space.x2, minHeight: 64, padding: 2, borderRadius: radii.card, borderWidth: 1, borderColor: "transparent" },
@@ -372,7 +395,4 @@ const makeStyles = (colors: Colors) =>
     cardsWaiting: { borderColor: colors.line, borderStyle: "dashed" },
     empty: { color: colors.chromeMuted, paddingVertical: space.x3, textAlign: "center" },
     more: { paddingVertical: space.x2, paddingHorizontal: space.x1 },
-    ownerGroup: { gap: space.x2 },
-    ownerHead: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28, paddingHorizontal: space.x1, borderRadius: radii.sm },
-    ownerName: { flexShrink: 1, color: colors.text, fontWeight: "600" },
   });

@@ -291,10 +291,10 @@ test("worker-secrets names an unknown secret on the list", () => {
 });
 
 test("Tex's preview Worker may hold Tex's own keys, set by Tex's deploy from its main; Context's Workers may not", () => {
-  const tex = ["AGENT_WORKER_SECRET", "BRAVE_SEARCH_API_KEY", "GOOGLE_MAPS_KEY", "ANTHROPIC_CREDIT_KEY", "PREVIEW_INPUTS"];
+  const tex = ["AGENT_WORKER_SECRET", "BRAVE_SEARCH_API_KEY", "GOOGLE_MAPS_KEY", "ANTHROPIC_CREDIT_KEY", "TINYFISH_API_KEY", "PREVIEW_INPUTS"];
   assert.deepEqual(workerSecretListProblems("context-agent-pr7", SECRET_LIST(tex)), []);
   for (const worker of ["context-mcp-pr7", "context-router-pr7", "context-agent-staging", "x-context-agent-pr7"]) {
-    assert.equal(workerSecretListProblems(worker, SECRET_LIST(tex)).length, 4, worker);
+    assert.equal(workerSecretListProblems(worker, SECRET_LIST(tex)).length, 5, worker);
   }
   // Tex's Worker still holds no texting, SMS, email or billing key, and nothing unknown.
   assert.equal(workerSecretListProblems("context-agent-pr7", SECRET_LIST(["TWILIO_ACCOUNT_SID", "EXTRA_KEY"])).length, 2);

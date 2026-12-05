@@ -29,6 +29,13 @@ const DAY_MS = 86_400_000;
 
 /** Failure causes that mean the model called a tool or an action its turn was not given (rule 1). */
 const NOT_HELD = new Set(["not_offered", "no_such_action"]);
+/**
+ * The two sentences Tex's gateway writes when it refuses a form the fixed tool list shows but this turn does not hold
+ * (Tex's own repository, its gateway's six-tools module: `notThisTurn`, `unavailableId`, `unavailableAction`):
+ * "<x> isn't on this turn (...)" and "<x> isn't available on this turn (...)". Tex sends them with the cause
+ * `not_this_turn`; rows from before it did were kept as `refused`, and this sentence is how they are told apart.
+ */
+export const NOT_THIS_TURN_WHY = /\bisn['’]t (available )?on this turn\b/i;
 /** The 1:1 chat's kinds of turn: rule 1 asks them all to see one tool list. A group chat's turns are `group`. */
 const ONE_TO_ONE = new Set(["one", "job", "routine"]);
 
@@ -61,6 +68,37 @@ export const toolRulesValidator = v.object({
 
 export type ToolRules = Infer<typeof toolRulesValidator>;
 
+/**
+ * The failures split three ways (2026-12-05): refused because this turn does not hold the form (`notThisTurn`),
+ * called a tool or action the turn was not given (`notHeld`), and the rest (`allowedFailed`): the call was allowed,
+ * ran or was well formed, and still failed. `allowedCalls` is the calls less the two kinds of refusal.
+ */
+export const failureSplitValidator = v.object({
+  total: v.number(),
+  notThisTurn: v.number(),
+  notHeld: v.number(),
+  allowedFailed: v.number(),
+  allowedCalls: v.number(),
+});
+
+export type FailureSplit = Infer<typeof failureSplitValidator>;
+
+/** A failure is a not-this-turn refusal by its cause, or, before Tex sent that cause, by the sentence it was refused with. */
+export function isNotThisTurn(failure: { cause: string; why: string }): boolean {
+  return failure.cause === "not_this_turn" || NOT_THIS_TURN_WHY.test(failure.why);
+}
+
+/** Each failure lands in exactly one of the three counts, so they add up to `total`. */
+export function failureSplitOf(failures: Array<{ cause: string; why: string }>): Omit<FailureSplit, "allowedCalls"> {
+  let notThisTurn = 0;
+  let notHeld = 0;
+  for (const failure of failures) {
+    if (isNotThisTurn(failure)) notThisTurn += 1;
+    else if (NOT_HELD.has(failure.cause)) notHeld += 1;
+  }
+  return { total: failures.length, notThisTurn, notHeld, allowedFailed: failures.length - notThisTurn - notHeld };
+}
+
 export const toolStatsValidator = v.object({
   days: v.number(),
   /** The four tool rules over the same window (`toolRulesOf`). Optional so an older client's check still passes. */
@@ -72,6 +110,8 @@ export const toolStatsValidator = v.object({
   turns: v.number(),
   calls: v.number(),
   failuresTotal: v.number(),
+  /** The same failures split into not-this-turn refusals, not-held calls and allowed calls that failed. Optional so an older client's check still passes. */
+  failureSplit: v.optional(failureSplitValidator),
   rows: v.array(
     v.object({
       /** `tool` for a tool's row, `tool.action` for one of its actions. */
@@ -224,6 +264,7 @@ export async function toolStatsReport(ctx: QueryCtx, days: number, now: number, 
   const toolRows = kept.filter((row) => row.action === null);
   const calls = (toolRows.length > 0 ? toolRows : kept).reduce((total, row) => total + row.calls, 0);
   const rules = toolRulesOf(readTurns as unknown as TurnRow[], keptFailures);
+  const split = failureSplitOf(keptFailures);
   return {
     days,
     ...(kind !== undefined ? { kind } : {}),
@@ -232,6 +273,7 @@ export async function toolStatsReport(ctx: QueryCtx, days: number, now: number, 
     turns: readTurns.length,
     calls,
     failuresTotal: keptFailures.length,
+    failureSplit: { ...split, allowedCalls: Math.max(0, calls - split.notThisTurn - split.notHeld) },
     rows: kept,
     rules,
   };
