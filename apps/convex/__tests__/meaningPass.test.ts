@@ -26,7 +26,7 @@ import { projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection"
 import { effectiveVisibility, PRIVACY_KEY } from "../functions/lib/privacy";
 import { loadPrivacyState } from "../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../functions/lib/fileOps";
-import { meaningTierFor } from "../../mcp/src/search/meaning/project.js";
+import { MEANING_PASSAGE_LAYOUT, meaningTierFor } from "../../mcp/src/search/meaning/project.js";
 import { MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
 import {
   FAKE_D1,
@@ -299,8 +299,9 @@ describe("a larger passage cap", () => {
     await projectMeaningIndex(store, { client: first, embed, generation: "g1" });
     const written = JSON.parse(store.snapshot()[MEANING_STATE_KEY]);
     for (const [path, version] of Object.entries(written.notes as Record<string, string>)) versions.set(path, version);
-    // As the build before this one wrote it: no `passages`.
-    store.seed(MEANING_STATE_KEY, JSON.stringify({ v: 1, generation: "g1", notes: Object.fromEntries(versions) }));
+    // As the build before this one wrote it: no `passages`. It carries today's passage layout, so only the old cap is
+    // in question here; a map under another layout re-embeds every note (`catchup.js`).
+    store.seed(MEANING_STATE_KEY, JSON.stringify({ v: 1, generation: "g1", layout: MEANING_PASSAGE_LAYOUT, notes: Object.fromEntries(versions) }));
 
     const upserted = new Set<string>();
     const client = {
