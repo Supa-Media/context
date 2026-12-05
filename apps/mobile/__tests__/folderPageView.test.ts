@@ -47,6 +47,8 @@ function windowOf(width: number, height: number) {
 beforeEach(() => {
   windowOf(1280, 800);
   forgetViews();
+  // The redesign is on for everyone; these tests cover the older List · Board page.
+  setProjectsRedesign(false);
   try {
     localStorage.clear();
   } catch {
@@ -56,6 +58,8 @@ beforeEach(() => {
 afterEach(() => {
   while (roots.length > 0) roots.pop()!();
   document.body.innerHTML = "";
+  projectsLook.forced = null;
+  projectsLook.redesign = false;
 });
 
 const strip = (text: string | null | undefined): string => (text ?? "").replace(/[\u2066-\u2069]/g, "");
