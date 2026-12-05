@@ -63,6 +63,7 @@ import { canSee, isPlumbing } from "./privacy";
 import { type Clearance } from "./clearance";
 import type { Scope } from "./privacy";
 import { isEncryptedNote } from "./noteEncryption";
+import { isCsvResponses } from "../../../mcp/src/forms/csvResponses.js";
 
 /** One refusal shape, so no branch below phrases its own. */
 function refuse(code: FileErrorCode, message: string): FileOpError {
@@ -750,15 +751,53 @@ export async function ensureFormResponseFiles(
       once, or a submission landing in between, would otherwise have the later
       empty file erase the earlier responses.
     */
+    /*
+      A new answers sheet (`.csv`) is the owners' alone, whatever its folder says (Steve Jobs, 2026-12-04, option a:
+      `docs/decisions/forms/answers-sheet.md`). Narrowed here, before its bytes land, as the gateway's
+      `ensureFormResponseFiles` does, so every road that writes a form gets it (the console's save and an Obsidian
+      plugin's `vault.create` alike) and no member ever reads the sheet at its folder's tier first.
+
+      Fail closed: a narrowing that fails, or a store with no access rows to narrow in, creates no sheet. The form is
+      then not collecting yet, which the author is told and a save mends; a sheet made at the folder's tier and
+      narrowed after was the leak (Pass 21 F-C2), because the retry found it already made and never narrowed it.
+    */
+    const ownersOnly = isCsvResponses(config);
+    if (ownersOnly && !(await narrowNewSheet(store, responsesPath))) {
+      occupied.push(`${config.id} → ${responsesPath} (could not be made private; save again)`);
+      continue;
+    }
     const put =
       store.capabilities?.conditionalWrite === true
         ? await store.put(responsesPath, emptyResponsesFile(config) as string, {
             onlyIf: { absent: true },
+            // The new sheet's tier, so the workspace object may adopt its row as private (`store/objectLookup.js`).
+            ...(ownersOnly ? { tier: "private" } : {}),
           })
-        : await store.put(responsesPath, emptyResponsesFile(config) as string);
+        : await store.put(responsesPath, emptyResponsesFile(config) as string, ownersOnly ? { tier: "private" } : undefined);
     if (put === null) continue;
     created.push(responsesPath);
   }
 
   return { created, occupied };
+}
+
+/** The access-rows slice of a store opened with the rules (`apps/mcp/src/store/privacyAuthority.js` `rowAccess`). */
+interface RowAccess {
+  setTier(path: string, tier: "private"): Promise<{ ok?: boolean } | undefined>;
+  inherits(path: string, tier: "private"): boolean;
+}
+
+/**
+ * Make the row a new answers sheet will take private before it exists (a pending tier, adopted when the sheet is
+ * made). True when it is private now; false when it could not be made so, which creates no sheet.
+ */
+async function narrowNewSheet(store: FileStore, path: string): Promise<boolean> {
+  const rows = (store as { rowAccess?: RowAccess }).rowAccess;
+  if (rows === undefined) return false;
+  if (rows.inherits(path, "private")) return true;
+  try {
+    return (await rows.setTier(path, "private"))?.ok === true;
+  } catch {
+    return false;
+  }
 }

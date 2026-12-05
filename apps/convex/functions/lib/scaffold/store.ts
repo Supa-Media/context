@@ -36,6 +36,8 @@ export interface ScaffoldStore {
     options?: {
       onlyIf?: { etagMatches?: string; absent?: true };
       contentType?: string;
+      /** A new note's tier, so its row is adopted at it (`apps/mcp/src/store/idLayout.js`); ignored by a plain bucket. */
+      tier?: "private" | "team";
     },
   ): Promise<{ etag: string } | null>;
   list(options?: {

@@ -32,10 +32,12 @@ the console and collect-link path.
 ## A new answers sheet is the owners' alone (Steve Jobs, 2026-12-04)
 
 A form's answers can hold names, phone numbers and notes about people, and a team folder would otherwise hand every
-member the whole sheet. So a new `.csv` answers sheet is created **private**, whatever its folder's tier, on both
-roads that create one: an agent's save through the gateway (`ensureFormResponseFiles`, narrowed before the bytes land,
-as a new private note is) and a console save (`narrowNewAnswersSheets`, right after the write, a failure raised rather
-than swallowed). It only narrows, so the editor whose save made it needs no owner role. Submitting is unchanged: a
+member the whole sheet. So a new `.csv` answers sheet is created **private**, whatever its folder's tier, on every
+road that creates one: an agent's save through the gateway and every control-plane save (the console's, an Obsidian
+plugin's `vault.create`), each in its own `ensureFormResponseFiles`, narrowed before the bytes land, as a new private
+note is. It fails closed: a narrowing that fails creates no sheet, and the author is told the form is not collecting
+yet; a save mends it. Narrowing after the write was tried first and leaked twice (Pass 21): a failed narrowing left the
+sheet at its folder's tier for good, since the retry found it made, and a plugin's save never narrowed at all. It only narrows, so the editor whose save made it needs no owner role. Submitting is unchanged: a
 response file a submitter cannot read is the drop-box this design already had. An owner can widen the sheet by hand,
 and an existing sheet keeps the tier it has. A Markdown response file keeps inheriting its folder as before. Folder
 inheritance was considered and refused, because it would let every member of a team workspace read every answer. A
@@ -46,5 +48,6 @@ publication's clearance besides.
 
 **What a "simplification" would cost.** If the sheet inherits its folder, a sign-up sheet in a team folder is every
 member's to read. `apps/mcp/test/forms/csvAnswers.test.mjs` and `apps/convex/__tests__/formsCsvAnswers.test.ts` each
-fail when the narrowing is removed (sabotaged on both). The second also holds that a site never makes a route of a
+fail when the narrowing is removed (sabotaged on both); `apps/convex/__tests__/formsSheetNarrowing.test.ts` fails when
+it is removed or fails open (a narrowing that fails once, a plugin's save). The second also holds that a site never makes a route of a
 `.csv`.
