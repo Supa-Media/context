@@ -8,13 +8,7 @@
  * content to them to count it (`docs/decisions/observability/token-usage.md`).
  *
  * The encoder is ~2 MB of ranks and takes a few hundred milliseconds to build,
- * so it is built on first use and only ever called behind the response. Built
- * by `js-tiktoken`'s own constructor it held 66 MB of heap for as long as the
- * isolate lived, half of a Worker's 128 MB: a map from every token's bytes to
- * its rank, which counting reads, and a second from every rank to its bytes,
- * which only `decode` reads (measured 2026-12-05, `test/tokens.test.mjs`). So it
- * is built here with the first map only (`leanTokenizer`), about 16 MB, and the
- * same counts.
+ * so it is built on first use and only ever called behind the response.
  *
  * lean: text over EXACT_LIMIT_BYTES is estimated at 4 bytes per token, bounding
  * the CPU one call can cost (measured ~300 ms worst case, adversarial input,
@@ -33,40 +27,10 @@ async function loadTokenizer() {
         import("js-tiktoken/lite"),
         import("js-tiktoken/ranks/o200k_base"),
       ]);
-      return leanTokenizer(Tiktoken, ranks);
+      return new Tiktoken(ranks);
     })().catch(() => null);
   }
   return await tokenizer;
-}
-
-/**
- * A `Tiktoken` that encodes as `new Tiktoken(ranks)` does and cannot decode: its rank map as the constructor builds it
- * (each token's bytes, base64 in `bpe_ranks`, joined by commas, to its rank; a token named twice keeps its last rank),
- * and no map from rank to bytes. `encode` reads only `rankMap`, `specialTokens`, `patStr` and `textEncoder`
- * (`js-tiktoken` 1.0.21, pinned in `package.json`); `test/tokens.test.mjs` holds the counts to the stock encoder's.
- */
-export function leanTokenizer(Tiktoken, ranks) {
-  const rankMap = new Map();
-  for (const line of ranks.bpe_ranks.split("\n")) {
-    if (line === "") continue;
-    const fields = line.split(" ");
-    const offset = Number.parseInt(fields[1], 10);
-    for (let i = 2; i < fields.length; i += 1) {
-      const raw = atob(fields[i]);
-      const bytes = new Array(raw.length);
-      for (let j = 0; j < raw.length; j += 1) bytes[j] = raw.charCodeAt(j);
-      rankMap.set(bytes.join(","), offset + i - 2);
-    }
-  }
-  const tokenizer = Object.create(Tiktoken.prototype);
-  tokenizer.patStr = ranks.pat_str;
-  tokenizer.specialTokens = { ...ranks.special_tokens };
-  tokenizer.inverseSpecialTokens = {};
-  tokenizer.textEncoder = new TextEncoder();
-  tokenizer.textDecoder = new TextDecoder("utf-8");
-  tokenizer.rankMap = rankMap;
-  tokenizer.textMap = new Map();
-  return tokenizer;
 }
 
 /**
