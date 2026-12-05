@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DialogActions } from "../../design/components/Dialog";
 import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button } from "../../design/components/Button";
@@ -132,7 +133,7 @@ export function TagsSheet({
       ) : null}
       <Text variant="meta">Tags show on the folder and as a filter on Home.</Text>
       {problem === null ? null : <Text variant="error">{problem}</Text>}
-      <View style={styles.actions}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onCancel} />
         <Button
           label={saving ? "Saving…" : "Done"}
@@ -149,7 +150,7 @@ export function TagsSheet({
             });
           }}
         />
-      </View>
+      </DialogActions>
     </Shell>
   );
 }
@@ -200,5 +201,4 @@ const makeStyles = (colors: Colors) =>
     rule: { borderTopWidth: 1, borderTopColor: colors.line },
     rowBest: { backgroundColor: colors.accentDim },
     rowLabel: { flex: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },
-    actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   });

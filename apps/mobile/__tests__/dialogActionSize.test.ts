@@ -40,7 +40,7 @@
  *   `dialogPrimary` given `dialog`'s own fill — primary stops reading as     3
  *     primary — caught by the distinguishability half below
  *
- * Nudging the shared `DIALOG_ACTION` constant itself is **not** detected, and
+ * Nudging the medium size in `Button`'s `HEIGHT` table itself is **not** detected, and
  * should not be: moving both halves together is a taste decision about how
  * large a dialog's buttons are, which is the one thing this file has no
  * opinion on. What it holds is that the two agree.

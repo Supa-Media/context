@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../design/components/Button";
+import { DialogActions, useInDialog } from "../../design/components/Dialog";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { fonts, radii, space, touchType } from "../../design/tokens";
@@ -54,6 +55,10 @@ export function PlacePicker({
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont();
+  // In a dialog, a Cancel is the quiet half of the action row, as in every
+  // other dialog and sheet, not a link above the search. A Back is a step
+  // within the dialog, so it stays where it is.
+  const cancelInRow = useInDialog() && backLabel !== "Back";
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<string>>(() => openTo(initial));
   const [picked, setPicked] = useState(initial);
@@ -73,10 +78,12 @@ export function PlacePicker({
 
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={styles.back}>
-        {backLabel === "Back" ? <Icon name="chevronLeft" size={18} color={colors.accent} /> : null}
-        <Text style={styles.backLabel}>{backLabel}</Text>
-      </Pressable>
+      {cancelInRow ? null : (
+        <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={styles.back}>
+          {backLabel === "Back" ? <Icon name="chevronLeft" size={18} color={colors.accent} /> : null}
+          <Text style={styles.backLabel}>{backLabel}</Text>
+        </Pressable>
+      )}
       <View style={styles.find}>
         <Icon name="search" size={16} color={colors.muted} />
         <TextInput
@@ -134,14 +141,27 @@ export function PlacePicker({
           );
         })}
       </ScrollView>
-      <Button
-        label={confirmLabel(placeName(picked, rootLabel))}
-        variant="dialogPrimary"
-        disabled={picked === here}
-        onPress={() => onPick(picked)}
-        testID="place-confirm"
-        style={styles.confirm}
-      />
+      {cancelInRow ? (
+        <DialogActions>
+          <Button label={backLabel} variant="dialog" onPress={onBack} testID="place-cancel" />
+          <Button
+            label={confirmLabel(placeName(picked, rootLabel))}
+            variant="dialogPrimary"
+            disabled={picked === here}
+            onPress={() => onPick(picked)}
+            testID="place-confirm"
+          />
+        </DialogActions>
+      ) : (
+        <Button
+          label={confirmLabel(placeName(picked, rootLabel))}
+          variant="dialogPrimary"
+          disabled={picked === here}
+          onPress={() => onPick(picked)}
+          testID="place-confirm"
+          style={styles.confirm}
+        />
+      )}
     </>
   );
 }

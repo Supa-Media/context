@@ -18,6 +18,7 @@
  * is made, and the dialog's own buttons.
  */
 
+import { DialogActions } from "../../../design/components/Dialog";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
@@ -271,10 +272,10 @@ export function Foot({ lands, busy, ready, onMake, onClose, testID, label = "Mak
   return (
     <>
       <Text style={[styles.lands, { color: colors.muted }]}>{lands}</Text>
-      <View style={styles.foot}>
+      <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onClose} />
         <Button label={busy ? busyLabel : label} variant="dialogPrimary" disabled={!ready} onPress={onMake} testID={testID} />
-      </View>
+      </DialogActions>
     </>
   );
 }
