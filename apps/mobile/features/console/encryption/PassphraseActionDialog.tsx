@@ -133,10 +133,10 @@ export function PassphraseActionDialog({
         ) : null}
 
         <DialogActions>
-          <Button label="Cancel" onPress={onClose} />
+          <Button label="Cancel" variant="dialog" onPress={onClose} />
           <Button
             label={busy ? "Working…" : confirmLabel}
-            variant={mode === "remove" ? "danger" : "white"}
+            variant={mode === "remove" ? "dialogDanger" : "dialogPrimary"}
             onPress={() => onConfirm(current, next)}
             disabled={!ready}
           />

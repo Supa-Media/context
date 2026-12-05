@@ -165,9 +165,10 @@ export function LockNoteDialog({
           ) : null}
 
           <DialogActions>
-            <Button label="Cancel" onPress={onClose} />
+            <Button label="Cancel" variant="dialog" onPress={onClose} />
             <Button
               label={busy ? "Locking…" : ACKNOWLEDGEMENT_CONFIRM}
+              variant="dialogPrimary"
               onPress={() => onLock(passphrase)}
               disabled={!ready}
             />

@@ -236,8 +236,12 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   iconRest: { color: colors.muted },
   iconHover: { color: colors.text },
 
-  /** An equal share of a phone sheet's action row. */
-  fill: { flex: 1, alignSelf: "stretch" },
+  /**
+   * A share of a phone sheet's action row: what is left is split evenly on
+   * top of each label's own width, so "Cancel" beside "Change passphrase"
+   * never cuts the longer one short.
+   */
+  fill: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", alignSelf: "stretch" },
   /** A full-width row of a stacked sheet's actions. */
   fillColumn: { alignSelf: "stretch" },
   pressed: { opacity: 0.82 },
