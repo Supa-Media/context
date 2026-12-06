@@ -10,6 +10,7 @@ import type { MapPageState } from "../hooks/useMapPage";
 import { useNotePeek, type NotePeekText } from "../hooks/useNotePeek";
 import { peekRuns, type PeekRun } from "../peek/peekInline";
 import { lastWritten, peekCrumbs, peekPresence, presenceChips, type PeekBlock, type PeekNote, type PresenceChip } from "../peek/peekModel";
+import { radii } from "../../../../design/tokens/radii";
 
 /** The note a dot tap opened, and where on the canvas the tap was (none when the map came back with it open). */
 export type OpenPeek = PeekNote & { at: { x: number; y: number } | null };
@@ -250,11 +251,11 @@ const makeStyles = (colors: Colors) =>
     grab: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: colors.lineStrong },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingLeft: 16, paddingRight: 8, paddingTop: 10 },
     crumbs: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.chromeMuted },
-    close: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+    close: { width: 32, height: 32, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
     closePhone: { width: 44, height: 44, borderRadius: 22 },
     title: { marginHorizontal: 16, fontFamily: fonts.body, fontSize: pointerType.body, fontWeight: "600", color: colors.text },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 18, paddingTop: 10 },
-    chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, maxWidth: "100%" },
+    chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill, maxWidth: "100%" },
     chipWriting: { backgroundColor: colors.accentDim },
     chipReading: { backgroundColor: colors.warnWash },
     liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
@@ -263,7 +264,7 @@ const makeStyles = (colors: Colors) =>
     chipTextReading: { color: colors.warnText },
     body: { flexGrow: 1, flexShrink: 1, marginTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     bodyInner: { paddingHorizontal: 16, paddingVertical: 10, gap: 6 },
-    block: { marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+    block: { marginHorizontal: -8, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radii.sm },
     blockChanged: { backgroundColor: colors.accentDim },
     h2: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },
     h3: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
@@ -307,7 +308,7 @@ const makeStyles = (colors: Colors) =>
     },
     footPhone: { paddingHorizontal: 18, paddingBottom: 24 },
     meta: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.meta, color: colors.chromeMuted },
-    expand: { height: 30, paddingHorizontal: 14, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: colors.text },
-    expandPhone: { flex: 1, height: 48, borderRadius: 12 },
+    expand: { height: 30, paddingHorizontal: 14, borderRadius: radii.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.text },
+    expandPhone: { flex: 1, height: 48, borderRadius: radii.card },
     expandText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.pageSurface },
   });

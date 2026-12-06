@@ -26,6 +26,7 @@ import {
   workspaceLabel,
 } from "./aiCosts";
 import { formatCount, shortDay } from "./report";
+import { radii } from "../design/tokens/radii";
 
 type AccountRecord = NonNullable<AccountShape>;
 
@@ -231,7 +232,7 @@ const makeStyles = (colors: Colors) =>
     avatar: {
       width: 32,
       height: 32,
-      borderRadius: 16,
+      borderRadius: radii.tile,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: colors.surface3,

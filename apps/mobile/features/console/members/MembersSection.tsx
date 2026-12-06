@@ -27,6 +27,7 @@ import { useArming } from "../useArming";
 import { FaceView } from "../faces/PersonFace";
 import { useFace } from "../faces/useFace";
 import { PickMenu } from "../settings/panels/PickMenu";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * Who can reach this context, and the controls to change it.
@@ -538,7 +539,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   pending: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: radii.tile,
     borderWidth: 1,
     borderStyle: "dashed",
     borderColor: colors.muted,

@@ -32,6 +32,7 @@ import {
 } from "./texPageFormat";
 import type { Overview, Slot } from "./texPageTypes";
 import { useContactNames } from "../contacts/useContactNames";
+import { radii } from "../../design/tokens/radii";
 
 /** The Tex page's first screen, the mock's `template#page` and `#page-g`. */
 export function TexHome({
@@ -364,7 +365,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 12,
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 12,
+      borderRadius: radii.card,
       backgroundColor: colors.surface,
     },
     // Wide enough for most lines, so a line landing after the page rarely widens its tile.
@@ -376,7 +377,7 @@ const makeStyles = (colors: Colors) =>
     icon: {
       width: 26,
       height: 26,
-      borderRadius: 7,
+      borderRadius: radii.sm,
       backgroundColor: colors.accentDim,
       alignItems: "center",
       justifyContent: "center",
@@ -389,7 +390,7 @@ const makeStyles = (colors: Colors) =>
     slot: {
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 12,
+      borderRadius: radii.card,
       backgroundColor: colors.surface,
       minWidth: 0,
     },
@@ -405,7 +406,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 14,
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 12,
+      borderRadius: radii.card,
       backgroundColor: colors.surface2,
       minWidth: 0,
     },

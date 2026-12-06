@@ -1,3 +1,4 @@
+import { radii } from "../../../../design/tokens/radii";
 /**
  * Frontmatter, inline marks, code and its highlighting, html
  * previews, quotes and callouts, links, bullets and checkboxes.
@@ -31,7 +32,7 @@ export const textStyles = `
   align-items: baseline;
   gap: 0.45em;
   padding: 0.35em 0.6em;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: var(--lp-code-bg);
   color: var(--lp-muted);
   font-size: 0.9em;
@@ -148,7 +149,7 @@ export const textStyles = `
 .cm-lp-preview {
   overflow: hidden;
   border: 1px solid var(--lp-code-bg);
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   background: var(--lp-code-bg);
 }
 .cm-lp-preview-frame {
@@ -198,7 +199,7 @@ export const textStyles = `
 .cm-lp-mock {
   overflow: hidden;
   border: 1px solid var(--lp-line);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-raised);
 }
 .cm-lp-mock-head {
@@ -235,7 +236,7 @@ export const textStyles = `
   align-items: center;
   gap: 12px;
   padding: 10px 10px 10px 16px;
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
 }
@@ -247,7 +248,7 @@ export const textStyles = `
   gap: 6px;
   padding: 4px 10px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: var(--lp-bg);
   color: var(--lp-heading);
   cursor: pointer;
@@ -256,7 +257,7 @@ export const textStyles = `
 .cm-lp-mock-gap {
   padding: 10px 12px;
   border: 1px dashed var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   color: var(--lp-muted);
   font-family: var(--lp-body);
   font-size: 13px;
@@ -304,13 +305,13 @@ export const textStyles = `
 .cm-lp-callout .cm-lp-quote { color: inherit; font-style: inherit; }
 .cm-lp-callout-head {
   border-top: 1px solid var(--lp-line-strong);
-  border-top-left-radius: 12px;
-  border-top-right-radius: 12px;
+  border-top-left-radius: ${radii.card}px;
+  border-top-right-radius: ${radii.card}px;
 }
 .cm-lp-callout-tail {
   border-bottom: 1px solid var(--lp-line-strong);
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
+  border-bottom-left-radius: ${radii.card}px;
+  border-bottom-right-radius: ${radii.card}px;
 }
 .cm-lp-callout.cm-lp-callout-editing { border-color: var(--lp-link); }
 /* The title carries the weight; the type rides in front of it, quietly. */

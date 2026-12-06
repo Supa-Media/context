@@ -330,7 +330,7 @@ const makeStyles = (colors: Colors) =>
     avatar: {
       width: 26,
       height: 26,
-      borderRadius: 13,
+      borderRadius: radii.card,
       alignItems: "center",
       justifyContent: "center",
       /* See `ConsoleShell`'s avatar: one hue, flat, no retired defaults. */

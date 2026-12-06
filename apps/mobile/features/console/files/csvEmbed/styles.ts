@@ -1,3 +1,4 @@
+import { radii } from "../../../design/tokens/radii";
 /**
  * An embedded CSV (`./widget.ts`) and the long-table tip (`./tip.ts`), as the
  * doc-collaboration ui-spec draws them (section 3, "CSV embeds") from the
@@ -45,7 +46,7 @@ export const csvEmbedStyles = `
 .cm-lp-csv-loading {
   width: 100%;
   border: 1px solid var(--lp-line);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
 }
 .cm-lp-csv-wait {
   padding: 9px 12px;
@@ -56,7 +57,7 @@ export const csvEmbedStyles = `
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--lp-line);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   overflow: hidden;
 }
@@ -197,7 +198,7 @@ export const csvEmbedStyles = `
   gap: 10px;
   padding: 12px 14px;
   border: 1px dashed var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   font-size: 13px;
   color: var(--lp-soft);
 }
@@ -219,7 +220,7 @@ export const csvEmbedStyles = `
   border: 1px solid var(--lp-hint-border);
   background: var(--lp-hint-wash);
   color: var(--lp-hint-text);
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   font-size: 12.5px;
   line-height: 1.4;
 }
@@ -229,7 +230,7 @@ export const csvEmbedStyles = `
   flex: none;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   border: 0;
   padding: 5px;
   display: grid;
@@ -247,7 +248,7 @@ export const csvEmbedStyles = `
 */
 .cm-lp-grid-csv .cm-lp-grid-frame {
   border: 1px solid var(--lp-line);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
 }
 .cm-lp-grid-csv .cm-lp-grid-table { font-size: 13px; }

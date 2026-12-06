@@ -19,6 +19,7 @@ import { useFrame } from "../../../../app/AppFrame";
 import { asideUnfolded } from "../../../../app/appFrame/useFrameController";
 import { PhoneMap } from "./PhoneMap";
 import { mapNotice } from "./status";
+import { radii } from "../../../../design/tokens/radii";
 
 
 /**
@@ -171,7 +172,7 @@ const makeStyles = (colors: Colors) =>
       maxWidth: 460,
       paddingHorizontal: 14,
       paddingVertical: 8,
-      borderRadius: 10,
+      borderRadius: radii.card,
       backgroundColor: colors.pageSurface,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,

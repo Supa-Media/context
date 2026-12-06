@@ -148,7 +148,7 @@ const makeStyles = (colors: Colors) =>
       fontWeight: "600",
       color: colors.accent,
       backgroundColor: colors.hintWash,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       paddingVertical: 2,
       paddingHorizontal: space.x2,
       overflow: "hidden",

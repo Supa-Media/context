@@ -14,6 +14,7 @@ import { FileRows, Words, type FileLine } from "./SourceParts";
 import type { MetricView } from "./views";
 import type { Sheet } from "./workOut";
 import { columnsWords, lastRowAt, lastRowWords, rowsWords } from "./words";
+import { radii } from "../../../design/tokens/radii";
 
 export const METRICS_LEDE = "Each metric is a note: its name, formula and period sit in its properties. Each is worked out as you read it.";
 
@@ -53,7 +54,7 @@ export function MetricsPage({
     <View testID="data-metrics-page">
       <PageHead
         tile={
-          <View style={{ width: compact ? 32 : 36, height: compact ? 32 : 36, borderRadius: 10, backgroundColor: colors.surface3, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: compact ? 32 : 36, height: compact ? 32 : 36, borderRadius: radii.card, backgroundColor: colors.surface3, alignItems: "center", justifyContent: "center" }}>
             <FolderGlyph size={16} color={colors.text2} />
           </View>
         }

@@ -11,6 +11,7 @@ import { LOOK_RANGES, type MapLook } from "../look";
 import { LiveDot } from "./controls";
 import { LookSlider } from "./LookSlider";
 import { RangePicker, type Anchor } from "./RangePicker";
+import { radii } from "../../../../design/tokens/radii";
 
 /**
  * The map's settings (Dev2, 2026-11-04: "Obsidian has a setting button to the
@@ -358,12 +359,12 @@ const makeStyles = (colors: Colors) =>
       borderLeftWidth: 0,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.lineStrong,
-      borderTopLeftRadius: 14,
-      borderTopRightRadius: 14,
+      borderTopLeftRadius: radii.tile,
+      borderTopRightRadius: radii.tile,
     },
     top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x2 },
     title: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },
-    close: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+    close: { width: 28, height: 28, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
     scroll: { flex: 1 },
     body: { paddingBottom: space.x6 },
     section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineStrong, paddingHorizontal: space.x4, paddingVertical: space.x2 },
@@ -375,7 +376,7 @@ const makeStyles = (colors: Colors) =>
     pill: {
       height: 28,
       paddingHorizontal: 10,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
       flexDirection: "row",
@@ -389,7 +390,7 @@ const makeStyles = (colors: Colors) =>
     find: { paddingHorizontal: space.x4, paddingBottom: space.x3, gap: 4 },
     findInput: {
       height: 34,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
       paddingHorizontal: 10,
@@ -397,7 +398,7 @@ const makeStyles = (colors: Colors) =>
       fontSize: pointerType.ui,
       color: colors.text,
     },
-    hit: { paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8, gap: 2 },
+    hit: { paddingVertical: 6, paddingHorizontal: 8, borderRadius: radii.sm, gap: 2 },
     hitTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
     switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 6 },
     switchLabel: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text, flexShrink: 1 },

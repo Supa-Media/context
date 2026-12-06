@@ -7,6 +7,7 @@
  */
 
 import type { CommentPalette } from "../comments/styles";
+import { radii } from "../../../design/tokens/radii";
 
 export function mailStyles(colors: CommentPalette, font: string | undefined): string {
   return `
@@ -44,7 +45,7 @@ export function mailStyles(colors: CommentPalette, font: string | undefined): st
 .cm-lp-root .cm-mail-row {
   display: flex; align-items: center; gap: 6px;
   padding: 5px 5px 5px 10px;
-  border: 1px solid ${colors.lineStrong}; border-radius: 9px; background: ${colors.surface};
+  border: 1px solid ${colors.lineStrong}; border-radius: ${radii.card}px; background: ${colors.surface};
 }
 .cm-lp-root .cm-mail-row:focus-within { border-color: ${colors.accent}; box-shadow: 0 0 0 3px ${colors.accentDim}; }
 .cm-lp-root .cm-mail-input {
@@ -55,11 +56,11 @@ export function mailStyles(colors: CommentPalette, font: string | undefined): st
 .cm-lp-root .cm-mail-to {
   max-width: 40%;
   font: inherit; font-size: 12px; color: ${colors.text2};
-  padding: 3px 6px; border: 0; border-radius: 6px; background: ${colors.chipFill};
+  padding: 3px 6px; border: 0; border-radius: ${radii.sm}px; background: ${colors.chipFill};
 }
 .cm-lp-root .cm-mail-send {
   font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
-  padding: 4px 11px; border: 0; border-radius: 6px;
+  padding: 4px 11px; border: 0; border-radius: ${radii.sm}px;
   background: ${colors.chipFill}; color: ${colors.text};
 }
 .cm-lp-root .cm-mail-send:hover { background: ${colors.accentDim}; color: ${colors.accent}; }
