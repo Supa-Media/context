@@ -229,7 +229,7 @@ export function useMeetingsSetup(
   const snapshot = useMeetingsSnapshot();
 
   const convex = useConvex();
-  // A meeting's note saves as the editor's do: through the gateway with `files.app-saves-in-objects`.
+  // A meeting's note saves as the editor's do: through the gateway (`useWriteNote`).
   const writeNote = useWriteNote();
 
   /*

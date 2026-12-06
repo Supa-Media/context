@@ -359,7 +359,7 @@ big threads that should be just memo-like and we dont want people responding."
   save with no writer is refused.
 - **What still checks it outside the object, and until when.** The gateway's check stays for a save the object
   declines (`served: false`), which the gateway then runs itself; it goes with that fallback (`TODO(memo)`). The
-  control plane's check stays while the app still saves there for people without `files.app-saves-in-objects`: that
+  control plane's check stays while the app still saves there for what the gateway hands back (`not_object`): that
   save runs the engine itself and writes the object's keys through its door, so the object's check never sees it; it
   goes when every app save goes through the gateway. A live edit the object declines is not checked.
 
