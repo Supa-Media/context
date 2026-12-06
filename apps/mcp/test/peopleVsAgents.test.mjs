@@ -22,6 +22,7 @@
  *   `activityForCaller` listing person events as agents      → "a person is never an agent…"
  *   `heartbeatPerson` accepting any client                   → "an MCP connection is never a person"
  *   `unboundHint` returning null for several bots            → "a connection bound as several bots that names none…"
+ *   `IDENTITY_HINT_SKIPPED` emptied (hint back on fetch)     → "fetch skips the identity hint and its lookups…"
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -218,6 +219,25 @@ test("the identity hint asks the object nothing afresh on a grant's next call (f
   assert.deepEqual(asked, before, "the next call on that grant reads neither the bound bots nor the bot cards again");
   const inFolder = await withIdentityHint(read, "read_note", { path: "bots/finance/plan.md" }, store);
   assert.equal(said(inFolder), said(read), "a kept answer still follows the note's path");
+});
+
+test("fetch skips the identity hint and its lookups; writes and moves keep it (fetch's speed test, 2026-12-06)", async () => {
+  const { store } = await world();
+  const asked = { bound: 0, facts: 0 };
+  const bound = store.objectReading.client.mail.bound;
+  store.objectReading.client.mail.bound = async (fields) => (asked.bound++, bound(fields));
+  const facts = store.treeFacts;
+  store.treeFacts = async (request) => (asked.facts++, facts(request));
+  const answer = { content: [{ type: "text", text: "path: areas/operations/plan.md\n\nbody" }] };
+  const fetched = await withIdentityHint(answer, "fetch", { id: "areas/operations/plan.md" }, store);
+  assert.equal(said(fetched), said(answer), "a fetch carries no identity line");
+  assert.deepEqual(asked, { bound: 0, facts: 0 }, "a fetch reads neither the bound bots nor the bot cards");
+
+  const wrote = await withIdentityHint(answer, "write_note", { path: "areas/operations/plan.md" }, store);
+  assert.match(said(wrote), /identity: .*several bots/, "a write still carries the hint");
+  assert.ok(asked.bound >= 1 && asked.facts >= 1, "a write still reads the bound bots and the bot cards");
+  store.actor = { ...store.actor, grantId: `grant-${++grants}` };
+  assert.match(said(await withIdentityHint(answer, "move_note", { path: "areas/operations/plan.md" }, store)), /several bots/, "a move still carries it");
 });
 
 test("the waiting count asks for the grant's bound bots once a minute, not on every answer (fetch's speed, 2026-12-06)", async () => {
