@@ -507,7 +507,7 @@ test("the object client asks ws.bots.check at the reader's clearance", async () 
   const calls = [];
   const client = { botsState: async () => null, botsCheck: async (fields) => (calls.push(fields), { served: true, items: [{ kind: "mail", note: KIM }] }) };
   const bots = objectFirstBots({ client, home: "object", scope: "team", names: [], workspaceId: "ws_fake" });
-  assert.deepEqual(await bots.check("Grok Bot"), { items: [{ kind: "mail", note: KIM }], previousAt: null });
+  assert.deepEqual(await bots.check("Grok Bot"), { items: [{ kind: "mail", note: KIM }], previousAt: null, cursor: null });
   assert.equal(calls[0].bot, "Grok Bot");
   assert.equal(calls[0].scope, "team");
   const unserved = objectFirstBots({ client: { botsState: async () => null, botsCheck: async () => ({ served: false }) }, home: "object", scope: "team", names: [], workspaceId: "ws_fake" });
