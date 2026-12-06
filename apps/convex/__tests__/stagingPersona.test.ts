@@ -240,6 +240,31 @@ describe("staging reaches only the staging test account", () => {
     expect(scheduledAfter).toBe(scheduledBefore + 1);
   });
 
+  test("setUp gives a workspace already on Premium Context's storage on that plan, with no plan change", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const { MANAGED_R2_ACCOUNT_ID_ENV_VAR } = await import("../functions/lib/managedStorage");
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "0123456789abcdef0123456789abcdef");
+    await user(t, TEST_ACCOUNT);
+    // Made while no storage was offered, then found on Premium (a founding account), as on production 2026-12-06.
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "");
+    const made = await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "0123456789abcdef0123456789abcdef");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("workspacePlans", { workspaceId: made.workspaceId as never, managedStorage: false, fastSearch: false, status: "active", createdAt: 1, updatedAt: 1 } as never);
+    });
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toMatchObject({ freeManagedRefusal: "ALREADY_PREMIUM", plan: { status: "active", managedStorage: false } });
+    const provisions = async () => await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
+    const before = await provisions();
+    await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    expect(await provisions()).toBe(before + 1);
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toMatchObject({ plan: { status: "active", managedStorage: true, freeManaged: null, provisioning: "running" } });
+    // A second run while it runs starts nothing more.
+    await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    expect(await provisions()).toBe(before + 1);
+  });
+
   test("the sign-in key opens only the test account's address", async () => {
     vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
     const { passwordAccount, passwordAccounts } = await import("../functions/lib/reviewerPassword");
