@@ -59,6 +59,8 @@ export {
   attachmentDateOf,
   getAttachmentBytes,
   manifestPath,
+  manifestShardPath,
+  openDayManifest,
   readManifest,
   writeManifest,
   resolveDayAttachments,

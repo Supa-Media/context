@@ -4,7 +4,7 @@ import {
   planChannelDay,
 } from "../../../../../packages/communications/src/index.js";
 import { openContactLookup, writeContactDraft } from "../contactLookup.js";
-import { readManifest, writeManifest, resolveDayAttachments } from "./attachments.js";
+import { openDayManifest, resolveDayAttachments } from "./attachments.js";
 
 /* -------------------------------------------------------------------------- */
 /* Rendering one day — pure, given its events                                 */
@@ -174,7 +174,7 @@ export async function syncOneDay(options) {
     // count from whatever `now` a caller happened to pass for rendering,
     // which for a backfill can be far in the past.
     const resolutionNow = new Date().toISOString();
-    const manifest = await readManifest(options.store, options.mailboxSlug, options.folder);
+    const book = await openDayManifest(options.store, options.mailboxSlug, options.date, options.folder);
     const resolved = await resolveDayAttachments({
       store: options.store,
       fetchImpl: options.fetchImpl,
@@ -187,12 +187,12 @@ export async function syncOneDay(options) {
       retentionDays: options.attachmentRetentionDays ?? DEFAULT_ATTACHMENT_RETENTION_DAYS,
       now: resolutionNow,
       remainingQuotaBytes: remaining,
-      manifest,
+      manifest: book.manifest,
     });
     bytesWritten += resolved.bytesWritten;
     remaining -= resolved.bytesWritten;
     attachmentsCapped = resolved.capped ?? 0;
-    if (resolved.manifestChanged) await writeManifest(options.store, options.mailboxSlug, resolved.manifest, options.folder);
+    if (resolved.manifestChanged) await book.save();
   }
 
   // `options.now` travels through UNCHANGED — see `renderDay`'s own default
