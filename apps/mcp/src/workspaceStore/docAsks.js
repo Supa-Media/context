@@ -78,8 +78,11 @@ export function docAsksWatch(sql, { rows, objects, inbox, bots, defer = (work) =
     const text = new TextDecoder().decode(object.body);
     const at = now();
     const firstSeen = all(sql.exec("SELECT 1 AS seen FROM ws_doc_ask_notes WHERE note_id = ?", noteId)).length === 0;
-    const threads = text.includes("```comments") ? parseComments(text).threads : [];
-    const asks = docAsks(text, { botOf, authorBot: (author) => authorKey(author, botOf), comments: threads, now: at });
+    // Most saves tag nobody: nothing to read, and nothing kept to drop, costs one test.
+    const tagsSomeone = /@[a-z0-9]/i.test(text);
+    if (!tagsSomeone && !firstSeen && all(sql.exec("SELECT 1 AS kept FROM ws_doc_asks WHERE note_id = ? LIMIT 1", noteId)).length === 0) return;
+    const threads = tagsSomeone && text.includes("```comments") ? parseComments(text).threads : [];
+    const asks = !tagsSomeone ? [] : docAsks(text, { botOf, authorBot: (author) => authorKey(author, botOf), comments: threads, now: at });
     const kept = new Map(all(sql.exec("SELECT key, bot FROM ws_doc_asks WHERE note_id = ?", noteId)).map((each) => [each.key, each.bot]));
     const queue = inbox();
     const where = { noteId, note: row.path };
