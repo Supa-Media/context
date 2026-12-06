@@ -18,6 +18,7 @@
  */
 
 const { BLOCKS_CSS } = require("./cssBlocks.cjs");
+const { CONTEXT_CSS, contextTokens } = require("./cssContext.cjs");
 
 const LIGHT = {
   bg: "#FFFDF9", surface: "#FFFFFF", ink: "#1A1714", body: "#4A443C", muted: "#635C52", line: "#E9E4DB", track: "#F2EEE7",
@@ -178,4 +179,4 @@ td{font-variant-numeric:tabular-nums}
 
 const BASE_CSS = PROSE_CSS + BLOCKS_CSS;
 
-module.exports = { pageTokens, BASE_CSS, ACCENTS };
+module.exports = { pageTokens, BASE_CSS, ACCENTS, CONTEXT_CSS, contextTokens };

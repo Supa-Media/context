@@ -92,7 +92,7 @@ function photo(src, ctx, { name = "", cls = "", label = "" } = {}) {
   const initial = esc((name.match(/[A-Za-z0-9]/) ?? [""])[0].toUpperCase());
   const ready = src && ctx.images && ctx.images.get(src);
   const img = !src ? "" : ready ? `<img src="${esc(ready)}" alt="${esc(name)}">` : `<img data-src="${esc(src)}" alt="${esc(name)}">`;
-  return `<div class="pg-ph ${cls}" data-i="${initial}">${img}${label ? `<span class="pg-ph-label">${esc(label)}</span>` : ""}</div>`;
+  return `<div class="pg-ph ${cls}${src ? "" : " empty"}" data-i="${initial}">${img}${label ? `<span class="pg-ph-label">${esc(label)}</span>` : ""}</div>`;
 }
 
 /**
