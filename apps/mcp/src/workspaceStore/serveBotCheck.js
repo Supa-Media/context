@@ -52,5 +52,10 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
   const cursor = cursors.cursor(name);
   const missed = after === null ? null : cursors.missed(name, after, sees, new Set(items.map((item) => item.note)));
-  return { served: true, previousAt, items, cursor, ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}) };
+  // What it holds for others (escalations to it as a delegate, dead letters it owns) and where its own asks stand,
+  // each only in notes this reader may read (`askStates.js`, agent mail v2 changes 4-5).
+  const states = inbox.states;
+  const holding = states?.heldBy(bot, sees) ?? [];
+  const sent = states?.sentBy(bot, sees) ?? [];
+  return { served: true, previousAt, items, cursor, ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}), ...(holding.length > 0 ? { asksHeld: holding } : {}), ...(sent.length > 0 ? { sent } : {}) };
 }

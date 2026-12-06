@@ -437,8 +437,9 @@ export const noteBotCall = internalMutation({
   },
 });
 
-const outcome = v.object({ ok: v.boolean(), status: v.number() });
-type Outcome = { ok: boolean; status: number };
+// `hook: false` when the bot has no webhook here: nothing to retry, its checks find the mail (agent mail v2 change 4).
+const outcome = v.object({ ok: v.boolean(), status: v.number(), hook: v.optional(v.boolean()) });
+type Outcome = { ok: boolean; status: number; hook?: boolean };
 
 async function post(url: string, init: RequestInit): Promise<number> {
   try {
@@ -482,7 +483,7 @@ export const callBotHook = internalAction({
   handler: async (ctx, args): Promise<Outcome> => {
     const hook: { id: Id<"botHooks">; encryptedUrl: string; encryptedHeader: string | null; encryptedSigningKey: string } | null =
       await ctx.runQuery(internal.functions.botHooks.hookForCall, { workspaceId: args.workspaceId, bot: args.bot });
-    if (hook === null) return { ok: false, status: 0 };
+    if (hook === null) return { ok: false, status: 0, hook: false };
     const bound = { workspaceId: args.workspaceId as string };
     let address: string;
     let header: { name: string; value: string } | null;

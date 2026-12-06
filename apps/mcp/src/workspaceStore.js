@@ -248,14 +248,20 @@ export class WorkspaceStore {
       objects,
       facts: store.facts,
       routines,
+      // Resolves the webhook's `{ok, status, hook?}`, or null when the control plane can't be reached: an ask's state
+      // reads it (`askStates.js`), so a non-2xx is retried with backoff instead of counted delivered.
       tell: (message) => {
         const workspaceId = rows.workspaceId();
-        if (workspaceId === null) return;
+        if (workspaceId === null) return null;
         store.botWake.told();
         const sent = createControlPlane(this.env)
           .botMail(workspaceId, message)
-          .catch((error) => log("bot_mail_failed", { workspaceId, reason: String(error?.reason ?? "unknown") }));
+          .catch((error) => {
+            log("bot_mail_failed", { workspaceId, reason: String(error?.reason ?? "unknown") });
+            return null;
+          });
         this.state.waitUntil?.(sent);
+        return sent;
       },
     });
     store.botMail = botMail;

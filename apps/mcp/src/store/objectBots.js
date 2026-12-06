@@ -38,7 +38,10 @@ export function objectFirstBots(options) {
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
         const cursor = Number.isSafeInteger(answer.cursor) && answer.cursor >= 0 ? answer.cursor : null;
         const missed = answer.missed && Array.isArray(answer.missed.lines) ? { lines: answer.missed.lines, more: Number(answer.missed.more) || 0 } : null;
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}) };
+        // Asks it holds for others and its own asks needing a look (`workspaceStore/askStates.js`), when there are any.
+        const held = Array.isArray(answer.asksHeld) && answer.asksHeld.length > 0 ? { held: answer.asksHeld } : {};
+        const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}), ...held, ...sent };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

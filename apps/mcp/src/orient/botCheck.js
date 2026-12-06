@@ -18,7 +18,8 @@
 import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { toolError, toolText } from "../tools/results.js";
 import { boundBotsOf } from "../mail/boundBot.js";
-import { CHECK_ANSWER_LINE } from "./botMailRules.js";
+import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
+import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
@@ -61,10 +62,48 @@ function baseItemLine(item, now = Date.now()) {
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
   const area = typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : "";
+  // Where a v2 ask stands, and its due time (`workspaceStore/askStates.js`, agent mail v2 change 4).
+  const state = typeof item.state === "string" && item.state !== "seen" && item.state !== "sent" ? `, ${item.state}` : "";
+  // The queue's own due time (an ask from a doc) where it has one, else the one read from the ask's words.
+  const dueAt = typeof item.due === "number" && Number.isFinite(item.due) ? item.due : item.dueAt;
+  const due = typeof dueAt === "number" && Number.isFinite(dueAt) ? `, due ${easternLabel(dueAt)}` : "";
   // Only a reply in an ask's own thread clears it (agent mail v2 change 2), so the line names the thread to answer in.
   const thread = typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
-  return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}${thread}${legacy}`;
+  return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
+}
+
+/**
+ * An ask this bot holds for another (`askStates.js` `heldBy`): escalated to it as its principal's delegate, or on the
+ * dead-letter list it owns. Paths, names and times only, from notes this connection may read.
+ */
+function heldLine(item) {
+  const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
+  const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
+  const at = when(item.at);
+  if (item.kind === "dead_letter") {
+    const why = item.reason === "dropped" ? "dropped from its queue unanswered" : "still unseen after escalating";
+    return `- dead letter: ${item.bot} never saw an ask${sender}${at ? `, ${at}` : ""} (${why}): ${item.note}${thread}`;
+  }
+  return `- escalated to you: ${item.bot} hasn't seen an ask${sender}${at ? `, ${at}` : ""}: ${item.note}${thread}`;
+}
+
+/** An ask this bot sent that needs its eye (`askStates.js` `sentBy`): unseen and escalated, dead-lettered, or overdue. */
+function sentLine(item) {
+  const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
+  const where = item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `unseen, escalated to ${item.escalatedTo}` : item.state;
+  const overdue = item.overdue === true && typeof item.dueAt === "number" ? `, overdue since ${easternLabel(item.dueAt)}` : "";
+  return `- your ask to ${item.bot}: ${where}${overdue}: ${item.note}${thread}`;
+}
+
+/** The held and sent sections of a check-in, or nothing. */
+function askStateLines(answer) {
+  const held = Array.isArray(answer?.held) ? answer.held.filter((item) => item && typeof item.note === "string") : [];
+  const sent = Array.isArray(answer?.sent) ? answer.sent.filter((item) => item && typeof item.note === "string") : [];
+  return [
+    ...(held.length > 0 ? [`Held for others (${held.length}): reach the bot or answer in the thread, then close it here with ${CLOSE_CALL}. Marking it done is never a person's approval: only their own words are.`, ...held.map(heldLine)] : []),
+    ...(sent.length > 0 ? [`Your asks needing a look (${sent.length}):`, ...sent.map(sentLine)] : []),
+  ];
 }
 
 /** A due time as people read it here, in Eastern time (the doc keeps due times in ET), and whether it has passed. */
@@ -200,7 +239,9 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const missed = missedLines(answer.missed);
   // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
   const handovers = (Array.isArray(answer.handovers) ? answer.handovers : []).filter((notice) => notice && typeof notice.note === "string");
-  if (items.length === 0 && missed.length === 0 && handovers.length === 0) {
+  // Asks held for others and this bot's own asks needing a look (`askStates.js`).
+  const states = askStateLines(answer);
+  if (items.length === 0 && missed.length === 0 && handovers.length === 0 && states.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 5 minutes.";
     return toolText([nothing, ...(cursor ? [cursor] : [])].join("\n"));
   }
@@ -208,6 +249,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     [
       ...(items.length + handovers.length ? [`${items.length + handovers.length} new for ${bot}:`, ...handovers.map(handoverLine), ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
       ...missed,
+      ...states,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
       ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,

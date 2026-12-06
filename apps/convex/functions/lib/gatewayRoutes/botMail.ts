@@ -49,10 +49,12 @@ export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string,
     from: stringField(body, "from"),
     thread: type === "comment" ? stringField(body, "thread") : "",
   };
-  if (Object.values(fields).some((value) => value === null)) return json({ ok: false, status: 0 });
+  if (Object.values(fields).some((value) => value === null)) return json({ ok: false, status: 0, hook: false });
   const { workspaceId, bot, area, note, from, thread } = fields as Record<keyof typeof fields, string>;
   const cleared = await ctx.runMutation(internal.functions.botHooks.authorizeObjectMail, { workspaceId, bot, area, note, from, type, ...(type === "comment" ? { thread } : {}) });
-  if (cleared === null) return json({ ok: false, status: 0 });
+  // Not this bot's to be woken here (no webhook, a path outside its folders, or its hourly allowance spent): nothing a
+  // retry would change, so the gateway's ask states (`askStates.js`) leave it to the bot's checks.
+  if (cleared === null) return json({ ok: false, status: 0, hook: false });
   const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
     workspaceId: cleared.workspaceId,
     bot,
