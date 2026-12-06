@@ -138,7 +138,7 @@ export function botScorecards(sql, { sees = () => true, at = Date.now(), zone = 
     byBot.set(row.bot, events);
   }
   // What still waits in each queue: a request with no answer is open only while its item is still owed (`isOwedAsk`).
-  const queued = new Set(all(sql.exec("SELECT * FROM ws_bot_inbox")).filter((row) => visible(row.note) && isOwedAsk(row)).map((row) => `${row.bot}\n${row.note_key}`));
+  const queued = new Set(all(sql.exec("SELECT * FROM ws_bot_asks")).filter((row) => visible(row.note) && isOwedAsk(row)).map((row) => `${row.bot}\n${row.note_key}`));
   const dayKeys = [];
   for (let back = longest - 1; back >= 0; back -= 1) {
     const day = dayIn(at - back * DAY_MS, zone);

@@ -148,7 +148,7 @@ test("windows and days: 24 hours, 7 and 30 days, and 30 New York days oldest fir
 test("a request whose item the queue dropped unanswered is neither answered nor open", { skip }, () => {
   const w = world();
   w.ask(NOTE, "n1");
-  w.sql.exec("DELETE FROM ws_bot_inbox");
+  w.sql.exec("DELETE FROM ws_bot_asks");
   const [card] = w.cards();
   assert.equal(card.open, 0);
   assert.deepEqual({ requests: card.windows[0].requests, waiting: card.windows[0].waiting, answered: card.windows[0].answered }, { requests: 1, waiting: 0, answered: 0 });

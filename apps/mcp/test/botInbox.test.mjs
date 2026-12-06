@@ -109,12 +109,18 @@ test("a routine and a mail line wait for the bot though no webhook took them", {
   );
   // Never a message's words, in any field.
   assert.doesNotMatch(JSON.stringify(items), /launch code|4471/);
-  // A second line in the same note is still one item, at its newest time.
+  // A second line in the same thread is still one item, at its newest time.
   w.at("2026-11-25T14:02:00.000Z");
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "And another.", at: "2026-11-25T14:02:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "And another.", at: "2026-11-25T14:02:00.000Z", replyTo: "2026-11-25T14:01:00.000Z" }));
   const mails = w.routines.inbox.check("grok-bot").filter((item) => item.kind === "mail");
   assert.equal(mails.length, 1);
   assert.equal(mails[0].at, Date.parse("2026-11-25T14:02:00.000Z"));
+  // A line that opens a new thread in that note is an ask of its own (agent mail v2 change 2).
+  w.at("2026-11-25T14:03:00.000Z");
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "Something else.", at: "2026-11-25T14:03:00.000Z" }));
+  const threads = w.routines.inbox.check("grok-bot").filter((item) => item.kind === "mail");
+  assert.equal(threads.length, 2);
+  assert.notEqual(threads[0].thread, threads[1].thread);
 });
 
 test("the bot's own answer clears what waited in that note, and its answer to a routine clears the routine", { skip }, () => {
@@ -124,14 +130,33 @@ test("the bot's own answer clears what waited in that note, and its answer to a 
   w.routines.run();
   w.save("k1", KIM, withMail("", { from: "@kim", to: "grok-bot", text: "Anything new?", at: "2026-11-25T14:01:00.000Z" }));
   w.at("2026-11-25T14:05:00.000Z");
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Nothing yet.", at: "2026-11-25T14:05:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Nothing yet.", at: "2026-11-25T14:05:00.000Z", replyTo: "2026-11-25T14:01:00.000Z" }));
   // A bot has one routine out at a time, so its next line in any of the area's mail notes answers it too
-  // (`areaRoutines.js` `recordMail`): Kim's mail and the routine are both cleared.
+  // (`areaRoutines.js` `recordMail`): Kim's mail, answered in its thread, and the routine are both cleared.
   assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
   // Kim writes again after the answer: new again.
   w.at("2026-11-25T14:10:00.000Z");
   w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "Thanks!", at: "2026-11-25T14:10:00.000Z" }));
   assert.equal(w.routines.inbox.check("Grok Bot").length, 1);
+});
+
+// Agent mail v2 change 2: every new line in a save is noticed, not just the newest (was botMail.js:155-156).
+// Sabotage: in `botMail.js` `check`, notice only `fresh.slice(-1)` → both asserts below fail.
+test("one save with lines in two threads keeps and clears each thread's ask", { skip }, () => {
+  const w = world();
+  const A = "2026-11-25T14:01:00.000Z";
+  const B = "2026-11-25T14:02:00.000Z";
+  w.at("2026-11-25T14:03:00.000Z");
+  let text = withMail("", { from: "@kim", to: "grok-bot", mailKind: "ask", text: "First?", at: A });
+  text = withMail(text, { from: "@kim", to: "grok-bot", mailKind: "ask", text: "Second?", at: B });
+  w.save("k1", KIM, text);
+  const asks = () => w.routines.inbox.check("grok-bot").filter((item) => item.kind === "mail");
+  assert.equal(asks().length, 2);
+  w.at("2026-11-25T14:06:00.000Z");
+  text = withMail(text, { from: "grok-bot", text: "Answer one.", at: "2026-11-25T14:05:00.000Z", replyTo: A });
+  text = withMail(text, { from: "grok-bot", text: "Answer two.", at: "2026-11-25T14:05:30.000Z", replyTo: B });
+  w.save("k1", KIM, text);
+  assert.deepEqual(asks(), []);
 });
 
 test("a bot's own line counts as it checking in, and never moves a later check-in back (Dev, 2026-11-27)", { skip }, () => {
@@ -207,7 +232,7 @@ test("a note to everyone, an ack, another bot's close and a helper line add no w
   assert.deepEqual(w.routines.inbox.check("Grok Bot"), []);
   assert.deepEqual(w.routines.state().inbox, []);
   // Not kept at all, not just not counted: the queue holds only what is owed.
-  assert.deepEqual(all(w.sql.exec("SELECT note_key FROM ws_bot_inbox")), []);
+  assert.deepEqual(all(w.sql.exec("SELECT note_key FROM ws_bot_asks")), []);
 });
 
 test("a close line, by anyone, drops the ask waiting in its thread, and the log says so", { skip }, () => {
@@ -278,11 +303,60 @@ test("a queue kept before addressed is migrated once: only what is owed is kept"
   const inbox = botInbox(sql, { now: () => T });
   assert.deepEqual(inbox.counts(), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
   assert.deepEqual(inbox.check("Grok Bot", () => true, T).map((item) => item.note).sort(), [notes.legacyAsk, notes.one].sort());
-  const kept = all(sql.exec("SELECT note FROM ws_bot_inbox ORDER BY note")).map((row) => row.note);
-  assert.deepEqual(kept, [notes.legacyAsk, notes.one]);
+  const kept = all(sql.exec("SELECT note, legacy FROM ws_bot_asks ORDER BY note")).map((row) => [row.note, row.legacy]);
+  assert.deepEqual(kept, [[notes.legacyAsk, 1], [notes.one, 1]]);
+  // The old table is gone once its rows moved in (agent mail v2 change 2).
+  assert.deepEqual(all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_inbox')")), []);
   // Once: a second open changes nothing.
   botInbox(sql, { now: () => T });
-  assert.equal(all(sql.exec("SELECT note FROM ws_bot_inbox")).length, 2);
+  assert.equal(all(sql.exec("SELECT note FROM ws_bot_asks")).length, 2);
+});
+
+// Agent mail v2 change 2 (Seyi, 2026-12-05): asks are kept per bot, note and thread, and only a reply or close in an
+// ask's own thread clears it. Today's open asks move in tagged legacy: still listed and counted, cleared as before.
+//
+// Sabotage: drop the thread test in `answeredIn` (`botInbox.js`) → "a reply in another thread" fails; key `add` on
+// '' instead of the thread → "two threads, two asks" fails; drop `legacy = 1` in `moveLegacyQueue` → the legacy test fails.
+test("two threads in one note are two asks, and a reply clears only its own thread", () => {
+  const T = Date.parse("2026-12-06T05:00:00.000Z");
+  const sql = durableSql();
+  const inbox = botInbox(sql, { now: () => T });
+  const note = `${AREA}/mail/kim.md`;
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 3000, addressed: "one", thread: "t_aaaa" });
+  inbox.add({ bot: "grok-bot", note, kind: "mail", from: "@kim", at: T - 2000, addressed: "one", thread: "t_bbbb" });
+  assert.deepEqual(inbox.counts(), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
+  // A reply in another thread of that note answers neither.
+  inbox.clear("grok-bot", { note }, T - 1000, { thread: "t_cccc" });
+  assert.equal(inbox.check("grok-bot", () => true, T).length, 2);
+  // A reply in t_aaaa answers t_aaaa only.
+  inbox.clear("grok-bot", { note }, T - 500, { thread: "t_aaaa" });
+  assert.deepEqual(inbox.check("grok-bot", () => true, T).map((item) => item.thread), ["t_bbbb"]);
+  // A close line in t_bbbb, by anyone, drops it.
+  assert.deepEqual(inbox.closeThread({ note }, "t_bbbb", T), { closed: 1 });
+  assert.deepEqual(inbox.check("grok-bot", () => true, T), []);
+});
+
+test("today's open asks move in tagged legacy: listed, counted, and cleared by any line of their bot in the note", () => {
+  const T = Date.parse("2026-12-06T05:00:00.000Z");
+  const sql = durableSql();
+  sql.exec("CREATE TABLE ws_bot_inbox (bot TEXT NOT NULL, note_key TEXT NOT NULL, note_id TEXT, note TEXT NOT NULL, kind TEXT NOT NULL, area TEXT, sender TEXT, at INTEGER NOT NULL, ask INTEGER NOT NULL DEFAULT 0, read_at INTEGER, thread TEXT, addressed TEXT, PRIMARY KEY (bot, note_key))");
+  const a = `${AREA}/mail/a.md`;
+  const b = `${AREA}/mail/b.md`;
+  sql.exec("INSERT INTO ws_bot_inbox (bot, note_key, note_id, note, kind, area, sender, at, ask, thread, addressed) VALUES ('grok-bot', ?, NULL, ?, 'mail', ?, '@kim', ?, 1, 't_old1', 'one')", `path:${a}`, a, AREA, T - 9000);
+  sql.exec("INSERT INTO ws_bot_inbox (bot, note_key, note_id, note, kind, area, sender, at, ask, thread, addressed) VALUES ('grok-bot', ?, NULL, ?, 'mail', ?, '@kim', ?, 1, 't_old2', 'one')", `path:${b}`, b, AREA, T - 9000);
+  const inbox = botInbox(sql, { now: () => T });
+  const items = inbox.check("grok-bot", () => true, T);
+  assert.equal(items.length, 2);
+  assert.ok(items.every((item) => item.legacy === true));
+  assert.deepEqual(inbox.counts(), [{ bot: "grok-bot", count: 2, asks: 2, unread: 2 }]);
+  // Any line of its bot in the note still answers a legacy ask, as before threads.
+  inbox.clear("grok-bot", { note: a }, T - 100, { thread: "t_new1" });
+  assert.deepEqual(inbox.check("grok-bot", () => true, T).map((item) => item.note), [b]);
+  // A new line in a legacy ask's thread makes it a v2 ask, its clock starting with that line.
+  inbox.add({ bot: "grok-bot", note: b, kind: "mail", from: "@kim", at: T - 50, addressed: "one", thread: "t_old2" });
+  const [renewed] = inbox.check("grok-bot", () => true, T);
+  assert.equal(renewed.legacy, undefined);
+  assert.equal(renewed.at, T - 50);
 });
 
 
