@@ -59,7 +59,7 @@ import { callTexAction, callToolForSession } from "../tools/session.js";
 import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
 import { actorFor, contextsFor, stampedActor, TEX_STAGING_DEPLOYMENT } from "../context/identity.js";
-import { isStagingPersonaSession, stagingPersonaCheckFailed, STAGING_REFUSED } from "./stagingPersona.js";
+import { isStagingPersonaSession, narrowedToPersona, stagingPersonaCheckFailed, STAGING_REFUSED } from "./stagingPersona.js";
 import { isStagingDeveloperSession, stagingDeveloperActionRefusal, stagingDeveloperRefusal } from "./stagingDevelopers.js";
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
@@ -148,7 +148,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   if (session instanceof Response) return mcp.done(session);
   // Staging's door answers its one persona alone (`stagingPersona.js`), before anything is opened for the call.
   // Or a named developer, off until an admin names one (`stagingDevelopers.js`): marked, so their writes are narrowed.
-  if (deployment === TEX_STAGING_DEPLOYMENT && !isStagingPersonaSession(session, workerEnv)) {
+  if (deployment === TEX_STAGING_DEPLOYMENT && !isStagingPersonaSession(narrowedToPersona(session, workerEnv), workerEnv)) {
     if (!isStagingDeveloperSession(session, workerEnv)) return mcp.done(STAGING_REFUSED(stagingPersonaCheckFailed(session, workerEnv)));
     session.stagingDeveloper = true;
   }

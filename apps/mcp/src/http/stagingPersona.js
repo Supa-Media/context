@@ -51,5 +51,20 @@ export function isStagingPersonaWorkspace(workspaceId, env) {
   return persona !== null && workspaceId === persona.workspaceId;
 }
 
+/**
+ * The persona's session narrowed to its own workspace, before the door checks it. A person object's session also
+ * reaches the workspace every account reaches (`@context-lc`, its pinned row, `workspaceStore/personRows.js`), so the
+ * persona was refused as `reaches_other_workspaces` (2026-12-06). Dropping every other entry keeps staging to the
+ * persona's own workspace (Billy's condition) by narrowing rather than refusing. Only the persona's own session (its
+ * user and workspace both) is narrowed; anyone else's is left for the check to refuse.
+ */
+export function narrowedToPersona(session, env) {
+  const persona = stagingPersonaOf(env);
+  if (persona === null || session === null || typeof session !== "object") return session;
+  if (session.actorUserId !== persona.userId || session.workspaceId !== persona.workspaceId || !Array.isArray(session.workspaces)) return session;
+  session.workspaces = session.workspaces.filter((entry) => entry?.workspaceId === persona.workspaceId);
+  return session;
+}
+
 export const STAGING_REFUSED = (check = null) =>
   Response.json({ error: check === null ? "forbidden" : `staging_${check}`, reason: "staging_reaches_only_its_persona" }, { status: 403 });
