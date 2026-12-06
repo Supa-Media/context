@@ -495,3 +495,22 @@ Deleting the head without checking the state again loses a save that landed duri
 during the purge"). Dropping the owner check lets an editor purge, and putting the phrase in the audit leaks it:
 `apps/mcp/test/redactNote.test.mjs`. Purging only the object's copy leaves the bucket's backup copy holding the words:
 `apps/mcp/test/purgeHistoryObjectHome.test.mjs`.
+
+## `activity.md` keeps no editing history (2026-12-06)
+
+`activity.md` is rebuilt whole on every reportable write and is never edited together: "edit it by hand and the next
+write rewrites it" (`packages/shared/src/activity.cjs`). As a collaboration document with `gc: false`, its state kept
+every line ever written and dropped: about 10 MB in one workspace, rewritten on every save and handed back to the
+gateway for the bucket copy, which filled the gateway isolate (`projects/context-mcp-memory`, 2026-12-05; paused by
+#362).
+
+**Decision.** The root `activity.md` is not eligible for collaboration (`GENERATED_WHOLE`,
+`packages/collaboration/src/eligibility.js`), as `privacy.md` is not. Both writers save it as plain Markdown with a
+conditional put: the gateway (`activity/record.js`) and the control plane (`functions/lib/activity.ts`), which
+already did. A write that landed since the read is refused and rebuilt from, never merged, so two writers' lines are
+never spliced. It still takes a generation stamp (`eligibleForStorageStamp`). A history an older version left behind
+is no longer read or rewritten by anything; removing it is a separate cleanup, outside a request.
+
+**What a simplification would cost.** Making it eligible again brings back a state that grows with every write:
+`apps/mcp/test/activityConcurrentWrite.test.mjs` ("activity.md keeps no editing history") fails. Dropping the
+conditional put loses a raced line ("a write that landed since the read is re-read, not spliced").

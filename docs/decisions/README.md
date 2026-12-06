@@ -79,6 +79,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A save keeps one current copy of its history, and a version when the person goes idle
 - The app opens a note through the gateway, read by the object's one engine
 - An owner may purge a note's earlier versions
+- `activity.md` keeps no editing history
 
 ## [Premium, Stripe, and the promise money may not touch](./billing.md)
 
