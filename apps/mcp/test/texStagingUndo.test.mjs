@@ -55,7 +55,7 @@ before(async () => {
     status: "active",
   });
   s3.bucketFor("texmcp-staging").set("index.md", { body: "# Staging", etag: "s0" });
-  await controlPlane.addGrant({ workspaceId: "ws_texmcp_staging", role: "owner", userId: "user_texmcp_staging", accessToken: TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
+  await controlPlane.addGrant({ workspaceId: "ws_texmcp_staging", role: "owner", userId: "user_texmcp_staging", accessToken: TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts", texLivePersona: true });
 });
 after(() => {
   restoreControlPlane?.();
