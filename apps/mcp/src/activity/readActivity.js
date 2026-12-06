@@ -9,6 +9,7 @@ import {
 import { canSee } from "../privacy/engine.js";
 import { forwardPath, readForwarding } from "../forwarding.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
+import { activityNotePaused } from "./record.js";
 import { toolError, toolText } from "../tools/results.js";
 
 /**
@@ -24,10 +25,20 @@ import { toolError, toolText } from "../tools/results.js";
 export async function toolReadActivity(store, scope, rules, overrides, args) {
   const limit = Number.isInteger(args?.limit) ? args.limit : 30;
   if (limit < 1 || limit > 200) return toolError("limit must be between 1 and 200");
+  /*
+    While `activity.md`'s writes are paused (`record.js`, the gateway memory incident of 2026-12-05) the note stops
+    growing, and a reader who is not told reads its last line as "now" — or, with no note at all, reads "nothing has
+    changed here". Every change is still audited (`record_audit` runs before the pause), so the reader is told that
+    and where to find them. Asked at call time, so this and the write path can never disagree.
+  */
+  const paused = activityNotePaused();
+  const PAUSED_LINE = "(activity.md's writes are paused while the gateway's memory incident is worked on; every change is still recorded — read them with list_changes)";
   const object = await getWithLegacyFallback(store, ACTIVITY_PATH);
   if (!object) {
     return toolText(
-      "(no activity recorded yet — this context's activity file appears once something changes)",
+      paused
+        ? PAUSED_LINE
+        : "(no activity recorded yet — this context's activity file appears once something changes)",
     );
   }
   /*
@@ -55,13 +66,11 @@ export async function toolReadActivity(store, scope, rules, overrides, args) {
     // `null`: forwarded somewhere this caller may not see, so the line is not theirs.
     canSee: (path) => path !== null && canSee(path, scope, rules, overrides),
   }).slice(0, limit);
-  if (!entries.length) return toolText("(no visible activity)");
-  return toolText(
-    entries
-      .map((entry) => {
-        const summary = entry.note ? ` — ${entry.note}` : "";
-        return `${entry.at} — ${describeActivityEntry(entry)}${summary}`;
-      })
-      .join("\n"),
-  );
+  if (!entries.length) return toolText(paused ? PAUSED_LINE : "(no visible activity)");
+  const lines = entries.map((entry) => {
+    const summary = entry.note ? ` — ${entry.note}` : "";
+    return `${entry.at} — ${describeActivityEntry(entry)}${summary}`;
+  });
+  // The notice last, where the newest line is, because that is the line a reader otherwise takes for "now".
+  return toolText(paused ? `${lines.join("\n")}\n${PAUSED_LINE}` : lines.join("\n"));
 }

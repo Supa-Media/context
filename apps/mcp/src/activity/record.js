@@ -123,7 +123,10 @@ const BOOKKEEPING_TAIL = new WeakMap();
  * kept for every change, so `list_changes` has them all; only the 2-day `activity.md` view misses lines while paused.
  * The suite turns it back on (`CONTEXT_ACTIVITY_NOTE=on`, `test/run.mjs`), so the note's own tests keep proving it.
  */
-export const ACTIVITY_NOTE_PAUSED = globalThis.process?.env?.CONTEXT_ACTIVITY_NOTE !== "on";
+export const activityNotePaused = () => globalThis.process?.env?.CONTEXT_ACTIVITY_NOTE !== "on";
+/** The same answer at module load, for the write path and its test. Read it through `activityNotePaused()`
+ * anywhere a reader is told, so what a reader is told and what is written can never disagree. */
+export const ACTIVITY_NOTE_PAUSED = activityNotePaused();
 
 export const AUDITED_BEFORE_ANSWER = new Set(["route_suggestion"]);
 
