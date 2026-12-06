@@ -48,7 +48,7 @@ export function MailRow({
       <View style={[styles.rowText, styles.grow]}>
         <View style={styles.rowTop}>
           {conversation.pinned === true ? (
-            <View aria-hidden testID={`mail-pinned-${conversation.path}`}>
+            <View aria-hidden style={styles.pin} testID={`mail-pinned-${conversation.path}`}>
               <Icon name="pin" size={13} color={colors.muted} />
             </View>
           ) : null}
