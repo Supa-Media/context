@@ -14,13 +14,19 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { MetricPicker } from "../console/files/folderPage/areas/MetricPicker";
 import { EmailProofDialog } from "../account/EmailProofDialog";
 import { densityFor } from "../app/frame";
+import { CallAudioPrimer } from "../meetings/components/CallAudioPrimer";
+import { AboutSheet } from "../console/files/folderPage/AboutSheet";
+import { DeleteSecretDialog, SetSecretDialog } from "../admin/SecretDialogs";
+import { EncryptionStartDialog } from "../admin/EncryptionStartDialog";
 
 /**
  * The shared Dialog's callers, one at a time over a page, for before/after
  * review of Standardized UI step 3 (Urkel checks each batch in light, dark and
  * at 390). Props-only dialogs: nothing here reads the control plane.
  *
- * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof`
+ * `/e2e-fixture?screen=dialogs&at=lock|passphrase|plugin-text|report|emoji|sheet-sources|area-add|metric|email-proof|call-audio|about|secret-set|secret-replace|secret-delete|encryption-start`
+ * (the last six from Urkel's whole-app sweep, Dec 6, 2026; Allow for meeting
+ * notes is on its own fixture, `screen=transcription-consent&at=dialog`).
  */
 export function DialogsFixture({ at }: { at?: string }) {
   const colors = useColors();
@@ -104,6 +110,16 @@ export function DialogsFixture({ at }: { at?: string }) {
         />
       ) : null}
       {at === "email-proof" ? <EmailProofDialog /> : null}
+      {at === "call-audio" ? <CallAudioPrimer onContinue={none} onRoom={none} onClose={none} /> : null}
+      {at === "about" ? (
+        <AboutSheet path="projects/launch-plan/about.md" title="Launch plan" source={undefined} onOpenNote={none} onClose={none} />
+      ) : null}
+      {at === "secret-set" ? <SetSecretDialog replacing={false} initialName="" unset={[]} onClose={none} onSaved={none} /> : null}
+      {at === "secret-replace" ? (
+        <SetSecretDialog replacing initialName="SEARCH_API_TOKEN" unset={[]} onClose={none} onSaved={none} />
+      ) : null}
+      {at === "secret-delete" ? <DeleteSecretDialog name="SEARCH_API_TOKEN" onClose={none} onDeleted={none} /> : null}
+      {at === "encryption-start" ? <EncryptionStartDialog onClose={none} /> : null}
     </View>
   );
 }

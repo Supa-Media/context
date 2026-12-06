@@ -13,7 +13,6 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button, ChoiceGroup, Text, space, useThemedStyles, type Colors } from "../design";
 import { ToggleGroup } from "../design/components/Input";
-import { useCompact } from "./AdminKit";
 import { DialogShell, messageFor } from "./SecretDialogs";
 import {
   canStart,
@@ -26,7 +25,6 @@ import {
 
 export function EncryptionStartDialog({ onClose }: { onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  const compact = useCompact();
   // `api` is read inside the memo: it mints a new proxy on every access.
   const spec = useMemo<RequestForQueries>(
     () => ({ candidates: { query: api.functions.managedEncryption.rolloutCandidates, args: {} } }),
@@ -63,27 +61,22 @@ export function EncryptionStartDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const buttonStyle = compact ? styles.actionCompact : undefined;
-  const cancel = (
-    <Button key="cancel" label="Cancel" variant="dialog" onPress={onClose} style={buttonStyle} />
-  );
-  const primary = (
-    <Button
-      key="start"
-      label={busy ? "Starting…" : startLabel(scope, count)}
-      variant="dialogPrimary"
-      disabled={busy || !ready}
-      onPress={() => void start()}
-      style={buttonStyle}
-      testID="admin-encryption-start-confirm"
-    />
-  );
 
   return (
     <DialogShell
       title="Start encrypting managed storage"
       sub={<Text variant="paneSub">Files are encrypted in the background. People keep working as usual.</Text>}
-      actions={compact ? [primary, cancel] : [cancel, primary]}
+      actions={[
+        <Button key="cancel" label="Cancel" variant="dialog" onPress={onClose} />,
+        <Button
+          key="start"
+          label={busy ? "Starting…" : startLabel(scope, count)}
+          variant="dialogPrimary"
+          disabled={busy || !ready}
+          onPress={() => void start()}
+          testID="admin-encryption-start-confirm"
+        />,
+      ]}
       onClose={onClose}
       testID="admin-encryption-start"
     >
@@ -134,5 +127,4 @@ export function EncryptionStartDialog({ onClose }: { onClose: () => void }) {
 const makeStyles = (_colors: Colors) =>
   StyleSheet.create({
     foot: { marginTop: -space.x1 },
-    actionCompact: { alignSelf: "stretch", paddingVertical: 13, borderRadius: 14 },
   });

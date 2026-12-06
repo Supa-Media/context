@@ -44,6 +44,7 @@ export function Dialog({
   width,
   closable = false,
   dismissable = true,
+  alert = false,
   badge,
   titleTestID,
   scrimProps,
@@ -65,6 +66,8 @@ export function Dialog({
    * scrim and the platform's back do nothing.
    */
   dismissable?: boolean;
+  /** A question about something that cannot be undone: read out as an alert dialog. */
+  alert?: boolean;
   /** A short mark beside the title: how many invitations are left. */
   badge?: ReactNode;
   titleTestID?: string;
@@ -82,7 +85,15 @@ export function Dialog({
   const asSheet = sheet ?? (anchor === undefined && densityFor(frame.width) === "compact");
   const placed = anchor === undefined || asSheet ? null : placeAnchored(anchor, frame);
   return (
-    <Modal transparent animationType="fade" onRequestClose={dismissable ? onClose : () => {}} visible>
+    <Modal
+      transparent
+      animationType="fade"
+      onRequestClose={dismissable ? onClose : () => {}}
+      visible
+      // An iPad turned sideways keeps the dialog: the consent dialog was built
+      // this way for App Review, and every dialog now is.
+      supportedOrientations={ORIENTATIONS}
+    >
       <Pressable
         style={[styles.scrim, asSheet && styles.sheetScrim, placed !== null && styles.anchoredScrim]}
         accessibilityLabel={dismissable ? "Close" : undefined}
@@ -100,7 +111,8 @@ export function Dialog({
           ]}
           onPress={() => {}}
           accessibilityLabel={title}
-          role="dialog"
+          role={alert ? "alertdialog" : "dialog"}
+          aria-modal
           testID={testID ?? (asSheet ? "dialog-sheet" : "dialog-card")}
         >
           <View style={styles.head}>
@@ -130,6 +142,8 @@ export function Dialog({
     </Modal>
   );
 }
+
+const ORIENTATIONS: ("portrait" | "landscape")[] = ["portrait", "landscape"];
 
 /** The safe-area insets, or none where the library's context is stubbed away. */
 const INSETS = SafeAreaInsetsContext ?? createContext<{ bottom: number } | null>(null);
