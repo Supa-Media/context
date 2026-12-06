@@ -116,16 +116,12 @@ export async function gatewayAgentTurnHandler(ctx: ActionCtx, body: Record<strin
   const num = (key: string) => (typeof body[key] === "number" ? (body[key] as number) : 0);
   const usage = usageOf(body.usage);
   const tools = toolsShownOf(body.tools);
-  if (
-    accessToken === null ||
-    !expected.ok ||
-    provider === null ||
-    model === null ||
-    trace === null ||
-    (outcome !== "answered" && outcome !== "exhausted" && outcome !== "failed")
-  ) {
-    return json({ recorded: false });
-  }
+  if (accessToken === null) return dropped("access_token");
+  if (!expected.ok) return dropped("workspace");
+  if (provider === null) return dropped("provider");
+  if (model === null) return dropped("model");
+  if (trace === null) return dropped("trace");
+  if (outcome !== "answered" && outcome !== "exhausted" && outcome !== "failed") return dropped("outcome");
   const recorded = await ctx.runMutation(internal.functions.agentTurns.recordAgentTurn, {
     hashedAccessToken: await hashToken(accessToken),
     expectedWorkspaceId: expected.value,
@@ -144,7 +140,18 @@ export async function gatewayAgentTurnHandler(ctx: ActionCtx, body: Record<strin
     trace,
     ...(tools === undefined ? {} : { tools }),
   });
+  // The record refuses an unknown or other workspace's grant and any value out of shape alike (`agentTurns.ts`).
+  if (!recorded) return dropped("not_kept");
   return json({ recorded });
+}
+
+/**
+ * A turn this route keeps no row for, logged with why as a code and never a value from the body (Pass 21 F-C5): a
+ * refused turn used to leave no trace, so a Tex change that broke the report lost rows silently until a metric noticed.
+ */
+function dropped(reason: string): Response {
+  console.log(JSON.stringify({ event: "agent_turn_dropped", reason }));
+  return json({ recorded: false });
 }
 
 /**
