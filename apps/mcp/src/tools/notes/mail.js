@@ -401,6 +401,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       path,
       content: comments.applyChanges(text, outcome.changes),
       expected_etag: parsed.fields.etag,
+      // The board just made here is team; this call's rules were read before it was, so say so rather than echo them.
+      ...(boardMade ? { visibility: "team", confirm_team_publish: true } : {}),
       summary:
         typeof args.summary === "string" && args.summary.trim()
           ? args.summary

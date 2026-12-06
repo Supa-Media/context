@@ -140,9 +140,8 @@ test("a mention reaches the bot's check-in and its webhook, once, in the post's 
   assert.equal(told[0].note, "board.md");
   assert.equal(told[0].from, "@nora");
   assert.equal(Object.keys(told[0]).includes("text"), false, "never the post's words");
-  const items = inbox.check("ops-bot");
-  assert.equal(items.length, 1);
-  assert.equal(items[0].note, "board.md");
+  // A board post is an FYI: the wake is all, never an owed ask that could escalate or dead-letter.
+  assert.equal(inbox.check("ops-bot").length, 0);
   // Saved again: nobody is told twice.
   save("b1", "board.md", `${text}\n`);
   assert.equal(told.length, 1);
@@ -174,19 +173,18 @@ test("a person, Tex, the writer and any other note tell nobody here", { skip }, 
   assert.equal(told.length, 0);
 });
 
-test("the bot's reply in the thread answers its item; a board first seen tells only the last hour", { skip }, () => {
+test("a board first seen tells only the last hour, and a reply there queues nothing", { skip }, () => {
   const { told, inbox, save, tick } = world();
   const old = post("# Board\n", { at: iso(NOW - BOARD_FIRST_SEEN_FRESH_MS - 60_000), from: "@nora", to: "everyone", text: "@keeper old" });
   const asked = iso(NOW - 60_000);
   const text = post(old, { at: asked, from: "@nora", to: "everyone", text: "@ops-bot new" });
   save("b1", "board.md", text);
   assert.deepEqual(told.map((each) => each.bot), ["ops-bot"]);
-  assert.equal(inbox.check("ops-bot").length, 1);
+  assert.equal(inbox.check("ops-bot").length, 0);
   tick(60_000);
-  // A line of its own in another thread answers nothing there (clear per thread, change 2).
   const elsewhere = post(text, { at: iso(NOW + 20_000), from: "ops-bot", app: "Claude", to: "everyone", text: "unrelated" });
   save("b1", "board.md", elsewhere);
-  assert.equal(inbox.check("ops-bot").length, 1);
+  assert.equal(told.length, 1);
   save("b1", "board.md", post(elsewhere, { at: iso(NOW + 30_000), from: "ops-bot", app: "Claude", to: "everyone", text: "watching", replyTo: asked }));
   assert.equal(inbox.check("ops-bot").length, 0);
 });

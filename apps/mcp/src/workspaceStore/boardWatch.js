@@ -1,12 +1,13 @@
 /**
  * Mentions on the workspace board (`packages/shared/src/mailBoard.cjs`; projects/agent-mail-v2, change 10, approved
- * by Seyi 2026-12-05): an `@name` in a board post creates an inbox item only for a bot that could read the post.
+ * by Seyi 2026-12-05): an `@name` in a board post wakes only a bot that could read the post.
  *
  * The board is `board.md`, a mail note outside every area, so the mail watch (`botMail.js`) wakes nobody for it. This
  * watch reads each saved board and takes every post it has not seen (not only the newest: one save can carry several):
  *
- *   - each `@name` that is a bot's mail name (`botDirectory.js`), other than the post's own writer, is told: an inbox
- *     item on the board, in the post's thread, and a wake through its webhook, as mail is;
+ *   - each `@name` that is a bot's mail name (`botDirectory.js`), other than the post's own writer, is told: a wake
+ *     through its webhook, naming the board and the post's thread. A board post is an FYI, never an ask, so it adds
+ *     no item to the bot's queue: nothing waits on an answer, nothing escalates and nothing reaches a dead letter;
  *   - only when the bot's principal, the person whose bot it is (`principals.js`), may open the board: a bot that
  *     could not read the post is never told it exists. A name that is no bot's, Tex, or a person is told nothing here;
  *   - a writer's own line on the board answers what waited for it there, and a close drops its thread's items.
@@ -86,7 +87,6 @@ export function boardWatch(sql, { rows, objects, facts, bots, inbox, sees, areas
         const bot = botOf(tag);
         if (bot === null || bot === writer || !couldRead(bot, row.path)) continue;
         if (told >= MAX_TOLD_PER_SAVE) return;
-        inbox()?.add?.({ bot, noteId, note: row.path, kind: "mail", area: null, from: line.from, at: when, ask: false, addressed: "one", thread: line.thread });
         tell({ bot, area: "", note: row.path, from: line.from, thread: line.thread });
         told += 1;
       }

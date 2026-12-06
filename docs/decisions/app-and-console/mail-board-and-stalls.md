@@ -25,9 +25,10 @@ option: a pinned note first, not a screen of its own.
 - Threads are kept 30 days after their newest line: each post drops the older
   ones in the same save (`pruneBoard`).
 - An `@name` reaches only a bot whose person (`principals.js`) may open the
-  board: an inbox item on the board and a webhook wake, never the words
-  (`workspaceStore/boardWatch.js`). Every post in a save is read, not only the
-  newest. The bot's own line there answers it.
+  board: a webhook wake naming the board and thread, never the words
+  (`workspaceStore/boardWatch.js`). A post is an FYI, so a mention adds no
+  owed ask: nothing escalates or reaches a dead letter (piece C). Every post
+  in a save is read, not only the newest.
 
 **The stall alert** (`workspaceStore/projectSteps.js`, `projectStalls.js`).
 A project is `<projects>/<name>/about.md`; its dated steps are the `due`

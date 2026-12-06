@@ -89,6 +89,7 @@ test("the first post makes the board, team, and lands on it", async () => {
   const sent = await call(TOKEN_TEAM, "write_note", { path: "board.md", mail: { text: "Deploy is green for today", topic: "deploys" } });
   assert.ok(!sent.isError, sent.text);
   assert.match(sent.text, /mail: sent to everyone/);
+  assert.match(sent.text, /^visibility: team$/m, "the first post's answer says the board is team");
   const body = team.get("board.md").body;
   assert.match(body, /^# Board\n/);
   assert.match(body, /Posts are kept 30 days/);
