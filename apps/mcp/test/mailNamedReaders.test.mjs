@@ -99,7 +99,10 @@ test("the sender is told who it reaches, when each last checked in, and who can'
 /* -------------------------------------------------------------------------- */
 
 function objectStore({ owners, members, counts = [], comments: commentItems = [] }) {
-  const cards = new Map(Object.entries(owners).map(([mailName, owner]) => [mailName, { slug: mailName, props: { holder: mailName, belongs_to: owner } }]));
+  // A card has a path of its own, and a readers ask names it only where the asking reader may open it.
+  const cards = new Map(
+    Object.entries(owners).map(([mailName, owner]) => [mailName, { path: `areas/team/people/bots/${mailName}/about.md`, slug: mailName, props: { holder: mailName, belongs_to: owner } }]),
+  );
   return {
     areaRoutines: {
       bots: { cardOfMail: (name) => cards.get(name) ?? null },
@@ -117,23 +120,61 @@ function objectStore({ owners, members, counts = [], comments: commentItems = []
 test("a bot whose owner can't open the note is told as can't read; one whose card is unknown is not judged", () => {
   const store = objectStore({ owners: { workhorse: "@nora" }, members: {} });
   const note = { row: { path: "areas/private/mail/steve.md" } };
-  const [workhorse, stranger, person] = readersOf(store, note, ["workhorse", "cursor", "@tess"]).readers;
+  const [workhorse, stranger, person] = readersOf(store, note, ["workhorse", "cursor", "@tess"], () => true).readers;
   // No account known for @nora here: null, never "can read".
   assert.equal(workhorse.kind, "bot");
   assert.equal(workhorse.sees, null);
   assert.equal(workhorse.lastCheck, T0);
   assert.equal(stranger.kind, "unknown");
   assert.equal(person.kind, "person");
-  assert.equal(readersOf(store, null, ["workhorse"]).found, false, "a note the asker may not see says nothing");
+  assert.equal(readersOf(store, null, ["workhorse"], () => true).found, false, "a note the asker may not see says nothing");
 });
 
 test("a bot in a personal workspace's own person's care reads it; another person's bot can't", () => {
   const store = objectStore({ owners: { workhorse: "@nora", billy: "@tess" }, members: {} });
   store.members = { getMeta: (key) => (key === "identity" ? { kind: "personal", slug: "nora" } : null), home: () => "object" };
   // A personal workspace's own person opens every note in it (`commentReach.js` `handleSees`).
-  const [workhorse, billy] = readersOf(store, { row: { path: "notes/x.md" } }, ["workhorse", "billy"]).readers;
+  const [workhorse, billy] = readersOf(store, { row: { path: "notes/x.md" } }, ["workhorse", "billy"], () => true).readers;
   assert.equal(workhorse.sees, true);
   assert.notEqual(billy.sees, true, "another person's bot is never told it reads by default");
+});
+
+/*
+  The object reads every bot card with **no** privacy filter, deliberately and in so many words — `botDirectory.js`:
+  "The object answers to no session here (it is telling bots of new mail), so every card is read; nothing read here is
+  handed to a reader." A readers answer *is* handed to a reader, so what a card says is named only where that reader
+  may open the card's own note.
+*/
+function cardStore(cards) {
+  const byMail = new Map(
+    Object.entries(cards).map(([mailName, card]) => [mailName, { path: card.path, slug: mailName, props: { holder: mailName, belongs_to: card.owner } }]),
+  );
+  return {
+    areaRoutines: { bots: { cardOfMail: (name) => byMail.get(name) ?? null }, inbox: { lastCheck: () => T0, counts: () => [] } },
+    commentPings: { userOf: () => null },
+    handles: { get: () => null },
+    members: { getMeta: () => null },
+  };
+}
+
+const TEAM_MAIL = "areas/open/mail/team.md";
+const CARDS = { "quiet-bot": { owner: "@alice", path: "areas/secret/people/bots/quiet-bot/about.md" } };
+
+test("a bot whose card the asking reader may not open is not named, and nor is the person whose bot it is", () => {
+  const [bot] = readersOf(cardStore(CARDS), { row: { path: TEAM_MAIL } }, ["quiet-bot"], (path) => path === TEAM_MAIL).readers;
+  assert.equal(bot.kind, "unknown", "a card this reader may not open is as good as no card");
+  assert.equal(bot.owner, undefined, "the person whose bot it is is not named");
+  assert.equal(bot.lastCheck, null, "nor when it last checked in");
+  // #347 put the card's runtime, cadence and presence in this answer too; the gate holds them back with the rest.
+  assert.deepEqual([bot.runtime, bot.checksEvery, bot.presence], [undefined, undefined, undefined]);
+});
+
+test("a bot whose card the asking reader may open is named with its owner and its last check-in", () => {
+  const [bot] = readersOf(cardStore(CARDS), { row: { path: TEAM_MAIL } }, ["quiet-bot"], () => true, T0).readers;
+  assert.equal(bot.kind, "bot");
+  assert.equal(bot.owner, "@alice");
+  assert.equal(bot.lastCheck, T0);
+  assert.equal(bot.presence, "online", "and what #347 added is answered as before");
 });
 
 test("waiting counts one bot by its mail name, its comments included", () => {

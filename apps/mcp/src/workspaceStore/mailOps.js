@@ -173,7 +173,7 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
   if (!text(fields.path, 1024)) throw new MailAskRefused("a mail ask names its note's path");
   const note = visibleNote(store, judge, fields.path);
   // Whether each name a line goes to can open the note, and when it last checked in (agent mail v2 change 1).
-  if (op === MAIL_OPS.READERS) return readersOf(store, note, fields.names);
+  if (op === MAIL_OPS.READERS) return readersOf(store, note, fields.names, (path) => judge.sees({ path }));
   if (op === MAIL_OPS.FILED) {
     if (!OUTCOMES.includes(fields.outcome)) throw new MailAskRefused(`a filed line's outcome is one of ${OUTCOMES.join(", ")}`);
     if (note === null) return { served: true, recorded: false };

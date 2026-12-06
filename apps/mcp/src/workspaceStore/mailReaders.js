@@ -6,7 +6,9 @@
  *   is about to go to, whether it can open the note and when it last checked in. A bot is judged by the person whose
  *   bot it is (its card's owner), since its connection reads with that person's grant; a person by their own
  *   clearance (`commentReach.js` `handleSees`). `sees` is null where this object cannot decide, and the sender is told
- *   so rather than told it reads. Judged as a read is: a note the asking reader may not see answers `found: false`.
+ *   so rather than told it reads. Judged as a read is: a note the asking reader may not see answers `found: false`,
+ *   and a bot whose **card** that reader may not open is answered as `unknown`: no owner, no
+ *   check-in, and nothing of how it runs.
  * - `ws.mail.waiting {bot}` → `{served, count, unread}`: what is owed an answer by that one bot, by its mail name, in
  *   notes the asking reader may see: its mail and routines (`botInbox.js` `counts`) and the comments that tag or
  *   mention it (`serveComments.js` `botCommentItems`). It records no check-in; only `ws.bots.check` does.
@@ -29,7 +31,7 @@ export const MAX_READERS = 12;
 const NAME = /^@?[a-z0-9][a-z0-9._-]{0,79}$/i;
 
 /** One name a line goes to: a bot by its card, Tex, a person by `@handle`, or `unknown` (an app's own name). */
-function readerOf(store, raw, path, now = Date.now()) {
+function readerOf(store, raw, path, mayOpen, now = Date.now()) {
   const name = String(raw).trim().toLowerCase();
   const inbox = store.areaRoutines?.inbox ?? null;
   const lastCheckOf = (mail) => {
@@ -44,7 +46,14 @@ function readerOf(store, raw, path, now = Date.now()) {
     const sees = store.commentPings ? handleSees(store, store.commentPings, name, path) : null;
     return { name, kind: "person", sees: typeof sees === "boolean" ? sees : null, lastCheck: null };
   }
-  const card = store.areaRoutines?.bots?.cardOfMail?.(name) ?? null;
+  /*
+    The object reads every bot card with no privacy filter, deliberately: it reads them to tell bots of new mail, and
+    `botDirectory.js` states the invariant that makes that safe -- "nothing read here is handed to a reader". This
+    answer is handed to a reader, so a card is read here only where that reader may open the card's own note. A card
+    with no path of its own is not named either: this is the one place what a card says leaves the object.
+  */
+  const found = store.areaRoutines?.bots?.cardOfMail?.(name) ?? null;
+  const card = found !== null && typeof found.path === "string" && mayOpen(found.path) === true ? found : null;
   const mail = card === null ? null : cardMailName(card);
   if (typeof mail !== "string" || mail === "") return { name, kind: "unknown", sees: null, lastCheck: null };
   const owner = cardOwner(card);
@@ -67,10 +76,12 @@ function readerOf(store, raw, path, now = Date.now()) {
 }
 
 /** `ws.mail.readers` for a note the asking reader may see (`note`, from `mailOps.js` `visibleNote`), or `found: false`. */
-export function readersOf(store, note, names, now = Date.now()) {
+export function readersOf(store, note, names, sees, now = Date.now()) {
   if (note === null) return { served: true, found: false };
+  // That reader's own clearance. A call without one names no bot's card, rather than every one of them.
+  const mayOpen = typeof sees === "function" ? sees : () => false;
   const asked = (Array.isArray(names) ? names : []).filter((name) => typeof name === "string" && NAME.test(name)).slice(0, MAX_READERS);
-  return { served: true, found: true, readers: asked.map((name) => readerOf(store, name, note.row.path, now)) };
+  return { served: true, found: true, readers: asked.map((name) => readerOf(store, name, note.row.path, mayOpen, now)) };
 }
 
 /** `ws.mail.waiting`: what one bot owes, in notes `sees` lets the asking reader read. */

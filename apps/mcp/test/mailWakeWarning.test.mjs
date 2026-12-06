@@ -50,10 +50,12 @@ test("the sender is told how each reader wakes, and when nobody told can be", as
 });
 
 test("the object reads runtime, cadence and presence from the card", () => {
+  // Each card has a path of its own: a readers ask names a card only where the asking reader may open it.
+  const card = (slug, props) => [slug, { path: `areas/x/people/bots/${slug}/about.md`, slug, props: { belongs_to: "@nora", ...props } }];
   const cards = new Map([
-    ["tally", { slug: "tally", props: { holder: "Tally", belongs_to: "@nora", checks_every: "15 min" } }],
-    ["pager", { slug: "pager", props: { holder: "Pager", belongs_to: "@nora", reach: "webhook" } }],
-    ["sleepy", { slug: "sleepy", props: { holder: "Sleepy", belongs_to: "@nora", paused: "true" } }],
+    card("tally", { holder: "Tally", checks_every: "15 min" }),
+    card("pager", { holder: "Pager", reach: "webhook" }),
+    card("sleepy", { holder: "Sleepy", paused: "true" }),
   ]);
   const checks = { tally: NOW - 50 * MIN, pager: NOW - 2 * MIN };
   const store = {
@@ -62,7 +64,7 @@ test("the object reads runtime, cadence and presence from the card", () => {
     handles: { get: () => null },
     members: { getMeta: () => null },
   };
-  const [tally, pager, sleepy] = readersOf(store, { row: { path: "areas/x/mail/nora.md" } }, ["tally", "pager", "sleepy"], NOW).readers;
+  const [tally, pager, sleepy] = readersOf(store, { row: { path: "areas/x/mail/nora.md" } }, ["tally", "pager", "sleepy"], () => true, NOW).readers;
   assert.deepEqual([tally.runtime, tally.checksEvery, tally.presence], ["loop", 15, "offline"], "50 min is three missed 15-minute checks");
   assert.deepEqual([pager.runtime, pager.checksEvery, pager.presence], ["webhook", 5, "online"]);
   assert.equal(sleepy.presence, "paused");
