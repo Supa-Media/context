@@ -26,6 +26,7 @@ export function ThreadPanel({
   faceOf,
   canWrite,
   closed,
+  readers,
   focus,
   bar,
   onReply,
@@ -42,6 +43,8 @@ export function ThreadPanel({
   canWrite: boolean;
   /** Said in the reply box when the reader may not write here (a read-only memo). */
   closed?: string;
+  /** Who can read the note, said under the box (`readers.ts`). */
+  readers?: string;
   /** The reply a search found, washed. */
   focus: string | null;
   /** The head's height, the page's one header row on a wide page. */
@@ -117,6 +120,7 @@ export function ThreadPanel({
         onSend={onReply}
         alsoToConversation
         {...(closed === undefined ? {} : { closed })}
+        {...(readers === undefined ? {} : { readers })}
         testID="mail-thread"
       />
     </View>

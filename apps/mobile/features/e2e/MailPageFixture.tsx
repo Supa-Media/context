@@ -110,14 +110,14 @@ export function MailPageFixture() {
     return true;
   });
   const route = useMemo<MailRoute>(
-    () => ({ open, workspaceId: "ws-fixture", me: "@ada", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
+    () => ({ open, workspaceId: "ws-fixture", slug: "acme", me: "@ada", openMail: () => setOpen(true), openThread: () => setOpen(true), closeMail: () => setOpen(false), toggle: () => setOpen((was) => !was) }),
     [open],
   );
   const fixture = useMemo(
     () => ({
       load: async () => ({ notes: Object.keys(TEXTS).map(rowOf), complete: true }),
       io: {
-        read: async (path: string) => ({ text: TEXTS[path] ?? COMMENT_NOTES[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false }),
+        read: async (path: string) => ({ text: TEXTS[path] ?? COMMENT_NOTES[path] ?? CARDS[path] ?? "# Empty\n", etag: "e", readOnly: false, visibility: "team", exception: false }),
         picture: async (card: string) => LOGOS[card.split("/")[1] ?? ""] ?? null,
         reads: async (path: string) => READS[path] ?? [],
         search: async (q: string) => searchOf(q),
