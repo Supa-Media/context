@@ -32,7 +32,10 @@ export function objectFirstBots(options) {
         const answer = await client.botsCheck({ ...judged, bot });
         if (answer?.served !== true) return null;
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt };
+        // Asks it holds for others and its own asks needing a look (`workspaceStore/askStates.js`), when there are any.
+        const held = Array.isArray(answer.held) && answer.held.length > 0 ? { held: answer.held } : {};
+        const sent = Array.isArray(answer.sent) && answer.sent.length > 0 ? { sent: answer.sent } : {};
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, ...held, ...sent };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

@@ -1,0 +1,412 @@
+/**
+ * Where each ask stands, and the alarm that acts when nobody sees it (`projects/agent-mail-v2`, changes 4 and 5,
+ * approved by Seyi 2026-12-05 7:10 PM ET).
+ *
+ * Every ask kept in a bot's queue (`botInbox.js`, `ws_bot_asks`, one row per bot, note and thread) has a state here,
+ * kept past the queue so its sender can learn how it ended:
+ *
+ *   - **sent**: in the queue, not yet delivered.
+ *   - **seen**: delivered and read. A check-in that returned it, a webhook that answered 2xx, or the bot's own read of
+ *     the note (the runner's ack lands there too). A webhook that answered anything else, or nothing, did not deliver:
+ *     the wake is tried again with backoff (`RETRY_BACKOFF_MS`), and the ask stays queued.
+ *   - **accepted**: the bot acked it in its thread (`[ack]`).
+ *   - **done**: answered or closed in its thread, or closed by finished work. Accepted or done by a bot, a backup or a
+ *     role holder is never Seyi's or Sayo's approval: only their own words are.
+ *   - A due time, when the ask says one ("by 3 PM", `askDue.js`), Eastern.
+ *
+ * Unseen past its limit (`LOOP_LIMIT_MS` for a bot, `PERSON_LIMIT_MS` for a person) an ask escalates to its bot's
+ * principal's delegate (`principals.js`), never to another person's bot. Still unseen `DEAD_AFTER_MS` later, or dropped
+ * from the queue by its size or age limits without an answer, it lands on the dead-letter list of the principal who
+ * owns the bot that missed it (`dead_letter:` on their person card, else their delegate). Each list is read through the
+ * owner's own check-in, at its own clearance, so it only ever shows notes that owner can already read. Asks tagged
+ * legacy at the v2 launch never escalate or dead-letter. Timers ride the workspace object's one alarm.
+ *
+ * What it keeps: names, note ids, paths, thread ids and times. Never a message's words.
+ */
+
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { askDueAt } from "./askDue.js";
+import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
+
+const { mailJoinName } = areaBots;
+
+/** A loop bot checks four times an hour: 20 minutes leaves one missed check of slack (the doc's open choice). */
+export const LOOP_LIMIT_MS = 20 * 60 * 1000;
+/** A person, or a name with no bot card. */
+export const PERSON_LIMIT_MS = 60 * 60 * 1000;
+/** Still unseen this long after it escalated (or would have), it is a dead letter. */
+export const DEAD_AFTER_MS = 60 * 60 * 1000;
+/** Webhook retries after a non-2xx or no answer: 1, 2, 4, 8, 16, then 32 minutes. Then the bot's checks are the way. */
+export const RETRY_BACKOFF_MS = Object.freeze([1, 2, 4, 8, 16, 32].map((minutes) => minutes * 60 * 1000));
+/** A finished ask's state is kept this long, so its sender can still see how it ended. */
+export const ASK_STATES_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
+
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS ws_ask_states (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', note_id TEXT, note TEXT NOT NULL, area TEXT, sender TEXT, kind TEXT NOT NULL, sent_at INTEGER NOT NULL, limit_at INTEGER NOT NULL, seen_at INTEGER, seen_by TEXT, accepted_at INTEGER, done_at INTEGER, done_by TEXT, due_at INTEGER, escalated_at INTEGER, escalated_to TEXT, escalation_closed_at INTEGER, dead_at INTEGER, dead_owner TEXT, dead_principal TEXT, dead_reason TEXT, dead_closed_at INTEGER, legacy INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, note_key, thread_key))",
+  "CREATE INDEX IF NOT EXISTS ws_ask_states_open ON ws_ask_states (done_at, sent_at)",
+  "CREATE TABLE IF NOT EXISTS ws_ask_retry (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, PRIMARY KEY (bot, note_key, thread_key))",
+];
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? noteId : `path:${note}`);
+const threadKeyOf = (thread) => (typeof thread === "string" ? thread : "");
+const tableExists = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
+
+/** An ask's state word, from its times. */
+export function stateOf(row) {
+  if (row.done_at != null) return "done";
+  if (row.accepted_at != null) return "accepted";
+  if (row.seen_at != null) return "seen";
+  return "sent";
+}
+
+/**
+ * @param {any} sql
+ * @param {{bots?: () => any, facts?: any, areasRoot?: () => string|null, tell?: (message: object) => any, rows?: any, arm?: () => void, now?: () => number}} deps
+ */
+export function askStates(sql, { bots = () => null, facts = null, areasRoot = () => null, tell = () => null, rows = null, arm = () => {}, now = Date.now } = {}) {
+  for (const statement of SCHEMA) sql.exec(statement);
+  const where = () => ({ bots: bots(), facts, areasRoot });
+
+  /** Whether `name` is a bot (a card signs it): its limit is a loop's, else a person's. */
+  const limitOf = (name) => (bots()?.cardOfMail?.(name) ? LOOP_LIMIT_MS : PERSON_LIMIT_MS);
+
+  /** The item's path now, or null when its note is gone. */
+  function pathOf(row) {
+    if (rows === null || typeof rows.byNoteId !== "function" || typeof row.note_id !== "string" || row.note_id === "") return row.note;
+    return rows.byNoteId(row.note_id)?.path ?? null;
+  }
+
+  /** The queue's row for this ask (`botInbox.js`), or undefined when it left the queue. */
+  const queued = (bot, noteKey, threadKey) => (tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT legacy FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
+
+  /** Whether the bot answered or closed something in this note since `at` (the queue's log, `botEvents.js`). */
+  const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
+
+  function deadLetter(row, at, reason) {
+    const principal = principalOf(bots(), row.bot, { facts, areasRoot });
+    const owner = principal === null ? null : deadLetterOwnerOf(where(), principal);
+    sql.exec("UPDATE ws_ask_states SET dead_at = ?, dead_owner = ?, dead_principal = ?, dead_reason = ? WHERE bot = ? AND note_key = ? AND thread_key = ?", at, owner, principal, reason, row.bot, row.note_key, row.thread_key);
+    return { bot: row.bot, note: row.note, owner, reason };
+  }
+
+  function prune(at) {
+    sql.exec("DELETE FROM ws_ask_states WHERE done_at IS NOT NULL AND done_at < ?", at - ASK_STATES_KEPT_MS);
+    sql.exec("DELETE FROM ws_ask_states WHERE sent_at < ? AND (dead_at IS NULL OR dead_closed_at IS NOT NULL)", at - 2 * ASK_STATES_KEPT_MS);
+  }
+
+  const api = {
+    /**
+     * An ask entered `bot`'s queue (`botInbox.js` `add` kept it): sent, with its due time. A newer line in a thread
+     * already seen is unseen again, its clock started anew; a thread already done is a new ask.
+     */
+    sent({ bot, noteId = null, note, thread = null, area = null, from = null, kind = "mail", at = now(), text = null, legacy = false }) {
+      const name = mailJoinName(bot ?? "");
+      if (name === "" || typeof note !== "string" || note === "" || !Number.isFinite(at)) return;
+      const due = askDueAt(text, at);
+      sql.exec(
+        "INSERT INTO ws_ask_states (bot, note_key, thread_key, note_id, note, area, sender, kind, sent_at, limit_at, due_at, legacy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, area = excluded.area, sender = excluded.sender, kind = excluded.kind, " +
+          "due_at = COALESCE(excluded.due_at, CASE WHEN done_at IS NULL THEN due_at ELSE NULL END), " +
+          "limit_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN excluded.limit_at ELSE limit_at END, " +
+          "sent_at = CASE WHEN done_at IS NOT NULL OR dead_at IS NOT NULL OR seen_at IS NOT NULL THEN excluded.sent_at ELSE sent_at END, " +
+          "seen_at = NULL, seen_by = NULL, " +
+          "accepted_at = CASE WHEN done_at IS NULL THEN accepted_at ELSE NULL END, done_at = NULL, done_by = NULL, " +
+          "escalated_at = NULL, escalated_to = NULL, escalation_closed_at = NULL, dead_at = NULL, dead_owner = NULL, dead_principal = NULL, dead_reason = NULL, dead_closed_at = NULL, legacy = excluded.legacy",
+        name,
+        keyOf(noteId, note),
+        threadKeyOf(thread),
+        noteId,
+        note,
+        area,
+        from,
+        kind,
+        at,
+        at + limitOf(name),
+        due,
+        legacy ? 1 : 0,
+      );
+    },
+    /**
+     * `bot` was delivered what waits for it in this note (`thread` null: every thread there): by a check-in that
+     * returned it, its own read, a runner's ack, or a webhook's 2xx. Only what arrived by `at` is seen.
+     */
+    seen(bot, { noteId = null, note = "" }, { thread = null, at = now(), by = "check" } = {}) {
+      const name = mailJoinName(bot ?? "");
+      if (name === "" || !Number.isFinite(at)) return;
+      const key = keyOf(noteId, note);
+      const threadClause = thread === null ? "" : " AND thread_key = ?";
+      sql.exec(`UPDATE ws_ask_states SET seen_at = ?, seen_by = ? WHERE bot = ? AND note_key = ? AND done_at IS NULL AND seen_at IS NULL AND sent_at <= ?${threadClause}`, at, by, name, key, at, ...(thread === null ? [] : [threadKeyOf(thread)]));
+      if (by === "webhook") sql.exec(`DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ?${threadClause}`, name, key, ...(thread === null ? [] : [threadKeyOf(thread)]));
+    },
+    /** `bot` acked the ask in its thread (`[ack]`): accepted, and plainly seen. */
+    accepted(bot, { noteId = null, note = "" }, thread, at = now()) {
+      const name = mailJoinName(bot ?? "");
+      if (name === "" || !Number.isFinite(at)) return;
+      sql.exec("UPDATE ws_ask_states SET accepted_at = COALESCE(accepted_at, ?), seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, 'ack') WHERE bot = ? AND note_key = ? AND thread_key = ? AND done_at IS NULL AND sent_at <= ?", at, at, name, keyOf(noteId, note), threadKeyOf(thread), at);
+    },
+    /**
+     * The webhook's answer to a mail wake (`controlPlane/botMail.js`): a 2xx delivered it (seen); anything else, or no
+     * answer, did not, and the wake is tried again with backoff. A bot with no webhook (`hook: false`) has nothing to
+     * retry: its checks find the ask.
+     */
+    delivered({ bot, noteId = null, note, thread = null }, message, result) {
+      const name = mailJoinName(bot ?? "");
+      if (name === "" || typeof note !== "string") return;
+      const key = keyOf(noteId, note);
+      const threadKey = threadKeyOf(thread);
+      if (result?.ok === true) {
+        api.seen(name, { noteId, note }, { thread: threadKey, at: now(), by: "webhook" });
+        return;
+      }
+      if (result?.hook === false) return;
+      const was = all(sql.exec("SELECT attempts FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ?", name, key, threadKey))[0];
+      const attempts = Number(was?.attempts ?? 0);
+      if (attempts >= RETRY_BACKOFF_MS.length) {
+        sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ?", name, key, threadKey);
+        return;
+      }
+      sql.exec(
+        "INSERT INTO ws_ask_retry (bot, note_key, thread_key, message, attempts, next_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET message = excluded.message, attempts = excluded.attempts, next_at = excluded.next_at",
+        name,
+        key,
+        threadKey,
+        JSON.stringify(message),
+        attempts + 1,
+        now() + RETRY_BACKOFF_MS[attempts],
+      );
+      arm();
+    },
+    /** A mail wake was sent for this ask: its answer, when it comes, decides delivered or retry. */
+    track(target, message, reply) {
+      if (typeof reply?.then === "function") reply.then((result) => api.delivered(target, message, result)).catch(() => api.delivered(target, message, null));
+    },
+    /**
+     * Asks that left `bot`'s queue in this note are done when it answered or closed there, else dropped by the
+     * queue's limits and dead letters. Called after any clear or close, and on the alarm.
+     */
+    settle(bot = null, { noteId = null, note = "" } = {}, at = now()) {
+      const binds = [];
+      let filter = "";
+      if (bot !== null) {
+        filter += " AND bot = ?";
+        binds.push(mailJoinName(bot));
+      }
+      if (noteId !== null || note !== "") {
+        filter += " AND note_key = ?";
+        binds.push(keyOf(noteId, note));
+      }
+      const open = all(sql.exec(`SELECT * FROM ws_ask_states WHERE done_at IS NULL AND (dead_at IS NULL OR dead_reason = 'unseen')${filter}`, ...binds));
+      const dropped = [];
+      for (const row of open) {
+        if (queued(row.bot, row.note_key, row.thread_key) !== undefined) continue;
+        // Its note is gone: nothing is left to answer, and nothing to list.
+        if (pathOf(row) === null) {
+          sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'gone' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
+          continue;
+        }
+        if (answeredSince(row.bot, row.note_key, Number(row.sent_at)) || row.dead_at != null) {
+          sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'thread' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
+        } else if (Number(row.legacy) === 1) {
+          sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'dropped' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
+        } else {
+          dropped.push(deadLetter(row, at, "dropped"));
+        }
+      }
+      return dropped;
+    },
+    /** The dead-letter owner, or the delegate it escalated to, closed it here: it leaves their list. */
+    closeFor(owner, { noteId = null, note = "" }, at = now()) {
+      const name = mailJoinName(owner ?? "");
+      if (name === "") return 0;
+      const key = keyOf(noteId, note);
+      const dead = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE dead_owner = ? AND note_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", name, key))[0]?.n ?? 0;
+      const escalated = all(sql.exec("SELECT COUNT(*) AS n FROM ws_ask_states WHERE escalated_to = ? AND note_key = ? AND escalation_closed_at IS NULL", name, key))[0]?.n ?? 0;
+      sql.exec("UPDATE ws_ask_states SET dead_closed_at = ? WHERE dead_owner = ? AND note_key = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL", at, name, key);
+      sql.exec("UPDATE ws_ask_states SET escalation_closed_at = ? WHERE escalated_to = ? AND note_key = ? AND escalation_closed_at IS NULL", at, name, key);
+      return Number(dead) + Number(escalated);
+    },
+    /** When the alarm should next run for asks, or null when nothing waits. */
+    wake() {
+      const retry = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_ask_retry"))[0]?.at ?? null;
+      const unseen = all(sql.exec("SELECT MIN(CASE WHEN escalated_at IS NULL THEN limit_at ELSE escalated_at + ? END) AS at FROM ws_ask_states WHERE done_at IS NULL AND seen_at IS NULL AND dead_at IS NULL AND legacy = 0", DEAD_AFTER_MS))[0]?.at ?? null;
+      const times = [retry, unseen].filter((value) => typeof value === "number" && Number.isFinite(value));
+      return times.length === 0 ? null : Math.min(...times);
+    },
+    /**
+     * The alarm's turn: due webhook retries are sent again, asks that left the queue are settled, and unseen asks past
+     * their limits escalate or dead-letter. `{retried, escalated, dead}`, names and paths only.
+     */
+    run(at = now()) {
+      const retried = [];
+      for (const row of all(sql.exec("SELECT * FROM ws_ask_retry WHERE next_at <= ? ORDER BY next_at LIMIT 20", at))) {
+        const state = all(sql.exec("SELECT done_at, seen_at FROM ws_ask_states WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key))[0];
+        if (state === undefined || state.done_at != null || state.seen_at != null) {
+          sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key);
+          continue;
+        }
+        let message;
+        try {
+          message = JSON.parse(row.message);
+        } catch {
+          sql.exec("DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ? AND thread_key = ?", row.bot, row.note_key, row.thread_key);
+          continue;
+        }
+        // Held until the answer comes: a retry never fires twice while one is out.
+        sql.exec("UPDATE ws_ask_retry SET next_at = ? WHERE bot = ? AND note_key = ? AND thread_key = ?", at + RETRY_BACKOFF_MS[RETRY_BACKOFF_MS.length - 1], row.bot, row.note_key, row.thread_key);
+        const target = { bot: row.bot, noteId: row.note_key.startsWith("path:") ? null : row.note_key, note: message.note, thread: row.thread_key === "" ? null : row.thread_key };
+        try {
+          const reply = tell(message);
+          if (typeof reply?.then === "function") api.track(target, message, reply);
+          else api.delivered(target, message, reply ?? null);
+        } catch {
+          api.delivered(target, message, null);
+        }
+        retried.push({ bot: row.bot, note: message.note });
+      }
+      const dead = api.settle(null, {}, at);
+      const escalated = [];
+      const open = all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND seen_at IS NULL AND dead_at IS NULL AND legacy = 0 AND limit_at <= ?", at));
+      for (const row of open) {
+        if (row.escalated_at == null) {
+          const principal = principalOf(bots(), row.bot, { facts, areasRoot });
+          const delegate = principal === null ? null : delegateOfPrincipal(where(), principal);
+          // Nobody to escalate to (or the delegate is the bot that missed it): the hour to dead letter starts anyway.
+          const to = delegate !== null && delegate !== row.bot ? delegate : null;
+          sql.exec("UPDATE ws_ask_states SET escalated_at = ?, escalated_to = ? WHERE bot = ? AND note_key = ? AND thread_key = ?", at, to, row.bot, row.note_key, row.thread_key);
+          if (to !== null) escalated.push({ bot: row.bot, note: row.note, to });
+          continue;
+        }
+        if (at >= Number(row.escalated_at) + DEAD_AFTER_MS) dead.push(deadLetter(row, at, "unseen"));
+      }
+      prune(at);
+      return { retried, escalated, dead };
+    },
+    /**
+     * What `name` holds for others, in notes `sees` lets its own connection read: asks escalated to it as a delegate,
+     * and dead letters it owns. `[{kind: "escalation"|"dead_letter", bot, note, thread, from, at, reason?}]`.
+     */
+    heldBy(name, sees = () => false) {
+      const who = mailJoinName(name ?? "");
+      if (who === "") return [];
+      const items = [];
+      const rowsHeld = all(
+        sql.exec(
+          "SELECT * FROM ws_ask_states WHERE done_at IS NULL AND ((escalated_to = ? AND seen_at IS NULL AND dead_at IS NULL AND escalation_closed_at IS NULL) OR (dead_owner = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL)) ORDER BY sent_at",
+          who,
+          who,
+        ),
+      );
+      for (const row of rowsHeld) {
+        const path = pathOf(row);
+        if (path === null || !sees(path)) continue;
+        const dead = row.dead_at != null;
+        items.push({ kind: dead ? "dead_letter" : "escalation", bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, from: row.sender ?? null, at: Number(row.sent_at), ...(dead ? { reason: row.dead_reason } : {}) });
+      }
+      return items;
+    },
+    /**
+     * Where the asks `sender` sent stand, in notes `sees` lets its connection read: the ones not yet seen past their
+     * limit, escalated, dead-lettered or overdue. `[{bot, note, thread, state, escalatedTo?, dead?, dueAt?, overdue?}]`.
+     */
+    sentBy(sender, sees = () => false, at = now()) {
+      const who = mailJoinName(sender ?? "");
+      if (who === "") return [];
+      const out = [];
+      for (const row of all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND legacy = 0 ORDER BY sent_at"))) {
+        if (mailJoinName(row.sender ?? "") !== who) continue;
+        const overdue = row.due_at != null && at > Number(row.due_at);
+        if (row.escalated_at == null && row.dead_at == null && !overdue) continue;
+        const path = pathOf(row);
+        if (path === null || !sees(path)) continue;
+        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
+      }
+      return out;
+    },
+    /** One bot's asks in a note: `[{thread, state, dueAt}]`, for its check-in's lines. */
+    statesOf(bot, { noteId = null, note = "" }) {
+      return all(sql.exec("SELECT * FROM ws_ask_states WHERE bot = ? AND note_key = ? ORDER BY sent_at", mailJoinName(bot ?? ""), keyOf(noteId, note))).map((row) => ({ thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), dueAt: row.due_at == null ? null : Number(row.due_at), legacy: Number(row.legacy) === 1 }));
+    },
+  };
+  return api;
+}
+
+/**
+ * The bot queue (`botInbox.js`) with each ask's state kept beside it: the same methods, each telling `states` what it
+ * did. Mail asks only: a routine has its own missed mark (`areaRoutines.js`) and a comment its own items
+ * (`commentPings.js`).
+ *
+ * @param {ReturnType<import("./botInbox.js").botInbox>} inbox
+ * @param {ReturnType<typeof askStates>} states
+ * @param {any} sql
+ * @param {{rows?: any, arm?: () => void, now?: () => number}} deps
+ */
+export function withAskStates(inbox, states, sql, { rows = null, arm = () => {}, now = Date.now } = {}) {
+  const keyAt = (note) => {
+    const noteId = typeof rows?.byPath === "function" ? rows.byPath(note)?.noteId ?? null : null;
+    return { noteId: typeof noteId === "string" && noteId !== "" ? noteId : null, note };
+  };
+  return {
+    ...inbox,
+    add(entry) {
+      inbox.add(entry);
+      if (entry?.kind !== "mail" || typeof entry.bot !== "string" || typeof entry.note !== "string") return;
+      const row = all(sql.exec("SELECT legacy, at FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(entry.bot), keyOf(entry.noteId ?? null, entry.note), threadKeyOf(entry.thread ?? null)))[0];
+      if (row === undefined) return;
+      states.sent({ bot: entry.bot, noteId: entry.noteId ?? null, note: entry.note, thread: entry.thread ?? null, area: entry.area ?? null, from: entry.from ?? null, at: Number(row.at), text: entry.text ?? null, legacy: Number(row.legacy) === 1 });
+      // Its seen limit is a timer on the object's one alarm.
+      if (Number(row.legacy) !== 1) arm();
+    },
+    /**
+     * `bot` wrote in this note. An `[ack]` in a thread where a v2 ask waits for it accepts that ask and leaves it
+     * waiting (accepted is not done); any other line answers as the queue decides.
+     */
+    clear(bot, note, at, options = {}) {
+      if (options?.ack === true && typeof options.thread === "string" && options.thread !== "") {
+        const waiting = all(sql.exec("SELECT 1 AS hit FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'mail' AND legacy = 0 LIMIT 1", mailJoinName(bot ?? ""), keyOf(note?.noteId ?? null, note?.note ?? ""), options.thread));
+        if (waiting.length > 0) {
+          states.accepted(bot, note, options.thread, at);
+          return undefined;
+        }
+      }
+      const out = inbox.clear(bot, note, at, options);
+      states.settle(bot, note);
+      return out;
+    },
+    closeAsk(bot, note, at, options) {
+      const out = inbox.closeAsk(bot, note, at, options);
+      states.settle(bot, note);
+      return out;
+    },
+    closeThread(note, thread, at) {
+      const out = inbox.closeThread(note, thread, at);
+      states.settle(null, note ?? {});
+      return out;
+    },
+    close(bot, note, options) {
+      const out = inbox.close(bot, note, options);
+      states.settle(bot, note);
+      const held = states.closeFor(bot, note);
+      return held > 0 ? { ...out, closed: Number(out?.closed ?? 0) + held } : out;
+    },
+    read(bot, note, at = now()) {
+      const out = inbox.read(bot, note, at);
+      states.seen(bot, note, { at, by: "read" });
+      return out;
+    },
+    /** A check-in that returns an ask delivers it: seen. Each mail item carries its state and due time. */
+    check(bot, sees, at = now()) {
+      const items = inbox.check(bot, sees, at);
+      return items.map((item) => {
+        if (item?.kind !== "mail" || typeof item.note !== "string") return item;
+        const where = keyAt(item.note);
+        const thread = typeof item.thread === "string" ? item.thread : "";
+        states.seen(bot, where, { thread, at, by: "check" });
+        const state = states.statesOf(bot, where).find((each) => (each.thread ?? "") === thread);
+        return state === undefined ? item : { ...item, state: state.state, ...(state.dueAt !== null ? { dueAt: state.dueAt } : {}) };
+      });
+    },
+    /** The ask states, for the alarm, the check-in's held lists and the webhook's answers. */
+    states,
+  };
+}

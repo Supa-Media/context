@@ -423,6 +423,7 @@ test/areaRoutinesRoute.test.mjs
 test/botInbox.test.mjs
 test/botWake.test.mjs
 test/principals.test.mjs
+test/askStates.test.mjs
 test/botEvents.test.mjs
 test/botScorecard.test.mjs
 test/blankFields.test.mjs

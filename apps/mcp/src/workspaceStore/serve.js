@@ -304,9 +304,15 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       if (bot === "") return Response.json({ served: true, items: [] });
       const judge = judgeFor(rows, fields, store.members ?? null);
       const previousAt = store.areaRoutines.inbox.lastCheck(bot);
-      const items = store.areaRoutines.inbox.check(bot, (path) => judge.sees({ path }));
+      const sees = (path) => judge.sees({ path });
+      const items = store.areaRoutines.inbox.check(bot, sees);
+      // What it holds for others (escalations to it as a delegate, dead letters it owns) and where its own asks stand,
+      // each only in notes this reader may read (`askStates.js`, agent mail v2 changes 4-5).
+      const states = store.areaRoutines.inbox.states;
+      const held = states?.heldBy(bot, sees) ?? [];
+      const sent = states?.sentBy(bot, sees) ?? [];
       // Comments for the bot carry their words, read from notes this reader may read (`serveComments.js`).
-      return Response.json({ served: true, previousAt, items: [...botCommentItems(store, bot, (path) => judge.sees({ path })), ...items] });
+      return Response.json({ served: true, previousAt, items: [...botCommentItems(store, bot, sees), ...items], held, sent });
     }
     // A bot closes what waits for it in one note without answering there (`botInbox.js` `close`): only a note this
     // reader may read, and only for the bot the gateway found this connection bound as (`tools/notes/mail.js`).
