@@ -1,0 +1,219 @@
+/**
+ * Agent proposals, the gateway half (`src/proposals/`; `projects/projects-page-redesign/agent-proposals.md`, signed off
+ * by Steve Jobs 2026-12-05; `docs/decisions/gateway-protocol/agent-proposals.md`).
+ *
+ * The five tests the plan says must fail if it is reversed, each named for it, and the rules around them.
+ *
+ * Sabotage record (temporary local edits, reverted; each one fails the named test):
+ *   `holdProjectFields` no longer called from write.js           -> "an agent's write to priority under projects/ is held" fails
+ *   `settleProposal`'s console check dropped                      -> "an agent cannot approve..." fails
+ *   the gate run for every actor, flag or not                    -> "a person's write lands at once" fails
+ *   the records kept outside `.context/proposals/`                -> "export includes pending proposals" fails
+ * Tenant isolation is the workspace object itself (one per workspace, `docs/decisions/storage-and-credentials`): the
+ * isolation test proves the store, the tool, withdraw and the app's door each find nothing of another workspace's.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { toolWriteNote } from "../src/tools/notes/write.js";
+import { callTool } from "../src/tools/dispatch.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { PrivacyOverrides } from "../src/privacy/engine.js";
+import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+import { withServedTree } from "./servedTree.mjs";
+import {
+  NO_ANSWER,
+  PROPOSALS_PREFIX,
+  PROPOSAL_TTL_MS,
+  listProposals,
+  proposeField,
+  settleProposal,
+  withdrawProposal,
+} from "../src/proposals/fieldProposals.js";
+import { PROPOSALS_FLAG } from "../src/proposals/gate.js";
+import { handleProposals } from "../src/http/proposals.js";
+import { ACTIONS } from "../src/tools/v2/actions.js";
+import { isFlagId } from "../../../packages/shared/src/flags.cjs";
+
+const RULE = { prefix: "projects", vis: "team" };
+const NOTE = "projects/menu-costing.md";
+const BEFORE = "---\nstatus: to do\npriority: 5\nowner: \"@ada\"\n---\n# Menu costing\n\nPrice every dish.\n";
+
+const AGENT = { workspaceId: "wA", userId: "uSeyi", clientId: "claude", grantId: "gHermes", clientName: "Claude", flags: [PROPOSALS_FLAG] };
+const OTHER_AGENT = { ...AGENT, grantId: "gOther" };
+
+async function world(actor = AGENT) {
+  const store = withPrivacyAuthority(withServedTree(createMemoryStore()), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] },
+    async setAccess(change) {
+      return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
+    },
+  });
+  await store.put(NOTE, BEFORE);
+  store.actor = actor;
+  return store;
+}
+
+const write = (store, args) => toolWriteNote(store, "private", [RULE], new PrivacyOverrides(), args);
+const textOf = (result) => result.content.map((part) => part.text).join("\n");
+const read = async (store, key) => (await (await store.get(key))?.text()) ?? null;
+const etagOf = async (store, key) => (await store.get(key))?.etag;
+
+test("projects.agent-proposals is a real flag", () => {
+  assert.equal(isFlagId(PROPOSALS_FLAG), true);
+});
+
+test("an agent's write to priority under projects/ is held: the note is unchanged until a person approves", async () => {
+  const store = await world();
+  const etag = await etagOf(store, NOTE);
+  const result = await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 3"), expected_etag: etag });
+  assert.equal(result.isError, undefined, textOf(result));
+  assert.match(textOf(result), /^proposed: projects\/menu-costing\.md \(nothing written/);
+  assert.match(textOf(result), /proposed, waiting for a person: priority 3 \(was 5\), id p_[a-z0-9]{12}/);
+  assert.match(textOf(result), /an agent cannot approve/);
+  assert.equal(await read(store, NOTE), BEFORE, "the note is untouched");
+  assert.equal(await etagOf(store, NOTE), etag, "nothing was written");
+  const [held] = await listProposals(store);
+  assert.deepEqual([held.path, held.field, held.value, held.from, held.state], [NOTE, "priority", "3", "5", "pending"]);
+  assert.equal(held.proposer.grantId, "gHermes");
+});
+
+test("an agent's save that changes a held field and the body lands the body, keeping the field", async () => {
+  const store = await world();
+  const next = BEFORE.replace("status: to do", "status: done").replace("Price every dish.", "Price every dish twice.");
+  const result = await write(store, { path: NOTE, content: next, expected_etag: await etagOf(store, NOTE) });
+  assert.match(textOf(result), /^written: /, textOf(result));
+  assert.match(textOf(result), /proposed, waiting for a person: status done \(was to do\)/);
+  const now = await read(store, NOTE);
+  assert.match(now, /status: to do/);
+  assert.match(now, /Price every dish twice\./);
+});
+
+test("other fields, other folders and new notes land at once", async () => {
+  const store = await world();
+  const tagged = BEFORE.replace("owner: \"@ada\"", "owner: \"@ada\"\ntags: [food]");
+  assert.match(textOf(await write(store, { path: NOTE, content: tagged, expected_etag: await etagOf(store, NOTE) })), /^written: /);
+  await store.put("areas/kitchen.md", "---\npriority: 5\n---\n# Kitchen\n");
+  assert.match(textOf(await write(store, { path: "areas/kitchen.md", content: "---\npriority: 1\n---\n# Kitchen\n", expected_etag: await etagOf(store, "areas/kitchen.md") })), /^written: /);
+  assert.match(await read(store, "areas/kitchen.md"), /priority: 1/);
+  assert.match(textOf(await write(store, { path: "projects/new.md", content: "---\nstatus: to do\npriority: 1\n---\n# New\n" })), /^written: /);
+  assert.deepEqual(await listProposals(store), []);
+});
+
+test("an agent cannot approve or approve its own proposal: approval checks the acting identity is a person", async () => {
+  const store = await world();
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  const [held] = await listProposals(store);
+  // No tool and no action approves.
+  for (const family of Object.values(ACTIONS)) for (const [name, entry] of Object.entries(family)) {
+    assert.ok(!/approve|settle/.test(name), `action ${name}`);
+    assert.ok(entry.tool !== "agent_proposals" || name === "withdraw", `${name} reaches agent_proposals`);
+  }
+  // The store refuses anything but the app's own client, whoever it says it is.
+  for (const person of [{ userId: "uSeyi", clientId: "claude" }, { userId: "uSeyi", clientId: "context_texts" }, { userId: "", clientId: "context_console" }, null]) {
+    assert.deepEqual(await settleProposal(store, held.id, { action: "approve", person }), { ok: false, why: "not_person" });
+  }
+  // And the app's door refuses an AI client's session, before anything is read.
+  const asked = new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ id: held.id, action: "approve" }) });
+  const response = await handleProposals(asked, store, { actorClientId: "claude", actorUserId: "uSeyi", scope: "private", scopes: ["context:read", "context:write"] });
+  assert.equal(response.status, 403);
+  assert.equal((await listProposals(store))[0].state, "pending");
+  assert.equal(await read(store, NOTE), BEFORE);
+  // An agent's call with arguments that would approve is not one: agent_proposals takes only withdraw.
+  const tried = await callTool("agent_proposals", { approve: held.id }, store, "private");
+  assert.equal((await listProposals(store))[0].state, "pending", textOf(tried));
+});
+
+test("a person in the app approves or declines; the decline keeps its reason", async () => {
+  const store = await world();
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  await write(store, { path: NOTE, content: BEFORE.replace("owner: \"@ada\"", "owner: \"@bo\"") });
+  const [owner, priority] = await listProposals(store);
+  const session = { actorClientId: "context_console", actorUserId: "uSeyi", workspaceId: "wA", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
+  const post = (body, who = session) => handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify(body) }), store, who);
+  const listed = await (await post({ folder: "projects" })).json();
+  assert.deepEqual(listed.proposals.map((each) => each.field).sort(), ["owner", "priority"]);
+  // A reader cannot answer.
+  assert.equal((await post({ id: priority.id, action: "approve" }, { ...session, scopes: ["context:read"] })).status, 403);
+  const approved = await (await post({ id: priority.id, action: "approve" })).json();
+  assert.equal(approved.status, "approved");
+  const declined = await (await post({ id: owner.id, action: "decline", reason: "  Ada keeps it  " })).json();
+  assert.deepEqual([declined.status, declined.proposal.reason], ["declined", "Ada keeps it"]);
+  assert.equal((await post({ id: owner.id, action: "approve" })).status, 409, "answered once");
+  // Approving marks it answered; the app writes the field through its own path.
+  assert.equal(await read(store, NOTE), BEFORE);
+});
+
+test("a person's write lands at once: without the flag nothing is held, and the app's saves never pass the gate", async () => {
+  const store = await world({ ...AGENT, flags: [] });
+  const result = await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 2"), expected_etag: await etagOf(store, NOTE) });
+  assert.match(textOf(result), /^written: /);
+  assert.match(await read(store, NOTE), /priority: 2/);
+  assert.deepEqual(await listProposals(store), []);
+  // The app saves a person's change through `/files/write`, which holds nothing: the gate is only on the tools' write.
+  const { readFile } = await import("node:fs/promises");
+  const route = await readFile(new URL("../src/live/noteWriteRoute.js", import.meta.url), "utf8");
+  assert.ok(!/proposals\//.test(route), "the app's save route must not hold a person's change");
+});
+
+test("another workspace cannot read a proposal: each workspace's proposals are its own store's", async () => {
+  const mine = await world();
+  await write(mine, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  const [held] = await listProposals(mine);
+  const theirs = await world({ ...AGENT, workspaceId: "wB" });
+  assert.deepEqual(await listProposals(theirs), []);
+  assert.match(textOf(await callTool("agent_proposals", {}, theirs, "private")), /no proposals/);
+  assert.deepEqual(await withdrawProposal(theirs, held.id, { actor: theirs.actor }), { ok: false, why: "not_found" });
+  const session = { actorClientId: "context_console", actorUserId: "uSeyi", workspaceId: "wB", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
+  const response = await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ id: held.id, action: "approve" }) }), theirs, session);
+  assert.equal(response.status, 404);
+  assert.equal((await listProposals(mine))[0].state, "pending");
+});
+
+test("export includes pending proposals: they are the workspace's own keys under .context/proposals/", async () => {
+  const store = await world();
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  const keys = [...store._dump?.().keys() ?? (await store.list({ prefix: "" })).objects.map((o) => o.key)];
+  const kept = keys.filter((key) => key.startsWith(".context/proposals/"));
+  assert.equal(kept.length, 1, keys.join(", "));
+  assert.ok(kept[0].startsWith(PROPOSALS_PREFIX));
+  const record = JSON.parse(await read(store, kept[0]));
+  assert.deepEqual([record.path, record.field, record.value, record.state], [NOTE, "priority", "1", "pending"]);
+  assert.ok(!JSON.stringify(record).includes("Price every dish"), "a record holds no note text");
+});
+
+test("an agent reads and withdraws only its own proposals", async () => {
+  const store = await world();
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  const [held] = await listProposals(store);
+  const fetched = textOf(await callTool("agent_proposals", {}, store, "private"));
+  assert.match(fetched, new RegExp(`${held.id} · ${NOTE} · priority 1 \\(was 5\\) · waiting for a person`));
+  store.actor = OTHER_AGENT;
+  assert.match(textOf(await callTool("agent_proposals", {}, store, "private")), /no proposals/);
+  assert.equal((await callTool("agent_proposals", { withdraw: held.id }, store, "private")).isError, true);
+  store.actor = AGENT;
+  assert.match(textOf(await callTool("agent_proposals", { withdraw: held.id }, store, "private")), /^withdrawn: /);
+  assert.equal((await listProposals(store))[0].state, "withdrawn");
+});
+
+test("two proposals for the same field merge, the newest winning", async () => {
+  const store = await world();
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  store.actor = OTHER_AGENT;
+  const result = await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 2") });
+  assert.match(textOf(result), /replacing the earlier proposal/);
+  const all = await listProposals(store);
+  assert.equal(all.length, 1);
+  assert.deepEqual([all[0].value, all[0].from, all[0].proposer.grantId], ["2", "5", "gOther"]);
+});
+
+test("a proposal nobody answers in 14 days is declined with the reason No answer", async () => {
+  const store = await world();
+  const made = await proposeField(store, { path: NOTE, field: "status", value: "done", from: "to do", proposer: { grantId: "gHermes" }, now: 1_000 });
+  assert.equal(made.record.expires_at, 1_000 + PROPOSAL_TTL_MS);
+  assert.equal((await listProposals(store, { now: 1_000 + PROPOSAL_TTL_MS - 1 }))[0].state, "pending");
+  const [aged] = await listProposals(store, { now: 1_000 + PROPOSAL_TTL_MS });
+  assert.deepEqual([aged.state, aged.reason], ["declined", NO_ANSWER]);
+  // And kept for its agent to read for 14 more days, then dropped.
+  assert.equal((await listProposals(store, { now: 1_000 + 2 * PROPOSAL_TTL_MS + 1 })).length, 0);
+});

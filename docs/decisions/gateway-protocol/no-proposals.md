@@ -27,3 +27,8 @@ a proposal tool returns is `propose_note is no longer a tool` (and its three
 siblings) in `apps/mcp/test/archiveAndChatHistory.test.mjs`, and the app's
 assistant losing its writes fails `the app's own assistant is offered the same
 writes a text is` in `apps/mcp/test/agent.test.mjs`.
+
+Narrowed on 2026-12-05 (Steve Jobs's sign-off, behind `projects.agent-proposals`): an agent's change to a
+project's rank, owner, status or area is held as a field proposal a person answers on the project's row, so the screen
+to review it now exists. Whole-note proposals and the four tools above stay gone. See
+[agent proposals](./agent-proposals.md).

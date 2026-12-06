@@ -171,6 +171,8 @@ const KEYWORDS = {
   "changes:": { name: "list_changes", action: "changes", copy: ["limit", "reads"] },
   // The comments for this connection's person (`apps/mcp/src/tools/commentsList.js`): args { filter, limit }.
   "comments:": { name: "list_comments", action: "comments", copy: ["filter", "limit"] },
+  // An agent's own proposals, held for a person (`apps/mcp/src/proposals/tool.js`).
+  "proposals:": { name: "agent_proposals", action: "proposals", copy: [] },
   "links:": { name: "list_links", action: "links", copy: [] },
   "vault:": { name: "vault_list", action: "vault", copy: [] },
   "plugins:": { name: "list_plugins", action: "plugins", copy: [] },
