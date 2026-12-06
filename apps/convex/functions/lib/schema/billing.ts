@@ -39,7 +39,9 @@ export const billingTables = {
    * picked at random, because one row every concurrent report patched was a
    * write conflict (Sentry CONTEXT-LC-MOBILE-2D). Shard 0 is stored with no
    * `shard`, so every row written before the split is shard 0. Every reader
-   * sums the rows it finds, never assumes one per key.
+   * sums the rows it finds, never assumes one per key. A finished day is
+   * folded back to one row per key by an hourly job
+   * (`functions/usageFold.ts`), so only today stays split.
    */
   usageDaily: defineTable({
     /** `YYYY-MM-DD`, UTC. The bucket, and half the identity of the row. */
@@ -58,7 +60,10 @@ export const billingTables = {
     // The writer's exact-key read: one shard's row, so a write to another
     // shard is outside the range this mutation read and does not conflict.
     .index("by_day_metric_workspace_shard", ["day", "metric", "workspaceId", "shard"])
-    .index("by_metric_day", ["metric", "day"]),
+    .index("by_metric_day", ["metric", "day"])
+    // The fold's read: a past day's shard rows, which `functions/usageFold.ts`
+    // adds into shard 0 so a finished day is one row per key again.
+    .index("by_shard_day", ["shard", "day"]),
 
   /**
    * Premium usage analytics: what crossed the MCP boundary, by hour, agent and
