@@ -24,6 +24,17 @@ const labSearchGraph = (config = SEARCH_CONFIG) => ({
 });
 
 /**
+ * A step with every setting main's step has: a draft from a Lab built before a setting was added (Tex's Worker and the
+ * gateway deploy on their own clocks) names none of it, and the step then reads main's value, as it did before the
+ * setting existed. A setting the draft does name is kept as it is, and checked like any other.
+ */
+function withMainSettings(node) {
+  const main = SEARCH_CONFIG.nodes.find((n) => n.id === node.id);
+  if (!main?.settings) return node;
+  return { ...node, settings: { ...copy(main.settings), ...(node.settings ?? {}) } };
+}
+
+/**
  * A draft's search steps as a search config, or null when the draft holds none (it then searches as main does). Only
  * the fields search's file keeps survive, so the Lab's own fields never reach it.
  */
@@ -35,7 +46,7 @@ function searchConfigFromDraft(graph) {
   return {
     [VERSION_KEY]: SEARCH_CONFIG[VERSION_KEY],
     about: SEARCH_CONFIG.about,
-    nodes: nodes.map((n) => pick(n, NODE_KEYS)),
+    nodes: nodes.map((n) => withMainSettings(pick(n, NODE_KEYS))),
     edges: edges.map((e) => pick(e, EDGE_KEYS)),
   };
 }
