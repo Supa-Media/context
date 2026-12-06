@@ -379,3 +379,23 @@ mail, not who may read the note), or watching only the gateway's comment tool
 (the app's comments would reach nobody). Tests:
 `apps/mcp/test/commentTags.test.mjs`, `apps/convex/__tests__/botHooks.test.ts`
 ("a comment that tagged a bot") and `apps/mobile/__tests__/mentionBots.test.ts`.
+
+## An ask still unread wakes its bot once more
+
+Agent mail v2, change 9, the webhook half (approved by Seyi, 2026-12-05 7:10 PM
+ET, in @supa `projects/agent-mail-v2/doc.md`): new mail wakes the bot. Each ask
+is still told once as it lands (`type: "mail"`, `"routine"` or `"comment"`),
+and the 5-minute check stays. Added: an ask owed an answer (`isOwedAsk`) that
+arrived in the last hour and is still unread by its bot five minutes later
+wakes the bot's webhook with one `type: "wake"` call, on the workspace
+object's alarm, never on a save or a send
+(`apps/mcp/src/workspaceStore/botWake.js`). The call names only the bot and
+says to run its own check (`orient { for, check: true }`): no note, area or
+thread, so it shows nothing the bot's check would not show it at its own
+clearance. One wake covers every ask waiting then; the same asks never wake it
+twice; a later ask starts a new wake, at least five minutes after the last;
+at most 20 bots per alarm run. A bot with no webhook is nobody to call. What a
+simplification would cost: calling on every save (work on the send path, and a
+burst of calls per line), or waking for the whole backlog (every bot called at
+launch for old asks). Tests: `apps/mcp/test/botWake.test.mjs` and
+`apps/convex/__tests__/botHooks.test.ts` ("a wake names only the bot").

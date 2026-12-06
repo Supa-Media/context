@@ -53,6 +53,7 @@ import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
 import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
+import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
@@ -105,7 +106,7 @@ export class WorkspaceStore {
       // An owed member write waits its retry, whatever Tex arms the one alarm for.
       // So does an index build with changes still waiting (`workspaceStore/indexBuild.js`): the earlier of the two.
       const otherWake = () => {
-        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
+        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
         const set = times.filter((at) => typeof at === "number");
         return set.length === 0 ? null : Math.min(...set);
       };
@@ -216,7 +217,8 @@ export class WorkspaceStore {
       const sent = createControlPlane(this.env)
         .botMail(workspaceId, message)
         .then((result) => {
-          if (result?.ok !== true) log("bot_wake_not_taken", { workspaceId, kind: message.type ?? "mail", status: Number(result?.status ?? 0) });
+          // A wake for a bot with no webhook (status 0) is nobody to call, not a failure.
+          if (result?.ok !== true && !(message.type === "wake" && Number(result?.status ?? 0) === 0)) log("bot_wake_not_taken", { workspaceId, kind: message.type ?? "mail", status: Number(result?.status ?? 0) });
           return result ?? null;
         })
         .catch((error) => {
@@ -235,6 +237,8 @@ export class WorkspaceStore {
       arm: () => this.tex().arm(),
     });
     store.areaRoutines = routines;
+    // An ask still unread after its first call wakes its bot's webhook once more, on the alarm (`workspaceStore/botWake.js`).
+    store.botWake = botWake(sql, { inbox: routines.inbox, tell: tellBot, arm: () => this.tex().arm() });
     botMail = botMailWatch(sql, {
       rows,
       objects,
@@ -243,6 +247,7 @@ export class WorkspaceStore {
       tell: (message) => {
         const workspaceId = rows.workspaceId();
         if (workspaceId === null) return;
+        store.botWake.told();
         const sent = createControlPlane(this.env)
           .botMail(workspaceId, message)
           .catch((error) => log("bot_mail_failed", { workspaceId, reason: String(error?.reason ?? "unknown") }));
@@ -362,6 +367,15 @@ export class WorkspaceStore {
         store.areaRoutines.run();
       } catch (error) {
         console.log(JSON.stringify({ event: "area_routines_failed", reason: String(error?.name ?? "Error") }));
+      }
+    }
+    // Bots whose asks still wait unread after their first call, woken once more (`workspaceStore/botWake.js`).
+    const botWakeAt = store.botWake.wake();
+    if (botWakeAt !== null && botWakeAt <= Date.now()) {
+      try {
+        store.botWake.run();
+      } catch (error) {
+        console.log(JSON.stringify({ event: "bot_wake_failed", reason: String(error?.name ?? "Error") }));
       }
     }
     // The comment email digest that is owed now (`workspaceStore/commentEmailRun.js`); a failure waits its retry.
