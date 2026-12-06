@@ -16,6 +16,7 @@ import {
   proposalFor,
   proposalWords,
   proposalsOf,
+  sameAsk,
   settleAnswerOf,
   type AgentProposal,
 } from "../features/console/files/folderPage/projects/agentProposals";
@@ -110,6 +111,11 @@ describe("approvePlans", () => {
     expect(same).toEqual([{ ok: false, problem: "projects/a already has that rank." }]);
   });
 
+  test("a rank written as the List reads it, \"#2\", is placed like \"2\"", () => {
+    const rows = [row("a", "1"), row("b", "2"), row("c", "3")];
+    expect(writes(approvePlans(rows, rows[2]!, proposal({ value: "#2" }), STAMP)).map(([path]) => path)).toEqual(["projects/c/overview.md", "projects/b/overview.md"]);
+  });
+
   test("a rank the List cannot place is refused, never written", () => {
     const rows = [row("a", "1"), row("c", "2")];
     const plans = approvePlans(rows, rows[1]!, proposal({ value: "p0" }), STAMP);
@@ -134,6 +140,15 @@ describe("alreadyHeld", () => {
     expect(alreadyHeld(approvePlans(rows, rows[1]!, proposal({ value: "1" }), STAMP))).toBe(false);
     expect(alreadyHeld(approvePlans(rows, rows[1]!, proposal({ value: "p0" }), STAMP))).toBe(false);
     expect(alreadyHeld([])).toBe(false);
+  });
+});
+
+describe("sameAsk", () => {
+  test("a newer proposal merged into the same id is a different ask", () => {
+    expect(sameAsk(proposal({ value: "3" }), proposal({ value: " 3 " }))).toBe(true);
+    expect(sameAsk(proposal({ value: "3" }), proposal({ value: "2" }))).toBe(false);
+    expect(sameAsk(proposal({ field: "owner", value: ["@bo"] }), proposal({ field: "owner", value: ["@bo"] }))).toBe(true);
+    expect(sameAsk(proposal({ field: "owner", value: null }), proposal({ field: "owner", value: "" }))).toBe(false);
   });
 });
 

@@ -63,7 +63,7 @@ import { wroteMessage } from "../tasks/taskEdits";
 import { percentOf, ownersOf, rankOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
-import { alreadyHeld, approvedMessage, approvePlans, changeWords, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
+import { alreadyHeld, approvedMessage, approvePlans, changeWords, sameAsk, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
 import { ProposalAsk } from "./ProposalAsk";
 import type { ProposalsView } from "./useAgentProposals";
 
@@ -184,9 +184,14 @@ export function RankedList(props: RankedListProps) {
     const view = props.proposals;
     const performMany = props.performMany;
     if (view == null || performMany == null) return;
-    const pending = await view.stillPending(proposal);
-    if (pending !== true) {
-      void performMany([{ ok: false, problem: settleProblem(pending === false ? "answered" : "failed") }], () => "");
+    const fresh = await view.stillPending(proposal);
+    if (fresh === false || fresh === null) {
+      void performMany([{ ok: false, problem: settleProblem(fresh === false ? "answered" : "failed") }], () => "");
+      return;
+    }
+    // A newer proposal merged into this one since the row was drawn: approve only what the person saw (Bug Basher).
+    if (!sameAsk(fresh, proposal)) {
+      void performMany([{ ok: false, problem: `${proposal.by ?? "The agent"} changed it to ${changeWords(fresh)}. Look again, then approve.` }], () => "");
       return;
     }
     const plans = approvePlans(items, item, proposal, stamp);
