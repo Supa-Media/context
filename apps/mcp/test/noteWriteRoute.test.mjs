@@ -1,6 +1,7 @@
 // The app saving a whole note through the gateway, into the workspace object (`live/noteWriteRoute.js`).
 //
-// 2026-11-24 (Dev): "if we could migrate off and just use what the mcp uses that would be great", behind a flag.
+// 2026-11-24 (Dev): "if we could migrate off and just use what the mcp uses that would be great", behind a flag
+// (`files.app-saves-in-objects`, launched to everyone and deleted on 2026-12-07).
 // Until then the app's whole-note saves (a new note, the offline outbox's drain) went through the control plane's
 // `files.writeNote`, so a note's text passed through Convex. These cases send what the app sends and check that the
 // save keeps that action's rules exactly, since the outbox depends on them, and that what the route does not settle
@@ -13,8 +14,7 @@
 //  3. The client check dropped → "only the app's own client saves here" fails.
 //  4. `canSee` dropped → "a note held back is answered as a missing one…" fails (the member's save lands).
 //  5. `tier: inherited` replaced by `tier: "private"` → "a new note takes its folder's access…" fails.
-//  6. The flag check dropped → "a person without the flag…" fails.
-//  7. `flags` dropped from the session `sessionFromPayload` builds (`session.js`) → "a save over a note…" fails.
+//  6. A flag check put back in `handleNoteWrite` → "a save over a note…" fails (the session holds no flags).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -33,9 +33,8 @@ import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
-import { APP_SAVES_FLAG, CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
+import { CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
-import { isFlagId } from "../../../packages/shared/src/flags.cjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
 let DatabaseSync = null;
@@ -127,7 +126,7 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ notesHome = "object", flags = [APP_SAVES_FLAG] } = {}) {
+async function world({ notesHome = "object" } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -145,7 +144,7 @@ async function world({ notesHome = "object", flags = [APP_SAVES_FLAG] } = {}) {
     { grantId: "gClaude", clientId: "claude", clientName: "Claude", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
   ]);
   await access.setHome(ACCESS_HOMES.OBJECT);
-  await access.flags.put({ flags, at: 1 });
+  await access.flags.put({ flags: [], at: 1 });
   const client = workspaceClient(env, PWID);
   await client.setHome("object");
   await client.setEncryption("none");
@@ -218,9 +217,8 @@ const TODO_KEY = "notes/0199a000-0000-7000-8000-000000000001.md";
 const SECRET_KEY = "notes/0199a000-0000-7000-8000-000000000003.md";
 const NOT_SERVED = { status: 409, body: { error: "not_object" } };
 
-test("the save's address is never read as a workspace name, and its flag is a real one", () => {
+test("the save's address is never read as a workspace name", () => {
   assert.deepEqual(splitWorkspacePath(NOTE_WRITE_PATH), { slug: null, path: NOTE_WRITE_PATH });
-  assert.equal(isFlagId(APP_SAVES_FLAG), true);
 });
 
 test("a save over a note, from the version the app read, lands in the object and the next open reads it", { skip }, withBucket(async () => {
@@ -295,15 +293,8 @@ test("only the app's own client saves here; an AI client saves with write_note",
   assert.equal(await stored(w, TODO_KEY), "# Todo\n\nBuy milk.\n");
 }));
 
-test("a person without the flag is handed to the control plane, and nothing is written", { skip }, withBucket(async () => {
-  const w = await world({ flags: [] });
-  w.ns.ops.length = 0;
-  assert.deepEqual(await save(w, { path: "areas/plan.md", text: "# Plan\n" }), NOT_SERVED);
-  assert.ok(!w.ns.ops.includes("put"), w.ns.ops.join(", "));
-}));
-
-/** The handler alone, over a store whose object home is `home`; the session is the app's, with the flag. */
-const APP = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: PWID, actorClientId: "context_console", flags: [APP_SAVES_FLAG] };
+/** The handler alone, over a store whose object home is `home`; the session is the app's. */
+const APP = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: PWID, actorClientId: "context_console", flags: [] };
 const saveRequest = (body) => new Request("https://gateway.test/files/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 test("a workspace whose notes are not in its object yet is handed to the control plane, its object never asked", async () => {

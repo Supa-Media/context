@@ -90,3 +90,11 @@ carries them now; `noteWriteRoute.test.mjs` fails ("a save over a note…") if t
 - Letting any client save here would be a second `write_note` without its gates ("only the app's own client…").
 - A note a team reader may not see answers exactly as a missing one ("a note held back is answered as a missing
   one…").
+
+## Launched to everyone (2026-12-07)
+
+`files.app-saves-in-objects` launched to everyone and was deleted, code kept (off-Convex launch, the date Steve Jobs
+agreed, after the staff save-error read showed no new error class). Neither the app nor the gateway checks a flag:
+the app sends a Markdown save to the gateway whenever it knows the workspace's slug, and the gateway serves it when the
+workspace's notes are in its object. Everything else still answers 409 `not_object` and goes to `files.writeNote` as
+before, so the control plane's save stays for what the route hands back. Rollback is a revert.

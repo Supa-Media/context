@@ -126,7 +126,7 @@ describe("one save", () => {
 });
 
 describe("the app's save, gateway first", () => {
-  function writer(options: { enabled: boolean; slug: string | null; answers: { status: number; body: unknown }[] }) {
+  function writer(options: { slug: string | null; answers: { status: number; body: unknown }[] }) {
     const convex: unknown[] = [];
     const sent: { url: string; init: RequestInit }[] = [];
     const write = gatewayFirstWriter({
@@ -134,7 +134,7 @@ describe("the app's save, gateway first", () => {
         convex.push(args);
         return { ...WRITTEN, etag: "from-convex" };
       }) as never,
-      route: async () => ({ on: options.enabled, slug: options.slug }),
+      route: async () => ({ slug: options.slug }),
       token: async (_workspace, refresh) => token(refresh),
       endpoint: "https://gateway.test/mcp",
       fetchImpl: fakeFetch(options.answers, sent),
@@ -143,39 +143,32 @@ describe("the app's save, gateway first", () => {
   }
   const args = { workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", expectedEtag: "c2.doc.rev1" } as never;
 
-  test("without the flag, the control plane saves it and the gateway is never asked", async () => {
-    const { write, convex, sent } = writer({ enabled: false, slug: "alice", answers: [{ status: 200, body: WRITTEN }] });
-    expect((await write(args)).etag).toBe("from-convex");
-    expect([convex.length, sent.length]).toEqual([1, 0]);
-  });
-
-  test("with the flag, the gateway saves it and the control plane is never asked", async () => {
-    const { write, convex, sent } = writer({ enabled: true, slug: "alice", answers: [{ status: 200, body: WRITTEN }] });
+  test("the gateway saves it and the control plane is never asked", async () => {
+    const { write, convex, sent } = writer({ slug: "alice", answers: [{ status: 200, body: WRITTEN }] });
     expect((await write(args)).etag).toBe(WRITTEN.etag);
     expect([convex.length, sent[0].url]).toEqual([0, URL_]);
   });
 
   test("a sheet goes straight to the control plane, which is the only one that saves it", async () => {
-    const { write, convex, sent } = writer({ enabled: true, slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
+    const { write, convex, sent } = writer({ slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
     await write({ workspaceId: "ws1", path: "areas/plan.csv", text: "name\n", expectedEtag: "e1" } as never);
     expect([convex.length, sent.length]).toEqual([1, 0]);
   });
 
   test("a workspace whose slug is not known yet is saved by the control plane", async () => {
-    const { write, convex, sent } = writer({ enabled: true, slug: null, answers: [] });
+    const { write, convex, sent } = writer({ slug: null, answers: [] });
     await write(args);
     expect([convex.length, sent.length]).toEqual([1, 0]);
   });
 
   test("handed back, the same save goes to the control plane, unchanged", async () => {
-    const { write, convex } = writer({ enabled: true, slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
+    const { write, convex } = writer({ slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
     await write(args);
     expect(convex).toEqual([args]);
   });
 
   test("the offline outbox parks a gateway conflict exactly as a control plane one, with the version Keep mine sends against", async () => {
     const { write, convex } = writer({
-      enabled: true,
       slug: "alice",
       answers: [{ status: 409, body: { error: "conflict", code: "CONFLICT", message: "That file changed somewhere else while you were editing it.", currentEtag: "raw-9" } }],
     });
@@ -186,7 +179,7 @@ describe("the app's save, gateway first", () => {
   });
 
   test("the outbox's offline failure is retried later, never saved through the control plane meanwhile", async () => {
-    const { write, convex } = writer({ enabled: true, slug: "alice", answers: [] });
+    const { write, convex } = writer({ slug: "alice", answers: [] });
     const send = queuedWriteSender(write as never);
     const outcome = await send("ws1", { path: "areas/plan.md", text: "# Plan\n", baseEtag: "c2.doc.rev1" } as PendingWrite);
     expect(outcome.kind).toBe("failed");
@@ -200,19 +193,18 @@ describe("whether a save goes to the gateway", () => {
     let clock = 0;
     const route = saveRouteReader(async () => {
       reads += 1;
-      return { flags: ["files.app-saves-in-objects"], slugs: new Map([["ws1", "alice"], ["ws2", "band"]]) };
+      return { slugs: new Map([["ws1", "alice"], ["ws2", "band"]]) };
     }, () => clock);
     const [one, two] = await Promise.all([route("ws1"), route("ws2")]);
-    expect([one, two]).toEqual([{ on: true, slug: "alice" }, { on: true, slug: "band" }]);
-    expect(await route("ws3")).toEqual({ on: true, slug: null });
+    expect([one, two]).toEqual([{ slug: "alice" }, { slug: "band" }]);
+    expect(await route("ws3")).toEqual({ slug: null });
     expect(reads).toBe(1);
     clock = SAVE_ROUTE_TTL_MS + 1;
     await route("ws1");
     expect(reads).toBe(2);
   });
 
-  test("is off when the answer cannot be had, or the flag is not the person's", async () => {
-    expect(await saveRouteReader(async () => { throw new Error("offline"); })("ws1")).toEqual({ on: false, slug: null });
-    expect(await saveRouteReader(async () => ({ flags: ["mail.in-notes"], slugs: new Map([["ws1", "alice"]]) }))("ws1")).toEqual({ on: false, slug: "alice" });
+  test("names no slug when the answer cannot be had, so the control plane saves it", async () => {
+    expect(await saveRouteReader(async () => { throw new Error("offline"); })("ws1")).toEqual({ slug: null });
   });
 });
