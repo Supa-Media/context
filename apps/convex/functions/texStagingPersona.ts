@@ -16,7 +16,8 @@ import { createWorkspaceHandler } from "./lib/workspaces/create";
 import { deploymentOffersFreeManaged, planFor } from "./lib/billing/plan";
 import { freeManagedRefusal, startFreeManagedHandler } from "./lib/billing/freeManaged";
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { internal } from "../_generated/api";
 
 export const personaIsTexLive = internalQuery({
   args: { userId: v.string() },
@@ -58,6 +59,54 @@ export const setUp = internalMutation({
  */
 async function startStorage(ctx: MutationCtx, userId: Id<"users">, workspaceId: Id<"workspaces">): Promise<void> {
   if (!deploymentOffersFreeManaged()) return;
-  if ((await freeManagedRefusal(ctx, workspaceId, await planFor(ctx, workspaceId))) !== null) return;
+  const plan = await planFor(ctx, workspaceId);
+  // Started before but no bucket yet (an attempt that failed or never ran): try provisioning again. It adopts a bucket
+  // already made under this workspace's name, so a second attempt is safe (`provisionManagedStorage`).
+  if (plan?.freeManaged === true && plan.managedStorage === true && !(plan.managedProvisioning === "running" && Date.now() - (plan.managedProvisioningAt ?? 0) < 10 * 60_000) && (await bindingOf(ctx, workspaceId)) === null) {
+    await ctx.scheduler.runAfter(0, internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId });
+    return;
+  }
+  if ((await freeManagedRefusal(ctx, workspaceId, plan)) !== null) return;
   await startFreeManagedHandler(ctx, userId, workspaceId);
 }
+
+async function bindingOf(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
+  return await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
+}
+
+/**
+ * Where the staging test account's storage stands, for `tex-staging-persona.yml` mode `status`: statuses and error codes
+ * only, never an id, an address or a bucket name (this repository's Actions logs are public).
+ */
+export const status = internalQuery({
+  args: {},
+  returns: v.any(),
+  handler: async (ctx) => {
+    const address = texLiveEmail();
+    if (address === TEX_LIVE_FALLBACK_EMAIL) return { account: "TEX_LIVE_EMAIL unset" };
+    const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", address)).unique();
+    if (user === null) return { account: "none" };
+    const workspace = await ownedPersonalWorkspace(ctx, user._id);
+    if (workspace === null) return { account: "found", workspace: "none" };
+    const plan = await planFor(ctx, workspace._id);
+    const binding = await bindingOf(ctx, workspace._id);
+    return {
+      account: "found",
+      workspace: "found",
+      freeManagedOffered: deploymentOffersFreeManaged(),
+      freeManagedRefusal: await freeManagedRefusal(ctx, workspace._id, plan),
+      plan:
+        plan === null
+          ? null
+          : {
+              status: plan.status ?? null,
+              managedStorage: plan.managedStorage ?? null,
+              freeManaged: plan.freeManaged ?? null,
+              provisioning: plan.managedProvisioning ?? null,
+              provisioningError: plan.managedProvisioningError ?? null,
+              provisioningAgeMinutes: plan.managedProvisioningAt ? Math.round((Date.now() - plan.managedProvisioningAt) / 60000) : null,
+            },
+      binding: binding === null ? null : { provider: binding.provider ?? null, status: binding.status ?? null, errorCode: binding.errorCode ?? null },
+    };
+  },
+});
