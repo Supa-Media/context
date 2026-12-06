@@ -39,7 +39,7 @@ import { faceFor } from "../taskFace";
 import { textOf, type ItemActions } from "../items";
 import { planGroupDrop, runGroupDrop, type GroupDropRun } from "../projects/dropPlans";
 import { rankedBy } from "../projects/rankMoves";
-import { daysAgo, healthOf, prsOf } from "../projects/projectFilters";
+import { daysAgo, healthOf } from "../projects/projectFilters";
 import { Pill, type PillTone } from "../../../../design/components/Pill";
 import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { prRefsOf, usePrStates, type PrInfo, type PrState } from "../projects/prState";
