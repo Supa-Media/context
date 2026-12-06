@@ -232,6 +232,11 @@ describe("staging reaches only the staging test account", () => {
     });
     const shown = await t.query(internal.functions.texStagingPersona.status, {});
     expect(shown).toMatchObject({ account: "found", workspace: "found", freeManagedOffered: true, binding: null, plan: { managedStorage: true, freeManaged: true, provisioning: "failed", provisioningError: "NOT_CONFIGURED" } });
+    expect(shown).toMatchObject({ door: { personaSetOnControlPlane: false, personaNamesThisAccount: false, texLivePersona: false, workspacesReached: 1 } });
+    vi.stubEnv("TEX_STAGING_PERSONA", `${made.userId} ${made.workspaceId}`);
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toMatchObject({ door: { personaSetOnControlPlane: true, personaNamesThisAccount: true, personaNamesThisWorkspace: true, texLivePersona: true, workspacesReached: 1 } });
+    expect(JSON.stringify(await t.query(internal.functions.texStagingPersona.status, {}))).not.toContain(made.userId);
+    vi.stubEnv("TEX_STAGING_PERSONA", "");
     expect(JSON.stringify(shown)).not.toContain(made.workspaceId);
     expect(JSON.stringify(shown)).not.toContain(made.userId);
     const scheduledBefore = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
