@@ -436,3 +436,48 @@ describe("named developers on the staging texting door", () => {
     }
   });
 });
+
+// Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
+// 1. `stagingBodyIsSimulatedGroup` not looking up who each phone is linked to: "the simulator's group…" fails.
+// 2. `/agent-texts/group` not opting in (`simulatedGroup`): the same test fails on its first pass.
+describe("the simulator's fictional group on the staging door", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("the simulator's group of the persona's fictional phones passes /agent-texts/group; nothing else does", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const MEMBER = "+12025550122";
+    const OTHERS_PHONE = "+12025550133";
+    const { persona } = await t.run(async (ctx) => {
+      const persona = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      const other = await ctx.db.insert("users", { email: "other@example.test" });
+      await ctx.db.insert("phoneLinks", { userId: persona, phone: PERSONA_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: OTHERS_PHONE, linkedAt: 1 });
+      return { persona };
+    });
+    const group = { line: "sim", groupId: `sim-group-${"a".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, MEMBER], mint: true };
+    const status = async (body: unknown) => await postOn(t, "/agent-texts/group", body, STAGING_SECRET);
+    // Unset: refused.
+    expect(await status(group)).toBe(403);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    expect([401, 403]).not.toContain(await status(group));
+    expect([401, 403]).not.toContain(await status({ ...group, command: { kind: "stop" } }));
+    // Someone else's linked phone, a real number, a real group's id, no phone of the persona's, a sharing command, a
+    // workspace named, or the persona no longer the test account: refused.
+    expect(await status({ ...group, participants: [PERSONA_PHONE, OTHERS_PHONE] })).toBe(403);
+    expect(await status({ ...group, sender: OTHERS_PHONE })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, "+12025551234"] })).toBe(403);
+    expect(await status({ ...group, groupId: "3f2b9c1e-0000-4000-8000-000000000000" })).toBe(403);
+    expect(await status({ ...group, sender: MEMBER, participants: [MEMBER] })).toBe(403);
+    expect(await status({ ...group, command: { kind: "invite", slug: "someone" } })).toBe(403);
+    expect(await status({ ...group, command: { kind: "share_mail", address: "a@example.test" } })).toBe(403);
+    expect(await status({ ...group, named: ["someone"] })).toBe(403);
+    vi.stubEnv("TEX_LIVE_EMAIL", "someone-else@example.test");
+    expect(await status(group)).toBe(403);
+    // No other route takes a simulated group.
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    expect(await postOn(t, "/agent-texts/group/name", group, STAGING_SECRET)).toBe(403);
+  });
+});
