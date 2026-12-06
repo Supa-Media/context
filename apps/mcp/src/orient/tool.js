@@ -302,7 +302,10 @@ export async function toolOrient(store, scope, rules, overrides, options = {}) {
   // A bot's cheap check-in: one line, or what is new and where (`botCheck.js`), never the full holder answer.
   // `check` as the word "true" too: some apps send a flag as text.
   const checking = options.check === true || options.check === "true";
-  if (checking && typeof options.for === "string" && options.for.trim() !== "") return await botCheckAnswer(store, options.for, async () => await holderAnswer(store, scope, rules, overrides, options.for));
+  if (checking && typeof options.for === "string" && options.for.trim() !== "") {
+    const full = async () => await holderAnswer(store, scope, rules, overrides, options.for);
+    return await botCheckAnswer(store, options.for, full, Date.now(), undefined, { wait: options.wait, cursor: options.cursor });
+  }
   if (typeof options.for === "string" && options.for.trim() !== "") {
     // A bot orienting for itself has checked in, even where its app dropped `check` (one connected before the
     // argument existed keeps its old list of arguments; Dev, 2026-11-27: Muse ran its 5-minute job and still read
