@@ -365,6 +365,9 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     const at = new Date().toISOString();
     const outcome = appendMail(text, { ...entry, at });
     if (outcome.error) return toolError(outcome.error);
+    // Sizes only, logged before the write so a call the isolate's memory limit kills still says how big its note was
+    // (`projects/context-mcp-memory`, 2026-12-05).
+    console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
     const written = await toolWriteNote(store, scope, rules, overrides, {
       path,
       content: comments.applyChanges(text, outcome.changes),

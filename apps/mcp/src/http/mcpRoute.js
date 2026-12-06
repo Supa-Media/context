@@ -26,6 +26,7 @@ import { callOf, mcpEntry } from "../mcp/mcpEntryPoint.js";
 import { laySavePhase } from "../mcp/phase.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
 import { judgeFor } from "../privacy/judge.js";
+import { countBehind, enterCall } from "./isolateLoad.js";
 
 export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   if (request.method !== "POST") return new Response(null, { status: 405 });
@@ -55,7 +56,14 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
   // Logged before the call runs, so a request the isolate's memory limit kills still names what it was: every other
   // line is written at the end, and a killed one writes none (`projects/context-mcp-memory`, 2026-12-05). The call's
   // name only (`callOf`: method, tool and a listed action), and the workspace's id, never what the caller wrote.
-  console.log(JSON.stringify({ event: "mcp_call_start", call: mcp.call, workspace: session.workspaceId }));
+  // With what else this isolate is running (`isolateLoad.js`), since Workers show no heap figure; ended by `mcp.done`.
+  const load = enterCall(mcp.call);
+  const finish = mcp.done.bind(mcp);
+  mcp.done = (response) => {
+    load.leave();
+    return finish(response);
+  };
+  console.log(JSON.stringify({ event: "mcp_call_start", call: mcp.call, workspace: session.workspaceId, ...load.fields }));
   const refusal = scopeRefusal(session, origin);
   if (refusal) return mcp.done(refusal);
   const openOnce = onceEach((target) => openOtherContext(mcp, target, env, controlPlane));
@@ -65,7 +73,7 @@ export async function serveMcp(request, workerEnv, ctx, { slug, origin }) {
     const refused = await mcp.step("recheck_session", () => recheckKeptSession(controlPlane, () => sessionOrRefusal(request, { slug, controlPlane, origin })));
     return mcp.done(refused ?? store);
   }
-  equip(mcp.watch(store), { session, env, controlPlane, ctx, request, origin, openOnce, mcp });
+  equip(mcp.watch(store), { session, env, controlPlane, ctx: countBehind(ctx), request, origin, openOnce, mcp });
   const response = await mcp.step("answer", () => handleMcp(request, store, session));
   return mcp.done(response);
   // MCP ENTRY POINT: end

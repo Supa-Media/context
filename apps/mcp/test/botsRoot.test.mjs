@@ -131,3 +131,30 @@ test("a bot card the caller cannot see is never named", async () => {
   assert.doesNotMatch(refused, /nora\/grok-bot/);
   assert.match(refused, /nobody's here/);
 });
+
+/**
+ * A mail send logs its note's size before it writes, so a send the isolate's memory limit kills still says how big
+ * its note was (`projects/context-mcp-memory`, 2026-12-05). Sizes only, never a line of the mail.
+ * Sabotage record (temporary local edit, reverted): the line removed from `mailNoteAt`; this test fails.
+ */
+test("a mail send logs its note's size before the write, and none of its words", async () => {
+  const { store } = await world({ ...NOTES, "areas/plan.md": "# Plan\n\nSome words.\n" });
+  const logged = [];
+  const log = console.log;
+  console.log = (line, ...rest) => {
+    logged.push(String(line));
+    log(line, ...rest);
+  };
+  let result;
+  try {
+    result = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "areas/plan.md", mail: { text: "secret words", to: "everyone" } });
+  } finally {
+    console.log = log;
+  }
+  assert.equal(result.isError, undefined, said(result));
+  const sizes = logged.filter((line) => line.includes('"mail_write_sizes"')).map((line) => JSON.parse(line));
+  assert.equal(sizes.length, 1);
+  assert.ok(sizes[0].note_chars > 0);
+  assert.equal(sizes[0].attempt, 0);
+  assert.doesNotMatch(JSON.stringify(sizes), /secret|plan\.md/);
+});
