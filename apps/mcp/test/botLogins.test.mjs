@@ -236,6 +236,26 @@ test("two bots on one connection each sign as themselves", async () => {
   assert.match(said(other), /not "pipeline"/);
 });
 
+// Agent mail v2 (changes 1 and 3, piece B): a several-bot connection that names no bot, and a new ask that names no
+// reader, are sent in the dry run, and the sender is told launch would refuse them and who the line reaches.
+test("a several-bot send that names no bot, and an ask to nobody, are sent and told the dry run", async () => {
+  const { store, text } = await world({ role: "editor", name: "@nora" });
+  for (const name of ["Grok Bot", "Reviewer"]) await toolSetArea(store, "team", RULES, new PrivacyOverrides(), { bind_bot: name });
+  const guessed = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/nora.md", mail: { topic: "Status A", text: "Done.", used: 0 } });
+  assert.equal(guessed.isError, undefined, said(guessed));
+  assert.match(said(guessed), /mail dry run: from Wed Dec 9 this connection is several bots \("grok-bot", "reviewer"\)/);
+  assert.match(said(guessed), /mail told: nobody by name/);
+  const unnamed = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/nora.md", mail: { topic: "Status B", text: "Can someone check?", kind: "ask", used: 0, as: "grok-bot" } });
+  assert.equal(unnamed.isError, undefined, said(unnamed));
+  assert.match(said(unnamed), /mail dry run: from Wed Dec 9 this ask names no reader/);
+  assert.doesNotMatch(said(unnamed), /several bots/, "as names the bot");
+  assert.equal((await mailOf(text, "bots/grok-bot/mail/nora.md")).at(-1).mailKind, "ask", "the dry run sends it");
+  const named = await toolMailNote(store, "team", RULES, new PrivacyOverrides(), { path: "bots/grok-bot/mail/nora.md", mail: { topic: "Status C", text: "Can you check?", kind: "ask", to: "reviewer", used: 0, as: "grok-bot" } });
+  assert.equal(named.isError, undefined, said(named));
+  assert.doesNotMatch(said(named), /dry run/);
+  assert.match(said(named), /mail told: reviewer/);
+});
+
 // The preview run of the test above (2026-11-27) found mail.as refused before the tool ran: "unknown argument
 // mail.as". The tool's own schema must take it, or a shared connection can never say which bot it is.
 test("write_note's schema takes mail.as", async () => {
