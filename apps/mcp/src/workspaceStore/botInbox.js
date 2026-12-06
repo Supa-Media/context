@@ -139,6 +139,18 @@ function backfillAddressed(sql) {
   // The move into `ws_bot_asks` (`moveLegacyQueue`) leaves out what is no longer owed.
 }
 
+/**
+ * The seat an ask was sent to (the area the bot held when asked, `botMail.js`), and the hand-over that moved it
+ * (`botHandover.js`: from which bot, when, and why). Null for asks kept before these columns, or never handed over.
+ */
+function addHandoverColumns(sql) {
+  const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_asks')")).map((column) => column.name);
+  if (!columns.includes("seat")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN seat TEXT");
+  if (!columns.includes("handed_from")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_from TEXT");
+  if (!columns.includes("handed_at")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_at INTEGER");
+  if (!columns.includes("handed_why")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_why TEXT");
+}
+
 /** Whether an item is unread: its bot has not read its note since its newest line. */
 const unread = (row) => row.read_at === null || row.read_at === undefined || Number(row.read_at) < Number(row.at);
 
@@ -165,6 +177,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   addDueColumn(sql);
   const events = botEvents(sql, { now });
+  addHandoverColumns(sql);
   moveLegacyQueue(sql);
 
   /** The items `bot` has waiting in one note at or before `at`, before they are cleared: what the log records. */
@@ -188,7 +201,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
      * (`isOwedAsk`) is kept; every line is still logged as asked, since the scorecard counts the notes too. A new line
      * in the thread of a legacy row makes it a v2 ask, its clock starting with that line.
      */
-    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null, threadKey = null, due = null }) {
+    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null, threadKey = null, due = null, seat = null }) {
       if (typeof bot !== "string" || bot === "" || typeof note !== "string" || note === "" || !BOT_INBOX_KINDS.includes(kind)) return;
       const name = mailJoinName(bot);
       const when = Number.isFinite(at) ? Math.min(at, now()) : now();
@@ -202,7 +215,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       const dueAt = Number.isFinite(due) ? Number(due) : null;
       if (isOwedAsk({ kind, note, addressed: mailAddressed, ask: askFlag })) {
         sql.exec(
-          "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due)",
+          "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due), seat = COALESCE(excluded.seat, ws_bot_asks.seat)",
           name,
           key,
           rowThreadKey,
@@ -216,6 +229,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
           itemThread,
           mailAddressed,
           dueAt,
+          seat,
         );
       }
       events.record({ bot: name, event: "asked", noteKey: key, note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
@@ -335,7 +349,9 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
         const legacy = Number(row.legacy ?? 0) === 1;
         const threaded = (row.kind === "comment" || row.kind === "mail" || row.kind === "doc") && typeof row.thread === "string" && row.thread !== "";
         const due = row.due === null || row.due === undefined ? null : Number(row.due);
-        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}) });
+        // An ask handed over from another bot says so, and why (`botHandover.js`): names only.
+        const handed = typeof row.handed_from === "string" && row.handed_from !== "" ? { handedFrom: row.handed_from, handedWhy: row.handed_why ?? null } : {};
+        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
       }
       return items;
     },

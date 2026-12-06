@@ -34,8 +34,27 @@ const when = (ms) => (typeof ms === "number" && Number.isFinite(ms) ? new Date(m
 const quoted = (value) => JSON.stringify(value);
 const routineName = (path) => withoutTextExtension(String(path).split("/").pop());
 
+/**
+ * A sender's ask handed on to another bot, as a line: which note and thread, from whom to whom, and why (`botHandover.js`).
+ * Paths, names and the reason only.
+ */
+function handoverLine(notice) {
+  const thread = typeof notice.thread === "string" && notice.thread !== "" ? ` (thread ${notice.thread})` : "";
+  const why = notice.why === "replaced" ? `${notice.from} was replaced in its seat` : `${notice.from} is offline past its checks`;
+  return `- your ask in ${notice.note}${thread} passed from ${notice.from} to ${notice.to}: ${why}`;
+}
+
 /** One item as a line: paths, names and times only, whatever else the item carries. */
 function itemLine(item, now = Date.now()) {
+  const [first, ...rest] = baseItemLine(item, now).split("\n");
+  // An ask this bot was handed, with why, and where to read its history first (`botHandover.js`).
+  const handed = typeof item.handedFrom === "string" && item.handedFrom !== ""
+    ? ` (handed over from ${item.handedFrom}, ${item.handedWhy === "replaced" ? "replaced in its seat" : "offline past its checks"}; read the thread's history first: fetch { id: ${quoted(item.note)}, args: { mail: true } })`
+    : "";
+  return [`${first}${handed}`, ...rest].join("\n");
+}
+
+function baseItemLine(item, now = Date.now()) {
   if (item.kind === "comment") return commentLine(item, now);
   if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
@@ -179,13 +198,15 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), cursor);
   const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
-  if (items.length === 0 && missed.length === 0) {
+  // A handed-over ask is news too: a check with only a handover notice is not "nothing new" (`botHandover.js`).
+  const handovers = (Array.isArray(answer.handovers) ? answer.handovers : []).filter((notice) => notice && typeof notice.note === "string");
+  if (items.length === 0 && missed.length === 0 && handovers.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 5 minutes.";
     return toolText([nothing, ...(cursor ? [cursor] : [])].join("\n"));
   }
   return toolText(
     [
-      ...(items.length ? [`${items.length} new for ${bot}:`, ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
+      ...(items.length + handovers.length ? [`${items.length + handovers.length} new for ${bot}:`, ...handovers.map(handoverLine), ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
       ...missed,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
       ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),

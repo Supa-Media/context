@@ -41,8 +41,16 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait 
       : () => cursors.newSince(name, base, sees) || botCommentItems(store, bot, sees).some((item) => Number(item.at) > start);
     ({ held } = await cursors.hold(ready, waitMs));
   }
+  // Asks whose bot is offline or was replaced move to a same-owner bot before this check reads them (`botHandover.js`).
+  try {
+    store.areaRoutines.handover?.sweep();
+  } catch {
+    // A sweep never fails a check-in.
+  }
   const items = [...botCommentItems(store, bot, sees), ...inbox.check(bot, sees)];
+  // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
+  const handovers = store.areaRoutines.handover?.noticesFor(bot, sees) ?? [];
   const cursor = cursors.cursor(name);
   const missed = after === null ? null : cursors.missed(name, after, sees, new Set(items.map((item) => item.note)));
-  return { served: true, previousAt, items, cursor, ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}) };
+  return { served: true, previousAt, items, cursor, ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}), ...(handovers.length > 0 ? { handovers } : {}) };
 }

@@ -35,6 +35,7 @@
 import mail from "../../../../packages/shared/src/mail.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
+import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
 import { mailRoute } from "./mailRoute.js";
 import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
@@ -44,6 +45,7 @@ import { isArchivedPath } from "../mail/archive.js";
 const { parseMail, SILENT_KINDS } = mail;
 const { mailJoinName } = areaBots;
 const { isNotePath } = fileKinds;
+const { holderOfArea } = mailRoles;
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** A line older than this, noticed only because its note's row landed or moved, is not news. */
@@ -116,11 +118,8 @@ export function botOfArea(propsJson) {
     const holder = word(properties.holder);
     return holder.startsWith("@") || holder.toLowerCase() === "tex" ? null : holder;
   }
-  const owner = word(properties.owner);
-  if (owner === null) return null;
-  const bot = owner.startsWith("@") ? word(properties.delegate) ?? word(properties.helper) : owner;
-  if (bot === null || bot.startsWith("@") || bot.toLowerCase() === "tex") return null;
-  return bot;
+  // The area's holder: one rule, shared with mail to a role (`mailRoles.cjs`, agent mail v2 change 8).
+  return holderOfArea(properties);
 }
 
 /**
@@ -261,7 +260,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const found = routines?.budget(area) ?? null;
     if (found !== null && routines.spent(found)) return;
     // Kept for a bot that checks in, whether or not a webhook takes it; never the message.
-    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread });
+    // The seat the holder was asked in, so a handover can see the seat was replaced (`botHandover.js`); a bot's own
+    // folder is no seat.
+    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread, seat: folderBot === null ? area : null });
     if (ask && !helper) until.keep({ bot, noteId, note: row.path, text: line.text, at, thread: line.thread });
     wake({ bot, area, note: row.path, from: line.from, ...threadOf(line) });
   }
