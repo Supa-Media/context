@@ -1,0 +1,58 @@
+# Sum the `file_op_egress` counts in Convex production logs, by operation kind.
+#
+# `files.runFileOperation` is most of Context's Convex Data Egress, and the
+# Usage page gives one total for it. Each file operation logs one counts-only
+# line (`functions/lib/filesFns/egressMeter.ts`): its kind, requests and body
+# bytes. This job reads recent logs plus a tail window and prints only those
+# sums per kind. Nothing else from a log line is read further or printed.
+#
+# Same rules as convex-prod-logs.yml, whose header explains them: manual only,
+# from main (the production key's environment), the script is the only path
+# to Convex, the subcommand is hard-coded, inputs are bounded integers passed
+# as environment variables, and nothing here can write to production.
+name: Convex prod egress
+
+on:
+  workflow_dispatch:
+    inputs:
+      history:
+        description: "How many recent log events to read before tailing (1-200). Default 200."
+        required: false
+        default: "200"
+        type: string
+      minutes:
+        description: "How long to tail new log events, in minutes (1-4). Default 3."
+        required: false
+        default: "3"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: convex-prod-egress
+  cancel-in-progress: false
+
+jobs:
+  logs:
+    name: Sum file operation egress
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Sum file_op_egress counts by kind
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          COMMAND: egress
+          HISTORY: ${{ inputs.history }}
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/convex-readonly.mjs

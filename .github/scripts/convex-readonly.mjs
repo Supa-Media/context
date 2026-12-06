@@ -23,7 +23,7 @@
 import { spawn } from "node:child_process";
 
 const CONVEX_VERSION = "1.31.3";
-const COMMANDS = new Set(["logs", "stats"]);
+const COMMANDS = new Set(["logs", "stats", "egress"]);
 const FUNCTION_FILTER = /^[A-Za-z0-9_/:.-]*$/;
 const MAX_OUTPUT_BYTES = 6_000_000;
 
@@ -155,6 +155,53 @@ function parseJsonl(text) {
     }
   }
   return events;
+}
+
+/**
+ * The `file_op_egress` counts in one entry's log lines (`functions/lib/filesFns/egressMeter.ts` writes them). Only the
+ * operation kind and three numbers are taken out; the rest of a log line is never read further, let alone printed.
+ */
+function egressCounts(event) {
+  const out = [];
+  const lines = Array.isArray(event.logLines) ? event.logLines : [];
+  for (const raw of lines) {
+    const text = typeof raw === "string" ? raw : Array.isArray(raw?.messages) ? raw.messages.join(" ") : "";
+    const match = /\{"event":"file_op_egress"[^{}]*\}/.exec(text);
+    if (!match) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(match[0]);
+    } catch {
+      continue;
+    }
+    const kind = typeof parsed.kind === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(parsed.kind) ? parsed.kind : "(other)";
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
+    out.push({ kind, requests: num(parsed.requests), bytes: num(parsed.bytes), unsized: num(parsed.unsized) });
+  }
+  return out;
+}
+
+function sumEgress(events) {
+  const byKind = new Map();
+  let first = Infinity;
+  let last = -Infinity;
+  for (const event of events) {
+    const t = Number(event.timestamp);
+    if (Number.isFinite(t)) {
+      first = Math.min(first, t);
+      last = Math.max(last, t);
+    }
+    for (const c of egressCounts(event)) {
+      const row = byKind.get(c.kind) ?? { kind: c.kind, ops: 0, requests: 0, bytes: 0, unsized: 0 };
+      row.ops += 1;
+      row.requests += c.requests;
+      row.bytes += c.bytes;
+      row.unsized += c.unsized;
+      byKind.set(c.kind, row);
+    }
+  }
+  const rows = [...byKind.values()].sort((a, b) => b.bytes - a.bytes);
+  return { rows, seconds: Number.isFinite(first) ? Math.max(0, last - first) : 0 };
 }
 
 function matchesFilter(event, filter) {
@@ -335,6 +382,25 @@ async function main() {
     return;
   }
 
+  if (command === "egress") {
+    console.log(
+      `Summing file_op_egress counts (operation kind, requests, body bytes) from production logs for ${minutes} minute(s). Nothing else from a log line is printed.`,
+    );
+    const result = await runCommand(statsLogsArgv, timeoutMs);
+    if (result.overflowed) fail("Convex CLI output was larger than the cap; refusing to print it.");
+    const { rows, seconds } = sumEgress(parseJsonl(result.stdout));
+    console.log(`Window covered by the entries read: ${Math.round(seconds)} s`);
+    if (rows.length === 0) {
+      console.log("No file_op_egress lines in this window.");
+      return;
+    }
+    console.log("kind  operations  requests  bytes  unsized");
+    for (const r of rows) console.log(`${r.kind}  ${r.ops}  ${r.requests}  ${r.bytes}  ${r.unsized}`);
+    const total = rows.reduce((a, r) => a + r.bytes, 0);
+    console.log(`total bytes  ${total}${seconds > 0 ? `  (about ${Math.round((total / seconds) * 86400 / 1e6)} MB/day at this rate)` : ""}`);
+    return;
+  }
+
   console.log(
     `Production function stats from the last ${history} successful and failed executions (${minutes} minute time limit).`,
   );
@@ -415,6 +481,18 @@ async function selfTest() {
   const lines = parseJsonl(capped.stdout).slice(0, 20).length;
   if (Date.now() - start > 15_000 || lines !== 20) throw new Error(`history cap did not stop the tail (lines=${lines})`);
   console.log("ok - history caps the lines and stops a tailing CLI");
+
+  const op = (kind, bytes, extra = "") => ({
+    kind: "Completion",
+    identifier: "files.js:runFileOperation",
+    timestamp: 100,
+    logLines: [`${extra}{"event":"file_op_egress","kind":"${kind}","requests":2,"bytes":${bytes},"unsized":0}`, "secret note text"],
+  });
+  const summed = sumEgress([op("write", 10), { ...op("write", 5), timestamp: 160 }, op("gmailDay", 100, "[LOG] "), op("bad kind!", 1)]);
+  const kinds = summed.rows.map((r) => `${r.kind}:${r.ops}:${r.bytes}`).join(",");
+  if (kinds !== "gmailDay:1:100,write:2:15,(other):1:1" || summed.seconds !== 60) throw new Error(`egress sums wrong: ${kinds} ${summed.seconds}`);
+  if (JSON.stringify(summed).includes("secret")) throw new Error("egress read kept other log text");
+  console.log("ok - egress sums file_op_egress by kind and keeps nothing else");
 }
 
 if (process.argv.includes("--self-test")) {
