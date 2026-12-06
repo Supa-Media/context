@@ -15,7 +15,7 @@ import { after, before, test } from "node:test";
 
 import { TexTextsStaging } from "../src/index.js";
 import { serveTexMcp, TEX_MCP_ACTION_PATH, TEX_MCP_CALL_PATH } from "../src/http/texMcpDoor.js";
-import { isStagingDeveloperSession, stagingDeveloperActionRefusal, stagingDeveloperRefusal, stagingDevelopersOf } from "../src/http/stagingDevelopers.js";
+import { isStagingDeveloperSession, narrowedToDeveloper, stagingDeveloperActionRefusal, stagingDeveloperRefusal, stagingDevelopersOf } from "../src/http/stagingDevelopers.js";
 import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
@@ -144,20 +144,30 @@ test("a named developer's share, send and delete calls are refused on staging, a
   stops passing rather than carrying staging into it." The narrowing on writes does not stand in for it: a read passes,
   and so do the four writes, in whatever context the call names.
 */
-test("a named developer whose connection reaches another workspace does not pass", () => {
+test("a named developer's session is narrowed to the one workspace, not refused for reaching another", () => {
   const env = { TEX_STAGING_DEVELOPERS: DEVELOPERS };
   const own = { actorUserId: "user_staging_dev", workspaceId: "ws_staging_dev", workspaces: [{ workspaceId: "ws_staging_dev" }] };
   assert.equal(isStagingDeveloperSession(own, env), true);
-  assert.equal(isStagingDeveloperSession({ ...own, workspaces: [...own.workspaces, { workspaceId: "ws_staging_other" }] }, env), false);
+  // Every account also reaches the pinned workspace (`@context-lc`), so refusing that session refuses them all --
+  // what #382 found for the persona. The reach is dropped instead, which is what bounds it: `sessionForContext`
+  // resolves a named context only from `session.workspaces`.
+  const reaching = { ...own, workspaces: [{ workspaceId: "ws_staging_dev" }, { workspaceId: "ws_staging_odev", slug: "stagingodev" }] };
+  assert.equal(isStagingDeveloperSession(narrowedToDeveloper(reaching, env), env), true);
+  assert.deepEqual(reaching.workspaces, [{ workspaceId: "ws_staging_dev" }], "narrowed in place, so the rest of the request cannot reach it");
+  // Nobody else's session is narrowed: it is left for the check to refuse.
+  const stranger = { actorUserId: "user_staging_odev", workspaceId: "ws_staging_odev", workspaces: [{ workspaceId: "ws_staging_odev" }, { workspaceId: "ws_staging_dev" }] };
+  assert.equal(isStagingDeveloperSession(narrowedToDeveloper(stranger, env), env), false);
+  assert.equal(stranger.workspaces.length, 2, "untouched");
+  assert.equal(isStagingDeveloperSession({ ...own, workspaces: [{ workspaceId: "ws_staging_other" }] }, env), false, "a session that reaches only elsewhere is refused");
 });
 
-test("staging refuses a developer's connection that reaches another workspace; production's door does not", async () => {
+test("staging serves a developer's connection that reaches another workspace, with that reach dropped", async () => {
   const env = { ...baseEnv(), TEX_STAGING_DEVELOPERS: DEVELOPERS };
   const { tools, ran } = toolsSpy();
   const call = () => rpc(TEX_MCP_CALL_PATH, REACHING_TOKEN, { name: "read_note", arguments: { path: "index.md" } });
-  assert.equal((await serveTexMcp(call(), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 403);
-  assert.deepEqual(ran, [], "nothing refused reached a handler");
-  assert.equal((await serveTexMcp(call(), env, ctx, { tools })).status, 200, "the same token still reads on production");
+  assert.equal((await serveTexMcp(call(), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT, legacy: true })).status, 200);
+  assert.deepEqual(ran, ["read_note"], "its own read is served");
+  assert.equal((await serveTexMcp(call(), env, ctx, { tools, legacy: true })).status, 200, "production's door is unchanged");
 });
 
 test("the refusals apply only to a session marked a staging developer", () => {

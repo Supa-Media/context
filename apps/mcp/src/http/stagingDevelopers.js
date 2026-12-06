@@ -50,6 +50,24 @@ export function isStagingDeveloperSession(session, env) {
   );
 }
 
+/**
+ * A named developer's session narrowed to the one workspace the list names, before the door checks it. Every account
+ * also reaches the pinned workspace (`@context-lc`, its own row), so refusing a session for reaching another refuses
+ * every real one -- what #382 found for the persona, and the shape this mirrors (`stagingPersona.js`
+ * `narrowedToPersona`). Dropping the other entries is what bounds the reach: `session.workspaces` is the only place
+ * `sessionForContext` resolves a named context from, so a `context: "@other"` call then refuses.
+ *
+ * Narrowed in place, so the rest of the request reads the same narrowed session, and only for a session whose own
+ * user and workspace a listed developer names; anyone else's is left for the check to refuse.
+ */
+export function narrowedToDeveloper(session, env) {
+  if (session === null || typeof session !== "object" || !Array.isArray(session.workspaces)) return session;
+  const named = stagingDevelopersOf(env).find((dev) => session.actorUserId === dev.userId && session.workspaceId === dev.workspaceId);
+  if (named === undefined) return session;
+  session.workspaces = session.workspaces.filter((entry) => entry?.workspaceId === named.workspaceId);
+  return session;
+}
+
 /** Whether a texts session ask names a named developer's personal workspace. */
 export function isStagingDeveloperWorkspace(workspaceId, env) {
   return typeof workspaceId === "string" && stagingDevelopersOf(env).some((dev) => dev.workspaceId === workspaceId);
