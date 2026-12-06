@@ -31,6 +31,7 @@ import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import mail from "../../../../packages/shared/src/mail.cjs";
 import { botOfArea, areaOfMailNote } from "./botMail.js";
 import { botInbox } from "./botInbox.js";
+import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
 import { botHandover } from "./botHandover.js";
 
@@ -97,7 +98,10 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
   for (const statement of SCHEMA) sql.exec(statement);
   addDeliveryColumns(sql);
   // What waits for each bot, webhook or none, and when each last checked in (`botInbox.js`).
-  const inbox = botInbox(sql, { rows, now });
+  // Each mail ask's state, and the alarm's escalations and dead letters (`askStates.js`, agent mail v2 changes 4-5).
+  let directory = null;
+  const states = askStates(sql, { bots: () => directory, facts, areasRoot: () => areasRoot(), tell, rows, arm, now });
+  const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, arm, now });
   const pending = new Set();
   let scheduled = false;
 
@@ -122,6 +126,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
   const bots = botDirectory({ rows, facts, areasRoot, now });
+  directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
   // Peer kudos and critiques (`botFeedback.js`), kept beside the bots' mail history and read only by the app.
@@ -339,14 +344,23 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
     /** When the alarm should next run for these routines, or null when nothing is waiting. */
     wake() {
       if (meta("stale") === "1") return now();
+      const asks = states.wake();
       const next = all(sql.exec("SELECT MIN(next_at) AS at FROM ws_area_routines WHERE next_at IS NOT NULL"))[0]?.at;
-      if (areasRoot() === null && next === null) return null;
+      if (areasRoot() === null && next === null) return asks;
       const rescan = Number(meta("scanned") ?? 0) + RESCAN_MS;
-      return typeof next === "number" ? Math.min(next, rescan) : rescan;
+      const routine = typeof next === "number" ? Math.min(next, rescan) : rescan;
+      return asks === null ? routine : Math.min(routine, asks);
     },
     /** Every routine due now, each sent once; then the next time of each. */
     run() {
       const at = now();
+      // Webhook retries, escalations and dead letters for unseen asks (`askStates.js`); never holds a routine back.
+      try {
+        const asks = states.run(at);
+        if (asks.retried.length + asks.escalated.length + asks.dead.length > 0) console.log(JSON.stringify({ event: "ask_states_run", retried: asks.retried.length, escalated: asks.escalated.length, dead: asks.dead.length }));
+      } catch (error) {
+        console.log(JSON.stringify({ event: "ask_states_failed", reason: String(error?.name ?? "Error") }));
+      }
       due(at);
       const outcomes = [];
       for (const row of all(sql.exec("SELECT * FROM ws_area_routines WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at", at))) {

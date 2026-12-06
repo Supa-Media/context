@@ -13,10 +13,13 @@ import { availableSlug, ownedPersonalWorkspace } from "./lib/accountSetup";
 import { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } from "./lib/reviewerPassword";
 import { isTexLivePersonaAccount } from "./lib/stagingPersona";
 import { createWorkspaceHandler } from "./lib/workspaces/create";
-import { deploymentOffersFreeManaged, planFor } from "./lib/billing/plan";
+import { deploymentOffersFreeManaged, planFor, statusOf } from "./lib/billing/plan";
+import { startManagedMoveIfChosen } from "./lib/billing/managedMove";
+import { planIsPaying } from "./lib/premium";
 import { freeManagedRefusal, startFreeManagedHandler } from "./lib/billing/freeManaged";
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { internal } from "../_generated/api";
 
 export const personaIsTexLive = internalQuery({
   args: { userId: v.string() },
@@ -57,7 +60,71 @@ export const setUp = internalMutation({
  * nothing paid. Already started, already bound, or not offered on this deployment: nothing happens.
  */
 async function startStorage(ctx: MutationCtx, userId: Id<"users">, workspaceId: Id<"workspaces">): Promise<void> {
+  const plan = await planFor(ctx, workspaceId);
+  // A paying plan (the account was on Premium before it was the test account): no free bucket for it
+  // (`ALREADY_PREMIUM`), so choose Context's storage on that plan, as Settings › Storage does, and start the bucket
+  // (`startManagedMoveIfChosen`). The plan itself is not changed. An attempt stuck "running" for 10 minutes is retried.
+  if (plan !== null && planIsPaying(statusOf(plan))) {
+    if (plan.managedStorage !== true || stuck(plan)) {
+      await ctx.db.patch(plan._id, { managedStorage: true, ...(stuck(plan) ? { managedProvisioning: "failed" as const } : {}), updatedAt: Date.now() });
+    }
+    const current = await planFor(ctx, workspaceId);
+    // Stamped, so a run that dies "running" is found stuck by the next setUp.
+    if (current !== null && (await startManagedMoveIfChosen(ctx, current))) await ctx.db.patch(current._id, { managedProvisioningAt: Date.now() });
+    return;
+  }
   if (!deploymentOffersFreeManaged()) return;
-  if ((await freeManagedRefusal(ctx, workspaceId, await planFor(ctx, workspaceId))) !== null) return;
+  // Started before but no bucket yet (an attempt that failed or never ran): try provisioning again. It adopts a bucket
+  // already made under this workspace's name, so a second attempt is safe (`provisionManagedStorage`).
+  if (plan?.freeManaged === true && plan.managedStorage === true && !(plan.managedProvisioning === "running" && !stuck(plan)) && (await bindingOf(ctx, workspaceId)) === null) {
+    await ctx.scheduler.runAfter(0, internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId });
+    return;
+  }
+  if ((await freeManagedRefusal(ctx, workspaceId, plan)) !== null) return;
   await startFreeManagedHandler(ctx, userId, workspaceId);
 }
+
+function stuck(plan: { managedProvisioning?: string; managedProvisioningAt?: number }): boolean {
+  return plan.managedProvisioning === "running" && Date.now() - (plan.managedProvisioningAt ?? 0) >= 10 * 60_000;
+}
+
+async function bindingOf(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
+  return await ctx.db.query("storageBindings").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
+}
+
+/**
+ * Where the staging test account's storage stands, for `tex-staging-persona.yml` mode `status`: statuses and error codes
+ * only, never an id, an address or a bucket name (this repository's Actions logs are public).
+ */
+export const status = internalQuery({
+  args: {},
+  returns: v.any(),
+  handler: async (ctx) => {
+    const address = texLiveEmail();
+    if (address === TEX_LIVE_FALLBACK_EMAIL) return { account: "TEX_LIVE_EMAIL unset" };
+    const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", address)).unique();
+    if (user === null) return { account: "none" };
+    const workspace = await ownedPersonalWorkspace(ctx, user._id);
+    if (workspace === null) return { account: "found", workspace: "none" };
+    const plan = await planFor(ctx, workspace._id);
+    const binding = await bindingOf(ctx, workspace._id);
+    return {
+      account: "found",
+      workspace: "found",
+      freeManagedOffered: deploymentOffersFreeManaged(),
+      freeManagedRefusal: await freeManagedRefusal(ctx, workspace._id, plan),
+      plan:
+        plan === null
+          ? null
+          : {
+              status: plan.status ?? null,
+              managedStorage: plan.managedStorage ?? null,
+              freeManaged: plan.freeManaged ?? null,
+              provisioning: plan.managedProvisioning ?? null,
+              provisioningError: plan.managedProvisioningError ?? null,
+              provisioningAgeMinutes: plan.managedProvisioningAt ? Math.round((Date.now() - plan.managedProvisioningAt) / 60000) : null,
+            },
+      binding: binding === null ? null : { provider: binding.provider ?? null, status: binding.status ?? null, errorCode: binding.errorCode ?? null },
+    };
+  },
+});

@@ -141,7 +141,7 @@ describe("a bot's webhook", () => {
     const mail = { workspaceId: supa, bot: "finance", area: "areas/finance", note: "areas/finance/mail/kim.md", from: "@kim" };
     expect((await gatewayPost(t, "/gateway/bots/mail", mail, { secret: "wrong-secret-0000000000" })).status).toBe(401);
     for (const odd of [{ bot: "payroll" }, { note: "areas/other/mail/kim.md" }, { note: "areas/finance/budget.md" }, { workspaceId: "nope" }]) {
-      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...mail, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0 });
+      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...mail, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0, hook: false });
     }
     expect(seen).toHaveLength(0);
   });
@@ -169,7 +169,7 @@ describe("a bot's webhook", () => {
       { note: "areas/finance/routines/../budget.md" },
       { type: "mail" },
     ]) {
-      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...routine, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0 });
+      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...routine, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0, hook: false });
     }
     expect(seen).toHaveLength(1);
   });
@@ -195,7 +195,7 @@ describe("a bot's webhook", () => {
       { note: "files/picture.png" },
       { bot: "payroll" },
     ]) {
-      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...tag, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0 });
+      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...tag, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0, hook: false });
     }
     expect(seen).toHaveLength(1);
   });
@@ -385,7 +385,7 @@ describe("a bot's webhook", () => {
     expect(await door(NORA, { action: "carry", bot: "poke-nora", from: "poke" })).toEqual({ moved: "carried" });
     expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot)).toEqual(["poke-nora"]);
     // Mail to `poke`, Tess's Poke's now, reaches no webhook; mail to poke-nora reaches Nora's.
-    expect(await mail("poke")).toEqual({ ok: false, status: 0 });
+    expect(await mail("poke")).toEqual({ ok: false, status: 0, hook: false });
     expect(seen).toHaveLength(0);
     expect(await mail("poke-nora")).toEqual({ ok: true, status: 200 });
     expect(seen).toHaveLength(1);
@@ -394,7 +394,7 @@ describe("a bot's webhook", () => {
     expect(await door(NORA, { action: "set", bot: "poke", address: HOOK, owner: "@nora" })).toMatchObject({ host: "bot.example.com" });
     expect(await door(NORA, { action: "carry", bot: "poke-nora", from: "poke" })).toEqual({ moved: "dropped" });
     expect((await t.run((ctx) => ctx.db.query("botHooks").collect())).map((row) => row.bot)).toEqual(["poke-nora"]);
-    expect(await mail("poke")).toEqual({ ok: false, status: 0 });
+    expect(await mail("poke")).toEqual({ ok: false, status: 0, hook: false });
     expect(seen).toHaveLength(1);
   });
 
