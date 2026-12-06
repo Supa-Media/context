@@ -8,6 +8,10 @@
  * - the first-retry fix rate (`data/metrics/mail-first-retry-fix.md`): a refusal is fixed when the same sender's next
  *   line in the same note, within `RETRY_WINDOW_MS`, is filed; refused again, it is not.
  *
+ * Agent mail v2's dry run (changes 1 and 3, `projects/agent-mail-v2/doc.md`) rides the same rows: `unnamed` marks a
+ * new ask that named no reader, `unbound` a send from a connection bound as several bots that named none. Each is 1
+ * on a line launch would refuse for it, so the tally shows every scripted sender still at fault before enforcement.
+ *
  * No words of any line are kept: who sent, from which client, to which note (its row id, so a rename or a move keeps
  * the history and a reader is judged by the note as it is now), when, and the outcome. Disposable: losing it loses only
  * the tally. Rows older than `KEEP_MS` are dropped as new ones come.
@@ -39,6 +43,9 @@ export function mailRefusals(sql, { now = () => Date.now() } = {}) {
   const schema = () => {
     if (ready) return;
     for (const statement of SCHEMA) sql.exec(statement);
+    const columns = rowsOf(sql.exec("SELECT name FROM pragma_table_info('ws_mail_filed')")).map((column) => column.name);
+    if (!columns.includes("unnamed")) sql.exec("ALTER TABLE ws_mail_filed ADD COLUMN unnamed INTEGER NOT NULL DEFAULT 0");
+    if (!columns.includes("unbound")) sql.exec("ALTER TABLE ws_mail_filed ADD COLUMN unbound INTEGER NOT NULL DEFAULT 0");
     ready = true;
   };
   return {
@@ -47,7 +54,7 @@ export function mailRefusals(sql, { now = () => Date.now() } = {}) {
      * retry window, is settled by this send: `fixed` when it was filed, `again` when it was refused. Returns false
      * for a record it refuses to keep, so a malformed one never fails the send it rides on.
      */
-    record(note, { sender, client = null, outcome }) {
+    record(note, { sender, client = null, outcome, unnamed = false, unbound = false }) {
       if (!isKey(note) || typeof sender !== "string" || !NAME.test(sender) || !OUTCOMES.includes(outcome)) return false;
       if (client !== null && !isClient(client)) return false;
       schema();
@@ -57,13 +64,13 @@ export function mailRefusals(sql, { now = () => Date.now() } = {}) {
         sql.exec("SELECT id FROM ws_mail_filed WHERE note = ? AND sender = ? AND outcome = 'refused' AND retry IS NULL AND at >= ? ORDER BY at DESC, id DESC LIMIT 1", note, sender, at - RETRY_WINDOW_MS),
       )[0];
       if (pending) sql.exec("UPDATE ws_mail_filed SET retry = ? WHERE id = ?", outcome === "filed" ? "fixed" : "again", pending.id);
-      sql.exec("INSERT INTO ws_mail_filed (note, sender, client, outcome, retry, at) VALUES (?, ?, ?, ?, NULL, ?)", note, sender, client, outcome, at);
+      sql.exec("INSERT INTO ws_mail_filed (note, sender, client, outcome, retry, at, unnamed, unbound) VALUES (?, ?, ?, ?, NULL, ?, ?, ?)", note, sender, client, outcome, at, unnamed === true ? 1 : 0, unbound === true ? 1 : 0);
       return true;
     },
 
     /**
      * Sends since `since` (ms), per note, sender and client: `{note, sender, client, filed, refused, wouldRefuse,
-     * fixed, again, lastAt}`, most refusals first. The caller keeps only the notes its reader may see.
+     * unnamed, unbound, fixed, again, lastAt}`, most refusals first. The caller keeps only the notes its reader may see.
      */
     tally(since) {
       schema();
@@ -72,9 +79,10 @@ export function mailRefusals(sql, { now = () => Date.now() } = {}) {
         sql.exec(
           `SELECT note, sender, client,
              SUM(outcome = 'filed') AS filed, SUM(outcome = 'refused') AS refused, SUM(outcome = 'would_refuse') AS would_refuse,
+             SUM(unnamed) AS unnamed, SUM(unbound) AS unbound,
              SUM(retry = 'fixed') AS fixed, SUM(retry = 'again') AS again, MAX(at) AS last_at
            FROM ws_mail_filed WHERE at >= ? GROUP BY note, sender, client
-           ORDER BY (SUM(outcome = 'refused') + SUM(outcome = 'would_refuse')) DESC, MAX(at) DESC LIMIT ?`,
+           ORDER BY (SUM(outcome = 'refused') + SUM(outcome = 'would_refuse') + SUM(unnamed) + SUM(unbound)) DESC, MAX(at) DESC LIMIT ?`,
           from,
           MAX_TALLY,
         ),
@@ -85,6 +93,8 @@ export function mailRefusals(sql, { now = () => Date.now() } = {}) {
         filed: Number(row.filed) || 0,
         refused: Number(row.refused) || 0,
         wouldRefuse: Number(row.would_refuse) || 0,
+        unnamed: Number(row.unnamed) || 0,
+        unbound: Number(row.unbound) || 0,
         fixed: Number(row.fixed) || 0,
         again: Number(row.again) || 0,
         lastAt: new Date(Number(row.last_at)).toISOString(),
