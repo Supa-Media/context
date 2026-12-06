@@ -35,8 +35,9 @@ const quoted = (value) => JSON.stringify(value);
 const routineName = (path) => withoutTextExtension(String(path).split("/").pop());
 
 /** One item as a line: paths, names and times only, whatever else the item carries. */
-function itemLine(item) {
-  if (item.kind === "comment") return commentLine(item);
+function itemLine(item, now = Date.now()) {
+  if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
@@ -47,11 +48,47 @@ function itemLine(item) {
   return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}${thread}${legacy}`;
 }
 
+/** A due time as people read it here, in Eastern time (the doc keeps due times in ET), and whether it has passed. */
+export function dueWords(due, now = Date.now()) {
+  if (typeof due !== "number" || !Number.isFinite(due)) return "";
+  const shown = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(due)).replace(/,/g, "");
+  return `, due ${shown} ET${due < now ? " OVERDUE" : ""}`;
+}
+
+/**
+ * An ask written in a note (agent mail v2 change 6, `workspaceStore/docAsks.js`): a line or comment that tagged the bot
+ * with a time. Its words are the note's, so only the path, the thread and the due time come here; the bot opens it.
+ */
+function docLine(item, now) {
+  const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
+  const where = thread === null ? "a line in the note" : `comment thread ${thread}`;
+  const how = thread === null ? "tick or remove the line when it is done, or close it" : "reply in that thread, or resolve it";
+  return `- ask from a doc (${where})${dueWords(item.due, now)}: ${item.note}
+  ${how}`;
+}
+
+/**
+ * Comment items and doc asks from the same comment thread are one item: the comment's line, with the ask's due time.
+ */
+export function mergeDocAsks(items) {
+  const comments = new Map(items.filter((item) => item.kind === "comment" && typeof item.thread === "string").map((item) => [`${item.note}|${item.thread}`, item]));
+  const out = [];
+  for (const item of items) {
+    const twin = item.kind === "doc" && typeof item.thread === "string" ? comments.get(`${item.note}|${item.thread}`) : undefined;
+    if (twin === undefined) {
+      out.push(item);
+      continue;
+    }
+    if (typeof item.due === "number" && (typeof twin.due !== "number" || item.due < twin.due)) twin.due = item.due;
+  }
+  return out;
+}
+
 /**
  * A comment that tagged the bot: who, when, the note and the thread, and the words that tagged it, which the workspace
  * object read from a note this connection may read (`workspaceStore/commentTags.js`), and how to answer in the thread.
  */
-function commentLine(item) {
+function commentLine(item, now = Date.now()) {
   const sender = typeof item.from === "string" && item.from !== "" ? ` by ${item.from}` : "";
   const at = when(item.at);
   const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
@@ -63,7 +100,7 @@ function commentLine(item) {
   const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
-  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
+  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 /** The longest a check-in is held, in seconds (`workspaceStore/botCursor.js` `MAX_CHECK_WAIT_MS`). */
@@ -140,7 +177,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
   if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), cursor);
-  const items = answer.items.filter((item) => item && typeof item.note === "string");
+  const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
   const missed = missedLines(answer.missed);
   if (items.length === 0 && missed.length === 0) {
     const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 5 minutes.";
@@ -148,7 +185,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   return toolText(
     [
-      ...(items.length ? [`${items.length} new for ${bot}:`, ...items.map(itemLine)] : [`Nothing waiting for ${bot} now.`]),
+      ...(items.length ? [`${items.length} new for ${bot}:`, ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
       ...missed,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
       ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),

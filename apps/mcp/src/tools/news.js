@@ -41,6 +41,12 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-06",
+    text:
+      "orient's bot check-in (for, check: true) takes wait: seconds, at most 120, held until something new is owed to the bot (a long-poll), " +
+      "and cursor: the cursor its last answer ended with, which adds what reached the bot since then and left its queue (answered, closed or dropped).",
+  },
+  {
     date: "2026-12-05",
     text:
       "manage action mail_archive takes status: true, which reads no note and writes nothing: how many mail notes still hold closed threads, and " +
@@ -641,7 +647,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "607dae28";
+export const TOOL_SHAPE = "5c5778c7";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
