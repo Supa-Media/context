@@ -174,8 +174,8 @@ describe("handles, never addresses", () => {
 });
 
 describe("which agents are offered", () => {
-  // The starting list is empty: the app offers the workspace's bots in its place, never a model's name (Seyi,
-  // 2026-12-03). Sabotage: Claude and Codex back in DEFAULT_AGENTS fails this.
+  // The starting list is empty: the app offers the workspace's bots in its place, never a model's name.
+  // Sabotage: Claude and Codex back in DEFAULT_AGENTS fails this.
   test("the starting list, never the clients connected to the workspace", async () => {
     const { t, owner, workspaceId } = await team();
     // A connected client — Claude or the Sentry incident inbox alike — is not an owner anybody picks.

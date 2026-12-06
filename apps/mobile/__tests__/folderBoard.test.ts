@@ -29,7 +29,7 @@ import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, 
 beforeEach(() => {
   windowOf(1280);
   forgetViews();
-  // The workspace's bot: an agent owner while the folder declares no list (never a model's name, Seyi 2026-12-03).
+  // The workspace's bot: an agent owner while the folder declares no list (never a model's name).
   setBots([{ name: "Scout", keys: ["scout"] }]);
   try {
     localStorage.clear();
