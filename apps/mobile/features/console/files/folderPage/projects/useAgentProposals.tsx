@@ -1,0 +1,120 @@
+/**
+ * The Projects List's pending agent proposals (`agentProposals.ts`), read from the gateway's `POST /files/proposals`
+ * with the console grant, behind `projects.agent-proposals` (staff first).
+ *
+ * The list is read when the page opens, every minute while it is open, and after each answer. Answering goes to the
+ * same route; the write an Approve makes is the caller's, through the page's own planning and undo.
+ *
+ * The grant can only be minted under a Convex client, which a fixture has none of, so the network side is a small
+ * component (`ProposalsLink`) the page mounts only where the flag is on; it hands its client up. The e2e fixture hands
+ * one of its own instead (`proposalsLook.fixture`), on invented proposals.
+ */
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { Id } from "@context/convex/_generated/dataModel";
+import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
+import { gatewayOriginFrom } from "../../../../meetings/gateway";
+import { MCP_ENDPOINT } from "../../../placeholderData";
+import { sendGatewayOp } from "../../objectFileOps";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
+import { proposalsOf, settleAnswerOf, type AgentProposal, type SettleAnswer } from "./agentProposals";
+
+export const PROPOSALS_FLAG = "projects.agent-proposals";
+const PROPOSALS_ROUTE = "/files/proposals";
+const READ_EVERY_MS = 60_000;
+
+/** What reads and answers proposals: the gateway's route, or the fixture's own. */
+export interface ProposalsClient {
+  /** The pending proposals under a folder; null when they could not be read. */
+  readonly list: (folder: string) => Promise<AgentProposal[] | null>;
+  readonly settle: (id: string, action: "approve" | "decline", reason: string | null) => Promise<SettleAnswer>;
+}
+
+/** Turns proposals on where no flag can be read: the e2e fixture's client. Null everywhere else. */
+export const proposalsLook: { fixture: ProposalsClient | null } = { fixture: null };
+
+export interface ProposalsView {
+  readonly proposals: readonly AgentProposal[];
+  readonly settle: (proposal: AgentProposal, action: "approve" | "decline", reason: string | null) => Promise<SettleAnswer>;
+}
+
+/**
+ * The page's proposals: `view` is null with the flag off or `enabled` false (a page that is not the Projects List:
+ * nothing is drawn or read), and `link` is the element the page mounts to reach the gateway (null where nothing
+ * needs mounting).
+ */
+export function useAgentProposals(
+  workspaceId: string | null,
+  folder: string,
+  enabled: boolean,
+  slug: string | null = null,
+): { view: ProposalsView | null; link: ReactNode } {
+  const flagged = useFlagWhereConnected(PROPOSALS_FLAG);
+  const fixture = enabled ? proposalsLook.fixture : null;
+  const [linked, setLinked] = useState<ProposalsClient | null>(null);
+  const client = enabled ? (fixture ?? (flagged ? linked : null)) : null;
+  const [proposals, setProposals] = useState<readonly AgentProposal[]>([]);
+  const [held, setHeld] = useState<{ folder: string } | null>(null);
+
+  const read = useCallback(async () => {
+    if (client === null) return;
+    const found = await client.list(folder);
+    // A read that failed keeps what was shown, rather than wiping every row's ask on one bad answer.
+    if (found !== null) {
+      setProposals(found);
+      setHeld({ folder });
+    }
+  }, [client, folder]);
+
+  useEffect(() => {
+    if (client === null) return;
+    void read();
+    const every = setInterval(() => void read(), READ_EVERY_MS);
+    return () => clearInterval(every);
+  }, [client, read]);
+
+  const settle = useCallback(
+    async (proposal: AgentProposal, action: "approve" | "decline", reason: string | null): Promise<SettleAnswer> => {
+      if (client === null) return { ok: false, why: "failed" };
+      const answer = await client.settle(proposal.id, action, reason);
+      // Answered here or already answered elsewhere: either way it is no longer waiting on this row.
+      if (answer.ok || answer.why === "answered" || answer.why === "gone") setProposals((current) => current.filter((each) => each.id !== proposal.id));
+      void read();
+      return answer;
+    },
+    [client, read],
+  );
+
+  const view = useMemo<ProposalsView | null>(
+    () => (client === null ? null : { proposals: held?.folder === folder ? proposals : [], settle }),
+    [client, held, folder, proposals, settle],
+  );
+  const link = enabled && fixture === null && flagged && workspaceId !== null ? <ProposalsLink workspaceId={workspaceId} slug={slug} onClient={setLinked} /> : null;
+  return { view, link };
+}
+
+/** Mints the console grant for the workspace and hands up a client on the gateway's route. Draws nothing. */
+function ProposalsLink({ workspaceId, slug, onClient }: { workspaceId: string; slug: string | null; onClient: (client: ProposalsClient | null) => void }) {
+  const mintGrant = useConsoleGrant();
+  useEffect(() => {
+    const target = {
+      workspaceId,
+      origin: gatewayOriginFrom(MCP_ENDPOINT),
+      slug,
+      mint: (rejected?: string) =>
+        mintGrant({ workspaceId: workspaceId as Id<"workspaces"> }, rejected === undefined ? false : { rejected }).then((grant) => grant.accessToken),
+    };
+    onClient({
+      list: async (folder) => {
+        const answer = await sendGatewayOp(target, PROPOSALS_ROUTE, { folder });
+        return answer?.status === 200 ? proposalsOf(answer.body) : null;
+      },
+      settle: async (id, action, reason) => {
+        const answer = await sendGatewayOp(target, PROPOSALS_ROUTE, { id, action, ...(reason === null || reason === "" ? {} : { reason }) });
+        return settleAnswerOf(answer?.status ?? null, answer?.body ?? null);
+      },
+    });
+    return () => onClient(null);
+  }, [workspaceId, slug, mintGrant, onClient]);
+  return null;
+}

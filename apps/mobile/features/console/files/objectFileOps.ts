@@ -101,7 +101,16 @@ async function sendObjectMove(
  * the status; `objectNoteVisibility.ts` shares this transport.
  */
 export async function sendObjectOp(target: ObjectMoveTarget, path: string, body: unknown): Promise<ObjectAnswer | null> {
-  if (target.origin === null || !objectServes(target.workspaceId) || typeof fetch !== "function") return null;
+  if (!objectServes(target.workspaceId)) return null;
+  return sendGatewayOp(target, path, body);
+}
+
+/**
+ * `sendObjectOp` for a route every workspace's gateway answers, whether or not its object serves it yet (the
+ * agent proposals' `/files/proposals`): the same mint, retry and deadline, without the served check.
+ */
+export async function sendGatewayOp(target: ObjectMoveTarget, path: string, body: unknown): Promise<ObjectAnswer | null> {
+  if (target.origin === null || typeof fetch !== "function") return null;
   let token: string;
   try {
     token = await target.mint();
