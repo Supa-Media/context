@@ -9,6 +9,8 @@ import { TimingPill as SearchTimingPill } from "../console/layout/EverywhereBar"
 import { TimingPill as TurnTimingPill } from "../tex/history/TurnTiming";
 import type { TurnTimingView } from "../tex/history/turnTiming";
 import { NewFolderForm } from "../console/files/NewFolderForm";
+import { LoopChoice } from "../design/components/sketch/LoopChoice";
+import { HEARD_CHOICES, HeardChipsView } from "../onboarding/steps/HeardChips";
 
 /**
  * The shared Pill and TextField, and the callers moved onto them, for
@@ -16,7 +18,11 @@ import { NewFolderForm } from "../console/files/NewFolderForm";
  * 2026). Invented values only; nothing here reads the control plane. The
  * dialogs whose fields moved are on `screen=dialogs`.
  *
- * `/e2e-fixture?screen=pills-inputs[&at=new-folder]`
+ * `/e2e-fixture?screen=pills-inputs[&at=new-folder|chips]`
+ *
+ * `at=chips` puts the two looks a choice chip has today side by side, on the
+ * same words, for the one-look call: the pencil loop (⌘K's workspace chips)
+ * and the capsule (the sign-up question).
  */
 export function PillsInputsFixture({ at }: { at?: string }) {
   const colors = useColors();
@@ -24,6 +30,25 @@ export function PillsInputsFixture({ at }: { at?: string }) {
   const tones: PillTone[] = ["neutral", "accent", "ok", "warn", "crit"];
   const turn = (totalMs: number, slow: boolean) => ({ totalMs, slow }) as unknown as TurnTimingView;
   const search = (total: number) => ({ total, words: 120, meaning: 300, travel: 80, workspaces: [] });
+  if (at === "chips") {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: colors.ground }} contentContainerStyle={{ padding: 24, gap: 16, maxWidth: 720 }} testID="pills-inputs-chips">
+        <Text variant="eyebrow">A · Pencil loop (LoopChoice, as in ⌘K)</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          {HEARD_CHOICES.map((choice) => (
+            <LoopChoice key={choice.answer} label={choice.label} on={choice.answer === "friend"} onPress={none} />
+          ))}
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          {["All workspaces", "@launch-team", "@family"].map((label, i) => (
+            <LoopChoice key={label} label={label} on={i === 0} onPress={none} />
+          ))}
+        </View>
+        <Text variant="eyebrow">B · Capsule (as in the sign-up question)</Text>
+        <HeardChipsView answered="friend" onAnswer={() => Promise.resolve()} />
+      </ScrollView>
+    );
+  }
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.ground }} contentContainerStyle={{ padding: 24, gap: 20, maxWidth: 720 }} testID="pills-inputs-fixture">
       <Text variant="eyebrow">Pills</Text>
