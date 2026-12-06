@@ -13,6 +13,7 @@ import { withMailFooter } from "../mail/footer.js";
 import { AGENT_ACTIVITY_TOOLS, recordAgentActivity } from "../live/agentActivity.js";
 import { activityHintOf } from "../live/activityHint.js";
 import { withIdentityHint } from "../live/identityHint.js";
+import { withWaitingLine } from "../mail/waiting.js";
 import { recordAgentRead } from "../live/readLog.js";
 import { recordSheetRead } from "../data/sync/sheetReads.js";
 import { callTool } from "./dispatch.js";
@@ -712,6 +713,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   result = await withMailFooter(result, args, params?.name, { store, session, targetStore, target });
   // A bot on a shared or unbound connection that named no mailbox is told how to show as itself (`live/identityHint.js`).
   if (options.appLinks) result = await withIdentityHint(result, params?.name, args, targetStore);
+  // What waits for the bot this call names, by its mail name (agent mail v2 change 3, `mail/waiting.js`).
+  if (options.appLinks) result = await withWaitingLine(result, params?.name, args, targetStore);
   // Counted after the call, against the context the call was *routed to* —
   // `target`, never `session`. A cross-context call is activity in the workspace it
   // reached, and attributing it to the connection's default context would

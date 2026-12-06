@@ -142,5 +142,19 @@ export async function filedLines(store, prefixes = null, { now = Date.now() } = 
   const off = rows.filter((row) => row.refused + row.wouldRefuse > 0);
   const head = `Threads, last 7 days (as of ${asOf(now)}): ${total} bot ${total === 1 ? "line" : "lines"} in agent mail, ${sum("wouldRefuse")} launch would refuse, ${sum("refused")} refused${sum("refused") ? ` (${sum("fixed")} fixed on the next try)` : ""}.`;
   const named = off.slice(0, FILED_SHOWN).map((row) => `- ${row.sender}${row.client ? ` (${row.client})` : ""}: ${row.refused + row.wouldRefuse} of ${row.filed + row.refused + row.wouldRefuse} without topic or thread · ${row.path}`);
+  return [head, ...named, ...(off.length > FILED_SHOWN ? [`- (+${off.length - FILED_SHOWN} more senders)`] : []), ...readerLines(rows, sum)];
+}
+
+/**
+ * Agent mail v2's dry run (changes 1 and 3): new asks that named no reader, and sends from a connection bound as
+ * several bots that named none, per sender. Enforcement waits until both read zero for scripted senders.
+ */
+function readerLines(rows, sum) {
+  const unnamed = sum("unnamed");
+  const unbound = sum("unbound");
+  if (unnamed === 0 && unbound === 0) return [];
+  const off = rows.filter((row) => (Number(row.unnamed) || 0) + (Number(row.unbound) || 0) > 0);
+  const head = `Named readers, last 7 days: ${unnamed} new ${unnamed === 1 ? "ask" : "asks"} named no reader, ${unbound} ${unbound === 1 ? "send" : "sends"} from a several-bot connection named no bot (launch would refuse both).`;
+  const named = off.slice(0, FILED_SHOWN).map((row) => `- ${row.sender}${row.client ? ` (${row.client})` : ""}: ${Number(row.unnamed) || 0} unnamed, ${Number(row.unbound) || 0} no bot named · ${row.path}`);
   return [head, ...named, ...(off.length > FILED_SHOWN ? [`- (+${off.length - FILED_SHOWN} more senders)`] : [])];
 }

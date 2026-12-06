@@ -42,10 +42,11 @@ export function objectFirstMail(options) {
       }
     },
     /** How a bot's line in agent mail was filed (`workspaceStore/mailRefusals.js`); never throws. */
-    async filed(path, { sender, client: clientId = null, outcome }) {
+    async filed(path, { sender, client: clientId = null, outcome, unnamed = false, unbound = false }) {
       if (typeof client.mail.filed !== "function") return null;
       try {
-        return served(await client.mail.filed({ path, sender, client: clientId, outcome, ...judged }));
+        // `unnamed`/`unbound`: the agent mail v2 dry run's flags (`tools/notes/mailReaders.js`), sent only when set.
+        return served(await client.mail.filed({ path, sender, client: clientId, outcome, ...(unnamed ? { unnamed: true } : {}), ...(unbound ? { unbound: true } : {}), ...judged }));
       } catch (error) {
         log("workspace_object_mail_failed", { workspaceId, op: "filed", error: error?.name ?? "Error" });
         return null;
@@ -59,6 +60,31 @@ export function objectFirstMail(options) {
         return answer === null ? null : Array.isArray(answer.rows) ? answer.rows : [];
       } catch (error) {
         log("workspace_object_mail_failed", { workspaceId, op: "tally", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /**
+     * Whether each name a line goes to can open the note and when it last checked in (`workspaceStore/mailReaders.js`):
+     * `[{name, kind, sees, lastCheck}]`, or null where unserved or the note is not this reader's to see.
+     */
+    async readers(path, names) {
+      if (typeof client.mail.readers !== "function") return null;
+      try {
+        const answer = served(await client.mail.readers({ path, names, ...judged }));
+        return answer?.found === true && Array.isArray(answer.readers) ? answer.readers : null;
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "readers", error: error?.name ?? "Error" });
+        return null;
+      }
+    },
+    /** What one bot owes by its mail name, in notes this reader may see: `{count, unread}`, or null where unserved. */
+    async waiting(bot) {
+      if (typeof client.mail.waiting !== "function") return null;
+      try {
+        const answer = served(await client.mail.waiting({ bot, ...judged }));
+        return answer === null ? null : { count: Number(answer.count) || 0, unread: Number(answer.unread) || 0 };
+      } catch (error) {
+        log("workspace_object_mail_failed", { workspaceId, op: "waiting", error: error?.name ?? "Error" });
         return null;
       }
     },

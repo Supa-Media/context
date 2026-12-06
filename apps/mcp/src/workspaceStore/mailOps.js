@@ -36,10 +36,11 @@ import { mailBots } from "./mailBots.js";
 import { mailFoldersOf, prefixesProblem, threadsUnder } from "./mailThreadsOp.js";
 import { OUTCOMES, mailRefusals } from "./mailRefusals.js";
 import { isArchivedPath } from "../mail/archive.js";
+import { readersOf, waitingFor } from "./mailReaders.js";
 
 const { EVERYONE, newFor, parseMail } = mail;
 
-export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", FILED: "ws.mail.filed", TALLY: "ws.mail.tally" });
+export const MAIL_OPS = Object.freeze({ SINCE: "ws.mail.since", WAIT: "ws.mail.wait", READ: "ws.mail.read", READS: "ws.mail.reads", BIND: "ws.mail.bind", BOUND: "ws.mail.bound", THREADS: "ws.mail.threads", FILED: "ws.mail.filed", TALLY: "ws.mail.tally", READERS: "ws.mail.readers", WAITING: "ws.mail.waiting" });
 const OPS = new Set(Object.values(MAIL_OPS));
 
 /** The longest one wait is held, as `MAX_ASK_WAIT_S` in `tools/notes/mail.js`. */
@@ -105,7 +106,7 @@ function tallyUnder(store, judge, prefixes, since) {
       paths.set(row.note, inside && judge.sees(shaped) ? shaped.path : null);
     }
     const path = paths.get(row.note);
-    if (path !== null) rows.push({ path, sender: row.sender, client: row.client, filed: row.filed, refused: row.refused, wouldRefuse: row.wouldRefuse, fixed: row.fixed, again: row.again, lastAt: row.lastAt });
+    if (path !== null) rows.push({ path, sender: row.sender, client: row.client, filed: row.filed, refused: row.refused, wouldRefuse: row.wouldRefuse, unnamed: row.unnamed, unbound: row.unbound, fixed: row.fixed, again: row.again, lastAt: row.lastAt });
   }
   return rows;
 }
@@ -167,13 +168,17 @@ export async function serveMail(store, op, fields, judge, { now = Date.now, wait
     if (problem !== null) throw new MailAskRefused(problem);
     return { served: true, rows: tallyUnder(store, judge, prefixes, Number(fields.since)) };
   }
+  // What one bot owes, by its mail name, in notes this reader may see (`mailReaders.js`, agent mail v2 change 3).
+  if (op === MAIL_OPS.WAITING) return waitingFor(store, fields.bot, (path) => judge.sees({ path }));
   if (!text(fields.path, 1024)) throw new MailAskRefused("a mail ask names its note's path");
   const note = visibleNote(store, judge, fields.path);
+  // Whether each name a line goes to can open the note, and when it last checked in (agent mail v2 change 1).
+  if (op === MAIL_OPS.READERS) return readersOf(store, note, fields.names);
   if (op === MAIL_OPS.FILED) {
     if (!OUTCOMES.includes(fields.outcome)) throw new MailAskRefused(`a filed line's outcome is one of ${OUTCOMES.join(", ")}`);
     if (note === null) return { served: true, recorded: false };
     const ledger = (store.mailRefusals ??= mailRefusals(store.sql));
-    return { served: true, recorded: ledger.record(note.row.id, { sender: fields.sender, client: fields.client ?? null, outcome: fields.outcome }) };
+    return { served: true, recorded: ledger.record(note.row.id, { sender: fields.sender, client: fields.client ?? null, outcome: fields.outcome, unnamed: fields.unnamed === true, unbound: fields.unbound === true }) };
   }
   if (op === MAIL_OPS.READ || op === MAIL_OPS.READS) {
     if (note === null) return op === MAIL_OPS.READ ? { served: true, recorded: false } : { served: true, found: false };
