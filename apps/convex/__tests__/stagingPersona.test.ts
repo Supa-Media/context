@@ -408,6 +408,7 @@ describe("named developers on the staging texting door", () => {
     const DEV_PHONE = "+12025550123";
     const OTHER_PHONE = "+12025550145";
     const SHARED_PHONE = "+12025550167";
+    const TWICE_THEN_OTHER = "+12025550178";
     const { dev, other } = await t.run(async (ctx) => {
       const dev = await ctx.db.insert("users", { email: "dev@example.test" });
       const other = await ctx.db.insert("users", { email: "other@example.test" });
@@ -415,6 +416,10 @@ describe("named developers on the staging texting door", () => {
       await ctx.db.insert("phoneLinks", { userId: other, phone: OTHER_PHONE, linkedAt: 1 });
       await ctx.db.insert("phoneLinks", { userId: dev, phone: SHARED_PHONE, linkedAt: 1 });
       await ctx.db.insert("phoneLinks", { userId: other, phone: SHARED_PHONE, linkedAt: 1 });
+      // The developer holds this one twice (a texted code and a sign-in), and someone else holds it after them.
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: TWICE_THEN_OTHER, linkedAt: 1, via: "text" });
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: TWICE_THEN_OTHER, linkedAt: 2, via: "sign_in" });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: TWICE_THEN_OTHER, linkedAt: 3 });
       return { dev, other };
     });
     const forbidden = async (path: string, body: unknown) => expect(await postOn(t, path, body, STAGING_SECRET)).toBe(403);
@@ -427,6 +432,7 @@ describe("named developers on the staging texting door", () => {
     // Someone else's phone, a phone linked to two accounts, an unlinked one, or the developer's phone beside another's.
     await forbidden("/agent-texts/session", { phone: OTHER_PHONE });
     await forbidden("/agent-texts/session", { phone: SHARED_PHONE });
+    await forbidden("/agent-texts/session", { phone: TWICE_THEN_OTHER });
     await forbidden("/agent-texts/session", { phone: "+12025550189" });
     await forbidden("/agent-texts/session", { phone: DEV_PHONE, to: OTHER_PHONE });
     await forbidden("/agent-texts/session", { phone: DEV_PHONE, userId: other });
@@ -440,6 +446,9 @@ describe("named developers on the staging texting door", () => {
 // Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
 // 1. `stagingBodyIsSimulatedGroup` not looking up who each phone is linked to: "the simulator's group…" fails.
 // 2. `/agent-texts/group` not opting in (`simulatedGroup`): the same test fails on its first pass.
+// 3. `phoneOwner` / `phoneOwners` reading only the first 2 / 3 links (2026-12-06): a phone one account holds twice or
+//    three times, then someone else, passed as theirs alone; "a developer is reached by their own linked phone…" and
+//    "the simulator's group…" fail.
 describe("the simulator's fictional group on the staging door", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -450,11 +459,15 @@ describe("the simulator's fictional group on the staging door", () => {
     const PERSONA_PHONE = "+12025550111";
     const MEMBER = "+12025550122";
     const OTHERS_PHONE = "+12025550133";
+    const HELD_THEN_OTHER = "+12025550144";
     const { persona } = await t.run(async (ctx) => {
       const persona = await ctx.db.insert("users", { email: TEST_ACCOUNT });
       const other = await ctx.db.insert("users", { email: "other@example.test" });
       await ctx.db.insert("phoneLinks", { userId: persona, phone: PERSONA_PHONE, linkedAt: 1 });
       await ctx.db.insert("phoneLinks", { userId: other, phone: OTHERS_PHONE, linkedAt: 1 });
+      // The persona holds this one three times, and someone else holds it after them.
+      for (const linkedAt of [1, 2, 3]) await ctx.db.insert("phoneLinks", { userId: persona, phone: HELD_THEN_OTHER, linkedAt });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: HELD_THEN_OTHER, linkedAt: 4 });
       return { persona };
     });
     const group = { line: "+15555550100", groupId: `sim-group-${"a".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, MEMBER], mint: true };
@@ -468,6 +481,7 @@ describe("the simulator's fictional group on the staging door", () => {
     // workspace named, or the persona no longer the test account: refused.
     expect(await status({ ...group, participants: [PERSONA_PHONE, OTHERS_PHONE] })).toBe(403);
     expect(await status({ ...group, sender: OTHERS_PHONE })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, HELD_THEN_OTHER] })).toBe(403);
     expect(await status({ ...group, participants: [PERSONA_PHONE, "+12025551234"] })).toBe(403);
     expect(await status({ ...group, groupId: "3f2b9c1e-0000-4000-8000-000000000000" })).toBe(403);
     expect(await status({ ...group, sender: MEMBER, participants: [MEMBER] })).toBe(403);
