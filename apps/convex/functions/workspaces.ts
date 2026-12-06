@@ -441,6 +441,8 @@ export const recordWebsiteEnabled = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
     actorUserId: v.id("users"),
+    /** An agent turning the site on for this form (`lib/websites/agentSiteOn.ts`): owner or editor. */
+    form: v.optional(v.string()),
   },
   returns: websiteEnabledStateValidator,
   handler: async (

@@ -108,16 +108,23 @@ export async function websiteStateForEnableHandler(
   return view(workspace.slug, true, await stateRow(ctx, args.workspaceId));
 }
 
-/** Record enabled only after the action has completed its bucket step. */
+/**
+ * Record enabled only after the action has completed its bucket step.
+ *
+ * `form` is set only by an agent turning the site on for one form
+ * (`agentSiteOn.ts`, forms cut B2, Sayo's yes, 2026-12-04): that path lets an
+ * editor too, and says which form in the audit line. Every other caller is
+ * the owner's Settings switch.
+ */
 export async function recordWebsiteEnabledHandler(
   ctx: MutationCtx,
-  args: { workspaceId: Id<"workspaces">; actorUserId: Id<"users"> },
+  args: { workspaceId: Id<"workspaces">; actorUserId: Id<"users">; form?: string },
 ): Promise<Extract<WebsiteStateView, { state: "enabled" }>> {
   const { workspace } = await requireWorkspaceRole(
     ctx,
     args.workspaceId,
     args.actorUserId,
-    "owner",
+    args.form === undefined ? "owner" : "editor",
   );
   const existing = await stateRow(ctx, args.workspaceId);
   if (existing?.state === "enabled" && existing.enabledAt !== undefined) {
@@ -152,6 +159,7 @@ export async function recordWebsiteEnabledHandler(
     workspaceId: args.workspaceId,
     actorUserId: args.actorUserId,
     action: "website.enabled",
+    ...(args.form === undefined ? {} : { paths: [args.form], details: { source: "agent-form" } }),
   });
   // Index the homepage straight away: until a first scan lands, the resolver
   // fails closed and the site the card calls Live says "Nothing here".

@@ -7,7 +7,7 @@ import { CONTROL_PLANE_SITE_TIMEOUT_MS, ControlPlaneError } from "./client.js";
 export function createSiteMethods({ post, required }) {
   return {
     /**
-     * `{ action: "status" | "check" | "publish" | "screenshot" | "history" | "domain", draft?, inspect?, page?, revision?, hostname? }` in; the control plane's
+     * `{ action: "status" | "check" | "publish" | "screenshot" | "history" | "domain" | "on", draft?, inspect?, page?, revision?, hostname?, form? }` in; the control plane's
      * answer out, or `null` for every refusal — not an owner or editor, no
      * write scope, no such workspace — so nothing here can tell them apart.
      */
@@ -19,6 +19,7 @@ export function createSiteMethods({ post, required }) {
         ...(typeof request.draft === "string" ? { draft: request.draft } : {}),
         ...(typeof request.inspect === "string" ? { path: request.inspect } : {}),
         ...(typeof request.page === "string" ? { path: request.page } : {}),
+        ...(typeof request.form === "string" ? { path: request.form } : {}),
         ...(typeof request.revision === "number" ? { revision: request.revision } : {}),
         ...(typeof request.hostname === "string" ? { hostname: request.hostname } : {}),
       }, { timeoutMs: CONTROL_PLANE_SITE_TIMEOUT_MS });

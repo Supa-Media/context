@@ -251,7 +251,7 @@ async function runTool(name, args, store, scope, options = {}) {
     case "write_note":
       // An owner taking words out of a note for good: its text, then its earlier versions (`notes/redact.js`).
       if (args.redact !== undefined) return toolRedactNote(store, scope, rules, overrides, args);
-      if (args.site !== undefined) return toolSiteAction(store, args);
+      if (args.site !== undefined) return toolSiteAction(store, args, { scope, rules, overrides });
       if (args.upload !== undefined) return toolImageUploadLinks(store, args);
       // A sheet's rows, changed in its text and saved as a note's save is (`sheetRows.js`).
       if (args.rows !== undefined) return toolWriteSheetRows(store, scope, rules, overrides, args, options.noteWrite);
