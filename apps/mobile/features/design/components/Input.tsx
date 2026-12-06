@@ -479,7 +479,14 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     paddingVertical: 0,
     fontFamily: fonts.body,
     color: colors.text,
-  },
+    /*
+      The accent hairline is the focus mark. The browser's own ring would be a
+      second frame inside it, which the owner ruled out for every field
+      (2026-10-14, "not needed ever"); only `outlineStyle: "none"` stops
+      Safari's as well as Chrome's.
+    */
+    outlineStyle: "none",
+  } as never,
   /*
     One line is a fixed height with the words centred by the browser; several
     lines take that height as their least and pad the first line down to

@@ -19,6 +19,7 @@ import { ConvexError } from "convex/values";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../design/components/Button";
+import { Pill, type PillTone } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
 import { useFieldFont } from "../design/fieldFont";
@@ -156,11 +157,7 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
                   </Text>
                   <Text variant="hint">{said.sub}</Text>
                 </View>
-                <View style={[styles.pill, pillTone(styles, said.tone)]}>
-                  <Text variant="mini" style={pillText(styles, said.tone)}>
-                    {said.pill}
-                  </Text>
-                </View>
+                <Pill tone={pillToneOf(said.tone)}>{said.pill}</Pill>
                 {invite.status === "pending" ? (
                   <TextLink
                     label="Cancel"
@@ -183,12 +180,8 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-function pillTone(styles: Styles, tone: Tone) {
-  return tone === "positive" ? styles.pillPositive : tone === "attention" ? styles.pillAttention : tone === "negative" ? styles.pillNegative : styles.pillNeutral;
-}
-function pillText(styles: Styles, tone: Tone) {
-  return tone === "positive" ? styles.textPositive : tone === "attention" ? styles.textAttention : tone === "negative" ? styles.textNegative : styles.textNeutral;
+function pillToneOf(tone: Tone): PillTone {
+  return tone === "positive" ? "ok" : tone === "attention" ? "warn" : tone === "negative" ? "crit" : "neutral";
 }
 
 const makeStyles = (colors: Colors) =>
@@ -224,13 +217,4 @@ const makeStyles = (colors: Colors) =>
       borderTopColor: colors.line,
     },
     flex: { flex: 1, minWidth: 0 },
-    pill: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: radii.pill },
-    pillPositive: { backgroundColor: colors.okWash },
-    pillAttention: { backgroundColor: colors.warnWash },
-    pillNegative: { backgroundColor: colors.critWash },
-    pillNeutral: { backgroundColor: colors.well },
-    textPositive: { color: colors.okText },
-    textAttention: { color: colors.warnText },
-    textNegative: { color: colors.critText },
-    textNeutral: { color: colors.muted },
   });

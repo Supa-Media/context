@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Switch } from "../../../../design/components/Switch";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MapMode, MapPageState } from "../hooks/useMapPage";
@@ -186,8 +186,6 @@ export const FIND_MAX = 6;
 /** Find a note on the map by its name, and go to it. */
 function Find({ page, onFind }: { page: MapPageState; onFind: (note: { workspaceId: string; path: string }) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
   const [query, setQuery] = useState("");
   const graphs = page.data.graphs;
   const scope = page.data.scope;
@@ -209,13 +207,14 @@ function Find({ page, onFind }: { page: MapPageState; onFind: (note: { workspace
   }, [query, graphs, scope]);
   return (
     <View style={styles.find}>
-      <TextInput
+      <TextField
+        label="Find a note on the map"
+        labelHidden
+        size="md"
         value={query}
         onChangeText={setQuery}
         placeholder="Find a note"
-        placeholderTextColor={colors.muted}
         accessibilityLabel="Find a note on the map"
-        style={[styles.findInput, fieldFont]}
         autoCorrect={false}
         autoCapitalize="none"
         testID="map-settings-find"
@@ -387,16 +386,6 @@ const makeStyles = (colors: Colors) =>
     pillText: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: colors.text },
     pillTextOn: { color: colors.pageSurface },
     find: { paddingHorizontal: space.x4, paddingBottom: space.x3, gap: 4 },
-    findInput: {
-      height: 34,
-      borderRadius: 8,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.lineStrong,
-      paddingHorizontal: 10,
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-    },
     hit: { paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8, gap: 2 },
     hitTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
     switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 6 },

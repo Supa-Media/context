@@ -90,7 +90,11 @@ export function Pill({
   const box = [styles.base, styles[tone], dashed && styles.dashed];
   if (onPress === undefined) {
     return (
-      <View style={[...box, style]} testID={testID}>
+      <View
+        style={[...box, style]}
+        testID={testID}
+        {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
+      >
         {face}
       </View>
     );
