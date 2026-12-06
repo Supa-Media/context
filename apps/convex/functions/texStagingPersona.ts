@@ -13,7 +13,9 @@ import { availableSlug, ownedPersonalWorkspace } from "./lib/accountSetup";
 import { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } from "./lib/reviewerPassword";
 import { isTexLivePersonaAccount } from "./lib/stagingPersona";
 import { createWorkspaceHandler } from "./lib/workspaces/create";
-import { deploymentOffersFreeManaged, planFor } from "./lib/billing/plan";
+import { deploymentOffersFreeManaged, planFor, statusOf } from "./lib/billing/plan";
+import { startManagedMoveIfChosen } from "./lib/billing/managedMove";
+import { planIsPaying } from "./lib/premium";
 import { freeManagedRefusal, startFreeManagedHandler } from "./lib/billing/freeManaged";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -58,16 +60,32 @@ export const setUp = internalMutation({
  * nothing paid. Already started, already bound, or not offered on this deployment: nothing happens.
  */
 async function startStorage(ctx: MutationCtx, userId: Id<"users">, workspaceId: Id<"workspaces">): Promise<void> {
-  if (!deploymentOffersFreeManaged()) return;
   const plan = await planFor(ctx, workspaceId);
+  // A paying plan (the account was on Premium before it was the test account): no free bucket for it
+  // (`ALREADY_PREMIUM`), so choose Context's storage on that plan, as Settings › Storage does, and start the bucket
+  // (`startManagedMoveIfChosen`). The plan itself is not changed. An attempt stuck "running" for 10 minutes is retried.
+  if (plan !== null && planIsPaying(statusOf(plan))) {
+    if (plan.managedStorage !== true || stuck(plan)) {
+      await ctx.db.patch(plan._id, { managedStorage: true, ...(stuck(plan) ? { managedProvisioning: "failed" as const } : {}), updatedAt: Date.now() });
+    }
+    const current = await planFor(ctx, workspaceId);
+    // Stamped, so a run that dies "running" is found stuck by the next setUp.
+    if (current !== null && (await startManagedMoveIfChosen(ctx, current))) await ctx.db.patch(current._id, { managedProvisioningAt: Date.now() });
+    return;
+  }
+  if (!deploymentOffersFreeManaged()) return;
   // Started before but no bucket yet (an attempt that failed or never ran): try provisioning again. It adopts a bucket
   // already made under this workspace's name, so a second attempt is safe (`provisionManagedStorage`).
-  if (plan?.freeManaged === true && plan.managedStorage === true && !(plan.managedProvisioning === "running" && Date.now() - (plan.managedProvisioningAt ?? 0) < 10 * 60_000) && (await bindingOf(ctx, workspaceId)) === null) {
+  if (plan?.freeManaged === true && plan.managedStorage === true && !(plan.managedProvisioning === "running" && !stuck(plan)) && (await bindingOf(ctx, workspaceId)) === null) {
     await ctx.scheduler.runAfter(0, internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId });
     return;
   }
   if ((await freeManagedRefusal(ctx, workspaceId, plan)) !== null) return;
   await startFreeManagedHandler(ctx, userId, workspaceId);
+}
+
+function stuck(plan: { managedProvisioning?: string; managedProvisioningAt?: number }): boolean {
+  return plan.managedProvisioning === "running" && Date.now() - (plan.managedProvisioningAt ?? 0) >= 10 * 60_000;
 }
 
 async function bindingOf(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
