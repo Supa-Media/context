@@ -19,8 +19,13 @@ export const BOT_HELPER_TICKET_TTL_MS = 10 * 60 * 1000;
 /** A helper's longest life. Its note says how long it was given; a longer job starts a new helper. */
 export const BOT_HELPER_MAX_MS = 24 * 60 * 60 * 1000;
 export const BOT_HELPER_DEFAULT_MS = 8 * 60 * 60 * 1000;
-/** Helpers one bot may have at once on a grant, claimed or not. A grant shared by several bots gives each its own count. */
-export const BOT_HELPERS_PER_GRANT = 8;
+/**
+ * Helpers one bot may have at once, claimed or not, counted per bot on its connection: several bots can share one
+ * connection (one grant), and each gets its own 20 (Dev2, 2026-12-06).
+ */
+export const BOT_HELPERS_PER_BOT = 20;
+/** A backstop for the whole connection, however many bots share it, so its rows stay a bounded read. */
+export const BOT_HELPERS_PER_GRANT = 100;
 export const HELPER_ID_PATTERN = /^hlp_[0-9a-f]{16}$/;
 const MAIL_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** `bots/<bot>/helpers/<file>.md` or, since bots are grouped by owner, `bots/<owner>/<bot>/helpers/<file>.md`. */
@@ -63,7 +68,12 @@ export const startBotHelper = internalMutation({
       .collect();
     const live = mine.filter((row) => row.expiresAt > now && (row.hashedAccessToken !== undefined || row.ticketExpiresAt > now));
     for (const row of mine) if (!live.includes(row)) await ctx.db.delete(row._id);
-    if (live.filter((row) => row.bot === args.bot).length >= BOT_HELPERS_PER_GRANT) return { error: `This bot already has ${BOT_HELPERS_PER_GRANT} helpers running. End one with end_helper first.` };
+    if (live.filter((row) => row.bot === args.bot).length >= BOT_HELPERS_PER_BOT) {
+      return { error: `This bot already has ${BOT_HELPERS_PER_BOT} helpers running. End one with end_helper first.` };
+    }
+    if (live.length >= BOT_HELPERS_PER_GRANT) {
+      return { error: `This connection already has ${BOT_HELPERS_PER_GRANT} helpers running across its bots. End one with end_helper first.` };
+    }
     const asked = typeof args.ms === "number" && Number.isFinite(args.ms) && args.ms > 0 ? args.ms : BOT_HELPER_DEFAULT_MS;
     const expiresAt = now + Math.min(asked, BOT_HELPER_MAX_MS);
     const ticketExpiresAt = now + BOT_HELPER_TICKET_TTL_MS;
