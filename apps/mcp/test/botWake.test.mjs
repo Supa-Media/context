@@ -1,4 +1,4 @@
-// Wake push for webhook bots (`src/workspaceStore/botWake.js`; agent mail v2, change 9, approved by Seyi 2026-12-05):
+// Wake push for webhook bots (`src/workspaceStore/botWake.js`; agent mail v2, change 9, Seyi, 2026-12-05):
 // an ask still unread five minutes after its first call wakes its bot once more, on the alarm, naming no note.
 // Fake values only.
 //
