@@ -197,6 +197,21 @@ minutes it can be in good standing".
   scorecard read one rule, `isOwedAsk` in `botInbox.js` (Seyi, 2026-12-04).
   Rows older than two weeks go, and a bot keeps at most fifty. Note ids, paths,
   areas, senders and times only: never a message's words.
+- **Asks from docs** (agent mail v2 change 6, Seyi 2026-12-05). A line in any
+  note's body, or a comment, that tags a bot and says when (`@workhorse by Sat
+  3 PM`, `due Dec 7 12:00 PM ET`, `before 5 AM`; Eastern unless a zone is
+  named) is an ask in that bot's queue, kind `doc`, with its due time
+  (`workspaceStore/docAsks.js`, `docAskLines.js`). Fenced blocks, inline code,
+  front matter, ticked (`- [x]`) and struck lines are never asks, and mail
+  notes are the mail watch's. It leaves the queue when its line is ticked,
+  struck, edited or removed, its comment thread is resolved, or its bot answers
+  in that thread; an ask the bot closed is not added again while its line
+  stays. A note already here starts clean: its existing asks are remembered and
+  tell nobody, and a due time over a week past is a stale line. The check shows
+  each with its due time in ET (`OVERDUE` once passed), a comment's ask on its
+  comment's line. Kept: a hash of each ask, its bot, due time and thread; never
+  the words. A comment that tags nobody reaches the note's owner, in a reply as
+  well as a new thread, unless the owner muted the thread.
 - **The cheap call.** `orient { for: "<bot>", check: true }` records the
   check-in (`ws_bot_checks`, by mail name) and never builds the full holder
   answer. Nothing waiting: `Nothing new. Check again in 5 minutes.` Something

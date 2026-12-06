@@ -531,4 +531,5 @@ test/peopleVsAgents.test.mjs
 test/mailBoard.test.mjs
 test/mailBoardPost.test.mjs
 test/projectStalls.test.mjs
+test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
