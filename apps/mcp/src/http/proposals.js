@@ -4,8 +4,8 @@
  *
  * First-party only, as `/approvals` is: the caller must be the console's own client (`context_console`, minted by the
  * control plane for a signed-in person and never registrable), so no AI client's token reaches a yes. And the person
- * must be able to edit the note: a session with write scope in this workspace that can see the note. A share link is
- * never a session here, so a person whose only access is a link cannot answer one.
+ * must be able to edit the note: a session with write scope and an owner's or editor's role in this workspace, that
+ * can see the note. A share link is never a session here, so a person whose only access is a link cannot answer one.
  *
  *  - `POST /files/proposals` with `{ folder }` → `{ proposals: [...] }`, the pending ones under that folder the person can
  *    see (a note held back from them is left out, as it is from the listing).
@@ -21,6 +21,7 @@ import { actorFor, contextsFor } from "../context/identity.js";
 import { canSee } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
+import { effectiveScopes } from "../../../../packages/shared/src/texContract/scopeClamp.cjs";
 import { normalizePath } from "../notes/paths.js";
 import { toolMailNote } from "../tools/notes/mail.js";
 import { CONSOLE_CLIENT_ID, listProposals, settleProposal, shownProposal } from "../proposals/fieldProposals.js";
@@ -44,6 +45,13 @@ async function mailDecline(store, session, rules, overrides, record) {
   } catch {
     return false;
   }
+}
+
+/** Whether this session may edit notes here: write scope, and write still there once its role clamps the grant. */
+function mayEdit(session) {
+  if (!hasScope(session, SCOPE_WRITE)) return false;
+  const granted = session?.grantScopes ?? session?.scopes ?? [];
+  return effectiveScopes(granted, session?.role).includes(SCOPE_WRITE);
 }
 
 export async function handleProposals(request, store, session) {
@@ -78,8 +86,10 @@ export async function handleProposals(request, store, session) {
   const id = typeof body?.id === "string" ? body.id : "";
   const action = body?.action === "approve" || body?.action === "decline" ? body.action : null;
   if (id === "" || action === null) return json({ error: "invalid_request", error_description: "Pass folder, or id and action: approve or decline." }, 400);
-  // Answering is editing the note: a reader cannot, whatever the app shows.
-  if (!hasScope(session, SCOPE_WRITE)) return json({ error: "forbidden" }, 403);
+  // Answering is editing the note, decided as `/files/write` decides a save: write scope, and a role that can edit
+  // (owner or editor). The role is checked again here, on the grant's own scopes, so a session whose scopes were not
+  // clamped still leaves a view-only member or a guest out, whatever the app shows.
+  if (!mayEdit(session)) return json({ error: "forbidden" }, 403);
   const [found] = (await listProposals(store)).filter((record) => record.id === id);
   // Held back and missing answer alike, so an id says nothing about a note the person cannot see.
   if (found === undefined || !sees(found.path)) return json({ error: "not_found" }, 404);

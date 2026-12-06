@@ -12,6 +12,7 @@
  *     archive's half, `apps/mobile/.../__tests__/proposalsDownload.test.ts`, fails when the file is left out)
  *   the gate holding every note under projects/, not a project's own -> "a task's status inside a project lands" fails
  *   setArea's change() reading a held write as written              -> "set_area attach says the area waits" fails
+ *   the door's role check dropped (write scope alone)               -> "a view-only grantee cannot approve or decline" fails
  * Tenant isolation is the workspace store itself (one per workspace, `docs/decisions/storage-and-credentials`): the
  * isolation test shows the store, the tool, withdraw and the app's door each find nothing of another workspace's, but
  * no local edit makes it fail, so it is not sabotage-checked.
@@ -133,7 +134,7 @@ test("a person in the app approves or declines; the decline keeps its reason", a
   await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
   await write(store, { path: NOTE, content: BEFORE.replace("owner: \"@ada\"", "owner: \"@bo\"") });
   const [owner, priority] = await listProposals(store);
-  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wA", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
+  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wA", role: "owner", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
   const post = (body, who = session) => handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify(body) }), store, who);
   const listed = await (await post({ folder: "projects" })).json();
   assert.deepEqual(listed.proposals.map((each) => each.field).sort(), ["owner", "priority"]);
@@ -146,6 +147,21 @@ test("a person in the app approves or declines; the decline keeps its reason", a
   assert.equal((await post({ id: owner.id, action: "approve" })).status, 409, "answered once");
   // Approving marks it answered; the app writes the field through its own path.
   assert.equal(await read(store, NOTE), BEFORE);
+});
+
+test("a view-only grantee cannot approve or decline: answering needs edit rights, as a save does", async () => {
+  const store = await world();
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  const [held] = await listProposals(store);
+  const post = (body, who) => handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify(body) }), store, who);
+  // A workspace member who can only view, and a guest with a view grant on the note: their app grant asked for write,
+  // and their role leaves them none. Refused even when the session's scopes were never clamped by the role.
+  const viewer = { actorClientId: "context_console", actorUserId: "uViewer", workspaceId: "wA", role: "member", scope: "team", grantScopes: ["context:read", "context:write"], scopes: ["context:read", "context:write"], grantedGroups: new Set(["@note-view-n1"]) };
+  for (const who of [viewer, { ...viewer, role: "guest" }, { ...viewer, role: undefined }]) {
+    for (const action of ["approve", "decline"]) assert.equal((await post({ id: held.id, action }, who)).status, 403, `${who.role} ${action}`);
+  }
+  // An editor can.
+  assert.equal((await post({ id: held.id, action: "approve" }, { ...viewer, role: "editor" })).status, 200);
 });
 
 test("a person's write lands at once: without the flag nothing is held, and the app's saves never pass the gate", async () => {
@@ -168,7 +184,7 @@ test("another workspace cannot read a proposal: each workspace's proposals are i
   assert.deepEqual(await listProposals(theirs), []);
   assert.match(textOf(await callTool("agent_proposals", {}, theirs, "private")), /no proposals/);
   assert.deepEqual(await withdrawProposal(theirs, held.id, { actor: theirs.actor }), { ok: false, why: "not_found" });
-  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wB", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
+  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wB", role: "owner", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
   const response = await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ id: held.id, action: "approve" }) }), theirs, session);
   assert.equal(response.status, 404);
   assert.equal((await listProposals(mine))[0].state, "pending");
@@ -181,7 +197,7 @@ test("export includes pending proposals: the app's door hands every record the p
   await write(store, { path: "projects/secret.md", content: "---\npriority: 2\n---\n# Secret\n" });
   const keys = (await store.list({ prefix: PROPOSALS_PREFIX })).objects.map((o) => o.key);
   assert.equal(keys.length, 2, "kept as the workspace's own keys under .context/proposals/");
-  const session = { actorClientId: "context_console", actorUserId: "uSeyi", workspaceId: "wA", scope: "team", scopes: ["context:read"], grantedGroups: new Set() };
+  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wA", scope: "team", scopes: ["context:read"], grantedGroups: new Set() };
   const exported = async (who) =>
     (await (await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ export: true }) }), store, who)).json()).proposals;
   const all = await exported({ ...session, scope: "private" });

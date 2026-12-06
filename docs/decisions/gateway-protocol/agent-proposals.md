@@ -26,7 +26,7 @@ queue for a whole note, and no `propose_note`, `list_proposals`, `read_proposal`
   carries the note's app link for the agent to hand on. The agent reads its own with `fetch "proposals:"` and takes one
   back with `write` action `withdraw` (the `agent_proposals` tool). It sees only its own grant's proposals.
 - **Only a person answers.** `POST /files/proposals` (`http/proposals.js`) answers the console's own client only, with write
-  scope and sight of the note, so a share link never reaches it. Approve marks the proposal answered and the app writes
+  scope, an owner's or editor's role (checked again on the grant's own scopes) and sight of the note, so a share link never reaches it. Approve marks the proposal answered and the app writes
   the field through its ordinary path, with its `ranked-by` stamps and Undo; Decline keeps an optional reason and
   tells the agent by mail on the note when its write was shown as a bot. The contract's capability list says approving
   is a step only a person takes, and that the agent hands over the note's link (`@supa-media/tex-contract` 0.16.34).
@@ -62,6 +62,8 @@ flag stops reaching the actor.
 ## Known limits
 
 - An encrypted note's front matter is not compared, so nothing on it is held.
+- A `member` holding an edit grant on one project note cannot answer its proposals yet: the door asks for an
+  owner's or editor's role, as `/files/write` does. Stricter than the plan, never wider.
 - The gate runs on a save to an existing project note only: a new project note, a move into the projects folder, and
   a note moved away and written fresh at its old path land at once. One follow-up.
 - The isolation test shows each door finds nothing of another workspace's, but no local edit makes it fail (the
