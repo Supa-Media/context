@@ -103,6 +103,12 @@ const FLAGS = Object.freeze({
     added: "2026-11-29",
     expires: "2027-02-26",
   },
+  "pages.context-style": {
+    label: "Pages in Context's look",
+    description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
+    added: "2026-12-06",
+    expires: "2027-01-05",
+  },
 });
 
 const FLAG_MODES = Object.freeze(["off", "people", "everyone"]);
