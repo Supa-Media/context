@@ -242,6 +242,48 @@ that keeps a phone alone from giving a workspace away;
 `apps/convex/__tests__/controlPlane/workspaceMembers.test.ts` ("owners and
 co-owners stay in the app") fails.
 
+## An owner manages a shared workspace's people groups (Agent parity, 2026-12-06)
+
+The groups a folder or note rule names (`@crew-leads`) were made and changed only in
+the app. `manage` action `members` now also takes op `groups` (list them and who each
+names), `make_group` (`group`: the label), `group_add` and `group_remove` (`group`,
+`who`), and `delete_group` (`group`), on the same route, cleared the same way: a
+shared workspace, by its owner, as the app allows (`functions/groups.ts` is
+owner-only both ways, because a group is an access control). The route runs the
+app's own handlers as the person (`createGroupAs`, `addGroupMemberAs`,
+`removeGroupMemberAs`, `deleteGroupAs`), which now write an audit row on every path,
+naming the agent's client when one acted.
+
+- **Only workspace members are named.** `group_add` refuses anyone not already in
+  the workspace, in words that say to invite them first; the app's handler refuses
+  them too.
+- **No email address comes back.** `groups` lists names, @handles and whether each
+  person is still in the workspace.
+- **A delete is read back first**, as a member's remove is: `delete_group` without
+  `confirm` deletes nothing and answers the line to say back (the group, how many it
+  names, and that what was shared with it goes back to its owners) and a code bound
+  to the person, the workspace, that group and the hour.
+- **A group chat is refused, and so is a change on an untrusted turn**; `groups`
+  still answers on an untrusted turn.
+- **An add says what it opened** (Billy's privacy yes, 2026-12-06, mail thread
+  t_x961 in `@supa` `areas/product/mail/billy.md`): an add widens access at once and a
+  remove can't un-show what was opened, so `group_add` answers the person, the group
+  and how many folders and notes are shared with it (`nodeAccess` rows naming the
+  group, each counted once), for Tex to tell the owner. `groups` and the delete
+  read-back carry the same count.
+- **A name is never guessed.** `who` matches an exact @handle or email; when the
+  owner's name for someone fits more than one member, the agent asks which one.
+- **Every change is on the workspace's audit trail**, with who asked, the agent's
+  client and when, the app's presses included.
+- **No new Convex function.** The groups already live in Convex, and nothing new goes
+  there outside sign-in, so the ops ride the members route's existing
+  `gatewayMembers.list` (`what: "groups"`) and `gatewayMembers.change`, with the work
+  in `lib/workspaces/groupOps.ts`.
+
+Simplifying `group_add` to take any account would let an agent hand a folder to a
+stranger without an invitation; the route's test "the owner names members by
+@handle or email ... only workspace members" fails.
+
 ## Tests
 
 - `apps/convex/__tests__/controlPlane/workspaceSetup.test.ts`: a grant without

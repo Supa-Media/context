@@ -14,6 +14,10 @@
  *
  * A person is named the way the app's Members list shows them: by @handle or
  * by email. An invitation is named by what it was sent to.
+ *
+ * The workspace's people groups ride the same two functions (`what: "groups"`
+ * on list, the group ops on change; `lib/workspaces/groupOps.ts`), because
+ * nothing new goes in Convex outside sign-in and the groups already live here.
  */
 
 import { ConvexError, v } from "convex/values";
@@ -31,6 +35,7 @@ import { MAX_MEMBERS_RETURNED } from "./lib/workspaces/constants";
 import { primaryOwnerOf } from "./lib/workspaces/primaryOwner";
 import { removeMemberAs, setMemberRoleAs } from "./lib/workspaces/members";
 import { requireWorkspaceRole } from "./lib/workspaceAuth";
+import { changeGroupAsOwner, listGroupsForOwner, type GroupOp } from "./lib/workspaces/groupOps";
 
 /** The app path for what stays a person's own step, named in each refusal that sends them there. */
 export const MEMBERS_APP_PATH = "Context app → Settings → People & sharing → Members";
@@ -42,7 +47,7 @@ const OWNERS_STAY_IN_APP =
 type Person = { userId: Id<"users">; role: string; isOwner: boolean; handle?: string; name?: string; email?: string };
 
 /** The workspace's members, with the handle and email each is found by; oldest first, as the app lists them. */
-async function peopleOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<Person[]> {
+export async function peopleOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<Person[]> {
   const workspace = await ctx.db.get(workspaceId);
   const owner = workspace === null ? null : await primaryOwnerOf(ctx, workspace);
   const rows = await ctx.db
@@ -74,10 +79,10 @@ async function pendingOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<
   return rows.filter((row) => isPending(row, now)).sort((a, b) => a.createdAt - b.createdAt);
 }
 
-const refuse = (code: string, message: string) => new ConvexError({ code, message });
+export const refuse = (code: string, message: string) => new ConvexError({ code, message });
 
 /** `who` as an email or a @handle, normalized the way invitations are; a refusal for anything else. */
-function whoOf(raw: string): { kind: "email" | "name"; value: string } {
+export function whoOf(raw: string): { kind: "email" | "name"; value: string } {
   const parsed = parseInvitee(raw);
   if (!parsed.ok || (parsed.invitee.kind !== "email" && parsed.invitee.kind !== "name")) {
     throw refuse("BAD_WHO", "Name them by their @handle or their email address, as the members list shows them.");
@@ -85,14 +90,14 @@ function whoOf(raw: string): { kind: "email" | "name"; value: string } {
   return { kind: parsed.invitee.kind, value: parsed.invitee.value };
 }
 
-function matches(person: Person, who: { kind: "email" | "name"; value: string }): boolean {
+export function matches(person: Person, who: { kind: "email" | "name"; value: string }): boolean {
   if (who.kind === "name") return person.handle === who.value;
   return person.email !== undefined && normalizeEmail(person.email) === who.value;
 }
 
 const shown = (who: { kind: "email" | "name"; value: string }) => formatInvitee(who);
 
-const owned = async (ctx: QueryCtx, workspaceId: Id<"workspaces">, actorUserId: Id<"users">) => {
+export const owned = async (ctx: QueryCtx, workspaceId: Id<"workspaces">, actorUserId: Id<"users">) => {
   const { workspace } = await requireWorkspaceRole(ctx, workspaceId, actorUserId, "owner");
   if (workspace.kind !== "shared") throw refuse("PERSONAL", "A personal workspace has only its owner in it.");
 };
@@ -106,12 +111,26 @@ const listedPerson = v.object({
   you: v.boolean(),
 });
 
-/** Who is in the workspace and who is invited, for its owner. */
+const listedGroup = v.object({
+  name: v.string(),
+  label: v.string(),
+  members: v.array(v.object({ handle: v.optional(v.string()), name: v.optional(v.string()), live: v.boolean() })),
+  shared: v.number(),
+});
+
+/**
+ * Who is in the workspace and who is invited, for its owner; with `what: "groups"`, its people groups instead, who
+ * each names and how many folders and notes are shared with each (no email addresses).
+ */
 export const list = internalQuery({
-  args: { actorUserId: v.id("users"), workspaceId: v.id("workspaces") },
-  returns: v.object({ people: v.array(listedPerson), invitations: v.array(v.object({ invitee: v.string(), role: v.string() })) }),
-  handler: async (ctx, { actorUserId, workspaceId }) => {
+  args: { actorUserId: v.id("users"), workspaceId: v.id("workspaces"), what: v.optional(v.literal("groups")) },
+  returns: v.union(
+    v.object({ people: v.array(listedPerson), invitations: v.array(v.object({ invitee: v.string(), role: v.string() })) }),
+    v.object({ groups: v.array(listedGroup) }),
+  ),
+  handler: async (ctx, { actorUserId, workspaceId, what }) => {
     await owned(ctx, workspaceId, actorUserId);
+    if (what === "groups") return await listGroupsForOwner(ctx, workspaceId);
     const people = (await peopleOf(ctx, workspaceId)).map(({ userId, isOwner, ...rest }) => ({
       ...rest,
       owner: isOwner,
@@ -134,14 +153,33 @@ export const change = internalMutation({
     actorUserId: v.id("users"),
     actorClientId: v.string(),
     workspaceId: v.id("workspaces"),
-    op: v.union(v.literal("set_role"), v.literal("remove"), v.literal("cancel_invite")),
-    who: v.string(),
+    op: v.union(
+      v.literal("set_role"),
+      v.literal("remove"),
+      v.literal("cancel_invite"),
+      v.literal("make_group"),
+      v.literal("group_add"),
+      v.literal("group_remove"),
+      v.literal("delete_group"),
+    ),
+    who: v.optional(v.string()),
     role: v.optional(v.union(v.literal("editor"), v.literal("member"))),
+    group: v.optional(v.string()),
   },
-  returns: v.object({ done: v.string(), who: v.string(), role: v.optional(v.string()) }),
+  returns: v.object({
+    done: v.string(),
+    who: v.optional(v.string()),
+    role: v.optional(v.string()),
+    group: v.optional(v.string()),
+    shared: v.optional(v.number()),
+  }),
   handler: async (ctx, args) => {
     const { actorUserId, actorClientId, workspaceId, op } = args;
     await owned(ctx, workspaceId, actorUserId);
+    if (op === "make_group" || op === "group_add" || op === "group_remove" || op === "delete_group") {
+      return await changeGroupAsOwner(ctx, { actorUserId, actorClientId, workspaceId, op: op as GroupOp, group: args.group, who: args.who });
+    }
+    if (args.who === undefined) throw refuse("BAD_WHO", "Say who: their @handle or email, as op list shows them.");
     const who = whoOf(args.who);
 
     if (op === "cancel_invite") {

@@ -40,6 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-09", text: "manage action members also manages a shared workspace's people groups, for its owner: op groups lists them, make_group (group), group_add and group_remove (group, who), and delete_group (group), which is read back first and runs only with its confirm code. An add answers how many folders or notes the person can now open through the group, and a name that fits more than one member is asked about, never guessed." },
   { date: "2026-12-09", text: "A person has one delegate seat where it is on (CONTEXT_DELEGATE_SEAT): manage area { seat, dead_letter } (no area) names the one bot of yours that every area you own reaches, and the one that takes your missed asks, on your person card. Mail to your areas, mail to a role and orient's area lines read the seat before an area's own delegate line; manage area { delegate } then refuses a new line (null still takes one away), and only you may change your seat." },
   { date: "2026-12-09", text: "Every new project starts with a lifecycle: the save that gives a project its id also writes lifecycle.csv beside its front note (a copy of the nearest one above it, brief step active; never over a file already there, a single-note project's beside it as x.lifecycle.csv; never under archive/ or _templates/), fills a blank owner: with the writer, and says when priority (P0 to P4) or builder is missing; orient about health lists such projects. manage project_ids { lifecycles: true, dry_run? } (owner only) writes the copy for every project made before." },
   { date: "2026-12-08", newTool: true, text: "manage action username (args { new, dry_run? }) changes the person's own username from their own chat with Tex, never a group chat. It waits for their yes, which names the old name, the new one and the changes left; twice in a lifetime, and the old name stays theirs and keeps working. A taken or reserved name, or a third change, is refused in words." },
@@ -645,7 +646,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "2826e697";
+export const TOOL_SHAPE = "30fcc38a";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;
