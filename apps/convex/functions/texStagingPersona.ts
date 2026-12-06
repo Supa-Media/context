@@ -153,21 +153,30 @@ export const phoneOwner = internalQuery({
   args: { phone: v.string() },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, { phone }) => {
-    const links = await ctx.db.query("phoneLinks").withIndex("by_phone", (q) => q.eq("phone", phone)).take(2);
-    const owners = new Set(links.map((link) => link.userId));
-    return owners.size === 1 ? [...owners][0] : null;
+    const owners = await ownersOfPhone(ctx, phone);
+    return owners !== null && owners.length === 1 ? owners[0] : null;
   },
 });
 
 /**
- * Every account a phone is linked to, at most three: the staging door's check that a simulated group's fictional phones
- * are the persona's own or nobody's (`lib/stagingPersona.ts` `stagingBodyIsSimulatedGroup`).
+ * A phone's distinct owners, or null when it holds more rows than are read. One account can hold the same number twice
+ * (a `text` row and a `sign_in` row), so reading only the first two or three rows could miss a second account behind
+ * them and call a shared phone one person's: every row is read, up to a bound past which the phone names nobody.
+ */
+const PHONE_LINKS_READ = 20;
+async function ownersOfPhone(ctx: QueryCtx, phone: string): Promise<string[] | null> {
+  const links = await ctx.db.query("phoneLinks").withIndex("by_phone", (q) => q.eq("phone", phone)).take(PHONE_LINKS_READ + 1);
+  if (links.length > PHONE_LINKS_READ) return null;
+  return [...new Set(links.map((link) => link.userId as string))];
+}
+
+/**
+ * Every account a phone is linked to, or null when there are too many rows to read: the staging door's check that a
+ * simulated group's fictional phones are the persona's own or nobody's (`lib/stagingPersona.ts`
+ * `stagingBodyIsSimulatedGroup`, which refuses on null).
  */
 export const phoneOwners = internalQuery({
   args: { phone: v.string() },
-  returns: v.array(v.string()),
-  handler: async (ctx, { phone }) => {
-    const links = await ctx.db.query("phoneLinks").withIndex("by_phone", (q) => q.eq("phone", phone)).take(3);
-    return [...new Set(links.map((link) => link.userId as string))];
-  },
+  returns: v.union(v.array(v.string()), v.null()),
+  handler: async (ctx, { phone }) => ownersOfPhone(ctx, phone),
 });
