@@ -41,3 +41,14 @@ export const lightShadows: Shadows = {
   rising: "0 -10px 40px -12px rgba(16,16,28,0.20)",
   window: "0 1px 2px rgba(26,23,20,0.10), 0 12px 32px rgba(26,23,20,0.14)",
 };
+
+/**
+ * A selection ring: a hairline drawn just outside a control's edge, the way a
+ * pressed segment or a picked card is outlined. It is a border that takes no
+ * room, not an elevation, so it has a colour and a width and nothing else; the
+ * colour is passed because a ring is drawn in whatever the selection means
+ * (a hairline for a lit segment, the accent for a chosen card).
+ */
+export function ring(color: string, width = 1): string {
+  return `0 0 0 ${width}px ${color}`;
+}
