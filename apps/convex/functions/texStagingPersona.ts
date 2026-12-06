@@ -13,6 +13,10 @@ import { availableSlug, ownedPersonalWorkspace } from "./lib/accountSetup";
 import { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } from "./lib/reviewerPassword";
 import { isTexLivePersonaAccount } from "./lib/stagingPersona";
 import { createWorkspaceHandler } from "./lib/workspaces/create";
+import { deploymentOffersFreeManaged, planFor } from "./lib/billing/plan";
+import { freeManagedRefusal, startFreeManagedHandler } from "./lib/billing/freeManaged";
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
 
 export const personaIsTexLive = internalQuery({
   args: { userId: v.string() },
@@ -24,6 +28,8 @@ export const personaIsTexLive = internalQuery({
  * Run only by `tex-staging-persona.yml` with the deploy key, after `set-reviewer-password.yml` made the account; it
  * writes the answer straight into the settings and prints nothing, so nobody signs in as the account or handles its
  * ids. Acts only on `TEX_LIVE_EMAIL`'s account: unset (the reserved fallback), or no account there yet, it refuses.
+ * The workspace gets the storage a new account's first workspace gets, the free bucket Context runs (`startStorage`),
+ * on every run until it has some, so a workspace made before this (2026-12-05) gets it on the next run.
  */
 export const setUp = internalMutation({
   args: {},
@@ -34,10 +40,24 @@ export const setUp = internalMutation({
     const user = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", address)).unique();
     if (user === null) throw new Error("No account at TEX_LIVE_EMAIL yet: run set-reviewer-password.yml first.");
     const existing = await ownedPersonalWorkspace(ctx, user._id);
-    if (existing !== null) return { userId: user._id, workspaceId: existing._id };
+    if (existing !== null) {
+      await startStorage(ctx, user._id, existing._id);
+      return { userId: user._id, workspaceId: existing._id };
+    }
     const name = "Tex staging";
     await ctx.db.patch(user._id, { name });
     const created = await createWorkspaceHandler(ctx, user._id, { slug: await availableSlug(ctx, name), displayName: name, kind: "personal" });
+    await startStorage(ctx, user._id, created.workspaceId);
     return { userId: user._id, workspaceId: created.workspaceId };
   },
 });
+
+/**
+ * The free managed bucket, as "Start fresh" starts it for a new account (`billing.startFreeManaged`): no plan change,
+ * nothing paid. Already started, already bound, or not offered on this deployment: nothing happens.
+ */
+async function startStorage(ctx: MutationCtx, userId: Id<"users">, workspaceId: Id<"workspaces">): Promise<void> {
+  if (!deploymentOffersFreeManaged()) return;
+  if ((await freeManagedRefusal(ctx, workspaceId, await planFor(ctx, workspaceId))) !== null) return;
+  await startFreeManagedHandler(ctx, userId, workspaceId);
+}
