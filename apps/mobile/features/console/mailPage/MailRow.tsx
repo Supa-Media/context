@@ -2,6 +2,7 @@
 
 import { Pressable, View } from "react-native";
 import { Text } from "../../design/components/Text";
+import { Icon } from "../../design/components/Icon";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { agoLabel } from "../files/mail/model";
 import { isMe, sideName, waitedFor, type Conversation } from "./model";
@@ -32,7 +33,7 @@ export function MailRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${conversation.title}${conversation.fresh ? ", new" : ""}${conversation.waitingOn !== null && conversation.waiting ? `, waiting on ${conversation.waitingOn} for ${waitedFor(agoLabel(conversation.waiting.at))}` : ""}`}
+      accessibilityLabel={`${conversation.title}${conversation.pinned === true ? ", pinned" : ""}${conversation.fresh ? ", new" : ""}${conversation.waitingOn !== null && conversation.waiting ? `, waiting on ${conversation.waitingOn} for ${waitedFor(agoLabel(conversation.waiting.at))}` : ""}`}
       style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [styles.row, (hovered || selected) && styles.rowOn]}
       testID={`mail-row-${conversation.path}`}
     >
@@ -46,6 +47,11 @@ export function MailRow({
       </View>
       <View style={[styles.rowText, styles.grow]}>
         <View style={styles.rowTop}>
+          {conversation.pinned === true ? (
+            <View aria-hidden testID={`mail-pinned-${conversation.path}`}>
+              <Icon name="pin" size={13} color={colors.muted} />
+            </View>
+          ) : null}
           <Text variant="tree" numberOfLines={1} style={[styles.name, styles.grow]}>
             {conversation.title}
           </Text>

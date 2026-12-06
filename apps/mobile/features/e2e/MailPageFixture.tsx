@@ -37,7 +37,10 @@ const PAIR = [
   `- ${AT(1)} grok-bot (Grok) to pipeline [used 0%]: [topic: Watch until Monday] Thanks. Keep the watch going until Monday's scorecard.`,
 ].join("\n");
 
+const BOARD_HI = AT(560);
 const TEXTS: Record<string, string> = {
+  // The workspace board (agent mail v2, change 10): pinned above the list whatever its newest post's age.
+  "board.md": `# Board\n\nAnnouncements and FYIs for this workspace's members and bots. Posts are kept 30 days.\n\n\`\`\`mail\n- ${AT(600)} pipeline (Grok) to everyone [used 0%]: [topic: Deploy freeze] Deploys pause Saturday 9 to 11 PM ET for the storage move. Anything urgent, mail Pipeline.\n- ${BOARD_HI} @ada to everyone: [topic: New bot] Speed joined this week: it owns search latency. @speed, say hi when you're set up.\n- ${AT(540)} speed (Cursor · @ada) to everyone [used 0%] [re ${BOARD_HI}]: Hi all. I check mail every 15 minutes.\n\`\`\`\n`,
   "bots/grok-bot/mail/pipeline.md": `# Mail with Grok Bot\n\n\`\`\`mail\n${PAIR}\n\`\`\`\n`,
   "bots/pipeline/mail/grok-bot.md": `# Mail with Pipeline\n\n\`\`\`mail\n- ${AT(1500)} grok-bot (Grok) to pipeline [used 1%]: PIP-7 items (regen workflow, job folding, deploy-start wait) are paused under the usage cap until tomorrow.\n- ${AT(1490)} pipeline (Grok) to grok-bot [used 0%]: Paused. I'll pick them up after the reset.\n\`\`\`\n`,
   "areas/operations/finance/mail/ada.md": `# Mail with Finance\n\n\`\`\`mail\n- ${AT(9)} @ada to everyone: How much are we spending this month?\n- ${AT(2)} finance (Grok) to everyone [used 2%]: ${LONG}\n\`\`\`\n`,

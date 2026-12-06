@@ -1,0 +1,171 @@
+// The project stall alert (`src/workspaceStore/projectSteps.js`, `projectStalls.js`; agent mail v2, change 10): a
+// project with no update before its next dated step alerts its owner, then that owner's principal's dead-letter owner,
+// never a person and never across principals. Fake values only.
+//
+// Sabotage: drop the `since` floor in `projectStalls.js` → "steps late before launch alert nobody" fails; let
+// `ownerRoute` answer a person's handle as the bot → "a person owner is reached through their delegate" fails; drop
+// `mayRead` → "nobody is told of a project their person can't open" fails.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { isResting, nextStepAfter, ownerWords, parseDue, projectSteps, stalledStep } from "../src/workspaceStore/projectSteps.js";
+import { projectStallWatch, STALL_ESCALATE_MS } from "../src/workspaceStore/projectStalls.js";
+import { botInbox } from "../src/workspaceStore/botInbox.js";
+
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import("node:sqlite"));
+} catch {
+  DatabaseSync = null;
+}
+const skip = DatabaseSync === null ? "node:sqlite is not in this Node" : false;
+const durableSqlite = skip ? null : (await import("./durableSqlite.mjs")).durableSqlite;
+
+test("due times are read in Eastern Time, a day alone at its end, and words that are no date are skipped", () => {
+  assert.equal(parseDue("2026-12-05 2:10 PM ET"), Date.parse("2026-12-05T19:10:00Z"));
+  assert.equal(parseDue("2026-12-06 12:00 AM ET"), Date.parse("2026-12-06T05:00:00Z"));
+  assert.equal(parseDue("2026-12-06 12:30 PM"), Date.parse("2026-12-06T17:30:00Z"));
+  assert.equal(parseDue("2026-07-04 9:00 AM ET"), Date.parse("2026-07-04T13:00:00Z"), "summer time");
+  assert.equal(parseDue("2026-12-09 10:00 AM ET (proposed)"), Date.parse("2026-12-09T15:00:00Z"));
+  assert.equal(parseDue("2026-12-09"), Date.parse("2026-12-10T04:59:00Z"));
+  assert.equal(parseDue("2026-12-09 18:00"), Date.parse("2026-12-09T23:00:00Z"));
+  for (const words of ["after review", "Sun Dec 6 1:00 AM", "", "2026-13-01", "2026-12-06 13:00 PM"]) assert.equal(parseDue(words), null, words);
+});
+
+const ABOUT = (owner, status = "in progress", steps = []) =>
+  `---\nstatus: ${status}\nowner: ${owner}\n---\n\n## Timeline\n\`\`\`csv\nstep,owner,due\n${steps.map(([step, due]) => `"${step}",${owner},${due}`).join("\n")}\n\`\`\`\n\n# Project\n`;
+
+test("a timeline's dated steps, and the next one after an update", () => {
+  const steps = projectSteps(ABOUT("Ops Bot", "in progress", [["plan, first", "2026-12-06 9:00 AM ET"], ["review", "after the plan"], ["ship", "2026-12-06 1:00 PM ET"]]));
+  assert.deepEqual(steps.map((each) => each.step), ["plan, first", "ship"]);
+  assert.equal(nextStepAfter(steps, Date.parse("2026-12-06T15:00:00Z")).step, "ship");
+  assert.equal(stalledStep(steps, Date.parse("2026-12-06T13:00:00Z"), Date.parse("2026-12-06T14:30:00Z")).step, "plan, first");
+  assert.equal(stalledStep(steps, Date.parse("2026-12-06T13:00:00Z"), Date.parse("2026-12-06T13:30:00Z")), null);
+  assert.deepEqual(projectSteps("# No timeline\n\n```csv\nstep,due\nx,2026-12-06\n```\n"), []);
+  // A csv under another heading is not the timeline's.
+  assert.deepEqual(projectSteps("## Timeline\n\nSee below.\n\n## Costs\n```csv\nstep,due\nx,2026-12-06\n```\n"), []);
+  assert.equal(isResting("done"), true);
+  assert.equal(isResting("Paused until Monday"), true);
+  assert.equal(isResting("in progress"), false);
+  assert.equal(ownerWords("Steve Jobs (co-owner Bug Basher)"), "Steve Jobs");
+  assert.equal(ownerWords("@kim"), "@kim");
+});
+
+const CARDS = {
+  "ops-bot": { slug: "ops-bot", path: "areas/bots/nora/ops-bot/about.md", ownerFolder: "nora", props: { holder: "Ops Bot", bot: "ops" } },
+  keeper: { slug: "keeper", path: "areas/bots/nora/keeper/about.md", ownerFolder: "nora", props: { holder: "Keeper", bot: "keeper" } },
+  "kim-helper": { slug: "kim-helper", path: "areas/bots/kim/kim-helper/about.md", ownerFolder: "kim", props: { holder: "Kim Helper", bot: "helper" } },
+};
+const PEOPLE = {
+  "areas/people/nora.md": { kind: "person", delegate: "Ops Bot", dead_letter: "Keeper" },
+  "areas/people/kim.md": { kind: "person", delegate: "Kim Helper" },
+};
+const LAUNCH = Date.parse("2026-12-06T12:00:00Z");
+
+function world({ readers = ["@nora", "@kim"] } = {}) {
+  const notes = new Map();
+  const props = new Map(Object.entries(PEOPLE));
+  const told = [];
+  let clock = LAUNCH;
+  const { sql } = durableSqlite();
+  const rows = {
+    byNoteId: (id) => (notes.has(id) ? { noteId: id, path: notes.get(id).path, at: notes.get(id).at } : null),
+    byPath: () => null,
+    filesUnder: (prefix) => [...notes].filter(([, note]) => note.path.startsWith(prefix)).map(([id, note]) => ({ noteId: id, path: note.path, at: note.at })),
+  };
+  const inbox = botInbox(sql, { rows, now: () => clock });
+  const byName = (name) => CARDS[String(name).toLowerCase().replace(/\s+/g, "-")] ?? null;
+  const watch = projectStallWatch(sql, {
+    rows,
+    objects: { get: (key) => {
+      const id = /^notes\/(.+)\.md$/.exec(key)?.[1];
+      return notes.has(id) ? { body: new TextEncoder().encode(notes.get(id).text) } : null;
+    } },
+    facts: { props: ({ paths }) => ({ props: paths.filter((path) => props.has(path)).map((path) => ({ path, sealed: false, props: JSON.stringify({ properties: props.get(path) }) })) }) },
+    bots: () => ({ cardOf: byName, cardOfMail: byName }),
+    inbox: () => inbox,
+    sees: (who) => readers.includes(who),
+    tell: (message) => told.push(message),
+    projectsRoot: () => "projects",
+    areasRoot: () => "areas",
+    defer: () => {},
+    now: () => clock,
+  });
+  const write = (id, path, owner, status, steps, savedAt = clock) => {
+    const text = ABOUT(owner, status, steps);
+    notes.set(id, { path, text, at: savedAt });
+    props.set(path, { status, owner });
+  };
+  const save = (id, path, owner, status, steps) => {
+    write(id, path, owner, status, steps);
+    watch.noted(`notes/${id}.md`, { changed: true });
+    watch.drain();
+  };
+  return { told, inbox, watch, write, save, at: (ms) => (clock = ms), tick: (ms) => (clock += ms), now: () => clock };
+}
+
+const ET = (hhmm) => `2026-12-06 ${hhmm} ET`;
+
+test("steps late before launch alert nobody", { skip }, () => {
+  const { told, write, watch } = world();
+  // Last saved the evening before, with a step due overnight: late before this watch ran.
+  write("p1", "projects/old/about.md", "Ops Bot", "in progress", [["plan", ET("1:00 AM")]], Date.parse("2026-12-05T23:00:00Z"));
+  watch.run();
+  assert.equal(told.length, 0);
+});
+
+test("a stalled project alerts its owner bot once, then its principal's dead-letter owner an hour on", { skip }, () => {
+  const { told, inbox, write, watch, at } = world();
+  write("p1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")], ["ship", ET("2:00 PM")]]);
+  // Before the step: nothing, and the alarm is armed for the step's time.
+  assert.equal(watch.run(), Date.parse("2026-12-06T13:00:00Z"));
+  assert.equal(told.length, 0);
+  at(Date.parse("2026-12-06T13:01:00Z"));
+  watch.run();
+  assert.deepEqual(told.map((each) => [each.bot, each.note, each.from]), [["ops-bot", "projects/launch/about.md", "context"]]);
+  assert.equal(inbox.check("ops-bot").length, 1);
+  watch.run();
+  assert.equal(told.length, 1, "once per step");
+  at(Date.parse("2026-12-06T13:01:00Z") + STALL_ESCALATE_MS);
+  watch.run();
+  assert.deepEqual(told.map((each) => each.bot), ["ops-bot", "keeper"]);
+  watch.run();
+  assert.equal(told.length, 2);
+});
+
+test("a save answers the alerts and stops the escalation", { skip }, () => {
+  const { told, inbox, write, save, watch, at, now } = world();
+  write("p1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")]]);
+  at(Date.parse("2026-12-06T13:05:00Z"));
+  watch.run();
+  assert.equal(inbox.check("ops-bot").length, 1);
+  at(now() + 10 * 60_000);
+  save("p1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")]]);
+  assert.equal(inbox.check("ops-bot").length, 0);
+  at(now() + STALL_ESCALATE_MS);
+  watch.run();
+  assert.deepEqual(told.map((each) => each.bot), ["ops-bot"]);
+});
+
+test("a person owner is reached through their delegate, never directly, and escalation stays with that person", { skip }, () => {
+  const { told, write, watch, at } = world();
+  write("p2", "projects/kims/about.md", "@kim", "in progress", [["plan", ET("8:00 AM")]]);
+  at(Date.parse("2026-12-06T13:05:00Z"));
+  watch.run();
+  assert.deepEqual(told.map((each) => each.bot), ["kim-helper"]);
+  at(Date.parse("2026-12-06T13:05:00Z") + STALL_ESCALATE_MS);
+  watch.run();
+  // Kim's dead-letter owner is her delegate, already told: nobody else, and never Nora's Keeper.
+  assert.deepEqual(told.map((each) => each.bot), ["kim-helper"]);
+});
+
+test("nobody is told of a project their person can't open, and resting projects are left alone", { skip }, () => {
+  const { told, write, watch, at } = world({ readers: ["@kim"] });
+  write("p1", "projects/launch/about.md", "Ops Bot", "in progress", [["plan", ET("8:00 AM")]]);
+  write("p3", "projects/done/about.md", "@kim", "done", [["plan", ET("8:00 AM")]]);
+  write("p4", "projects/backlog/about.md", "@kim", "in progress", [["plan", ET("8:00 AM")]]);
+  write("p5", "projects/launch/notes.md", "@kim", "in progress", [["plan", ET("8:00 AM")]]);
+  at(Date.parse("2026-12-06T13:05:00Z") + 2 * STALL_ESCALATE_MS);
+  watch.run();
+  watch.run();
+  assert.equal(told.length, 0);
+});

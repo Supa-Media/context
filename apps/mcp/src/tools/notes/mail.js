@@ -36,6 +36,7 @@ import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
+import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
 import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
@@ -221,10 +222,17 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
   const wait = mailKind === "ask" && request.wait !== undefined ? Number(request.wait) : 0;
   if (!Number.isFinite(wait) || wait < 0 || wait > MAX_ASK_WAIT_S) return toolError(`mail.wait is seconds to wait for the answer, at most ${MAX_ASK_WAIT_S}`);
 
+  let boardMade = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let read = await toolReadNote(store, scope, rules, overrides, args.path);
     // An area's or a bot's mail note nobody made yet is made by its first line (`mailNoteMade.js`).
     if (read?.isError && attempt === 0 && /not found/i.test(read?.content?.[0]?.text ?? "") && (await makeMailNote(store, scope, rules, overrides, args.path)) === "made") {
+      read = await toolReadNote(store, scope, rules, overrides, args.path);
+    }
+    // The workspace board is made by its first post, team (`mailBoard.js`); this call's rules predate it, so its read
+    // would name the old default.
+    if (read?.isError && attempt === 0 && isBoardCall(args.path) && /not found/i.test(read?.content?.[0]?.text ?? "") && (await makeBoardNote(store, scope, rules, overrides, args.path)) === "made") {
+      boardMade = true;
       read = await toolReadNote(store, scope, rules, overrides, args.path);
     }
     // Mail to a folder in the bots folder that is nobody's (`bots/grok-bot/mail/...`) is told the bot's own folder.
@@ -236,7 +244,8 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     const parsed = parseRead(read);
     if (!parsed || !parsed.fields.etag || parsed.fields.kind === "drawing") return toolError("this note cannot carry mail: pick a plain Markdown note (not a drawing), or write one first");
     const path = parsed.fields.path;
-    const text = parsed.body;
+    // On the board, threads older than 30 days go with this save (`mailBoard.js`).
+    const text = withBoardPruned(path, parsed.body);
     const { events } = parseMail(text);
     let app = appFor(store.actor);
     // The bots this connection is here, when its login was bound (`botBind.js`, Dev, 2026-11-26: "anything that login
@@ -320,6 +329,9 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       if (bots.length === 0 && found.mailbox?.name !== undefined && (await botCardOf(store, from, { byMail: true }).catch(() => null)) !== null) {
         return toolError(`refused: "${from}" is a bot's name here, and this connection isn't bound as that bot. If you are that bot, run manage area { bind_bot: "<your name>" } from your main chat, then send again`);
       }
+      // The board takes announcements and FYIs only, at team, with no personal data or secrets (`mailBoard.js`).
+      const offBoard = boardSendRefusal({ path, visibility: boardMade ? "team" : parsed.fields.visibility, to: request.to === undefined ? EVERYONE : (mailName(request.to) ?? String(request.to)), mailKind, text: request.text });
+      if (offBoard) return toolError(offBoard);
       let to = EVERYONE;
       if (request.to !== undefined && request.to !== EVERYONE) {
         to = mailName(request.to);

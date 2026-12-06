@@ -528,3 +528,6 @@ test/mailArchive.test.mjs
 test/stagingPersona.test.mjs
 test/texContractDownloads.test.mjs
 test/peopleVsAgents.test.mjs
+test/mailBoard.test.mjs
+test/mailBoardPost.test.mjs
+test/projectStalls.test.mjs
