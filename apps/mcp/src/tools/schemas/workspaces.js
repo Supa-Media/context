@@ -83,6 +83,28 @@ export function workspaceToolDefinitions() {
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     {
+      name: "manage_members",
+      title: "Manage a workspace's members",
+      description:
+        "A shared workspace's members, for its owner (pass context set to its @handle). op \"list\" says who is in it, " +
+        "with each person's role, @handle and email, and who is invited and not joined yet. op \"set_role\" makes someone " +
+        "an editor or a member (who, role); op \"remove\" takes them out (who), and their connected AI clients lose it " +
+        "at once; op \"cancel_invite\" takes a pending invitation back (who, as it was sent). who is their @handle or " +
+        "email address. Co-owners and handing the workspace over stay in the Context app, because they ask the owner's " +
+        "email code. Refused from a group chat, and a change is refused on a turn that read something untrusted.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: ["list", "set_role", "remove", "cancel_invite"], description: "What to do." },
+          who: { type: "string", maxLength: 320, description: "Their @handle or email address; for cancel_invite, who the invitation went to." },
+          role: { type: "string", enum: ["editor", "member"], description: "For set_role: the role they get." },
+        },
+        required: ["op"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    {
       name: "invite_member",
       title: "Invite people",
       description:
