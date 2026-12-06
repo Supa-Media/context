@@ -34,6 +34,16 @@
  * the next case. CI reads the run and refuses one on another branch or one of
  * this guard's own workflow.
  *
+ * A refusal cannot be dodged by calling the change new (Steve Jobs, 2026-12-06,
+ * t_3kpl: context#348 was refused, switched to "Follows: none", merged, and
+ * rooted 9 follow-ups). When an earlier run of this workflow on the same branch
+ * refused a follow-up line, "Follows: none" needs one line saying why:
+ *
+ *   Not a follow-up because: <why>
+ *
+ * and that line labels the pull request `follow-up:other`, so it still counts
+ * in the rate.
+ *
  * A revert (a "Reverts #N" line) needs none of these: it removes the change rather
  * than finishing it. Why: from 05:34Z to 16:00Z on Dec 5, 26 of 57 merged pull
  * requests in Context and Tex were follow-ups, 23 of them `incomplete`, most
@@ -190,9 +200,45 @@ function readRun({ repo, id }) {
   }
 }
 
+/** The line a `Follows: none` needs once this branch's guard refused a follow-up line; it labels the PR `follow-up:other`. */
+export const NOT_LINE = "Not a follow-up because:";
+/** The starts of this guard's refusals, as its `::error::` annotations read. */
+export const REFUSALS = ["This follow-up shows no run of its fix", "This pull request is an incomplete follow-up"];
+
+/** Whether any annotation message is one of this guard's follow-up refusals. */
+export function wasRefused(messages) {
+  return messages.some((message) => REFUSALS.some((start) => String(message ?? "").startsWith(start)));
+}
+
+/** Null unless the description says none after a refusal on this branch without saying why. */
+export function dodgeProblem(body, refused) {
+  if (!refused || readFollows(body).kind !== "none" || statedRun(body, [NOT_LINE])) return null;
+  return `an earlier run on this branch refused its follow-up line, and "${LINE} none" gives no "${NOT_LINE}" line`;
+}
+
+/** The annotation messages of failed earlier runs of `workflow` on `branch`, read with gh (empty when none or unreadable). */
+export function refusalMessages({ repo, workflow, branch }) {
+  const gh = (path) => JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }));
+  try {
+    const runs = gh(`repos/${repo}/actions/workflows/${workflow.split("/").pop()}/runs?branch=${encodeURIComponent(branch)}&status=failure&per_page=30`).workflow_runs ?? [];
+    const messages = [];
+    for (const run of runs) {
+      for (const job of gh(`repos/${repo}/actions/runs/${run.id}/jobs?filter=all&per_page=50`).jobs ?? []) {
+        if (job.conclusion !== "failure") continue;
+        for (const note of gh(`repos/${repo}/check-runs/${job.id}/annotations?per_page=50`)) messages.push(note.message);
+      }
+    }
+    return messages;
+  } catch (error) {
+    console.error(`::warning::pr-follows: could not read this branch's earlier runs (${String(error?.message ?? error).split("\n")[0]}).`);
+    return [];
+  }
+}
+
 /** The label for a description: `follow-up:none`, `follow-up:<kind>`, or `follow-up:unstated` when the line is missing or bad. */
 export function labelFor(body) {
   const read = readFollows(body);
+  if (read.kind === "none" && statedRun(body, [NOT_LINE])) return `${LABEL_PREFIX}other`;
   return `${LABEL_PREFIX}${read.problem ? "unstated" : read.kind}`;
 }
 
@@ -258,6 +304,15 @@ function selfTest() {
     ["a run on another branch fails", typeof runProblem({ head_branch: "main", path: "x" }, { headRef: "b" }) === "string"],
     ["this guard's own run fails", typeof runProblem({ head_branch: "b", path: ".github/workflows/fast-guards.yml" }, { headRef: "b", ownWorkflow: ".github/workflows/fast-guards.yml" }) === "string"],
     ["a run not found fails", typeof runProblem(null) === "string"],
+    ["a refusal annotation is read", wasRefused(["Process completed", "This follow-up shows no run of its fix before the merge: x"])],
+    ["an incomplete-case refusal is read", wasRefused(["This pull request is an incomplete follow-up with nothing that runs the case it missed: x"])],
+    ["other failures are not refusals", !wasRefused(["Process completed with exit code 1.", "This pull request's description has no \"Follows:\" line."])],
+    ["none after a refusal fails", typeof dodgeProblem("Follows: none", true) === "string"],
+    ["none after a refusal with a reason passes", dodgeProblem("Follows: none\nNot a follow-up because: the need came from a new decision, not a miss", true) === null],
+    ["a bare reason does not count", typeof dodgeProblem("Follows: none\nNot a follow-up because: new", true) === "string"],
+    ["none with no refusal passes", dodgeProblem("Follows: none", false) === null],
+    ["a follow-up line after a refusal is the other guards' job", dodgeProblem("Follows: #3 (incomplete)", true) === null],
+    ["the reason labels it other, so it counts", labelFor("Follows: none\nNot a follow-up because: the need came from a new decision") === "follow-up:other"],
   ];
   let failed = 0;
   for (const [name, good] of cases) {
@@ -302,6 +357,24 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           `own selfTest), or add one description line: "${CASE_LINE} <the run's link, or how it ran>".`,
           'A revert needs neither: say "Reverts #N" on a line of its own.',
           "Why: docs/decisions/observability/follow-up-rate.md (incomplete follow-ups come in chains).",
+        ].join("\n"),
+      );
+      process.exit(1);
+    }
+    const dodge =
+      read.kind === "none" && process.env.GITHUB_ACTIONS === "true" && process.env.HEAD_REF
+        ? dodgeProblem(
+            TEX_PR_BODY,
+            wasRefused(refusalMessages({ repo: process.env.GITHUB_REPOSITORY ?? "", workflow: (process.env.GITHUB_WORKFLOW_REF ?? "").replace(/@.*$/, ""), branch: process.env.HEAD_REF })),
+          )
+        : null;
+    if (dodge) {
+      console.error(`::error::This pull request says it follows nothing after its follow-up line was refused: ${dodge}.`);
+      console.error(
+        [
+          "A refusal is answered by the run or test it asked for, not by calling the change new.",
+          `If it really follows nothing, add one line: "${NOT_LINE} <why>". It is labelled follow-up:other, so it still counts.`,
+          "Why: docs/decisions/observability/follow-up-rate.md (context#348 dodged and rooted 9 follow-ups).",
         ].join("\n"),
       );
       process.exit(1);
