@@ -144,6 +144,9 @@ export function normalizeSession(raw) {
     // The acting person's feature flags (`flags.js`). It turns code on and never widens what anyone may see, so an odd
     // value is dropped to none rather than refused: off is the answer for anything unsure.
     flags: flagsOf(raw.flags),
+    // The control plane's word that this person is Tex's staging test account (`apps/convex/.../gatewayRoutes/sessions.ts`):
+    // only `true` counts. Read by the staging doors alone (`http/stagingPersona.js`), which refuse a session without it.
+    ...(raw.texLivePersona === true ? { texLivePersona: true } : {}),
     // Who is texting, as their person object keeps it (`personTexting.js`): only on a text's session, and only an
     // object. It decides nothing; it is what Tex is told about them (`agent/identity.js`).
     ...(clientId === TEXTS_CLIENT && raw.texterIdentity !== null && typeof raw.texterIdentity === "object" && !Array.isArray(raw.texterIdentity) ? { texterIdentity: raw.texterIdentity } : {}),
