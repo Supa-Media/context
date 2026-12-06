@@ -15,6 +15,12 @@
  * stamp (`rankedBy`), as a read-only row with the bot's own face when it is one.
  *
  * A member sees the three as words, with nothing to press.
+ *
+ * As the approved mock draws the panel (Dev2, 2026-12-06): the percent row is
+ * called "Done", an "Updated" row says "today · 2026-12-04", and under the
+ * title the project's health pill (`ProjectHealthLine`); after the values its
+ * latest update (an `update:` line, else its `next:` line) and the pull
+ * requests its `prs:` line names (`ProjectLinks`).
  */
 
 import { useMemo, useState } from "react";
@@ -33,7 +39,10 @@ import { faceFor } from "../taskFace";
 import { textOf, type ItemActions } from "../items";
 import { planGroupDrop, runGroupDrop, type GroupDropRun } from "../projects/dropPlans";
 import { rankedBy } from "../projects/rankMoves";
-import { daysAgo } from "../projects/projectFilters";
+import { daysAgo, healthOf } from "../projects/projectFilters";
+import { Pill, type PillTone } from "../../../../design/components/Pill";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
+import { prRefsOf, usePrStates, type PrInfo, type PrState } from "../projects/prState";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
 
@@ -142,7 +151,7 @@ export function PanelProjectRows({
           </View>
         </Row>
       )}
-      <Row label="Percent" testID="task-panel-percent">
+      <Row label="Done" testID="task-panel-percent">
         {write === null ? (
           <Text variant="tree" style={percent === null ? styles.muted : styles.value}>
             {percent === null ? "No % yet" : `${percent}%`}
@@ -167,6 +176,13 @@ export function PanelProjectRows({
           }}
         />
       )}
+      {item.updatedAt === null ? null : (
+        <Row label="Updated" testID="task-panel-updated">
+          <Text variant="tree" style={styles.value}>
+            {`${daysAgo(item.updatedAt, now)} · ${isoDay(item.updatedAt)}`}
+          </Text>
+        </Row>
+      )}
       {projects.area === undefined ? null : (
         <Row label="Area" testID="task-panel-area">
           <PropertyValue
@@ -186,9 +202,93 @@ export function PanelProjectRows({
   );
 }
 
+/** The local day a time falls on, as 2026-12-04. */
+function isoDay(ms: number): string {
+  const date = new Date(ms);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** The project's health, under its title in the panel, as on its row. */
+export function ProjectHealthLine({ item, now }: { item: FolderItem; now: number }) {
+  const health = healthOf(item, now);
+  return (
+    <Pill tone={health.tone} testID="task-panel-health">
+      {health.label}
+    </Pill>
+  );
+}
+
+/** How a pull request's state is drawn: merged is done, held is stopped, the rest are words. */
+const STATE_TONE: Record<PrState, { tone: PillTone; dashed?: boolean }> = {
+  open: { tone: "neutral" },
+  draft: { tone: "neutral", dashed: true },
+  held: { tone: "crit" },
+  merged: { tone: "ok" },
+  closed: { tone: "neutral" },
+  unknown: { tone: "neutral", dashed: true },
+};
+
+/** Turns the GitHub state on where no flag can be read (the e2e fixture, `&prstate=1`). */
+export const prStateLook = { forced: false };
+
+/** The project's latest update and the pull requests it names, after its values. */
+export function ProjectLinks({ item }: { item: FolderItem }) {
+  const styles = useThemedStyles(makeStyles);
+  // Steve Jobs, 2026-12-06: each pull request's state from GitHub, staff first (`projects.pr-state`).
+  const flagged = useFlagWhereConnected("projects.pr-state");
+  const live = flagged || prStateLook.forced;
+  const latest = textOf(item.properties, "update") || textOf(item.properties, "next");
+  const refs = useMemo(() => prRefsOf(item.properties), [item.properties]);
+  const infos = usePrStates(refs, live);
+  if (latest === "" && refs.length === 0) return null;
+  return (
+    <View style={styles.links}>
+      {latest === "" ? null : (
+        <Text variant="tree" style={styles.value} testID="task-panel-latest">
+          {`${textOf(item.properties, "update") ? "Latest update" : "Next"}: ${latest}`}
+        </Text>
+      )}
+      {refs.length === 0 ? null : (
+        <View style={styles.section} testID="task-panel-prs">
+          <Text variant="tree" style={styles.head}>
+            {live ? `Pull requests · ${refs.length} · live state` : `Pull requests · ${refs.length}`}
+          </Text>
+          {infos.map((pr) => (
+            <PrLine key={`${pr.repo ?? ""}#${pr.number}`} pr={pr} live={live} />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function PrLine({ pr, live }: { pr: PrInfo; live: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = STATE_TONE[pr.state];
+  return (
+    <View style={styles.prLine} testID="task-panel-pr">
+      <Text variant="tree" style={styles.prNumber}>{`#${pr.number}`}</Text>
+      <Text variant="tree" style={styles.prTitle} numberOfLines={1}>
+        {pr.title}
+      </Text>
+      {live ? (
+        <Pill tone={look.tone} dashed={look.dashed === true} testID="task-panel-pr-state">
+          {pr.state === "unknown" ? (pr.repo === null ? "no repo:" : "unknown") : pr.state}
+        </Pill>
+      ) : null}
+    </View>
+  );
+}
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     wrap: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 },
     value: { color: colors.text },
     muted: { color: colors.chromeMuted },
+    links: { gap: space.x4 },
+    section: { gap: 2 },
+    head: { color: colors.muted, fontWeight: "600", paddingBottom: space.x1 },
+    prLine: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28 },
+    prNumber: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
+    prTitle: { flex: 1, minWidth: 0, color: colors.text },
   });

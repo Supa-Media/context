@@ -47,7 +47,7 @@ export const REDESIGN_BOTS = [
 function redesignSeed(): { files: [string, string][]; ages: Record<string, number> } {
   const ranked = (path: string, daysAgo: number, properties: Record<string, Value>, title: string, words: string): [string, string, number] => [path, note(title, properties, words), daysAgo];
   const rows: [string, string, number][] = [
-    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "1", owner: "@ada", percent: "80", area: "Operations" }, "Harbor refit", "Refit the harbour kitchen before the season."),
+    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "1", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268", "279", "278"], update: "Kitchen plans signed off; builders start Monday." }, "Harbor refit", "Refit the harbour kitchen before the season."),
     ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "2", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
     ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "3", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
     ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "4", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),

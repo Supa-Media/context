@@ -13,6 +13,8 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 
 /** The bar's width: short enough to sit beside a name, long enough to read a fifth. */
 export const METER_WIDTH = 40;
+/** The Projects List's bar (the approved mock, 2026-12-06): a column of its own, so it reads a tenth. */
+export const METER_WIDE = 84;
 
 /** The share done, 0 to 100, whole. */
 export function progressPercent(done: number, total: number): number {
@@ -20,7 +22,21 @@ export function progressPercent(done: number, total: number): number {
   return Math.round((100 * Math.min(Math.max(done, 0), total)) / total);
 }
 
-export function ProgressMeter({ done, total, testID }: { done: number; total: number; testID?: string }) {
+export function ProgressMeter({
+  done,
+  total,
+  label,
+  wide = false,
+  testID,
+}: {
+  done: number;
+  total: number;
+  /** The words after the bar in place of "2/4": a project's "33%". */
+  label?: string;
+  /** The Projects List's longer bar (`METER_WIDE`). */
+  wide?: boolean;
+  testID?: string;
+}) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View
@@ -29,14 +45,14 @@ export function ProgressMeter({ done, total, testID }: { done: number; total: nu
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={done}
-      aria-label={`${done} of ${total} done`}
+      aria-label={label === undefined ? `${done} of ${total} done` : `${label} done`}
       testID={testID}
     >
-      <View style={styles.track} testID="progress-track">
+      <View style={[styles.track, wide && styles.trackWide]} testID="progress-track">
         <View style={[styles.fill, { width: `${progressPercent(done, total)}%` }]} testID="progress-fill" />
       </View>
       <Text variant="meta" numberOfLines={1} style={styles.fraction} testID="progress-fraction">
-        {`${done}/${total}`}
+        {label ?? `${done}/${total}`}
       </Text>
     </View>
   );
@@ -46,6 +62,7 @@ function makeStyles(colors: Colors) {
   return StyleSheet.create({
     meter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0, whiteSpace: "nowrap" } as never,
     track: { width: METER_WIDTH, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, overflow: "hidden" },
+    trackWide: { width: METER_WIDE },
     fill: { height: "100%", backgroundColor: colors.accent },
     fraction: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
   });

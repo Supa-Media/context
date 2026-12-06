@@ -9,8 +9,13 @@
  * - Grouping by rank puts the ranked projects first, by rank, then the ones
  *   that need a rank, newest first. The other groupings follow the order the
  *   rows came in, except owner, which is `groupByOwner`'s (nobody last).
- * - Health is read from the row: a status of "Stalled" is critical, a `risk:`
- *   line is a warning, and 14 days without an update is a quiet warning.
+ * - Health is read from the row, as the approved mock draws it (Dev2,
+ *   2026-12-06): a status of "Stalled" is critical, a `risk:` line is a
+ *   warning, 3 days or more without an update is "No update Nd", and
+ *   anything else is "On track", which the row shows too.
+ * - A project's short name is its `name:` line, else its folder's name in
+ *   words ("tex-context-usage" is "Tex context usage"); the note's heading
+ *   stays the panel's title.
  */
 
 import type { PropertyValue } from "../../listBlock/model";
@@ -34,8 +39,8 @@ export const NO_FILTER: ProjectFilter = { owner: [], status: [], area: [] };
 export const NO_AREA = "No area";
 
 const DAY = 24 * 60 * 60 * 1000;
-/** A project not updated for this many days is quiet. */
-const QUIET_DAYS = 14;
+/** A project not updated for this many days says "No update Nd". */
+export const STALE_DAYS = 3;
 
 const lower = (word: string) => word.trim().toLowerCase();
 
@@ -127,12 +132,87 @@ export interface ProjectHealth {
   readonly label: string;
 }
 
-/** A project's health word: stalled, then at risk, then quiet, else on track. */
+/** A project's health word: stalled, then at risk, then "No update Nd", else on track. */
 export function healthOf(item: Pick<ProjectRow, "status" | "properties" | "updatedAt">, now: number): ProjectHealth {
   if (lower(item.status) === "stalled") return { tone: "crit", label: "Stalled" };
   if (said(item.properties.risk) !== "") return { tone: "warn", label: "At risk" };
-  if (item.updatedAt !== null && now - item.updatedAt >= QUIET_DAYS * DAY) return { tone: "warn", label: "Quiet" };
+  const days = item.updatedAt === null ? 0 : daysBetween(item.updatedAt, now);
+  if (days >= STALE_DAYS) return { tone: "warn", label: `No update ${days}d` };
   return { tone: "ok", label: "On track" };
+}
+
+/** Whole calendar days from `ms` to `now`; 0 for today or a time ahead. */
+export function daysBetween(ms: number, now: number): number {
+  return Math.max(0, Math.round((startOfDay(now) - startOfDay(ms)) / DAY));
+}
+
+/** The Updated column's word: "today", else "Nd" (the mock's "3d"). */
+export function shortAgo(ms: number, now: number): string {
+  const days = daysBetween(ms, now);
+  return days === 0 ? "today" : `${days}d`;
+}
+
+/** Words a folder name keeps in capitals. */
+const CAPITALS = new Set(["ai", "api", "ci", "cli", "csv", "mcp", "pr", "ui", "ux", "url", "ios"]);
+
+/**
+ * What the List calls a project: its `name:` line, else its folder's (or
+ * file's) name in words, first letter up, short words like "ci" and words
+ * with a digit in them ("v2l") in capitals. The heading is for the panel.
+ */
+export function projectName(item: Pick<ProjectRow, "path" | "properties">): string {
+  const named = said(item.properties.name);
+  if (named !== "") return named;
+  const parts = item.path.split("/").filter((part) => part !== "");
+  let last = parts[parts.length - 1] ?? "";
+  if (/^(about|overview|readme|index)\.md$/i.test(last) && parts.length > 1) last = parts[parts.length - 2]!;
+  const words = last
+    .replace(/\.(page\.)?md$/i, "")
+    .split(/[-_\s]+/)
+    .filter((word) => word !== "")
+    .map((word) => (CAPITALS.has(word.toLowerCase()) || (/\d/.test(word) && /[a-z]/i.test(word) && word.length <= 4) ? word.toUpperCase() : word.toLowerCase()));
+  if (words.length === 0) return last;
+  const first = words[0]!;
+  words[0] = first.charAt(0).toUpperCase() + first.slice(1);
+  return words.join(" ");
+}
+
+/** The pull requests a project names in a `prs:` line ("#268, #279" or a list); [] for none. */
+export function prsOf(item: Pick<ProjectRow, "properties">): number[] {
+  const value = item.properties.prs;
+  const text = Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : "";
+  return [...new Set((text.match(/\d+/g) ?? []).map(Number))];
+}
+
+/** The quick filters over the List, the mock's count chips. */
+export type ProjectQuick = "active" | "progress" | "todo" | "attention" | "unranked";
+
+export const QUICKS: readonly ProjectQuick[] = ["active", "progress", "todo", "attention", "unranked"];
+
+const QUICK_WORDS: Record<ProjectQuick, string> = {
+  active: "active",
+  progress: "in progress",
+  todo: "to do",
+  attention: "need attention",
+  unranked: "not ranked",
+};
+
+/** Whether a project falls under a quick filter. `isDone` says a finished status word. */
+export function inQuick(item: ProjectRow, quick: ProjectQuick, now: number, isDone: (status: string) => boolean): boolean {
+  if (isDone(item.status)) return false;
+  if (quick === "active") return true;
+  if (quick === "progress") return lower(item.status) === "in progress";
+  if (quick === "todo") return ["to do", "todo", "not started"].includes(lower(item.status));
+  if (quick === "attention") return healthOf(item, now).tone !== "ok";
+  return rankOf(item.properties) === null;
+}
+
+/** Each chip's count and words ("21 active"), in the mock's order. */
+export function quickCounts(items: readonly ProjectRow[], now: number, isDone: (status: string) => boolean): { quick: ProjectQuick; count: number; label: string }[] {
+  return QUICKS.map((quick) => {
+    const count = items.filter((item) => inQuick(item, quick, now, isDone)).length;
+    return { quick, count, label: `${count} ${QUICK_WORDS[quick]}` };
+  });
 }
 
 /** Local midnight of the day `ms` falls on. */

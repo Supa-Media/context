@@ -13,16 +13,16 @@
 
 import { Dialog, DialogActions } from "../design/components/Dialog";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../design/components/Button";
+import { TextField } from "../design/components/Input";
 import { Pill, type PillTone } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { useFieldFont } from "../design/fieldFont";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { pointerType as t, radii } from "../design/tokens";
 import { blocker, describeInvite, dots, sendError, UNDO_SHOWN_MS, type Tone } from "./invites";
@@ -31,7 +31,6 @@ type Notice = { tone: "ok" | "error"; text: string; undo?: Id<"referralInvites">
 
 export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const mine = useQuery(api.functions.referrals.mine, {});
   const send = useMutation(api.functions.referrals.send);
   const cancel = useMutation(api.functions.referrals.cancel);
@@ -110,7 +109,11 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
         </Text>
       ) : (
         <View style={styles.field}>
-          <TextInput
+          <TextField
+            label="Friend's email"
+            labelHidden
+            size="md"
+            containerStyle={styles.emailField}
             value={email}
             onChangeText={setEmail}
             onSubmitEditing={() => void submit()}
@@ -121,7 +124,6 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
             keyboardType="email-address"
             inputMode="email"
             autoFocus
-            style={[styles.input, fieldFont]}
             testID="invite-email"
           />
           <Button
@@ -191,19 +193,7 @@ const makeStyles = (colors: Colors) =>
     dotUsed: { backgroundColor: colors.accent },
     dotLocked: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
     field: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    input: {
-      flexGrow: 1,
-      flexBasis: 200,
-      minWidth: 0,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 9,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
+    emailField: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
     blocker: { fontSize: t.ui, color: colors.text2 },
     skeleton: { height: 38, borderRadius: radii.lg, backgroundColor: colors.well },
     notice: { flexDirection: "row", alignItems: "center", gap: 10 },

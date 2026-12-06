@@ -339,7 +339,8 @@ describe("an agent owner", () => {
     // An AI helper's face is the robot; a person's is their initials.
     for (const of of [listRow, card]) {
       if (of === card) await press(one("folder-view-board"));
-      expect(of("Website").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
+      // The List calls a project by its folder's name in words ("Web"); the Board's card by its heading (the approved mock, 2026-12-06).
+      expect(of(of === card ? "Website" : "Web").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
       expect(of("App").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(0);
       expect(of("App").querySelectorAll('[data-testid="owner-face-person"]')).toHaveLength(1);
     }

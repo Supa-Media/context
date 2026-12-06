@@ -13,7 +13,7 @@
  */
 import { withChaosLines } from "../chaos/report.js";
 import { isConsoleActor } from "../live/presence.js";
-import { boundBotsOf } from "./boundBot.js";
+import { boundBotsHeld } from "./boundBot.js";
 
 /** The bot a call names among `bots`, by mail name, or null. */
 export async function namedBotOf(bots, args, store) {
@@ -44,7 +44,8 @@ export async function withWaitingLine(result, name, args, store) {
   if (args?.check === true || args?.check === "true") return result;
   if (typeof store?.objectMail?.waiting !== "function") return result;
   try {
-    const bots = await boundBotsOf(store);
+    // Kept a minute per grant: this line rides on every answer (`boundBotsHeld`).
+    const bots = await boundBotsHeld(store);
     const bot = await namedBotOf(bots, args, store);
     if (bot === null) return result;
     const line = waitingLine(bot, await store.objectMail.waiting(bot));

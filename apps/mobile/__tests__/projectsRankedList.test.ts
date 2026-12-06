@@ -166,23 +166,42 @@ describe("the ranked list", () => {
     const heads = testIds(container, "projects-group-head");
     expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
     const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, ""));
-    expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0])).toEqual(["Alpha", "Bravo", "Charlie", "Echo", "Delta", "foxtrot"]);
+    expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0])).toEqual(["Alpha", "Bravo", "Charlie", "Echo", "Delta", "Foxtrot"]);
   });
 
-  // Steve Jobs, 2026-12-05: a project is called by its note's heading, its file name only when it has none.
-  // Sabotage: FolderRow ignoring `title` draws "alpha", and this fails.
-  test("a row is called by its note's heading, and by its file name when the note has none", async () => {
+  // The approved mock (Dev2, 2026-12-06): a row is the project's short name, never its long heading.
+  // Sabotage: FolderRow ignoring `title` draws "alpha.md", and this fails.
+  test("a row is called by its short name: its file or folder name in words, first letter up", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     const text = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, "") ?? "");
     expect(text.some((each) => each.includes("Alpha"))).toBe(true);
-    expect(text.some((each) => each.includes("alpha"))).toBe(false);
-    expect(text.some((each) => each.includes("foxtrot"))).toBe(true);
+    expect(text.some((each) => each.includes("alpha.md"))).toBe(false);
+    expect(text.some((each) => each.includes("Foxtrot"))).toBe(true);
   });
 
-  test("a health word shows only when it is not on track, and the updated day sits at the end", async () => {
+  // Sabotage: hide the ok pill again and the first "On track" goes missing.
+  test("every row has its health pill, On track included, and Updated says today or Nd", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["At risk", "Stalled", "Quiet"]);
-    expect(testIds(container, "projects-updated").map((node) => node.textContent)).toContain("3 days ago");
+    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["On track", "At risk", "Stalled", "No update 3d", "No update 20d", "On track"]);
+    expect(testIds(container, "projects-updated").map((node) => node.textContent)).toEqual(["1d", "2d", "1d", "3d", "20d"]);
+    expect(testIds(container, "projects-rank").map((node) => node.textContent)).toEqual(["#1", "#2", "#3", "–", "–", "–"]);
+  });
+
+  test("the count chips say how many are active, in progress, to do, need attention and not ranked, and each one filters", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const chips = testIds(container, "projects-counts")[0]!;
+    expect(chips.textContent).toBe("6 active2 in progress2 to do4 need attention3 not ranked");
+    await act(async () => {
+      testIds(container, "projects-count-attention")[0]!.click();
+    });
+    const names = testIds(container, "folder-row").map((row) => row.textContent?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0]);
+    expect(names).toEqual(["Bravo", "Charlie", "Echo", "Delta"]);
+  });
+
+  test("a project's percent is a bar and its number; one with none is a dash", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    expect(testIds(container, "projects-meter")).toHaveLength(1);
+    expect(testIds(container, "projects-percent").map((cell) => cell.textContent)).toEqual(["80%", "—", "—", "—", "—", "—"]);
   });
 
   test("under 880 wide the owner's name and the percent are dropped, the health word kept", async () => {

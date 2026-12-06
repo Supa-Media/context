@@ -22,14 +22,14 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type Role } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type Role } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
+import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { place } from "../../../design/components/popoverPlacement";
-import { fonts, pointerType, radii, space } from "../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { radii, space } from "../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../design/theme";
 import { ownerRows, whoseRows, type OwnerResults, type OwnerRow, type OwnerSearch } from "../owners";
-import { useFieldFont } from "../../../design/fieldFont";
 import { densityFor } from "../../../app/frame";
 
 /** How long the field waits for typing to pause before it asks. */
@@ -63,9 +63,7 @@ export function OwnerPicker({
   /** Add a name to the workspace's agents; resolves to why not, or null. Absent where the list can't change. */
   onAddAgent?: (name: string) => Promise<string | null>;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const view = useWindowDimensions();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<OwnerResults | null>(null);
@@ -190,8 +188,12 @@ export function OwnerPicker({
               </Text>
             </View>
           )}
-          <TextInput
+          <TextField
             key={whose ?? ""}
+            label={placeholder}
+            labelHidden
+            size="sm"
+            containerStyle={styles.field}
             autoFocus
             value={query}
             onChangeText={(text) => {
@@ -199,11 +201,9 @@ export function OwnerPicker({
               setAddProblem(null);
             }}
             placeholder={placeholder}
-            placeholderTextColor={colors.chromeMuted}
             accessibilityLabel={placeholder}
             autoCapitalize="none"
             autoCorrect={false}
-            style={[styles.field, fieldFont]}
             testID="owner-picker-field"
             onKeyPress={(event) => {
               const key = event.nativeEvent.key;
@@ -317,18 +317,7 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
       backgroundColor: colors.surface2,
     },
-    field: {
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      height: 30,
-      paddingHorizontal: 8,
-      marginBottom: 4,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      backgroundColor: "transparent",
-    },
+    field: { marginBottom: 4 },
     list: { flexGrow: 0 },
     heading: { color: colors.chromeMuted, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 2 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, height: 28, paddingHorizontal: 10, borderRadius: radii.sm },
