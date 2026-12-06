@@ -63,7 +63,7 @@ import { wroteMessage } from "../tasks/taskEdits";
 import { percentOf, ownersOf, rankOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
-import { alreadyHeld, approvedMessage, approvePlans, changeWords, sameAsk, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
+import { alreadyHeld, approvedMessage, approvePlans, changeWords, sameAsk, settleAfterWrite, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
 import { ProposalAsk } from "./ProposalAsk";
 import type { ProposalsView } from "./useAgentProposals";
 
@@ -198,8 +198,8 @@ export function RankedList(props: RankedListProps) {
     // The note already holds it: nothing to write, and the proposal is answered all the same.
     const held = alreadyHeld(plans);
     if (!held && (await performMany(plans, (count) => approvedMessage(proposal, count))) !== null) return;
-    const answer = await view.settle(proposal, "approve", null);
-    // Written, but not marked: the change stands (Undo is on the toast), and the proposal expires as "No answer".
+    const answer = await settleAfterWrite(() => view.settle(proposal, "approve", null));
+    // Written, but not marked after a second try: the change stands (Undo is on the toast), and the proposal expires as "No answer".
     if (!answer.ok && answer.why !== "answered") props.say?.("Approved here, but the agent was not told. Its proposal will lapse on its own.");
     else if (held) props.say?.(`Approved ${changeWords(proposal)} · the project already had it`);
   };

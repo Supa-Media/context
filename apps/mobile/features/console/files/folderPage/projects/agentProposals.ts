@@ -173,6 +173,16 @@ export function settleProblem(why: SettleRefusal): string {
 export type SettleRefusal = "answered" | "forbidden" | "gone" | "failed";
 export type SettleAnswer = { readonly ok: true; readonly mailed: boolean } | { readonly ok: false; readonly why: SettleRefusal };
 
+/**
+ * Marks an Approve whose write has landed, trying once more when the first answer was a failure that may pass on a
+ * second try (a network failure, a 5xx, two answers at once). A final answer (answered, forbidden, gone) is not
+ * retried. Without it, a change that was applied would lapse as "No answer" for its agent (Bug Basher, 2026-12-06).
+ */
+export async function settleAfterWrite(settle: () => Promise<SettleAnswer>): Promise<SettleAnswer> {
+  const first = await settle();
+  return !first.ok && first.why === "failed" ? settle() : first;
+}
+
 /** Reads a settle answer by its status and body. */
 export function settleAnswerOf(status: number | null, body: unknown): SettleAnswer {
   if (status === 200) {
