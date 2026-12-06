@@ -24,7 +24,7 @@ import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const CONVEX_VERSION = "1.31.3";
-const COMMANDS = new Set(["logs", "stats"]);
+const COMMANDS = new Set(["logs", "stats", "egress"]);
 const FUNCTION_FILTER = /^[A-Za-z0-9_/:.-]*$/;
 const MAX_OUTPUT_BYTES = 6_000_000;
 
@@ -85,6 +85,9 @@ function asObject(value) {
 }
 
 function functionId(event) {
+  // Convex's own log entries (`/api/stream_function_logs`, which `convex logs --jsonl` writes as they are) name the
+  // function in `identifier`. The other spellings are kept for other CLI versions.
+  if (typeof event.identifier === "string" && event.identifier) return event.identifier;
   const fn = event.function;
   if (typeof fn === "string") return fn;
   const obj = asObject(fn);
@@ -115,22 +118,29 @@ function statusOf(event) {
   return event.kind || "";
 }
 
+/** Milliseconds, or null. Convex's entries give `executionTime` in seconds; the `*Ms` spellings are already ms. */
+function durationMsOf(event) {
+  const ms = event.executionTimeMs ?? event.durationMs ?? asObject(event.outcome)?.durationMs;
+  if (ms != null && ms !== "" && Number.isFinite(Number(ms))) return Number(ms);
+  const seconds = event.executionTime ?? event.duration;
+  if (seconds != null && seconds !== "" && Number.isFinite(Number(seconds))) return Number(seconds) * 1000;
+  return null;
+}
+
+function formatMs(n) {
+  return n < 10 ? `${Math.round(n * 100) / 100}ms` : `${Math.round(n)}ms`;
+}
+
 function durationOf(event) {
-  const value =
-    event.executionTimeMs ??
-    event.executionTime ??
-    event.durationMs ??
-    event.duration ??
-    asObject(event.outcome)?.durationMs ??
-    null;
-  if (value == null || value === "") return "";
-  const n = Number(value);
-  if (!Number.isFinite(n)) return String(value);
-  return n <= 20 ? `${Math.round(n * 1000) / 1000}ms` : `${Math.round(n)}ms`;
+  const n = durationMsOf(event);
+  return n == null ? "" : formatMs(n);
 }
 
 function timestampOf(event) {
-  return event.timestamp || event.ts || event.time || event.isoTime || "";
+  const raw = event.timestamp ?? event.ts ?? event.time ?? event.isoTime ?? "";
+  // Convex's entries carry `timestamp` in seconds since the epoch.
+  if (typeof raw === "number" && Number.isFinite(raw)) return new Date(raw < 1e12 ? raw * 1000 : raw).toISOString();
+  return raw;
 }
 
 export function errorSnippet(event, key) {
@@ -164,6 +174,67 @@ function parseJsonl(text) {
   return events;
 }
 
+/**
+ * The `file_op_egress` counts in one entry's log lines (`functions/lib/filesFns/egressMeter.ts` writes them). Only the
+ * operation kind, three numbers and the store-write counts per fixed category are taken out; the rest of a log line
+ * is never read further, let alone printed.
+ */
+const PUT_CATEGORIES = new Set(["gmail_cache", "communications", "collaboration", "search", "context_other", "mail_attachment_manifest", "mail_attachment", "note", "file"]);
+function egressCounts(event) {
+  const out = [];
+  const lines = Array.isArray(event.logLines) ? event.logLines : [];
+  for (const raw of lines) {
+    const text = typeof raw === "string" ? raw : Array.isArray(raw?.messages) ? raw.messages.join(" ") : "";
+    const match = /\{"event":"file_op_egress"(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/.exec(text);
+    if (!match) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(match[0]);
+    } catch {
+      continue;
+    }
+    const kind = typeof parsed.kind === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(parsed.kind) ? parsed.kind : "(other)";
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
+    const puts = {};
+    for (const [category, row] of Object.entries(parsed.puts && typeof parsed.puts === "object" ? parsed.puts : {})) {
+      const name = PUT_CATEGORIES.has(category) ? category : "(other)";
+      const into = (puts[name] ??= { n: 0, bytes: 0 });
+      into.n += num(row?.n);
+      into.bytes += num(row?.bytes);
+    }
+    out.push({ kind, requests: num(parsed.requests), bytes: num(parsed.bytes), unsized: num(parsed.unsized), puts });
+  }
+  return out;
+}
+
+function sumEgress(events) {
+  const byKind = new Map();
+  let first = Infinity;
+  let last = -Infinity;
+  for (const event of events) {
+    const t = Number(event.timestamp);
+    if (Number.isFinite(t)) {
+      first = Math.min(first, t);
+      last = Math.max(last, t);
+    }
+    for (const c of egressCounts(event)) {
+      const row = byKind.get(c.kind) ?? { kind: c.kind, ops: 0, requests: 0, bytes: 0, unsized: 0, puts: {} };
+      row.ops += 1;
+      row.requests += c.requests;
+      row.bytes += c.bytes;
+      row.unsized += c.unsized;
+      for (const [category, p] of Object.entries(c.puts)) {
+        const into = (row.puts[category] ??= { n: 0, bytes: 0 });
+        into.n += p.n;
+        into.bytes += p.bytes;
+      }
+      byKind.set(c.kind, row);
+    }
+  }
+  const rows = [...byKind.values()].sort((a, b) => b.bytes - a.bytes);
+  return { rows, seconds: Number.isFinite(first) ? Math.max(0, last - first) : 0 };
+}
+
 function matchesFilter(event, filter) {
   if (!filter) return true;
   return String(functionId(event)).includes(filter);
@@ -188,8 +259,7 @@ export function formatLogLine(event, key) {
 function percentile(sorted, p) {
   if (sorted.length === 0) return "";
   const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
-  const n = sorted[index];
-  return n <= 20 ? `${Math.round(n * 1000) / 1000}ms` : `${Math.round(n)}ms`;
+  return formatMs(sorted[index]);
 }
 
 function aggregate(events) {
@@ -209,19 +279,18 @@ function aggregate(events) {
     const group = groups.get(key);
     group.count += 1;
     if (statusOf(event) === "error" || event.level === "error") group.errors += 1;
-    const raw =
-      event.executionTimeMs ??
-      event.executionTime ??
-      event.durationMs ??
-      event.duration ??
-      asObject(event.outcome)?.durationMs;
-    const n = Number(raw);
-    if (Number.isFinite(n)) group.durations.push(n);
+    const n = durationMsOf(event);
+    if (n != null) group.durations.push(n);
   }
   return [...groups.values()].sort((a, b) => b.count - a.count);
 }
 
-function runCommand(argv, timeoutMs) {
+/**
+ * Run the CLI, stopping it at the time limit, or once it has written `maxLines` lines. `convex logs --history N`
+ * prints the N most recent entries in one batch and then keeps tailing, so without the line cap a two-minute run
+ * printed about a thousand entries whatever N was.
+ */
+function runCommand(argv, timeoutMs, maxLines = Infinity) {
   return new Promise((resolve, reject) => {
     // `npx convex logs --history N` still tails after printing history, and
     // SIGTERM on the npx parent leaves the convex child running, which is
@@ -259,6 +328,11 @@ function runCommand(argv, timeoutMs) {
       const text = String(chunk);
       if (which === "stdout") stdout += text;
       else stderr += text;
+      if (which === "stdout" && !settled && (stdout.match(/\n/g) || []).length >= maxLines) {
+        killTree("SIGTERM");
+        finish(0, "SIGTERM");
+        return;
+      }
       if (stdout.length + stderr.length > MAX_OUTPUT_BYTES) {
         overflowed = true;
         killTree("SIGTERM");
@@ -320,9 +394,9 @@ async function main() {
       `Fetching up to ${history} recent production log events (${minutes} minute time limit). Message bodies are stripped because this log is public.`,
     );
     if (filter) console.log(`Function filter: ${filter}`);
-    const result = await runCommand(logsArgv, timeoutMs);
+    const result = await runCommand(logsArgv, timeoutMs, history);
     if (result.overflowed) fail("Convex CLI output was larger than the cap; refusing to print it.");
-    const events = parseJsonl(result.stdout).filter((event) => matchesFilter(event, filter));
+    const events = parseJsonl(result.stdout).slice(0, history).filter((event) => matchesFilter(event, filter));
     if (events.length === 0) {
       if (result.code !== 0 && result.code !== 124) {
         console.error(scrub(result.stderr || "convex logs failed", key));
@@ -336,6 +410,29 @@ async function main() {
     }
     console.log(`Redacted log lines: ${events.length}`);
     for (const event of events) console.log(formatLogLine(event, key));
+    return;
+  }
+
+  if (command === "egress") {
+    console.log(
+      `Summing file_op_egress counts (operation kind, requests, body bytes) from production logs for ${minutes} minute(s). Nothing else from a log line is printed.`,
+    );
+    const result = await runCommand(statsLogsArgv, timeoutMs);
+    if (result.overflowed) fail("Convex CLI output was larger than the cap; refusing to print it.");
+    const { rows, seconds } = sumEgress(parseJsonl(result.stdout));
+    console.log(`Window covered by the entries read: ${Math.round(seconds)} s`);
+    if (rows.length === 0) {
+      console.log("No file_op_egress lines in this window.");
+      return;
+    }
+    console.log("kind  operations  requests  bytes  unsized");
+    for (const r of rows) {
+      console.log(`${r.kind}  ${r.ops}  ${r.requests}  ${r.bytes}  ${r.unsized}`);
+      const puts = Object.entries(r.puts).sort((a, b) => b[1].bytes - a[1].bytes);
+      for (const [category, p] of puts) console.log(`  writes ${category}  ${p.n}  ${p.bytes}`);
+    }
+    const total = rows.reduce((a, r) => a + r.bytes, 0);
+    console.log(`total bytes  ${total}${seconds > 0 ? `  (about ${Math.round((total / seconds) * 86400 / 1e6)} MB/day at this rate)` : ""}`);
     return;
   }
 
@@ -363,9 +460,9 @@ async function main() {
     );
   }
 
-  const result = await runCommand(statsLogsArgv, timeoutMs);
+  const result = await runCommand(statsLogsArgv, timeoutMs, history);
   if (result.overflowed) fail("Convex CLI output was larger than the cap; refusing to print it.");
-  const events = parseJsonl(result.stdout).filter((event) => matchesFilter(event, filter));
+  const events = parseJsonl(result.stdout).slice(0, history).filter((event) => matchesFilter(event, filter));
   const groups = aggregate(events);
   if (groups.length === 0) {
     if (result.code !== 0 && result.code !== 124) {
@@ -395,6 +492,58 @@ async function selfTest() {
     throw new Error(`expected a timeout kill, got code=${result.code} signal=${result.signal}`);
   }
   console.log("ok - process group timeout resolves");
+
+  // The shape `convex logs --jsonl` writes (Convex's /api/stream_function_logs entries).
+  const entry = {
+    kind: "Completion",
+    identifier: "files.js:runFileOperation",
+    udfType: "Action",
+    timestamp: 1796520000.5,
+    executionTime: 0.25,
+    logLines: ["a function's own output, which must never reach a public log"],
+  };
+  const line = formatLogLine(entry, "");
+  if (!line.includes("files.js:runFileOperation")) throw new Error(`function name missing: ${line}`);
+  if (!line.includes("Action") || !line.includes("250ms") || !line.includes("2026-")) throw new Error(`fields missing: ${line}`);
+  if (line.includes("must never")) throw new Error("a log line leaked into the output");
+  const [group] = aggregate([entry, { ...entry, executionTime: 0.75 }]);
+  if (group.key !== "Action  files.js:runFileOperation" || group.count !== 2 || group.durations[1] !== 750) {
+    throw new Error(`stats grouping wrong: ${JSON.stringify(group)}`);
+  }
+  console.log("ok - Convex log entries show their function, kind and duration, never their log lines");
+
+  const capped = await runCommand(["bash", "-c", "for i in $(seq 1 500); do echo '{}'; done; sleep 30"], 20_000, 20);
+  const lines = parseJsonl(capped.stdout).slice(0, 20).length;
+  if (Date.now() - start > 15_000 || lines !== 20) throw new Error(`history cap did not stop the tail (lines=${lines})`);
+  console.log("ok - history caps the lines and stops a tailing CLI");
+
+  const op = (kind, bytes, extra = "") => ({
+    kind: "Completion",
+    identifier: "files.js:runFileOperation",
+    timestamp: 100,
+    logLines: [`${extra}{"event":"file_op_egress","kind":"${kind}","requests":2,"bytes":${bytes},"unsized":0}`, "secret note text"],
+  });
+  const summed = sumEgress([op("write", 10), { ...op("write", 5), timestamp: 160 }, op("gmailDay", 100, "[LOG] "), op("bad kind!", 1)]);
+  const kinds = summed.rows.map((r) => `${r.kind}:${r.ops}:${r.bytes}`).join(",");
+  if (kinds !== "gmailDay:1:100,write:2:15,(other):1:1" || summed.seconds !== 60) throw new Error(`egress sums wrong: ${kinds} ${summed.seconds}`);
+  if (JSON.stringify(summed).includes("secret")) throw new Error("egress read kept other log text");
+  console.log("ok - egress sums file_op_egress by kind and keeps nothing else");
+
+  const withPuts = {
+    kind: "Completion",
+    identifier: "files.js:runFileOperation",
+    timestamp: 100,
+    logLines: [
+      '{"event":"file_op_egress","kind":"writeGmailDay","requests":3,"bytes":30,"unsized":0,"puts":{"gmail_cache":{"n":2,"bytes":20},"notes/secret.md":{"n":1,"bytes":10}}}',
+    ],
+  };
+  const [gmail] = sumEgress([withPuts, withPuts]).rows;
+  const puts = JSON.stringify(gmail?.puts);
+  if (gmail?.bytes !== 60 || puts !== '{"gmail_cache":{"n":4,"bytes":40},"(other)":{"n":2,"bytes":20}}') {
+    throw new Error(`egress write categories wrong: ${puts}`);
+  }
+  if (puts.includes("secret")) throw new Error("egress read kept a key that is not a category");
+  console.log("ok - egress sums store writes by fixed category");
 }
 
 // Imported by `scripts/convex-readonly.test.mjs` for its pure parts; only a direct run talks to Convex.

@@ -175,6 +175,19 @@ describe("staging reaches only the staging test account", () => {
     expect(await flag(ACCESS_A)).toBeUndefined();
   });
 
+  test("the gateway's word for a person object's session is the same, asked by id", async () => {
+    // A token its person object answers never passes /gateway/session; the gateway asks this for the persona's id alone.
+    const { t, alice, bob, aliceWs, bobWs } = await twoConnectedTenants();
+    const word = async (userId: unknown) => ((await (await gatewayPost(t, "/gateway/staging-persona", { userId })).json()) as { texLivePersona: boolean }).texLivePersona;
+    vi.stubEnv("TEX_LIVE_EMAIL", "alice@example.invalid");
+    vi.stubEnv("TEX_STAGING_PERSONA", `${alice} ${aliceWs}`);
+    expect(await word(alice)).toBe(true);
+    expect(await word(bob)).toBe(false);
+    expect(await word(undefined)).toBe(false);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${bob} ${bobWs}`);
+    expect(await word(bob)).toBe(false);
+  });
+
   test("setUp makes the test account's personal workspace once and answers its ids, and refuses while unset", async () => {
     const t = setupTest();
     const { internal } = await import("../_generated/api");

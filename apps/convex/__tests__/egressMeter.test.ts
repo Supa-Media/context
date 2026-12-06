@@ -13,10 +13,18 @@
  *   string bodies counted by `.length` (UTF-16) instead of UTF-8 bytes 1
  *   `wrap` drops `init` on the way through                             1
  *   the log line carries the request URL                               1
+ *   `meterPuts` counts no write (`n += 0`)                              1
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { bodyBytes, createEgressMeter, logOperationEgress, meteredOperation } from "../functions/lib/filesFns/egressMeter";
+import {
+  bodyBytes,
+  createEgressMeter,
+  logOperationEgress,
+  meteredOperation,
+  meterPuts,
+  putCategory,
+} from "../functions/lib/filesFns/egressMeter";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -73,5 +81,35 @@ describe("egress meter", () => {
       }),
     ).rejects.toThrow("bucket said no");
     expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ kind: "write", requests: 1, bytes: 2 });
+  });
+
+  test("store writes are counted by category, never by key", async () => {
+    expect(putCategory(".context/communications/gmail/messages/ab/2026-12-05.json")).toBe("gmail_cache");
+    expect(putCategory(".context/communications/contacts.json")).toBe("communications");
+    expect(putCategory(".context/collaboration/n1.yjs")).toBe("collaboration");
+    expect(putCategory(".context/search/index.json")).toBe("search");
+    expect(putCategory(".context/other")).toBe("context_other");
+    expect(putCategory("notes/inbox/2026-12-05.md")).toBe("note");
+    expect(putCategory("files/n1.pdf")).toBe("file");
+    expect(putCategory("inbox/email/me/attachments/.manifest.json")).toBe("mail_attachment_manifest");
+    expect(putCategory("inbox/email/me/attachments/2026/12/05/abc-photo.jpg")).toBe("mail_attachment");
+
+    const meter = createEgressMeter();
+    const written: string[] = [];
+    const store = { put: async (key: string, _value: unknown) => void written.push(key) };
+    const same = meterPuts(store, meter);
+    expect(same).toBe(store);
+    await store.put("notes/private-name.md", "abc");
+    await store.put(".context/communications/gmail/messages/h/d.json", new Uint8Array(10));
+    await store.put(".context/communications/gmail/messages/h/e.json", "12345");
+    expect(written).toHaveLength(3);
+    expect(meter.puts).toEqual({ note: { n: 1, bytes: 3 }, gmail_cache: { n: 2, bytes: 15 } });
+
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    meter.totals.requests = 3;
+    logOperationEgress("write", meter);
+    const line = String(log.mock.calls[0][0]);
+    expect(JSON.parse(line).puts).toEqual(meter.puts);
+    expect(line).not.toContain("private-name");
   });
 });
