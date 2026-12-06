@@ -44,7 +44,7 @@ const NOTES: ListNote[] = [
   note("charlie.md", { status: "Stalled", priority: "3" }, NOW - DAY, "Charlie"),
   note("delta.md", { status: "to do" }, NOW - 20 * DAY, "Delta"),
   note("echo.md", { status: "in progress", owner: "Lint Bot" }, NOW - 3 * DAY, "Echo"),
-  note("foxtrot.md", {}, null, "Foxtrot"),
+  note("foxtrot.md", {}, null, ""),
 ];
 
 const ENTRIES: FileEntry[] = NOTES.map((each) => ({
@@ -166,7 +166,17 @@ describe("the ranked list", () => {
     const heads = testIds(container, "projects-group-head");
     expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
     const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, ""));
-    expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/)?.[0])).toEqual(["alpha", "bravo", "charlie", "echo", "delta", "foxtrot"]);
+    expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0])).toEqual(["Alpha", "Bravo", "Charlie", "Echo", "Delta", "foxtrot"]);
+  });
+
+  // Steve Jobs, 2026-12-05: a project is called by its note's heading, its file name only when it has none.
+  // Sabotage: FolderRow ignoring `title` draws "alpha", and this fails.
+  test("a row is called by its note's heading, and by its file name when the note has none", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const text = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, "") ?? "");
+    expect(text.some((each) => each.includes("Alpha"))).toBe(true);
+    expect(text.some((each) => each.includes("alpha"))).toBe(false);
+    expect(text.some((each) => each.includes("foxtrot"))).toBe(true);
   });
 
   test("a health word shows only when it is not on track, and the updated day sits at the end", async () => {

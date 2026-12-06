@@ -45,6 +45,15 @@ export function createWorkspaceMethods({ post, required }) {
     },
 
     /**
+     * A shared workspace's members, for its owner (`functions/gatewayMembers.ts`): `{ok: true, people, invitations}` for op
+     * list, `{ok: true, done, who, role?}` for a change, `{ok: false, message}` or null.
+     */
+    async workspaceMembers(accessToken, expectedWorkspaceId, request) {
+      const parsed = await post("/gateway/workspaces/members", { accessToken, expectedWorkspaceId, ...request });
+      return objectOrNull(required(parsed, "members"), "members");
+    },
+
+    /**
      * The person's own pending invitations (`{ok: true, list}`), or their answer to one (`{slug, answer}` gives
      * `{ok: true, answered, workspace}`); `{ok: false, message}` or null. From their personal workspace only.
      */

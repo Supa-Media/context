@@ -33,6 +33,7 @@ import { toolTexDev } from "../http/texDevForward.js";
 import { toolFillDates } from "./fillDates.js";
 import { toolMailArchive } from "./mailArchive.js";
 import { toolDataSync } from "./dataSync.js";
+import { toolManageMembers } from "./members.js";
 import { toolSetArea } from "./notes/setArea.js";
 import { toolRedactNote } from "./notes/redact.js";
 import { toolPairDevice } from "./pairDevice.js";
@@ -379,6 +380,9 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolInviteMember(store, args);
     case "join_workspace":
       return toolJoinWorkspace(store, args);
+    case "manage_members":
+      // The routed caller's session, for this turn's egress ledger (`tools/session.js`), as `data_sync` gets it.
+      return toolManageMembers(store, args, options.session);
     case "dream_now":
       return toolDreamNow(store, scope);
     case "run_model":
