@@ -72,13 +72,29 @@ const DEVELOPER_REFUSED_ACTIONS = Object.freeze(new Set(["tex_chat_home", "tex_f
  * The only arguments a developer's `write_note` may carry: a plain save of their own note, whole, by section, by insert
  * or by edits, or an earlier version put back (Bug Basher's check, 2026-12-05). Any other key is refused, so a mail, a
  * site publish, an upload, a comment, a row change, a redaction, a visibility change or a share never runs, and a key
- * added to `write_note` later is refused until it is named here.
+ * added to `write_note` later is refused until it is named here. A write whose arguments are bounded this way is in
+ * `BOUNDED_WRITES`, because a tool's name is not the operation it performs.
  */
 const PLAIN_SAVE_KEYS = Object.freeze(new Set(["path", "content", "expected_etag", "section", "insert", "edits", "replace", "restore", "summary"]));
 
-function isPlainSave(args) {
+/**
+ * The only arguments a developer's `save_context` may carry: the archive itself, never its tier. `visibility` and
+ * `confirm_team_publish` are the two keys refused on `write_note` above, and they do the same thing here -- file a
+ * note every team-access connection on that workspace reads, which is the share this refusal names. By its v2name
+ * (`write:save_session`) it is refused already; by its own name it was not.
+ */
+const PLAIN_ARCHIVE_KEYS = Object.freeze(new Set(["platform", "content", "history", "completeness", "title", "session_id", "context", "mailbox", "person_said"]));
+
+/** Each write whose arguments are bounded, and the keys it may carry; a write absent here carries what it likes. */
+const BOUNDED_WRITES = Object.freeze(new Map([
+  ["write_note", { keys: PLAIN_SAVE_KEYS, needs: "path" }],
+  ["save_context", { keys: PLAIN_ARCHIVE_KEYS, needs: null }],
+]));
+
+function withinKeys(args, { keys, needs }) {
   if (args === null || typeof args !== "object" || Array.isArray(args)) return false;
-  return typeof args.path === "string" && Object.keys(args).every((key) => PLAIN_SAVE_KEYS.has(key));
+  if (needs !== null && typeof args[needs] !== "string") return false;
+  return Object.keys(args).every((key) => keys.has(key));
 }
 
 /** The v2 write actions a developer's turn may make: a plain save and a remembered fact. */
@@ -96,7 +112,8 @@ export function stagingDeveloperRefusal(params, store, session, { legacy = false
   const name = error ? params?.name : call?.name;
   if (typeof name !== "string") return toolError(REFUSED);
   if (!toolIsWriting(name)) return null;
-  if (name === "write_note") return isPlainSave(call?.arguments ?? params?.arguments) ? null : toolError(REFUSED);
+  const bounded = BOUNDED_WRITES.get(name);
+  if (bounded !== undefined) return withinKeys(call?.arguments ?? params?.arguments, bounded) ? null : toolError(REFUSED);
   if (DEVELOPER_WRITES.has(name)) return null;
   return toolError(REFUSED);
 }

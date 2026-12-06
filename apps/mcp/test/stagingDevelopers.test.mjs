@@ -199,6 +199,29 @@ test("a developer's write_note passes only as a plain save of a note: mail, site
   allowed({ name: "write_note", arguments: { path: "a.md", insert: { after: "x", text: "y" } } }, true);
 });
 
+/*
+  The same lesson one tool further: a name is not an operation. `save_context` is on the allowed list too and takes
+  `visibility` and `confirm_team_publish` -- the two keys this file already refuses on `write_note` -- so the turn
+  could still file a note every team-access connection on that workspace reads, which is the "share" the refusal
+  names. On the v2 surface `write:save_session` is refused already (it is not one of the two allowed v2 writes); by
+  its own name it passed, as `send_email` does not.
+*/
+test("a developer's save_context may not choose the archive's tier", () => {
+  const store = {};
+  const dev = { stagingDeveloper: true };
+  const refused = (params, legacy = false) => assert.notEqual(stagingDeveloperRefusal(params, store, dev, { legacy }), null, JSON.stringify(params));
+  const allowed = (params, legacy = false) => assert.equal(stagingDeveloperRefusal(params, store, dev, { legacy }), null, JSON.stringify(params));
+  const archive = { platform: "claude", content: "what mattered" };
+  for (const extra of [{ visibility: "team" }, { visibility: "team", confirm_team_publish: true }, { confirm_team_publish: true }, { visibility: "private" }]) {
+    refused({ name: "save_context", arguments: { ...archive, ...extra } });
+    refused({ name: "save_context", arguments: { ...archive, ...extra } }, true);
+  }
+  allowed({ name: "save_context", arguments: archive });
+  allowed({ name: "save_context", arguments: { ...archive, completeness: "summary", title: "A session", session_id: "s1" } }, true);
+  allowed({ name: "remember", arguments: { fact: "Likes tea." } });
+  allowed({ name: "fill_dates", arguments: { after: "2026-12-01" } });
+});
+
 test("TexTextsStaging opens a session for a named developer's workspace only while the list names them", async () => {
   const ask = (personalWorkspaceId) =>
     new Request("https://context-mcp.binding/texts/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: "+12025550123", personalWorkspaceId }) });
