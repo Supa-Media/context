@@ -331,3 +331,10 @@ test("a kept session holds only what a session is built from: no token, secret o
   assert.deepEqual(kept.workspaces, [{ workspaceId: "ws_a", slug: "a", role: "owner", kind: "personal", grantedNames: [] }]);
   assert.deepEqual(kept.texterIdentity, { name: "Dev" });
 });
+
+test("a kept session keeps the control plane's staging test account word, so a cached call is not refused on staging", async () => {
+  const sessions = createDoorSessions();
+  const t = token(22);
+  await sessions.session(t, async () => payload("context_texts", "g22", { texLivePersona: true }));
+  assert.equal(sessions.keptFor(await sha256Hex(t)).texLivePersona, true);
+});
