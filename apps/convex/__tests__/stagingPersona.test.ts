@@ -216,6 +216,30 @@ describe("staging reaches only the staging test account", () => {
     expect(await plans(made.workspaceId)).toEqual([plan]);
   });
 
+  test("setUp tries provisioning again for a started bucket that never arrived, and status says where it stands with no id", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const { MANAGED_R2_ACCOUNT_ID_ENV_VAR } = await import("../functions/lib/managedStorage");
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "0123456789abcdef0123456789abcdef");
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toEqual({ account: "none" });
+    await user(t, TEST_ACCOUNT);
+    const made = await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    // The first attempt failed and left no binding.
+    await t.run(async (ctx) => {
+      const plan = await ctx.db.query("workspacePlans").withIndex("by_workspace", (q) => q.eq("workspaceId", made.workspaceId as never)).unique();
+      await ctx.db.patch(plan!._id, { managedProvisioning: "failed", managedProvisioningError: "NOT_CONFIGURED", managedProvisioningAt: Date.now() });
+    });
+    const shown = await t.query(internal.functions.texStagingPersona.status, {});
+    expect(shown).toMatchObject({ account: "found", workspace: "found", freeManagedOffered: true, binding: null, plan: { managedStorage: true, freeManaged: true, provisioning: "failed", provisioningError: "NOT_CONFIGURED" } });
+    expect(JSON.stringify(shown)).not.toContain(made.workspaceId);
+    expect(JSON.stringify(shown)).not.toContain(made.userId);
+    const scheduledBefore = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
+    await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    const scheduledAfter = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
+    expect(scheduledAfter).toBe(scheduledBefore + 1);
+  });
+
   test("the sign-in key opens only the test account's address", async () => {
     vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
     const { passwordAccount, passwordAccounts } = await import("../functions/lib/reviewerPassword");
