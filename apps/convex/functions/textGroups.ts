@@ -210,6 +210,8 @@ export const applyGroupTurn = internalMutation({
     hashedAccessToken: v.string(),
     hashedRefreshToken: v.string(),
     expiresAt: v.number(),
+    /** Staging Tex's simulated group: its row is created marked staging (`lib/stagingPersona.ts`). */
+    staging: v.optional(v.literal(true)),
   },
   returns: groupAnswerValidator,
   handler: async (ctx, args): Promise<GroupAnswer> => {
@@ -223,7 +225,7 @@ export const applyGroupTurn = internalMutation({
     if (!others.includes(args.sender)) return { status: "refused" };
 
     const now = Date.now();
-    const group = await groupRow(ctx, args.groupKey, now, args.routine !== true);
+    const group = await groupRow(ctx, args.groupKey, now, args.routine !== true, args.staging === true);
     const senderUser = await linkedUser(ctx, args.sender);
 
     // Anyone in the chat may stop Tex, start it again, or name a level: it cannot leave a group. Who, as `setGroupEngagement` keeps it.
@@ -457,7 +459,7 @@ async function invitedTurn(
   return { status: "ready", slug: workspace.slug, intro: introduced, bound: false, reach: [workspace.slug], timeZone, handle, minted, names, guests, ...tagger, ...engagementOf(chat), ...(await mailSharesNamed(ctx, chat._id, taggerUser)), ...(await askerMailNamed(ctx, chat._id, taggerUser)), ...(await calendarSharesNamedForToken(ctx, chat._id, args.hashedAccessToken)), ...(await devShareOf(ctx, chat)) };
 }
 
-async function groupRow(ctx: MutationCtx, groupKey: string, now: number, touch: boolean): Promise<Doc<"textGroups">> {
+async function groupRow(ctx: MutationCtx, groupKey: string, now: number, touch: boolean, staging = false): Promise<Doc<"textGroups">> {
   const existing = await ctx.db
     .query("textGroups")
     .withIndex("by_key", (q) => q.eq("groupKey", groupKey))
@@ -467,7 +469,7 @@ async function groupRow(ctx: MutationCtx, groupKey: string, now: number, touch: 
     await ctx.db.patch(existing._id, { lastSeenAt: now });
     return { ...existing, lastSeenAt: now };
   }
-  const id = await ctx.db.insert("textGroups", { groupKey, lastSeenAt: now });
+  const id = await ctx.db.insert("textGroups", { groupKey, lastSeenAt: now, ...(staging ? { staging: true as const } : {}) });
   return (await ctx.db.get(id))!;
 }
 

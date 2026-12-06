@@ -195,23 +195,37 @@ const SIM_GROUP_COMMANDS = new Set(["stop", "start", "speaks_up"]);
  * So the chat's people are the persona alone, and no real person's chat, workspace or mailbox is reached.
  */
 export async function stagingBodyIsSimulatedGroup(ctx: ActionCtx, body: Record<string, unknown>, env: Record<string, string | undefined>): Promise<boolean> {
-  const persona = stagingPersonaOf(env);
-  if (persona === null) return false;
-  if (Object.keys(body).some((key) => !SIM_GROUP_KEYS.has(key))) return false;
-  if (typeof body.groupId !== "string" || !SIM_GROUP_ID.test(body.groupId) || typeof body.line !== "string") return false;
-  const command = body.command as { kind?: unknown } | undefined;
-  if (command !== undefined && (typeof command !== "object" || command === null || !SIM_GROUP_COMMANDS.has(command.kind as string))) return false;
-  const participants = body.participants;
-  if (!Array.isArray(participants) || participants.length === 0 || participants.length > 8) return false;
-  const phones = [...new Set([body.sender, ...participants])];
-  if (!phones.every((phone) => typeof phone === "string" && FICTIONAL_PHONE.test(phone))) return false;
-  let personaHolds = false;
-  for (const phone of phones as string[]) {
-    const owners = await ctx.runQuery(internal.functions.texStagingPersona.phoneOwners, { phone });
-    if (owners.some((owner) => owner !== persona.userId)) return false;
-    if (owners.includes(persona.userId)) personaHolds = true;
+  // Fails closed (Billy's condition 1): a number out of range or unreadable, or a lookup that errors, refuses.
+  try {
+    const persona = stagingPersonaOf(env);
+    if (persona === null) return false;
+    if (Object.keys(body).some((key) => !SIM_GROUP_KEYS.has(key))) return false;
+    if (typeof body.groupId !== "string" || !SIM_GROUP_ID.test(body.groupId)) return false;
+    const command = body.command as { kind?: unknown } | undefined;
+    if (command !== undefined && (typeof command !== "object" || command === null || !SIM_GROUP_COMMANDS.has(command.kind as string))) return false;
+    const participants = body.participants;
+    if (!Array.isArray(participants) || participants.length === 0 || participants.length > 9) return false;
+    // Tex's own line in the group is the simulator's fictional one too, and so is the sender and every participant.
+    if (![body.line, body.sender, ...participants].every((phone) => typeof phone === "string" && FICTIONAL_PHONE.test(phone))) return false;
+    let personaHolds = false;
+    for (const phone of new Set([body.sender as string, ...(participants as string[])])) {
+      if (phone === body.line) continue;
+      const owners = await ctx.runQuery(internal.functions.texStagingPersona.phoneOwners, { phone });
+      if (!Array.isArray(owners) || owners.some((owner) => owner !== persona.userId)) return false;
+      if (owners.includes(persona.userId)) personaHolds = true;
+    }
+    return personaHolds && (await personaIsTexLive(ctx, persona.userId));
+  } catch {
+    return false;
   }
-  return personaHolds && (await personaIsTexLive(ctx, persona.userId));
+}
+
+/** Bodies the staging door let through as the simulator's group: an object nothing in a request body can name. */
+const STAGING_SIMULATED_GROUP = new WeakSet<object>();
+
+/** Whether the staging door passed `body` as the simulator's group, so what it writes is marked staging. */
+export function isStagingSimulatedGroup(body: Record<string, unknown>): boolean {
+  return STAGING_SIMULATED_GROUP.has(body);
 }
 
 /**
@@ -238,6 +252,9 @@ export async function agentWorkerBody(
       stagingBodyIsPersonaOnly(body, process.env) &&
       (await personaIsTexLive(ctx, persona.userId));
     const asSimulatedGroup = simulatedGroup && !asPersona && (await stagingBodyIsSimulatedGroup(ctx, body, process.env));
+    // Logged as staging, counts only (Billy's condition 4): never a number or an id.
+    if (simulatedGroup) console.log(JSON.stringify({ event: "staging_simulated_group", outcome: asSimulatedGroup ? "allowed" : asPersona ? "persona" : "refused" }));
+    if (asSimulatedGroup) STAGING_SIMULATED_GROUP.add(body);
     if (!asPersona && !asSimulatedGroup && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
   }
   return body;

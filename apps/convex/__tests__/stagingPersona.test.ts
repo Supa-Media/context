@@ -457,7 +457,7 @@ describe("the simulator's fictional group on the staging door", () => {
       await ctx.db.insert("phoneLinks", { userId: other, phone: OTHERS_PHONE, linkedAt: 1 });
       return { persona };
     });
-    const group = { line: "sim", groupId: `sim-group-${"a".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, MEMBER], mint: true };
+    const group = { line: "+15555550100", groupId: `sim-group-${"a".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, MEMBER], mint: true };
     const status = async (body: unknown) => await postOn(t, "/agent-texts/group", body, STAGING_SECRET);
     // Unset: refused.
     expect(await status(group)).toBe(403);
@@ -479,5 +479,55 @@ describe("the simulator's fictional group on the staging door", () => {
     // No other route takes a simulated group.
     vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
     expect(await postOn(t, "/agent-texts/group/name", group, STAGING_SECRET)).toBe(403);
+    // Tex's line must be the simulator's fictional one, and an unreadable number refuses.
+    expect(await status({ ...group, line: "+12025551234" })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, 12025550122] })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, "+1 202 555 0122"] })).toBe(403);
+  });
+
+  test("one real-format number in the simulator's group is refused, wherever it stands (Billy's condition 3)", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const persona = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      await ctx.db.insert("phoneLinks", { userId: id, phone: PERSONA_PHONE, linkedAt: 1 });
+      return id;
+    });
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    const group = { line: "+15555550100", groupId: `sim-group-${"b".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, "+12025550122"] };
+    expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/group", group, STAGING_SECRET));
+    // 555-0200 is just past the fictional range; +1 202 555 1234 is an ordinary number; both are real-format.
+    for (const real of ["+12025550200", "+12025551234", "+447700900123"]) {
+      expect(await postOn(t, "/agent-texts/group", { ...group, participants: [PERSONA_PHONE, "+12025550122", real] }, STAGING_SECRET)).toBe(403);
+      expect(await postOn(t, "/agent-texts/group", { ...group, participants: [real, PERSONA_PHONE] }, STAGING_SECRET)).toBe(403);
+    }
+  });
+
+  test("the simulator's group row is marked staging and purgeable; a real chat's row is not touched", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const persona = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      await ctx.db.insert("phoneLinks", { userId: id, phone: PERSONA_PHONE, linkedAt: 1 });
+      await ctx.db.insert("textGroups", { groupKey: "f".repeat(64), lastSeenAt: 1 });
+      return id;
+    });
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => void logged.push(String(line)));
+    await postOn(t, "/agent-texts/group", { line: "+15555550100", groupId: `sim-group-${"c".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, "+12025550122"] }, STAGING_SECRET);
+    spy.mockRestore();
+    expect(logged.some((line) => line.includes('"staging_simulated_group"') && line.includes('"allowed"'))).toBe(true);
+    expect(logged.join("\n")).not.toContain(PERSONA_PHONE);
+    const rows = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
+    expect(rows.filter((row) => row.staging === true)).toHaveLength(1);
+    const { internal } = await import("../_generated/api");
+    expect(await t.mutation(internal.functions.textGroupsStaging.purge, {})).toEqual({ removed: 1, more: false });
+    const left = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
+    expect(left.map((row) => row.groupKey)).toEqual(["f".repeat(64)]);
   });
 });
