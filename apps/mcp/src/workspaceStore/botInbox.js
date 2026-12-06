@@ -5,12 +5,18 @@
  * minutes it can be in good standing").
  *
  * Every routine sent to a bot, every mail line told to it and every comment that tags it (`areaRoutines.js` `send`,
- * `botMail.js`, `commentTags.js`) is kept here as one row per bot and note, whether or not a webhook took it, so a bot
- * with no webhook finds it with one cheap call (`orient { for, check: true }`). Only what is owed an answer is kept:
- * a routine, a comment that tags the bot, or a mail line sent to that one bot by name (`isOwedAsk`, the one rule every
- * count reads). A note to everyone, an ack, a close and a line in a helper's own note are not asks. The bot's own line
- * in that note clears it; a close line in its thread, by the bot or anyone, drops it; a routine is also cleared where
- * it is marked answered. Rows older than two weeks go, and a bot keeps at most `MAX_PER_BOT`.
+ * `botMail.js`, `commentTags.js`) is kept here as one row per bot, note and thread (`ws_bot_asks`, agent mail v2
+ * change 2, approved by Seyi 2026-12-05: "Only a reply or close in an ask's own thread clears it"), whether or not a
+ * webhook took it, so a bot with no webhook finds it with one cheap call (`orient { for, check: true }`). Only what is
+ * owed an answer is kept: a routine, a comment that tags the bot, or a mail line sent to that one bot by name
+ * (`isOwedAsk`, the one rule every count reads). A note to everyone, an ack, a close and a line in a helper's own note
+ * are not asks. The bot's own line in a mail ask's thread clears it, and a line in another thread of that note does
+ * not; a close line in its thread, by the bot or anyone, drops it; a routine is also cleared where it is marked
+ * answered. Rows older than two weeks go, and a bot keeps at most `MAX_PER_BOT`.
+ *
+ * The queue kept before (`ws_bot_inbox`, one row per bot and note) moves in once, each row tagged `legacy`: still
+ * listed and counted in the bot's check, cleared by any line of its bot in that note as before, and never escalated or
+ * dead-lettered (the doc's open choice "start clean", Workhorse's and Billy's conditions, 2026-12-05).
  *
  * Each add, read, answer and close is also appended to the bots' event log (`botEvents.js`), which keeps the history
  * this queue drops. `read_at` is the bot's own first read of an item's note since its newest line arrived: an item
@@ -25,10 +31,17 @@ import { helperOfNote } from "./botMail.js";
 
 const { mailJoinName } = areaBots;
 
+/**
+ * One row per ask: `thread_key` is a mail line's thread id or a comment's thread, and '' for a routine or a row moved
+ * in without one. `legacy` is 1 for a row moved in from `ws_bot_inbox` (see the head of this file).
+ */
 const SCHEMA = [
-  "CREATE TABLE IF NOT EXISTS ws_bot_inbox (bot TEXT NOT NULL, note_key TEXT NOT NULL, note_id TEXT, note TEXT NOT NULL, kind TEXT NOT NULL, area TEXT, sender TEXT, at INTEGER NOT NULL, PRIMARY KEY (bot, note_key))",
+  "CREATE TABLE IF NOT EXISTS ws_bot_asks (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', note_id TEXT, note TEXT NOT NULL, kind TEXT NOT NULL, area TEXT, sender TEXT, at INTEGER NOT NULL, ask INTEGER NOT NULL DEFAULT 0, read_at INTEGER, thread TEXT, addressed TEXT, legacy INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, note_key, thread_key))",
+  "CREATE INDEX IF NOT EXISTS ws_bot_asks_note ON ws_bot_asks (note_key)",
   "CREATE TABLE IF NOT EXISTS ws_bot_checks (bot TEXT PRIMARY KEY, at INTEGER NOT NULL)",
 ];
+/** The queue kept before asks were per thread: moved into `ws_bot_asks` once, then dropped. */
+const LEGACY_TABLE = "ws_bot_inbox";
 /** A pending item older than this is dropped: a bot that never checked in two weeks is not working that queue. */
 export const BOT_INBOX_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 /** Items one bot keeps; the oldest go first. */
@@ -51,6 +64,42 @@ export function isOwedAsk(row) {
   if (row.addressed === "one") return true;
   if (row.addressed === null || row.addressed === undefined) return Number(row.ask ?? 0) === 1;
   return false;
+}
+
+/**
+ * The one-time move of the queue kept before asks were per thread (`ws_bot_inbox`): its columns are brought up to
+ * date first (`addAskColumn`, the earlier migrations), then each row it still owes comes in as a `legacy` ask under
+ * its newest thread, and the old table goes. A second run finds no old table and does nothing.
+ */
+function moveLegacyQueue(sql) {
+  const found = all(sql.exec(`SELECT name FROM pragma_table_info('${LEGACY_TABLE}')`));
+  if (found.length === 0) return 0;
+  addAskColumn(sql);
+  const held = all(sql.exec(`SELECT * FROM ${LEGACY_TABLE}`));
+  let moved = 0;
+  for (const row of held) {
+    if (!isOwedAsk(row)) continue;
+    const threadKey = row.kind !== "routine" && typeof row.thread === "string" ? row.thread : "";
+    sql.exec(
+      "INSERT OR IGNORE INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, read_at, thread, addressed, legacy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+      row.bot,
+      row.note_key,
+      threadKey,
+      row.note_id ?? null,
+      row.note,
+      row.kind,
+      row.area ?? null,
+      row.sender ?? null,
+      Number(row.at),
+      Number(row.ask ?? 0),
+      row.read_at ?? null,
+      row.thread ?? null,
+      row.addressed ?? null,
+    );
+    moved += 1;
+  }
+  sql.exec(`DROP TABLE ${LEGACY_TABLE}`);
+  return moved;
 }
 
 /** `ask`: 1 when a line waiting there asked for an answer (`[ask]`), kept until the bot answers in that note. */
@@ -80,9 +129,7 @@ function backfillAddressed(sql) {
       "ELSE NULL END " +
       "WHERE kind = 'mail'",
   );
-  for (const row of all(sql.exec("SELECT * FROM ws_bot_inbox"))) {
-    if (!isOwedAsk(row)) sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ?", row.bot, row.note_key);
-  }
+  // The move into `ws_bot_asks` (`moveLegacyQueue`) leaves out what is no longer owed.
 }
 
 /** Whether an item is unread: its bot has not read its note since its newest line. */
@@ -90,6 +137,14 @@ const unread = (row) => row.read_at === null || row.read_at === undefined || Num
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? noteId : `path:${note}`);
+const threadOf = (thread) => (typeof thread === "string" && thread !== "" ? thread : null);
+const mailKindOf = (row) => (row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note");
+
+/**
+ * Whether a line in `thread` answers this row: a mail ask only in its own thread (change 2); a routine, a comment
+ * item and a legacy row (one per note, kept before threads) by any line in the note, as before. No thread: any row.
+ */
+const answeredIn = (thread) => (row) => thread === null || row.kind !== "mail" || Number(row.legacy ?? 0) === 1 || row.thread_key === thread;
 
 /**
  * `{add, clear, closeAsk, closeThread, close, read, clearRoutines, check, seen, lastCheck, checks, counts, events}` over
@@ -102,14 +157,15 @@ const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? n
 export function botInbox(sql, { rows = null, now = Date.now } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   const events = botEvents(sql, { now });
-  addAskColumn(sql);
+  moveLegacyQueue(sql);
 
   /** The items `bot` has waiting in one note at or before `at`, before they are cleared: what the log records. */
-  const waitingIn = (bot, key, at = Infinity) => all(sql.exec("SELECT * FROM ws_bot_inbox WHERE bot = ? AND note_key = ?", bot, key)).filter((row) => Number(row.at) <= at);
+  const waitingIn = (bot, key, at = Infinity) => all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND note_key = ?", bot, key)).filter((row) => Number(row.at) <= at);
+  const drop = (row) => sql.exec("DELETE FROM ws_bot_asks WHERE rowid = ?", row.id);
 
   function prune(bot, at) {
-    sql.exec("DELETE FROM ws_bot_inbox WHERE at < ?", at - BOT_INBOX_KEPT_MS);
-    sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND rowid NOT IN (SELECT rowid FROM ws_bot_inbox WHERE bot = ? ORDER BY at DESC LIMIT ?)", bot, bot, MAX_PER_BOT);
+    sql.exec("DELETE FROM ws_bot_asks WHERE at < ?", at - BOT_INBOX_KEPT_MS);
+    sql.exec("DELETE FROM ws_bot_asks WHERE bot = ? AND rowid NOT IN (SELECT rowid FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC LIMIT ?)", bot, bot, MAX_PER_BOT);
   }
 
   /** The item's path now, or null when its note is gone. */
@@ -120,8 +176,9 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
 
   return {
     /**
-     * One item for `bot`: the note's row is kept once, with its newest time and sender. Only what is owed an answer
-     * (`isOwedAsk`) is kept; every line is still logged as asked, since the scorecard counts the notes too.
+     * One item for `bot` per note and thread: kept once, with its newest time and sender. Only what is owed an answer
+     * (`isOwedAsk`) is kept; every line is still logged as asked, since the scorecard counts the notes too. A new line
+     * in the thread of a legacy row makes it a v2 ask, its clock starting with that line.
      */
     add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null }) {
       if (typeof bot !== "string" || bot === "" || typeof note !== "string" || note === "" || !BOT_INBOX_KINDS.includes(kind)) return;
@@ -131,11 +188,13 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       // A new line is to one bot or to everyone; only a row kept before `addressed` was may be null.
       const mailAddressed = kind === "mail" ? (addressed === "one" ? "one" : "everyone") : null;
       const askFlag = ask === true || addressed === "one" ? 1 : 0;
+      const itemThread = (kind === "comment" || kind === "mail") ? threadOf(thread) : null;
       if (isOwedAsk({ kind, note, addressed: mailAddressed, ask: askFlag })) {
         sql.exec(
-          "INSERT INTO ws_bot_inbox (bot, note_key, note_id, note, kind, area, sender, at, ask, thread, addressed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(bot, note_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = CASE WHEN excluded.kind = 'mail' AND excluded.addressed IS NOT 'one' THEN thread ELSE excluded.thread END, addressed = CASE WHEN ws_bot_inbox.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END",
+          "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0",
           name,
           key,
+          itemThread ?? "",
           noteId,
           note,
           kind,
@@ -143,54 +202,61 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
           from,
           when,
           askFlag,
-          (kind === "comment" || kind === "mail") && typeof thread === "string" && thread !== "" ? thread : null,
+          itemThread,
           mailAddressed,
         );
       }
       events.record({ bot: name, event: "asked", noteKey: key, note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
       prune(name, now());
     },
-    /** `bot` wrote in this note at `at`: what was waiting there from before then is answered. */
-    clear(bot, { noteId = null, note = "" }, at) {
+    /**
+     * `bot` wrote in this note at `at`: what was waiting there from before then is answered. With `thread`, the line
+     * is in that thread, and only that thread's mail asks are answered (`answeredIn`).
+     */
+    clear(bot, { noteId = null, note = "" }, at, { thread = null } = {}) {
       if (!Number.isFinite(at)) return;
       const name = mailJoinName(bot);
       const key = keyOf(noteId, note);
-      const answered = waitingIn(name, key, at);
-      if (answered.length === 0) return;
-      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ? AND at <= ?", name, key, at);
-      for (const row of answered) events.record({ bot: name, event: "answered", noteKey: key, note: row.note, mailKind: row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note", at });
+      const answered = waitingIn(name, key, at).filter(answeredIn(threadOf(thread)));
+      for (const row of answered) {
+        drop(row);
+        events.record({ bot: name, event: "answered", noteKey: key, note: row.note, mailKind: mailKindOf(row), at });
+      }
     },
     /**
      * The ask `bot` was sent here at `at` is closed by finished work (`askUntil.js`): the item goes, or, when newer lines
-     * wait there too, stays as plain mail.
+     * wait there too, stays as plain mail. With `thread`, only that thread's ask (and legacy rows) close.
      */
-    closeAsk(bot, { noteId = null, note = "" }, at, { where = null } = {}) {
+    closeAsk(bot, { noteId = null, note = "" }, at, { where = null, thread = null } = {}) {
       if (!Number.isFinite(at)) return;
       const name = mailJoinName(bot);
       const key = keyOf(noteId, note);
-      const closed = waitingIn(name, key);
-      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ? AND at <= ?", name, key, at);
-      sql.exec("UPDATE ws_bot_inbox SET ask = 0 WHERE bot = ? AND note_key = ?", name, key);
+      const closed = waitingIn(name, key).filter(answeredIn(threadOf(thread)));
+      for (const row of closed) {
+        if (Number(row.at) <= at) drop(row);
+        else sql.exec("UPDATE ws_bot_asks SET ask = 0 WHERE rowid = ?", row.id);
+      }
       if (closed.some((row) => Number(row.ask ?? 0) === 1)) events.record({ bot: name, event: "closed", noteKey: key, note: closed[0].note, mailKind: "ask", by: "work", where, at: now() });
     },
     /**
      * A close line in a mail note closes its thread for whoever was waiting there (`botMail.js`): by the bot or anyone.
-     * Every mail item in that note up to the close, of any bot, that is in its thread (or has none) leaves the queue.
-     * `{closed: n}`, 0 when nothing waited.
+     * Every mail item in that note up to the close, of any bot, in that thread (or a legacy one with no thread) leaves
+     * the queue. `{closed: n}`, 0 when nothing waited.
      */
     closeThread({ noteId = null, note = "" } = {}, thread, at) {
       if (!Number.isFinite(at)) return { closed: 0 };
       const key = keyOf(noteId, note);
-      const closing = all(sql.exec("SELECT * FROM ws_bot_inbox WHERE note_key = ? AND kind = 'mail' AND at <= ?", key, at)).filter((row) => row.thread === null || row.thread === undefined || row.thread === thread);
+      const wanted = threadOf(thread);
+      const closing = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE note_key = ? AND kind = 'mail' AND at <= ?", key, at)).filter((row) => row.thread_key === (wanted ?? "") || (Number(row.legacy ?? 0) === 1 && row.thread_key === ""));
       for (const row of closing) {
-        sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ?", row.bot, key);
+        drop(row);
         events.record({ bot: row.bot, event: "closed", noteKey: key, note: row.note, mailKind: Number(row.ask ?? 0) === 1 ? "ask" : "note", by: "thread", at: now() });
       }
       return { closed: closing.length };
     },
     /**
-     * `bot` closed what waits for it in this note without answering there (won't reply): it leaves the queue, and the
-     * log keeps who closed it, when, and where the answer went if it names one. `{closed: n}`, 0 when nothing waited.
+     * `bot` closed what waits for it in this note without answering there (won't reply): every thread's item leaves
+     * the queue, and the log keeps who closed it, when, and where the answer went if it names one. `{closed: n}`.
      */
     close(bot, { noteId = null, note = "" }, { where = null, reason = null } = {}) {
       const name = mailJoinName(bot);
@@ -198,8 +264,8 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       const key = keyOf(noteId, note);
       const waiting = waitingIn(name, key);
       if (waiting.length === 0) return { closed: 0 };
-      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ?", name, key);
-      for (const row of waiting) events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note", by: "bot", where, reason, at: now() });
+      sql.exec("DELETE FROM ws_bot_asks WHERE bot = ? AND note_key = ?", name, key);
+      for (const row of waiting) events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: mailKindOf(row), by: "bot", where, reason, at: now() });
       return { closed: waiting.length };
     },
     /** `bot`'s own connection read this note at `at`: what waited for it there is read. Logged once per arrival. */
@@ -209,21 +275,22 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       const key = keyOf(noteId, note);
       const fresh = waitingIn(name, key, at).filter(unread);
       if (fresh.length === 0) return;
-      sql.exec("UPDATE ws_bot_inbox SET read_at = ? WHERE bot = ? AND note_key = ? AND at <= ?", at, name, key, at);
-      for (const row of fresh) events.record({ bot: name, event: "read", noteKey: key, note: row.note, mailKind: row.kind === "routine" ? "routine" : Number(row.ask ?? 0) === 1 ? "ask" : "note", at });
+      sql.exec("UPDATE ws_bot_asks SET read_at = ? WHERE bot = ? AND note_key = ? AND at <= ?", at, name, key, at);
+      for (const row of fresh) events.record({ bot: name, event: "read", noteKey: key, note: row.note, mailKind: mailKindOf(row), at });
     },
     /** `bot` answered its routines in `area` at `at` (its own mail note there, `areaRoutines.js` `recordMail`). */
     clearRoutines(bot, area, at) {
       if (!Number.isFinite(at)) return;
       const name = mailJoinName(bot);
-      const answered = all(sql.exec("SELECT * FROM ws_bot_inbox WHERE bot = ? AND area = ? AND kind = 'routine'", name, area)).filter((row) => Number(row.at) <= at);
+      const answered = all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND area = ? AND kind = 'routine'", name, area)).filter((row) => Number(row.at) <= at);
       if (answered.length === 0) return;
-      sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND area = ? AND kind = 'routine' AND at <= ?", name, area, at);
+      sql.exec("DELETE FROM ws_bot_asks WHERE bot = ? AND area = ? AND kind = 'routine' AND at <= ?", name, area, at);
       for (const row of answered) events.record({ bot: name, event: "answered", noteKey: row.note_key, note: row.note, mailKind: "routine", at });
     },
     /**
      * `bot` checked in: its time is kept, and it is handed what is owed it in notes `sees` lets this reader read,
-     * newest first. `[{kind, note, area, from, at, ask, thread?}]`; paths and names only (`thread` on a comment item).
+     * newest first. `[{kind, note, area, from, at, ask, thread?, legacy?}]`; paths and names only (`thread` on a mail or comment
+     * item; `legacy` on an ask kept before asks were per thread).
      */
     check(bot, sees = () => true, at = now()) {
       const name = mailJoinName(bot);
@@ -232,15 +299,16 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       sql.exec("DELETE FROM ws_bot_checks WHERE bot NOT IN (SELECT bot FROM ws_bot_checks ORDER BY at DESC LIMIT ?)", MAX_CHECKS);
       prune(name, at);
       const items = [];
-      for (const row of all(sql.exec("SELECT * FROM ws_bot_inbox WHERE bot = ? ORDER BY at DESC", name))) {
+      for (const row of all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? ORDER BY at DESC", name))) {
         const path = pathOf(row);
         if (path === null) {
-          sql.exec("DELETE FROM ws_bot_inbox WHERE bot = ? AND note_key = ?", name, row.note_key);
+          drop(row);
           continue;
         }
         if (!sees(path) || !isOwedAsk({ ...row, note: path })) continue;
-        const comment = row.kind === "comment" && typeof row.thread === "string" && row.thread !== "";
-        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail", ...(comment ? { thread: row.thread } : {}) });
+        const threaded = (row.kind === "comment" || row.kind === "mail") && typeof row.thread === "string" && row.thread !== "";
+        const legacy = Number(row.legacy ?? 0) === 1;
+        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}) });
       }
       return items;
     },
@@ -272,7 +340,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
      */
     counts(sees = () => true) {
       const counted = new Map();
-      for (const row of all(sql.exec("SELECT * FROM ws_bot_inbox ORDER BY bot"))) {
+      for (const row of all(sql.exec("SELECT * FROM ws_bot_asks ORDER BY bot"))) {
         const path = pathOf(row);
         if (path === null || !sees(path) || !isOwedAsk({ ...row, note: path })) continue;
         const was = counted.get(row.bot) ?? { count: 0, asks: 0, unread: 0 };
@@ -285,7 +353,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
      * `[{bot, at}]`, for the wake (`botWake.js`). Names and times only; any reader's clearance is the bot's own check's.
      */
     unread(since) {
-      return all(sql.exec("SELECT * FROM ws_bot_inbox WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
+      return all(sql.exec("SELECT * FROM ws_bot_asks WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
         .filter((row) => isOwedAsk(row))
         .map((row) => ({ bot: row.bot, at: Number(row.at) }));
     },

@@ -20,6 +20,12 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_ask_until (bot TEXT NOT NULL, note_id TEXT NOT NULL, note TEXT NOT NULL, ref TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (bot, note_id, ref))",
   "CREATE INDEX IF NOT EXISTS ws_ask_until_ref ON ws_ask_until (ref)",
 ];
+
+/** The mail thread an ask is in (agent mail v2 change 2): finished work closes that thread's ask only. */
+function addThreadColumn(sql) {
+  const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_ask_until')")).map((column) => column.name);
+  if (!columns.includes("thread")) sql.exec("ALTER TABLE ws_ask_until ADD COLUMN thread TEXT");
+}
 /** Links one ask is kept against at most. */
 export const MAX_REFS = 5;
 /** A kept link older than this goes, as an inbox item does (`botInbox.js` `BOT_INBOX_KEPT_MS`). */
@@ -70,19 +76,21 @@ export function finished(propsJson) {
  */
 export function askUntil(sql, { facts, inbox, now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
+  addThreadColumn(sql);
   return {
     /** An ask in `note` waits for `bot`: keep it against each note its words link. */
-    keep({ bot, noteId, note, text, at }) {
+    keep({ bot, noteId, note, text, at, thread = null }) {
       if (typeof noteId !== "string" || noteId === "" || !Number.isFinite(at)) return;
       const name = mailJoinName(bot);
       for (const ref of linkedNotes(text)) {
         sql.exec(
-          "INSERT INTO ws_ask_until (bot, note_id, note, ref, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(bot, note_id, ref) DO UPDATE SET at = MAX(at, excluded.at), note = excluded.note",
+          "INSERT INTO ws_ask_until (bot, note_id, note, ref, at, thread) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(bot, note_id, ref) DO UPDATE SET at = MAX(at, excluded.at), note = excluded.note, thread = excluded.thread",
           name,
           noteId,
           note,
           ref,
           at,
+          typeof thread === "string" && thread !== "" ? thread : null,
         );
       }
       sql.exec("DELETE FROM ws_ask_until WHERE at < ?", now() - ASK_UNTIL_KEPT_MS);
@@ -90,11 +98,11 @@ export function askUntil(sql, { facts, inbox, now = Date.now }) {
     /** `path` was saved: if an ask waits on it and it is finished now, that ask stops waiting. */
     changed(path) {
       if (typeof path !== "string" || path === "") return;
-      const waiting = all(sql.exec("SELECT bot, note_id, note, at FROM ws_ask_until WHERE ref = ?", path));
+      const waiting = all(sql.exec("SELECT bot, note_id, note, at, thread FROM ws_ask_until WHERE ref = ?", path));
       if (waiting.length === 0) return;
       const props = facts.props({ paths: [path] }, () => true).props?.[0] ?? null;
       if (props === null || props.sealed || !finished(props.props)) return;
-      for (const row of waiting) inbox()?.closeAsk?.(row.bot, { noteId: row.note_id, note: row.note }, Number(row.at), { where: path });
+      for (const row of waiting) inbox()?.closeAsk?.(row.bot, { noteId: row.note_id, note: row.note }, Number(row.at), { where: path, thread: row.thread ?? null });
       sql.exec("DELETE FROM ws_ask_until WHERE ref = ?", path);
     },
   };

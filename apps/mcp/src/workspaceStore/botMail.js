@@ -50,7 +50,38 @@ const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const ROW_LANDED_FRESH_MS = 60 * 60 * 1000;
 const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_bot_mail (note_id TEXT PRIMARY KEY, last TEXT NOT NULL)"];
 
+/** Lines one save is noticed for at most, the newest kept: a pasted block of old mail wakes nobody for each line. */
+export const MAX_LINES_PER_SAVE = 20;
+
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+/** A line's mark in `ws_bot_mail`: its time and writer. */
+const markOf = (line) => `${line.at}|${line.from}`;
+
+/**
+ * The mail lines after the one last told about (`seen`, its mark): every line a save brought, oldest first, at most
+ * `MAX_LINES_PER_SAVE`. A note told about nothing yet tells its newest line and those within the hour before it, so a
+ * note moved in or first watched does not replay its history; a mark no longer in the note tells the lines newer than it.
+ */
+export function newLinesSince(lines, seen) {
+  const newest = lines[lines.length - 1];
+  if (newest === undefined) return [];
+  // A note told about nothing yet: its newest line, and those in the hour before it (one save with several lines).
+  if (seen === null || seen === undefined) return lines.filter((line) => Date.parse(line.at) >= Date.parse(newest.at) - ROW_LANDED_FRESH_MS).slice(-MAX_LINES_PER_SAVE);
+  let index = -1;
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    if (markOf(lines[at]) === seen) {
+      index = at;
+      break;
+    }
+  }
+  let fresh;
+  if (index >= 0) fresh = lines.slice(index + 1);
+  else {
+    const seenAt = Date.parse(String(seen).slice(0, String(seen).indexOf("|")));
+    fresh = Number.isFinite(seenAt) ? lines.filter((line) => Date.parse(line.at) > seenAt) : [newest];
+  }
+  return fresh.slice(-MAX_LINES_PER_SAVE);
+}
 
 /** The area a mail note belongs to, or null: `areas/finance/mail/seyi.md` → `areas/finance`. */
 export function areaOfMailNote(path) {
@@ -161,7 +192,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
       return typeof topic === "string" ? { topic } : {};
     })() });
     if (newest === undefined) return;
-    const mark = `${newest.at}|${newest.from}`;
+    const mark = markOf(newest);
     const seen = all(sql.exec("SELECT last FROM ws_bot_mail WHERE note_id = ?", noteId))[0]?.last ?? null;
     if (seen === mark) return;
     sql.exec("INSERT INTO ws_bot_mail (note_id, last) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET last = excluded.last", noteId, mark);
@@ -169,7 +200,11 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     // it was told about when it landed, so it is told again to nobody.
     const seenAt = seen === null ? Number.NaN : Date.parse(seen.slice(0, seen.indexOf("|")));
     if (Number.isFinite(seenAt) && Date.parse(newest.at) < seenAt) return;
-    if (onlyFresh && !(Date.parse(newest.at) >= now() - ROW_LANDED_FRESH_MS)) return;
+    // Every line this save brought, not only the newest (agent mail v2 change 2): two replies in two threads saved
+    // at once each answer, and each wake, in their own thread.
+    let fresh = newLinesSince(lines, seen);
+    if (onlyFresh) fresh = fresh.filter((line) => Date.parse(line.at) >= now() - ROW_LANDED_FRESH_MS);
+    if (fresh.length === 0) return;
     const about = facts.props({ paths: [`${area}/about.md`] }, () => true).props?.[0];
     if (about?.sealed) return;
     const holder = botOfArea(about?.props);
@@ -178,39 +213,47 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     if (folderBot === null && helperOfNote(row.path) !== null) return;
     // The bot that holds this folder, or null where a person holds it with no delegate bot.
     const bot = holder === null ? null : (folderBot ?? bots.mailOf(holder));
-    const writer = newest.from.toLowerCase();
-    const at = Date.parse(newest.at);
+    // What the bot said it used, and the routines it answered (`areaRoutines.js`).
+    if (bot !== null) routines?.recordMail(noteId, area, folderBot ?? holder);
+    // One wake per bot and thread for a save, however many of its lines it brought.
+    const told = new Set();
+    const wake = (message) => {
+      const key = `${message.bot}\n${message.thread ?? ""}`;
+      if (told.has(key)) return;
+      told.add(key);
+      tell(message);
+    };
+    for (const line of fresh) noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake });
+  }
+
+  /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
+  function noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake }) {
+    const writer = line.from.toLowerCase();
+    const at = Date.parse(line.at);
     // An interrupt is an ask that must be read now (`mail/kinds.js`).
-    const ask = deliveredKind(newest.mailKind) === "ask";
+    const ask = deliveredKind(line.mailKind) === "ask";
     // Whom the line went to, for Billy's request rule (`botEvents.js`): one named reader, or everyone.
-    const addressed = typeof newest.to === "string" && newest.to !== "" && newest.to !== mail.EVERYONE ? "one" : "everyone";
-    if (bot !== null) {
-      // What the bot said it used, and the routines it answered (`areaRoutines.js`).
-      routines?.recordMail(noteId, area, folderBot ?? holder);
-      // Its own newest line here answers what waited for it in this note (`botInbox.js`).
-      const answered = lines.filter((event) => event.from.toLowerCase() === bot).pop();
-      if (answered !== undefined) {
-        routines?.inbox?.clear(bot, { noteId, note: row.path }, Date.parse(answered.at));
-        // A bot writing its own line is reached: it counts as checking in (`botInbox.js` `seen`).
-        routines?.inbox?.seen?.(bot, Date.parse(answered.at));
-      }
-    }
-    // Any writer's line answers what waited for it here, wherever the note sits (a reply in another seat's mail).
-    if (writer !== bot) routines?.inbox?.clear(writer, { noteId, note: row.path }, at);
+    const addressed = typeof line.to === "string" && line.to !== "" && line.to !== mail.EVERYONE ? "one" : "everyone";
+    // A line answers what waited for its writer in its own thread only (`botInbox.js` `clear`), wherever the note sits.
+    routines?.inbox?.clear(writer, { noteId, note: row.path }, at, { thread: line.thread });
+    // A bot writing its own line is reached: it counts as checking in (`botInbox.js` `seen`).
+    if (bot !== null && writer === bot) routines?.inbox?.seen?.(bot, at);
     // A close line drops the asks waiting in its thread, by the bot or anyone (`botInbox.js` `closeThread`).
-    if (newest.mailKind === "close") routines?.inbox?.closeThread?.({ noteId, note: row.path }, newest.thread, at);
+    if (line.mailKind === "close") routines?.inbox?.closeThread?.({ noteId, note: row.path }, line.thread, at);
     // An ack, a close or a new topic wakes nobody and is nobody's to answer (draft 3 §1): it only cleared the writer's.
-    if (SILENT_KINDS.includes(newest.mailKind)) return;
+    if (SILENT_KINDS.includes(line.mailKind)) return;
     // The seat this line was written from, kept so a reply later reaches whoever holds it then (`mailRoute.js`). A
     // bot's own folder is mail to that bot, not a seat: only its correspondents' seats are kept there.
     if (folderBot === null || writer !== bot) route.record(noteId, writer, route.seatOf(writer, folderBot === null ? area : null, bot));
     // A helper's note is never an ask: its lines reach the bot (`tell`), and the inbox refuses them (`isOwedAsk`).
     const helper = helperOfNote(row.path) !== null;
+    // The lines up to this one: who the conversation's other end is when this line was written.
+    const upTo = lines.slice(0, lines.indexOf(line) + 1);
     // The other end of the conversation hears it too: the seat that asked, as whoever holds it now (Dev, 2026-11-28).
-    for (const other of route.recipients(noteId, lines, { from: writer, to: newest.to }, bot)) {
-      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed, thread: newest.thread });
-      if (ask && !helper) until.keep({ bot: other, noteId, note: row.path, text: newest.text, at });
-      tell({ bot: other, area, note: row.path, from: newest.from, ...threadOf(newest) });
+    for (const other of route.recipients(noteId, upTo, { from: writer, to: line.to }, bot)) {
+      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread });
+      if (ask && !helper) until.keep({ bot: other, noteId, note: row.path, text: line.text, at, thread: line.thread });
+      wake({ bot: other, area, note: row.path, from: line.from, ...threadOf(line) });
     }
     if (bot === null || writer === bot) return;
     // An area whose share of the bot's week is spent is held: the mail stays in the note, and the bot finds it there
@@ -218,9 +261,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const found = routines?.budget(area) ?? null;
     if (found !== null && routines.spent(found)) return;
     // Kept for a bot that checks in, whether or not a webhook takes it; never the message.
-    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: newest.from, at, ask, addressed, thread: newest.thread });
-    if (ask && !helper) until.keep({ bot, noteId, note: row.path, text: newest.text, at });
-    tell({ bot, area, note: row.path, from: newest.from, ...threadOf(newest) });
+    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread });
+    if (ask && !helper) until.keep({ bot, noteId, note: row.path, text: line.text, at, thread: line.thread });
+    wake({ bot, area, note: row.path, from: line.from, ...threadOf(line) });
   }
 
   function drain() {

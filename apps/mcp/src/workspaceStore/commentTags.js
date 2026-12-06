@@ -262,23 +262,26 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
 }
 
 /**
- * Comment items the bots' queue held before comments had their own (context#183 kept them in `ws_bot_inbox`, kind
+ * Comment items the bots' queue held before comments had their own (context#183 kept them in `ws_bot_inbox`, now `ws_bot_asks`, kind
  * `comment`), moved once into `ws_comment_pings` and taken out of the bots' queue, so no tag is listed twice. Marked
  * done in the pings' own meta; a second run moves nothing.
  */
 export function moveBotCommentItems(sql, pings) {
   if (pings.getMeta("bot_items_moved") !== null) return 0;
   let moved = 0;
-  try {
-    const held = all(sql.exec("SELECT * FROM ws_bot_inbox WHERE kind = 'comment'"));
-    for (const row of held) {
-      if (typeof row.note_id === "string" && row.note_id !== "" && typeof row.thread === "string" && row.thread !== "") {
-        if (pings.ping({ who: row.bot, noteId: row.note_id, thread: row.thread, commentKey: `${row.thread}|${row.sender ?? ""}|moved`, from: row.sender ?? null, at: Number(row.at), reason: "mention" })) moved += 1;
+  // The queue was one row per note (`ws_bot_inbox`) and is one per thread since agent mail v2 (`ws_bot_asks`): both.
+  for (const table of ["ws_bot_inbox", "ws_bot_asks"]) {
+    try {
+      const held = all(sql.exec(`SELECT * FROM ${table} WHERE kind = 'comment'`));
+      for (const row of held) {
+        if (typeof row.note_id === "string" && row.note_id !== "" && typeof row.thread === "string" && row.thread !== "") {
+          if (pings.ping({ who: row.bot, noteId: row.note_id, thread: row.thread, commentKey: `${row.thread}|${row.sender ?? ""}|moved`, from: row.sender ?? null, at: Number(row.at), reason: "mention" })) moved += 1;
+        }
       }
+      sql.exec(`DELETE FROM ${table} WHERE kind = 'comment'`);
+    } catch {
+      // No bots' queue here yet: nothing to move.
     }
-    sql.exec("DELETE FROM ws_bot_inbox WHERE kind = 'comment'");
-  } catch {
-    // No bots' queue here yet: nothing to move.
   }
   pings.setMeta("bot_items_moved", String(moved));
   return moved;

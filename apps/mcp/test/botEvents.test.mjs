@@ -130,11 +130,11 @@ test("the bot's read is logged once per arrival, and its answer is logged as ans
   // Someone else's read of the note is not the bot's.
   w.routines.inbox.read("muse", { noteId: "k1", note: KIM });
   w.at("2026-11-25T12:03:00.000Z");
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "Still there?", at: "2026-11-25T12:03:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "@kim", to: "grok-bot", text: "Still there?", at: "2026-11-25T12:03:00.000Z", replyTo: "2026-11-25T12:00:00.000Z" }));
   w.at("2026-11-25T12:04:00.000Z");
   w.routines.inbox.read("Grok Bot", { noteId: "k1", note: KIM });
   w.at("2026-11-25T12:05:00.000Z");
-  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Yes.", used: 1, at: "2026-11-25T12:05:00.000Z" }));
+  w.save("k1", KIM, withMail(w.notes.get("k1").text, { from: "grok-bot", text: "Yes.", used: 1, at: "2026-11-25T12:05:00.000Z", replyTo: "2026-11-25T12:00:00.000Z" }));
   // The two lines are sent to Grok Bot by name, so each row is owed and its ask flag is 1: its reads and answer log as
   // asks, as they always did for a line to one named bot (`botInbox.js` `add`). The asked lines keep the sender's tag.
   assert.deepEqual(w.events(), [
