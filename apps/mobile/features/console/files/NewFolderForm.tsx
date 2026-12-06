@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { DialogActions } from "../../design/components/Dialog";
-import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { StyleSheet, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button, PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
+import { TextField } from "../../design/components/Input";
 import { fonts, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
 import { Shell } from "./DialogShell";
 import { placeName, placeTrail } from "./folderPickerModel";
 import { PlacePicker } from "./PlacePicker";
@@ -44,11 +44,9 @@ export function NewFolderForm({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const [name, setName] = useState("");
   const [place, setPlace] = useState(folder);
   const [picking, setPicking] = useState(false);
-  const [focused, setFocused] = useState(false);
   const sheet = densityFor(useWindowDimensions().width) === "compact";
   const problem = name.trim() === "" ? null : describeNameProblem(name);
   const ready = name.trim() !== "" && problem === null;
@@ -74,23 +72,21 @@ export function NewFolderForm({
 
   return (
     <Shell title="New folder" onClose={onCancel} sheet={sheet}>
-      <View style={[styles.field, focused && styles.fieldFocused]}>
-        <Icon name="folder" size={20} color={colors.text2} />
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          autoFocus
-          style={[styles.input, fieldFont]}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder="Folder name"
-          placeholderTextColor={colors.muted}
-          accessibilityLabel="Folder name"
-          onSubmitEditing={() => {
-            if (ready) onCreate(place, name.trim());
-          }}
-        />
-      </View>
+      <TextField
+        label="Folder name"
+        labelHidden
+        size="lg"
+        leading={<Icon name="folder" size={20} color={colors.text2} />}
+        value={name}
+        onChangeText={setName}
+        autoFocus
+        style={styles.input}
+        placeholder="Folder name"
+        accessibilityLabel="Folder name"
+        onSubmitEditing={() => {
+          if (ready) onCreate(place, name.trim());
+        }}
+      />
       {problem ? <Text variant="error">{problem}</Text> : null}
       <Text variant="meta" style={styles.label}>
         Put it in
@@ -125,24 +121,7 @@ export function NewFolderForm({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    field: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x2,
-      paddingHorizontal: space.x3,
-      minHeight: 50,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
-    fieldFocused: { borderColor: colors.accent },
     input: {
-      flex: 1,
-      fontFamily: fonts.body,
-      fontSize: touchType.ui,
-      color: colors.text,
-      paddingVertical: 10,
       // Its own petrol border when focused, not the browser's orange outline.
       outlineWidth: 0,
       // Safari draws its focus ring whatever the width; only `none` stops it.

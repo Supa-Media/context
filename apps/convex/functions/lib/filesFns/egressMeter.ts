@@ -33,7 +33,7 @@ export function putCategory(key: string): string {
   if (key.startsWith(".context/collaboration/")) return "collaboration";
   if (key.startsWith(".context/search/")) return "search";
   if (key.startsWith(".context/")) return "context_other";
-  if (key.endsWith("/attachments/.manifest.json")) return "mail_attachment_manifest";
+  if (/\/attachments\/\.manifest(-\d{4}-\d{2})?\.json$/.test(key)) return "mail_attachment_manifest";
   if (key.includes("/attachments/")) return "mail_attachment";
   if (isNotePath(key)) return "note";
   return "file";

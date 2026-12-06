@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Dialog, DialogActions } from "../design/components/Dialog";
-import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
-import { useFieldFont } from "../design/fieldFont";
-import { fonts, pointerType as t, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { TextField } from "../design/components/Input";
+import { pointerType as t, radii } from "../design/tokens";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { newClientReportId } from "../feedback/model";
 import {
   DETAILS_MAX,
@@ -68,8 +68,6 @@ export function ReportDialogView({
   submit: (args: ReturnType<typeof reportArgs>) => Promise<{ eventId: string }>;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont();
   const { width } = useWindowDimensions();
   const sheet = width < SHEET_BELOW;
 
@@ -121,13 +119,14 @@ export function ReportDialogView({
                 </Pressable>
               ))}
             </View>
-            <Text variant="eyebrow">Anything we should know? (optional)</Text>
-            <TextInput
-              style={[styles.details, fieldFont]}
+            <TextField
+              label="Anything we should know?"
+              optional
+              size="lg"
+              style={styles.details}
               value={details}
               onChangeText={setDetails}
               placeholder="What happened"
-              placeholderTextColor={colors.muted}
               multiline
               maxLength={DETAILS_MAX}
               accessibilityLabel="Anything we should know?"
@@ -205,20 +204,7 @@ const makeStyles = (colors: Colors) =>
     itemFirst: { borderTopWidth: 0 },
     radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: colors.muted },
     radioOn: { borderWidth: 5, borderColor: colors.accent },
-    details: {
-      fontFamily: fonts.body,
-      fontSize: t.ui,
-      color: colors.text,
-      minHeight: 72,
-      maxHeight: 160,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-      textAlignVertical: "top",
-    },
+    details: { minHeight: 72, maxHeight: 160 },
     blockRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 4 },
     box: {
       width: 16,

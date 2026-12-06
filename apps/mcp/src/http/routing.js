@@ -185,6 +185,11 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     writable: false,
     configurable: true,
   });
+  // Forms cut B2: an owner's or editor's agent may turn the website on for one form (`tools/notes/site.js`
+  // `site: { action: "on" }`). Behind `CONTEXT_FORMS_SITE_SWITCH = "on"`: off unless set.
+  if (env?.CONTEXT_FORMS_SITE_SWITCH === "on") {
+    Object.defineProperty(store, "siteSwitch", { value: true, enumerable: false, writable: false, configurable: true });
+  }
   // A picture of one page of the app as this connection's person sees it (`renderApp.js`, `tools/renderPage.js`).
   Object.defineProperty(store, "renderApp", {
     value: renderAppFor({ session, controlPlane, env }),

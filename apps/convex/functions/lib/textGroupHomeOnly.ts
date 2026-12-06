@@ -263,6 +263,7 @@ async function mintHomeOnlyGrant(
       grant.clientId === TEXTS_GROUP_CLIENT_ID &&
       grant.status === "active" &&
       grant.texGroup?.homeOnly === true &&
+      grant.texGroup.lab !== true && // a Lab test chat's grant is its own (`textGroupLabSession.ts`)
       grant.texGroup.groupId === input.chat._id &&
       grant.texGroup.reachFor === input.reachFor &&
       grant.texGroup.guestPhone === input.guestPhone,

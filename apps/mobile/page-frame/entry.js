@@ -42,8 +42,10 @@ const root = document.getElementById("page");
 const userStyle = document.getElementById("user-css");
 const tokens = document.getElementById("tokens");
 document.getElementById("base").textContent = pages.BASE_CSS;
+/* Context's own look (`cssContext.cjs`), behind the `pages.context-style` flag: scoped to `.pg-ctx`, so it is inert until the app asks for it. */
+document.getElementById("base").textContent += pages.CONTEXT_CSS;
 
-let state = { source: "", dark: false, editable: false, canComment: false, me: null };
+let state = { source: "", dark: false, editable: false, canComment: false, me: null, contextStyle: false };
 let page = null;
 let pending = null; // a render held back while the reader is typing
 const images = new Map();
@@ -83,14 +85,17 @@ function draw() {
   const threads = commentsLayer.threads(state.source);
   const open = new Set(threads.filter((thread) => thread.status === "open").map((thread) => thread.id));
   const { html, boxes: found, css, layout, parts } = pages.renderPage(page, { open, me: state.me });
-  const { vars, dark } = pages.pageTokens(page.fields, state.dark);
+  // In Context's look the reader's scheme and the app's tokens win: a page's `theme:` and `accent:` are not read.
+  const { vars, dark } = state.contextStyle ? pages.contextTokens(state.dark) : pages.pageTokens(page.fields, state.dark);
   tokens.textContent = `:root{${vars}}`;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.classList.toggle("pg-ctx", state.contextStyle);
   const caret = saveCaret();
   // A page with a layout of its own (`layout.js`) has its parts placed by it; its CSS comes after the layout's, so the note's own ```css still wins.
   const layoutCss = layout === null ? "" : drawLayout(root, layout, parts);
   if (layout === null) root.innerHTML = html;
-  userStyle.textContent = [layoutCss, ...css].join("\n");
+  // In Context's look a page's own styling is left out: its ```css fences and its layout's <style>. The layout still places the parts.
+  userStyle.textContent = state.contextStyle ? "" : [layoutCss, ...css].join("\n");
   originals.clear();
   owned.clear();
   for (const span of root.querySelectorAll("[data-f]")) originals.set(span, span.textContent);
@@ -348,6 +353,7 @@ function fromApp(message) {
       editable: message.editable === true,
       canComment: message.canComment === true,
       me: typeof message.me === "string" ? message.me.slice(0, 60) : null,
+      contextStyle: message.contextStyle === true,
     };
     // The app's floating chrome over the page's top, in pixels: a cover with no photo starts its words below it (`css.cjs`).
     const inset = Number.isFinite(message.inset) ? Math.max(0, Math.min(200, Math.round(message.inset))) : 0;

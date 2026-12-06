@@ -1,0 +1,73 @@
+import { ScrollView, View } from "react-native";
+import { Pill, type PillTone } from "../design/components/Pill";
+import { TextField } from "../design/components/Input";
+import { Button } from "../design/components/Button";
+import { Icon } from "../design/components/Icon";
+import { Text } from "../design/components/Text";
+import { useColors } from "../design/theme";
+import { TimingPill as SearchTimingPill } from "../console/layout/EverywhereBar";
+import { TimingPill as TurnTimingPill } from "../tex/history/TurnTiming";
+import type { TurnTimingView } from "../tex/history/turnTiming";
+import { NewFolderForm } from "../console/files/NewFolderForm";
+
+/**
+ * The shared Pill and TextField, and the callers moved onto them, for
+ * before/after review of Standardized UI step 3 (pills and inputs, Dec 6,
+ * 2026). Invented values only; nothing here reads the control plane. The
+ * dialogs whose fields moved are on `screen=dialogs`.
+ *
+ * `/e2e-fixture?screen=pills-inputs[&at=new-folder]`
+ */
+export function PillsInputsFixture({ at }: { at?: string }) {
+  const colors = useColors();
+  const none = () => {};
+  const tones: PillTone[] = ["neutral", "accent", "ok", "warn", "crit"];
+  const turn = (totalMs: number, slow: boolean) => ({ totalMs, slow }) as unknown as TurnTimingView;
+  const search = (total: number) => ({ total, words: 120, meaning: 300, travel: 80, workspaces: [] });
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.ground }} contentContainerStyle={{ padding: 24, gap: 20, maxWidth: 720 }} testID="pills-inputs-fixture">
+      <Text variant="eyebrow">Pills</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {tones.map((tone) => (
+          <Pill key={tone} tone={tone}>{tone === "accent" ? "Yours" : tone === "ok" ? "Live" : tone === "warn" ? "Draft" : tone === "crit" ? "Not saved" : "Nothing captured"}</Pill>
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {tones.map((tone) => (
+          <Pill key={tone} tone={tone} dot>{tone === "ok" ? "Connected" : tone === "warn" ? "Not verified" : tone === "crit" ? "Not working" : tone === "accent" ? "On" : "Off"}</Pill>
+        ))}
+        <Pill dashed>Not measured</Pill>
+      </View>
+      <Text variant="eyebrow">Timing pills</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <SearchTimingPill timing={search(420)} settled open={false} onToggle={none} />
+        <SearchTimingPill timing={search(2400)} settled open={false} onToggle={none} />
+        <TurnTimingPill view={turn(4200, false)} open={false} onPress={none} id="a" />
+        <TurnTimingPill view={turn(12400, true)} open onPress={none} id="b" />
+      </View>
+      <Text variant="eyebrow">Fields</Text>
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+          <TextField label="Filter" labelHidden size="sm" placeholder="Filter rows" containerStyle={{ flex: 1 }} />
+          <Button label="Apply" size="sm" />
+        </View>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+          <TextField
+            label="Search answers"
+            labelHidden
+            size="md"
+            placeholder="Search answers"
+            leading={<Icon name="search" size={14} color={colors.muted} />}
+            containerStyle={{ flex: 1 }}
+          />
+          <Button label="Search" size="md" kind="primary" />
+        </View>
+        <TextField label="Display name" value="Launch team" onChangeText={none} hint="Shown to everyone in the workspace." />
+        <TextField label="Address" value="not an address" onChangeText={none} error="That isn't an email address." />
+      </View>
+      {at === "new-folder" ? (
+        <NewFolderForm folder="projects" folders={["projects", "areas"]} rootLabel="Launch team" onCancel={none} onCreate={none} />
+      ) : null}
+    </ScrollView>
+  );
+}

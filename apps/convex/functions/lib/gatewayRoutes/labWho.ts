@@ -16,6 +16,10 @@
  *    developer's own 1:1, for a Lab test chat run in Tex's Worker on their texting grant), `{ status: "not_found" }`
  *    with no linked number, or `{ status: "refused" }`
  *
+ *  - `POST /agent-texts/lab-group-session` `{ accessToken, chat }` → `{ status: "ok", accessToken, slug, timeZone,
+ *    handle, people, engagement... }` (a test text's own fifteen-minute grant in one of the developer's own group chats,
+ *    `lib/textGroupLabSession.ts`), `{ status: "muted" }`, or `{ status: "refused" }` for anyone else and any other chat
+ *
  *  - `POST /agent-texts/own-line` `{ accessToken }` → `{ status: "ok", userId, handle, phone }` for any live grant (the
  *    caller's own 1:1, for `manage tex_line`), `{ status: "not_found" }` with no linked number, or `{ status: "refused" }`
  *
@@ -29,7 +33,9 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
-import { json, stringField } from "../gatewayAuth";
+import { json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { TEXTS_GROUP_GRANT_TTL_MS } from "../../textGroups";
+import { GROUP_KEY } from "../textGroupLabSession";
 import { TEX_ONBOARDING_ROUTES } from "./texOnboarding";
 
 async function hashedOf(body: Record<string, unknown>): Promise<string | null> {
@@ -109,6 +115,22 @@ export async function labOwnChatHandler(ctx: ActionCtx, body: Record<string, unk
   return json(await ctx.runQuery(internal.functions.labWho.ownChat, { hashedAccessToken }));
 }
 
+export async function labGroupSessionHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const hashedAccessToken = await hashedOf(body);
+  const chat = stringField(body, "chat");
+  if (hashedAccessToken === null || chat === null || !GROUP_KEY.test(chat)) return json({ status: "bad_request" });
+  const accessToken = `cat_${randomOpaqueToken(32)}`;
+  const answer = await ctx.runMutation(internal.functions.labGroupSession.open, {
+    hashedAccessToken,
+    chat,
+    hashedLabToken: await hashToken(accessToken),
+    // The hash of a value nobody was given: this grant has no refresh token.
+    hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
+    expiresAt: Date.now() + TEXTS_GROUP_GRANT_TTL_MS,
+  });
+  return json(answer?.status === "ok" ? { ...answer, accessToken } : answer);
+}
+
 export async function ownLineHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const hashedAccessToken = await hashedOf(body);
   if (hashedAccessToken === null) return json({ status: "bad_request" });
@@ -123,6 +145,7 @@ export const LAB_WHO_ROUTES = [
   ["/agent-texts/lab-tool-stats", labToolStatsHandler],
   ["/agent-texts/lab-tex-stats", labTexStatsHandler],
   ["/agent-texts/lab-own-chat", labOwnChatHandler],
+  ["/agent-texts/lab-group-session", labGroupSessionHandler],
   ["/agent-texts/own-line", ownLineHandler],
   // Tex onboarding metrics: a texter's setup steps and facts, and the Lab's onboarding counts (`./texOnboarding.ts`).
   ...TEX_ONBOARDING_ROUTES,

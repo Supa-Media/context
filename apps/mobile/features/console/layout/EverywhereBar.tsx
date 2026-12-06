@@ -2,7 +2,8 @@ import { useCallback, useState, type ReactNode } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import type { NoteReader } from "./NotePreview";
 import { useReadNote } from "../files/useReadNote";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -37,17 +38,17 @@ export function TimingPill({
   if (timing === null) return null;
   const slow = timing.total > SLOW_MS;
   return (
-    <Pressable
-      onPress={onToggle}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
+    <Pill
+      tone={slow ? "warn" : "ok"}
+      dot
+      expanded={open}
       accessibilityLabel={`Search took ${seconds(timing.total)}. ${open ? "Hide" : "Show"} where the time went`}
-      style={[styles.pill, slow ? styles.pillSlow : styles.pillFast, settled ? null : styles.pillStale]}
+      onPress={onToggle}
+      style={[styles.pill, settled ? null : styles.pillStale]}
       testID="palette-timing"
     >
-      <View style={[styles.dot, slow ? styles.dotSlow : styles.dotFast]} />
-      <Text style={[styles.pillText, slow ? styles.textSlow : styles.textFast]}>{seconds(timing.total)}</Text>
-    </Pressable>
+      {seconds(timing.total)}
+    </Pill>
   );
 }
 
@@ -200,25 +201,10 @@ function EverywhereOn({
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    pill: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x1,
-      height: 28,
-      paddingHorizontal: space.x2,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-      marginLeft: space.x2,
-    },
-    pillFast: { backgroundColor: colors.okWash, borderColor: colors.okBorder },
-    pillSlow: { backgroundColor: colors.warnWash, borderColor: colors.warnBorder },
+    // Where the pill sits beside the field. Its look is `Pill`'s.
+    pill: { marginLeft: space.x2 },
+    // Dimmed while the result on screen is not the latest search's.
     pillStale: { opacity: 0.55 },
-    dot: { width: 7, height: 7, borderRadius: 4 },
-    dotFast: { backgroundColor: colors.okText },
-    dotSlow: { backgroundColor: colors.warnText },
-    pillText: { fontFamily: fonts.mono, fontSize: pointerType.meta, fontWeight: "500" },
-    textFast: { color: colors.okText },
-    textSlow: { color: colors.warnText },
     chipRow: {
       flexDirection: "row",
       alignItems: "center",

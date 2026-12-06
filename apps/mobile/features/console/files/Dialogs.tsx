@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { DialogActions } from "../../design/components/Dialog";
-import { ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button, PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
+import { TextField } from "../../design/components/Input";
 import { Icon, type IconName } from "../../design/components/Icon";
-import { fonts, pointerType as t, radii } from "../../design/tokens";
+import { fonts, radii } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { MoveDestination } from "./browser";
 import { baseName, describeNameProblem, folderLabel } from "./paths";
@@ -15,7 +16,6 @@ import { PlacePicker } from "./PlacePicker";
 import { DestinationTree } from "./DestinationTree";
 import { useDestinationFolders, type FolderLoad } from "./useDestinationFolders";
 import { createRows, type CreateRow } from "./createSheet";
-import { useFieldFont } from "../../design/fieldFont";
 
 /**
  * The console's dialogs.
@@ -229,11 +229,8 @@ export function NamePrompt({
   onCancel: () => void;
   onConfirm: (name: string) => void;
 }) {
-  const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const [value, setValue] = useState(initialValue);
-  const [focused, setFocused] = useState(false);
   const problem = value.trim() === "" ? null : describeNameProblem(value);
   const ready = value.trim() !== "" && problem === null;
   // A phone asks from the bottom of the glass, as its + sheet does (boards 05 and 11).
@@ -242,15 +239,15 @@ export function NamePrompt({
   return (
     <Shell title={title} onClose={onCancel} sheet={sheet}>
       {description ? <Text variant="paneSub">{description}</Text> : null}
-      <TextInput
+      <TextField
+        label={title}
+        labelHidden
+        size="md"
         value={value}
         onChangeText={setValue}
         autoFocus
-        style={[styles.input, focused && styles.inputFocused, fieldFont]}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        style={styles.input}
         placeholder={placeholder}
-        placeholderTextColor={colors.muted}
         accessibilityLabel={title}
         onSubmitEditing={() => {
           if (ready) onConfirm(value.trim());
@@ -501,20 +498,11 @@ export function Confirm({
 const makeStyles = (colors: Colors) => StyleSheet.create({
   input: {
     fontFamily: fonts.mono,
-    fontSize: t.ui,
-    color: colors.text,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: radii.lg,
-    backgroundColor: colors.well,
     // Its own petrol border when focused, not the browser's orange outline (board 05).
     outlineWidth: 0,
     // Safari draws its focus ring whatever the width; only `none` stops it.
     outlineStyle: "none" as never,
   },
-  inputFocused: { borderColor: colors.accent },
   /**
    * The action row, and the one rule about what goes in it: `dialog` for the
    * quiet half, `dialogPrimary` for the default action, and nothing else.

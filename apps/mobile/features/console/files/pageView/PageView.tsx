@@ -4,6 +4,7 @@ import { Linking, ScrollView, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Text } from "../../../design/components/Text";
 import { useScheme } from "../../../design/theme";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { useReachability } from "../../../offline/reachability";
 import { consoleOrigin } from "../shareOrigin";
 import { answerPage } from "./pageAnswer";
@@ -42,8 +43,10 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
   }, [reachability]);
   const ready = useRef(false);
   const shown = useRef<string | null>(null);
-  const latest = useRef({ source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset });
-  latest.current = { source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset };
+  // Context's own look for pages (`cssContext.cjs`), while it is reviewed.
+  const contextStyle = useFlagWhereConnected("pages.context-style");
+  const latest = useRef({ source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle });
+  latest.current = { source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle };
 
   const post = useCallback((message: Record<string, unknown>) => {
     view.current?.injectJavaScript(pageScriptFor({ channel: PAGE_CHANNEL, ...message }));
@@ -61,10 +64,11 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
       canComment: now.editable && now.onEdit !== undefined && now.author !== null,
       me: now.author,
       inset: Math.max(0, Math.round(now.topInset)),
+      contextStyle: now.contextStyle,
     });
   }, [post]);
 
-  useEffect(render, [render, source, editable, author, scheme, topInset]);
+  useEffect(render, [render, source, editable, author, scheme, topInset, contextStyle]);
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
