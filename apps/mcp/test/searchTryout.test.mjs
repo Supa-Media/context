@@ -6,6 +6,7 @@
 //   skipping draftSearchOf's problems check                  "a draft out of bounds is refused before any store opens" fails
 //   answering `changed` from the draft against itself        "the settings that differ are named" fails
 //   letting GitHub's workflow token `try` (no person)        "a try-out takes a developer's own grant" fails
+// (2026-12-06) searchConfigFromDraft not filling main's settings  "draftSearchOf: no search steps is null; …" fails
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -128,6 +129,15 @@ test("draftSearchOf: no search steps is null; a sound config is kept; a broken o
   assert.equal(draftSearchOf(sound).config.nodes.length, SEARCH_CONFIG.nodes.length);
   assert.equal(draftSearchOf(sound).config.edges.length, SEARCH_CONFIG.edges.length, "every wire goes to the Lab and back");
   assert.match(draftSearchOf(labSearchGraph(configWith("meaning", { minScore: 9 }))).error, /minScore/);
+  // A Lab built before a setting existed names none of it: the step reads main's value, not a refusal.
+  const older = labSearchGraph();
+  const rerank = older.nodes.find((n) => n.id === "rerank");
+  const mainLead = rerank.settings.leadChars;
+  delete rerank.settings.leadChars;
+  rerank.settings.readLate = 1;
+  const kept = draftSearchOf(older).config.nodes.find((n) => n.id === "rerank").settings;
+  assert.equal(kept.leadChars, mainLead);
+  assert.equal(kept.readLate, 1, "what the draft does set is kept");
 });
 
 test("the settings that differ from main are named per step", () => {
