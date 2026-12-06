@@ -9,18 +9,18 @@
 
 import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { useEffect, useRef, useState } from "react";
-import { Image, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Image, ScrollView, StyleSheet, View } from "react-native";
 import { CUSTOM_EMOJI_MAX_BYTES, CUSTOM_EMOJI_NAME, customEmojiNameFrom } from "@context/shared";
 
 import { Button, PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
-import { fonts, pointerType as t, radii } from "../../design/tokens";
+import { TextField } from "../../design/components/Input";
+import { fonts, radii } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import type { EmojiHostContext, SlackmojiResult } from "../files/emoji/host";
 import { standardEmojiNamed } from "../files/emoji/standardEmoji";
 import { dataUrlFor } from "../files/imageBytes";
 import { pickEmojiFile } from "./pickEmojiFile";
-import { useFieldFont } from "../../design/fieldFont";
 
 type Outcome = { name: string } | { error: string; code?: string };
 
@@ -49,7 +49,6 @@ export function AddEmojiDialog({
   onClose: (name: string | null) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const canSearch = host.searchSlackmojis !== undefined;
   const [tab, setTab] = useState(canSearch ? initialTab : "upload");
   const [name, setName] = useState(customEmojiNameFrom(initialQuery));
@@ -167,13 +166,16 @@ export function AddEmojiDialog({
         </View>
       ) : (
         <View style={styles.searchBox}>
-          <TextInput
+          <TextField
+            label="Search Slackmojis"
+            labelHidden
+            size="md"
             value={query}
             onChangeText={setQuery}
             placeholder="Search Slackmojis"
             accessibilityLabel="Search Slackmojis"
             autoFocus
-            style={[styles.input, fieldFont]}
+            style={styles.mono}
           />
           <ScrollView style={styles.results} contentContainerStyle={styles.grid}>
             {(results ?? []).map((result) => (
@@ -209,7 +211,11 @@ export function AddEmojiDialog({
         <Text variant="mini">Name</Text>
         <View style={styles.nameField}>
           <Text variant="mono" style={styles.colon}>:</Text>
-          <TextInput
+          <TextField
+            label="Emoji name"
+            labelHidden
+            size="md"
+            containerStyle={styles.flex}
             value={name}
             onChangeText={(next) => {
               setNameTouched(true);
@@ -218,7 +224,7 @@ export function AddEmojiDialog({
             accessibilityLabel="Emoji name"
             autoCapitalize="none"
             autoCorrect={false}
-            style={[styles.input, styles.flex, fieldFont]}
+            style={styles.mono}
           />
           <Text variant="mono" style={styles.colon}>:</Text>
         </View>
@@ -296,17 +302,7 @@ const makeStyles = (colors: Colors) =>
     tile: { width: 76, alignItems: "center", gap: 4, paddingVertical: 8, borderRadius: radii.lg },
     tileOn: { backgroundColor: colors.rowSelected, borderWidth: 1, borderColor: colors.accent },
     tileName: { maxWidth: 70 },
-    input: {
-      fontFamily: fonts.mono,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 9,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
+    mono: { fontFamily: fonts.mono },
     nameRow: { gap: 6 },
     nameField: { flexDirection: "row", alignItems: "center", gap: 4 },
     colon: { color: colors.muted },

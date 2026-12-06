@@ -114,7 +114,7 @@ export function ReferralTrace({ row }: { row: ReferralRow }) {
 
 function Step({ step, last }: { step: TraceStep; last: boolean }) {
   const styles = useThemedStyles(makeStyles);
-  const tones = { ok: styles.dotOk, crit: styles.dotCrit, warn: styles.dotWarn, neutral: null };
+  const tones = { ok: styles.dotOk, crit: styles.dotCrit, warn: styles.dotWarn, neutral: null, accent: null };
   const tone = tones[step.tone];
   return (
     <View style={styles.step}>

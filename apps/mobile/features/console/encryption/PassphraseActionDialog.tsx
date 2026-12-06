@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Dialog, DialogActions } from "../../design/components/Dialog";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
-import { fonts, pointerType as t, radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { TextField } from "../../design/components/Input";
+import { fonts } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { MINIMUM_PASSPHRASE_LENGTH } from "./passphraseOps";
-import { useFieldFont } from "../../design/fieldFont";
 
 /**
  * The two things somebody does with a passphrase they already have, once a
@@ -41,8 +41,6 @@ export function PassphraseActionDialog({
   error?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
-  const colors = useColors();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
@@ -72,12 +70,14 @@ export function PassphraseActionDialog({
       ) : null}
 
       <View style={styles.body}>
-        <TextInput
-          style={[styles.input, fieldFont]}
+        <TextField
+          label="Current passphrase"
+          labelHidden
+          size="md"
+          style={styles.input}
           value={current}
           onChangeText={setCurrent}
           placeholder="Current passphrase"
-          placeholderTextColor={colors.muted}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -87,12 +87,14 @@ export function PassphraseActionDialog({
         />
         {mode === "change" ? (
           <>
-            <TextInput
-              style={[styles.input, fieldFont]}
+            <TextField
+              label="New passphrase"
+              labelHidden
+              size="md"
+              style={styles.input}
               value={next}
               onChangeText={setNext}
               placeholder="New passphrase"
-              placeholderTextColor={colors.muted}
               secureTextEntry
               autoCapitalize="none"
               autoCorrect={false}
@@ -100,12 +102,14 @@ export function PassphraseActionDialog({
               textContentType="none"
               accessibilityLabel="New passphrase"
             />
-            <TextInput
-              style={[styles.input, fieldFont]}
+            <TextField
+              label="New passphrase again"
+              labelHidden
+              size="md"
+              style={styles.input}
               value={again}
               onChangeText={setAgain}
               placeholder="New passphrase again"
-              placeholderTextColor={colors.muted}
               secureTextEntry
               autoCapitalize="none"
               autoCorrect={false}
@@ -152,16 +156,6 @@ function makeStyles(colors: Colors) {
     point: { marginTop: 10 },
     body: { marginTop: 14, gap: 10 },
     problem: { color: colors.warnText },
-    input: {
-      fontFamily: fonts.mono,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
+    input: { fontFamily: fonts.mono },
   });
 }
