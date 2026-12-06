@@ -24,6 +24,7 @@
 import { internal } from "../../_generated/api";
 import type { ActionCtx, QueryCtx } from "../../_generated/server";
 import { badRequest, json, readJsonBody, requestIsFromAgentWorker, requestIsFromStagingAgentWorker } from "./gatewayAuth";
+import { hashToken } from "./crypto";
 import { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } from "./reviewerPassword";
 
 export { requestIsFromAgentWorker, requestIsFromStagingAgentWorker };
@@ -220,6 +221,33 @@ export async function stagingBodyIsSimulatedGroup(ctx: ActionCtx, body: Record<s
   }
 }
 
+/** What decide's gate and usage report name for a group (`gatewayRoutes/textDecideMeter.ts`): the chat and counts. */
+const SIM_GROUP_ROW_KEYS = new Set(["chat", "style", "line", "sender", "calls", "failed", "refused", "questions", "chars", "ms"]);
+const GROUP_STYLES = new Set(["quiet", "attentive", "followAlong", "helpful"]);
+
+/**
+ * Whether a staging body is decide's gate or usage report for a simulated group already let in (`/agent-texts/decide/gate`
+ * and `/usage` alone opt in, `agentWorkerRoute`'s `simulatedGroupRow` in `http.ts`): a group style, a `sim-group-` id,
+ * the simulator's fictional line (and sender, if named), and a `textGroups` row for that key marked `staging`, which only
+ * `stagingBodyIsSimulatedGroup` makes. So it meters the persona's simulated chat and no real one. Fails closed.
+ */
+export async function stagingBodyIsSimulatedGroupRow(ctx: ActionCtx, body: Record<string, unknown>, env: Record<string, string | undefined>): Promise<boolean> {
+  try {
+    const persona = stagingPersonaOf(env);
+    if (persona === null) return false;
+    if (Object.keys(body).some((key) => !SIM_GROUP_ROW_KEYS.has(key))) return false;
+    if (typeof body.style !== "string" || !GROUP_STYLES.has(body.style)) return false;
+    if (typeof body.chat !== "string" || !SIM_GROUP_ID.test(body.chat)) return false;
+    if (typeof body.line !== "string" || !FICTIONAL_PHONE.test(body.line)) return false;
+    if (body.sender !== undefined && (typeof body.sender !== "string" || !FICTIONAL_PHONE.test(body.sender))) return false;
+    const groupKey = await hashToken(`${body.line}:${body.chat}`);
+    if (!(await ctx.runQuery(internal.functions.textGroupsStaging.isStagingGroup, { groupKey }))) return false;
+    return await personaIsTexLive(ctx, persona.userId);
+  } catch {
+    return false;
+  }
+}
+
 /** Bodies the staging door let through as the simulator's group: an object nothing in a request body can name. */
 const STAGING_SIMULATED_GROUP = new WeakSet<object>();
 
@@ -239,7 +267,7 @@ export async function agentWorkerBody(
   request: Request,
   door: "production" | "staging",
   subject: StagingSubject | null = null,
-  { developerPhone = false, simulatedGroup = false }: { developerPhone?: boolean; simulatedGroup?: boolean } = {},
+  { developerPhone = false, simulatedGroup = false, simulatedGroupRow = false }: { developerPhone?: boolean; simulatedGroup?: boolean; simulatedGroupRow?: boolean } = {},
 ): Promise<Record<string, unknown> | Response> {
   const body = await readJsonBody(request);
   if (body === null) return badRequest();
@@ -255,7 +283,9 @@ export async function agentWorkerBody(
     // Logged as staging, counts only (Billy's condition 4): never a number or an id.
     if (simulatedGroup) console.log(JSON.stringify({ event: "staging_simulated_group", outcome: asSimulatedGroup ? "allowed" : asPersona ? "persona" : "refused" }));
     if (asSimulatedGroup) STAGING_SIMULATED_GROUP.add(body);
-    if (!asPersona && !asSimulatedGroup && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
+    const asSimulatedGroupRow = simulatedGroupRow && !asPersona && (await stagingBodyIsSimulatedGroupRow(ctx, body, process.env));
+    if (simulatedGroupRow) console.log(JSON.stringify({ event: "staging_simulated_group_meter", outcome: asSimulatedGroupRow ? "allowed" : "refused" }));
+    if (!asPersona && !asSimulatedGroup && !asSimulatedGroupRow && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
   }
   return body;
 }
