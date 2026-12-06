@@ -206,35 +206,67 @@ function aggregate(events) {
 
 function runCommand(argv, timeoutMs) {
   return new Promise((resolve, reject) => {
+    // `npx convex logs --history N` still tails after printing history, and
+    // SIGTERM on the npx parent leaves the convex child running, which is
+    // why the first dispatch of these workflows hit the job timeout with
+    // nothing printed (runs 47618313412 and 47618315509). Start a new
+    // process group and kill the whole tree; if it ignores TERM, resolve
+    // with whatever stdout we already have rather than waiting for close.
     const child = spawn(argv[0], argv.slice(1), {
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
     });
     let stdout = "";
     let stderr = "";
     let overflowed = false;
+    let settled = false;
+    const finish = (code, signal) => {
+      if (settled) return;
+      settled = true;
+      resolve({ code, signal, stdout, stderr, overflowed, timedOut: code === 124 });
+    };
+    const killTree = (signal) => {
+      if (!child.pid) return;
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        try {
+          child.kill(signal);
+        } catch {
+          // already exited
+        }
+      }
+    };
     const onChunk = (chunk, which) => {
       const text = String(chunk);
       if (which === "stdout") stdout += text;
       else stderr += text;
       if (stdout.length + stderr.length > MAX_OUTPUT_BYTES) {
         overflowed = true;
-        child.kill("SIGTERM");
+        killTree("SIGTERM");
       }
     };
     child.stdout.on("data", (chunk) => onChunk(chunk, "stdout"));
     child.stderr.on("data", (chunk) => onChunk(chunk, "stderr"));
+    let killFollowup;
     const killer = setTimeout(() => {
-      child.kill("SIGTERM");
-      setTimeout(() => child.kill("SIGKILL"), 10_000).unref();
+      killTree("SIGTERM");
+      killFollowup = setTimeout(() => {
+        killTree("SIGKILL");
+        finish(124, "SIGTERM");
+      }, 5_000);
+      if (killFollowup && killFollowup.unref) killFollowup.unref();
     }, timeoutMs);
     child.on("error", (error) => {
       clearTimeout(killer);
+      if (killFollowup) clearTimeout(killFollowup);
       reject(error);
     });
     child.on("close", (code, signal) => {
       clearTimeout(killer);
-      resolve({ code: code ?? 1, signal, stdout, stderr, overflowed });
+      if (killFollowup) clearTimeout(killFollowup);
+      finish(code ?? 1, signal);
     });
   });
 }
@@ -279,14 +311,14 @@ async function main() {
         console.error(scrub(result.stderr || "convex logs failed", key));
         process.exit(result.code);
       }
-      console.log("No log events matched.");
+      console.log(result.timedOut ? "No log events arrived before the time limit." : "No log events matched.");
       return;
+    }
+    if (result.timedOut) {
+      console.log("Stopped at the time limit; printing events collected before then.");
     }
     console.log(`Redacted log lines: ${events.length}`);
     for (const event of events) console.log(formatLogLine(event, key));
-    // --history should exit on its own. A non-zero code from the timeout is
-    // accepted once we already have events; a real CLI failure with no events
-    // already returned above.
     return;
   }
 
@@ -323,7 +355,7 @@ async function main() {
       console.error(scrub(result.stderr || "convex logs failed", key));
       process.exit(result.code);
     }
-    console.log("No function executions matched.");
+    console.log(result.timedOut ? "No function executions arrived before the time limit." : "No function executions matched.");
     return;
   }
   console.log(`Function  count  errors  p50  p95`);
