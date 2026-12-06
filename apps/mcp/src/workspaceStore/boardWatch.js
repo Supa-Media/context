@@ -79,7 +79,7 @@ export function boardWatch(sql, { rows, objects, facts, bots, inbox, sees, areas
       const when = Date.parse(line.at);
       const writer = line.from.toLowerCase();
       // Writing on the board answers what waited for the writer there; a close drops its thread's items.
-      inbox()?.clear?.(writer, { noteId, note: row.path }, when);
+      inbox()?.clear?.(writer, { noteId, note: row.path }, when, { thread: line.thread });
       if (line.mailKind === "close") inbox()?.closeThread?.({ noteId, note: row.path }, line.thread, when);
       if (SILENT_KINDS.includes(line.mailKind)) continue;
       for (const tag of boardMentions(line.text)) {

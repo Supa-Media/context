@@ -174,14 +174,19 @@ test("a person, Tex, the writer and any other note tell nobody here", { skip }, 
   assert.equal(told.length, 0);
 });
 
-test("the bot's own line on the board answers its item; a board first seen tells only the last hour", { skip }, () => {
+test("the bot's reply in the thread answers its item; a board first seen tells only the last hour", { skip }, () => {
   const { told, inbox, save, tick } = world();
   const old = post("# Board\n", { at: iso(NOW - BOARD_FIRST_SEEN_FRESH_MS - 60_000), from: "@nora", to: "everyone", text: "@keeper old" });
-  const text = post(old, { at: iso(NOW - 60_000), from: "@nora", to: "everyone", text: "@ops-bot new" });
+  const asked = iso(NOW - 60_000);
+  const text = post(old, { at: asked, from: "@nora", to: "everyone", text: "@ops-bot new" });
   save("b1", "board.md", text);
   assert.deepEqual(told.map((each) => each.bot), ["ops-bot"]);
   assert.equal(inbox.check("ops-bot").length, 1);
   tick(60_000);
-  save("b1", "board.md", post(text, { at: iso(NOW + 30_000), from: "ops-bot", app: "Claude", to: "everyone", text: "watching" }));
+  // A line of its own in another thread answers nothing there (clear per thread, change 2).
+  const elsewhere = post(text, { at: iso(NOW + 20_000), from: "ops-bot", app: "Claude", to: "everyone", text: "unrelated" });
+  save("b1", "board.md", elsewhere);
+  assert.equal(inbox.check("ops-bot").length, 1);
+  save("b1", "board.md", post(elsewhere, { at: iso(NOW + 30_000), from: "ops-bot", app: "Claude", to: "everyone", text: "watching", replyTo: asked }));
   assert.equal(inbox.check("ops-bot").length, 0);
 });
