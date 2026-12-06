@@ -44,6 +44,29 @@ async function carried(store, client, grantId) {
   return copied?.ok === true ? { bot, name } : null;
 }
 
+/**
+ * The grant's bound bots for the lines an answer carries (the identity hint, the waiting count), kept a minute per
+ * grant in this isolate (2026-12-06: asking the object on every fetch kept fetch's median near 340 ms). Who a mail
+ * line is signed as and what a call shows as still read `boundBotsOf` afresh. A store that names no grant keeps nothing.
+ */
+const HELD_MS = 60_000;
+const HELD_MAX = 5_000;
+const heldBound = new Map();
+
+export async function boundBotsHeld(store) {
+  const workspace = store?.actor?.workspaceId;
+  const grant = store?.actor?.grantId;
+  if (typeof workspace !== "string" || workspace === "" || typeof grant !== "string" || grant === "") return boundBotsOf(store).catch(() => []);
+  const key = `${workspace}:${grant}`;
+  const now = Date.now();
+  const kept = heldBound.get(key);
+  if (kept !== undefined && now - kept.at < HELD_MS) return kept.bots;
+  const bots = await boundBotsOf(store).catch(() => []);
+  if (heldBound.size >= HELD_MAX) heldBound.clear();
+  heldBound.set(key, { bots, at: now });
+  return bots;
+}
+
 export function boundBotsOf(store) {
   const actor = store?.actor;
   if (actor === null || typeof actor !== "object") return Promise.resolve([]);

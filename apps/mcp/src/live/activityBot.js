@@ -15,7 +15,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { botCards, speakersOf } from "../tools/notes/botCards.js";
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
-import { botFor, boundBotsOf } from "../mail/boundBot.js";
+import { botFor, boundBotsHeld, boundBotsOf } from "../mail/boundBot.js";
 import { factJobs, factProps } from "../tree/facts.js";
 import { presenceActor } from "./presence.js";
 import botHelpers from "../../../../packages/shared/src/botHelpers.cjs";
@@ -87,7 +87,6 @@ async function botWorkingIn(store, bots, path, { cached = false } = {}) {
  */
 const HINT_HELD_MS = 60_000;
 const HINT_HELD_MAX = 5_000;
-const heldBots = new Map();
 const heldWorks = new Map();
 
 /** The grant this store acts for, as a key, or null when it names none (then nothing is kept). */
@@ -107,11 +106,6 @@ async function held(map, key, read) {
   if (map.size >= HINT_HELD_MAX) map.clear();
   map.set(key, { value, at: now });
   return value;
-}
-
-/** The grant's bound bots, as `boundBotsOf` answers, kept a minute per grant for the hint. */
-function boundBotsHeld(store) {
-  return held(heldBots, grantKey(store), () => boundBotsOf(store).catch(() => []));
 }
 
 /** `worksInOf`, kept a minute per grant and bound-bot list for the hint. A failed read is not kept. */
