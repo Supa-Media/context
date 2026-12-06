@@ -169,6 +169,46 @@ async function buildViewer() {
   console.log(`built the page viewer: ${(bytes / 1024).toFixed(0)}KB of script${convexUrl === "" ? " (no EXPO_PUBLIC_CONVEX_URL: it hands every link to the app)" : ""}`);
 }
 
+/**
+ * The app's own components for the page runtime (`page-frame/components/`),
+ * drawn through React Native for Web, used while `pages.context-style` is on.
+ * Its own file beside `frame.js`, so the CSP still allows only `'self'`;
+ * the frame adds its script tag only once a page is drawn in that look.
+ * The stored appearance is stubbed: the frame has no storage, and the app
+ * pins the scheme.
+ */
+async function buildComponents() {
+  const MOBILE = path.join(ROOT, "apps", "mobile");
+  const stub = path.join(SOURCE, "components", "stubs", "appearance.ts");
+  await build({
+    entryPoints: [path.join(SOURCE, "components", "index.tsx")],
+    bundle: true,
+    format: "iife",
+    minify: true,
+    sourcemap: false,
+    target: ["es2020"],
+    jsx: "automatic",
+    resolveExtensions: [".web.tsx", ".web.ts", ".web.js", ".tsx", ".ts", ".js", ".cjs", ".json"],
+    mainFields: ["browser", "module", "main"],
+    nodePaths: [path.join(MOBILE, "node_modules")],
+    alias: { "react-native": "react-native-web" },
+    loader: { ".js": "jsx" },
+    define: { __DEV__: "false", "process.env.NODE_ENV": '"production"', global: "globalThis" },
+    plugins: [
+      {
+        name: "page-frame-stubs",
+        setup(builder) {
+          builder.onResolve({ filter: /^\.\/appearance$/ }, (args) =>
+            args.importer.endsWith(path.join("features", "design", "theme.tsx")) ? { path: stub } : undefined,
+          );
+        },
+      },
+    ],
+    outfile: path.join(OUT, "components.js"),
+    logLevel: "warning",
+  });
+}
+
 function boxHtml() {
   return `<!doctype html>
 <html lang="en">
@@ -205,6 +245,7 @@ export async function buildPageFrame() {
       logLevel: "warning",
     });
   }
+  await buildComponents();
   await writeFile(path.join(OUT, "index.html"), pageHtml(await fontCss()));
   await writeFile(path.join(OUT, "box.html"), boxHtml());
   const bytes = (await stat(path.join(OUT, "frame.js"))).size;

@@ -461,3 +461,17 @@ follow once the look is signed off, the skill change with Tex's staging day.
 page drift from the app again: `apps/mobile/__tests__/pageContextStyle.test.ts`
 compares every colour with `tokens/colors.ts` and every radius with
 `tokens/radii.ts`, and fails on a colour written into the sheet.
+
+**Drawn with the components, not a copy of them** (Dev2, 2026-12-06, on the
+re-tinted sheet: "these mocks quite literally look the same"). With the flag
+on, the frame draws the page with the app's own React components
+(`apps/mobile/page-frame/components/PageApp.tsx`: `Card`, `Row`, `Text`,
+`Button`, `Pill`, `Dot`, `Icon`, `ThemeProvider`) through React Native for
+Web, bundled as `components.js` beside `frame.js` and fetched only the first
+time a page is drawn in that look. The words still go through `runsHtml`, so
+editing, comments and the source map are unchanged, and the components carry
+the `data-*` hooks the frame listens on. A block kind with no app component
+yet is drawn by the shared renderer in its place and named in `MISSING`;
+each one is a shared component still to build.
+`apps/mobile/__tests__/pageComponents.test.ts` fails when a block kind is
+neither drawn by a component nor listed.
