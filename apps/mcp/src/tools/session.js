@@ -84,8 +84,21 @@ export const HEAVY_READS_IN_FLIGHT = 8;
 const HEAVY_READS_WAIT_MS = 30_000;
 const HEAVY_BUSY = "Context is busy right now and this read waited too long for its turn. Try it again in a minute.";
 const heavyReads = inFlightGate(HEAVY_READS_IN_FLIGHT, HEAVY_READS_WAIT_MS);
+class WritesBusy extends Error {}
 /** Heavy reads running and waiting now, in this isolate (tests). */
 export const heavyReadsInFlight = () => heavyReads.counts();
+
+/**
+ * Writes, capped per isolate the same way (`projects/context-mcp-memory`, 2026-12-05: about 29 writes an hour killed
+ * at the memory limit, reads none). A write waits for its turn before it starts, never part way, so one turned away
+ * wrote nothing and is safe to send again.
+ */
+export const WRITES_IN_FLIGHT = 6;
+const WRITES_WAIT_MS = 45_000;
+const WRITES_BUSY = "Context is busy right now and this write waited too long for its turn. Nothing was written; send it again in a minute.";
+const writes = inFlightGate(WRITES_IN_FLIGHT, WRITES_WAIT_MS);
+/** Writes running and waiting now, in this isolate (tests). */
+export const writesInFlight = () => writes.counts();
 
 /** The tools that only ever act as the connection's own account, through its own grant (`ownAccountTarget.js`). */
 const OWN_ACCOUNT_TOOLS = new Set([EMAIL_TOOL, CALENDAR_TOOL, GOOGLE_CHAT_TOOL, FORWARD_RULE_TOOL]);
@@ -692,9 +705,14 @@ async function routeToolCall(params, store, session, routed, options = {}) {
         ? asRelocation(targetStore, dispatch)
         : HEAVY_READS.has(canonicalToolName(params?.name))
           ? heavyReads.run(dispatch)
-          : dispatch()
+          : toolIsWriting(params?.name)
+            ? writes.run(dispatch).catch((error) => {
+                throw error instanceof InFlightBusy ? new WritesBusy() : error;
+              })
+            : dispatch()
     );
   } catch (error) {
+    if (error instanceof WritesBusy) return toolError(WRITES_BUSY);
     if (error instanceof InFlightBusy) return toolError(HEAVY_BUSY);
     throw error;
   }
