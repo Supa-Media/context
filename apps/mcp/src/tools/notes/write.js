@@ -24,9 +24,8 @@ import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import {
   eligible as collaborationEligible,
   supported as collaborationSupported,
-  readDocument as readCollaborationDocument,
 } from "@context/collaboration";
-import { replaceNoteText } from "./replaceInObject.js";
+import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal } from "../../../../../packages/shared/src/htmlMocks.cjs";
@@ -486,14 +485,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       );
     } catch (error) {
       if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.
-      if (error?.code === "CONFLICT") {
-        const current = await readCollaborationDocument(store, path).catch(() => null);
-        if (current === null) return toolError("conflict: note changed since you read it; re-read and try again");
-        return toolError(
-          `conflict: note changed since you read it (current etag ${current.etag}). ` +
-            `Re-read, merge your change into the current content below, and write again.\n\n${current.text}`
-        );
-      }
+      if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration
       // engine. Do not fall back to the legacy raw put after a merge failure.
       const message = (() => {
