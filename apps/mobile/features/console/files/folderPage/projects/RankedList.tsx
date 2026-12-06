@@ -2,7 +2,9 @@
  * The Projects List with the redesign on (the plan, step 6, 2026-12-05): the
  * projects in groups under a toolbar that filters them and says how they are
  * grouped. Each group head is `GroupHead` (the Board's own); each project is a
- * `FolderRow` ending in its health word, owner, percent and "N days ago".
+ * `FolderRow` called by its note's heading (its file name when it has none:
+ * Steve Jobs, 2026-12-05) and ending in its health word, owner, percent and
+ * "N days ago".
  *
  * A project is dragged by its row: dropped on a row or a head it re-ranks or,
  * on a head or an empty group, changes its field (`dropPlans.ts` says which).
@@ -295,6 +297,7 @@ function RankedRow({
           row={row}
           onSelect={() => onOpen(item)}
           trail={trail}
+          title={item.label}
           nameLines={narrow ? 2 : 1}
           {...(narrow ? {} : { nameWidth: NAME_WIDTH })}
         />
