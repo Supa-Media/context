@@ -181,7 +181,7 @@ test("export includes pending proposals: the app's door hands every record the p
   await write(store, { path: "projects/secret.md", content: "---\npriority: 2\n---\n# Secret\n" });
   const keys = (await store.list({ prefix: PROPOSALS_PREFIX })).objects.map((o) => o.key);
   assert.equal(keys.length, 2, "kept as the workspace's own keys under .context/proposals/");
-  const session = { actorClientId: "context_console", actorUserId: "uSeyi", workspaceId: "wA", scope: "team", scopes: ["context:read"], grantedGroups: new Set() };
+  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wA", scope: "team", scopes: ["context:read"], grantedGroups: new Set() };
   const exported = async (who) =>
     (await (await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ export: true }) }), store, who)).json()).proposals;
   const all = await exported({ ...session, scope: "private" });
