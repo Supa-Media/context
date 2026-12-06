@@ -4,15 +4,16 @@
  *
  * The workspace keeps, per note, each reader's last read (`apps/mcp/src/workspaceStore/mailReads.js`): a person by
  * their `@handle`, an AI client by the name it registered (or, bound as a bot, the bot's name) and whose it is. A
- * receipt names the bot, else the person: "Read by Finance", "Read by @seyi", never "@seyi's Cursor" (Seyi,
- * 2026-12-05; `faces/botIdentity.ts`). Here each reader's receipt is placed under
+ * receipt names the bot, a person's own read the person, and an AI bound as no bot "@seyi (unbound)", by the person's
+ * face faded in a dashed ring: never "@seyi's Cursor", and never the person's plain handle, which is how the person
+ * themselves reads (Seyi, 2026-12-05; `faces/botIdentity.ts`). Here each reader's receipt is placed under
  * the newest message it had read by then, never one it wrote itself, so it moves down as it reads on. The reader's
  * own reads are never shown. Under the reader's own newest message, when it is the last word and nobody else has read
  * it yet, "Not read yet".
  */
 
 import { splitApp } from "@context/shared/src/mail.cjs";
-import { botIdentityFor, isAppName } from "../faces/botIdentity";
+import { botIdentityFor, isAppName, unboundName } from "../faces/botIdentity";
 import { isMe, nameOf } from "./model";
 
 /** One reader's last read of a note's mail, as `/files/mail` `{read}` answers it. */
@@ -38,6 +39,8 @@ export interface Reader {
   readonly label: string;
   /** The mail name its face is drawn by, and the app it signs with: a sender in this mail, else its own name. */
   readonly face: { readonly name: string; readonly app: string | null };
+  /** An AI read bound as no bot: the person whose grant it is on, drawn faded in the unbound ring, never as them. */
+  readonly unbound?: string;
   readonly at: number;
 }
 
@@ -72,7 +75,8 @@ export function readerOf(read: MailRead, messages: readonly ReceiptMessage[]): R
   const client = read.clientName ?? "";
   // A bound bot reads under its own name (`mail/reads.js`); an app's name is the person's own connection.
   if (client !== "" && !isAppName(client)) return { label: client, face: { name: client, app: null }, at };
-  if (read.name !== null) return { label: read.name, face: { name: read.name, app: null }, at };
+  // An AI on its person's grant that no bot says it is: "@seyi (unbound)", never "@seyi", which is the person's own read.
+  if (read.name !== null) return { label: unboundName(read.name), face: { name: read.name, app: null }, unbound: read.name, at };
   return { label: "An agent", face: { name: "An agent", app: null }, at };
 }
 

@@ -1,4 +1,5 @@
 import { clientOf, relativeWhen, rowText, targetOf, type ActivityEntry } from "../activity/activity";
+import { unboundName } from "../faces/botIdentity";
 
 /**
  * What the phone's folder page says under its title (board 07 of the Home
@@ -15,7 +16,7 @@ const FACES = 3;
 
 export interface FolderActor {
   key: string;
-  /** "@ada" for a person and their own unbound connection, a bot's own name for a bot; never an app's name. */
+  /** "@ada" for a person, "@ada (unbound)" for a connection of theirs bound as no bot, a bot's own name; never an app's. */
   name: string | null;
   /** A bot (or Tex), drawn as its own picture or initial (`AgentIdentityFace`), never a robot (Seyi, 2026-12-05). */
   agent: boolean;
@@ -43,12 +44,21 @@ const isPlumbing = (path: string) => path.split("/").some((segment) => segment.s
 function actorOf(entry: ActivityEntry): FolderActor {
   const via = clientOf(entry.via);
   if (typeof entry.bot === "string" && entry.bot !== "") return { key: `bot:${entry.bot.toLowerCase()}`, name: entry.bot, agent: true, bot: entry.bot };
-  // Tex is its own bot; any other connection bound as no bot is its person's own hand here, "@ada", never the app it
-  // came through (Seyi, 2026-12-05).
+  // Tex is its own bot; any other connection bound as no bot is an agent on its person's grant, "@ada (unbound)", drawn
+  // with their face faded in a dashed ring: never the app it came through, and never "@ada", which is the person's own
+  // hand (Seyi, 2026-12-05: "I'm not an agent").
   if (via === "Tex") return { key: "agent:tex", name: "Tex", agent: true };
-  if (via && entry.by) return { key: `person:${entry.by}`, name: entry.by, agent: false };
+  if (via && entry.by) return { key: `unbound:${entry.by}`, name: unboundName(entry.by), agent: true };
   if (via) return { key: `agent::${via}`, name: "An agent", agent: true };
   return { key: `person:${entry.by ?? ""}`, name: entry.by, agent: false };
+}
+
+/** The latest change's sentence, its unbound agent named as its face is: "@ada (unbound) revised brief". */
+function latestText(entry: ActivityEntry): string {
+  const title = rowText(entry).title;
+  const actor = actorOf(entry);
+  if (!actor.key.startsWith("unbound:") || !entry.by || !title.startsWith(`${entry.by} `)) return title;
+  return `${actor.name}${title.slice(entry.by.length)}`;
 }
 
 export function folderActivity(
@@ -72,7 +82,7 @@ export function folderActivity(
     latest:
       newest === undefined
         ? null
-        : { text: rowText(newest).title, when: relativeWhen(newest.at, now), path: targetOf(newest), actor: actorOf(newest) },
+        : { text: latestText(newest), when: relativeWhen(newest.at, now), path: targetOf(newest), actor: actorOf(newest) },
     actors,
   };
 }
