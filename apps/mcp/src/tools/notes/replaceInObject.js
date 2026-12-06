@@ -46,13 +46,16 @@ export async function replaceNoteText(store, path, input) {
  * the engine through the store, as before. `null` when neither answers.
  */
 export async function currentAfterConflict(store, path) {
+  return (await currentInObject(store, path)) ?? (await readDocument(store, path).catch(() => null));
+}
+
+/** The note's editing text, etag and document id as its workspace object serves them, or `null` where it does not. */
+export async function currentInObject(store, path) {
   const view = typeof store?.oneRead === "function" ? store.oneRead(store) : store;
-  if (typeof view?.readInObject === "function") {
-    const answer = await view.readInObject(path).catch(() => null);
-    const doc = answer?.collaboration;
-    if (doc && typeof doc.etag === "string" && typeof doc.text === "string") return doc;
-  }
-  return await readDocument(store, path).catch(() => null);
+  if (typeof view?.readInObject !== "function") return null;
+  const answer = await view.readInObject(path).catch(() => null);
+  const doc = answer?.collaboration;
+  return doc && typeof doc.etag === "string" && typeof doc.text === "string" ? doc : null;
 }
 
 /**

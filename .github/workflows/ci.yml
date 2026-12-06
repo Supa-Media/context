@@ -270,6 +270,7 @@ jobs:
           - 'apps/mcp/src/tools/pathAddress.js'
           - 'apps/mcp/src/tools/notes/botCards.js'
           - 'apps/mcp/src/tools/notes/namedAlike.js'
+          - 'apps/mcp/src/tools/notes/replaceInObject.js'
           - 'apps/mcp/src/tools/notes/write.js'
           - 'apps/mcp/src/tools/readImage.js'
           - 'apps/mcp/src/tools/results.js'
@@ -836,6 +837,7 @@ jobs:
             apps/mcp/src/tools/pathAddress.js
             apps/mcp/src/tools/notes/botCards.js
             apps/mcp/src/tools/notes/namedAlike.js
+            apps/mcp/src/tools/notes/replaceInObject.js
             apps/mcp/src/tools/notes/write.js
             apps/mcp/src/tools/readImage.js
             apps/mcp/src/tools/results.js
