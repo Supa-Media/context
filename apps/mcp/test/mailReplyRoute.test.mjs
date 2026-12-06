@@ -89,12 +89,15 @@ function world() {
   const routines = areaRoutinesWatch(sql, { rows, objects, facts, findAreasRoot: () => "areas", tell: () => ({ ok: false, status: 0 }), defer: (work) => work(), now: () => clock });
   const watch = botMailWatch(sql, { rows, objects, facts, routines, tell: (message) => told.push(message), defer: () => {}, now: () => clock });
   const ids = new Map();
-  const send = (path, from, text, { to = "everyone", kind = "note", at } = {}) => {
+  const openers = new Map(); // path → the first line's time: `reply` answers in that thread (agent mail v2 change 2)
+  const send = (path, from, text, { to = "everyone", kind = "note", at, reply = false } = {}) => {
     if (at) clock = Date.parse(at);
     if (!ids.has(path)) ids.set(path, `n${ids.size + 1}`);
     const id = ids.get(path);
     const before = notes.get(id)?.text ?? `# Mail\n`;
-    const after = withMail(before, { kind: "mail", from, app: "Cursor", to, text, mailKind: kind, at: new Date(clock).toISOString() });
+    const now = new Date(clock).toISOString();
+    if (!openers.has(path)) openers.set(path, now);
+    const after = withMail(before, { kind: "mail", from, app: "Cursor", to, text, mailKind: kind, at: now, ...(reply ? { replyTo: openers.get(path) } : {}) });
     notes.set(id, { path, text: after });
     watch.noted(`notes/${id}.md`, { changed: true });
     watch.drain();
@@ -116,7 +119,7 @@ test("the reply reaches the seat that asked, not only the folder's holder", { sk
   w.send(OPS_MAIL, "grok-bot", "Net burn is $1,116. What's the top savings move?", { to: "muse" });
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [OPS_MAIL], "Operations' holder hears the line");
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Please take these four to Nora for a yes.", { to: "grok-bot", kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Please take these four to Nora for a yes.", { to: "grok-bot", kind: "ask", reply: true });
   const grok = w.waiting("grok-bot");
   assert.deepEqual(grok.map((item) => item.note), [OPS_MAIL], "Grok Bot, holding the asking seat, hears Muse's answer");
   assert.equal(grok[0].from, "muse");
@@ -167,14 +170,14 @@ test("answering in the note clears the ask, and a later note keeps it an ask unt
   const w = world();
   w.send(OPS_MAIL, "grok-bot", "Status: net burn unchanged.", { to: "muse" });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Take these four to Nora?", { to: "grok-bot", kind: "ask" });
+  w.send(OPS_MAIL, "muse", "Take these four to Nora?", { to: "grok-bot", kind: "ask", reply: true });
   w.tick(60_000);
-  w.send(OPS_MAIL, "muse", "Also: exe.dev is cancelled.", { to: "grok-bot" });
+  w.send(OPS_MAIL, "muse", "Also: exe.dev is cancelled.", { to: "grok-bot", reply: true });
   const counts = w.routines.state().inbox.find((row) => row.bot === "grok-bot");
   assert.deepEqual({ count: counts.count, asks: counts.asks }, { count: 1, asks: 1 }, "a plain note after an ask does not close it");
   w.tick(60_000);
-  w.send(OPS_MAIL, "grok-bot", "Texted Nora the four.", { to: "muse" });
-  assert.deepEqual(w.waiting("grok-bot"), [], "Grok Bot's answer in the note clears it");
+  w.send(OPS_MAIL, "grok-bot", "Texted Nora the four.", { to: "muse", reply: true });
+  assert.deepEqual(w.waiting("grok-bot"), [], "Grok Bot's answer in the ask's thread clears it");
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [OPS_MAIL], "and Muse hears the answer");
 });
 
@@ -192,7 +195,7 @@ test("a reply in a bot's own mail folder reaches its correspondent", { skip }, (
   w.send(MUSE_MAIL, "muse", "Can you take the four cuts to Nora?", { to: "grok-bot", kind: "ask" });
   assert.deepEqual(w.waiting("grok-bot").map((item) => item.note), [MUSE_MAIL], "the folder's bot hears it, as before");
   w.tick(60_000);
-  w.send(MUSE_MAIL, "grok-bot", "Done, he said yes to two.", { to: "muse" });
+  w.send(MUSE_MAIL, "grok-bot", "Done, he said yes to two.", { to: "muse", reply: true });
   assert.deepEqual(w.waiting("muse").map((item) => item.note), [MUSE_MAIL], "Muse hears the answer in Grok Bot's folder");
   assert.deepEqual(w.waiting("grok-bot"), []);
 });
@@ -269,7 +272,7 @@ test("the object names the one area a bot holds, and a seat's note routes to its
   w.props.set("areas/about.md", { owner: "@kim", delegate: "Nova" });
   assert.equal(w.seatOf("nova"), "areas", "the successor holds the seat");
   w.tick(60_000);
-  w.send(SEAT_NOTE, "muse", "Cancel Devin Pro first.", { to: "grok-bot" });
+  w.send(SEAT_NOTE, "muse", "Cancel Devin Pro first.", { to: "grok-bot", reply: true });
   assert.deepEqual(w.waiting("nova").map((item) => item.note), [SEAT_NOTE], "the successor hears the reply in the seat's note");
 });
 

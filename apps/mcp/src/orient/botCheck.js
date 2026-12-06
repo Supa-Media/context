@@ -41,7 +41,10 @@ function itemLine(item) {
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
   const area = typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : "";
-  return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}`;
+  // Only a reply in an ask's own thread clears it (agent mail v2 change 2), so the line names the thread to answer in.
+  const thread = typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
+  const legacy = item.legacy === true ? " (legacy)" : "";
+  return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}${thread}${legacy}`;
 }
 
 /**

@@ -348,6 +348,15 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       }
       return [...counted].map(([bot, each]) => ({ bot, count: each.count, asks: each.asks, unread: each.unread }));
     },
+    /**
+     * Every item owed an answer that arrived at or after `since` and its bot has not read since its newest line:
+     * `[{bot, at}]`, for the wake (`botWake.js`). Names and times only; any reader's clearance is the bot's own check's.
+     */
+    unread(since) {
+      return all(sql.exec("SELECT * FROM ws_bot_asks WHERE at >= ? AND (read_at IS NULL OR read_at < at)", since))
+        .filter((row) => isOwedAsk(row))
+        .map((row) => ({ bot: row.bot, at: Number(row.at) }));
+    },
     /** The event log, for the scorecard's reads (`botEvents.js`). */
     events,
   };
