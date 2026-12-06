@@ -19,8 +19,10 @@ on:
 permissions:
   contents: read
   pull-requests: read
-  # pr-follows.mjs reads the Actions run a follow-up's "Ran for real:" line links.
+  # pr-follows.mjs reads the Actions run a follow-up's "Ran for real:" line links, and
+  # this branch's earlier refusals (the annotations of its failed runs).
   actions: read
+  checks: read
 
 # A newer push to a pull request supersedes the run for the older commit, so
 # that run is cancelled rather than holding runners (a free account gets 20
@@ -255,7 +257,8 @@ jobs:
 
       # Every pull request says what it follows up, so the follow-up fix rate can be counted (docs/decisions/observability/follow-up-rate.md, Dev2 2026-11-27),
       # and an `incomplete` follow-up changes a test or says how its missed case ran (2026-12-05): it diffs against $BASE_SHA.
-      # Every follow-up links a run of its fix on this branch ("Ran for real:", 2026-12-05), read with the token.
+      # Every follow-up links a run of its fix on this branch ("Ran for real:", 2026-12-05), read with the token, and a
+      # "Follows: none" after a refusal on this branch says why ("Not a follow-up because:", 2026-12-06).
       - name: A pull request says what it follows up
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
