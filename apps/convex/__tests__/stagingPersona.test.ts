@@ -195,6 +195,27 @@ describe("staging reaches only the staging test account", () => {
     expect(await isTexLive(t, account)).toBe(true);
   });
 
+  test("setUp starts the test account's workspace on the free bucket, once, as a new account's first workspace", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const { MANAGED_R2_ACCOUNT_ID_ENV_VAR } = await import("../functions/lib/managedStorage");
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    await user(t, TEST_ACCOUNT);
+    const plans = async (workspaceId: string) =>
+      await t.run(async (ctx) => await ctx.db.query("workspacePlans").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId as never)).collect());
+    // A workspace made before storage was started here (a deployment that offered none) gets it on the next run.
+    const made = await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    expect(await plans(made.workspaceId)).toEqual([]);
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "0123456789abcdef0123456789abcdef");
+    expect(await t.mutation(internal.functions.texStagingPersona.setUp, {})).toEqual(made);
+    const [plan, ...more] = await plans(made.workspaceId);
+    expect(more).toEqual([]);
+    expect(plan).toMatchObject({ managedStorage: true, freeManaged: true, status: "none" });
+    // A third run changes nothing.
+    await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    expect(await plans(made.workspaceId)).toEqual([plan]);
+  });
+
   test("the sign-in key opens only the test account's address", async () => {
     vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
     const { passwordAccount, passwordAccounts } = await import("../functions/lib/reviewerPassword");
