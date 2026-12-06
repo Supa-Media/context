@@ -112,6 +112,13 @@ const FLAGS = Object.freeze({
     expires: "2027-01-05",
     staff: true,
   },
+  "projects.agent-proposals": {
+    label: "Agent proposals on Projects",
+    description: "An agent's change to a project's rank, owner, status or area waits on the project's row for a person to approve or decline, instead of landing at once.",
+    added: "2026-12-06",
+    expires: "2027-01-05",
+    staff: true,
+  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",

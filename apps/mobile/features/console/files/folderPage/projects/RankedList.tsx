@@ -63,6 +63,9 @@ import { wroteMessage } from "../tasks/taskEdits";
 import { percentOf, ownersOf, rankOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
+import { alreadyHeld, approvedMessage, approvePlans, changeWords, sameAsk, settleAfterWrite, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
+import { ProposalAsk } from "./ProposalAsk";
+import type { ProposalsView } from "./useAgentProposals";
 
 /** Under this many pixels a list is narrow: two-line names, no owner name, no percent. */
 export const NARROW_BELOW = 880;
@@ -106,6 +109,10 @@ export interface RankedListProps {
   readonly doneWords?: readonly string[];
   /** The project open in the panel beside the list, drawn as the chosen row; null for none. */
   readonly openPath?: string | null;
+  /** Agents' pending changes, behind `projects.agent-proposals` (`useAgentProposals`); null or absent with it off. */
+  readonly proposals?: ProposalsView | null;
+  /** A toast with no undo: a decline's answer. */
+  readonly say?: (message: string) => void;
 }
 
 export function RankedList(props: RankedListProps) {
@@ -168,6 +175,41 @@ export function RankedList(props: RankedListProps) {
   const undo = (item: FolderItem) => {
     void props.performMany?.([rankUndoPlan(item, stamp)], () => wroteMessage(item.target, [["priority", undoneRank(item)]]));
   };
+
+  /**
+   * Approve (Bug Basher, 2026-12-06): checked still waiting, written as a person's change with its undo, and only then
+   * marked approved, so a write that fails leaves the proposal waiting rather than approved on an unchanged note.
+   */
+  const approve = async (item: FolderItem, proposal: AgentProposal) => {
+    const view = props.proposals;
+    const performMany = props.performMany;
+    if (view == null || performMany == null) return;
+    const fresh = await view.stillPending(proposal);
+    if (fresh === false || fresh === null) {
+      void performMany([{ ok: false, problem: settleProblem(fresh === false ? "answered" : "failed") }], () => "");
+      return;
+    }
+    // A newer proposal merged into this one since the row was drawn: approve only what the person saw (Bug Basher).
+    if (!sameAsk(fresh, proposal)) {
+      void performMany([{ ok: false, problem: `${proposal.by ?? "The agent"} changed it to ${changeWords(fresh)}. Look again, then approve.` }], () => "");
+      return;
+    }
+    const plans = approvePlans(items, item, proposal, stamp);
+    // The note already holds it: nothing to write, and the proposal is answered all the same.
+    const held = alreadyHeld(plans);
+    if (!held && (await performMany(plans, (count) => approvedMessage(proposal, count))) !== null) return;
+    const answer = await settleAfterWrite(() => view.settle(proposal, "approve", null));
+    // Written, but not marked after a second try: the change stands (Undo is on the toast), and the proposal expires as "No answer".
+    if (!answer.ok && answer.why !== "answered") props.say?.("Approved here, but the agent was not told. Its proposal will lapse on its own.");
+    else if (held) props.say?.(`Approved ${changeWords(proposal)} · the project already had it`);
+  };
+  const decline = async (proposal: AgentProposal, reason: string | null) => {
+    const answer = await props.proposals?.settle(proposal, "decline", reason);
+    if (answer === undefined) return;
+    if (answer.ok) props.say?.(declinedMessage(proposal, answer.mailed));
+    else void props.performMany?.([{ ok: false, problem: settleProblem(answer.why) }], () => "");
+  };
+  const pending = props.proposals?.proposals ?? [];
 
   const menuItems =
     menu === null
@@ -262,6 +304,10 @@ export function RankedList(props: RankedListProps) {
                   owners={props.owners}
                   onOpen={props.onOpen}
                   onUndo={() => undo(item)}
+                  proposal={proposalFor(pending, item)}
+                  proposals={proposalCount(pending, item)}
+                  onApprove={(proposal) => void approve(item, proposal)}
+                  onDecline={(proposal, reason) => void decline(proposal, reason)}
                   onDrop={(path, zone) => {
                     const next = group.items[index + 1]?.path ?? null;
                     drop(path, group, zone === "below" ? next : item.path, false, false);
@@ -338,6 +384,10 @@ function RankedRow({
   onOpen,
   onUndo,
   onDrop,
+  proposal,
+  proposals,
+  onApprove,
+  onDecline,
 }: {
   item: FolderItem;
   row: FileEntry;
@@ -350,12 +400,26 @@ function RankedRow({
   onOpen: (item: FolderItem) => void;
   onUndo: () => void;
   onDrop: (path: string, zone: "above" | "middle" | "below") => void;
+  proposal: AgentProposal | null;
+  proposals: number;
+  onApprove: (proposal: AgentProposal) => void;
+  onDecline: (proposal: AgentProposal, reason: string | null) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [lifted, setLifted] = useState(false);
   const card = useCardDrag({ path: item.path, enabled: canWrite, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: (zone) => onDrop(item.path, zone) });
-  const trail = <RankedTrail item={item} now={now} narrow={narrow} canWrite={canWrite} faceOf={faceOf} owners={owners} onUndo={onUndo} />;
+  const ask =
+    proposal === null ? null : (
+      <ProposalAsk
+        proposal={proposal}
+        more={proposals - 1}
+        canAnswer={canWrite}
+        onApprove={() => onApprove(proposal)}
+        onDecline={(reason) => onDecline(proposal, reason)}
+      />
+    );
+  const trail = <RankedTrail item={item} now={now} narrow={narrow} canWrite={canWrite} faceOf={faceOf} owners={owners} onUndo={onUndo} asking={ask !== null} />;
   const rank = rankOf(item.properties);
   const lead = (
     <Text variant="meta" style={styles.rank} testID="projects-rank">
@@ -375,6 +439,7 @@ function RankedRow({
           {...(narrow ? {} : { nameWidth: NAME_WIDTH })}
         />
       </View>
+      {ask === null ? null : <View style={styles.askLine}>{ask}</View>}
     </View>
   );
 }
@@ -388,6 +453,7 @@ function RankedTrail({
   faceOf,
   owners,
   onUndo,
+  asking,
 }: {
   item: FolderItem;
   now: number;
@@ -396,6 +462,8 @@ function RankedTrail({
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
   onUndo: () => void;
+  /** An agent's change waits on the row, on its own line under it: the rank mark and its Undo give way. */
+  asking: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const health = healthOf(item, now);
@@ -409,12 +477,12 @@ function RankedTrail({
   const prs = prsOf(item);
   return (
     <View style={styles.trail} testID="projects-trail">
-      {mark === null || narrow ? null : (
+      {mark === null || narrow || asking ? null : (
         <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-rank-mark">
           {`${mark.name} changed rank`}
         </Text>
       )}
-      {mark === null || !canWrite ? null : <Button label="Undo" kind="quiet" size="sm" onPress={onUndo} testID="projects-undo-rank" />}
+      {mark === null || !canWrite || asking ? null : <Button label="Undo" kind="quiet" size="sm" onPress={onUndo} testID="projects-undo-rank" />}
       <View style={narrow ? undefined : styles.healthCell}>
         <Pill tone={health.tone} testID="projects-health">
           {health.label}
@@ -474,6 +542,8 @@ const makeStyles = (colors: Colors) =>
     caption: { flexDirection: "row", justifyContent: "space-between", gap: space.x3, marginBottom: space.x2 },
     captionText: { color: colors.chromeMuted },
     group: { marginBottom: space.x4 },
+    /** An agent's pending change, under the row's name: past the "#3" lead (36) and the row's gap (8). */
+    askLine: { paddingLeft: 44, paddingBottom: space.x2 },
     rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     rowOpen: { backgroundColor: colors.surface3 },
     rank: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
