@@ -1,0 +1,78 @@
+# Read Convex production function and usage stats, for Workhorse and Bug Basher.
+#
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG. The job first
+# tries `npx convex insights --details --json` (72-hour health: OCC conflicts
+# and resource limits). That command is documented as requiring a user
+# login, so a deploy key may be refused; when it is, the script says so and
+# continues. It then pulls a bounded `convex logs --history N --success
+# --jsonl` and prints per-function counts, error counts, and p50/p95
+# duration. No message body, argument, or raw event is printed. The key is
+# passed through `env:` and stripped from any CLI output before a byte is
+# written.
+#
+# Manual only, and only from main: the key lives in the `production`
+# environment, whose branch policy is `main` and `prod-deploy/*`. There is
+# no `pull_request` or `push` trigger. This is not a deploy (`convex
+# insights` and `convex logs` are not `convex deploy`).
+#
+# Inputs reach the script as environment variables, never interpolated into
+# the `run:` text. The allowed Convex subcommands are hard-coded in the
+# script. History and minutes are bounded integers; the optional function
+# filter is applied after the CLI returns and is never a CLI argument.
+# Nothing here can run a mutation, a deploy, `env set`, an import or an
+# export.
+#
+# No monorepo install: the script calls `npx convex@1.31.3` (the version
+# this repository pins) and needs only Node. ubuntu-latest, five-minute cap.
+name: Convex prod stats
+
+on:
+  workflow_dispatch:
+    inputs:
+      history:
+        description: "How many recent executions to aggregate (1-200). Default 100."
+        required: false
+        default: "100"
+        type: string
+      minutes:
+        description: "Time limit for the Convex CLI calls, in minutes (1-4). Default 2."
+        required: false
+        default: "2"
+        type: string
+      function:
+        description: "Optional function-name filter (letters, numbers, and _ / : . - only)."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: convex-prod-stats
+  cancel-in-progress: false
+
+jobs:
+  stats:
+    name: Read production function stats
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Fetch and print production function stats
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          COMMAND: stats
+          HISTORY: ${{ inputs.history }}
+          MINUTES: ${{ inputs.minutes }}
+          FUNCTION: ${{ inputs.function }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/convex-readonly.mjs
