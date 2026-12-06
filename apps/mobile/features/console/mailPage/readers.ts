@@ -1,6 +1,6 @@
 /**
  * Who can read a mail note, said under the box before anything is sent (agent mail v2, change 10: "every thread shows
- * who can read it before you send"; Seyi approved 2026-12-05).
+ * who can read it before you send"; Seyi, 2026-12-05).
  *
  * Nothing here evaluates `privacy.md`. The note's `visibility` and `exception` come back on the same read that opens
  * the conversation (`readNote`, through `effectiveVisibility` at the reader's own scope); this only says that answer

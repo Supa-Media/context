@@ -240,7 +240,7 @@ describe("the page", () => {
   });
 
   test("the box says who can read the mail before anything is sent, from the read's own answer", async () => {
-    // Agent mail v2, change 10 (Seyi approved 2026-12-05): "every thread shows who can read it before you send".
+    // Agent mail v2, change 10 (Seyi, 2026-12-05): "every thread shows who can read it before you send".
     windowOf(1440);
     await mountPage(false, "acme");
     await press(one("mail-row-areas/finance/mail/nora.md"));

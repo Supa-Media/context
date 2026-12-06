@@ -1,5 +1,5 @@
 /**
- * WHO CAN READ A MAIL NOTE, SAID BEFORE SENDING (agent mail v2, change 10; Seyi approved 2026-12-05).
+ * WHO CAN READ A MAIL NOTE, SAID BEFORE SENDING (agent mail v2, change 10; Seyi, 2026-12-05).
  *
  * The words come from the note's own read (`visibility`, `exception`); nothing here evaluates the rules.
  *
