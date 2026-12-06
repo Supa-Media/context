@@ -2,7 +2,7 @@
  * `write_note` `site: { action: "on", form }` — FORMS CUT B2: AN AGENT TURNS
  * THE WEBSITE ON FOR ONE FORM, AND ONLY FOR A FORM, AND ONLY WHERE IT IS ON.
  *
- * Sayo said yes to B2 on 2026-12-04 (`projects/forms-and-tables/b-security-review.md`).
+ * B2 was approved (Sayo, 2026-12-04): `projects/forms-and-tables/b-security-review.md`.
  * The control plane decides who may and whether the website folder holds
  * anything else (`apps/convex/__tests__/controlPlane/siteOn.test.ts`). The
  * gateway's half, proved here:

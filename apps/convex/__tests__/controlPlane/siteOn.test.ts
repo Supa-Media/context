@@ -3,7 +3,7 @@
  * WEBSITE ON FOR ONE FORM; A MEMBER'S CANNOT, AND NOTHING BESIDE THE FORM
  * GOES LIVE WITH IT.
  *
- * Sayo said yes to B2 with Steve's conditions on 2026-12-04
+ * B2 was approved with its review's conditions (Sayo, 2026-12-04)
  * (`projects/forms-and-tables/b-security-review.md`): "Owner or editor only,
  * checked in code, with a test" and "an auto-created site starts with the form
  * page only". What is proved here:
