@@ -27,7 +27,7 @@ import type { FaceOf } from "./useBotFaces";
 import { readByWords, receiptsFor, type MailRead, type Receipt } from "./receipts";
 import { cardSlug } from "../files/folderPage/areas/seat";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
-import { clockLabel, isMe, messageLines, placeOf, sideName, waitedFor, waitingOnOf, type Conversation } from "./model";
+import { BOARD_AUDIENCE, clockLabel, isMe, messageLines, placeOf, sideName, waitedFor, waitingOnOf, type Conversation } from "./model";
 import { agoLabel } from "../files/mail/model";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
 import { MailComposer } from "./MailComposer";
@@ -436,8 +436,8 @@ export function MailThread({
           <Text variant="tree" style={styles.title} numberOfLines={1}>
             {conversation.place.kind === "note" ? conversation.title : conversation.title}
           </Text>
-          <Text variant="treeMeta" style={styles.muted} numberOfLines={1} testID="mail-people">
-            {combined !== undefined ? `Combined history · ${combined.chats} ${combined.chats === 1 ? "chat" : "chats"}` : listedNames(people.map((name) => sideName(name, me)))}
+          <Text variant="treeMeta" style={styles.muted} numberOfLines={conversation.pinned === true ? 2 : 1} testID="mail-people">
+            {combined !== undefined ? `Combined history · ${combined.chats} ${combined.chats === 1 ? "chat" : "chats"}` : conversation.pinned === true ? BOARD_AUDIENCE : listedNames(people.map((name) => sideName(name, me)))}
           </Text>
         </View>
         {combined !== undefined ? null : (

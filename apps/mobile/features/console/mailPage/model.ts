@@ -9,10 +9,14 @@
  *   the area is pinged.
  * - **Note**: a ```mail block anywhere else, agents working on that note together.
  *
+ * And the workspace **board** (`board.md`, `@context/shared/src/mailBoard.cjs`; agent mail v2, change 10): a note like
+ * any other, pinned above the list and named "Board", where members and bots post announcements and FYIs.
+ *
  * The files stay where they are; this only gathers them.
  */
 
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
+import { BOARD_KEPT_DAYS, isBoardPath } from "@context/shared/src/mailBoard.cjs";
 import { botsFolder, botsFolderOfBot, cardSlug } from "../files/folderPage/areas/seat";
 import { helperWords } from "../faces/helperName";
 
@@ -67,7 +71,12 @@ export interface Conversation extends MailNoteRow {
    * written to (`mailboxes.ts`). One note's conversation has just its own.
    */
   readonly paths?: readonly string[];
+  /** The workspace board, pinned above the list. */
+  readonly pinned?: boolean;
 }
+
+/** What the board's header says in place of who is in it: who reads it, and how long posts stay. */
+export const BOARD_AUDIENCE = `Members and bots · posts kept ${BOARD_KEPT_DAYS} days`;
 
 export type MailView = "all" | "waiting" | "bots" | "areas" | "notes";
 
@@ -162,6 +171,7 @@ export function conversationsOf(rows: readonly MailNoteRow[], areasRoot: string,
     const other = place.kind === "bot" ? botNameOf(place) : place.kind === "area" ? nameOf(leaf(place.area)) : "everyone on this note";
     const last = row.last;
     const fresh = last !== null && !isMe(last.from, me) && (seen.get(row.path) ?? seen.get(SINCE) ?? "") < last.at;
+    if (isBoardPath(row.path)) return { ...row, place, title: "Board", other: "everyone in this workspace", where: `Board · ${row.path}`, fresh, waitingOn: null, pinned: true };
     return { ...row, place, title, other, where: `${kind} · ${row.path}`, fresh, waitingOn: waitingOnOf(row.waiting ?? null, place, sender, me) };
   });
 }
@@ -196,7 +206,12 @@ export interface MailGroup {
  */
 export function groupsFor(view: MailView, conversations: readonly Conversation[]): MailGroup[] {
   const newest = [...conversations].sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? "") || a.path.localeCompare(b.path));
-  if (view === "all") return newest.length === 0 ? [] : [{ key: "all", title: "", conversations: newest }];
+  if (view === "all") {
+    // The board is pinned above everything else, and only here and on All (`inboxList.ts`).
+    const pinned = newest.filter((each) => each.pinned === true);
+    const rest = newest.filter((each) => each.pinned !== true);
+    return [...pinnedGroup(pinned), ...(rest.length === 0 ? [] : [{ key: "all", title: pinned.length === 0 ? "" : "Recent", conversations: rest }])];
+  }
   if (view === "waiting") {
     // The longest waiting first: the ask owed longest is the one to chase.
     const owed = newest.filter((each) => each.waiting && each.waitingOn !== null).sort((a, b) => (a.waiting?.at ?? "").localeCompare(b.waiting?.at ?? ""));
@@ -221,6 +236,11 @@ export function groupsFor(view: MailView, conversations: readonly Conversation[]
     out.push({ key: bot, title: place?.kind === "bot" ? botNameOf(place) : nameOf(bot), conversations: [...own, ...inAreas] });
   }
   return out;
+}
+
+/** The Pinned group, or none: the board, above the list. */
+export function pinnedGroup(pinned: readonly Conversation[]): MailGroup[] {
+  return pinned.length === 0 ? [] : [{ key: "pinned", title: "Pinned", conversations: pinned }];
 }
 
 /** How many conversations have something new for the reader: the rail's dot. */

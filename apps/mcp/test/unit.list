@@ -534,6 +534,9 @@ test/stagingPersona.test.mjs
 test/stagingDevelopers.test.mjs
 test/texContractDownloads.test.mjs
 test/peopleVsAgents.test.mjs
+test/mailBoard.test.mjs
+test/mailBoardPost.test.mjs
+test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
 test/mailWakeWarning.test.mjs

@@ -70,7 +70,8 @@ function baseItemLine(item, now = Date.now()) {
   // Only a reply in an ask's own thread clears it (agent mail v2 change 2), so the line names the thread to answer in.
   const thread = typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
-  return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
+  const label = item.kind === "board" ? "board mention (FYI, nothing owed)" : item.ask === true ? "ask (answer or close it)" : "mail";
+  return `- ${label}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
 }
 
 /**

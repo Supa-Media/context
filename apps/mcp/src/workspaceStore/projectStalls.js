@@ -1,0 +1,260 @@
+/**
+ * The project stall alert (projects/agent-mail-v2, change 10, approved by Seyi 2026-12-05 7:10 PM ET): a project with
+ * no update before its next dated step alerts its owner, then that owner's principal's dead-letter owner. In areas
+ * Sayo owns the alert goes to his delegate or Billy, never to Sayo except decisions: generally, a person is never sent
+ * an alert, only their delegate bot, else their dead-letter owner (`principals.js`).
+ *
+ * Read on the workspace object's one alarm, as routines are (`areaRoutines.js`):
+ *
+ *   - **Which projects.** `<projects>/<name>/about.md`, one level down, whose `status:` is not resting (done, paused,
+ *     backlog…; `projectSteps.js` `isResting`).
+ *   - **Stalled.** Its next dated step (`## Timeline` csv, `due` in ET) after its last update has passed. An update is
+ *     any save of the note: the newest of a save seen here, the row's own time and its `updated:` front matter.
+ *   - **Alert.** Once per project and step: the owner's bot, or for a person owner their delegate bot, gets an inbox
+ *     item on the project note and a webhook wake (`tell`), from `context`. An hour on with still no update, the
+ *     dead-letter owner of that owner's principal gets the same, once. A save of the note clears both items.
+ *   - **Launch.** A step due before this watch first ran never alerts, as today's open asks are tagged legacy.
+ *   - **Privacy.** Nothing crosses principals: the escalation goes only to the owner's own principal's dead-letter
+ *     owner, and each recipient is told only where its principal may already open the note (`sees`).
+ *
+ * What it keeps: paths, times and mail names. Never a note's words.
+ */
+
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
+import { PROJECT_ZONE, isResting, ownerWords, parseDue, projectSteps, stalledStep } from "./projectSteps.js";
+
+const { cardMailName } = botFolders;
+
+const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS ws_project_stalls (path TEXT NOT NULL, due INTEGER NOT NULL, note_id TEXT, owner_bot TEXT, alerted_at INTEGER, dead_bot TEXT, dead_at INTEGER, cleared_at INTEGER, PRIMARY KEY (path, due))",
+  "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS ws_project_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
+];
+/** After the owner's alert, how long a project may stay stalled before its principal's dead-letter owner is told. */
+export const STALL_ESCALATE_MS = 60 * 60 * 1000;
+/** Read again at least this often, as the routine list is: a safety net for a save this object never saw. */
+const RESCAN_MS = 6 * 60 * 60 * 1000;
+/** Projects read in one pass at most. */
+const MAX_PROJECTS = 300;
+/** Stall rows kept this long after their step: older ones are history nobody reads here. */
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/** The sender an alert is from. */
+export const STALL_FROM = "context";
+
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+
+/**
+ * `{noted, treeChanged, drain, wake, run, stalls}` over the object's SQL.
+ *
+ * @param {any} sql
+ * @param {{rows: any, objects: any, facts: any, bots: () => any, inbox: () => any, sees: (handle: string, path: string) => boolean | null,
+ *   tell: (message: object) => void, projectsRoot: () => string | null, areasRoot: () => string | null, arm?: () => void,
+ *   defer?: (work: () => void) => void, now?: () => number}} deps
+ */
+export function projectStallWatch(sql, { rows, objects, facts, bots, inbox, sees, tell, projectsRoot, areasRoot, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
+  for (const statement of SCHEMA) sql.exec(statement);
+  const meta0 = all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? null;
+  // Steps due before this watch first ran are history, as today's open asks are legacy: they never alert, so launch
+  // wakes nobody for what was late before it.
+  if (meta0 === null) sql.exec("INSERT INTO ws_project_meta (k, v) VALUES ('since', ?)", String(now()));
+  const since = Number(meta0 ?? all(sql.exec("SELECT v FROM ws_project_meta WHERE k = 'since'"))[0]?.v ?? 0);
+  const meta = (key) => all(sql.exec("SELECT v FROM ws_project_meta WHERE k = ?", key))[0]?.v ?? null;
+  const setMeta = (key, value) => sql.exec("INSERT INTO ws_project_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", key, String(value));
+  const pending = new Set();
+  let scheduled = false;
+
+  /** `<projects>/<name>/about.md` → true. */
+  function isProjectAbout(path, root) {
+    if (typeof path !== "string" || typeof root !== "string" || root === "" || !path.startsWith(`${root}/`)) return false;
+    const rest = path.slice(root.length + 1).split("/");
+    return rest.length === 2 && rest[1] === "about.md" && rest[0] !== "backlog";
+  }
+
+  const textOf = (noteId) => {
+    const object = noteId ? objects.get(`notes/${noteId}.md`) : null;
+    return object?.body ? new TextDecoder().decode(object.body) : null;
+  };
+  const propsAt = (path) => {
+    try {
+      const found = facts.props({ paths: [path] }, () => true).props?.[0];
+      if (!found || found.sealed) return null;
+      return JSON.parse(found.props ?? "null")?.properties ?? {};
+    } catch {
+      return null;
+    }
+  };
+  const where = () => ({ bots: bots(), facts, areasRoot });
+
+  /** The mail name of the bot `name` is, or null. */
+  function botMail(name) {
+    const directory = bots();
+    const card = directory?.cardOfMail?.(name) ?? directory?.cardOf?.(name) ?? null;
+    if (card === null) return null;
+    const mail = cardMailName(card);
+    return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
+  }
+
+  /** Whether `bot`'s principal may already open `path`: nobody is told of a note their person cannot read. */
+  function mayRead(bot, path) {
+    const principal = principalOf(bots(), bot, { facts, areasRoot });
+    return principal !== null && sees(principal, path) === true;
+  }
+
+  /**
+   * Who is alerted first, and whose principal the escalation stays inside: `{bot, principal}`, either null. A bot owner
+   * is its own first recipient; a person owner is reached through their delegate bot, never directly.
+   */
+  function ownerRoute(ownerSaid) {
+    const words = ownerWords(ownerSaid);
+    if (words === null) return { bot: null, principal: null };
+    if (words.startsWith("@")) {
+      const principal = principalOf(bots(), words, { facts, areasRoot });
+      return { bot: principal === null ? null : delegateOfPrincipal(where(), principal), principal };
+    }
+    const bot = botMail(words);
+    return { bot, principal: bot === null ? null : principalOf(bots(), bot, { facts, areasRoot }) };
+  }
+
+  /** The newest update of a project note: a save seen here, its row's time, or its `updated:` words. */
+  function updatedAt(row, props) {
+    const saved = Number(all(sql.exec("SELECT at FROM ws_project_saves WHERE note_id = ?", row.noteId ?? ""))[0]?.at ?? 0);
+    const said = parseDue(typeof props?.updated === "string" ? props.updated : "", PROJECT_ZONE) ?? 0;
+    return Math.max(saved, Number(row.uploaded ?? 0), Number(row.at ?? 0), said);
+  }
+
+  /** One alert, as an inbox item on the project note and a wake. */
+  function alert(bot, row, area, at) {
+    inbox()?.add?.({ bot, noteId: row.noteId, note: row.path, kind: "mail", area, from: STALL_FROM, at, ask: true, addressed: "one" });
+    tell({ bot, area: area ?? "", note: row.path, from: STALL_FROM });
+    console.log(JSON.stringify({ event: "project_stall_alert", bot, noteId: row.noteId ?? null }));
+  }
+
+  /** Every project read, alerted and escalated as due; answers the next time anything here falls due. */
+  function scan(at) {
+    const root = projectsRoot();
+    setMeta("scanned", at);
+    setMeta("stale", "0");
+    if (root === null || typeof rows?.filesUnder !== "function") return null;
+    let next = null;
+    const soonest = (time) => {
+      if (Number.isFinite(time) && time > at && (next === null || time < next)) next = time;
+    };
+    const projects = rows.filesUnder(`${root}/`).filter((row) => isProjectAbout(row.path, root)).slice(0, MAX_PROJECTS);
+    for (const row of projects) {
+      const props = propsAt(row.path);
+      if (props === null || isResting(props.status)) continue;
+      const text = textOf(row.noteId);
+      if (text === null) continue;
+      const steps = projectSteps(text);
+      if (steps.length === 0) continue;
+      const updated = Math.max(updatedAt(row, props), since);
+      const step = stalledStep(steps, updated, at);
+      if (step === null) {
+        for (const each of steps) if (each.due > updated) soonest(each.due);
+        continue;
+      }
+      const area = typeof props.area === "string" && props.area.trim() !== "" ? props.area.trim() : null;
+      const kept = all(sql.exec("SELECT * FROM ws_project_stalls WHERE path = ? AND due = ?", row.path, step.due))[0] ?? null;
+      const route = ownerRoute(props.owner);
+      if (kept === null) {
+        const bot = route.bot !== null && mayRead(route.bot, row.path) ? route.bot : null;
+        sql.exec("INSERT INTO ws_project_stalls (path, due, note_id, owner_bot, alerted_at) VALUES (?, ?, ?, ?, ?)", row.path, step.due, row.noteId, bot, at);
+        if (bot !== null) alert(bot, row, area, at);
+        soonest(at + STALL_ESCALATE_MS);
+        continue;
+      }
+      if (kept.cleared_at !== null || kept.dead_at !== null) continue;
+      const escalateAt = Number(kept.alerted_at) + STALL_ESCALATE_MS;
+      if (escalateAt > at) {
+        soonest(escalateAt);
+        continue;
+      }
+      const dead = route.principal === null ? null : deadLetterOwnerOf(where(), route.principal);
+      const told = dead !== null && dead !== kept.owner_bot && mayRead(dead, row.path) ? dead : null;
+      sql.exec("UPDATE ws_project_stalls SET dead_bot = ?, dead_at = ? WHERE path = ? AND due = ?", told, at, row.path, step.due);
+      if (told !== null) alert(told, row, area, at);
+    }
+    sql.exec("DELETE FROM ws_project_stalls WHERE due < ?", at - KEPT_MS);
+    if (next !== null) setMeta("next", next);
+    else sql.exec("DELETE FROM ws_project_meta WHERE k = 'next'");
+    return next;
+  }
+
+  /** A project note was saved: its open alerts are answered, and the list is read again. */
+  function saved(noteId, at) {
+    const row = rows.byNoteId?.(noteId);
+    const root = projectsRoot();
+    if (!isProjectAbout(row?.path, root)) return false;
+    sql.exec("INSERT INTO ws_project_saves (note_id, at) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET at = MAX(at, excluded.at)", noteId, at);
+    for (const open of all(sql.exec("SELECT * FROM ws_project_stalls WHERE note_id = ? AND cleared_at IS NULL", noteId))) {
+      sql.exec("UPDATE ws_project_stalls SET cleared_at = ? WHERE path = ? AND due = ?", at, open.path, open.due);
+      for (const bot of [open.owner_bot, open.dead_bot]) if (typeof bot === "string" && bot !== "") inbox()?.clear?.(bot, { noteId, note: row.path }, at);
+    }
+    return true;
+  }
+
+  function drain() {
+    scheduled = false;
+    const ids = [...pending];
+    pending.clear();
+    let any = false;
+    for (const noteId of ids) {
+      try {
+        if (saved(noteId, now())) any = true;
+      } catch {
+        // A stall's clock never fails a save; the six-hourly read catches up.
+      }
+    }
+    if (any) {
+      setMeta("stale", "1");
+      arm();
+    }
+  }
+
+  return {
+    noted(key, change) {
+      const match = typeof key === "string" ? NOTE_KEY.exec(key) : null;
+      if (match === null || change?.changed !== true) return;
+      pending.add(match[1]);
+      if (!scheduled) {
+        scheduled = true;
+        defer(drain);
+      }
+    },
+    /** A move or rename under the projects folder: read the list again at the next alarm. */
+    treeChanged(change) {
+      const root = projectsRoot();
+      const paths = Array.isArray(change?.paths) ? change.paths : null;
+      if (root === null) return;
+      if (paths !== null && !paths.some((path) => typeof path === "string" && path.startsWith(`${root}/`))) return;
+      setMeta("stale", "1");
+    },
+    /** When the alarm should next run for stalls, or null when this workspace has no projects folder. */
+    wake() {
+      if (projectsRoot() === null) return null;
+      if (meta("stale") === "1") return now();
+      const rescan = Number(meta("scanned") ?? 0) + RESCAN_MS;
+      const next = meta("next");
+      return next === null ? rescan : Math.min(Number(next), rescan);
+    },
+    drain,
+    /** Read the projects now: alerts and escalations due are sent. */
+    run(at = now()) {
+      return scan(at);
+    },
+    /** What is kept, for tests and the staff page: `[{path, due, ownerBot, alertedAt, deadBot, deadAt, clearedAt}]`. */
+    stalls() {
+      return all(sql.exec("SELECT * FROM ws_project_stalls ORDER BY due")).map((row) => ({
+        path: row.path,
+        due: Number(row.due),
+        ownerBot: row.owner_bot ?? null,
+        alertedAt: row.alerted_at ?? null,
+        deadBot: row.dead_bot ?? null,
+        deadAt: row.dead_at ?? null,
+        clearedAt: row.cleared_at ?? null,
+      }));
+    },
+  };
+}
