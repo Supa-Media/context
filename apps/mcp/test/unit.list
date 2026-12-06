@@ -418,6 +418,7 @@ test/dataSyncMail.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
 test/botFolders.test.mjs
+test/botPresence.test.mjs
 test/botsRoot.test.mjs
 test/areaRoutinesRoute.test.mjs
 test/botInbox.test.mjs

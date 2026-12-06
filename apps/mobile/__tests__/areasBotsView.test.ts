@@ -257,6 +257,31 @@ describe("The bots folder", () => {
     expect(all("bot-setup-prompt")).toHaveLength(0);
   });
 
+  test("a bot's card states how it runs, its cadence and its same-owner backup; a paused bot reads Paused", async () => {
+    // Agent mail v2, change 7 (Seyi, 2026-12-05): each card states runtime, how it wakes, cadence, owner and a
+    // same-owner backup; paused bots are paused, not offline.
+    windowOf(1440);
+    const notes = [
+      ...NOTES,
+      { path: "bots/ledger/about.md", properties: { holder: "Ledger", kind: "agent", bot: "claude", belongs_to: "@wren", checks_every: "15 min", backup: "Socials", paused: "true" } },
+      { path: "bots/tally/about.md", properties: { holder: "Tally", kind: "agent", bot: "claude", belongs_to: "@wren", backup: "Grok Bot" } },
+    ];
+    await mount(host(null, { notes, bodies: BODIES }), BOTS);
+    await settle();
+    expect(strip(one("areas-bot-health-Ledger").textContent)).toBe("Paused");
+    await press(one("areas-bot-Ledger"));
+    await settle();
+    expect(strip(one("bot-panel-health").textContent)).toContain("Paused. It isn't expected to check in.");
+    expect(strip(one("bot-panel-card").textContent)).toBe("Loop · Backup Socials");
+    // Another person's bot is never a backup: said so, and not used.
+    await press(one("areas-bot-Tally"));
+    await settle();
+    expect(strip(one("bot-panel-card").textContent)).toBe("Loop · Backup Grok Bot ignored: not @wren's bot");
+    await press(one("areas-bot-Grok Bot"));
+    await settle();
+    expect(strip(one("bot-panel-card").textContent)).toBe("Webhook · No backup");
+  });
+
   test("its person picks how it reaches Context: a webhook, or checking in every 5 minutes", async () => {
     // Dev, 2026-11-27: "as long as the agent is pinging every 5 minutes it can be in good standing".
     windowOf(1440);
