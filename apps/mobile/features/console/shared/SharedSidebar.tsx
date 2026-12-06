@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
+import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { radii, space, pointerType as t } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
+import { radii, space } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { PersonFace } from "../faces/PersonFace";
 import { groupByPerson, itemTitle, matchesFilter, sharedItemKey, type SharedItem } from "./sharedInbox";
 
@@ -40,8 +40,6 @@ export function SharedSidebar({
   foot: ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont();
   const [filtering, setFiltering] = useState(false);
   const [query, setQuery] = useState("");
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
@@ -62,11 +60,14 @@ export function SharedSidebar({
     <View style={styles.column} testID="shared-sidebar">
       <View style={styles.head}>
         {filtering ? (
-          <TextInput
+          <TextField
+            label="Filter shared notes"
+            labelHidden
+            size="sm"
+            containerStyle={styles.filter}
             value={query}
             onChangeText={setQuery}
             placeholder="Filter shared notes"
-            placeholderTextColor={colors.muted}
             autoFocus
             onKeyPress={(event) => {
               if (event.nativeEvent.key === "Escape") {
@@ -74,7 +75,6 @@ export function SharedSidebar({
                 setFiltering(false);
               }
             }}
-            style={[styles.filter, fieldFont]}
             accessibilityLabel="Filter shared notes"
             testID="shared-filter"
           />
@@ -189,20 +189,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: space.x2,
     },
     headLabel: { flex: 1, minWidth: 0, paddingLeft: space.x2 },
-    filter: {
-      flex: 1,
-      minWidth: 0,
-      height: 28,
-      paddingHorizontal: space.x2,
-      borderRadius: radii.sm,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.well,
-      color: colors.text,
-      fontSize: t.meta,
-      outlineWidth: 0,
-      outlineStyle: "none" as never,
-    },
+    filter: { flex: 1, minWidth: 0 },
     iconButton: {
       width: 28,
       height: 28,
