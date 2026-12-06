@@ -11,6 +11,7 @@ import { parseToken } from "../workspaceStore/access.js";
 import { workspaceClient } from "../workspaceStore/api.js";
 import { timedAccessStep } from "../workspaceStore/personClient.js";
 import { holdOpened } from "../store/openedHere.js";
+import { stagingPersonaOf } from "../http/stagingPersona.js";
 
 /**
  * A token that names its person object (`workspaceStore/access.js`) is answered there, with its hash and nothing else,
@@ -35,6 +36,25 @@ async function sessionFromObject(env, sessionObjects, parsed, accessToken) {
   }
 }
 
+/**
+ * The control plane's word that a person object's session is Tex's staging test account (`/gateway/staging-persona`).
+ * `/gateway/session` adds it to the sessions the control plane answers; a token its person object answers never passed
+ * there, so without this the staging doors refused the test account as `not_test_account` (2026-12-06). Asked only
+ * when `TEX_STAGING_PERSONA` names the session's person, so nobody else's request makes the call; any failure leaves the
+ * word off, which closes staging and nothing else.
+ */
+async function withStagingPersonaWord(session, env, post) {
+  if (session === null || typeof session !== "object" || stagingPersonaOf(env)?.userId !== session.actorUserId) return session;
+  try {
+    const answer = await post("/gateway/staging-persona", { userId: session.actorUserId });
+    // Set on the object's own answer, not a copy: what `holdOpened` keeps is keyed by this object.
+    if (answer?.texLivePersona === true) session.texLivePersona = true;
+    return session;
+  } catch {
+    return session;
+  }
+}
+
 export function createSessionMethods({ post, required, env = null, sessionObjects = null }) {
   return {
     /**
@@ -47,7 +67,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
       const parsed = parseToken(accessToken);
       // A refresh token is never an access token, whichever door it came through.
       if (parsed?.kind === "refresh") return null;
-      if (parsed?.format === "object") return await sessionFromObject(env, sessionObjects, parsed, accessToken);
+      if (parsed?.format === "object") return await withStagingPersonaWord(await sessionFromObject(env, sessionObjects, parsed, accessToken), env, post);
       const pathRoute = transport?.kind === "path" ? { transport: "path", route: transport.route } : {};
       return required(await post("/gateway/session", { accessToken, ...pathRoute }), "session");
     },
