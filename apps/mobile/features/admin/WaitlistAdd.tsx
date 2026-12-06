@@ -16,6 +16,7 @@ import { pointerType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import { messageFor } from "./SecretDialogs";
 import { admittedSentence } from "./waitlist";
+import { radii } from "../design/tokens/radii";
 
 export function WaitlistAdd({
   onClose,
@@ -103,5 +104,5 @@ const makeStyles = (_colors: Colors) =>
     },
     actions: { flexDirection: "row", justifyContent: "flex-end", gap: space.x2 },
     actionsCompact: { flexDirection: "column", alignItems: "stretch", gap: space.x3 },
-    actionCompact: { alignSelf: "stretch", paddingVertical: 13, borderRadius: 14 },
+    actionCompact: { alignSelf: "stretch", paddingVertical: 13, borderRadius: radii.tile },
   });

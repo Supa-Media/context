@@ -32,7 +32,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-mock-toggle, .cm-lp-mock-expand, .cm-lp-mock-close {
   display: inline-flex; align-items: center; gap: 6px;
   height: 26px; padding: 0 9px;
-  border: 1px solid ${colors.line}; border-radius: 6px;
+  border: 1px solid ${colors.line}; border-radius: ${radii.sm}px;
   background: ${colors.surface}; color: ${colors.text};
   ${family} font-size: 12px; font-weight: 600; cursor: pointer;
 }
@@ -104,7 +104,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-mock-pins[hidden] { display: none; }
 .cm-lp-mock-hint {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
-  padding: 6px 12px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+  padding: 6px 12px; border-radius: ${radii.pill}px; white-space: nowrap; pointer-events: none;
   background: ${colors.text}; color: ${colors.surface};
   ${family} font-size: 12px; font-weight: 600;
 }
@@ -112,7 +112,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-pin, .cm-lp-pin-badge {
   width: 22px; height: 22px; box-sizing: border-box; padding: 0;
   display: grid; place-items: center;
-  border-radius: 11px 11px 11px 3px;
+  border-radius: ${radii.card}px ${radii.card}px ${radii.card}px 3px;
   background: ${colors.accent}; color: ${colors.surface};
   ${family} font-size: 11.5px; font-weight: 700; line-height: 1;
 }
@@ -128,16 +128,16 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-pin-list[hidden] { display: none; }
 .cm-lp-pin-row {
   display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start;
-  padding: 8px; border-radius: 8px; cursor: pointer;
+  padding: 8px; border-radius: ${radii.sm}px; cursor: pointer;
 }
 .cm-lp-pin-row.is-selected { background: ${colors.rowSelected}; }
 .cm-lp-pin-row:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: -2px; }
 .cm-lp-pin-when { color: ${colors.muted}; font-size: 11.5px; }
 .cm-lp-pin-changed { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
-.cm-lp-pin-pill { padding: 2px 8px; border-radius: 999px; background: ${colors.warnWash}; color: ${colors.warnText}; font-size: 11px; font-weight: 600; }
+.cm-lp-pin-pill { padding: 2px 8px; border-radius: ${radii.pill}px; background: ${colors.warnWash}; color: ${colors.warnText}; font-size: 11px; font-weight: 600; }
 .cm-lp-pin-still {
   position: relative; width: 72px; height: 44px; padding: 0; flex-shrink: 0;
-  border: 1px solid ${colors.line}; border-radius: 6px; background: ${colors.surface}; cursor: pointer;
+  border: 1px solid ${colors.line}; border-radius: ${radii.sm}px; background: ${colors.surface}; cursor: pointer;
 }
 .cm-lp-pin-still-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 4px; background: ${colors.warn}; }
 .cm-lp-pin-help { color: ${colors.muted}; font-size: 12px; }
@@ -157,16 +157,16 @@ ${PHONE} {
   .cm-lp-mock.is-fullscreen .cm-lp-mock-close { order: -1; width: 40px; height: 40px; padding: 0; margin: 0; justify-content: center; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-close::before, .cm-lp-mock.is-fullscreen .cm-lp-mock-close .cm-lp-mock-label { display: none; }
   .cm-lp-mock.is-fullscreen .cm-lp-mock-close svg { width: 18px; height: 18px; }
-  .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle { height: 36px; border-radius: 10px; }
+  .cm-lp-mock.is-fullscreen .cm-lp-mock-toggle { height: 36px; border-radius: ${radii.card}px; }
 
   .cm-lp-mock.is-fullscreen.is-commenting .cm-lp-mock-panel {
-    grid-column: 1; grid-row: 3; height: 40vh; border-left: 0; border-radius: 16px 16px 0 0;
+    grid-column: 1; grid-row: 3; height: 40vh; border-left: 0; border-radius: ${radii.tile}px ${radii.tile}px 0 0;
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.12);
   }
   .cm-lp-mock.is-fullscreen.is-commenting .cm-lp-mock-panel.is-peek { height: 64px; }
   .cm-lp-mock-grab {
     display: block; flex-shrink: 0; width: 68px; height: 20px; margin: 0 auto; padding: 8px 16px;
-    border: 0; background: ${colors.line}; background-clip: content-box; border-radius: 10px; cursor: pointer;
+    border: 0; background: ${colors.line}; background-clip: content-box; border-radius: ${radii.card}px; cursor: pointer;
   }
   .cm-lp-mock-panel-head { height: auto; padding: 4px 18px 8px; font-size: 15px; }
   .cm-lp-mock-panel-count, .cm-lp-mock-panel-foot { display: none; }

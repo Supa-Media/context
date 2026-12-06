@@ -1,3 +1,4 @@
+import { radii } from "../../../../design/tokens/radii";
 /**
  * Folder lists of projects: group headings, sub-projects under a twisty, the
  * progress bar, the menu a status or an owner opens, and the board. Split
@@ -172,7 +173,7 @@ export const listProjectStyles = `/*
   border: 0;
   margin: -2px -6px;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-muted);
   font: inherit;
@@ -210,7 +211,7 @@ export const listProjectStyles = `/*
   box-sizing: border-box;
   padding: 6px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   isolation: isolate;
   box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -246,7 +247,7 @@ export const listProjectStyles = `/*
   box-sizing: border-box;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -312,7 +313,7 @@ export const listProjectStyles = `/*
   margin-top: 4px;
   padding: 0 10px 0 30px;
   border: 1px solid var(--lp-line);
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-content);
   font: inherit;
@@ -362,7 +363,7 @@ export const listProjectStyles = `/*
   min-height: 96px;
   margin: 0 -6px;
   padding: 0 6px 6px;
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   transition: background 0.12s ease;
 }
 .cm-lp-board-over {
@@ -388,7 +389,7 @@ export const listProjectStyles = `/*
   gap: 6px 12px;
   padding: 10px 12px 11px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   line-height: 1.35;
@@ -439,7 +440,7 @@ export const listProjectStyles = `/*
 .cm-lp-board-empty {
   padding: 16px 12px;
   border: 1px dashed var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   color: var(--lp-muted);
   opacity: 0.7;
   font-size: 0.8em;

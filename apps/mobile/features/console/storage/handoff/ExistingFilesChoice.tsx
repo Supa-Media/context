@@ -6,6 +6,7 @@ import { FormError, TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { EXISTING } from "./copy";
+import { radii } from "../../../design/tokens/radii";
 
 export type ExistingFilesAnswer =
   | { choice: "merge" }
@@ -99,7 +100,7 @@ const makeStyles = (colors: Colors) =>
       padding: 12,
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 8,
+      borderRadius: radii.sm,
     },
     actions: { marginTop: 6, flexWrap: "wrap", gap: 8 },
   });

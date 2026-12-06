@@ -1,3 +1,4 @@
+import { radii } from "../../../../design/tokens/radii";
 /**
  * Images in a note: the row, the selected image, its handles and its bar.
  *
@@ -45,7 +46,7 @@ export const imageStyles = `
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   background: var(--lp-code-bg);
 }
 /* A hairline on hover: enough to say the picture is a thing, not a decoration. */
@@ -126,7 +127,7 @@ export const imageStyles = `
   gap: 2px;
   padding: 5px 6px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 9px;
+  border-radius: ${radii.card}px;
   background: var(--lp-code-bg);
   white-space: nowrap;
 }
@@ -139,7 +140,7 @@ export const imageStyles = `
   height: 26px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-muted);
   font-family: inherit;
@@ -176,7 +177,7 @@ export const imageStyles = `
   gap: 6px;
   padding: 12px 14px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 9px;
+  border-radius: ${radii.card}px;
   background: var(--lp-code-bg);
 }
 .cm-lp-image-alt-label {
@@ -194,7 +195,7 @@ export const imageStyles = `
   color: var(--lp-content);
   background: transparent;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 7px;
+  border-radius: ${radii.sm}px;
   padding: 8px 10px;
 }
 .cm-lp-image-alt-hint {
@@ -234,7 +235,7 @@ export const imageStyles = `
   justify-content: center;
   gap: 4px;
   padding: 16px 14px;
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   border: 1px solid var(--lp-line);
   background: var(--lp-raised);
   color: var(--lp-muted);
@@ -266,7 +267,7 @@ export const imageStyles = `
 .cm-lp-image-gone-action {
   margin-top: 8px;
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   border: 1px solid var(--lp-line-strong);
   background: transparent;
   font: inherit;

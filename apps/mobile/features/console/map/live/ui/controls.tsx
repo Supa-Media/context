@@ -4,6 +4,7 @@ import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
 import { fonts, pointerType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { radii } from "../../../../design/tokens/radii";
 
 /** A pill over the map: Following. A chosen pill is ink on paper reversed. */
 export function Chip({
@@ -183,7 +184,7 @@ export const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     chip: {
       height: 32,
-      borderRadius: 16,
+      borderRadius: radii.tile,
       borderWidth: 1,
       borderColor: colors.lineStrong,
       paddingHorizontal: 14,
@@ -201,7 +202,7 @@ export const makeStyles = (colors: Colors) =>
       flexBasis: 0,
       minWidth: 0,
       height: 36,
-      borderRadius: 11,
+      borderRadius: radii.card,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
       backgroundColor: colors.surface2,
@@ -212,7 +213,7 @@ export const makeStyles = (colors: Colors) =>
     segment: {
       flex: 1,
       minWidth: 0,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",

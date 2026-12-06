@@ -238,7 +238,7 @@ const makeStyles = (colors: Colors) =>
     monogram: {
       width: 46,
       height: 46,
-      borderRadius: 15,
+      borderRadius: radii.tile,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: colors.accentDim,

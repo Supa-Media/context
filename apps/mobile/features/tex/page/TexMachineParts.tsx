@@ -4,6 +4,7 @@ import { Circle, G, Path, Rect, Svg } from "react-native-svg";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { T, useWide } from "./TexPageParts";
 import type { DotTone } from "./texMachineFormat";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The few pieces the machine screens add to the Tex page's own parts, each the
@@ -168,8 +169,8 @@ export function Meter({ fraction, full = false, testID }: { fraction: number; fu
   const colors = useColors();
   const f = Math.max(0, Math.min(1, fraction));
   return (
-    <View style={{ height: 6, borderRadius: 999, backgroundColor: colors.line, overflow: "hidden", marginTop: 8 }} testID={testID}>
-      <View style={{ width: `${f * 100}%`, height: "100%", borderRadius: 999, backgroundColor: full ? colors.warn : colors.accent }} />
+    <View style={{ height: 6, borderRadius: radii.pill, backgroundColor: colors.line, overflow: "hidden", marginTop: 8 }} testID={testID}>
+      <View style={{ width: `${f * 100}%`, height: "100%", borderRadius: radii.pill, backgroundColor: full ? colors.warn : colors.accent }} />
     </View>
   );
 }
@@ -200,7 +201,7 @@ export function GlyphSquare({ glyph, quiet = false, size = 26 }: { glyph: Machin
       style={{
         width: size,
         height: size,
-        borderRadius: 7,
+        borderRadius: radii.sm,
         backgroundColor: quiet ? colors.surface3 : colors.accentDim,
         alignItems: "center",
         justifyContent: "center",
@@ -269,7 +270,7 @@ const makeStyles = (colors: Colors) =>
       height: 30,
       borderWidth: 1,
       borderColor: colors.lineStrong,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       backgroundColor: colors.surface2,
       flexShrink: 0,
     },
@@ -278,7 +279,7 @@ const makeStyles = (colors: Colors) =>
     btn: {
       height: 36,
       paddingHorizontal: 12,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: 1,
       borderColor: colors.lineStrong,
       backgroundColor: colors.surface,
@@ -296,7 +297,7 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderColor: colors.warnBorder,
       backgroundColor: colors.warnWash,
-      borderRadius: 10,
+      borderRadius: radii.card,
       paddingVertical: 12,
       paddingHorizontal: 14,
     },

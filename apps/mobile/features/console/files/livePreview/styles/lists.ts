@@ -1,3 +1,4 @@
+import { radii } from "../../../../design/tokens/radii";
 /**
  * Folder lists drawn from their block: a caption, then one hairline row per
  * note. It opens on its comment rather than a newline, since the image slice
@@ -26,7 +27,7 @@ export const listStyles = `/*
   margin: -3px 0 4px -6px;
   padding: 3px 8px 3px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-muted);
   opacity: 0.8;
@@ -132,7 +133,7 @@ export const listStyles = `/*
   margin: 2px 0 16px;
   padding: 14px 16px 10px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   color: var(--lp-content);
@@ -178,7 +179,7 @@ export const listStyles = `/*
   box-sizing: border-box;
   padding: 0 10px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-content);
   font: inherit;
@@ -266,7 +267,7 @@ export const listStyles = `/*
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   color: var(--lp-muted);
   font-size: 16px;
   line-height: 1;
@@ -301,7 +302,7 @@ export const listStyles = `/*
 .cm-lp-list-panel .cm-lp-list-panel-flip {
   height: 30px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   color: var(--lp-muted);
   white-space: nowrap;
 }
@@ -323,7 +324,7 @@ export const listStyles = `/*
   height: 26px;
   padding: 0 11px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 13px;
+  border-radius: ${radii.card}px;
   color: var(--lp-muted);
 }
 .cm-lp-list-panel .cm-lp-list-panel-chip:hover {
@@ -360,7 +361,7 @@ export const listStyles = `/*
 .cm-lp-list-panel .cm-lp-list-panel-done {
   height: 28px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   color: var(--lp-content);
   font-weight: 500;
 }

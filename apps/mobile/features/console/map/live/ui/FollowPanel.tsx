@@ -9,6 +9,7 @@ import { useFollowText, writingPreview } from "../hooks/useFollowText";
 import type { MapPageState } from "../hooks/useMapPage";
 import { ActorFace } from "./ActorFace";
 import { PanelHeading } from "./controls";
+import { radii } from "../../../../design/tokens/radii";
 
 /** What somebody being followed is doing, in words: "Reading Pricing". */
 export function followDoing(follow: Pick<FollowState, "doing" | "at">): string {
@@ -131,7 +132,7 @@ const makeStyles = (colors: Colors) =>
       gap: 6,
       paddingVertical: 6,
       paddingHorizontal: 10,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       backgroundColor: colors.surface2,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
@@ -139,7 +140,7 @@ const makeStyles = (colors: Colors) =>
     readHover: { backgroundColor: colors.surface3 },
     readIndex: { width: 20, fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.chromeMuted },
     readTitle: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text },
-    writing: { borderWidth: 1, borderRadius: 10, padding: 12, minHeight: 92, backgroundColor: colors.pageSurface, gap: 4 },
+    writing: { borderWidth: 1, borderRadius: radii.card, padding: 12, minHeight: 92, backgroundColor: colors.pageSurface, gap: 4 },
     writingTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },
     writingText: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 19, color: colors.text },
   });

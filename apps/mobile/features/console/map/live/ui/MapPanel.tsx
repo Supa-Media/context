@@ -10,6 +10,7 @@ import { PanelHeading } from "./controls";
 import { FollowPanel } from "./FollowPanel";
 import type { MapPeek } from "../hooks/useMapPeek";
 import { NotePeek } from "./NotePeek";
+import { radii } from "../../../../design/tokens/radii";
 
 /**
  * What is happening on the map, in words, for the console's right panel
@@ -198,7 +199,7 @@ export const makeStyles = (colors: Colors) =>
       paddingHorizontal: 10,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
-      borderRadius: 9,
+      borderRadius: radii.card,
     },
     betweenText: { flex: 1, fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text2 },
     betweenCount: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text, fontVariant: ["tabular-nums"] },

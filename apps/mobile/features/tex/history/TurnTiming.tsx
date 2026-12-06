@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { seconds, turnTimingView, type TimingRow, type TurnTimingSource, type TurnTimingView } from "./turnTiming";
+import { radii } from "../../design/tokens/radii";
 
 type Look = "page" | "file" | "phone";
 
@@ -131,7 +132,7 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    pill: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 1, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
+    pill: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 1, borderRadius: radii.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
     pillSlow: { backgroundColor: colors.warnWash, borderColor: colors.warnBorder },
     panel: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 14, paddingVertical: 6, marginBottom: 8, gap: 2 },
     // Under the words, past the time and who columns (`HistoryDayLines`).
@@ -151,5 +152,5 @@ const makeStyles = (colors: Colors) =>
     axis: { flex: 1, height: 16 },
     tick: { position: "absolute", top: 0, width: 40 },
     rawToggle: { alignSelf: "flex-start", paddingTop: 8 },
-    raw: { backgroundColor: colors.surface2, borderRadius: 8, padding: 10, marginTop: 4 },
+    raw: { backgroundColor: colors.surface2, borderRadius: radii.sm, padding: 10, marginTop: 4 },
   });

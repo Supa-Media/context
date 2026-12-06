@@ -5,6 +5,7 @@ import { darkMapColors, lightMapColors } from "../../../../design/tokens/colors"
 import { AgentIdentityFace } from "../../../faces/AgentIdentityFace";
 import { PersonFace } from "../../../faces/PersonFace";
 import { agentPaint } from "../agentKind";
+import { radii } from "../../../../design/tokens/radii";
 
 /**
  * Who, as the map draws them: a person is their face (`PersonFace` — a photo,
@@ -91,5 +92,5 @@ const styles = StyleSheet.create({
   robot: { alignItems: "center", justifyContent: "center", flexShrink: 0 },
   badge: { alignItems: "center", justifyContent: "center", flexShrink: 0 },
   pile: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
-  pileItem: { borderRadius: 999, borderWidth: 2, borderColor: "transparent" },
+  pileItem: { borderRadius: radii.pill, borderWidth: 2, borderColor: "transparent" },
 });

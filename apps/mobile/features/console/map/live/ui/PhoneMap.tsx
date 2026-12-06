@@ -15,6 +15,7 @@ import { MapSettings } from "./MapSettings";
 import { Feed, WorkingNow } from "./MapPanel";
 import { NotePeek } from "./NotePeek";
 import { ReplayBar } from "./ReplayBar";
+import { radii } from "../../../../design/tokens/radii";
 
 /** Rows the folded sheet shows: what is happening now, and no more. */
 const FOLDED_ROWS = 3;
@@ -122,7 +123,7 @@ const makeStyles = (colors: Colors) =>
       marginLeft: space.x4,
       paddingHorizontal: 10,
       paddingVertical: 4,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       backgroundColor: colors.text,
     },
     badgeText: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: colors.pageSurface },
@@ -151,5 +152,5 @@ const makeStyles = (colors: Colors) =>
     rows: { flexGrow: 0, flexShrink: 1 },
     followRow: { flexDirection: "row", gap: space.x2 },
     followBody: { flex: 1, minWidth: 0 },
-    stop: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2 },
+    stop: { width: 32, height: 32, borderRadius: radii.tile, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2 },
   });

@@ -176,7 +176,7 @@ const makeStyles = (colors: Colors) =>
       paddingLeft: 10,
       paddingRight: 4,
       paddingVertical: 3,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       borderWidth: 1,
       borderColor: colors.lineStrong,
     },
@@ -186,6 +186,6 @@ const makeStyles = (colors: Colors) =>
       lineHeight: leading(pointerType.meta, 1.55),
       color: colors.text,
     },
-    remove: { padding: 3, borderRadius: 999 },
+    remove: { padding: 3, borderRadius: radii.pill },
     problem: { marginTop: space.x2, color: colors.muted },
   });
