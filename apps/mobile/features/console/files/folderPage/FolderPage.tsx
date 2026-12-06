@@ -587,7 +587,9 @@ export function FolderPage({
             onChoose={edit === null ? null : (key, value) => void edit(summary.target, key, value, summary.creates)}
           />
         ) : null}
-        <AboutBlock
+        {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way. */}
+        {ranked ? null : (
+          <AboutBlock
           path={about}
           title={summary?.heading ?? fallbackTitle}
           source={host.source}
@@ -597,8 +599,9 @@ export function FolderPage({
           onReadMore={(path) => (panel.fits ? panel.show(path) : setSheet(path))}
           // The device's copy holds the front note's opening paragraph before the bucket answers.
           hint={summary !== null && summary.target === about ? summary.lede : null}
-        />
-        {isProject ? null : rule}
+          />
+        )}
+        {isProject || ranked ? null : rule}
       </FolderHead>
       {/* Lines that come and go above the list ease in and out rather than shoving it. */}
       <Reveal open={problem !== null || loaded.saving}>
