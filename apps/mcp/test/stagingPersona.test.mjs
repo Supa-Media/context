@@ -11,7 +11,7 @@
  *    workspace…" fails.
  * 3. `TexTextsStaging` not checking the ask's workspace: "TexTextsStaging opens no session…" fails.
  *
- * Staging limited to the staging test account (Seyi approved the staging checks, 2026-12-05). Sabotage record
+ * Staging limited to the staging test account (staging checks approved by Seyi, 2026-12-05). Sabotage record
  * (2026-12-06; each applied, the named test seen failing, reverted):
  * 4. `isStagingPersonaSession` not reading `texLivePersona`: "a staff member's own token is refused…" fails.
  * 5. `normalizeSession` passing `texLivePersona` through as sent (not `=== true`): "only the control plane's true…"

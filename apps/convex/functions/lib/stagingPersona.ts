@@ -43,10 +43,16 @@ export function stagingPersonaOf(env: Record<string, string | undefined>): { use
   return { userId, workspaceId };
 }
 
+type StagingIdentity = { userId: string; workspaceId: string };
+
 /** Whether a staging texting request's body names the persona alone. */
 export function stagingBodyIsPersonaOnly(body: Record<string, unknown>, env: Record<string, string | undefined>): boolean {
   const persona = stagingPersonaOf(env);
-  if (persona === null) return false;
+  return persona !== null && bodyNamesOnly(body, persona);
+}
+
+/** Whether every person, workspace and phone `body` names is `who`'s (or a fictional phone), and it names one. */
+function bodyNamesOnly(body: Record<string, unknown>, persona: StagingIdentity): boolean {
   let named = false;
   for (const [key, value] of Object.entries(body)) {
     if (REFUSED_KEYS.has(key)) return false;
@@ -101,7 +107,11 @@ export function stagingBodyNamesPersona(
   env: Record<string, string | undefined>,
 ): boolean {
   const persona = stagingPersonaOf(env);
-  if (persona === null) return false;
+  return persona !== null && bodyNamesAs(body, subject, persona);
+}
+
+/** Whether `body`'s own `subject` key names `persona` (or, for a phone key, a fictional phone). */
+function bodyNamesAs(body: Record<string, unknown>, subject: StagingSubject, persona: StagingIdentity): boolean {
   const value = body[subject];
   if (PERSON_KEYS.has(subject)) return value === persona.userId;
   if (WORKSPACE_KEYS.has(subject)) return value === persona.workspaceId;
@@ -111,9 +121,37 @@ export function stagingBodyNamesPersona(
 }
 
 /**
+ * Named developers on Tex's staging Worker (Billy's four conditions, 2026-12-05; off until an admin names one, and
+ * never turned on before Sayo's own words): `TEX_STAGING_DEVELOPERS`, comma-separated `<user id> <personal workspace
+ * id>` entries, the same value as the gateway's (`apps/mcp/src/http/stagingDevelopers.js`). A malformed entry makes
+ * the list nobody. A developer is reached only by their own ids, never by a phone: a real phone is never opened to
+ * staging, and a fictional one is the persona's.
+ */
+export function stagingDevelopersOf(env: Record<string, string | undefined>): StagingIdentity[] {
+  const raw = (env.TEX_STAGING_DEVELOPERS ?? "").trim();
+  if (raw === "") return [];
+  const entries = raw.split(",").map((entry) => entry.trim().split(/\s+/));
+  if (entries.length > 20) return [];
+  const developers: StagingIdentity[] = [];
+  for (const [userId, workspaceId, extra] of entries) {
+    if (extra !== undefined || !ID.test(userId ?? "") || !ID.test(workspaceId ?? "")) return [];
+    developers.push({ userId, workspaceId });
+  }
+  return developers;
+}
+
+/** Whether a staging body's own person or workspace subject is one named developer's, and it names nobody else. */
+export function stagingBodyIsDeveloperOnly(body: Record<string, unknown>, subject: StagingSubject | null, env: Record<string, string | undefined>): boolean {
+  if (subject === null || PHONE_KEYS.has(subject)) return false;
+  if (Object.keys(body).some((key) => PHONE_KEYS.has(key))) return false;
+  return stagingDevelopersOf(env).some((developer) => bodyNamesAs(body, subject, developer) && bodyNamesOnly(body, developer));
+}
+
+/**
  * A texting door's body (`agentWorkerRoute` in `http.ts`), once the door has named which Worker's secret it carries:
  * production's is answered as before; staging's only for a route that reads a subject of its own, whose subject is the
- * persona, in a body that names nobody else, while the persona is the staging test account.
+ * persona, in a body that names nobody else, while the persona is the staging test account; or a named developer's own
+ * ids, likewise alone (`stagingBodyIsDeveloperOnly`).
  */
 export async function agentWorkerBody(
   ctx: ActionCtx,
@@ -125,13 +163,13 @@ export async function agentWorkerBody(
   if (body === null) return badRequest();
   if (door === "staging") {
     const persona = stagingPersonaOf(process.env);
-    const allowed =
+    const asPersona =
       persona !== null &&
       subject !== null &&
       stagingBodyNamesPersona(body, subject, process.env) &&
       stagingBodyIsPersonaOnly(body, process.env) &&
       (await personaIsTexLive(ctx, persona.userId));
-    if (!allowed) return json({ error: "forbidden" }, 403);
+    if (!asPersona && !stagingBodyIsDeveloperOnly(body, subject, process.env)) return json({ error: "forbidden" }, 403);
   }
   return body;
 }

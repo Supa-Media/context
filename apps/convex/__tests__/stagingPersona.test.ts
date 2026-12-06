@@ -86,7 +86,7 @@ describe("the staging texting secret", () => {
   });
 });
 
-// Staging limited to the staging test account (Seyi approved the staging checks, 2026-12-05): the persona must be the
+// Staging limited to the staging test account (staging checks approved by Seyi, 2026-12-05): the persona must be the
 // account whose address is `TEX_LIVE_EMAIL`, or the staging secret opens nothing and the gateway's staging doors get no
 // `texLivePersona`. Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
 // 1. `agentWorkerBody` not asking `personaIsTexLive`: "a persona setting that names a staff member…" fails.
