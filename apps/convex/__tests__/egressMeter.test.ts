@@ -92,6 +92,7 @@ describe("egress meter", () => {
     expect(putCategory("notes/inbox/2026-12-05.md")).toBe("note");
     expect(putCategory("files/n1.pdf")).toBe("file");
     expect(putCategory("inbox/email/me/attachments/.manifest.json")).toBe("mail_attachment_manifest");
+    expect(putCategory("inbox/email/me/attachments/.manifest-2026-12.json")).toBe("mail_attachment_manifest");
     expect(putCategory("inbox/email/me/attachments/2026/12/05/abc-photo.jpg")).toBe("mail_attachment");
 
     const meter = createEgressMeter();

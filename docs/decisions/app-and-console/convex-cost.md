@@ -78,3 +78,22 @@ here, so the logged sum is a floor of the function's egress.
 
 **Tests that fail.** `egressMeter.test.ts`: UTF-8 byte counting, requests
 passed through unchanged, and a log line with no URL in it.
+
+### A Gmail pass writes a month of the attachment manifest, not all of it (2026-12-06)
+
+The meter above, with store writes counted by category, named the sender: each
+mailbox kept one attachment manifest (`attachments/.manifest.json`), and a
+pass that resolved even one attachment (often a signature logo already stored,
+so only a new `resolved` line) wrote the whole file back. One mailbox's had
+grown to 4.8 MB, about 1.4 GB a day and nearly all of `runFileOperation`'s
+egress. A pass now writes only the month shard of the day it rendered,
+`attachments/.manifest-<yyyy-mm>.json`, holding what the original does not;
+the original is read and never rewritten by a pass, and the sweep and
+`readManifest` walk the original and every shard. The cost: a file whose bytes
+were first stored in another month is stored once more for this one.
+Simplifying back to one file brings the full rewrite back.
+
+**Tests that fail.** `gmailSync/manifestShards.test.mjs` (run by
+`gmailSync.test.mjs`): a pass leaves the original byte-identical, writes only
+the new entries to the month shard, and the sweep writes back only the
+manifest that changed.
