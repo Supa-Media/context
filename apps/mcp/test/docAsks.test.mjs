@@ -1,4 +1,4 @@
-// Asks from docs (agent mail v2 change 6, `src/workspaceStore/docAsks.js`, `docAskLines.js`; approved by Seyi
+// Asks from docs (agent mail v2 change 6, `src/workspaceStore/docAsks.js`, `docAskLines.js`; approved by the owner,
 // 2026-12-05): a line or comment that tags a bot with a time is a real ask in that bot's queue, with its due time, and
 // leaves it when the line is ticked or removed or the thread is answered. Untagged comments reach the note's owner.
 // Fake values only.
