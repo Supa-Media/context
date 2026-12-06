@@ -93,6 +93,17 @@ describe("a bot's helpers", () => {
     expect(await t.run((ctx) => ctx.db.query("botHelpers").collect())).toEqual([]);
   });
 
+  test("each bot on a shared grant gets its own eight helpers", async () => {
+    const { t, supa } = await aBot();
+    const id = (n: number) => `hlp_${n.toString(16).padStart(16, "0")}`;
+    for (let n = 1; n <= 8; n++) {
+      expect(await start(t, supa, { helperId: id(n), mail: `claude-via-grok-bot-${n}` })).toMatchObject({ ticket: expect.any(String) });
+    }
+    expect(await start(t, supa, { helperId: id(9), mail: "claude-via-grok-bot-9" })).toMatchObject({ error: expect.stringMatching(/8 helpers running/) });
+    const other = { bot: "workhorse", botName: "Workhorse", note: "bots/workhorse/helpers/2026-12-06-x.md" };
+    expect(await start(t, supa, { ...other, helperId: id(10), mail: "claude-via-workhorse-10" })).toMatchObject({ ticket: expect.any(String) });
+  });
+
   test("revoking the bot's grant ends its helpers, and an unspent ticket starts nothing", async () => {
     const { t, supa, grantId } = await aBot();
     const first = await claim(t, (await start(t, supa)).ticket);

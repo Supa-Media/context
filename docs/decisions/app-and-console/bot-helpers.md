@@ -29,7 +29,8 @@ Claude by way of grok".
   check on the parent applies on every request, so revoking the bot's
   connection ends its helpers at once. It ends with `end_helper`, at its
   `ends:` time (8 hours by default, 24 at most), or with the bot's grant. At
-  most 8 run per bot grant.
+  most 8 run per bot on a grant; a connection several bots share gives each
+  bot its own 8 (Dec 6, so one bot's helpers don't starve another's).
 - **It is shown as its bot** (Seyi, 2026-12-05, replacing "<name> via <bot>";
   [agent-identity](./agent-identity.md)). Activity, carets, comments and
   "agents active" show the bot's own name and picture, "Grok Bot" (still one
