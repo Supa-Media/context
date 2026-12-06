@@ -62,6 +62,7 @@ jobs:
             apps/mobile/features/chaos/texMarkDom.ts
             apps/mobile/features/design/tokens/colors.ts
             apps/mobile/features/design/tokens/landingColors.ts
+            apps/mobile/features/design/tokens/radii.ts
             apps/mobile/features/voice/**
             apps/mobile/package.json
             packages/drawings/**
