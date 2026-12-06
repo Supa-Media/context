@@ -30,6 +30,7 @@
 import { botKind, botLabel, reachKind, type ReachKind } from "@context/shared/src/areaBots.cjs";
 import { botShortName } from "@context/shared/src/areaRoutines.cjs";
 import { botCardShape, botCardsOf, findBotCard, type BotCard } from "@context/shared/src/botFolders.cjs";
+import { botRuntime, checkMinutes, isPaused, type BotRuntime } from "@context/shared/src/botPresence.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { ABOUT_NOTE, baseName } from "../../paths";
 import { entriesIn, type ItemEntry } from "../model";
@@ -162,6 +163,15 @@ export interface Card {
    * `areas/operations/Scorecard · 20%` (`@context/shared/src/areaRoutines.cjs`). Empty: wherever an area names it.
    */
   readonly worksIn?: readonly string[];
+  /**
+   * What a bot's card states for agent mail v2 (change 7, Seyi 2026-12-05; `@context/shared/src/botPresence.cjs`): how
+   * it runs (`runtime:` loop, webhook or runner, else from its reach), minutes between its checks (`checks_every:`, 5
+   * with none), the same-owner bot that backs it up (`backup:`, a name as written), and whether it is paused.
+   */
+  readonly runtime?: BotRuntime;
+  readonly checksEvery?: number;
+  readonly backup?: string;
+  readonly paused?: boolean;
 }
 
 const inside = (folder: string) => (folder === "" ? "" : `${folder}/`);
@@ -523,6 +533,10 @@ export function cardOf(holder: string, kind: Card["kind"], root: string, notes: 
     avatar: text(props.avatar),
     avatarDark: text(props["avatar-dark"]),
     worksIn: list(props.works_in),
+    runtime: botRuntime(props, reachKind(text(props.reach), text(props.bot))),
+    checksEvery: checkMinutes(props),
+    backup: text(props.backup),
+    paused: isPaused(props),
     creates: note === null,
     path,
   };

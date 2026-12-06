@@ -9,6 +9,7 @@ import { CommentCardFixture } from "./CommentCardFixture";
 import { MailPageFixture } from "./MailPageFixture";
 import { AreaMailFixture } from "./AreaMailFixture";
 import { BotsPageFixture } from "./BotsPageFixture";
+import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
 import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
 import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
@@ -140,6 +141,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "mail-page") return <MailPageFixture />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture />;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
+  // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.
+  if (first(params.screen) === "bot-presence") return <BotPresenceFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
   if (first(params.screen) === "comment-card") return <CommentCardFixture />;
   // The notice band's lines for a move into another workspace. See its own header.

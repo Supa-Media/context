@@ -27,7 +27,7 @@ import { AnyRefreshAll } from "./RefreshAll";
 import { panelSlot, PanelSlotView } from "./botPanelSlot";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import type { OwnerSearch } from "../../owners";
-import { BotLookupsScope, HealthWord, MailCounts, botLookups, mailWords, useBotHealth, useBotMail } from "./botHealth";
+import { BotLookupsScope, HealthWord, MailCounts, botLookups, cardPresence, mailWords, useBotHealth, useBotMail } from "./botHealth";
 import type { HookRow } from "./PanelBotHook";
 import type { RoutineStateNow } from "./areaRoutines";
 import { AddBotForm, usePeopleList } from "./PanelBotFields";
@@ -207,7 +207,7 @@ export function capWords(bot: Bot): string {
 
 function BotRow({ bot, face, selected, compact, helpers, onPress }: { bot: Bot; face: Face; selected: boolean; compact: boolean; helpers: string | null; onPress: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  const health = useBotHealth(bot.slug, bot.card.reach);
+  const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   const mail = useBotMail(bot.slug);
   const mailLine = mailWords(mail);
   const where = bot.areas.length === 0 ? "Holds no area yet" : bot.areas.map((area) => area.title).join(", ");

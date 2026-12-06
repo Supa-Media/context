@@ -38,11 +38,26 @@ describe("a webhook bot", () => {
 });
 
 describe("a bot that checks in", () => {
-  test("checking within ten minutes, stopped after, not checking before the first", () => {
-    expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - 4 * MIN })).toMatchObject({ state: "checking", tone: "ok", via: "check", why: "Checks every 5 min · last check 4 min ago" });
-    expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - CHECK_STALE_MS - MIN })).toMatchObject({ state: "stopped checking", tone: "crit", bad: true });
+  test("online until three missed checks, offline after, not checking before the first", () => {
+    // Agent mail v2, change 7 (Seyi, 2026-12-05): every check is a heartbeat; three missed checks is offline.
+    expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - 4 * MIN })).toMatchObject({ state: "checking", word: "Online", tone: "ok", via: "check", why: "Last check 4 min ago" });
+    expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - 14 * MIN }).word).toBe("Online");
+    expect(CHECK_STALE_MS).toBe(15 * MIN);
+    expect(botHealth(null, [], NOW, { reach: "mail", checkedAt: NOW - CHECK_STALE_MS - MIN })).toMatchObject({ state: "stopped checking", word: "Offline", tone: "crit", bad: true, why: expect.stringMatching(/^Missed 3 checks · last check /) });
     expect(botHealth(null, [], NOW, { reach: "mail" })).toMatchObject({ state: "not checking", bad: true, via: "check" });
     expect(botHealth(null, [unanswered], NOW, { reach: "mail", checkedAt: NOW - MIN })).toMatchObject({ state: "not answering", via: "check" });
+  });
+
+  test("its card's cadence sets when it goes offline: three of its own checks", () => {
+    expect(botHealth(null, [], NOW, { reach: "mail", minutes: 15, checkedAt: NOW - 40 * MIN })).toMatchObject({ word: "Online", why: "Last check 40 min ago" });
+    expect(botHealth(null, [], NOW, { reach: "mail", minutes: 15, checkedAt: NOW - 46 * MIN }).word).toBe("Offline");
+    expect(botHealth(null, [], NOW, { reach: "mail", minutes: 60, checkedAt: NOW - 2 * 60 * MIN }).word).toBe("Online");
+  });
+
+  test("a paused bot is paused, never offline and never a bad state", () => {
+    expect(botHealth(null, [], NOW, { reach: "mail", paused: true, checkedAt: NOW - 30 * 24 * 60 * MIN })).toMatchObject({ state: "paused", word: "Paused", tone: "quiet", bad: false });
+    expect(botHealth(null, [], NOW, { reach: "mail", paused: true })).toMatchObject({ state: "paused", why: "Paused. It isn't expected to check in." });
+    expect(botHealth({ ...ROW, lastCallOk: false, lastCallStatus: 503 }, [], NOW, { paused: true })).toMatchObject({ state: "paused", via: "webhook" });
   });
 
   test("a check-in counts even where the card says nothing of its reach; a webhook row wins", () => {

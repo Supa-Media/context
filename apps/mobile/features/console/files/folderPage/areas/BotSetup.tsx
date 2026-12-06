@@ -21,6 +21,7 @@ import { Text } from "../../../../design/components/Text";
 import { radii, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { appOf } from "@context/shared/src/botApps.cjs";
+import { cadenceWords, DEFAULT_CHECK_MINUTES } from "@context/shared/src/botPresence.cjs";
 import { PromptBox, botSetupPrompt } from "./PanelBotFields";
 import { BotHookFields } from "./PanelBotHook";
 import type { Bot } from "./bots";
@@ -123,7 +124,7 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
       ) : null}
       {mayChange && chooseMany !== undefined && row === null ? null : way === "check" ? (
         <Text variant="treeMeta" style={styles.muted} testID="bot-setup-way">
-          Checks in every 5 min
+          {`Checks in every ${cadenceWords(bot.card.checksEvery ?? DEFAULT_CHECK_MINUTES)}`}
         </Text>
       ) : null}
       {problem === null ? null : (
