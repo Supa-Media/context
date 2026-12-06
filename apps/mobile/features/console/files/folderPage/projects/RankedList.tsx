@@ -11,9 +11,16 @@
  * Under 880 wide the owner's name and the percent are dropped, and names take
  * two lines. Rows are drawn inside the page's `RowExtrasProvider`, which gives
  * them their status dot.
+ *
+ * Drawn as the approved mock (Dev2, 2026-12-06: "the project page looks
+ * nothing like the mock"): count chips over the list (active, in progress,
+ * to do, need attention, not ranked; each one filters), then a table of
+ * compact rows: "#3", the status mark, the short name, the health pill (On
+ * track too), the owner, a bar and its percent, Updated ("today", "3d") and
+ * Links (the pull requests the project's `prs:` line names).
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
@@ -30,11 +37,30 @@ import { OwnerFace, type Face } from "../Glyphs";
 import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import { faceFor } from "../taskFace";
-import { areaLabelOf, daysAgo, filterProjects, groupProjects, healthOf, NO_AREA, type ProjectFilter, type ProjectGroup, type ProjectGroupBy } from "./projectFilters";
+import { ProgressMeter } from "../ProgressMeter";
+import {
+  areaLabelOf,
+  daysAgo,
+  daysBetween,
+  filterProjects,
+  groupProjects,
+  healthOf,
+  inQuick,
+  NO_AREA,
+  projectName,
+  prsOf,
+  quickCounts,
+  shortAgo,
+  STALE_DAYS,
+  type ProjectFilter,
+  type ProjectGroup,
+  type ProjectGroupBy,
+  type ProjectQuick,
+} from "./projectFilters";
 import { planGroupDrop, type GroupDropPlan } from "./dropPlans";
 import { botRankChange, rankUndoPlan, undoneRank } from "./rankMoves";
 import { wroteMessage } from "../tasks/taskEdits";
-import { percentOf, ownersOf } from "../taskProps";
+import { percentOf, ownersOf, rankOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
 
@@ -42,8 +68,12 @@ import { projectAreaTag } from "../areas/areaProjects";
 export const NARROW_BELOW = 880;
 /** A name's width at its widest; longer names wrap or are cut. */
 export const NAME_WIDTH = 360;
-/** A wide page's List keeps this much: its name, and the trail after it. */
-export const RANKED_WIDTH = NAME_WIDTH + 320;
+/** The table's columns after the name, as the mock lays them out: health, owner, done, updated, links. */
+export const COLUMNS = { health: 116, owner: 128, done: 128, updated: 44, links: 52 } as const;
+/** A wide page's List keeps this much: its rank, mark and name, and the columns after it. */
+export const RANKED_WIDTH = NAME_WIDTH + 620;
+/** The panel beside the ranked List: the mock's narrow detail column, so the table keeps its columns. */
+export const RANKED_PANEL_WIDTH = 380;
 
 const GROUP_WORDS: Record<ProjectGroupBy, string> = { rank: "Rank", status: "Status", owner: "Owner", area: "Area" };
 const BYS: readonly ProjectGroupBy[] = ["rank", "status", "owner", "area"];
@@ -74,6 +104,8 @@ export interface RankedListProps {
   readonly statusWords?: readonly string[];
   /** The folder's finished status words, lowercase: an unranked finished project sits under "Finished", not "Needs a rank". */
   readonly doneWords?: readonly string[];
+  /** The project open in the panel beside the list, drawn as the chosen row; null for none. */
+  readonly openPath?: string | null;
 }
 
 export function RankedList(props: RankedListProps) {
@@ -84,8 +116,15 @@ export function RankedList(props: RankedListProps) {
   const narrow = (pageWidth > 0 ? pageWidth : screen.width) < NARROW_BELOW;
   const [menu, setMenu] = useState<{ kind: "filter" | "group"; x: number; y: number } | null>(null);
   const filtering = filter.owner.length + filter.status.length + filter.area.length > 0;
+  const [quick, setQuick] = useState<ProjectQuick>("active");
+  const doneWords = props.doneWords;
+  const isDone = useCallback((status: string) => doneWords?.includes(status.toLowerCase()) === true, [doneWords]);
+  const counts = useMemo(() => quickCounts(items, now, isDone), [items, now, isDone]);
 
-  const visible = useMemo(() => filterProjects(items, filter), [items, filter]);
+  const visible = useMemo(
+    () => filterProjects(items, filter).filter((item) => quick === "active" || inQuick(item, quick, now, isDone)),
+    [items, filter, quick, now, isDone],
+  );
   const groups = useMemo(() => {
     const found = groupProjects(visible, by, (status) => props.doneWords?.includes(status.toLowerCase()) === true);
     // A status with nothing in it is still a column to drop on, when nothing is filtered out.
@@ -154,8 +193,32 @@ export function RankedList(props: RankedListProps) {
   return (
     <View style={styles.list} testID="projects-ranked">
       <View style={styles.toolbar} testID="projects-toolbar">
-        <Anchored label="Filter" filtering={filtering} onOpen={(x, y) => setMenu({ kind: "filter", x, y })} testID="projects-filter" />
-        <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(x, y) => setMenu({ kind: "group", x, y })} testID="projects-group" />
+        <View style={styles.chips} testID="projects-counts">
+          {counts.map((each) => (
+            <Button
+              key={each.quick}
+              label={each.label}
+              kind={each.quick === quick ? "primary" : "quiet"}
+              size="sm"
+              onPress={() => setQuick(each.quick === quick ? "active" : each.quick)}
+              testID={`projects-count-${each.quick}`}
+            />
+          ))}
+        </View>
+        <View style={styles.tools}>
+          <Anchored label="Filter" filtering={filtering} onOpen={(x, y) => setMenu({ kind: "filter", x, y })} testID="projects-filter" />
+          <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(x, y) => setMenu({ kind: "group", x, y })} testID="projects-group" />
+        </View>
+      </View>
+      <View style={styles.caption} testID="projects-caption">
+        <Text variant="meta" style={styles.captionText} numberOfLines={1}>
+          {by === "rank" ? "Sorted by rank · health from updated date and status" : `Grouped by ${GROUP_WORDS[by].toLowerCase()} · health from updated date and status`}
+        </Text>
+        {narrow ? null : (
+          <Text variant="meta" style={styles.captionText} numberOfLines={1}>
+            Rank · Health · Owner · Done · Updated · Links
+          </Text>
+        )}
       </View>
       {menu === null ? null : (
         <Menu
@@ -193,6 +256,7 @@ export function RankedList(props: RankedListProps) {
                   row={rowOf.get(item.path) ?? fallbackRow(item)}
                   now={now}
                   narrow={narrow}
+                  open={props.openPath === item.path}
                   canWrite={canWrite && props.performMany !== null}
                   faceOf={props.faceOf}
                   owners={props.owners}
@@ -267,6 +331,7 @@ function RankedRow({
   row,
   now,
   narrow,
+  open,
   canWrite,
   faceOf,
   owners,
@@ -278,6 +343,7 @@ function RankedRow({
   row: FileEntry;
   now: number;
   narrow: boolean;
+  open: boolean;
   canWrite: boolean;
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
@@ -290,14 +356,21 @@ function RankedRow({
   const card = useCardDrag({ path: item.path, enabled: canWrite, onStart: () => setLifted(true), onEnd: () => setLifted(false) });
   const rowDrop = useRowDrop({ enabled: canWrite, onOver: () => undefined, onDrop: (zone) => onDrop(item.path, zone) });
   const trail = <RankedTrail item={item} now={now} narrow={narrow} canWrite={canWrite} faceOf={faceOf} owners={owners} onUndo={onUndo} />;
+  const rank = rankOf(item.properties);
+  const lead = (
+    <Text variant="meta" style={styles.rank} testID="projects-rank">
+      {rank === null ? "–" : `#${rank}`}
+    </Text>
+  );
   return (
-    <View ref={card as never} style={lifted ? styles.lifted : undefined}>
+    <View ref={card as never} style={[styles.rowLine, open && styles.rowOpen, lifted && styles.lifted]} testID={open ? "projects-row-open" : "projects-row"}>
       <View ref={rowDrop as never}>
         <FolderRow
           row={row}
           onSelect={() => onOpen(item)}
           trail={trail}
-          title={item.label}
+          title={projectName(item)}
+          lead={lead}
           nameLines={narrow ? 2 : 1}
           {...(narrow ? {} : { nameWidth: NAME_WIDTH })}
         />
@@ -306,7 +379,7 @@ function RankedRow({
   );
 }
 
-/** A row's end: its health word when it is not on track, its owner, its percent, and how long since it changed. */
+/** A row's end, in the mock's columns: health, owner, a bar and its percent, Updated, and Links. */
 function RankedTrail({
   item,
   now,
@@ -331,35 +404,58 @@ function RankedTrail({
   const owner = ownersOf(item.properties)[0];
   const percent = percentOf(item.properties);
   const face = faceFor({ ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) }, owner);
-  const updated = item.updatedAt === null ? null : daysAgo(item.updatedAt, now);
+  const stale = item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
+  const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
+  const prs = prsOf(item);
   return (
     <View style={styles.trail} testID="projects-trail">
-      {health.tone === "ok" ? null : (
-        <Pill tone={health.tone} testID="projects-health">
-          {health.label}
-        </Pill>
-      )}
       {mark === null || narrow ? null : (
-        <Text variant="meta" numberOfLines={1} style={styles.owner} testID="projects-rank-mark">
+        <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-rank-mark">
           {`${mark.name} changed rank`}
         </Text>
       )}
       {mark === null || !canWrite ? null : <Button label="Undo" kind="quiet" size="sm" onPress={onUndo} testID="projects-undo-rank" />}
-      {narrow || owner === undefined ? null : (
-        <Text variant="meta" numberOfLines={1} style={styles.owner} testID="projects-owner">
-          {ownerLabel(owners, owner)}
-        </Text>
+      <View style={narrow ? undefined : styles.healthCell}>
+        <Pill tone={health.tone} testID="projects-health">
+          {health.label}
+        </Pill>
+      </View>
+      {narrow ? null : (
+        <View style={styles.ownerCell}>
+          <OwnerFace face={face} size={18} />
+          {owner === undefined ? null : (
+            <Text variant="meta" numberOfLines={1} style={styles.ownerName} testID="projects-owner">
+              {ownerLabel(owners, owner)}
+            </Text>
+          )}
+        </View>
       )}
-      <OwnerFace face={face} size={20} />
-      {narrow || percent === null ? null : (
-        <Text variant="meta" style={styles.owner} testID="projects-percent">
-          {`${percent}%`}
-        </Text>
+      {narrow ? null : (
+        <View style={styles.doneCell} testID="projects-percent">
+          {percent === null ? (
+            <Text variant="meta" style={styles.warn} accessibilityLabel="No percent">
+              —
+            </Text>
+          ) : (
+            <ProgressMeter done={percent} total={100} label={`${percent}%`} wide testID="projects-meter" />
+          )}
+        </View>
       )}
-      {updated === null ? null : (
-        <Text variant="meta" style={styles.owner} accessibilityLabel={`Updated ${updated}`} testID="projects-updated">
-          {updated}
-        </Text>
+      <View style={narrow ? undefined : styles.updatedCell}>
+        {updated === null ? null : (
+          <Text variant="meta" style={stale ? styles.warn : styles.muted} accessibilityLabel={`Updated ${daysAgo(item.updatedAt!, now)}`} testID="projects-updated">
+            {updated}
+          </Text>
+        )}
+      </View>
+      {narrow ? null : (
+        <View style={styles.linksCell}>
+          {prs.length === 0 ? null : (
+            <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-links">
+              {prs.length === 1 ? "1 PR" : `${prs.length} PRs`}
+            </Text>
+          )}
+        </View>
       )}
     </View>
   );
@@ -372,11 +468,25 @@ function distinct(words: readonly string[]): string[] {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     list: { gap: space.x2 },
-    toolbar: { flexDirection: "row", alignItems: "center", gap: space.x2, marginBottom: space.x2 },
-    group: { gap: space.x1, marginBottom: space.x4 },
+    toolbar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2 },
+    chips: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x2, flexGrow: 1, flexShrink: 1, maxWidth: "100%" },
+    tools: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    caption: { flexDirection: "row", justifyContent: "space-between", gap: space.x3, marginBottom: space.x2 },
+    captionText: { color: colors.chromeMuted },
+    group: { marginBottom: space.x4 },
+    rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    rowOpen: { backgroundColor: colors.surface3 },
+    rank: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     empty: { paddingVertical: space.x3, color: colors.chromeMuted },
     emptyGroup: { paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.md, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     lifted: { opacity: 0.4 },
-    trail: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
-    owner: { color: colors.text2, fontVariant: ["tabular-nums"] },
+    trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
+    healthCell: { width: COLUMNS.health },
+    ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
+    ownerName: { color: colors.text2, flexShrink: 1 },
+    doneCell: { width: COLUMNS.done },
+    updatedCell: { width: COLUMNS.updated },
+    linksCell: { width: COLUMNS.links },
+    muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
+    warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
   });
