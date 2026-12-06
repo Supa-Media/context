@@ -21,6 +21,7 @@
  * is written. The key itself is never printed, not even to add a mask.
  */
 import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 const CONVEX_VERSION = "1.31.3";
 const COMMANDS = new Set(["logs", "stats"]);
@@ -48,7 +49,7 @@ function functionFilter(raw) {
   return text;
 }
 
-function scrub(text, key) {
+export function scrub(text, key) {
   let out = String(text ?? "");
   if (key) out = out.split(key).join("***");
   out = out.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "***");
@@ -56,6 +57,20 @@ function scrub(text, key) {
   out = out.replace(/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "***");
   out = out.replace(/\b(?:sk|pk|tok|key|secret|bearer)-[A-Za-z0-9_-]{8,}\b/gi, "***");
   out = out.replace(/\bprod:[A-Za-z0-9._|-]{8,}\b/g, "***");
+  /*
+    And the four values this product is about, which a key-shaped pattern does not catch. A deploy key reads
+    function output and arguments, so an error's own words can carry any of them, and every line here is world
+    readable. The note path goes first: a later rule would otherwise split one and leave its halves.
+
+    A path needs a file extension, so ordinary prose with a slash in it ("pass read/write and/or owner") and a
+    function's own name ("functions/texStoreWipe:wipe") are left alone; a folder path with no extension still
+    survives, named here rather than guessed at (as `mcpToolFailures.ts` names it).
+  */
+  out = out.replace(/[\w.-]+(?:\/[\w.-]+)+\.(?:md|csv|json|txt|pdf|png|jpe?g|webp|svg|html?)\b/gi, "<path>");
+  out = out.replace(/(^|[\s(\[{"'`])@[\w.-]+/g, "$1<@>");
+  out = out.replace(/\+\d[\d .()-]{6,18}\d/g, "<phone>");
+  // An identifier named as one: `workspaceId=…`, `"grantId":"…"`, `userIds: […`. The name stays; the value goes.
+  out = out.replace(/\b([A-Za-z_][A-Za-z_]*[Ii][Dd]s?)(["']?\s*[:=]\s*["']?)([A-Za-z0-9_-]{6,})/g, "$1$2<id>");
   return out;
 }
 
@@ -118,7 +133,7 @@ function timestampOf(event) {
   return event.timestamp || event.ts || event.time || event.isoTime || "";
 }
 
-function errorSnippet(event, key) {
+export function errorSnippet(event, key) {
   const outcome = asObject(event.outcome);
   const raw =
     event.errorMessage ||
@@ -126,7 +141,9 @@ function errorSnippet(event, key) {
     event.exception ||
     outcome?.errorMessage ||
     outcome?.message ||
-    event.message ||
+    // Not `event.message`: a log event's own message is the structured line one of our functions wrote, which
+    // carries identifiers by design (CLAUDE.md: logs carry request, workspace and grant identifiers). A function's
+    // error arrives in the fields above; a console line is not its own error, and this log is public.
     "";
   const line = firstLine(typeof raw === "string" ? raw : JSON.stringify(raw));
   const cleaned = scrub(line, key).slice(0, 160);
@@ -152,7 +169,7 @@ function matchesFilter(event, filter) {
   return String(functionId(event)).includes(filter);
 }
 
-function formatLogLine(event, key) {
+export function formatLogLine(event, key) {
   const parts = [
     timestampOf(event) || "no-time",
     functionKind(event) || "log",
@@ -380,7 +397,12 @@ async function selfTest() {
   console.log("ok - process group timeout resolves");
 }
 
-if (process.argv.includes("--self-test")) {
+// Imported by `scripts/convex-readonly.test.mjs` for its pure parts; only a direct run talks to Convex.
+const RUN_AS_ENTRY = process.argv[1] !== undefined && pathToFileURL(process.argv[1]).href === import.meta.url;
+
+if (!RUN_AS_ENTRY) {
+  // Nothing runs on import.
+} else if (process.argv.includes("--self-test")) {
   selfTest().catch((error) => {
     console.error(error && error.message ? error.message : String(error));
     process.exit(1);

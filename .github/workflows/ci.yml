@@ -390,6 +390,7 @@ jobs:
           node --test scripts/tex-folder-edit-grants.test.mjs
           node --test scripts/github-rate-limit.test.mjs
           node --test scripts/convex-tests.test.mjs
+          node --test scripts/convex-readonly.test.mjs
           node --test scripts/deploy-plan.test.mjs
           node --test scripts/worker-secrets.test.mjs
           node --test scripts/email-worker-binding.test.mjs
