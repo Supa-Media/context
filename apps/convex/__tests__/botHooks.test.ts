@@ -200,6 +200,27 @@ describe("a bot's webhook", () => {
     expect(seen).toHaveLength(1);
   });
 
+  test("a wake names only the bot, from Context itself, and reaches only a bot with a webhook", async () => {
+    // Agent mail v2, change 9 (Seyi, 2026-12-05): an ask still unread after its first call wakes its bot once more.
+    const seen = stubNet();
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const wake = { workspaceId: supa, bot: "finance", type: "wake" };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", wake)).json()).toEqual({ ok: true, status: 200 });
+    const sent = JSON.parse(seen[0]!.body);
+    expect(Object.keys(sent).sort()).toEqual(["at", "bot", "from", "instructions", "type", "workspace"]);
+    expect(sent).toMatchObject({ type: "wake", workspace: "@supa-bots", bot: "finance", from: "context" });
+    expect(sent.instructions).toContain(RELAY_PROMPT);
+    expect(sent.instructions).toContain('orient { context: "@supa-bots", for: "finance", check: true }');
+    // A note, area or sender riding along is dropped, never sent; a bot with no webhook or a wrong secret: nobody.
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...wake, note: "areas/finance/mail/kim.md", area: "areas/finance", from: "@kim" })).json()).toEqual({ ok: true, status: 200 });
+    expect(Object.keys(JSON.parse(seen[1]!.body))).not.toContain("note");
+    expect(JSON.parse(seen[1]!.body).from).toBe("context");
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...wake, bot: "payroll" })).json()).toEqual({ ok: false, status: 0 });
+    expect((await gatewayPost(t, "/gateway/bots/mail", wake, { secret: "wrong-secret-0000000000" })).status).toBe(401);
+    expect(seen).toHaveLength(2);
+  });
+
   test("a comment call's retry carries the same comment id as its idempotency key", async () => {
     // projects/doc-collaboration, part 1: webhook retries carry the comment id as the idempotency key.
     const seen = stubNet(503);

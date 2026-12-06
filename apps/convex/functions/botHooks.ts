@@ -337,13 +337,15 @@ export const authorizeObjectMail = internalMutation({
     area: v.string(),
     note: v.string(),
     from: v.string(),
-    type: v.optional(v.union(v.literal("mail"), v.literal("routine"), v.literal("comment"))),
+    type: v.optional(v.union(v.literal("mail"), v.literal("routine"), v.literal("comment"), v.literal("wake"))),
     thread: v.optional(v.string()),
   },
   returns: v.union(v.null(), v.object({ workspaceId: v.id("workspaces"), workspace: v.string() })),
   handler: async (ctx, args) => {
     const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
     if (workspaceId === null || !NAME.test(args.bot) || !WHO.test(args.from)) return null;
+    // A wake (`apps/mcp/src/workspaceStore/botWake.js`) names no note: only the bot, from Context itself.
+    if (args.type === "wake") return args.area === "" && args.note === "" && args.from === "context" ? await clearHookCall(ctx, workspaceId, args.bot) : null;
     // A comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) is on any note: a Markdown path and
     // a thread id as the comments format writes them (`comments.cjs`), never an area's folder.
     if (args.type === "comment") {
@@ -463,7 +465,7 @@ export const callBotHook = internalAction({
     /** Who asked for a test; absent for mail and a routine, which the workspace's own object noticed. */
     actorUserId: v.optional(v.id("users")),
     payload: v.object({
-      type: v.union(v.literal("test"), v.literal("mail"), v.literal("routine"), v.literal("comment")),
+      type: v.union(v.literal("test"), v.literal("mail"), v.literal("routine"), v.literal("comment"), v.literal("wake")),
       workspace: v.string(),
       bot: v.string(),
       from: v.string(),

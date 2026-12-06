@@ -92,6 +92,13 @@ function answerIn({ type, area, note, bot, answer_in: given }) {
 function hookInstructions({ type, workspace, note, area, bot, answer_in, thread }) {
   const args = openArgs(workspace);
   if (type === "test") return `This is a test call from Context to check your webhook works; there is nothing to relay. ${RELAY_PROMPT}`;
+  if (type === "wake") {
+    // A wake (agent mail v2, change 9): asks have waited unread past their first call. It names no note, so it carries
+    // nothing the bot's own check would not show it at its own clearance.
+    const forWake = typeof bot === "string" && bot !== "" ? `This call is only for the bot whose Context mail name is ${JSON.stringify(bot)}: if that is not your mail name, stop here and wake nobody. ` : "";
+    const name = typeof bot === "string" && bot !== "" ? JSON.stringify(bot) : '"<your mail name>"';
+    return `${forWake}${RELAY_PROMPT} Asks are waiting for you in Context that you have not read yet. Run your check with orient ${args}for: ${name}, check: true }, open each note it lists, and answer each ask in its own thread.`;
+  }
   // Only a relay (Dev, 2026-11-26: "Make the webhook routine a pure relay that wakes the main bot, never a
   // responder"): the run that gets this call reads and wakes the bot's main chat, which answers in the note itself.
   const read = type === "mail" ? `fetch ${args}id: ${JSON.stringify(note)}, args: { mail: true } }` : `fetch ${args}id: ${JSON.stringify(note)} }`;
@@ -122,9 +129,9 @@ function hookInstructions({ type, workspace, note, area, bot, answer_in, thread 
 const THREAD_ID = /^t_[a-z0-9]{4}$/;
 
 function hookPayload(input) {
-  const type = input.type === "mail" || input.type === "routine" || input.type === "comment" ? input.type : "test";
+  const type = input.type === "mail" || input.type === "routine" || input.type === "comment" || input.type === "wake" ? input.type : "test";
   const out = { type, workspace: String(input.workspace ?? ""), bot: String(input.bot ?? ""), from: String(input.from ?? "") };
-  if (out.type !== "test") {
+  if (out.type !== "test" && out.type !== "wake") {
     out.area = String(input.area ?? "");
     out.note = String(input.note ?? "");
     if (out.type === "comment") {

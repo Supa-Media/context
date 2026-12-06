@@ -15,6 +15,8 @@ export function createBotMailMethods({ post }) {
      * that tagged the bot, with its `thread`; mail otherwise.
      */
     async botMail(workspaceId, { bot, area, note, from, type, thread, topic, comment }) {
+      // A wake (`workspaceStore/botWake.js`) names the bot only: asks wait for it unread.
+      if (type === "wake") return await post("/gateway/bots/mail", { workspaceId, bot, type }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
       // A comment that tagged the bot (`workspaceStore/commentTags.js`) names its comment thread, and the comment's key,
       // which the webhook call carries as its idempotency key so a retry is recognised as the same comment.
       if (type === "comment") return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, type, thread, ...(typeof comment === "string" && comment !== "" ? { comment } : {}) }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
