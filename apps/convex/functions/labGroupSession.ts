@@ -4,7 +4,7 @@
  */
 
 import { v } from "convex/values";
-import { internalMutation } from "../_generated/server";
+import { internalMutation } from "./lib/rowWatch/mutations";
 import { developer } from "./labWho";
 import { labGroupSession } from "./lib/textGroupLabSession";
 
