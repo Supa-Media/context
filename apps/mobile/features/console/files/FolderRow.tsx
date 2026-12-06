@@ -57,6 +57,7 @@ export function FolderRow({
   trail,
   nameWidth,
   nameLines = 1,
+  title,
 }: {
   row: FileEntry;
   /**
@@ -105,11 +106,13 @@ export function FolderRow({
   nameWidth?: number;
   /** Lines the name may take: two where a list is narrow and the row grows to fit. */
   nameLines?: 1 | 2;
+  /** What to call the row in place of its file name: a ranked project's note heading. Absent, the file name. */
+  title?: string;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const chatTitles = useChatHomeTitles();
-  const label = chatTitles.get(row.path)?.title ?? displayName(row.name);
+  const label = chatTitles.get(row.path)?.title ?? title ?? displayName(row.name);
   const service = chatTitles.get(row.path)?.service ?? null;
   const icon = service === null ? folderIcon : chatServiceMarker(service);
   const home = card && phone !== undefined ? phone : null;

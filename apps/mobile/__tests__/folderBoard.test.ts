@@ -285,7 +285,7 @@ describe("a narrow project List with the redesign on", () => {
   test("a row opens its panel in place of the List, and Back returns to the List", async () => {
     windowOf(600);
     await mount(host([], { notes: REDESIGN_NOTES, files: [], toasts: [] }), LISTING);
-    const row = all("folder-row").find((node) => strip(node.textContent).startsWith("photos"))!;
+    const row = all("folder-row").find((node) => strip(node.textContent).startsWith("Take photos for the menu"))!;
     await press(row);
     expect(all("projects-phone-panel")).toHaveLength(1);
     expect(strip(one("task-panel-title").textContent)).toBe("Take photos for the menu");

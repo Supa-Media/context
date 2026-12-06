@@ -330,9 +330,9 @@ describe("an agent owner", () => {
     // An AI helper's face is the robot; a person's is their initials.
     for (const of of [listRow, card]) {
       if (of === card) await press(one("folder-view-board"));
-      expect(of(of === card ? "Website" : "web").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
-      expect(of(of === card ? "App" : "app").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(0);
-      expect(of(of === card ? "App" : "app").querySelectorAll('[data-testid="owner-face-person"]')).toHaveLength(1);
+      expect(of("Website").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
+      expect(of("App").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(0);
+      expect(of("App").querySelectorAll('[data-testid="owner-face-person"]')).toHaveLength(1);
     }
   });
 
