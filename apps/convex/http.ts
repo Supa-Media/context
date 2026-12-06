@@ -995,6 +995,6 @@ http.route({ path: "/agent-texts/jobs/linked", method: "POST", handler: agentWor
 http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler, "phone", { developerPhone: true }) });
 
 /* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`), a bot's helpers, and a person's own onboarding state for their Tex (`texOnboarding.ts`). */
-for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
+for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES, ...sessions.STAGING_PERSONA_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });
 
 export default http;

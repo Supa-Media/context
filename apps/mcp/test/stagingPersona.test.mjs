@@ -16,6 +16,8 @@
  * 4. `isStagingPersonaSession` not reading `texLivePersona`: "a staff member's own token is refused…" fails.
  * 5. `normalizeSession` passing `texLivePersona` through as sent (not `=== true`): "only the control plane's true…"
  *    fails.
+ * 7. `resolveSession` not asking for the word on a person object's token: "a person object's session for the test
+ *    account carries the control plane's word…" fails.
  * 6. `stagingPersonaCheckFailed` returning null for `not_test_account`: "a refusal names the check that failed…"
  *    fails.
  */
@@ -27,6 +29,7 @@ import { GatewayStaging, TexMcpStaging, TexTextsStaging } from "../src/index.js"
 import { serveTexMcp, TEX_MCP_ACTION_PATH } from "../src/http/texMcpDoor.js";
 import { isStagingPersonaSession, stagingPersonaCheckFailed, stagingPersonaOf } from "../src/http/stagingPersona.js";
 import { normalizeSession } from "../src/sessionPayload.js";
+import { createSessionMethods } from "../src/controlPlane/session.js";
 import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
@@ -168,4 +171,20 @@ test("a refusal names the check that failed, never an id, and the door's 403 car
   const body = await refused.json();
   assert.match(body.error, /^staging_[a-z_]+$/);
   assert.ok(!JSON.stringify(body).includes("user_staging") && !JSON.stringify(body).includes("ws_staging"), JSON.stringify(body));
+});
+
+test("a person object's session for the test account carries the control plane's word; nobody else's asks for it", async () => {
+  const asked = [];
+  const post = async (path, body) => (asked.push([path, body.userId]), { texLivePersona: body.userId === "user_staging_persona" });
+  const objectFor = (actorUserId) => () => ({ access: { session: async () => ({ actorUserId, workspaces: [] }) } });
+  const token = `cat1.ws_staging_persona.${"a".repeat(43)}`;
+  const env = { TEX_STAGING_PERSONA: PERSONA };
+  const methods = (actor, withEnv = env, answer = post) => createSessionMethods({ post: answer, required: (v) => v, env: withEnv, sessionObjects: objectFor(actor) });
+  assert.equal((await methods("user_staging_persona").resolveSession(token)).texLivePersona, true);
+  assert.deepEqual(asked, [["/gateway/staging-persona", "user_staging_persona"]]);
+  assert.equal((await methods("user_staging_other").resolveSession(token)).texLivePersona, undefined);
+  assert.equal((await methods("user_staging_persona", {}).resolveSession(token)).texLivePersona, undefined, "unset: no word");
+  assert.equal(asked.length, 1, "only the persona's own session asked");
+  const failing = async () => { throw new Error("unreachable"); };
+  assert.equal((await methods("user_staging_persona", env, failing).resolveSession(token)).texLivePersona, undefined, "a failed ask leaves it off");
 });
