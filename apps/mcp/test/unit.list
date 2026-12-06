@@ -527,6 +527,7 @@ test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
 test/stagingPersona.test.mjs
+test/stagingDevelopers.test.mjs
 test/texContractDownloads.test.mjs
 test/peopleVsAgents.test.mjs
 test/docAsks.test.mjs

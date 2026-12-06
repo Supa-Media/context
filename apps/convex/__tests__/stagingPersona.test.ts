@@ -291,3 +291,35 @@ describe("Tex's staging test account signs in with a staff-set password kept in 
     expect(set.expiresAt).toBeGreaterThan(Date.now());
   });
 });
+
+// Named developers on Tex's staging Worker (Billy's four conditions, 2026-12-05): off until TEX_STAGING_DEVELOPERS
+// names one, and reached only by their own ids, never by a phone. Sabotage: let `stagingBodyIsDeveloperOnly` take a
+// phone subject, and "a developer is never reached by a phone…" fails.
+describe("named developers on the staging texting door", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("the list is off until set, and a malformed list names nobody", async () => {
+    const { stagingDevelopersOf } = await import("../functions/lib/stagingPersona");
+    expect(stagingDevelopersOf({})).toEqual([]);
+    expect(stagingDevelopersOf({ TEX_STAGING_DEVELOPERS: "u1 w1, u2 w2" })).toEqual([{ userId: "u1", workspaceId: "w1" }, { userId: "u2", workspaceId: "w2" }]);
+    for (const bad of ["u1 w1, u2", "a b c", "u1/x w1"]) expect(stagingDevelopersOf({ TEX_STAGING_DEVELOPERS: bad })).toEqual([]);
+  });
+
+  test("a named developer's own ids pass the staging door; unset, or anyone else's, are refused", async () => {
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    expect(await post("/agent-texts/jobs/end", { userId: "user_dev", job: "heartbeat" }, STAGING_SECRET)).toBe(403);
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", "user_dev ws_dev");
+    expect([401, 403]).not.toContain(await post("/agent-texts/jobs/end", { userId: "user_dev", job: "heartbeat" }, STAGING_SECRET));
+    expect(await post("/agent-texts/jobs/end", { userId: "user_someone", job: "heartbeat" }, STAGING_SECRET)).toBe(403);
+    expect(await post("/agent-texts/jobs/end", { userId: "user_dev", workspaceId: "ws_other", job: "heartbeat" }, STAGING_SECRET)).toBe(403);
+  });
+
+  test("a developer is never reached by a phone, real or fictional", async () => {
+    const { stagingBodyIsDeveloperOnly } = await import("../functions/lib/stagingPersona");
+    const env = { TEX_STAGING_DEVELOPERS: "user_dev ws_dev" };
+    expect(stagingBodyIsDeveloperOnly({ phone: "+12025550123" }, "phone", env)).toBe(false);
+    expect(stagingBodyIsDeveloperOnly({ phone: "+12025551234" }, "phone", env)).toBe(false);
+    expect(stagingBodyIsDeveloperOnly({ userId: "user_dev", phone: "+12025550123" }, "userId", env)).toBe(false);
+    expect(stagingBodyIsDeveloperOnly({ userId: "user_dev" }, "userId", env)).toBe(true);
+  });
+});
