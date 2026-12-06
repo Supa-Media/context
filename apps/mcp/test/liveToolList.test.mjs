@@ -122,7 +122,9 @@ test("the full list stays compact", () => {
   // plan's part 1) beside main's staging undo tool: the list stood at 18,869.
   // Raised to 19,400 on 2026-12-05 for `mail_archive` (manage mail_archive: agent mail archived and started fresh, the
   // mail-threading plan's last step): the list stood at 19,126.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 19_400);
+  // Raised to 19,900 on 2026-12-06 for `manage_members` (manage members: an owner lists a shared workspace's members,
+  // changes a role, removes someone or takes an invitation back, Agent parity): the list stood at 19,617.
+  assert.ok(liveToolListSection(toolDefinitions()).length < 19_900);
 });
 
 /* -------------------------------------------------------------------------- */
