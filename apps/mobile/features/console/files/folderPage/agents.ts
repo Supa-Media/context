@@ -25,6 +25,7 @@ import { botFaceMap } from "../../faces/botIdentity";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { ListNote, PropertyValue } from "../listBlock/model";
 import { NEW_FRONT_NOTE } from "./model";
+import { agentName } from "../agentOwners";
 export { agentName, agentOwner, agentShown, knownAgent, ownerNote, parseAgentOwner } from "../agentOwners";
 
 export { DEFAULT_AGENTS };
@@ -41,8 +42,11 @@ export function workspaceBots(): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const { name } of Object.values(botFaceMap())) {
-    const word = name.trim();
-    if (word === "" || seen.has(fold(word))) continue;
+    // A card's name is note text: one that could not be an agent's (a comma would split the `agents:` line an add
+    // writes) is left out.
+    const named = agentName(name);
+    if ("problem" in named || seen.has(fold(named.name))) continue;
+    const word = named.name;
     seen.add(fold(word));
     out.push(word);
   }

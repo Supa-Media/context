@@ -32,7 +32,9 @@ describe("the list", () => {
     setBots([
       { name: "Ledger", keys: ["ledger", "Ledger"] },
       { name: "Scout", keys: ["scout"] },
+      { name: "Ops, Night", keys: ["ops-night"] },
     ]);
+    // A card name that would split the `agents:` line is not offered.
     expect(workspaceBots()).toEqual(["Ledger", "Scout"]);
     expect(folderAgents("1-projects/web", [], workspaceBots())).toEqual({ list: ["Ledger", "Scout"], note: null });
     clearBots();
