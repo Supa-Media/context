@@ -47,3 +47,48 @@ test("after-response work counts as behind until it settles", async () => {
   after.leave();
   assert.equal(typeof ctx.passThroughOnException, "function");
 });
+
+/*
+  `callOf` builds a call's name from the caller's own `method`, and from the tool name inside a `tools/call`, taking
+  out the characters it does not want and cutting the rest to 48. Neither is checked against anything the gateway
+  serves, so up to 48 characters of a name are the caller's to choose. On the caller's own start line that is their
+  business, named beside their own workspace id. In `others` the same string is read as *another* workspace's call,
+  in the one record that says what an isolate was running when the memory limit killed it — so a name no served call
+  could have is listed as `other` rather than as itself.
+
+  An hour on the clock, so the calls the tests above left open are forgotten first and these lists are only their own.
+*/
+const AN_HOUR = 60 * 60 * 1000;
+
+test("a name no served call could have is listed as other, so one caller cannot plant names in another's start line", () => {
+  const planted = enterCall("svc/prod-db.dump.started", AN_HOUR);
+  const alsoPlanted = enterCall("tools/call:not-a-real-tool", AN_HOUR);
+  const mine = enterCall("tools/call:write:mail", AN_HOUR);
+  assert.deepEqual(mine.fields.others, ["other:0s", "other:0s"]);
+  planted.leave();
+  alsoPlanted.leave();
+  mine.leave();
+});
+
+test("every name a served call can have is listed as itself", () => {
+  const names = [
+    "initialize",
+    "ping",
+    "tools/list",
+    "tools/call",
+    "notifications/initialized",
+    "notifications/cancelled",
+    "tools/call:read_notes",
+    "tools/call:write:mail",
+    "tools/call:tex_dev",
+    "batch",
+    "unparsed",
+  ];
+  const open = names.map((name) => enterCall(name, 2 * AN_HOUR));
+  const next = enterCall("tools/call:search", 2 * AN_HOUR);
+  assert.deepEqual(
+    next.fields.others,
+    names.map((name) => `${name}:0s`),
+  );
+  for (const entry of [...open, next]) entry.leave();
+});
