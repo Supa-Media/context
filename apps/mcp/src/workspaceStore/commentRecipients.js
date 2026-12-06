@@ -8,7 +8,8 @@
  *
  *   1. `mention`: each `@name` the comment tags. A bot by its card's mail name; anyone else as a person. A person whose
  *      card names a `delegate:` is reached through that bot first (`via` the person), never past it.
- *   2. `owner`: the note's owner, for a new thread only.
+ *   2. `owner`: the note's owner, for a new thread, and for any comment that tags nobody (agent mail v2 change 6,
+ *      approved by Seyi 2026-12-05: "Untagged comments on a note reach its owner").
  *   3. `following`: who commented earlier in this thread, and who already holds an item on it (commenting follows that
  *      thread, and only that thread).
  *   4. `subscribed`: who subscribed to the whole note.
@@ -63,7 +64,7 @@ export function recipientsFor({ author, first, tags, earlier, holders, owner, fo
     }
     add(person, "mention");
   }
-  if (first && owner !== null) add(whoKey(owner), "owner");
+  if ((first || tags.length === 0) && owner !== null) add(whoKey(owner), "owner");
   for (const who of [...earlier, ...holders]) add(whoKey(who), "following");
   for (const who of follows.subscribed) add(who, "subscribed");
   return { to, refused: [...new Set(refused)] };

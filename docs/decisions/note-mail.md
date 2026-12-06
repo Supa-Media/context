@@ -457,3 +457,29 @@ object to finish on its alarm: that would be a second writer of notes beside the
 that history, backup, facts, search and audit follow each write as any save's do.
 
 2026-12-05: #297 reverted: production still ran out of memory at 1 note; limit 2 (#292) is the known-good setting until the cause is found.
+
+## Every ask names its reader, and one waiting count per bot (agent mail v2 B, Seyi, 2026-12-05)
+
+Approved with `projects/agent-mail-v2/doc.md` (changes 1 and 3). Only a line to one name is an ask anyone owes
+(`workspaceStore/botInbox.js` `isOwedAsk`), and `to` defaults to everyone, so an `[ask]` with no reader was dropped
+before it was stored while its sender read "sent to everyone".
+
+- **A new ask names its reader.** A `kind: "ask"` line to everyone with no `reply_to` is an unnamed ask
+  (`tools/notes/mailReaders.js`). A reply in a thread names that thread's people and is never one; acks and notes are
+  not asks.
+- **Several bots on one connection name which.** A send from a connection bound as two or more bots with no `as` and
+  no mailbox of one of them is signed by the note's folder, so it is credited by guess.
+- **Both are a dry run first**, as threading was: the line is sent, the sender is told launch would refuse it, and the
+  ledger counts it per sender (`mailRefusals.js` `unnamed`, `unbound`; the roster's "Named readers" line). They are
+  enforced (`NAMED_READER_ENFORCED`, `NAMED_BOT_ENFORCED`) only once scripted senders read zero, no earlier than
+  Wed Dec 9.
+- **Every send says who it reaches** (`mail told: …`): the named reader or the thread's people, whether each can open
+  the note, and when a bot last checked in; or that nobody is told by name. A bot is judged by the person whose bot it
+  is (`ws.mail.readers`, `commentReach.js` `handleSees`); where the object can't decide it says so, never "reads".
+- **One waiting count per mail name** (`mail/waiting.js`): every MCP answer to a call that names one bot (its mailbox,
+  `as`, or the connection's only bot) ends with `mail: N waiting for <bot>`, its mail, routines and the comments that
+  tag or mention it, in notes the connection may read (`ws.mail.waiting`). A several-bot call that names none gets no
+  count rather than one credited by guess.
+
+Tested by `apps/mcp/test/mailNamedReaders.test.mjs` and `botLogins.test.mjs` ("a several-bot send that names no bot,
+and an ask to nobody, are sent and told the dry run").

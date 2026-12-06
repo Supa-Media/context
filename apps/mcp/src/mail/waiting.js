@@ -1,0 +1,55 @@
+/**
+ * One unread count everywhere (agent mail v2, change 3, `projects/agent-mail-v2/doc.md`, approved by Seyi
+ * 2026-12-05): every Context answer to a bot ends with what waits for it across all its mail, the comments that tag
+ * it and the mentions it holds as a delegate, counted by its mail name, never by the connection.
+ *
+ * A connection is often several bots (one connector for many), so the count is for the one bot this call names: the
+ * bot its mailbox joined as, the bot `as` names on a mail line, else the connection's only bot. A several-bot call
+ * that names none gets no count: crediting one of them by guess is the mistake change 3 removes, and the identity hint
+ * (`live/identityHint.js`) already tells it how to name itself.
+ *
+ * The workspace object counts it (`workspaceStore/mailReaders.js` `waitingFor`), in notes this connection may read,
+ * and records no check-in. It never fails the call it rides on: anything that goes wrong is simply no line.
+ */
+import { withChaosLines } from "../chaos/report.js";
+import { isConsoleActor } from "../live/presence.js";
+import { boundBotsOf } from "./boundBot.js";
+
+/** The bot a call names among `bots`, by mail name, or null. */
+export async function namedBotOf(bots, args, store) {
+  if (!Array.isArray(bots) || bots.length === 0) return null;
+  const has = (name) => typeof name === "string" && bots.some((each) => each.bot === name);
+  if (typeof args?.mailbox === "string" && args.mailbox !== "" && typeof store?.mail?.get === "function") {
+    const mailbox = await store.mail.get(args.mailbox).catch(() => null);
+    if (has(mailbox?.name)) return mailbox.name;
+  }
+  const as = args?.mail?.as ?? args?.args?.as;
+  if (has(as)) return as;
+  return bots.length === 1 ? bots[0].bot : null;
+}
+
+/** The line, or null: `mail: 3 waiting for bug-basher (1 unread)`, with how to list them when any wait. */
+export function waitingLine(bot, waiting) {
+  if (waiting === null || typeof waiting !== "object") return null;
+  const count = Number(waiting.count) || 0;
+  const unread = Number(waiting.unread) || 0;
+  if (count === 0) return `mail: 0 waiting for ${bot}`;
+  return `mail: ${count} waiting for ${bot}${unread > 0 ? ` (${unread} unread)` : ""}. List them: orient { for: ${JSON.stringify(bot)}, check: true }`;
+}
+
+/** `result` with the waiting line added for the bot this call names, if any; never throws. */
+export async function withWaitingLine(result, name, args, store) {
+  if (!result || result.isError || isConsoleActor(store?.actor) || store?.actor?.helper) return result;
+  // A check lists every item already.
+  if (args?.check === true || args?.check === "true") return result;
+  if (typeof store?.objectMail?.waiting !== "function") return result;
+  try {
+    const bots = await boundBotsOf(store);
+    const bot = await namedBotOf(bots, args, store);
+    if (bot === null) return result;
+    const line = waitingLine(bot, await store.objectMail.waiting(bot));
+    return line ? withChaosLines(result, `\n${line}`) : result;
+  } catch {
+    return result;
+  }
+}

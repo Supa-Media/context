@@ -25,14 +25,20 @@ export function objectFirstBots(options) {
         return null;
       }
     },
-    /** A bot's check-in (`workspaceStore/botInbox.js`): `{items}` it may read, or null where unserved. */
-    async check(bot) {
+    /**
+     * A bot's check-in (`workspaceStore/botInbox.js`): `{items, previousAt, cursor, missed?}` it may read, or null where
+     * unserved. `waitMs` holds it until something new is owed; `after` is an earlier answer's cursor
+     * (`workspaceStore/serveBotCheck.js`).
+     */
+    async check(bot, { after = null, waitMs = 0, fullAfterMs = null } = {}) {
       if (typeof client.botsCheck !== "function") return null;
       try {
-        const answer = await client.botsCheck({ ...judged, bot });
+        const answer = await client.botsCheck({ ...judged, bot, after, waitMs, fullAfterMs });
         if (answer?.served !== true) return null;
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt };
+        const cursor = Number.isSafeInteger(answer.cursor) && answer.cursor >= 0 ? answer.cursor : null;
+        const missed = answer.missed && Array.isArray(answer.missed.lines) ? { lines: answer.missed.lines, more: Number(answer.missed.more) || 0 } : null;
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}) };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;

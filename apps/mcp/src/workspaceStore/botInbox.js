@@ -48,7 +48,8 @@ export const BOT_INBOX_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 export const MAX_PER_BOT = 50;
 /** Bots whose last check-in is kept; anyone who may read can check in under a name, so the oldest go first. */
 export const MAX_CHECKS = 200;
-export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine", "comment"]);
+/** `doc`: an ask written in a note's body or a comment, `@bot` with a time (agent mail v2 change 6, `docAsks.js`). */
+export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine", "comment", "doc"]);
 
 /**
  * Whether an inbox row is owed an answer by its bot, the one rule every count reads (counts, check, the scorecard's
@@ -58,7 +59,7 @@ export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine", "comment"]);
  */
 export function isOwedAsk(row) {
   if (row === null || typeof row !== "object") return false;
-  if (row.kind === "routine" || row.kind === "comment") return true;
+  if (row.kind === "routine" || row.kind === "comment" || row.kind === "doc") return true;
   if (row.kind !== "mail") return false;
   if (helperOfNote(row.note) !== null) return false;
   if (row.addressed === "one") return true;
@@ -100,6 +101,12 @@ function moveLegacyQueue(sql) {
   }
   sql.exec(`DROP TABLE ${LEGACY_TABLE}`);
   return moved;
+}
+
+/** `due`: when an ask is due, epoch ms, or null when it names no time (a doc ask always does, change 6). */
+function addDueColumn(sql) {
+  const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_bot_asks')")).map((column) => column.name);
+  if (!columns.includes("due")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN due INTEGER");
 }
 
 /** `ask`: 1 when a line waiting there asked for an answer (`[ask]`), kept until the bot answers in that note. */
@@ -156,6 +163,7 @@ const answeredIn = (thread) => (row) => thread === null || row.kind !== "mail" |
  */
 export function botInbox(sql, { rows = null, now = Date.now } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
+  addDueColumn(sql);
   const events = botEvents(sql, { now });
   moveLegacyQueue(sql);
 
@@ -180,7 +188,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
      * (`isOwedAsk`) is kept; every line is still logged as asked, since the scorecard counts the notes too. A new line
      * in the thread of a legacy row makes it a v2 ask, its clock starting with that line.
      */
-    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null }) {
+    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null, threadKey = null, due = null }) {
       if (typeof bot !== "string" || bot === "" || typeof note !== "string" || note === "" || !BOT_INBOX_KINDS.includes(kind)) return;
       const name = mailJoinName(bot);
       const when = Number.isFinite(at) ? Math.min(at, now()) : now();
@@ -188,13 +196,16 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       // A new line is to one bot or to everyone; only a row kept before `addressed` was may be null.
       const mailAddressed = kind === "mail" ? (addressed === "one" ? "one" : "everyone") : null;
       const askFlag = ask === true || addressed === "one" ? 1 : 0;
-      const itemThread = (kind === "comment" || kind === "mail") ? threadOf(thread) : null;
+      const itemThread = (kind === "comment" || kind === "mail" || kind === "doc") ? threadOf(thread) : null;
+      // A doc ask is one row per line or comment it was read from (`docAsks.js`), keyed by that, not by a mail thread.
+      const rowThreadKey = kind === "doc" ? String(threadKey ?? "") : itemThread ?? "";
+      const dueAt = Number.isFinite(due) ? Number(due) : null;
       if (isOwedAsk({ kind, note, addressed: mailAddressed, ask: askFlag })) {
         sql.exec(
-          "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0",
+          "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due)",
           name,
           key,
-          itemThread ?? "",
+          rowThreadKey,
           noteId,
           note,
           kind,
@@ -204,6 +215,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
           askFlag,
           itemThread,
           mailAddressed,
+          dueAt,
         );
       }
       events.record({ bot: name, event: "asked", noteKey: key, note, mailKind: kind === "routine" ? "routine" : ask === true ? "ask" : "note", addressed: kind === "routine" ? null : addressed, from, at: when });
@@ -222,6 +234,20 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
         drop(row);
         events.record({ bot: name, event: "answered", noteKey: key, note: row.note, mailKind: mailKindOf(row), at });
       }
+    },
+    /**
+     * A doc ask (`docAsks.js`) left its note: its line was ticked, struck, edited or removed, its comment thread was
+     * resolved, or its bot answered in that thread. Only that one row goes, logged as closed by the doc.
+     */
+    dropDoc(bot, { noteId = null, note = "" }, threadKey) {
+      const name = mailJoinName(bot);
+      const key = keyOf(noteId, note);
+      const gone = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ? AND kind = 'doc'", name, key, String(threadKey ?? "")));
+      for (const row of gone) {
+        drop(row);
+        events.record({ bot: name, event: "closed", noteKey: key, note: row.note, mailKind: "ask", by: "doc", at: now() });
+      }
+      return { closed: gone.length };
     },
     /**
      * The ask `bot` was sent here at `at` is closed by finished work (`askUntil.js`): the item goes, or, when newer lines
@@ -306,9 +332,10 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
           continue;
         }
         if (!sees(path) || !isOwedAsk({ ...row, note: path })) continue;
-        const threaded = (row.kind === "comment" || row.kind === "mail") && typeof row.thread === "string" && row.thread !== "";
         const legacy = Number(row.legacy ?? 0) === 1;
-        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}) });
+        const threaded = (row.kind === "comment" || row.kind === "mail" || row.kind === "doc") && typeof row.thread === "string" && row.thread !== "";
+        const due = row.due === null || row.due === undefined ? null : Number(row.due);
+        items.push({ kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: row.kind === "mail" || row.kind === "doc", ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}) });
       }
       return items;
     },

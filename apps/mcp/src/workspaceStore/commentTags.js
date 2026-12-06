@@ -211,7 +211,9 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
       const prior = thread.events.slice(0, index).filter((each) => each.kind === "comment");
       const earlier = prior.map((each) => authorKey(each.author, botOfTag)).filter((who) => who !== null);
       const first = prior.length === 0;
-      const owner = first && reach !== null ? reach.owner(row.path, botOfTag) : null;
+      // The owner hears of a new thread, and of every comment that tags nobody (agent mail v2 change 6: "Untagged
+      // comments on a note reach its owner"), unless they muted the thread or unsubscribed from the note.
+      const owner = (first || tags.length === 0) && reach !== null ? reach.owner(row.path, botOfTag) : null;
       if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, thread: thread.id }), where)) return;
     }
   }

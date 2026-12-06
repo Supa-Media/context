@@ -35,8 +35,9 @@ const quoted = (value) => JSON.stringify(value);
 const routineName = (path) => withoutTextExtension(String(path).split("/").pop());
 
 /** One item as a line: paths, names and times only, whatever else the item carries. */
-function itemLine(item) {
-  if (item.kind === "comment") return commentLine(item);
+function itemLine(item, now = Date.now()) {
+  if (item.kind === "comment") return commentLine(item, now);
+  if (item.kind === "doc") return docLine(item, now);
   if (item.kind === "routine") return `- routine ${routineName(item.note)}${typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : ""}: ${item.note}`;
   const sender = typeof item.from === "string" && item.from !== "" ? ` from ${item.from}` : "";
   const at = when(item.at);
@@ -47,11 +48,47 @@ function itemLine(item) {
   return `- ${item.ask === true ? "ask (answer or close it)" : "mail"}${sender}${at ? `, ${at}` : ""}${area}: ${item.note}${thread}${legacy}`;
 }
 
+/** A due time as people read it here, in Eastern time (the doc keeps due times in ET), and whether it has passed. */
+export function dueWords(due, now = Date.now()) {
+  if (typeof due !== "number" || !Number.isFinite(due)) return "";
+  const shown = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(due)).replace(/,/g, "");
+  return `, due ${shown} ET${due < now ? " OVERDUE" : ""}`;
+}
+
+/**
+ * An ask written in a note (agent mail v2 change 6, `workspaceStore/docAsks.js`): a line or comment that tagged the bot
+ * with a time. Its words are the note's, so only the path, the thread and the due time come here; the bot opens it.
+ */
+function docLine(item, now) {
+  const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
+  const where = thread === null ? "a line in the note" : `comment thread ${thread}`;
+  const how = thread === null ? "tick or remove the line when it is done, or close it" : "reply in that thread, or resolve it";
+  return `- ask from a doc (${where})${dueWords(item.due, now)}: ${item.note}
+  ${how}`;
+}
+
+/**
+ * Comment items and doc asks from the same comment thread are one item: the comment's line, with the ask's due time.
+ */
+export function mergeDocAsks(items) {
+  const comments = new Map(items.filter((item) => item.kind === "comment" && typeof item.thread === "string").map((item) => [`${item.note}|${item.thread}`, item]));
+  const out = [];
+  for (const item of items) {
+    const twin = item.kind === "doc" && typeof item.thread === "string" ? comments.get(`${item.note}|${item.thread}`) : undefined;
+    if (twin === undefined) {
+      out.push(item);
+      continue;
+    }
+    if (typeof item.due === "number" && (typeof twin.due !== "number" || item.due < twin.due)) twin.due = item.due;
+  }
+  return out;
+}
+
 /**
  * A comment that tagged the bot: who, when, the note and the thread, and the words that tagged it, which the workspace
  * object read from a note this connection may read (`workspaceStore/commentTags.js`), and how to answer in the thread.
  */
-function commentLine(item) {
+function commentLine(item, now = Date.now()) {
   const sender = typeof item.from === "string" && item.from !== "" ? ` by ${item.from}` : "";
   const at = when(item.at);
   const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
@@ -63,12 +100,61 @@ function commentLine(item) {
   const overdue = item.overdue === true ? " OVERDUE (untouched 4h+)" : "";
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
-  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
+  return `- ${via ? "mentioned" : "tagged"} in a comment${via}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
-export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf) {
+/** The longest a check-in is held, in seconds (`workspaceStore/botCursor.js` `MAX_CHECK_WAIT_MS`). */
+export const MAX_CHECK_WAIT_S = 120;
+
+/** `wait` and `cursor` as a bot passes them: `{waitMs, after}`, or `{error}`. Some apps send numbers as text. */
+function holdOptions({ wait = undefined, cursor = undefined } = {}) {
+  let waitMs = 0;
+  if (wait !== undefined && wait !== null && wait !== "") {
+    const seconds = Number(wait);
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > MAX_CHECK_WAIT_S) return { error: `invalid: wait is seconds to hold the check-in, 0 to ${MAX_CHECK_WAIT_S}` };
+    waitMs = Math.round(seconds * 1000);
+  }
+  let after = null;
+  if (cursor !== undefined && cursor !== null && cursor !== "") {
+    const text = String(cursor).trim();
+    if (!/^\d{1,15}$/.test(text)) return { error: "invalid: cursor is the cursor your last check-in ended with, e.g. \"1234\"" };
+    after = Number(text);
+  }
+  return { waitMs, after };
+}
+
+/** A line the log no longer queues: what reached the bot since its cursor, and how it left. */
+function missedLine(line) {
+  const sender = typeof line.from === "string" && line.from !== "" ? ` from ${line.from}` : "";
+  const at = when(line.at);
+  const state = line.state === "answered" ? "answered" : line.state === "closed" ? "closed" : "dropped from your queue unanswered (open it)";
+  return `- ${line.kind === "routine" ? `routine ${routineName(line.note)}` : "ask"}${sender}${at ? `, ${at}` : ""}, ${state}: ${line.note}`;
+}
+
+/** The lines a catch-up adds, or none. */
+function missedLines(missed) {
+  const lines = Array.isArray(missed?.lines) ? missed.lines.filter((line) => line && typeof line.note === "string") : [];
+  if (lines.length === 0) return [];
+  const more = Number(missed.more) > 0 ? ` (the newest ${lines.length}; ${missed.more} more before them)` : "";
+  return [`Since your cursor, no longer waiting${more}:`, ...lines.map(missedLine)];
+}
+
+/** The line every answer ends with: the cursor to pass back next time. */
+const cursorLine = (cursor) => (Number.isSafeInteger(cursor) ? `cursor: ${quoted(String(cursor))} (pass it back as cursor on your next check-in to catch up on anything you miss)` : null);
+
+/** `result` with `line` added to its last text, for the full answer a first check-in gets. */
+function withLine(result, line) {
+  if (line === null || !Array.isArray(result?.content)) return result;
+  const last = result.content.length - 1;
+  if (last < 0 || result.content[last]?.type !== "text") return result;
+  return { ...result, content: [...result.content.slice(0, last), { ...result.content[last], text: `${result.content[last].text}\n\n${line}` }] };
+}
+
+export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf, hold = {}) {
   const bot = String(rawBot ?? "").trim();
   if (!bot || bot.length > 80) return toolError('invalid: for must be the bot checking in, e.g. "Grok Bot"');
+  const options = holdOptions(hold);
+  if (options.error) return toolError(options.error);
   const everything = `orient { for: ${quoted(bot)} }`;
   // Only that bot's own connection records a check-in (`recordCheckIn`). Anyone else gets the read-only answer, and
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
@@ -82,23 +168,30 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   let answer = null;
   try {
-    answer = checkable ? await store.objectBots.check(boundMail) : null;
+    // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
+    answer = checkable ? await store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS }) : null;
   } catch {
     answer = null;
   }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
+  const cursor = cursorLine(answer.cursor);
   // A first check-in, or one after a long gap (null: never; undefined: an object that doesn't say), gets everything.
-  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return await full();
-  const items = answer.items.filter((item) => item && typeof item.note === "string");
-  if (items.length === 0) return toolText("Nothing new. Check again in 5 minutes.");
+  if (full !== null && (answer.previousAt === null || (typeof answer.previousAt === "number" && now - answer.previousAt > FULL_AFTER_MS))) return withLine(await full(), cursor);
+  const items = mergeDocAsks(answer.items.filter((item) => item && typeof item.note === "string").map((item) => ({ ...item })));
+  const missed = missedLines(answer.missed);
+  if (items.length === 0 && missed.length === 0) {
+    const nothing = options.waitMs > 0 ? `Nothing new in ${Math.round(options.waitMs / 1000)} seconds. Check in again with wait and this cursor.` : "Nothing new. Check again in 5 minutes.";
+    return toolText([nothing, ...(cursor ? [cursor] : [])].join("\n"));
+  }
   return toolText(
     [
-      `${items.length} new for ${bot}:`,
-      ...items.map(itemLine),
+      ...(items.length ? [`${items.length} new for ${bot}:`, ...items.map((item) => itemLine(item, now))] : [`Nothing waiting for ${bot} now.`]),
+      ...missed,
       // The threads those lines moved, with how each stands (`mailThreads.js`, draft 3 §3).
       ...(await threadsMovedLines(store, items.map((item) => item.note), { since: answer.previousAt ?? null, now })),
       `Read one: fetch { id: "<path>", args: { mail: true } }, or its whole area first: orient { area: "<area>" }. Everything: ${everything}.`,
       CHECK_ANSWER_LINE,
+      ...(cursor ? [cursor] : []),
     ].join("\n"),
   );
 }

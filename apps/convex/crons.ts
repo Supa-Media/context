@@ -229,6 +229,13 @@ crons.interval(
   {},
 );
 
+/**
+ * Fold finished days' usage counter shards back into one row per key
+ * (`functions/usageFold.ts`). Totals are unchanged; it only stops the admin
+ * reports reading up to eight rows per counter for days nobody writes.
+ */
+crons.interval("fold past usage counter shards", { hours: 1 }, internal.functions.usageFold.foldPastShards, {});
+
 crons.interval(
   "sweep hourly usage past its retention",
   { hours: 1 },
