@@ -18,7 +18,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -114,4 +114,117 @@ test("no token at all leaves auto-merge to the authors", () => {
   const { out, failed } = sweep("", { token: "" });
   assert.equal(failed, false);
   assert.match(out, /no GH_ADMIN_TOKEN; auto-merge left to authors/);
+});
+
+/**
+ * Auto-merge that is on but never fires (context#306, tex#517): the sweep merges a clean pull request itself once
+ * every required check has been green for 10+ minutes. This stub answers each `gh api` read from a JSON fixture and
+ * applies the workflow's own `--jq` filter to it with real jq, so the selection (holds, forks, jewunetie) is tested
+ * as written, not restated.
+ */
+function stallSweep({ pr = {}, mergeable = "clean", required = ["Fast repository guards", "required gate (ci)"], checks = [] } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "stall-"));
+  const head = "0123456789abcdef0123456789abcdef01234567";
+  const pull = {
+    number: 9,
+    draft: false,
+    auto_merge: { merge_method: "squash" },
+    user: { login: "some-agent" },
+    labels: [],
+    head: { sha: head, repo: { full_name: "owner/repo" } },
+    base: { repo: { full_name: "owner/repo" } },
+    ...pr,
+  };
+  writeFileSync(join(dir, "pulls.json"), JSON.stringify([pull]));
+  writeFileSync(join(dir, "pr.json"), JSON.stringify({ number: 9, mergeable_state: mergeable }));
+  writeFileSync(join(dir, "branch.json"), JSON.stringify({ protection: { required_status_checks: { contexts: required } } }));
+  writeFileSync(join(dir, "checks.json"), JSON.stringify({ check_runs: checks }));
+  writeFileSync(join(dir, "timeline.json"), "[]");
+  const gh = join(dir, "gh");
+  writeFileSync(
+    gh,
+    [
+      "#!/usr/bin/env bash",
+      'if [ "$1 $2" = "pr merge" ]; then echo "MERGE-CALLED $*"; exit 0; fi',
+      'method=GET; expr="."; path=""; shift',
+      'while [ $# -gt 0 ]; do case "$1" in -X) method="$2"; shift 2;; --jq) expr="$2"; shift 2;; --paginate) shift;; -f) shift 2;; *) path="$1"; shift;; esac; done',
+      `if [ "$method" = "PUT" ]; then echo "MERGE-PUT $path $*" >> "${dir}/merges"; exit 0; fi`,
+      'case "$path" in',
+      '  *"/pulls?"*) file=pulls.json;;',
+      '  */timeline*) file=timeline.json;;',
+      '  */branches/main) file=branch.json;;',
+      '  */check-runs*) file=checks.json;;',
+      '  */pulls/*) file=pr.json;;',
+      '  *) echo "unexpected gh $path" >&2; exit 1;;',
+      "esac",
+      `jq -r "$expr" "${dir}/$file"`,
+    ].join("\n"),
+    "utf8",
+  );
+  chmodSync(gh, 0o755);
+  const script = join(dir, "sweep.sh");
+  writeFileSync(script, sweepScript(), "utf8");
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: "fake-token", GITHUB_REPOSITORY: "owner/repo" };
+  const merges = () => (existsSync(join(dir, "merges")) ? readFileSync(join(dir, "merges"), "utf8") : "");
+  try {
+    const out = execFileSync("bash", [script], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
+    return { out: out + merges(), failed: false, head };
+  } catch (error) {
+    return { out: `${error.stdout ?? ""}${error.stderr ?? ""}${merges()}`, failed: true, head };
+  }
+}
+
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
+const run = (name, { conclusion = "success", status = "completed", started = 20, done = 12 } = {}) => ({
+  name,
+  status,
+  conclusion: status === "completed" ? conclusion : null,
+  started_at: minutesAgo(started),
+  completed_at: status === "completed" ? minutesAgo(done) : null,
+});
+const allGreen = (done = 12) => [run("Fast repository guards", { done }), run("required gate (ci)", { done }), run("Not required", { conclusion: "failure" })];
+
+test("a clean pull request with auto-merge on and every required check green 10+ minutes is merged at its head", () => {
+  const { out, failed, head } = stallSweep({ checks: allGreen() });
+  assert.equal(failed, false, out);
+  assert.match(out, /MERGE-PUT repos\/owner\/repo\/pulls\/9\/merge/);
+  assert.match(out, new RegExp(`#9: auto-merge stalled .*merged at ${head.slice(0, 7)}`));
+  assert.match(sweepScript(), /-f sha="\$sha"/, "the merge is pinned to the head that was checked");
+});
+
+test("required checks green for under 10 minutes are left to auto-merge", () => {
+  const { out } = stallSweep({ checks: allGreen(4) });
+  assert.match(out, /#9: auto-merge on, clean, green for under 10 minutes/);
+  assert.doesNotMatch(out, /MERGE-PUT/);
+});
+
+test("a missing, running or red required check is never merged", () => {
+  for (const checks of [
+    [run("Fast repository guards")],
+    [run("Fast repository guards"), run("required gate (ci)", { status: "in_progress" })],
+    [run("Fast repository guards"), run("required gate (ci)", { conclusion: "failure" })],
+    // An older green attempt does not cover a newer red one.
+    [run("Fast repository guards"), run("required gate (ci)", { started: 30 }), run("required gate (ci)", { conclusion: "failure", started: 15 })],
+  ]) {
+    const { out } = stallSweep({ checks });
+    assert.doesNotMatch(out, /MERGE-PUT/, JSON.stringify(checks));
+  }
+});
+
+test("a newer green attempt covers an older red one", () => {
+  const checks = [run("Fast repository guards"), run("required gate (ci)", { conclusion: "failure", started: 40, done: 35 }), run("required gate (ci)", { started: 20 })];
+  assert.match(stallSweep({ checks }).out, /MERGE-PUT/);
+});
+
+test("a pull request that is not clean, held, from a fork or jewunetie's is not merged by the stall sweep", () => {
+  for (const options of [
+    { mergeable: "blocked" },
+    { pr: { labels: [{ name: "hold:steve:2026-12-07" }] } },
+    { pr: { head: { sha: "f".repeat(40), repo: { full_name: "someone/fork" } } } },
+    { pr: { user: { login: "jewunetie" } } },
+    { required: [] },
+  ]) {
+    const { out } = stallSweep({ ...options, checks: allGreen() });
+    assert.doesNotMatch(out, /MERGE-PUT/, JSON.stringify(options));
+  }
 });
