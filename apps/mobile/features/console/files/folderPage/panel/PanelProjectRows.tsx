@@ -39,8 +39,10 @@ import { faceFor } from "../taskFace";
 import { textOf, type ItemActions } from "../items";
 import { planGroupDrop, runGroupDrop, type GroupDropRun } from "../projects/dropPlans";
 import { rankedBy } from "../projects/rankMoves";
-import { daysAgo, healthOf, prsOf } from "../projects/projectFilters";
-import { Pill } from "../../../../design/components/Pill";
+import { daysAgo, healthOf } from "../projects/projectFilters";
+import { Pill, type PillTone } from "../../../../design/components/Pill";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
+import { prRefsOf, usePrStates, type PrInfo, type PrState } from "../projects/prState";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
 
@@ -216,12 +218,29 @@ export function ProjectHealthLine({ item, now }: { item: FolderItem; now: number
   );
 }
 
+/** How a pull request's state is drawn: merged is done, held is stopped, the rest are words. */
+const STATE_TONE: Record<PrState, { tone: PillTone; dashed?: boolean }> = {
+  open: { tone: "neutral" },
+  draft: { tone: "neutral", dashed: true },
+  held: { tone: "crit" },
+  merged: { tone: "ok" },
+  closed: { tone: "neutral" },
+  unknown: { tone: "neutral", dashed: true },
+};
+
+/** Turns the GitHub state on where no flag can be read (the e2e fixture, `&prstate=1`). */
+export const prStateLook = { forced: false };
+
 /** The project's latest update and the pull requests it names, after its values. */
 export function ProjectLinks({ item }: { item: FolderItem }) {
   const styles = useThemedStyles(makeStyles);
+  // Steve Jobs, 2026-12-06: each pull request's state from GitHub, staff first (`projects.pr-state`).
+  const flagged = useFlagWhereConnected("projects.pr-state");
+  const live = flagged || prStateLook.forced;
   const latest = textOf(item.properties, "update") || textOf(item.properties, "next");
-  const prs = prsOf(item);
-  if (latest === "" && prs.length === 0) return null;
+  const refs = useMemo(() => prRefsOf(item.properties), [item.properties]);
+  const infos = usePrStates(refs, live);
+  if (latest === "" && refs.length === 0) return null;
   return (
     <View style={styles.links}>
       {latest === "" ? null : (
@@ -229,18 +248,34 @@ export function ProjectLinks({ item }: { item: FolderItem }) {
           {`${textOf(item.properties, "update") ? "Latest update" : "Next"}: ${latest}`}
         </Text>
       )}
-      {prs.length === 0 ? null : (
+      {refs.length === 0 ? null : (
         <View style={styles.section} testID="task-panel-prs">
           <Text variant="tree" style={styles.head}>
-            {`Pull requests · ${prs.length}`}
+            {live ? `Pull requests · ${refs.length} · live state` : `Pull requests · ${refs.length}`}
           </Text>
-          {prs.map((pr) => (
-            <Text key={pr} variant="tree" style={styles.value}>
-              {`#${pr}`}
-            </Text>
+          {infos.map((pr) => (
+            <PrLine key={`${pr.repo ?? ""}#${pr.number}`} pr={pr} live={live} />
           ))}
         </View>
       )}
+    </View>
+  );
+}
+
+function PrLine({ pr, live }: { pr: PrInfo; live: boolean }) {
+  const styles = useThemedStyles(makeStyles);
+  const look = STATE_TONE[pr.state];
+  return (
+    <View style={styles.prLine} testID="task-panel-pr">
+      <Text variant="tree" style={styles.prNumber}>{`#${pr.number}`}</Text>
+      <Text variant="tree" style={styles.prTitle} numberOfLines={1}>
+        {pr.title}
+      </Text>
+      {live ? (
+        <Pill tone={look.tone} dashed={look.dashed === true} testID="task-panel-pr-state">
+          {pr.state === "unknown" ? (pr.repo === null ? "no repo:" : "unknown") : pr.state}
+        </Pill>
+      ) : null}
     </View>
   );
 }
@@ -253,4 +288,7 @@ const makeStyles = (colors: Colors) =>
     links: { gap: space.x4 },
     section: { gap: 2 },
     head: { color: colors.muted, fontWeight: "600", paddingBottom: space.x1 },
+    prLine: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28 },
+    prNumber: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
+    prTitle: { flex: 1, minWidth: 0, color: colors.text },
   });
