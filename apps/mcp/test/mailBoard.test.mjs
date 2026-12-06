@@ -13,7 +13,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import board from "../../../packages/shared/src/mailBoard.cjs";
 import { boardSendRefusal, withBoardPruned } from "../src/tools/notes/mailBoard.js";
 import { boardWatch, BOARD_FIRST_SEEN_FRESH_MS } from "../src/workspaceStore/boardWatch.js";
-import { botInbox } from "../src/workspaceStore/botInbox.js";
+import { botInbox, isOwedAsk } from "../src/workspaceStore/botInbox.js";
 
 let DatabaseSync = null;
 try {
@@ -140,8 +140,15 @@ test("a mention reaches the bot's check-in and its webhook, once, in the post's 
   assert.equal(told[0].note, "board.md");
   assert.equal(told[0].from, "@nora");
   assert.equal(Object.keys(told[0]).includes("text"), false, "never the post's words");
-  // A board post is an FYI: the wake is all, never an owed ask that could escalate or dead-letter.
-  assert.equal(inbox.check("ops-bot").length, 0);
+  const items = inbox.check("ops-bot");
+  assert.equal(items.length, 1);
+  assert.equal(items[0].note, "board.md");
+  assert.equal(items[0].kind, "board");
+  assert.equal(items[0].ask, false);
+  // A board post is an FYI: listed, never owed, so it is not counted as waiting, wakes no alarm, never escalates.
+  assert.deepEqual(inbox.counts().filter((row) => row.bot === "ops-bot"), []);
+  assert.deepEqual(inbox.unread(0), []);
+  assert.equal(isOwedAsk({ kind: "board", note: "board.md", ask: 0, addressed: null }), false);
   // Saved again: nobody is told twice.
   save("b1", "board.md", `${text}\n`);
   assert.equal(told.length, 1);
@@ -173,18 +180,19 @@ test("a person, Tex, the writer and any other note tell nobody here", { skip }, 
   assert.equal(told.length, 0);
 });
 
-test("a board first seen tells only the last hour, and a reply there queues nothing", { skip }, () => {
+test("the bot's reply in the thread answers its item; a board first seen tells only the last hour", { skip }, () => {
   const { told, inbox, save, tick } = world();
   const old = post("# Board\n", { at: iso(NOW - BOARD_FIRST_SEEN_FRESH_MS - 60_000), from: "@nora", to: "everyone", text: "@keeper old" });
   const asked = iso(NOW - 60_000);
   const text = post(old, { at: asked, from: "@nora", to: "everyone", text: "@ops-bot new" });
   save("b1", "board.md", text);
   assert.deepEqual(told.map((each) => each.bot), ["ops-bot"]);
-  assert.equal(inbox.check("ops-bot").length, 0);
+  assert.equal(inbox.check("ops-bot").length, 1);
   tick(60_000);
+  // A line of its own in another thread answers nothing there (clear per thread, change 2).
   const elsewhere = post(text, { at: iso(NOW + 20_000), from: "ops-bot", app: "Claude", to: "everyone", text: "unrelated" });
   save("b1", "board.md", elsewhere);
-  assert.equal(told.length, 1);
+  assert.equal(inbox.check("ops-bot").length, 1);
   save("b1", "board.md", post(elsewhere, { at: iso(NOW + 30_000), from: "ops-bot", app: "Claude", to: "everyone", text: "watching", replyTo: asked }));
   assert.equal(inbox.check("ops-bot").length, 0);
 });
