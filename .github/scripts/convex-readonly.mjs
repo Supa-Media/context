@@ -162,7 +162,7 @@ function parseJsonl(text) {
  * operation kind, three numbers and the store-write counts per fixed category are taken out; the rest of a log line
  * is never read further, let alone printed.
  */
-const PUT_CATEGORIES = new Set(["gmail_cache", "communications", "collaboration", "search", "context_other", "note", "file"]);
+const PUT_CATEGORIES = new Set(["gmail_cache", "communications", "collaboration", "search", "context_other", "mail_attachment_manifest", "mail_attachment", "note", "file"]);
 function egressCounts(event) {
   const out = [];
   const lines = Array.isArray(event.logLines) ? event.logLines : [];
