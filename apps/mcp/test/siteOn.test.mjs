@@ -120,3 +120,29 @@ test("turning the site on is judged as publishing to anyone", async () => {
   assert.equal(widening.audience, "anyone");
   assert.equal(widening.summary, "turn on the website and publish it with the page website/serve.md");
 });
+
+const FOLDER_PAGE = ["---", "title: Serve", "folder: 2-areas", "---", "", FORM].join("\n");
+const PLAIN_PAGE = ["---", "title: Serve", "nav: 1", "---", "", FORM].join("\n");
+const BODY_FOLDER = ["---", "title: Serve", "---", "", FORM, "", "folder: 2-areas is where we keep these", ""].join("\n");
+
+test("a form's page that names a folder is refused: the folder would publish too", async () => {
+  const { store, calls } = storeWith({ "website/serve.md": FOLDER_PAGE });
+  const result = await call(store, { action: "on", form: "website/serve.md" });
+  assert.equal(result.isError, true);
+  assert.match(text(result), /names a folder/);
+  assert.equal(calls.length, 0);
+});
+
+test("a page with frontmatter and no folder line still turns the site on", async () => {
+  const { store, calls } = storeWith({ "website/serve.md": PLAIN_PAGE });
+  const result = await call(store, { action: "on", form: "website/serve.md" });
+  assert.notEqual(result.isError, true);
+  assert.deepEqual(calls, [{ action: "on", form: "website/serve.md" }]);
+});
+
+test("a folder line below the frontmatter is not the site's folder line", async () => {
+  const { store, calls } = storeWith({ "website/serve.md": BODY_FOLDER });
+  const result = await call(store, { action: "on", form: "website/serve.md" });
+  assert.notEqual(result.isError, true);
+  assert.deepEqual(calls, [{ action: "on", form: "website/serve.md" }]);
+});

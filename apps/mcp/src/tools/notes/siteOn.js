@@ -23,6 +23,27 @@ import { toolError, toolText } from "../results.js";
 /** A form's page, as the site names it. */
 const FORM_PAGE = /^website\/[^\0]{1,300}\.md$/;
 
+/**
+ * Whether the page's front matter carries a `folder:` line.
+ *
+ * A site page that names a folder publishes that folder's notes beside it
+ * (`packages/shared/src/websiteFolders.ts`, `websiteFolderReference`), so such
+ * a page is not the form-only start this action is bounded to: the website
+ * folder holding nothing but the form says nothing about the folder the form's
+ * own page names. Checked on the line's presence, not on whether that helper
+ * would accept the value, so the two drifting apart can only refuse more.
+ * Front matter only, as the helper reads: a `folder:` line in the body or in
+ * the form block publishes nothing and is left alone.
+ */
+export function namesAFolder(text) {
+  const normalized = String(text ?? "").replace(/\r\n?/g, "\n");
+  if (!normalized.startsWith("---\n")) return false;
+  const lines = normalized.split("\n");
+  const closing = lines.indexOf("---", 1);
+  if (closing < 0) return false;
+  return lines.slice(1, closing).some((line) => /^folder:/.test(line));
+}
+
 export const SWITCH_OFF =
   "an agent can't turn the website on here: only the workspace's owner can, in the app's Website settings.";
 
@@ -40,6 +61,13 @@ export async function formPageFor(store, form, { scope, rules, overrides }) {
   if (!opened.ok) return { refusal: toolError(`${path} is encrypted, so it can't be the website's page`) };
   if (!parseFormBlocks(opened.text).some((block) => block.config)) {
     return { refusal: toolError(`${path} carries no form, and this turns the site on only for a form; add the form block first`) };
+  }
+  if (namesAFolder(opened.text)) {
+    return {
+      refusal: toolError(
+        `${path} names a folder in its front matter, and turning the site on would publish that folder's notes to anyone beside the form. Take the folder: line off the page, or ask the workspace's owner to turn the site on in the app's Website settings.`,
+      ),
+    };
   }
   return { path };
 }
