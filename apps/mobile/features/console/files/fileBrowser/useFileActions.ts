@@ -256,6 +256,12 @@ export function useFileActions(deps: FileActionsDeps) {
       }),
     [noteVisibilityOn, objectMoves, setNoteVisibilityAction],
   );
+  // The workspace's agent proposals for its archive: the body when the door answered 200, else a failure the download names.
+  const readProposalsForExport = useCallback(async (id: string) => {
+    const answer = await objectMoves.proposalsForExport(id);
+    if (answer === null || answer.status !== 200) throw new Error("proposals unavailable");
+    return answer.body;
+  }, [objectMoves]);
   const setNoteGroupAction = useAction(api.functions.files.setNoteGroup);
   const setFolderGroupAction = useAction(api.functions.files.setFolderGroup);
   const setDirectoryVisibility = useAction(api.functions.files.setDirectoryVisibility);
@@ -264,7 +270,7 @@ export function useFileActions(deps: FileActionsDeps) {
   return {
     workspaceId, workspaceGenerationRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
-    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction,
+    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readProposalsForExport,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,

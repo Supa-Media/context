@@ -45,6 +45,7 @@ import { FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_PANEL_WIDTH, RANKED_WIDTH, RankedList } from "./projects/RankedList";
 import { columnDropFor } from "./projects/dropPlans";
 import { viewerHandle } from "./projects/rankMoves";
+import { useAgentProposals } from "./projects/useAgentProposals";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
@@ -364,6 +365,8 @@ export function FolderPage({
   const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage || drawsRedesign);
   // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
+  // Agents' pending changes on the Projects List, staff first (`projects.agent-proposals`, Steve Jobs, 2026-12-05).
+  const agentProposals = useAgentProposals(host?.workspaceId ?? null, folder, drawsRedesign);
   const projectWrites = drawsRedesign
     ? { items: projectItems, viewer, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
     : null;
@@ -682,7 +685,10 @@ export function FolderPage({
                     statusWords={GROUPS.flatMap((group) => list[group])}
                     doneWords={list.done.map((word) => word.toLowerCase())}
                     openPath={panel.path}
+                    proposals={agentProposals.view}
+                    say={(message) => host.tasks?.say(message)}
                   />
+                  {agentProposals.link}
                   </View>
                 </View>
               ) : (

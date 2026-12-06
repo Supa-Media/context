@@ -544,3 +544,4 @@ test/mailRoles.test.mjs
 test/mailRoleTo.test.mjs
 test/botHandover.test.mjs
 test/siteOn.test.mjs
+test/agentProposals.test.mjs

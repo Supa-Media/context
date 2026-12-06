@@ -98,7 +98,7 @@ function namespace() {
 }
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
 const PWID = "pAlice";
 const USER = "uAlice";
 const SLUG = "alice";
@@ -127,7 +127,7 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ notesHome = "object", flags = [APP_SAVES_FLAG] } = {}) {
+async function world({ notesHome = "object", flags = [APP_SAVES_FLAG], rows = [], notes = {} } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -152,13 +152,14 @@ async function world({ notesHome = "object", flags = [APP_SAVES_FLAG] } = {}) {
   await client.rules.put(RULES, "member");
   const object = ns.get(ns.idFromName(`workspace:${PWID}`));
   object.store.rows.pinWorkspace(PWID);
-  object.store.rows.put(ROWS);
+  object.store.rows.put([...ROWS, ...rows]);
   object.store.rows.putRules(RULES);
   object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "owner", groups: [], at: 1 }]);
   object.store.members.setHome("object");
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000001.md", "# Todo\n\nBuy milk.\n");
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000002.md", "# Daniel\n");
   await object.store.objects.put("notes/0199a000-0000-7000-8000-000000000003.md", "# Secret\n\nNot for members.\n");
+  for (const [key, text] of Object.entries(notes)) await object.store.objects.put(key, text);
   object.store.rows.markBackfilled(1);
   object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, notesHome), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
   return { ns, env, token, aiToken, object };
@@ -184,6 +185,13 @@ function withBucket(run) {
       if (request.method === "DELETE") {
         kept.delete(key);
         return new Response(null, { status: 204 });
+      }
+      // A listing (ListObjectsV2), for the records kept beside the notes (`.context/`), path-style: `/<bucket>/<key>`.
+      if (request.method === "GET" && url.searchParams.get("list-type") === "2") {
+        const bucketRoot = `/${key.split("/")[1]}/`;
+        const prefix = url.searchParams.get("prefix") ?? "";
+        const listed = [...kept.keys()].filter((each) => each.startsWith(bucketRoot + prefix)).map((each) => `<Contents><Key>${each.slice(bucketRoot.length)}</Key><Size>${kept.get(each).byteLength}</Size><ETag>"1"</ETag></Contents>`);
+        return new Response(`<ListBucketResult>${listed.join("")}<IsTruncated>false</IsTruncated></ListBucketResult>`, { status: 200 });
       }
       if (!kept.has(key)) return new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
       return new Response(request.method === "HEAD" ? null : kept.get(key), { status: 200, headers: { etag: `"${kept.size}"`, "content-length": String(kept.get(key).byteLength) } });
@@ -387,4 +395,46 @@ test("a line saved into a memo by anyone but its area's owner or delegate is ref
   const again = await open(w, "areas/mail/memo.md");
   const posted = await save(w, { path: "areas/mail/memo.md", text: `${again.body.text.replace(/```\n$/, "")}- 2026-11-30T11:00:00.000Z @alice to everyone: Tuesday.\n\`\`\`\n`, expectedEtag: again.body.etag });
   assert.equal(posted.status, 200, JSON.stringify(posted.body));
+}));
+
+// Agent proposals (`src/proposals/`, Steve Jobs 2026-12-05): with `projects.agent-proposals` on, an AI client's
+// change to a project's priority waits for a person, while the person's own save through this route lands at once.
+// End to end, so the flag is proven to reach the agent's write (`actorFor` carries it; `identity.cjs`).
+// Sabotage, confirmed: `flags` dropped from `actorFor` → the agent's write lands and this case fails.
+test("a person's write lands at once while an agent's change to a project's priority is held", { skip }, withBucket(async () => {
+  const key = "notes/0199a000-0000-7000-8000-000000000009.md";
+  const before = "---\nstatus: to do\npriority: 5\n---\n# Menu\n";
+  const w = await world({
+    flags: [APP_SAVES_FLAG, "projects.agent-proposals"],
+    rows: [
+      { id: "d-projects", path: "projects", kind: "folder", at: 5 },
+      { id: "f-menu", path: "projects/menu.md", kind: "file", at: 6, storageKey: key, noteId: "0199a000-0000-7000-8000-000000000009", etag: "e-menu" },
+    ],
+    notes: { [key]: before },
+  });
+  const rpc = async (token, name, args) => {
+    const response = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, token);
+    const raw = await response.text();
+    try { return JSON.parse(raw)?.result ?? JSON.parse(raw); } catch { return raw; }
+  };
+  const etagOf = async () => /etag: (\S+)/.exec((await rpc(w.aiToken, "read_note", { path: "projects/menu.md" }))?.content?.[0]?.text ?? "")?.[1];
+  const first = await etagOf();
+  assert.ok(first, "the agent reads the note");
+  const agent = await rpc(w.aiToken, "write_note", { path: "projects/menu.md", content: before.replace("priority: 5", "priority: 1"), expected_etag: first });
+  assert.match(agent?.content?.[0]?.text ?? JSON.stringify(agent), /proposed, waiting for a person: priority 1 \(was 5\)/, JSON.stringify(agent));
+  assert.equal(await stored(w, key), before, "the agent's change is held");
+  const mine = await rpc(w.aiToken, "agent_proposals", {});
+  assert.match(mine?.content?.[0]?.text ?? "", /priority 1 \(was 5\) · waiting for a person/);
+  // The app's own client cannot be reached by the agent's token.
+  const id = /id (p_[a-z0-9]{12})/.exec(agent.content[0].text)[1];
+  assert.equal((await send(w, `/@${SLUG}/files/proposals`, { id, action: "approve" }, w.aiToken)).status, 403);
+  // The person's save of the same field lands at once.
+  const opened = await open(w, "projects/menu.md");
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  const saved = await save(w, { path: "projects/menu.md", text: before.replace("priority: 5", "priority: 2"), expectedEtag: opened.body.etag });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.match(await stored(w, key), /priority: 2/);
+  // And the person answers the agent's proposal in the app.
+  const answered = await answer(await send(w, `/@${SLUG}/files/proposals`, { id, action: "decline", reason: "set by hand" }));
+  assert.deepEqual([answered.status, answered.body.status, answered.body.proposal.reason], [200, "declined", "set by hand"]);
 }));
