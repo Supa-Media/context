@@ -18,7 +18,6 @@ import {
   NoteCryptoError,
 } from "../encryption.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
-import { currentInObject, replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { toolError } from "../tools/results.js";
 
 /* ------------------------------ encryption ------------------------------- */
@@ -131,29 +130,11 @@ export async function generatedCollaborationBase(store, path, previousText) {
 }
 
 /**
- * `generatedCollaborationBase` for a note rewritten whole (`onlyCurrent`): read in its workspace object where the store
- * offers that, so the gateway holds the note's text rather than its whole editing history. `activity.md` is rewritten on
- * every reportable write and its history reached 10 MB; loading it here twice per write filled the gateway isolate
- * (`projects/context-mcp-memory`, 2026-12-05). Else the engine through the store, as before.
- */
-export async function generatedWholeBase(store, path, previousText) {
-  if (typeof previousText === "string" && collaborationSupported(store) &&
-      collaborationEligible(path, previousText)) {
-    return (await currentInObject(store, path)) ?? readCollaborationDocument(store, path);
-  }
-  return null;
-}
-
-/**
  * `onlyCurrent`: the body was built from the base's whole text, so a base something has moved past is a `CONFLICT`
  * for the caller to re-read and rebuild, never a merge. A character merge of two generated rewrites of the same
  * lines splices their words together (`activity.md`, Dec 1 UI audit: "Currdwaresor added favorite-epucisode").
  */
 export async function writeGeneratedNote(store, path, body, collaborationBase = null, { onlyCurrent = false } = {}) {
-  if (collaborationBase && onlyCurrent) {
-    // Saved in the workspace object where it can be (`replaceInObject.js`), the engine here only when it cannot.
-    return replaceNoteText(store, path, { expectedEtag: collaborationBase.etag, onlyCurrent: true, text: body });
-  }
   if (collaborationBase) {
     return replaceCollaborationText(store, path, {
       documentId: collaborationBase.documentId,
@@ -174,7 +155,7 @@ export async function writeGeneratedNote(store, path, body, collaborationBase = 
 export async function rewriteGeneratedNote(store, path, build) {
   for (let attempt = 1; ; attempt += 1) {
     const stored = await storedTextAt(store, path);
-    const collaborationBase = await generatedWholeBase(store, path, stored);
+    const collaborationBase = await generatedCollaborationBase(store, path, stored);
     const body = await build(collaborationBase?.text ?? stored);
     if (body === null) return null;
     try {
