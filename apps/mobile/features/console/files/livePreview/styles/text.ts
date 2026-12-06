@@ -1,4 +1,5 @@
 import { radii } from "../../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * Frontmatter, inline marks, code and its highlighting, html
  * previews, quotes and callouts, links, bullets and checkboxes.
@@ -210,11 +211,11 @@ export const textStyles = `
   padding: 0 10px;
   border-bottom: 1px solid var(--lp-line);
   font-family: var(--lp-body);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   color: var(--lp-muted);
   cursor: text;
 }
-.cm-lp-mock-name { font-family: var(--lp-mono); font-size: 11.5px; color: var(--lp-muted); }
+.cm-lp-mock-name { font-family: var(--lp-mono); font-size: ${typeScale.label}px; color: var(--lp-muted); }
 .cm-lp-mock-state { display: inline-flex; align-items: center; gap: 5px; }
 .cm-lp-mock-state::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--lp-ok); }
 .cm-lp-mock-state[data-state="still"]::before { background: var(--lp-warn); }
@@ -229,7 +230,7 @@ export const textStyles = `
   background: var(--lp-raised);
   color: var(--lp-content);
   font-family: var(--lp-body);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
 }
 .cm-lp-mock-stopped-card {
   display: flex;
@@ -253,14 +254,14 @@ export const textStyles = `
   color: var(--lp-heading);
   cursor: pointer;
 }
-.cm-lp-mock-loading { padding: 12px; color: var(--lp-muted); font-family: var(--lp-body); font-size: 12px; }
+.cm-lp-mock-loading { padding: 12px; color: var(--lp-muted); font-family: var(--lp-body); font-size: ${typeScale.meta}px; }
 .cm-lp-mock-gap {
   padding: 10px 12px;
   border: 1px dashed var(--lp-line-strong);
   border-radius: ${radii.card}px;
   color: var(--lp-muted);
   font-family: var(--lp-body);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
 }
 .cm-lp-mock-gap-name { font-family: var(--lp-mono); }
 .cm-lp-quote { color: var(--lp-muted); font-style: italic; }

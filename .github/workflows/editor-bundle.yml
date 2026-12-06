@@ -63,6 +63,7 @@ jobs:
             apps/mobile/features/design/tokens/colors.ts
             apps/mobile/features/design/tokens/landingColors.ts
             apps/mobile/features/design/tokens/radii.ts
+            apps/mobile/features/design/tokens/typeScale.ts
             apps/mobile/features/voice/**
             apps/mobile/package.json
             packages/drawings/**

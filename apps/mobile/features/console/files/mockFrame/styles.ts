@@ -34,7 +34,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
   height: 26px; padding: 0 9px;
   border: 1px solid ${colors.line}; border-radius: ${radii.sm}px;
   background: ${colors.surface}; color: ${colors.text};
-  ${family} font-size: 12px; font-weight: 600; cursor: pointer;
+  ${family} font-size: ${pointerType.meta}px; font-weight: 600; cursor: pointer;
 }
 .cm-lp-mock-toggle.is-on { background: ${colors.accent}; border-color: ${colors.accent}; color: ${colors.surface}; }
 .cm-lp-mock-kbd {
@@ -77,7 +77,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-mock.is-fullscreen .cm-lp-mock-stage { background: ${BACKDROP}; }
 .cm-lp-mock.is-fullscreen.is-commenting { grid-template-columns: minmax(0, 1fr) 300px; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-head { grid-column: 1 / -1; height: 44px; padding: 0 12px 0 16px; background: ${colors.surface2}; cursor: default; }
-.cm-lp-mock.is-fullscreen .cm-lp-mock-name { font-size: 12px; color: ${colors.text2}; }
+.cm-lp-mock.is-fullscreen .cm-lp-mock-name { font-size: ${pointerType.meta}px; color: ${colors.text2}; }
 .cm-lp-mock.is-fullscreen .cm-lp-mock-stage { grid-column: 1; grid-row: 2; min-height: 0; overflow: hidden; }
 /* The stage fills the window under the bar; the device is laid out in it (device.ts fullLayout). */
 .cm-lp-mock.is-fullscreen .cm-lp-mock-body { max-height: none; height: 100% !important; background: transparent; }
@@ -93,11 +93,11 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
   display: flex; flex-direction: column; grid-column: 2; grid-row: 2; min-height: 0;
   background: ${colors.surface}; border-left: 1px solid ${colors.line}; ${family}
 }
-.cm-lp-mock-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; flex-shrink: 0; padding: 0 16px; font-size: 13px; font-weight: 600; color: ${colors.text}; }
+.cm-lp-mock-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; flex-shrink: 0; padding: 0 16px; font-size: ${pointerType.ui}px; font-weight: 600; color: ${colors.text}; }
 .cm-lp-mock-panel-count { color: ${colors.muted}; font-weight: 500; }
 .cm-lp-mock-panel-slot { flex: 1; min-height: 0; overflow: auto; }
-.cm-lp-mock-panel .cm-lp-pin-list { padding: 0 8px 8px; font-size: 12.5px; }
-.cm-lp-mock-panel-foot { flex-shrink: 0; padding: 12px 16px; border-top: 1px solid ${colors.line}; color: ${colors.muted}; font-size: 11.5px; }
+.cm-lp-mock-panel .cm-lp-pin-list { padding: 0 8px 8px; font-size: ${pointerType.meta}px; }
+.cm-lp-mock-panel-foot { flex-shrink: 0; padding: 12px 16px; border-top: 1px solid ${colors.line}; color: ${colors.muted}; font-size: ${pointerType.label}px; }
 .cm-lp-mock-grab, .cm-lp-mock-panel-tap, .cm-lp-mock-panel-peek, .cm-lp-mock-panel .cm-lp-pin-help { display: none; }
 .cm-lp-mock.is-fullscreen:focus { outline: none; }
 .cm-lp-mock-pins { position: absolute; inset: 0; z-index: 2; cursor: crosshair; box-shadow: inset 0 0 0 2px ${colors.accent}; }
@@ -106,7 +106,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
   padding: 6px 12px; border-radius: ${radii.pill}px; white-space: nowrap; pointer-events: none;
   background: ${colors.text}; color: ${colors.surface};
-  ${family} font-size: 12px; font-weight: 600;
+  ${family} font-size: ${pointerType.meta}px; font-weight: 600;
 }
 .cm-lp-mock-hint-narrow { display: none; }
 .cm-lp-pin, .cm-lp-pin-badge {
@@ -114,7 +114,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
   display: grid; place-items: center;
   border-radius: ${radii.card}px ${radii.card}px ${radii.card}px 3px;
   background: ${colors.accent}; color: ${colors.surface};
-  ${family} font-size: 11.5px; font-weight: 700; line-height: 1;
+  ${family} font-size: ${pointerType.label}px; font-weight: 700; line-height: 1;
 }
 .cm-lp-pin {
   position: absolute; transform: translate(0, -100%); transform-origin: 0 100%;
@@ -132,19 +132,19 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 }
 .cm-lp-pin-row.is-selected { background: ${colors.rowSelected}; }
 .cm-lp-pin-row:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: -2px; }
-.cm-lp-pin-when { color: ${colors.muted}; font-size: 11.5px; }
+.cm-lp-pin-when { color: ${colors.muted}; font-size: ${pointerType.label}px; }
 .cm-lp-pin-changed { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
-.cm-lp-pin-pill { padding: 2px 8px; border-radius: ${radii.pill}px; background: ${colors.warnWash}; color: ${colors.warnText}; font-size: 11px; font-weight: 600; }
+.cm-lp-pin-pill { padding: 2px 8px; border-radius: ${radii.pill}px; background: ${colors.warnWash}; color: ${colors.warnText}; font-size: ${pointerType.label}px; font-weight: 600; }
 .cm-lp-pin-still {
   position: relative; width: 72px; height: 44px; padding: 0; flex-shrink: 0;
   border: 1px solid ${colors.line}; border-radius: ${radii.sm}px; background: ${colors.surface}; cursor: pointer;
 }
 .cm-lp-pin-still-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 4px; background: ${colors.warn}; }
-.cm-lp-pin-help { color: ${colors.muted}; font-size: 12px; }
+.cm-lp-pin-help { color: ${colors.muted}; font-size: ${pointerType.meta}px; }
 .cm-lp-pin-draft { cursor: default; }
 ${PHONE} {
   .cm-lp-mock-head { height: 42px; }
-  .cm-lp-mock-toggle, .cm-lp-mock-expand, .cm-lp-mock-close { height: 34px; padding: 0 12px; font-size: 14px; }
+  .cm-lp-mock-toggle, .cm-lp-mock-expand, .cm-lp-mock-close { height: 34px; padding: 0 12px; font-size: ${pointerType.ui}px; }
   .cm-lp-mock-expand { width: 34px; padding: 0; }
   .cm-lp-mock.is-fullscreen, .cm-lp-mock.is-fullscreen.is-commenting {
     background: ${colors.surface2};
@@ -168,10 +168,10 @@ ${PHONE} {
     display: block; flex-shrink: 0; width: 68px; height: 20px; margin: 0 auto; padding: 8px 16px;
     border: 0; background: ${colors.line}; background-clip: content-box; border-radius: ${radii.card}px; cursor: pointer;
   }
-  .cm-lp-mock-panel-head { height: auto; padding: 4px 18px 8px; font-size: 15px; }
+  .cm-lp-mock-panel-head { height: auto; padding: 4px 18px 8px; font-size: ${pointerType.lede}px; }
   .cm-lp-mock-panel-count, .cm-lp-mock-panel-foot { display: none; }
-  .cm-lp-mock-panel-tap { display: inline; color: ${colors.muted}; font-size: 13px; font-weight: 400; }
-  .cm-lp-mock-panel .cm-lp-pin-list { font-size: 15px; }
+  .cm-lp-mock-panel-tap { display: inline; color: ${colors.muted}; font-size: ${pointerType.ui}px; font-weight: 400; }
+  .cm-lp-mock-panel .cm-lp-pin-list { font-size: ${pointerType.lede}px; }
   .cm-lp-mock-panel.is-peek .cm-lp-mock-panel-peek { display: inline; }
   .cm-lp-mock-panel.is-peek .cm-lp-mock-panel-tap, .cm-lp-mock-panel.is-peek .cm-lp-mock-panel-slot { display: none; }
   .cm-lp-mock-kbd, .cm-lp-pin-help { display: none; }

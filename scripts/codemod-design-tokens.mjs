@@ -22,7 +22,7 @@
  * those are mostly drawing geometry (a 2px bar, a 3px swatch), not corners.
  *
  * Type sizes go to the pointer scale (`pointerType`: label 11, meta 12, ui 13,
- * lede 15, body 16, h3 19, h2 23, title 30, page 34, display 40). Corners go
+ * lede 15, body 16, h3 19, h2 23, title 30, page 34, display 40; from `tokens/typeScale`, which has no React Native import). Corners go
  * to the nested family (`radii`: inner 6 as `sm`, container 10 as `card`,
  * outer 16 as `tile`, and `pill`).
  *
@@ -146,7 +146,7 @@ export function transform(text, fileName = "x.ts", kinds = { type: true, radius:
     return rel.startsWith(".") ? rel : "./" + rel;
   };
   if (need.radii && !bound.radii) statements.push(`import { radii } from "${spec("radii")}";\n`);
-  if (need.type && !bound.type) statements.push(`import { pointerType as typeScale } from "${spec("typography")}";\n`);
+  if (need.type && !bound.type) statements.push(`import { pointerType as typeScale } from "${spec("typeScale")}";\n`);
   if (statements.length > 0) {
     const lastImport = [...source.statements].filter(ts.isImportDeclaration).pop();
     const at = lastImport ? lastImport.getEnd() + 1 : 0;
@@ -158,7 +158,7 @@ export function transform(text, fileName = "x.ts", kinds = { type: true, radius:
 function selfTest() {
   const a = transform('const s = { fontSize: 13, borderRadius: 12, padding: 4 };\n', "apps/mobile/features/x/a.ts");
   if (!a.text.includes("fontSize: typeScale.ui") || !a.text.includes("borderRadius: radii.card")) throw new Error("self-test: style keys");
-  if (!a.text.startsWith('import { radii } from "../design/tokens/radii";\nimport { pointerType as typeScale } from "../design/tokens/typography";')) throw new Error("self-test: import added " + a.text);
+  if (!a.text.startsWith('import { radii } from "../design/tokens/radii";\nimport { pointerType as typeScale } from "../design/tokens/typeScale";')) throw new Error("self-test: import added " + a.text);
   const b = transform("const css = `.a{font-size:12.5px;border-radius:14px 14px 0 0}`;\n", "apps/mobile/features/x/b.ts");
   if (!b.text.includes("font-size:${typeScale.meta}px") || !b.text.includes("border-radius:${radii.tile}px ${radii.tile}px 0 0")) throw new Error("self-test: css " + b.text);
   const c = transform('const s = ".a{font-size:13px}";\nconst o = { borderRadius: 3 };\n', "apps/mobile/features/x/c.ts");

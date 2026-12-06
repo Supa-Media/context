@@ -1,4 +1,5 @@
 import { radii } from "../../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * Images in a note: the row, the selected image, its handles and its bar.
  *
@@ -108,7 +109,7 @@ export const imageStyles = `
   padding: 3px 7px;
   border-radius: 5px;
   font-family: var(--lp-mono);
-  font-size: 11px;
+  font-size: ${typeScale.label}px;
   color: var(--lp-content);
   background: var(--lp-code-bg);
 }
@@ -144,7 +145,7 @@ export const imageStyles = `
   background: transparent;
   color: var(--lp-muted);
   font-family: inherit;
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   cursor: pointer;
 }
 .cm-lp-image-chip-on,
@@ -184,14 +185,14 @@ export const imageStyles = `
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 11px;
+  font-size: ${typeScale.label}px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--lp-muted);
 }
 .cm-lp-image-alt-field {
   font-family: inherit;
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
   color: var(--lp-content);
   background: transparent;
   border: 1px solid var(--lp-line-strong);
@@ -199,7 +200,7 @@ export const imageStyles = `
   padding: 8px 10px;
 }
 .cm-lp-image-alt-hint {
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   line-height: 1.45;
   color: var(--lp-muted);
 }
@@ -249,7 +250,7 @@ export const imageStyles = `
 }
 .cm-lp-image-gone-title {
   font-family: inherit;
-  font-size: 14px;
+  font-size: ${typeScale.ui}px;
   line-height: 1.45;
   font-weight: 600;
   color: var(--lp-content);
@@ -260,7 +261,7 @@ export const imageStyles = `
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--lp-mono);
-  font-size: 11px;
+  font-size: ${typeScale.label}px;
   line-height: 1.55;
   color: var(--lp-muted);
 }
@@ -271,7 +272,7 @@ export const imageStyles = `
   border: 1px solid var(--lp-line-strong);
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: ${typeScale.meta}px;
   line-height: 1.45;
   font-weight: 600;
   color: var(--lp-content);
