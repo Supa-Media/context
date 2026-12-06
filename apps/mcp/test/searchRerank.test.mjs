@@ -15,6 +15,7 @@
  *   rowText ignoring a row's lead                           "with leads, Rerank reads each row's title and lead…" fails
  *   earlyScore keeping a word hit's score beside a lead     "with leads, Rerank reads each row's title and lead…" fails
  *   readLeads reading past the first `top` rows             "readLeads reads the first rows' leads…" fails
+ *   rowText dropping the matched snippet beside a lead      "with leads, Rerank reads each row's title and lead…" fails
  */
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -197,6 +198,6 @@ test("with leads, Rerank reads each row's title and lead, word hits it scored ea
   const ai = aiScoring([0.2, 0.8]);
   const { entries } = await rerankEntries(ai, "q", rows, { ...settings, rerankWeight: 2, readLate: 0 });
   assert.equal(ai.calls.length, 1, "a lead is read even where the snippet was scored early");
-  assert.deepEqual(ai.calls[0].input.contexts.map((c) => c.text), ["a.md\na.md opens", "b.md\nb.md opens"]);
+  assert.deepEqual(ai.calls[0].input.contexts.map((c) => c.text), ["a.md\na.md opens\nshared words", "b.md\nb.md opens\nshared words"], "title, opening, then the matched snippet");
   assert.deepEqual(entries.map((e) => e.key), ["b.md", "a.md"]);
 });
