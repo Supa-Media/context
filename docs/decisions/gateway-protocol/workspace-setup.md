@@ -204,6 +204,36 @@ Not built yet, and the next slice: a request to join a workspace opened to the
 person's verified work-email domain, which the owner approves. Until then a
 domain-opened workspace is joined only from a link to it, as before.
 
+## An owner manages a shared workspace's members (Agent parity, 2026-12-06)
+
+What a person did only in the app's Members list, an owner now asks an agent for:
+`manage` action `members` (tool `manage_members`), op `list`, `set_role` (editor or
+member), `remove` or `cancel_invite`, by @handle or email. The route,
+`/gateway/workspaces/members`, clears the grant as the invite route does (a live
+grant with `context:write` reaching the workspace, a shared workspace, its owner)
+and runs the app's own handlers as the person (`removeMemberAs`, `setMemberRoleAs`,
+`withdrawInvitation`), so the rules and the audit row are the app's, with the
+agent's client in it.
+
+- **Owners are never changed from here.** A target holding the owner role, the
+  owner or a co-owner, is refused in words that name the app: making or stepping
+  down a co-owner and handing over ask the owner's email code
+  ([co-owners](../identity-and-access/co-owners.md)), which a text cannot give.
+- **Nothing is held for a yes.** No email is sent, and each change is undone the way
+  it was made (a role set back, a person invited again), like a move or a visibility
+  change; the step that cannot be taken back, the invitation email, is still `invite`
+  and still held.
+- **A group chat is refused, and a change on an untrusted turn is refused**
+  (`tools/members.js`): the list carries members' email addresses, and injected
+  words must not take someone out. `list` still answers on an untrusted turn.
+- A removed person's AI clients lose the workspace on their next call, because
+  every token re-reads membership (`workspaces.ts`, `removeMember`).
+
+Simplifying it to let the agent change an owner's role would skip the email code
+that keeps a phone alone from giving a workspace away;
+`apps/convex/__tests__/controlPlane/workspaceMembers.test.ts` ("owners and
+co-owners stay in the app") fails.
+
 ## Tests
 
 - `apps/convex/__tests__/controlPlane/workspaceSetup.test.ts`: a grant without

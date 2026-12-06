@@ -81,6 +81,7 @@
     "fill_dates",
     "mail_archive",
     "data_sync",
+    "manage_members",
     "pair_device",
     "tex_line",
     "set_area",
@@ -373,6 +374,12 @@
       "capability": "manage.data_sync",
       "tools": [
         "data_sync"
+      ]
+    },
+    {
+      "capability": "manage.members",
+      "tools": [
+        "manage_members"
       ]
     },
     {
