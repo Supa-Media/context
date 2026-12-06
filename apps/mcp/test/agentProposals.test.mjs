@@ -8,9 +8,13 @@
  *   `holdProjectFields` no longer called from write.js           -> "an agent's write to priority under projects/ is held" fails
  *   `settleProposal`'s console check dropped                      -> "an agent cannot approve..." fails
  *   the gate run for every actor, flag or not                    -> "a person's write lands at once" fails
- *   the records kept outside `.context/proposals/`                -> "export includes pending proposals" fails
- * Tenant isolation is the workspace object itself (one per workspace, `docs/decisions/storage-and-credentials`): the
- * isolation test proves the store, the tool, withdraw and the app's door each find nothing of another workspace's.
+ *   the app's door answering `{ export: true }` with nothing          -> "export includes pending proposals" fails (and the
+ *     archive's half, `apps/mobile/.../__tests__/proposalsDownload.test.ts`, fails when the file is left out)
+ *   the gate holding every note under projects/, not a project's own -> "a task's status inside a project lands" fails
+ *   setArea's change() reading a held write as written              -> "set_area attach says the area waits" fails
+ * Tenant isolation is the workspace store itself (one per workspace, `docs/decisions/storage-and-credentials`): the
+ * isolation test shows the store, the tool, withdraw and the app's door each find nothing of another workspace's, but
+ * no local edit makes it fail, so it is not sabotage-checked.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -42,9 +46,9 @@ const BEFORE = "---\nstatus: to do\npriority: 5\nowner: \"@ada\"\n---\n# Menu co
 const AGENT = { workspaceId: "wA", userId: "uSeyi", clientId: "claude", grantId: "gHermes", clientName: "Claude", flags: [PROPOSALS_FLAG] };
 const OTHER_AGENT = { ...AGENT, grantId: "gOther" };
 
-async function world(actor = AGENT) {
+async function world(actor = AGENT, notes = []) {
   const store = withPrivacyAuthority(withServedTree(createMemoryStore()), {
-    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] },
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes },
     async setAccess(change) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
@@ -170,16 +174,60 @@ test("another workspace cannot read a proposal: each workspace's proposals are i
   assert.equal((await listProposals(mine))[0].state, "pending");
 });
 
-test("export includes pending proposals: they are the workspace's own keys under .context/proposals/", async () => {
+test("export includes pending proposals: the app's door hands every record the person can see to Download as folders", async () => {
   const store = await world();
   await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
-  const keys = [...store._dump?.().keys() ?? (await store.list({ prefix: "" })).objects.map((o) => o.key)];
-  const kept = keys.filter((key) => key.startsWith(".context/proposals/"));
-  assert.equal(kept.length, 1, keys.join(", "));
-  assert.ok(kept[0].startsWith(PROPOSALS_PREFIX));
-  const record = JSON.parse(await read(store, kept[0]));
-  assert.deepEqual([record.path, record.field, record.value, record.state], [NOTE, "priority", "1", "pending"]);
-  assert.ok(!JSON.stringify(record).includes("Price every dish"), "a record holds no note text");
+  await store.put("projects/secret.md", "---\npriority: 5\n---\n# Secret\n");
+  await write(store, { path: "projects/secret.md", content: "---\npriority: 2\n---\n# Secret\n" });
+  const keys = (await store.list({ prefix: PROPOSALS_PREFIX })).objects.map((o) => o.key);
+  assert.equal(keys.length, 2, "kept as the workspace's own keys under .context/proposals/");
+  const session = { actorClientId: "context_console", actorUserId: "uSeyi", workspaceId: "wA", scope: "team", scopes: ["context:read"], grantedGroups: new Set() };
+  const exported = async (who) =>
+    (await (await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ export: true }) }), store, who)).json()).proposals;
+  const all = await exported({ ...session, scope: "private" });
+  assert.deepEqual(all.map((record) => [record.path, record.field, record.value, record.state]).sort(), [
+    [NOTE, "priority", "1", "pending"],
+    ["projects/secret.md", "priority", "2", "pending"],
+  ]);
+  assert.ok(!JSON.stringify(all).includes("Price every dish"), "a record holds no note text");
+  // A note held back from the person is held back from their archive too.
+  const held = await world(AGENT, [{ path: "projects/secret.md", visibility: "private" }]);
+  await held.put("projects/secret.md", "---\npriority: 5\n---\n# Secret\n");
+  await write(held, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  await write(held, { path: "projects/secret.md", content: "---\npriority: 2\n---\n# Secret\n" });
+  assert.equal((await listProposals(held)).length, 2);
+  const teamSees = (await (await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ export: true }) }), held, session)).json()).proposals;
+  assert.deepEqual(teamSees.map((record) => record.path), [NOTE]);
+  // An AI client's session never reaches the export.
+  const refused = await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ export: true }) }), store, { ...session, actorClientId: "claude" });
+  assert.equal(refused.status, 403);
+});
+
+test("a task's status inside a project lands at once: only a project's own note is held", async () => {
+  const store = await world();
+  const task = "projects/menu/tasks/price-soup.md";
+  const front = "projects/menu/about.md";
+  await store.put(task, "---\nstatus: to do\n---\n# Price soup\n");
+  await store.put(front, "---\nstatus: to do\n---\n# Menu\n");
+  assert.match(textOf(await write(store, { path: task, content: "---\nstatus: done\n---\n# Price soup\n", expected_etag: await etagOf(store, task) })), /^written: /);
+  assert.match(await read(store, task), /status: done/);
+  assert.match(textOf(await write(store, { path: front, content: "---\nstatus: done\n---\n# Menu\n", expected_etag: await etagOf(store, front) })), /^proposed: /);
+  assert.match(await read(store, front), /status: to do/);
+  // A note beside the front note, and the projects folder's own index, are not projects either.
+  await store.put("projects/menu/notes.md", "---\nstatus: to do\n---\n# Notes\n");
+  assert.match(textOf(await write(store, { path: "projects/menu/notes.md", content: "---\nstatus: done\n---\n# Notes\n" })), /^written: /);
+  assert.deepEqual((await listProposals(store)).map((record) => record.path), [front]);
+});
+
+test("set_area attach says the area waits for a person when it is held", async () => {
+  const store = await world();
+  await store.put("areas/kitchen/about.md", "---\narea: true\n---\n# Kitchen\n");
+  await store.put("projects/menu/about.md", "---\nstatus: to do\n---\n# Menu\n");
+  const said = textOf(await callTool("set_area", { area: "areas/kitchen", attach: ["projects/menu"] }, store, "private"));
+  assert.doesNotMatch(said, /now serves/, said);
+  assert.match(said, /waits for a person/);
+  assert.match(said, /proposed, waiting for a person: area/);
+  assert.doesNotMatch(await read(store, "projects/menu/about.md"), /area:/);
 });
 
 test("an agent reads and withdraws only its own proposals", async () => {
@@ -196,15 +244,36 @@ test("an agent reads and withdraws only its own proposals", async () => {
   assert.equal((await listProposals(store))[0].state, "withdrawn");
 });
 
-test("two proposals for the same field merge, the newest winning", async () => {
+test("two proposals for the same field from one agent merge, the newest winning", async () => {
   const store = await world();
   await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
-  store.actor = OTHER_AGENT;
   const result = await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 2") });
   assert.match(textOf(result), /replacing the earlier proposal/);
   const all = await listProposals(store);
   assert.equal(all.length, 1);
-  assert.deepEqual([all[0].value, all[0].from, all[0].proposer.grantId], ["2", "5", "gOther"]);
+  assert.deepEqual([all[0].value, all[0].from, all[0].proposer.grantId], ["2", "5", "gHermes"]);
+});
+
+test("another agent's proposal for the same field replaces the first under its own id", async () => {
+  const store = await world();
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
+  const [first] = await listProposals(store);
+  store.actor = OTHER_AGENT;
+  await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 2") });
+  const pending = await listProposals(store, { state: "pending" });
+  assert.equal(pending.length, 1);
+  assert.notEqual(pending[0].id, first.id, "the newer agent never gets the first agent's id");
+  assert.equal(pending[0].proposer.grantId, "gOther");
+  const old = (await listProposals(store)).find((record) => record.id === first.id);
+  assert.deepEqual([old.state, old.reason], ["declined", "Replaced by another agent's proposal"]);
+});
+
+test("deleting a held field writes nothing when nothing else changed", async () => {
+  const store = await world();
+  const etag = await etagOf(store, NOTE);
+  const result = await write(store, { path: NOTE, content: BEFORE.replace("priority: 5\n", ""), expected_etag: etag });
+  assert.match(textOf(result), /^proposed: /, textOf(result));
+  assert.equal(await etagOf(store, NOTE), etag);
 });
 
 test("a proposal nobody answers in 14 days is declined with the reason No answer", async () => {

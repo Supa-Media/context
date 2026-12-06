@@ -101,7 +101,13 @@ async function sendObjectMove(
  * the status; `objectNoteVisibility.ts` shares this transport.
  */
 export async function sendObjectOp(target: ObjectMoveTarget, path: string, body: unknown): Promise<ObjectAnswer | null> {
-  if (target.origin === null || !objectServes(target.workspaceId) || typeof fetch !== "function") return null;
+  if (!objectServes(target.workspaceId)) return null;
+  return sendGatewayOp(target, path, body);
+}
+
+/** `sendObjectOp` for a route the gateway answers wherever the workspace's notes live (`/files/proposals`). */
+export async function sendGatewayOp(target: ObjectMoveTarget, path: string, body: unknown): Promise<ObjectAnswer | null> {
+  if (target.origin === null || typeof fetch !== "function") return null;
   let token: string;
   try {
     token = await target.mint();

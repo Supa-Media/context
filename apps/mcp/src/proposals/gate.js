@@ -6,8 +6,9 @@
  * the app's own assistant, a routine) holds a change to `priority`, `owner`, `status` or `area` when all of these are
  * true:
  *
- *  - the note already exists, under the workspace's projects folder (`projects/`, or the folder that does the
- *    projects job here);
+ *  - the note already exists and is a project's own note in the workspace's projects folder (`projects/`, or the
+ *    folder that does the projects job here): a single-file project directly in it, or a project folder's front note
+ *    (`about.md`, `overview.md`, `index.md`, `README.md`); a task inside a project is not held;
  *  - the person the agent acts for has `projects.agent-proposals` on (`flags.cjs`; the actor carries their flags);
  *  - the change is to one of those four fields.
  *
@@ -21,29 +22,44 @@ import { noteProperties, setNoteProperty } from "../lists.js";
 import { factJobs } from "../tree/facts.js";
 import { isEncryptedNote } from "../encryption.js";
 import { frontMatterBlock } from "../notes/format.js";
+import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
+import { FRONT_NOTES } from "../lists/grammar.js";
 import { PROPOSED_FIELDS } from "./fieldProposals.js";
 
 export const PROPOSALS_FLAG = "projects.agent-proposals";
-const DEFAULT_PROJECTS = "projects";
+// Both usual names, so a failed read of the folder jobs fails closed for either layout.
+const DEFAULT_PROJECTS = ["projects", "1-projects"];
 
 /** Whether the acting person has proposals on: their flags ride on the actor (`texContract/identity.cjs`). */
 export function proposalsOn(actor) {
   return Array.isArray(actor?.flags) && actor.flags.includes(PROPOSALS_FLAG);
 }
 
-/** The folders whose notes are projects here: `projects/` always, and the folder doing the projects job if another. */
+/** The folders whose notes are projects here: `projects/` and `1-projects/` always, and the folder doing the projects job if another. */
 async function projectRoots(store) {
-  const roots = new Set([DEFAULT_PROJECTS]);
+  const roots = new Set(DEFAULT_PROJECTS);
   const jobs = await factJobs(store).catch(() => null);
   const job = jobs?.jobs?.projects;
   if (typeof job === "string" && job !== "") roots.add(job.replace(/\/+$/, ""));
   return [...roots];
 }
 
-/** Whether `path` is under one of `roots`, compared without case: `Projects/x.md` is the projects folder's too. */
-function underRoots(path, roots) {
+const FRONT = new Set(FRONT_NOTES.map((name) => name.toLowerCase()));
+
+/**
+ * Whether `path` is a project's own note under one of `roots`, compared without case: a single-file project
+ * directly in the root (`projects/menu.md`), or a front note (`FRONT_NOTES`) of a project folder directly in it
+ * (`projects/menu/about.md`). A task or any other note deeper in a project is not the project, so its status lands.
+ */
+export function isProjectNote(path, roots) {
   const lower = path.toLowerCase();
-  return roots.some((root) => lower.startsWith(`${root.toLowerCase()}/`));
+  return roots.some((root) => {
+    const prefix = `${root.toLowerCase()}/`;
+    if (!lower.startsWith(prefix)) return false;
+    const parts = lower.slice(prefix.length).split("/");
+    if (parts.length === 1) return isNotePath(parts[0]) && !FRONT.has(parts[0]);
+    return parts.length === 2 && FRONT.has(parts[1]);
+  });
 }
 
 /** A property's value as one comparable string: a list's words joined, none as null. */
@@ -70,7 +86,7 @@ export async function holdProjectFields(store, path, storedBody, next) {
   if (typeof storedBody !== "string" || typeof next !== "string") return none;
   // A sealed note's front matter is not readable here, so nothing in it is compared (`docs/decisions/encryption.md`).
   if (isEncryptedNote(storedBody) || isEncryptedNote(next)) return none;
-  if (!underRoots(path, await projectRoots(store))) return none;
+  if (!isProjectNote(path, await projectRoots(store))) return none;
   const before = noteProperties(storedBody);
   const after = noteProperties(next);
   const held = [];
@@ -98,5 +114,7 @@ export function sameAsStored(storedBody, content) {
   if (typeof storedBody !== "string" || typeof content !== "string") return false;
   if (storedBody === content) return true;
   const rest = (text) => text.slice(frontMatterBlock(text).length);
-  return rest(storedBody) === rest(content) && JSON.stringify(noteProperties(storedBody)) === JSON.stringify(noteProperties(content));
+  // Keys compared in one order: a held field put back after a deletion may sit lower in the block than it did.
+  const props = (text) => JSON.stringify(Object.entries(noteProperties(text)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return rest(storedBody) === rest(content) && props(storedBody) === props(content);
 }

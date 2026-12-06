@@ -30,6 +30,8 @@ export const SETTLED_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 /** Most pending proposals one workspace holds; past it a new one is refused and the write says so. */
 export const PENDING_CAP = 200;
 export const NO_ANSWER = "No answer";
+/** The reason kept on a proposal another agent's newer one for the same field took the place of. */
+export const REPLACED = "Replaced by another agent's proposal";
 /** The console's client (`CONSOLE_CLIENT_ID` in `apps/convex/functions/agentGrant.ts`): the app a person signs in to. */
 export const CONSOLE_CLIENT_ID = "context_console";
 
@@ -143,7 +145,11 @@ export async function proposeField(store, { path, field, value, from, proposer, 
   const entries = await aged(store, await readAll(store), now);
   const pending = entries.filter(({ record }) => record.state === "pending");
   const same = pending.find(({ record }) => record.path === path && record.field === field);
-  if (same) {
+  if (same && !sameProposer(same.record, proposer)) {
+    // Another agent's proposal for the same field: theirs is answered as replaced, and this one gets its own id, so an
+    // agent never holds, reads or withdraws an id another agent was given.
+    await writeIfSame(store, same, { ...same.record, state: "declined", reason: REPLACED, settled_at: now, settled_by: null, updated_at: now });
+  } else if (same) {
     const record = { ...same.record, value, proposer, updated_at: now, expires_at: now + PROPOSAL_TTL_MS };
     // `from` stays the value the note had when the first proposal was made: the note has not changed since.
     const written = await writeIfSame(store, same, record);

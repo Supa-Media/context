@@ -9,6 +9,8 @@
  *
  *  - `POST /files/proposals` with `{ folder }` → `{ proposals: [...] }`, the pending ones under that folder the person can
  *    see (a note held back from them is left out, as it is from the listing).
+ *  - `POST /files/proposals` with `{ export: true }` → `{ proposals: [...] }`, every record the person can see, waiting
+ *    or answered, whole: Download as folders writes them to `.context/proposals/fields.json` (non-negotiable #1).
  *  - `POST /files/proposals` with `{ id, action: "approve" | "decline", reason? }` → `{ status, proposal }`. Approve marks it
  *    answered: the app then writes the field through its ordinary path, with its `ranked-by` stamps and Undo, so the
  *    note changes the way a person's change always has. Decline keeps the reason and tells the agent by mail on the
@@ -61,6 +63,11 @@ export async function handleProposals(request, store, session) {
   if (privacy.error) return json({ error: "unavailable" }, 503);
   const { rules, overrides } = privacy;
   const sees = (path) => canSee(path, session.scope, rules, overrides, session.grantedGroups);
+
+  if (body?.export === true) {
+    const all = await listProposals(store);
+    return json({ proposals: all.filter((record) => sees(record.path)) });
+  }
 
   if (typeof body?.folder === "string") {
     const folder = normalizePath(body.folder) ?? "";
