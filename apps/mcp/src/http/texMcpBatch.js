@@ -39,6 +39,7 @@ import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
 import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
+import { stagingDeveloperActionRefusal, stagingDeveloperRefusal } from "./stagingDevelopers.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { activityHintOf } from "../live/activityHint.js";
 import { previewMarkFor } from "./texDoorPreview.js";
@@ -115,12 +116,16 @@ async function openBatch(batch, { tools, store, session, env, workerEnv, control
       if (entry.kind === "action") {
         const testChat = texMcpTestChatActionRefusal(entry.params, meta);
         if (testChat !== null) return { result: testChat };
+        const developerAction = stagingDeveloperActionRefusal(entry.params, session);
+        if (developerAction !== null) return { result: developerAction };
         return { result: await mcp.step("answer", () => tools.action(entry.params, store, session, { env, controlPlane, token, meta })) };
       }
       // An outside service's call goes alone, so its outcome is one request's (`connectorCalls.js`).
       if (connectorOf(callOf({ method: "tools/call", params: entry.params })) !== null) return entryError(400, NOT_BATCHED);
       const readOnly = texMcpWriteRefusal(entry.params, store, session, { legacy: entry.legacy, meta });
       if (readOnly !== null) return { result: readOnly };
+      const developer = stagingDeveloperRefusal(entry.params, store, session, { legacy: entry.legacy });
+      if (developer !== null) return { result: developer };
       const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(entry.params, store, session, { legacy: entry.legacy }));
       if (homeOnly !== null) return { result: homeOnly };
       if (turn?.refused) return { result: turn.refused };

@@ -60,6 +60,7 @@ import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
 import { actorFor, contextsFor, stampedActor, TEX_STAGING_DEPLOYMENT } from "../context/identity.js";
 import { isStagingPersonaSession, STAGING_REFUSED } from "./stagingPersona.js";
+import { isStagingDeveloperSession, stagingDeveloperActionRefusal, stagingDeveloperRefusal } from "./stagingDevelopers.js";
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
@@ -146,7 +147,11 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane));
   if (session instanceof Response) return mcp.done(session);
   // Staging's door answers its one persona alone (`stagingPersona.js`), before anything is opened for the call.
-  if (deployment === TEX_STAGING_DEPLOYMENT && !isStagingPersonaSession(session, workerEnv)) return mcp.done(STAGING_REFUSED());
+  // Or a named developer, off until an admin names one (`stagingDevelopers.js`): marked, so their writes are narrowed.
+  if (deployment === TEX_STAGING_DEPLOYMENT && !isStagingPersonaSession(session, workerEnv)) {
+    if (!isStagingDeveloperSession(session, workerEnv)) return mcp.done(STAGING_REFUSED());
+    session.stagingDeveloper = true;
+  }
   mcp.workspace = session.workspaceId;
   mcp.client = session.actorClientName;
   if (!hasScope(session, SCOPE_READ)) return mcp.done(refusal(403, "forbidden"));
@@ -176,12 +181,16 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
     // A test chat's turn makes none of Tex's actions that keep the person's records (`texMcpReadOnly.js`).
     const testChat = texMcpTestChatActionRefusal(call.params, call.meta);
     if (testChat !== null) return answer(testChat);
+    const developerAction = stagingDeveloperActionRefusal(call.params, session);
+    if (developerAction !== null) return answer(developerAction);
     return answer(await mcp.step("answer", () => tools.action(call.params, store, session, { env, controlPlane, token, meta: call.meta })));
   }
   // The app's own grant, and a Lab test chat's turn on any grant, only read here (`texMcpReadOnly.js`): a write is
   // refused before anything is routed.
   const readOnly = texMcpWriteRefusal(call.params, store, session, { legacy: call.legacy, meta: call.meta });
   if (readOnly !== null) return answer(readOnly);
+  const developer = stagingDeveloperRefusal(call.params, store, session, { legacy: call.legacy });
+  if (developer !== null) return answer(developer);
   // A group chat that reads only its home keeps what it writes there and never publishes (`texMcpHomeOnly.js`).
   const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(call.params, store, session, { legacy: call.legacy }));
   if (homeOnly !== null) return answer(homeOnly);
