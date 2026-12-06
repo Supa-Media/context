@@ -1,5 +1,5 @@
 /**
- * THE WORKSPACE BOARD IS PINNED ABOVE AGENT MAIL'S LIST (agent mail v2, change 10, approved by Seyi 2026-12-05).
+ * THE WORKSPACE BOARD IS PINNED ABOVE AGENT MAIL'S LIST (agent mail v2, change 10, approved by the owner, 2026-12-05).
  *
  * `board.md` is a note like any other; the page names it "Board", pins it above All and the Mail tab's All view, and
  * its header says who reads it and how long posts stay in place of who is in it.
