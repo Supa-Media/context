@@ -32,7 +32,7 @@ import { searchSettingsOf } from "../settings.js";
 import { folderPrefix } from "../indexable.js";
 import { holdSearchPasses } from "../heldPasses.js";
 import { fuseEverywhere } from "../fuse.js";
-import { rerankAcross, rerankWordHits } from "../rerank.js";
+import { readLeads, rerankAcross, rerankWordHits } from "../rerank.js";
 import { DEFAULT_RANKING, FUSE_RANKING, rankingOf } from "../ranking.js";
 import searchConfig from "./searchConfig.cjs";
 
@@ -351,10 +351,12 @@ const snippetsStep = perWorkspace(async (ws, _input, io) => {
  * "Rank across workspaces". Never adds or drops a row; without a model, or when it fails, the rows stand.
  */
 async function rerankStep(input, io) {
-  const { rerankTop = 20, rerankWeight = 1, rerankChars, readLate = 1 } = io.node?.settings ?? {};
+  const { rerankTop = 20, rerankWeight = 1, rerankChars, readLate = 1, leadChars = 0 } = io.node?.settings ?? {};
   // Where meaning found nothing there are no rows yet: the word hits become rows in their own order, so the reranker
   // reads them too and, finding nothing to say, leaves that order.
-  const rows = input.workspaces.map((ws) => ws.entries ?? (ws.found.hits.length > 1 ? mergeLists(ws.found.hits, [], "key", undefined, DEFAULT_RANKING, true) : null));
+  const merged = input.workspaces.map((ws) => ws.entries ?? (ws.found.hits.length > 1 ? mergeLists(ws.found.hits, [], "key", undefined, DEFAULT_RANKING, true) : null));
+  // `leadChars` above 0: each row is read as its note's title and lead, from that workspace's own store (`readLeads`).
+  const rows = leadChars > 0 ? await Promise.all(merged.map((entries, i) => readLeads(handlesOf(io, input.workspaces[i].name).store, entries, rerankTop, leadChars))) : merged;
   // One call for every workspace (none when `rerankWords` read them all early): the gateway's own Workers AI.
   const ai = aiOf(input, io);
   // The query itself, in one workspace or several: the reranker reads it beside the note, which no rule changes.

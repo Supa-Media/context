@@ -19,6 +19,8 @@
  *   rerankWeight  how much its order counts, as one more reciprocal-rank list: 1 counts as much as the words do.
  *   rerankChars   how much of each row's title and snippets it reads (400): fewer characters, a faster call.
  *   readLate      1: Rerank reads the rows "Rerank word hits" did not score; 0: they keep their places unread, no call.
+ *   leadChars     above 0: Rerank reads each row as its note's title and first leadChars characters (`readLeads`),
+ *                 not its snippets, and reads it again even if "Rerank word hits" scored it; 0 (main): snippets.
  *   sharedWords   1 or 2: across workspaces, every word hit is scored on one BM25 scale, every workspace's statistics
  *                 pooled (`sharedWords.js`); 2 (main) also keeps the all-words-first rules (loose demotion, meaning
  *                 floor and budget), which 1 drops; 0: each workspace's own word rank, a loose hit counted lower.
