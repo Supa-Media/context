@@ -432,3 +432,32 @@ What a "simplification" costs: escalating to the workspace's or the sender's
 delegate crosses principals; counting a webhook's 503 as delivered makes "seen"
 a lie. Tests: `apps/mcp/test/askStates.test.mjs`,
 `apps/mcp/test/principals.test.mjs`, `apps/convex/__tests__/botHooks.test.ts`.
+
+## A check-in can long-poll, and a cursor replays what a bot missed
+
+Agent mail v2, change 9, the runner half (approved by Seyi, 2026-12-05 7:10 PM
+ET, in @supa `projects/agent-mail-v2/doc.md`; open choice "local runner wake:
+long-poll, nothing to open on a home network"). A bot that can keep one call
+open, such as one on a local runner, holds its check-in instead of polling:
+`orient { for, check: true, wait: <seconds, at most 120> }` is held in the
+workspace object until something new is owed to the bot, then answers as an
+ordinary check-in; with nothing new it answers when the time is up
+(`apps/mcp/src/workspaceStore/botCursor.js`, `serveBotCheck.js`). A held
+check-in reads only the object's own mail log once a second, never a note, and
+costs the gateway one call. A first check-in, or one after six hours, is never
+held: it gets the full answer at once.
+
+Every check-in answer ends with a cursor, the newest event in the bot's own
+mail log (`ws_bot_events`, `bot-mail-history.md`). Passed back as `cursor`, it
+does two things: a held check-in waits only for asks logged after it (without
+one, anything already waiting answers at once), and the answer adds what
+reached the bot since then and is no longer waiting, as answered, closed, or
+dropped unanswered by the queue's fifty-item or two-week limits. So a bot that
+was offline replays what it missed instead of finding only what is still
+queued. Only what is owed an answer counts (`isOwedAsk`'s rule), only in notes
+the reader may read, and only the bot's own; the cursor is a number in its own
+log, not a credential. The webhook, its wake and the 5-minute check are
+unchanged. What a simplification would cost: waking on any line (a note to
+everyone ends every hold), or a cursor over the queue rather than the log
+(what the queue dropped is never replayed). Tests:
+`apps/mcp/test/botCursor.test.mjs`.

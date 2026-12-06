@@ -33,6 +33,7 @@ import { botOfArea, areaOfMailNote } from "./botMail.js";
 import { botInbox } from "./botInbox.js";
 import { askStates, withAskStates } from "./askStates.js";
 import { botDirectory } from "./botDirectory.js";
+import { botHandover } from "./botHandover.js";
 
 const { cardMailName } = botFolders;
 const { mailJoinName } = areaBotsLib;
@@ -126,6 +127,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
   // owner, Dev2 2026-11-28).
   const bots = botDirectory({ rows, facts, areasRoot, now });
   directory = bots;
+  // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
+  const handover = botHandover(sql, { inbox, bots, facts, tell, now });
   // Peer kudos and critiques (`botFeedback.js`), kept beside the bots' mail history and read only by the app.
   const feedback = botFeedback(sql, { now });
 
@@ -403,6 +406,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, findAreasRo
     spent,
     recordMail,
     inbox,
+    /** Hand-overs of open asks, swept before each check-in (`botHandover.js`). */
+    handover,
     /** The folder doing the Areas job, or null (`mailRoute.js` reads which areas a bot holds under it). */
     areasRoot,
     /** The area a routine note at `path` belongs to, or null for a path that is no area's routine. */

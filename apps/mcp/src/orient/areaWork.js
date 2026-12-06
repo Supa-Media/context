@@ -12,10 +12,12 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { factProps } from "../tree/facts.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { isBotProps, lookUpBot, speakersOf } from "../tools/notes/botCards.js";
+import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 
 const { PEOPLE_FOLDER, areaRoutineOf, botCapIn, botCardPaths, botsHome, cardSlug, isBotCardPath, parseWorksIn, mailOnlyText } = areaRoutines;
 const { mailJoinName } = areaBots;
 const { botCardsOf, botOwnerLine, cardMailName, cardOwner, findBotCard, nameShared } = botFolders;
+const { backupOf, botRuntime, cadenceWords, checkMinutes, presenceOf } = botPresence;
 
 /** Bots an `orient` names in "Other bots here". */
 const BOTS_SHOWN = 30;
@@ -29,14 +31,29 @@ const when = (ms) => (typeof ms === "number" ? new Date(ms).toISOString().replac
  * card shows (Dev, 2026-11-28: an agent reads bot health itself). "" where the object did not answer, so an unserved
  * read never says "never".
  */
-function healthWords(state, mail) {
+function healthWords(state, mail, props = null, now = Date.now()) {
   if (state === null || typeof state !== "object" || !Array.isArray(state.checks)) return "";
   const name = mailJoinName(mail);
   const check = state.checks.find((row) => row?.bot === name);
   const row = Array.isArray(state.inbox) ? state.inbox.find((each) => each?.bot === name) : undefined;
   const waiting = Number(row?.count ?? 0);
   const checked = typeof check?.at === "number" ? `last check-in ${when(check.at)}` : "never checked in";
-  return ` — ${checked}${waiting > 0 ? `; ${waiting} ${waiting === 1 ? "ask" : "asks"} waiting for its answer` : ""}`;
+  // Every check is a heartbeat; three missed checks is offline, and a paused card is paused (agent mail v2, change 7).
+  const presence = presenceOf({ props, checkedAt: check?.at ?? null, now });
+  const is = presence.state === "paused" ? "paused, " : presence.state === "offline" ? `offline (missed ${presence.missed} checks), ` : presence.state === "online" ? "online, " : "";
+  return ` — ${is}${checked}${waiting > 0 ? `; ${waiting} ${waiting === 1 ? "ask" : "asks"} waiting for its answer` : ""}`;
+}
+
+/**
+ * What a bot's card states (agent mail v2, change 7): its runtime, how often it checks, and its same-owner backup,
+ * `; loop, checks every 15 min, backup Bug Basher`. A backup naming another person's bot is said refused, never used.
+ */
+function cardWords(cards, card) {
+  const runtime = botRuntime(card.props, areaBots.reachKind(word(card.props.reach), word(card.props.bot)));
+  const cadence = runtime === "webhook" ? "woken by its webhook" : `checks every ${cadenceWords(checkMinutes(card.props))}`;
+  const backup = backupOf(cards, card);
+  const backed = backup === null ? "" : "card" in backup ? `, backup ${backup.name}` : `, backup ${backup.name} refused (${backup.refused})`;
+  return `; ${runtime === "runner" ? "local runner" : runtime}, ${cadence}${backed}`;
 }
 
 /** The workspace object's routines and week for this reader, or null. */
@@ -190,7 +207,7 @@ export async function otherBotsSection(store, entries, areasRoot, self, held, st
     if (!nameShared(cards, card)) areas.push(...(held.get(name.toLowerCase()) ?? []).filter((area) => !areas.includes(area)));
     const whose = word(card.props.belongs_to) || cardOwner(card);
     const shown = nameShared(cards, card) ? `${name} (${whose}'s, mail name ${mail})` : `${name}${whose ? ` (${whose}'s)` : ""}`;
-    lines.push(`- ${shown}${areas.length ? ` — holds ${areas.map((area) => `\`${area}/\` (mail \`${area}/mail/\`)`).join(", ")}` : " — holds no area yet"}${healthWords(state, mail)}`);
+    lines.push(`- ${shown}${areas.length ? ` — holds ${areas.map((area) => `\`${area}/\` (mail \`${area}/mail/\`)`).join(", ")}` : " — holds no area yet"}${cardWords(cards, card)}${healthWords(state, mail, card.props)}`);
     if (lines.length >= BOTS_SHOWN) break;
   }
   const ownFolder = me !== null ? me.folder : typeof self === "string" && self.trim() !== "" ? `${botsHome(areasRoot)}/${cardSlug(self)}` : null;

@@ -17,6 +17,7 @@ import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { botOwnerLine, botShownName, cardMailName, cardOwner, findBotCard } from "@context/shared/src/botFolders.cjs";
+import { backupOf, runtimeLabel } from "@context/shared/src/botPresence.cjs";
 import { areaTitle, areaTree, botCardsIn, botsFolder, botsFolderOfBot, cardOf, cardSlug, isBotCardPath, type AreaNode, type Card } from "./seat";
 import { senderOf } from "./areaMail";
 
@@ -204,4 +205,23 @@ export function botMailNote(bot: Bot, me: string): string {
  */
 export function refreshAskFor(name: string, workspace?: string, card?: string): string {
   return refreshAsk(name, workspace, card);
+}
+
+/** What a bot's card states (agent mail v2, change 7): how it runs and wakes, and its same-owner backup. */
+export interface CardFacts {
+  /** How it runs: "Loop", "Webhook", "Local runner". Its cadence is said once, in Setup. */
+  readonly runs: string;
+  /** Its backup's name as the card writes it, or null for none. */
+  readonly backup: string | null;
+  /** Why the backup isn't used (another person's bot, no such bot), or null when it is. */
+  readonly backupRefused: string | null;
+}
+
+export function cardFacts(bot: Bot, root: string, notes: readonly ListNote[]): CardFacts {
+  const runtime = bot.card.runtime ?? (bot.card.reach === "webhook" ? "webhook" : "loop");
+  const runs = runtimeLabel(runtime);
+  const cards = botCardsIn(root, notes);
+  const own = cards.find((card) => card.path === bot.card.path);
+  const backup = own === undefined ? null : backupOf(cards, own);
+  return { runs, backup: backup?.name ?? null, backupRefused: backup !== null && "refused" in backup ? backup.refused : null };
 }

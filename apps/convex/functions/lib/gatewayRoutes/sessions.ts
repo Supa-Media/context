@@ -12,6 +12,7 @@ import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { json, stringArrayField, stringField } from "../gatewayAuth";
+import { personaIsTexLive } from "../stagingPersona";
 
 /**
  * The same `{ "session": null }` covers an unknown token, a revoked grant, an
@@ -70,6 +71,11 @@ export async function gatewaySessionHandler(
     }
   }
 
+  // Tex's staging doors on the gateway answer only this (`apps/mcp/src/http/stagingPersona.js`): the persona's account
+  // is the staging test account (`TEX_LIVE_EMAIL`). Asked only for the persona's own grants, so no one else's resolve
+  // reads a row; a failed read is `false`, which closes staging and nothing else.
+  const texLivePersona = await personaIsTexLive(ctx, session.actorUserId).catch(() => false);
+
   return json({
     session: {
       grantId: session.grantId,
@@ -101,6 +107,7 @@ export async function gatewaySessionHandler(
       ...(session.helper === undefined ? {} : { helper: session.helper }), // whose own tag: logins they saved for themselves count (`vault/access.js`)
       // The acting person's feature flags (`lib/featureFlags.ts`): ids only.
       flags,
+      ...(texLivePersona ? { texLivePersona: true } : {}),
     },
   });
 }

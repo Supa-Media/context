@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { texObjects } from "../src/texStore/objects.js";
 import { texBucket } from "../src/texStore/wire.js";
 import { R2Store } from "../src/store/r2.js";
-import { PRUNE_LISTED, PRUNE_PER_SAVE, REMIRROR_PER_SAVE, withWorkspaceRouting } from "../src/store/workspaceRouting.js";
+import { PRUNE_LISTED, PRUNE_PER_SAVE, REMIRROR_MAX_BYTES, REMIRROR_PER_SAVE, namedRevisions, withWorkspaceRouting } from "../src/store/workspaceRouting.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 
@@ -188,6 +188,27 @@ test("object: a saved version the bucket does not hold is kept, not pruned, and 
   assert.equal(await (await bucket.get(revisionKey("r-unmirrored"))).text(), "only copy", "copied as it is (2026-12-05)");
   assert.equal(await (await object.get(revisionKey("r-unmirrored"))).text(), "only copy");
   assert.equal(await (await routed.get(revisionKey("r-unmirrored"))).text(), "only copy");
+});
+
+// A document state can be 10 MB, and parsing it held several times that in the gateway on every save
+// (`projects/context-mcp-memory`, 2026-12-05). Sabotage record (temporary local edit, reverted): `namedRevisions`
+// made to find only the first match; the pending revision check fails.
+test("a state's revisions are found without parsing it, and any extra match only keeps more", () => {
+  const state = JSON.stringify({ revision: "r-3", snapshot: "QUJD".repeat(1000), pending: { revision: "r-2" }, note: 'a "quoted" word' });
+  assert.deepEqual([...namedRevisions(state)].sort(), ["r-2", "r-3"]);
+  assert.deepEqual([...namedRevisions('{ "revision" : "r-9" }')], ["r-9"]);
+  assert.deepEqual([...namedRevisions("{}")], []);
+});
+
+// A saved version can be tens of MB; one copied back inside a request filled the gateway isolate. Sabotage record
+// (temporary local edit, reverted): the size check removed from `remirror`; this test fails.
+test("object: a large saved version the bucket lacks is left for a sweep, not copied inside the request", { skip }, async () => {
+  const { bucket, object, routed } = objectHome({ later: 11 * 60 * 1000 });
+  await object.put(revisionKey("r-large"), "x".repeat(REMIRROR_MAX_BYTES + 1));
+  await routed.put(revisionKey("r-current"), "current", { onlyIf: { absent: true } });
+  await routed.put(stateKey, JSON.stringify({ revision: "r-current" }));
+  assert.equal(await bucket.get(revisionKey("r-large")), null);
+  assert.notEqual(await object.get(revisionKey("r-large")), null, "never pruned while the bucket lacks it");
 });
 
 const HISTORY = ".context/collaboration/v1/documents/doc1/operations/op1.json";

@@ -4,7 +4,8 @@
  * values only.
  *
  * Sabotage: drop the membership lookup in `recipient` → "only a member" fails; make `claim` always true → "a daily
- * fence" fails.
+ * fence" fails; drop the `Idempotency-Key` header in `accountMail.ts` → "the object's key goes to Resend" fails; drop
+ * the `invalid_idempotent_request` branch → "a key Resend already sent under" fails.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { addMember, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
@@ -80,5 +81,36 @@ describe("the comment email", () => {
     for (let i = 0; i < DAILY_LIMIT; i++) await gatewayPost(t, "/gateway/comments/email", { workspaceId, userId: owner, ...mail });
     expect(await (await gatewayPost(t, "/gateway/comments/email", { workspaceId, userId: owner, ...mail })).json()).toEqual({ ok: false, reason: "daily_limit" });
     expect(sent).toHaveLength(DAILY_LIMIT);
+  });
+
+  test("the object's key goes to Resend as its Idempotency-Key, and a key Resend already sent under answers ok", async () => {
+    const t = setupTest();
+    const seen: Array<string | null> = [];
+    let answer: Response = new Response(JSON.stringify({ id: "msg-fake" }), { status: 200 });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!url.startsWith("https://api.resend.com/")) return new Response("not found", { status: 404 });
+      seen.push(new Headers(init?.headers).get("Idempotency-Key"));
+      return answer;
+    });
+    process.env.RESEND_API_KEY = "test-resend-key-not-a-real-one";
+    const owner = await createUser(t, "owner@example.invalid");
+    const workspaceId = await createWorkspace(t, owner, "team-fake");
+    const key = `comment-email/${"a".repeat(64)}`;
+
+    expect((await (await gatewayPost(t, "/gateway/comments/email", { workspaceId, userId: owner, ...mail, idempotencyKey: key })).json()).ok).toBe(true);
+    expect(seen).toEqual([key]);
+    // Without one, none is sent (an older object), and the email still goes.
+    expect((await (await gatewayPost(t, "/gateway/comments/email", { workspaceId, userId: owner, ...mail })).json()).ok).toBe(true);
+    expect(seen).toEqual([key, null]);
+    // A key not shaped like the object's is refused, and nothing goes to Resend.
+    expect(await (await gatewayPost(t, "/gateway/comments/email", { workspaceId, userId: owner, ...mail, idempotencyKey: "x\r\nBcc: y" })).json()).toEqual({ ok: false, reason: "invalid" });
+    expect(seen).toHaveLength(2);
+    // Resend refuses the key because this retry's words differ: the key's email already went, so the object hears ok.
+    answer = new Response(JSON.stringify({ name: "invalid_idempotent_request" }), { status: 409 });
+    expect((await (await gatewayPost(t, "/gateway/comments/email", { workspaceId, userId: owner, ...mail, idempotencyKey: key })).json()).ok).toBe(true);
+    // Any other refusal is still a failure the object retries.
+    answer = new Response(JSON.stringify({ name: "concurrent_idempotent_requests" }), { status: 409 });
+    expect(await (await gatewayPost(t, "/gateway/comments/email", { workspaceId, userId: owner, ...mail, idempotencyKey: key })).json()).toEqual({ ok: false, reason: "send_failed" });
   });
 });

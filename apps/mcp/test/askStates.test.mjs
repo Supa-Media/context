@@ -313,3 +313,17 @@ test("a due time the queue keeps (an ask from a doc) wins over the words", { ski
   w.routines.inbox.add({ bot: "worker", noteId: "d1", note: "projects/plan.md", kind: "mail", from: "@ada", at: w.now(), ask: true, addressed: "one", thread: "t_cd34", text: "by 9 PM", due });
   assert.equal(w.row("worker").due_at, due);
 });
+
+test("an ask handed to another bot carries its state, its clock starting for the new holder", { skip }, () => {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  // What a handover does to the queue (`botHandover.js`): the row moves to the backup, marked where it came from.
+  const hasHanded = w.sql.exec("SELECT name FROM pragma_table_info('ws_bot_asks') WHERE name = 'handed_from'").toArray().length > 0;
+  if (!hasHanded) w.sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_from TEXT");
+  w.at(Date.parse(START) + 10 * 60_000);
+  w.sql.exec("UPDATE ws_bot_asks SET bot = 'ops-bot', handed_from = 'worker' WHERE bot = 'worker'");
+  w.routines.run();
+  assert.equal(w.row("worker"), undefined);
+  assert.equal(w.row("ops-bot").sent_at, w.now());
+  assert.equal(w.row("ops-bot").dead_at, null);
+});

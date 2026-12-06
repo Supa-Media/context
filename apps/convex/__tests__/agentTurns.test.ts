@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asUser, createUser, createWorkspace, gatewayPost, setupTest } from "./fixtures.helpers";
@@ -242,6 +242,27 @@ describe("the turn log", () => {
     const other = await createWorkspace(t, otherUser, "bo", { kind: "personal" });
     expect((await report(t, accessToken, { expectedWorkspaceId: other })).recorded).toBe(false);
     expect((await report(t, accessToken, {}, null)).status).not.toBe(200);
+    expect(await turns(t)).toHaveLength(0);
+  });
+
+  // Pass 21 F-C5: a turn refused here left no trace anywhere, so a Tex change that broke the report (as `judge` did on
+  // 2026-11-05) lost rows silently until a metric noticed. Each refusal now logs why, as a code and never a value.
+  test("a dropped turn is logged with why, as a code, and never with what the body said", async () => {
+    const t = setupTest();
+    const { accessToken } = await texter(t);
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => void logged.push(String(line)));
+    try {
+      await report(t, accessToken, { trace: [{ kind: "tool", tool: "search_notes", ok: "SECRET-yes", ms: 1 }] });
+      await report(t, accessToken, { outcome: "SECRET-OUTCOME" });
+      await report(t, "SECRET-TOKEN-not-a-grant");
+      await report(t, accessToken, { trace: [{ kind: "tool", tool: "SECRET-SENTENCE here", ok: true, ms: 1 }] });
+    } finally {
+      spy.mockRestore();
+    }
+    const dropped = logged.filter((line) => line.includes('"agent_turn_dropped"')).map((line) => JSON.parse(line).reason);
+    expect(dropped).toEqual(["trace", "outcome", "not_kept", "not_kept"]);
+    expect(logged.join("\n")).not.toContain("SECRET");
     expect(await turns(t)).toHaveLength(0);
   });
 

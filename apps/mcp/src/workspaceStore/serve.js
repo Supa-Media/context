@@ -42,7 +42,8 @@ import { folderPathOf, folderVisibleAtScope, listFolderFromRows } from "./listin
 import { withLookupBody } from "./lookupBody.js";
 import { restampRowVersions } from "./rowVersions.js";
 import { isMailOp, MAIL_OPS, MailAskRefused, serveMail } from "./mailOps.js";
-import { botCommentItems, COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
+import { serveBotCheck } from "./serveBotCheck.js";
+import { COMMENT_LINK_OP, isCommentOp, serveCommentLink, serveComments } from "./serveComments.js";
 
 const CALL = "x-tex-call";
 
@@ -300,19 +301,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
     // A bot's check-in (`botInbox.js`): its time kept, and what waits for it in notes this reader may read.
     if (op === "ws.bots.check") {
       if (store.areaRoutines?.inbox === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      const bot = typeof fields.bot === "string" ? fields.bot.trim().slice(0, 80) : "";
-      if (bot === "") return Response.json({ served: true, items: [] });
       const judge = judgeFor(rows, fields, store.members ?? null);
-      const previousAt = store.areaRoutines.inbox.lastCheck(bot);
-      const sees = (path) => judge.sees({ path });
-      const items = store.areaRoutines.inbox.check(bot, sees);
-      // What it holds for others (escalations to it as a delegate, dead letters it owns) and where its own asks stand,
-      // each only in notes this reader may read (`askStates.js`, agent mail v2 changes 4-5).
-      const states = store.areaRoutines.inbox.states;
-      const held = states?.heldBy(bot, sees) ?? [];
-      const sent = states?.sentBy(bot, sees) ?? [];
-      // Comments for the bot carry their words, read from notes this reader may read (`serveComments.js`).
-      return Response.json({ served: true, previousAt, items: [...botCommentItems(store, bot, sees), ...items], held, sent });
+      // Held until something new is owed when it asks to wait, with a catch-up from its cursor (`serveBotCheck.js`).
+      return Response.json(await serveBotCheck(store, fields, (path) => judge.sees({ path })));
     }
     // A bot closes what waits for it in one note without answering there (`botInbox.js` `close`): only a note this
     // reader may read, and only for the bot the gateway found this connection bound as (`tools/notes/mail.js`).

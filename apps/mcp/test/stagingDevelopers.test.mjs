@@ -1,0 +1,143 @@
+/**
+ * NAMED DEVELOPERS ON TEX'S STAGING WORKER (Billy's four conditions, 2026-12-05; `src/http/stagingDevelopers.js`).
+ * Off until an admin names one: unset, staging is the persona's alone. Named, a developer reaches only what their own
+ * grant reaches, and through Tex's door may not share, send or delete.
+ *
+ * Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
+ * 1. `serveTexMcp` letting a developer in without marking the session: "a named developer's share, send and delete…"
+ *    fails.
+ * 2. `stagingDevelopersOf` keeping the good entries of a list with a malformed one: "a malformed list names nobody"
+ *    fails.
+ */
+
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+import { TexTextsStaging } from "../src/index.js";
+import { serveTexMcp, TEX_MCP_ACTION_PATH, TEX_MCP_CALL_PATH } from "../src/http/texMcpDoor.js";
+import { isStagingDeveloperSession, stagingDeveloperActionRefusal, stagingDeveloperRefusal, stagingDevelopersOf } from "../src/http/stagingDevelopers.js";
+import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
+import { texStoreNamespace } from "./texStoreFixture.mjs";
+import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
+
+const DEV_TOKEN = `cat_staging_dev_${"6".repeat(26)}`;
+const OTHER_TOKEN = `cat_staging_odev_${"5".repeat(25)}`;
+const S3_ENDPOINT = "https://s3.example-staging-dev.test";
+const DEVELOPERS = "user_staging_dev ws_staging_dev";
+
+let restoreS3;
+let restoreControlPlane;
+before(async () => {
+  const s3 = createS3Backend(S3_ENDPOINT);
+  restoreS3 = s3.install();
+  const controlPlane = createControlPlaneStub();
+  restoreControlPlane = controlPlane.install();
+  controlPlane.serveTreesFrom(null, { s3 });
+  for (const [workspaceId, slug, bucket] of [["ws_staging_dev", "stagingdev", "staging-dev"], ["ws_staging_odev", "stagingodev", "staging-odev"]]) {
+    controlPlane.addWorkspace(workspaceId, slug, {
+      provider: "s3",
+      endpoint: S3_ENDPOINT,
+      region: "auto",
+      bucket,
+      accessKeyId: "AKIAEXAMPLEEXAMPLESD",
+      secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLESD",
+      forcePathStyle: true,
+      capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true, serverSideCopy: "same-store" },
+      status: "active",
+    });
+    s3.bucketFor(bucket).set("index.md", { body: "# Synthetic", etag: "d0" });
+  }
+  await controlPlane.addGrant({ workspaceId: "ws_staging_dev", role: "owner", userId: "user_staging_dev", accessToken: DEV_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
+  await controlPlane.addGrant({ workspaceId: "ws_staging_odev", role: "owner", userId: "user_staging_odev", accessToken: OTHER_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
+});
+after(() => {
+  restoreControlPlane?.();
+  restoreS3?.();
+});
+
+const baseEnv = () => ({ CONTROL_PLANE_URL: CONTROL_PLANE_ORIGIN, TEX_STORE: texStoreNamespace().namespace, GATEWAY_SECRET });
+const ctx = { waitUntil() {}, passThroughOnException() {} };
+const rpc = (path, token, params) =>
+  new Request(`https://context-mcp.binding${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }),
+  });
+const toolsSpy = () => {
+  const ran = [];
+  return {
+    ran,
+    tools: {
+      call: async (params) => (ran.push(params.name), { content: [{ type: "text", text: "ok" }] }),
+      action: async (params) => (ran.push(params.name), { content: [] }),
+      list: async () => [],
+    },
+  };
+};
+const isRefusal = async (response) => JSON.stringify(await response.json()).includes("may not share, send or delete");
+
+test("the developer list is off until set, and a malformed list names nobody", () => {
+  assert.deepEqual(stagingDevelopersOf({}), []);
+  assert.deepEqual(stagingDevelopersOf({ TEX_STAGING_DEVELOPERS: "" }), []);
+  assert.deepEqual(stagingDevelopersOf({ TEX_STAGING_DEVELOPERS: "u1 w1, u2 w2" }), [{ userId: "u1", workspaceId: "w1" }, { userId: "u2", workspaceId: "w2" }]);
+  for (const bad of ["u1 w1, u2", "u1 w1, a b c", "u1/x w1", Array.from({ length: 21 }, (_, i) => `u${i} w${i}`).join(",")]) {
+    assert.deepEqual(stagingDevelopersOf({ TEX_STAGING_DEVELOPERS: bad }), [], bad);
+  }
+  const session = { actorUserId: "u1", workspaceId: "w1" };
+  assert.equal(isStagingDeveloperSession(session, { TEX_STAGING_DEVELOPERS: "u1 w1" }), true);
+  assert.equal(isStagingDeveloperSession({ ...session, workspaceId: "w2" }, { TEX_STAGING_DEVELOPERS: "u1 w1" }), false);
+  assert.equal(isStagingDeveloperSession(session, {}), false);
+});
+
+test("with the list unset, a developer's token is refused on the staging door like anyone's", async () => {
+  const { tools, ran } = toolsSpy();
+  const response = await serveTexMcp(rpc(TEX_MCP_CALL_PATH, DEV_TOKEN, { name: "read_note", arguments: { path: "index.md" } }), baseEnv(), ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT });
+  assert.equal(response.status, 403);
+  assert.deepEqual(ran, []);
+});
+
+test("a named developer reads and edits their own notes on staging; anyone else is refused", async () => {
+  const env = { ...baseEnv(), TEX_STAGING_DEVELOPERS: DEVELOPERS };
+  const { tools, ran } = toolsSpy();
+  for (const params of [{ name: "read_note", arguments: { path: "index.md" } }, { name: "write_note", arguments: { path: "a.md", content: "x" } }]) {
+    const response = await serveTexMcp(rpc(TEX_MCP_CALL_PATH, DEV_TOKEN, params), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT, legacy: true });
+    assert.equal(response.status, 200);
+  }
+  assert.deepEqual(ran, ["read_note", "write_note"]);
+  assert.equal((await serveTexMcp(rpc(TEX_MCP_CALL_PATH, OTHER_TOKEN, { name: "read_note", arguments: { path: "index.md" } }), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 403);
+});
+
+test("a named developer's share, send and delete calls are refused on staging, and Tex's reaching actions too", async () => {
+  const env = { ...baseEnv(), TEX_STAGING_DEVELOPERS: DEVELOPERS };
+  const { tools, ran } = toolsSpy();
+  for (const name of ["send_email", "set_visibility", "create_link", "archive_note", "invite_member", "calendar_event", "vault_share_link", "no_such_tool"]) {
+    const response = await serveTexMcp(rpc(TEX_MCP_CALL_PATH, DEV_TOKEN, { name, arguments: {} }), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT });
+    assert.equal(response.status, 200, name);
+    assert.ok(await isRefusal(response), name);
+  }
+  for (const name of ["tex_chat_home", "tex_forward_tools", "tex_control", "tex_review"]) {
+    const response = await serveTexMcp(rpc(TEX_MCP_ACTION_PATH, DEV_TOKEN, { name, arguments: {} }), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT });
+    assert.ok(await isRefusal(response), name);
+  }
+  assert.deepEqual(ran, [], "nothing refused reached a handler");
+  // Production's door is unchanged for the same token.
+  assert.equal((await serveTexMcp(rpc(TEX_MCP_CALL_PATH, DEV_TOKEN, { name: "send_email", arguments: {} }), env, ctx, { tools })).status, 200);
+  assert.deepEqual(ran, ["send_email"]);
+});
+
+test("the refusals apply only to a session marked a staging developer", () => {
+  const store = {};
+  assert.equal(stagingDeveloperRefusal({ name: "send_email", arguments: {} }, store, { stagingDeveloper: false }, { legacy: true }), null);
+  assert.notEqual(stagingDeveloperRefusal({ name: "send_email", arguments: {} }, store, { stagingDeveloper: true }, { legacy: true }), null);
+  assert.equal(stagingDeveloperRefusal({ name: "read_note", arguments: {} }, store, { stagingDeveloper: true }, { legacy: true }), null);
+  assert.equal(stagingDeveloperActionRefusal({ name: "tex_ledger" }, { stagingDeveloper: true }), null);
+  assert.notEqual(stagingDeveloperActionRefusal({ name: "tex_chat_home" }, { stagingDeveloper: true }), null);
+});
+
+test("TexTextsStaging opens a session for a named developer's workspace only while the list names them", async () => {
+  const ask = (personalWorkspaceId) =>
+    new Request("https://context-mcp.binding/texts/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: "+12025550123", personalWorkspaceId }) });
+  assert.equal((await TexTextsStaging.fetch(ask("ws_staging_dev"), baseEnv(), ctx)).status, 403);
+  assert.notEqual((await TexTextsStaging.fetch(ask("ws_staging_dev"), { ...baseEnv(), TEX_STAGING_DEVELOPERS: DEVELOPERS }, ctx)).status, 403);
+  assert.equal((await TexTextsStaging.fetch(ask("ws_staging_odev"), { ...baseEnv(), TEX_STAGING_DEVELOPERS: DEVELOPERS }, ctx)).status, 403);
+});

@@ -107,6 +107,7 @@ import { SearchQualityKeyObject } from "./search/qualityKeyObject.js";
 import { CreditRestObject } from "./models/creditRest.js";
 import { openTextsSession, TEXTS_SESSION_PATH } from "./texts/session.js";
 import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } from "./http/stagingPersona.js";
+import { isStagingDeveloperWorkspace } from "./http/stagingDevelopers.js";
 import { resolvePresentedSession } from "./http/presentedToken.js";
 import { createControlPlane } from "./controlPlane.js";
 import { serveTexMcp } from "./http/texMcpDoor.js";
@@ -258,7 +259,8 @@ export const TexTextsStaging = {
       } catch {
         // Not JSON: refused below.
       }
-      if (!isStagingPersonaWorkspace(ask?.personalWorkspaceId, env)) return STAGING_REFUSED();
+      // The persona's, or a named developer's (`http/stagingDevelopers.js`, off until an admin names one).
+      if (!isStagingPersonaWorkspace(ask?.personalWorkspaceId, env) && !isStagingDeveloperWorkspace(ask?.personalWorkspaceId, env)) return STAGING_REFUSED();
       return await openTextsSession(new Request(request.url, { method: "POST", headers: request.headers, body: text }), env, ctx);
     } catch {
       return json({ error: "server_error" }, 500);

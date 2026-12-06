@@ -200,6 +200,14 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const dropped = [];
       for (const row of open) {
         if (queued(row.bot, row.note_key, row.thread_key) !== undefined) continue;
+        // Handed to another bot (`botHandover.js`): its state follows, the new holder's clock starting now.
+        const moved = tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND bot != ?", row.note_key, row.thread_key, row.bot)).find((each) => each.handed_from === row.bot) : undefined;
+        if (moved !== undefined) {
+          const taken = all(sql.exec("SELECT 1 AS hit FROM ws_ask_states WHERE bot = ? AND note_key = ? AND thread_key = ?", moved.bot, row.note_key, row.thread_key)).length > 0;
+          if (taken) sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'handover' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
+          else sql.exec("UPDATE ws_ask_states SET bot = ?, sent_at = ?, limit_at = ?, seen_at = NULL, seen_by = NULL, accepted_at = NULL, escalated_at = NULL, escalated_to = NULL, escalation_closed_at = NULL, dead_at = NULL, dead_owner = NULL, dead_principal = NULL, dead_reason = NULL, dead_closed_at = NULL WHERE bot = ? AND note_key = ? AND thread_key = ?", moved.bot, at, at + limitOf(moved.bot), row.bot, row.note_key, row.thread_key);
+          continue;
+        }
         // Its note is gone: nothing is left to answer, and nothing to list.
         if (pathOf(row) === null) {
           sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'gone' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);

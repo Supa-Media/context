@@ -24,9 +24,9 @@ import type { ListNote } from "../../listBlock/model";
 import type { PropertyChanges } from "../useFolderPage";
 import { OwnerFace, type Face } from "../Glyphs";
 import { firstMailNote, type Thread } from "./areaMail";
-import { botMailNote, mailOfBot, routinesOfBot, type Bot, type Conversation } from "./bots";
+import { botMailNote, cardFacts, mailOfBot, routinesOfBot, type Bot, type Conversation } from "./bots";
 import { BotSetup } from "./BotSetup";
-import { HealthWord, MailCounts, useBotHealth, useBotFeedback, useBotMail, useBotScorecard } from "./botHealth";
+import { HealthWord, MailCounts, cardPresence, useBotHealth, useBotFeedback, useBotMail, useBotScorecard } from "./botHealth";
 import { BotScorecardView } from "./BotScorecardView";
 import { BotHelpers } from "./BotHelpers";
 import { helpersOf } from "./botHelpers";
@@ -72,11 +72,13 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
   const [sent, setSent] = useState<string | null>(null);
   const mail = mailOfBot(bot, conversations);
   // Its health, from its webhook's last call or its last check-in, and its routines' answers (`botHealth.tsx`).
-  const health = useBotHealth(bot.slug, bot.card.reach);
+  const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
   const waiting = useBotMail(bot.slug);
   const scorecard = useBotScorecard(bot.slug);
   const feedback = useBotFeedback(bot.slug);
   const routines = routinesOfBot(bot, root, notes);
+  // What its card states: how it runs and wakes, and its same-owner backup (agent mail v2, change 7).
+  const facts = cardFacts(bot, root, notes);
   // Its helpers: the sessions it started for deep work, each named "<helper> via <bot>" (`botHelpers.ts`).
   const helpers = helpersOf(bot, notes);
   // A mail name that is one of this bot's helpers, named as it is shown (its bot's name, "Grok Bot"), else null.
@@ -161,14 +163,24 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
       </View>
       {/* How it is doing, first, for everyone who can see it (Dev, 2026-11-27: "see the health of each bot at a glance,
           even if I dont own the bot"). */}
-      {health === undefined ? null : (
-        <View style={styles.health} testID="bot-panel-health">
-          <HealthWord health={health} strong />
-          <Text variant="treeMeta" style={styles.healthWhy}>{health.why}</Text>
-          {health.routines === null ? null : <Text variant="treeMeta" style={styles.healthWhy}>{health.routines}</Text>}
-          <MailCounts mail={waiting} testID="bot-panel-mail" />
-        </View>
-      )}
+      {/* Its card's facts sit under its health, and show while its health is still being read. */}
+      <View style={styles.health} testID="bot-panel-health">
+        {health === undefined ? null : (
+          <>
+            <HealthWord health={health} strong />
+            <Text variant="treeMeta" style={styles.healthWhy}>{health.why}</Text>
+            {health.routines === null ? null : <Text variant="treeMeta" style={styles.healthWhy}>{health.routines}</Text>}
+            <View style={styles.indent}>
+              <MailCounts mail={waiting} testID="bot-panel-mail" />
+            </View>
+          </>
+        )}
+        <Text variant="treeMeta" style={[styles.healthWhy, health === undefined && styles.noIndent]} testID="bot-panel-card">
+          {facts.runs}
+          {facts.backup === null ? " · No backup" : facts.backupRefused === null ? ` · Backup ${facts.backup}` : null}
+          {facts.backupRefused === null ? null : <Text variant="treeMeta" style={styles.warn}>{` · Backup ${facts.backup} ignored: ${facts.backupRefused}`}</Text>}
+        </Text>
+      </View>
 
       {/* How much it is asked and how it answers, under its health (projects/bot-scorecard, Seyi, 2026-12-01). */}
       <BotScorecardView card={scorecard} feedback={feedback} now={Date.now()} open={open} />
@@ -355,6 +367,8 @@ const makeStyles = (colors: Colors) =>
     iconButton: { padding: space.x1, borderRadius: radii.sm },
     health: { gap: 2, padding: space.x3, borderRadius: radii.card, backgroundColor: colors.chipFill },
     healthWhy: { color: colors.text2, marginLeft: 14 },
+    noIndent: { marginLeft: 0 },
+    indent: { marginLeft: 14 },
     lockRow: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingBottom: space.x3, borderBottomWidth: 1, borderBottomColor: colors.line },
     lock: { flexGrow: 1, flexShrink: 1, color: colors.muted },
     refreshBox: { alignItems: "flex-end", gap: 2, flexShrink: 0 },
