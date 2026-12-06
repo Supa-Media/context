@@ -11,7 +11,7 @@ import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { availableSlug, ownedPersonalWorkspace } from "./lib/accountSetup";
 import { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } from "./lib/reviewerPassword";
-import { isTexLivePersonaAccount } from "./lib/stagingPersona";
+import { isTexLivePersonaAccount, stagingPersonaOf } from "./lib/stagingPersona";
 import { createWorkspaceHandler } from "./lib/workspaces/create";
 import { deploymentOffersFreeManaged, planFor, statusOf } from "./lib/billing/plan";
 import { startManagedMoveIfChosen } from "./lib/billing/managedMove";
@@ -125,6 +125,36 @@ export const status = internalQuery({
               provisioningAgeMinutes: plan.managedProvisioningAt ? Math.round((Date.now() - plan.managedProvisioningAt) / 60000) : null,
             },
       binding: binding === null ? null : { provider: binding.provider ?? null, status: binding.status ?? null, errorCode: binding.errorCode ?? null },
+      // What the staging door needs (`apps/mcp/src/http/stagingPersona.js`): the control plane's TEX_STAGING_PERSONA
+      // naming this account and workspace, the account being the test account (`texLivePersona` on its sessions), and
+      // the account reaching no other workspace. Yes/no and a count only.
+      door: await doorFacts(ctx, user._id, workspace._id),
     };
+  },
+});
+
+async function doorFacts(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"workspaces">) {
+  const persona = stagingPersonaOf(process.env);
+  const memberships = await ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", userId)).take(50);
+  return {
+    personaSetOnControlPlane: persona !== null,
+    personaNamesThisAccount: persona?.userId === userId,
+    personaNamesThisWorkspace: persona?.workspaceId === workspaceId,
+    texLivePersona: await isTexLivePersonaAccount(ctx, userId, process.env),
+    workspacesReached: new Set(memberships.map((m) => m.workspaceId)).size,
+  };
+}
+
+/**
+ * The one account a phone is linked to (`phoneLinks`), or null when it is linked to none or to more than one. Read only
+ * by the staging texting door, and only while `TEX_STAGING_DEVELOPERS` names someone (`lib/stagingPersona.ts`).
+ */
+export const phoneOwner = internalQuery({
+  args: { phone: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { phone }) => {
+    const links = await ctx.db.query("phoneLinks").withIndex("by_phone", (q) => q.eq("phone", phone)).take(2);
+    const owners = new Set(links.map((link) => link.userId));
+    return owners.size === 1 ? [...owners][0] : null;
   },
 });

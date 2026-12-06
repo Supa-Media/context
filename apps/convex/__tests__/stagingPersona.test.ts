@@ -232,6 +232,11 @@ describe("staging reaches only the staging test account", () => {
     });
     const shown = await t.query(internal.functions.texStagingPersona.status, {});
     expect(shown).toMatchObject({ account: "found", workspace: "found", freeManagedOffered: true, binding: null, plan: { managedStorage: true, freeManaged: true, provisioning: "failed", provisioningError: "NOT_CONFIGURED" } });
+    expect(shown).toMatchObject({ door: { personaSetOnControlPlane: false, personaNamesThisAccount: false, texLivePersona: false, workspacesReached: 1 } });
+    vi.stubEnv("TEX_STAGING_PERSONA", `${made.userId} ${made.workspaceId}`);
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toMatchObject({ door: { personaSetOnControlPlane: true, personaNamesThisAccount: true, personaNamesThisWorkspace: true, texLivePersona: true, workspacesReached: 1 } });
+    expect(JSON.stringify(await t.query(internal.functions.texStagingPersona.status, {}))).not.toContain(made.userId);
+    vi.stubEnv("TEX_STAGING_PERSONA", "");
     expect(JSON.stringify(shown)).not.toContain(made.workspaceId);
     expect(JSON.stringify(shown)).not.toContain(made.userId);
     const scheduledBefore = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
@@ -363,8 +368,8 @@ describe("Tex's staging test account signs in with a staff-set password kept in 
 });
 
 // Named developers on Tex's staging Worker (Billy's four conditions, 2026-12-05): off until TEX_STAGING_DEVELOPERS
-// names one, and reached only by their own ids, never by a phone. Sabotage: let `stagingBodyIsDeveloperOnly` take a
-// phone subject, and "a developer is never reached by a phone…" fails.
+// names one, and reached by their own ids, or by their own linked phone on the session and job-person routes only.
+// Sabotage: drop the `developerPhone` check in `stagingBodyIsDeveloperOnly`, and the link/invite/unlink case fails.
 describe("named developers on the staging texting door", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -384,12 +389,37 @@ describe("named developers on the staging texting door", () => {
     expect(await post("/agent-texts/jobs/end", { userId: "user_dev", workspaceId: "ws_other", job: "heartbeat" }, STAGING_SECRET)).toBe(403);
   });
 
-  test("a developer is never reached by a phone, real or fictional", async () => {
-    const { stagingBodyIsDeveloperOnly } = await import("../functions/lib/stagingPersona");
-    const env = { TEX_STAGING_DEVELOPERS: "user_dev ws_dev" };
-    expect(stagingBodyIsDeveloperOnly({ phone: "+12025550123" }, "phone", env)).toBe(false);
-    expect(stagingBodyIsDeveloperOnly({ phone: "+12025551234" }, "phone", env)).toBe(false);
-    expect(stagingBodyIsDeveloperOnly({ userId: "user_dev", phone: "+12025550123" }, "userId", env)).toBe(false);
-    expect(stagingBodyIsDeveloperOnly({ userId: "user_dev" }, "userId", env)).toBe(true);
+  test("a developer is reached by their own linked phone, only on the session and job-person routes, and by no one else's", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    const DEV_PHONE = "+12025550123";
+    const OTHER_PHONE = "+12025550145";
+    const SHARED_PHONE = "+12025550167";
+    const { dev, other } = await t.run(async (ctx) => {
+      const dev = await ctx.db.insert("users", { email: "dev@example.test" });
+      const other = await ctx.db.insert("users", { email: "other@example.test" });
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: DEV_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: OTHER_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: SHARED_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: SHARED_PHONE, linkedAt: 1 });
+      return { dev, other };
+    });
+    const forbidden = async (path: string, body: unknown) => expect(await postOn(t, path, body, STAGING_SECRET)).toBe(403);
+    const passes = async (path: string, body: unknown) => expect([401, 403]).not.toContain(await postOn(t, path, body, STAGING_SECRET));
+    // Off: the list names nobody, so the developer's own phone is refused.
+    await forbidden("/agent-texts/session", { phone: DEV_PHONE });
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${dev} ws_dev`);
+    await passes("/agent-texts/session", { phone: DEV_PHONE });
+    await passes("/agent-texts/jobs/person", { phone: DEV_PHONE });
+    // Someone else's phone, a phone linked to two accounts, an unlinked one, or the developer's phone beside another's.
+    await forbidden("/agent-texts/session", { phone: OTHER_PHONE });
+    await forbidden("/agent-texts/session", { phone: SHARED_PHONE });
+    await forbidden("/agent-texts/session", { phone: "+12025550189" });
+    await forbidden("/agent-texts/session", { phone: DEV_PHONE, to: OTHER_PHONE });
+    await forbidden("/agent-texts/session", { phone: DEV_PHONE, userId: other });
+    // Routes that link, invite, unlink, set up or share never open to a developer's phone.
+    for (const path of ["/agent-texts/link", "/agent-texts/invite", "/agent-texts/unlink", "/agent-texts/setup", "/agent-texts/gmail", "/agent-texts/style"]) {
+      await forbidden(path, { phone: DEV_PHONE });
+    }
   });
 });

@@ -115,6 +115,7 @@ test/cleanupPage.test.mjs
 test/searchHeldPasses.test.mjs
 test/workspaceSetup.test.mjs
 test/workspaceInvite.test.mjs
+test/workspaceMembers.test.mjs
 test/workspaceJoin.test.mjs
 test/dreamNow.test.mjs
 test/attention.test.mjs

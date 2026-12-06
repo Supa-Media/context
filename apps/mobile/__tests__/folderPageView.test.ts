@@ -704,7 +704,7 @@ describe("the Projects List with the redesign on (step 7)", () => {
 
   test("a row opens beside the List in the side panel, where the window has room for one", async () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
-    await press(rowNamed("web"));
+    await press(rowNamed("Website folder"));
     expect(all("task-panel-peek")).toHaveLength(1);
   });
 

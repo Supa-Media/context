@@ -29,13 +29,18 @@ import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, 
 beforeEach(() => {
   windowOf(1280);
   forgetViews();
+  // The workspace's bot: an agent owner while the folder declares no list (never a model's name).
+  setBots([{ name: "Scout", keys: ["scout"] }]);
   try {
     localStorage.clear();
   } catch {
     // no storage in this environment
   }
 });
-afterEach(unmountAll);
+afterEach(() => {
+  unmountAll();
+  clearBots();
+});
 
 const column = (label: string) => all("folder-board-column").find((node) => node.getAttribute("aria-label")?.startsWith(`${label},`));
 const DAY = 24 * 60 * 60 * 1000;
@@ -285,7 +290,7 @@ describe("a narrow project List with the redesign on", () => {
   test("a row opens its panel in place of the List, and Back returns to the List", async () => {
     windowOf(600);
     await mount(host([], { notes: REDESIGN_NOTES, files: [], toasts: [] }), LISTING);
-    const row = all("folder-row").find((node) => strip(node.textContent).startsWith("photos"))!;
+    const row = all("folder-row").find((node) => strip(node.textContent).startsWith("Take photos for the menu"))!;
     await press(row);
     expect(all("projects-phone-panel")).toHaveLength(1);
     expect(strip(one("task-panel-title").textContent)).toBe("Take photos for the menu");

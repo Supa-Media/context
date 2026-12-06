@@ -10,7 +10,9 @@
  *     agents: Claude, Codex, Cursor
  *
  * A folder with no line uses the nearest folder above it that has one, and
- * with none at all the defaults, Claude and Codex. Adding an agent writes the
+ * with none at all the workspace's bots, by their own names (`workspaceBots`),
+ * never a model or app name (Seyi, 2026-12-03; Claude and Codex until
+ * 2026-12-06). Adding an agent writes the
  * line where it lives: the front note that declared it or, while nothing has,
  * the projects folder's own, so every project under it offers the new name.
  *
@@ -19,19 +21,42 @@
  */
 
 import { DEFAULT_AGENTS } from "@context/shared/src/agentOwners";
+import { botFaceMap } from "../../faces/botIdentity";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { ListNote, PropertyValue } from "../listBlock/model";
 import { NEW_FRONT_NOTE } from "./model";
+import { agentName } from "../agentOwners";
 export { agentName, agentOwner, agentShown, knownAgent, ownerNote, parseAgentOwner } from "../agentOwners";
 
 export { DEFAULT_AGENTS };
 /** The frontmatter key the list is kept under. */
 export const AGENTS_KEY = "agents";
 
+/**
+ * The workspace's bots by their own names, as its bot directory holds them
+ * (`faces/botIdentity.ts`), in the directory's order: the agents a folder that
+ * declares none offers. Empty until the directory is read, and in a workspace
+ * with no bots.
+ */
+export function workspaceBots(): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const { name } of Object.values(botFaceMap())) {
+    // A card's name is note text: one that could not be an agent's (a comma would split the `agents:` line an add
+    // writes) is left out.
+    const named = agentName(name);
+    if ("problem" in named || seen.has(fold(named.name))) continue;
+    const word = named.name;
+    seen.add(fold(word));
+    out.push(word);
+  }
+  return out;
+}
+
 /** The agents that apply in a folder, and where the list is written down. */
 export interface FolderAgents {
   readonly list: readonly string[];
-  /** The front note that declares it; null for the defaults. */
+  /** The front note that declares it; null for the defaults (the workspace's bots). */
   readonly note: string | null;
 }
 
@@ -51,7 +76,7 @@ function listOf(value: PropertyValue | undefined): string[] | null {
   return out;
 }
 
-export function folderAgents(folder: string, notes: readonly ListNote[]): FolderAgents {
+export function folderAgents(folder: string, notes: readonly ListNote[], fallback: readonly string[] = DEFAULT_AGENTS): FolderAgents {
   const byPath = new Map(notes.map((note) => [note.path, note]));
   let at = folder.replace(/^\/+|\/+$/g, "");
   while (at !== "") {
@@ -60,7 +85,7 @@ export function folderAgents(folder: string, notes: readonly ListNote[]): Folder
     if (front !== undefined && list !== null && list.length > 0) return { list, note: front.path };
     at = at.includes("/") ? at.slice(0, at.lastIndexOf("/")) : "";
   }
-  return { list: DEFAULT_AGENTS, note: null };
+  return { list: fallback, note: null };
 }
 
 /**

@@ -124,8 +124,8 @@ function bodyNamesAs(body: Record<string, unknown>, subject: StagingSubject, per
  * Named developers on Tex's staging Worker (Billy's four conditions, 2026-12-05; off until an admin names one, and
  * never turned on before Sayo's own words): `TEX_STAGING_DEVELOPERS`, comma-separated `<user id> <personal workspace
  * id>` entries, the same value as the gateway's (`apps/mcp/src/http/stagingDevelopers.js`). A malformed entry makes
- * the list nobody. A developer is reached only by their own ids, never by a phone: a real phone is never opened to
- * staging, and a fictional one is the persona's.
+ * the list nobody. A developer is reached by their own ids or by a phone linked to their own account, so they can text
+ * staging Tex from their own phone (`stagingBodyIsDeveloperOnly`); a fictional phone stays the persona's.
  */
 export function stagingDevelopersOf(env: Record<string, string | undefined>): StagingIdentity[] {
   const raw = (env.TEX_STAGING_DEVELOPERS ?? "").trim();
@@ -140,11 +140,44 @@ export function stagingDevelopersOf(env: Record<string, string | undefined>): St
   return developers;
 }
 
-/** Whether a staging body's own person or workspace subject is one named developer's, and it names nobody else. */
-export function stagingBodyIsDeveloperOnly(body: Record<string, unknown>, subject: StagingSubject | null, env: Record<string, string | undefined>): boolean {
-  if (subject === null || PHONE_KEYS.has(subject)) return false;
-  if (Object.keys(body).some((key) => PHONE_KEYS.has(key))) return false;
-  return stagingDevelopersOf(env).some((developer) => bodyNamesAs(body, subject, developer) && bodyNamesOnly(body, developer));
+/**
+ * Whether a staging body names one named developer and nobody else: its own `subject` is that developer's user or
+ * workspace id, or a phone linked to their own account (`phoneLinks`, which the phone's holder proved by texting a code
+ * from it), and every other person, workspace and phone it names is theirs too. A phone linked to nobody, to someone
+ * not on the list, or to more than one account names nobody. Nothing is looked up while the list is empty.
+ */
+export async function stagingBodyIsDeveloperOnly(
+  ctx: ActionCtx,
+  body: Record<string, unknown>,
+  subject: StagingSubject | null,
+  env: Record<string, string | undefined>,
+  { developerPhone = false }: { developerPhone?: boolean } = {},
+): Promise<boolean> {
+  const developers = stagingDevelopersOf(env);
+  if (developers.length === 0 || subject === null) return false;
+  // Only a route that opts in is reached by a phone (`agentWorkerRoute`'s `developerPhone` in `http.ts`).
+  if (!developerPhone && (PHONE_KEYS.has(subject) || Object.keys(body).some((key) => PHONE_KEYS.has(key)))) return false;
+  const owners = new Map<string, string | null>();
+  const ownerOf = async (phone: unknown): Promise<string | null> => {
+    if (typeof phone !== "string" || phone.length > 32) return null;
+    if (!owners.has(phone)) owners.set(phone, await ctx.runQuery(internal.functions.texStagingPersona.phoneOwner, { phone }));
+    return owners.get(phone) ?? null;
+  };
+  let developer: StagingIdentity | undefined;
+  if (PHONE_KEYS.has(subject)) {
+    const owner = await ownerOf(body[subject]);
+    developer = developers.find((d) => d.userId === owner);
+  } else {
+    developer = developers.find((d) => bodyNamesAs(body, subject, d));
+  }
+  if (developer === undefined) return false;
+  for (const [key, value] of Object.entries(body)) {
+    if (REFUSED_KEYS.has(key)) return false;
+    if (PERSON_KEYS.has(key) && value !== developer.userId) return false;
+    if (WORKSPACE_KEYS.has(key) && value !== developer.workspaceId) return false;
+    if (PHONE_KEYS.has(key) && (await ownerOf(value)) !== developer.userId) return false;
+  }
+  return true;
 }
 
 /**
@@ -158,6 +191,7 @@ export async function agentWorkerBody(
   request: Request,
   door: "production" | "staging",
   subject: StagingSubject | null = null,
+  { developerPhone = false }: { developerPhone?: boolean } = {},
 ): Promise<Record<string, unknown> | Response> {
   const body = await readJsonBody(request);
   if (body === null) return badRequest();
@@ -169,7 +203,7 @@ export async function agentWorkerBody(
       stagingBodyNamesPersona(body, subject, process.env) &&
       stagingBodyIsPersonaOnly(body, process.env) &&
       (await personaIsTexLive(ctx, persona.userId));
-    if (!asPersona && !stagingBodyIsDeveloperOnly(body, subject, process.env)) return json({ error: "forbidden" }, 403);
+    if (!asPersona && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
   }
   return body;
 }

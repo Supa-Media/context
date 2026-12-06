@@ -16,6 +16,8 @@
  * 4. `isStagingPersonaSession` not reading `texLivePersona`: "a staff member's own token is refused…" fails.
  * 5. `normalizeSession` passing `texLivePersona` through as sent (not `=== true`): "only the control plane's true…"
  *    fails.
+ * 6. `stagingPersonaCheckFailed` returning null for `not_test_account`: "a refusal names the check that failed…"
+ *    fails.
  */
 
 import assert from "node:assert/strict";
@@ -23,7 +25,7 @@ import { after, before, test } from "node:test";
 
 import { GatewayStaging, TexMcpStaging, TexTextsStaging } from "../src/index.js";
 import { serveTexMcp, TEX_MCP_ACTION_PATH } from "../src/http/texMcpDoor.js";
-import { isStagingPersonaSession, stagingPersonaOf } from "../src/http/stagingPersona.js";
+import { isStagingPersonaSession, stagingPersonaCheckFailed, stagingPersonaOf } from "../src/http/stagingPersona.js";
 import { normalizeSession } from "../src/sessionPayload.js";
 import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
@@ -148,4 +150,22 @@ test("only the control plane's true makes a session the staging test account", (
   const session = { actorUserId: "user_staging_persona", workspaceId: "ws_staging_persona", workspaces: [{ workspaceId: "ws_staging_persona" }] };
   assert.equal(isStagingPersonaSession(session, env), false, "the right ids without the control plane's word");
   assert.equal(isStagingPersonaSession({ ...session, texLivePersona: true }, env), true);
+});
+
+test("a refusal names the check that failed, never an id, and the door's 403 carries that word", async () => {
+  const env = { TEX_STAGING_PERSONA: PERSONA };
+  const own = { actorUserId: "user_staging_persona", workspaceId: "ws_staging_persona", workspaces: [{ workspaceId: "ws_staging_persona" }], texLivePersona: true };
+  assert.equal(stagingPersonaCheckFailed(own, env), null);
+  assert.equal(stagingPersonaCheckFailed(own, {}), "persona_unset");
+  assert.equal(stagingPersonaCheckFailed(null, env), "no_session");
+  assert.equal(stagingPersonaCheckFailed({ ...own, actorUserId: "user_staging_other" }, env), "not_persona_user");
+  assert.equal(stagingPersonaCheckFailed({ ...own, workspaceId: "ws_staging_other" }, env), "not_persona_workspace");
+  assert.equal(stagingPersonaCheckFailed({ ...own, texLivePersona: undefined }, env), "not_test_account");
+  assert.equal(stagingPersonaCheckFailed({ ...own, workspaces: [...own.workspaces, { workspaceId: "ws_staging_other" }] }, env), "reaches_other_workspaces");
+  const tools = { call: async () => ({ content: [] }), action: async () => ({ content: [] }), list: async () => [] };
+  const refused = await serveTexMcp(actionRequest(OTHER_TOKEN), { ...baseEnv(), TEX_STAGING_PERSONA: PERSONA }, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT });
+  assert.equal(refused.status, 403);
+  const body = await refused.json();
+  assert.match(body.error, /^staging_[a-z_]+$/);
+  assert.ok(!JSON.stringify(body).includes("user_staging") && !JSON.stringify(body).includes("ws_staging"), JSON.stringify(body));
 });

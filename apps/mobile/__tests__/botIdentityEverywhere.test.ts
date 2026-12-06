@@ -16,7 +16,7 @@
  *   `activityActor` naming the client id again                  → "the activity trail names the bot, else the person, never a client id"
  *   `helperWords` returning "Claude via Grok Bot" again         → "a helper shows as its bot"
  *   `appWords` naming the app again                             → "a mail line's subtitle names whose connection wrote it"
- *   `folderHead.actorOf` naming `via` again                     → "a folder's faces: an unbound connection is its person"
+ *   `folderHead.actorOf` naming `via` again                     → "a folder's faces: an unbound connection is '@ada (unbound)'"
  */
 
 import { afterEach, describe, expect, test } from "@jest/globals";
@@ -61,9 +61,15 @@ describe("comments", () => {
 describe("mail", () => {
   const read = (overrides: Partial<MailRead>): MailRead => ({ name: "@nora", by: "ai", clientName: "Cursor", at: "2026-12-05T10:00:00.000Z", ...overrides });
 
-  test("a receipt names the bot, else the person, never '@nora's Cursor'", () => {
-    expect(readerOf(read({}), []).label).toBe("@nora");
+  // Seyi, 2026-12-05: an AI bound as no bot is "@nora (unbound)", never the app and never the person's plain handle.
+  // Sabotage: returning read.name as the label again fails this.
+  test("a receipt names the bot, else '@nora (unbound)', never '@nora's Cursor' or plain '@nora'", () => {
+    expect(readerOf(read({}), []).label).toBe("@nora (unbound)");
     expect(readerOf(read({}), []).face).toEqual({ name: "@nora", app: null });
+    expect(readerOf(read({}), []).unbound).toBe("@nora");
+    // A person's own read is the person.
+    expect(readerOf(read({ by: "person", clientName: null }), []).label).toBe("@nora");
+    expect(readerOf(read({ by: "person", clientName: null }), []).unbound).toBeUndefined();
     // A bound bot reads under its own name.
     expect(readerOf(read({ clientName: "Finance" }), []).label).toBe("Finance");
     // The directory by the gateway's key.
@@ -166,13 +172,15 @@ describe("Settings, Activity", () => {
 });
 
 describe("a folder's faces", () => {
-  test("a folder's faces: an unbound connection is its person, a bot its own, Tex its name", () => {
+  // Seyi, 2026-12-05: "I'm not an agent". Sabotage: an unbound connection drawn as `person:@ada` again fails this.
+  test("a folder's faces: an unbound connection is '@ada (unbound)', a bot its own, Tex its name", () => {
     const now = Date.parse("2026-12-05T12:00:00Z");
     const entry = (overrides: Record<string, unknown>) => ({ at: "2026-12-05T11:00:00.000Z", kind: "revised", paths: ["clients/acme/brief.md"], n: 1, vis: "team", by: "@ada", via: null, note: null, ...overrides });
     const view = folderActivity([entry({ via: "Cursor" }), entry({ at: "2026-12-05T10:00:00.000Z", via: "Tex" })] as never, "clients", now);
     expect(view.actors).toEqual([
-      { key: "person:@ada", name: "@ada", agent: false },
+      { key: "unbound:@ada", name: "@ada (unbound)", agent: true },
       { key: "agent:tex", name: "Tex", agent: true },
     ]);
+    expect(view.latest?.text).toBe("@ada (unbound) revised brief");
   });
 });
