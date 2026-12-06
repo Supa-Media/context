@@ -4,12 +4,14 @@ import {
   StyleSheet,
   TextInput,
   View,
+  useWindowDimensions,
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
 import { fonts, pointerType as t, radii } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { useFieldFont } from "../fieldFont";
+import { densityFor } from "../../app/frame";
 import { FocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
@@ -49,7 +51,9 @@ export interface TextFieldProps extends TextInputProps {
    * beside it line up: `sm` 28 in a toolbar or a row, `md` 36 in a dialog or a
    * panel, `lg` 44 for a form and a phone (the default). The corner follows
    * Button's: the inner 6 at 28 and 36, the container 10 at 44. A multiline
-   * field takes the height as its least and grows.
+   * field takes the height as its least and grows. On a phone `md` is drawn
+   * at 44, as a dialog's buttons are on a sheet, so a field is never shorter
+   * than the button under it.
    */
   size?: InputSize;
   /** A glyph inside the box, before the words: a search field's magnifier. */
@@ -69,10 +73,11 @@ export function TextField({
   labelHidden = false,
   testID,
   containerStyle,
-  size = "lg",
+  size: asked = "lg",
   leading,
   ...props
 }: TextFieldProps) {
+  const size: InputSize = asked === "md" && densityFor(useWindowDimensions().width) === "compact" ? "lg" : asked;
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);

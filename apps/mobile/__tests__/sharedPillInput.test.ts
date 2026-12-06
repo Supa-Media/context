@@ -12,7 +12,7 @@
  * heights with Button's corners, so a field and the button beside it line up.
  */
 
-import { afterEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Pill, type PillTone } from "../features/design/components/Pill";
@@ -21,7 +21,14 @@ import { radii } from "../features/design/tokens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+function widthIs(width: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+  window.dispatchEvent(new Event("resize"));
+}
+
 const roots: (() => void)[] = [];
+beforeEach(() => widthIs(1440));
 afterEach(() => {
   for (const unmount of roots.splice(0)) act(unmount);
   document.body.innerHTML = "";
@@ -103,6 +110,15 @@ describe("TextField", () => {
     expect(INPUT_HEIGHT[size]).toBe(height);
     expect(css(field).height).toBe(px(height));
     expect(css(field).borderTopLeftRadius).toBe(px(radius));
+  });
+
+  test("on a phone md is drawn at 44, the height of a sheet's buttons", () => {
+    widthIs(390);
+    mount(createElement(TextField, { label: "Passphrase", size: "md", testID: "md" }));
+    mount(createElement(TextField, { label: "Filter", size: "sm", testID: "sm" }));
+    expect(css(byTestId("md")).height).toBe(px(44));
+    expect(css(byTestId("md")).borderTopLeftRadius).toBe(px(radii.control));
+    expect(css(byTestId("sm")).height).toBe(px(28));
   });
 
   test("a field with no size is the 44 one forms already used", () => {
