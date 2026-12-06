@@ -204,11 +204,12 @@ describe("the ranked list", () => {
     expect(testIds(container, "projects-percent").map((cell) => cell.textContent)).toEqual(["80%", "—", "—", "—", "—", "—"]);
   });
 
-  test("under 880 wide the owner's name and the percent are dropped, the health word kept", async () => {
+  test("under 880 wide the owner, the percent and the date move to a second line under the name, with no bar", async () => {
     windowOf(800);
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 800 }));
-    expect(container.textContent).not.toContain("@ada");
-    expect(container.textContent).not.toContain("80%");
+    const subs = testIds(container, "projects-sub").map((node) => node.textContent ?? "");
+    expect(subs.some((text) => text.includes("@ada") && text.includes("80%"))).toBe(true);
+    expect(testIds(container, "projects-meter")).toHaveLength(0);
     expect(container.textContent).toContain("At risk");
   });
 
@@ -300,11 +301,11 @@ describe("the rank marker and its Undo", () => {
     expect(Object.fromEntries(plan.plan.steps[0].changes)).toMatchObject({ priority: "5", "ranked-by": "@ada", "ranked-from": "3" });
   });
 
-  test("on a phone the marker's words are dropped and only Undo is kept, beside the health word", async () => {
+  test("on a phone the marker keeps its words and its Undo, on the line under the name", async () => {
     windowOf(800);
     const performMany = jest.fn<(planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>>(async () => null);
     const container = await mount(() => list(performMany, true, 800));
-    expect(container.textContent).not.toContain("changed rank");
+    expect(testIds(container, "projects-rank-mark")).toHaveLength(1);
     expect(testIds(container, "projects-undo-rank").map((node) => node.textContent)).toEqual(["Undo"]);
   });
 });
