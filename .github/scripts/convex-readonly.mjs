@@ -367,7 +367,27 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(scrub(error && error.message ? error.message : String(error), process.env.CONVEX_DEPLOY_KEY || ""));
-  process.exit(1);
-});
+async function selfTest() {
+  const start = Date.now();
+  const result = await runCommand(["bash", "-c", "sleep 30"], 400);
+  const elapsed = Date.now() - start;
+  if (elapsed > 10_000) {
+    throw new Error(`process-group timeout did not resolve (took ${elapsed}ms)`);
+  }
+  if (!result.timedOut && result.code !== 124 && result.signal !== "SIGTERM" && result.signal !== "SIGKILL" && result.code !== 143) {
+    throw new Error(`expected a timeout kill, got code=${result.code} signal=${result.signal}`);
+  }
+  console.log("ok - process group timeout resolves");
+}
+
+if (process.argv.includes("--self-test")) {
+  selfTest().catch((error) => {
+    console.error(error && error.message ? error.message : String(error));
+    process.exit(1);
+  });
+} else {
+  main().catch((error) => {
+    console.error(scrub(error && error.message ? error.message : String(error), process.env.CONVEX_DEPLOY_KEY || ""));
+    process.exit(1);
+  });
+}
