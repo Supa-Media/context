@@ -312,6 +312,12 @@
       ]
     },
     {
+      "capability": "manage.members",
+      "tools": [
+        "manage_members"
+      ]
+    },
+    {
       "capability": "manage.join",
       "tools": [
         "join_workspace"
@@ -374,12 +380,6 @@
       "capability": "manage.data_sync",
       "tools": [
         "data_sync"
-      ]
-    },
-    {
-      "capability": "manage.members",
-      "tools": [
-        "manage_members"
       ]
     },
     {
