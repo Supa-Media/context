@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 import { percentOf, rankOf } from "../features/console/files/folderPage/taskProps";
 import { compareTasks } from "../features/console/files/folderPage/model";
 import { projectsLook } from "../features/console/files/folderPage/projectsLook";
-import { daysAgo, filterProjects, groupProjects, healthOf, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
+import { daysAgo, filterProjects, groupProjects, healthOf, prsOf, projectName, quickCounts, shortAgo, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
 
 afterEach(() => {
   projectsLook.redesign = false;
@@ -84,9 +84,9 @@ describe("healthOf", () => {
     expect(healthOf(project("a", { properties: { risk: "the deadline" } }), NOW)).toEqual({ tone: "warn", label: "At risk" });
   });
 
-  test("not updated for 14 days is quiet; 13 is still on track", () => {
-    expect(healthOf(project("a", { updatedAt: NOW - 14 * DAY_MS }), NOW)).toEqual({ tone: "warn", label: "Quiet" });
-    expect(healthOf(project("a", { updatedAt: NOW - 13 * DAY_MS }), NOW)).toEqual({ tone: "ok", label: "On track" });
+  test("not updated for 3 days or more says No update Nd; 2 is still on track (the approved mock)", () => {
+    expect(healthOf(project("a", { updatedAt: NOW - 3 * DAY_MS }), NOW)).toEqual({ tone: "warn", label: "No update 3d" });
+    expect(healthOf(project("a", { updatedAt: NOW - 2 * DAY_MS }), NOW)).toEqual({ tone: "ok", label: "On track" });
   });
 
   test("no date to go on is on track, not quiet", () => {
@@ -186,5 +186,34 @@ describe("groupProjects", () => {
   test("a group with nothing in it is left out", () => {
     expect(groupProjects([], "rank")).toEqual([]);
     expect(groupProjects([project("projects/a")], "rank").map((group) => group.label)).toEqual(["Needs a rank"]);
+  });
+});
+
+describe("projectName, shortAgo, prsOf and quickCounts (the approved mock, Dev2 2026-12-06)", () => {
+  test("a project is its name: line, else its folder's name in words", () => {
+    expect(projectName({ path: "projects/tex-context-usage", properties: {} })).toBe("Tex context usage");
+    expect(projectName({ path: "projects/v2l-chat-issues/about.md", properties: {} })).toBe("V2L chat issues");
+    expect(projectName({ path: "projects/ci-minutes-budget", properties: {} })).toBe("CI minutes budget");
+    expect(projectName({ path: "projects/standardized-ui", properties: { name: "Standardized UI" } })).toBe("Standardized UI");
+  });
+
+  test("Updated is today or Nd", () => {
+    expect(shortAgo(NOW, NOW)).toBe("today");
+    expect(shortAgo(NOW - 3 * DAY_MS, NOW)).toBe("3d");
+  });
+
+  test("prs: names pull requests by number, in a line or a list", () => {
+    expect(prsOf({ properties: { prs: "#268, #279" } })).toEqual([268, 279]);
+    expect(prsOf({ properties: { prs: ["268", "268"] } })).toEqual([268]);
+    expect(prsOf({ properties: {} })).toEqual([]);
+  });
+
+  test("the chips count active projects only; a finished one counts in none", () => {
+    const rows = [
+      project("a", { status: "in progress", properties: { priority: "1" } }),
+      project("b", { status: "to do" }),
+      project("c", { status: "done" }),
+    ];
+    expect(quickCounts(rows, NOW, (status) => status === "done").map((each) => each.label)).toEqual(["2 active", "1 in progress", "1 to do", "0 need attention", "1 not ranked"]);
   });
 });

@@ -42,7 +42,7 @@ import type { FileEntry } from "../types";
 import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
-import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
+import { NARROW_BELOW, RANKED_PANEL_WIDTH, RANKED_WIDTH, RankedList } from "./projects/RankedList";
 import { columnDropFor } from "./projects/dropPlans";
 import { viewerHandle } from "./projects/rankMoves";
 import { laneBands } from "./projects/laneBands";
@@ -622,7 +622,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : null} keepMain={rankedMain !== null} style={styles.contents}>
+      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
         ) : seats ? (
@@ -681,6 +681,7 @@ export function FolderPage({
                     pageWidth={pageWidth}
                     statusWords={GROUPS.flatMap((group) => list[group])}
                     doneWords={list.done.map((word) => word.toLowerCase())}
+                    openPath={panel.path}
                   />
                   </View>
                 </View>
@@ -739,7 +740,8 @@ const makeStyles = (colors: Colors) =>
     wide: { alignSelf: "center" },
     // The ranked List starts at the page column's left edge, under the title, and is as wide as its widest row:
     // the name column fits the longest name up to 360, and each row ends at its Updated.
-    rankedWide: { alignSelf: "flex-start" },
+    // The ranked List fills its room up to its widest, its columns at the right edge and the names taking what is left.
+    rankedWide: { alignSelf: "stretch" },
     hidden: { display: "none" },
     // About a short column of cards, so the page does not collapse and grow back.
     waiting: { minHeight: 240 },
