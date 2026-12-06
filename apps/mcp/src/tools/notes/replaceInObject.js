@@ -7,16 +7,24 @@
  * safe because the engine only ever commits on the version it read: had the object committed, the version has moved
  * and the save here is refused as a conflict, never applied twice.
  */
-import { CollaborationError, replaceText } from "@context/collaboration";
+import { CollaborationError, readDocument, replaceText } from "@context/collaboration";
 import { phaseTook } from "../../mcp/phase.js";
 
 export async function replaceNoteText(store, path, input) {
   if (input?.onlyCurrent === true && typeof store?.replaceInObject === "function") {
     let answer = null;
+    let threw = false;
     try {
       answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text });
     } catch {
       answer = null;
+      threw = true;
+    }
+    // Every save that leaves the object runs the editing engine here, holding the note's whole history in the
+    // gateway isolate: said by why, never the path (`projects/context-mcp-memory`, 2026-12-05).
+    if (answer === null || answer === undefined || answer.served === false) {
+      const why = threw ? "object_threw" : answer?.served === false ? `declined_${typeof answer.reason === "string" ? answer.reason : "unknown"}` : "no_object_door";
+      console.log(JSON.stringify({ event: "collab_engine_in_gateway", workspace: store.workspaceId ?? null, why }));
     }
     if (answer?.served === false) {
       // Declined by the object: why, and what it spent first, beside the engine's run from here (`inside:collab_declined_*`).
@@ -30,6 +38,37 @@ export async function replaceNoteText(store, path, input) {
     }
   }
   return await replaceText(store, path, input);
+}
+
+/**
+ * The note's current editing text and etag after a save was refused as a conflict: read in its workspace object where
+ * the store offers that (`readInObject`), so the gateway does not load the whole history to say what changed; else
+ * the engine through the store, as before. `null` when neither answers.
+ */
+export async function currentAfterConflict(store, path) {
+  const view = typeof store?.oneRead === "function" ? store.oneRead(store) : store;
+  if (typeof view?.readInObject === "function") {
+    const answer = await view.readInObject(path).catch(() => null);
+    const doc = answer?.collaboration;
+    if (doc && typeof doc.etag === "string" && typeof doc.text === "string") return doc;
+  }
+  return await readDocument(store, path).catch(() => null);
+}
+
+/**
+ * What a save refused as a conflict is told. A mail send (`mailOwn`) only tries again and never shows the text, and a
+ * busy mail note conflicts often: loading its whole editing history in the gateway for it filled the isolate
+ * (`projects/context-mcp-memory`, 2026-12-05), so it is told the conflict alone. Any other write gets the current text.
+ */
+export async function conflictRefusal(store, path, { mailOwn = false } = {}) {
+  const bare = "conflict: note changed since you read it; re-read and try again";
+  if (mailOwn) return bare;
+  const current = await currentAfterConflict(store, path);
+  if (current === null) return bare;
+  return (
+    `conflict: note changed since you read it (current etag ${current.etag}). ` +
+    `Re-read, merge your change into the current content below, and write again.\n\n${current.text}`
+  );
 }
 
 /** The size bucket of a document state of `bytes`: the history's snapshot is most of it. */
