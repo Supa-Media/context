@@ -246,12 +246,12 @@ function emailWorkerRoute(
  */
 function agentWorkerRoute(
   handler: (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>,
-  // The body key this route reads its subject from; none means Tex's staging Worker never reaches it (`lib/stagingPersona.ts`).
-  stagingSubject: StagingSubject | null = null,
+  // The body key this route reads its subject from (none: Tex's staging Worker never reaches it); `developerPhone`: a
+  stagingSubject: StagingSubject | null = null, { developerPhone = false }: { developerPhone?: boolean } = {}, // developer's own phone may too
 ) {
   return httpAction(async (ctx, request) => {
     const door = (await requestIsFromAgentWorker(request)) ? "production" : (await requestIsFromStagingAgentWorker(request)) ? "staging" : null;
-    const asked = door === null ? unauthorized() : await agentWorkerBody(ctx, request, door, stagingSubject); // staging: its persona only
+    const asked = door === null ? unauthorized() : await agentWorkerBody(ctx, request, door, stagingSubject, { developerPhone }); // staging: its persona only
     return asked instanceof Response ? asked : await handler(ctx, asked);
   });
 }
@@ -943,7 +943,7 @@ http.route({ path: "/gateway/search-open", method: "POST", handler: gatewaySearc
 
 /* The texting assistant: link a phone, and open a session for one text. */
 export const agentTextsLink = agentWorkerRoute(agentTexts.agentTextsLinkHandler, "phone");
-export const agentTextsSession = agentWorkerRoute(agentTexts.agentTextsSessionHandler, "phone");
+export const agentTextsSession = agentWorkerRoute(agentTexts.agentTextsSessionHandler, "phone", { developerPhone: true });
 http.route({ path: "/agent-texts/link", method: "POST", handler: agentTextsLink });
 http.route({ path: "/agent-texts/session", method: "POST", handler: agentTextsSession });
 // An in-app chat's session, by user id (`agentTextsAppSessionHandler`): the same grant as a phone's, for the person's own personal workspace.
@@ -992,7 +992,7 @@ http.route({ path: "/agent-texts/mail-runs/due", method: "POST", handler: agentW
 http.route({ path: "/agent-texts/jobs/grant", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobGrantHandler, "userId") });
 http.route({ path: "/agent-texts/jobs/end", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobEndHandler, "userId") });
 http.route({ path: "/agent-texts/jobs/linked", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobLinkedHandler) });
-http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler, "phone") });
+http.route({ path: "/agent-texts/jobs/person", method: "POST", handler: agentWorkerRoute(texJobGrants.agentJobPersonHandler, "phone", { developerPhone: true }) });
 
 /* A person's own computer, paired for Tex (`docs/decisions/texting-assistant.md`), a bot's helpers, and a person's own onboarding state for their Tex (`texOnboarding.ts`). */
 for (const [path, handler] of [...TEX_MACHINE_GATEWAY_ROUTES, ...BOT_HELPER_GATEWAY_ROUTES, ...TEX_ONBOARDING_GATEWAY_ROUTES]) http.route({ path, method: "POST", handler: gatewayRoute(handler) });

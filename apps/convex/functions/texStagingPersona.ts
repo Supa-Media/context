@@ -144,3 +144,17 @@ async function doorFacts(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"wo
     workspacesReached: new Set(memberships.map((m) => m.workspaceId)).size,
   };
 }
+
+/**
+ * The one account a phone is linked to (`phoneLinks`), or null when it is linked to none or to more than one. Read only
+ * by the staging texting door, and only while `TEX_STAGING_DEVELOPERS` names someone (`lib/stagingPersona.ts`).
+ */
+export const phoneOwner = internalQuery({
+  args: { phone: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, { phone }) => {
+    const links = await ctx.db.query("phoneLinks").withIndex("by_phone", (q) => q.eq("phone", phone)).take(2);
+    const owners = new Set(links.map((link) => link.userId));
+    return owners.size === 1 ? [...owners][0] : null;
+  },
+});
