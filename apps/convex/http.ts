@@ -246,9 +246,8 @@ function emailWorkerRoute(
  */
 function agentWorkerRoute(
   handler: (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>,
-  // The body key this route reads its subject from; none means Tex's staging Worker never reaches it (`lib/stagingPersona.ts`).
-  stagingSubject: StagingSubject | null = null,
-  { developerPhone = false }: { developerPhone?: boolean } = {}, // a staging developer's own phone may reach it (`stagingBodyIsDeveloperOnly`)
+  // The body key this route reads its subject from (none: Tex's staging Worker never reaches it); `developerPhone`: a
+  stagingSubject: StagingSubject | null = null, { developerPhone = false }: { developerPhone?: boolean } = {}, // developer's own phone may too
 ) {
   return httpAction(async (ctx, request) => {
     const door = (await requestIsFromAgentWorker(request)) ? "production" : (await requestIsFromStagingAgentWorker(request)) ? "staging" : null;
