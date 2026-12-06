@@ -455,7 +455,13 @@ test("a tool call logs its name before it runs, never its arguments", async () =
     console.log = log;
   }
   const starts = logged.filter((line) => line.includes('"mcp_call_start"')).map((line) => JSON.parse(line));
-  assert.deepEqual(starts, [{ event: "mcp_call_start", call: "tools/call:fetch", workspace: "ws_entry" }]);
+  assert.equal(starts.length, 1);
+  assert.deepEqual(
+    { event: starts[0].event, call: starts[0].call, workspace: starts[0].workspace },
+    { event: "mcp_call_start", call: "tools/call:fetch", workspace: "ws_entry" }
+  );
+  // With what else the isolate runs (`isolateLoad.js`): ids and counts only.
+  assert.deepEqual(Object.keys(starts[0]).sort(), ["behind", "call", "event", "isolate", "isolate_age_s", "others", "running", "seq", "workspace"]);
   const startAt = logged.findIndex((line) => line.includes('"mcp_call_start"'));
   assert.ok(startAt === 0 || !logged.slice(0, startAt).some((line) => line.includes("tree_manifest")), "logged before the call's own work");
   assert.doesNotMatch(starts.map((line) => JSON.stringify(line)).join(), /1-projects|a\.md|secret/);
