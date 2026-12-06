@@ -12,11 +12,11 @@
 import { worksInLine } from "@context/shared/src/areaRoutines.cjs";
 import { botLabel } from "@context/shared/src/areaBots.cjs";
 import { useState, useSyncExternalStore } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useFieldFont } from "../../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
+import { pointerType, radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { agoLabel, timeLabel } from "../../mail/model";
 import { useMailRoute } from "../../../mailPage/MailRouteContext";
@@ -314,11 +314,10 @@ export function BotPanel({ bot, root, notes, conversations, threads, width, canE
 
 function CapField({ value, label, onCommit }: { value: number | null; label: string; onCommit: (raw: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont(pointerType.ui);
   const [text, setText] = useState(value === null ? "" : String(value));
   return (
     <View style={styles.cap}>
-      <TextInput value={text} onChangeText={setText} onBlur={() => onCommit(text)} onSubmitEditing={() => onCommit(text)} accessibilityLabel={label} placeholder="none" inputMode="numeric" style={[styles.capInput, fieldFont]} testID={`bot-panel-cap-${label}`} />
+      <TextField label={label} labelHidden size="sm" containerStyle={styles.capInput} style={styles.capText} value={text} onChangeText={setText} onBlur={() => onCommit(text)} onSubmitEditing={() => onCommit(text)} accessibilityLabel={label} placeholder="none" inputMode="numeric" testID={`bot-panel-cap-${label}`} />
       <Text variant="treeMeta" style={styles.muted}>%</Text>
     </View>
   );
@@ -327,8 +326,6 @@ function CapField({ value, label, onCommit }: { value: number | null; label: str
 /** The box to write to the bot: mail, and it says so. */
 function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean; reach: "webhook" | "check" | "none"; onSend: (text: string) => Promise<void> }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
   const [text, setText] = useState("");
   const go = () => {
     if (!hasMine && text.trim() === "") return;
@@ -342,7 +339,7 @@ function Composer({ bot, hasMine, reach, onSend }: { bot: Bot; hasMine: boolean;
         </Pressable>
       ) : (
         <View style={styles.write}>
-          <TextInput value={text} onChangeText={setText} onSubmitEditing={go} accessibilityLabel={`Mail ${bot.name}`} placeholder={`Mail ${bot.name}…`} placeholderTextColor={colors.muted} style={[styles.input, fieldFont]} testID="bot-panel-input" />
+          <TextField label={`Mail ${bot.name}`} labelHidden size="sm" containerStyle={styles.flexField} value={text} onChangeText={setText} onSubmitEditing={go} accessibilityLabel={`Mail ${bot.name}`} placeholder={`Mail ${bot.name}…`} testID="bot-panel-input" />
           <Pressable role="button" onPress={go} style={styles.send} testID="bot-panel-send">
             <Text variant="treeMeta" style={styles.sendWord}>Send</Text>
           </Pressable>
@@ -384,10 +381,11 @@ const makeStyles = (colors: Colors) =>
     lineText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     when: { color: colors.muted, width: 56 },
     cap: { flexDirection: "row", alignItems: "center", gap: 2 },
-    capInput: { width: 48, textAlign: "right", fontFamily: fonts.body, color: colors.text, paddingVertical: 2, paddingHorizontal: 6, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
+    capInput: { width: 48 },
+    capText: { textAlign: "right" },
     composer: { gap: space.x1, paddingTop: space.x3, borderTopWidth: 1, borderTopColor: colors.line },
     write: { flexDirection: "row", alignItems: "center", gap: space.x2 },
-    input: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.body, color: colors.text, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
+    flexField: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     send: { paddingVertical: 4, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
     sendWord: { color: colors.surface, fontWeight: "600" },
   });
