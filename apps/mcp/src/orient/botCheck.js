@@ -79,7 +79,7 @@ function askStateLines(answer) {
   const held = Array.isArray(answer?.held) ? answer.held.filter((item) => item && typeof item.note === "string") : [];
   const sent = Array.isArray(answer?.sent) ? answer.sent.filter((item) => item && typeof item.note === "string") : [];
   return [
-    ...(held.length > 0 ? [`Held for others (${held.length}): reach the bot or answer in the thread, then close it here with ${CLOSE_CALL}. Marking it done is never Seyi's or Sayo's approval.`, ...held.map(heldLine)] : []),
+    ...(held.length > 0 ? [`Held for others (${held.length}): reach the bot or answer in the thread, then close it here with ${CLOSE_CALL}. Marking it done is never a person's approval: only their own words are.`, ...held.map(heldLine)] : []),
     ...(sent.length > 0 ? [`Your asks needing a look (${sent.length}):`, ...sent.map(sentLine)] : []),
   ];
 }

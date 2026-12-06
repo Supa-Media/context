@@ -11,7 +11,7 @@
  *     the wake is tried again with backoff (`RETRY_BACKOFF_MS`), and the ask stays queued.
  *   - **accepted**: the bot acked it in its thread (`[ack]`).
  *   - **done**: answered or closed in its thread, or closed by finished work. Accepted or done by a bot, a backup or a
- *     role holder is never Seyi's or Sayo's approval: only their own words are.
+ *     role holder is never a person's approval: only their own words are.
  *   - A due time, when the ask says one ("by 3 PM", `askDue.js`), Eastern.
  *
  * Unseen past its limit (`LOOP_LIMIT_MS` for a bot, `PERSON_LIMIT_MS` for a person) an ask escalates to its bot's
