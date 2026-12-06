@@ -42,7 +42,7 @@ const OWNERS_STAY_IN_APP =
 type Person = { userId: Id<"users">; role: string; isOwner: boolean; handle?: string; name?: string; email?: string };
 
 /** The workspace's members, with the handle and email each is found by; oldest first, as the app lists them. */
-async function peopleOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<Person[]> {
+export async function peopleOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<Person[]> {
   const workspace = await ctx.db.get(workspaceId);
   const owner = workspace === null ? null : await primaryOwnerOf(ctx, workspace);
   const rows = await ctx.db
@@ -74,10 +74,10 @@ async function pendingOf(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<
   return rows.filter((row) => isPending(row, now)).sort((a, b) => a.createdAt - b.createdAt);
 }
 
-const refuse = (code: string, message: string) => new ConvexError({ code, message });
+export const refuse = (code: string, message: string) => new ConvexError({ code, message });
 
 /** `who` as an email or a @handle, normalized the way invitations are; a refusal for anything else. */
-function whoOf(raw: string): { kind: "email" | "name"; value: string } {
+export function whoOf(raw: string): { kind: "email" | "name"; value: string } {
   const parsed = parseInvitee(raw);
   if (!parsed.ok || (parsed.invitee.kind !== "email" && parsed.invitee.kind !== "name")) {
     throw refuse("BAD_WHO", "Name them by their @handle or their email address, as the members list shows them.");
@@ -85,14 +85,14 @@ function whoOf(raw: string): { kind: "email" | "name"; value: string } {
   return { kind: parsed.invitee.kind, value: parsed.invitee.value };
 }
 
-function matches(person: Person, who: { kind: "email" | "name"; value: string }): boolean {
+export function matches(person: Person, who: { kind: "email" | "name"; value: string }): boolean {
   if (who.kind === "name") return person.handle === who.value;
   return person.email !== undefined && normalizeEmail(person.email) === who.value;
 }
 
 const shown = (who: { kind: "email" | "name"; value: string }) => formatInvitee(who);
 
-const owned = async (ctx: QueryCtx, workspaceId: Id<"workspaces">, actorUserId: Id<"users">) => {
+export const owned = async (ctx: QueryCtx, workspaceId: Id<"workspaces">, actorUserId: Id<"users">) => {
   const { workspace } = await requireWorkspaceRole(ctx, workspaceId, actorUserId, "owner");
   if (workspace.kind !== "shared") throw refuse("PERSONAL", "A personal workspace has only its owner in it.");
 };

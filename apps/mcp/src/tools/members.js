@@ -23,10 +23,14 @@
  *
  * set_role and cancel_invite run on the owner's own words with no extra yes: no email is sent, and each is undone the
  * way it was made.
+ *
+ * The workspace's people groups are managed here too (ops groups, make_group, group_add, group_remove, delete_group;
+ * `tools/groups.js`), under the same two refusals; a delete is read back the way a remove is.
  */
 
 import { sha256Hex } from "../controlPlane.js";
 import { toolError, toolText } from "./results.js";
+import { GROUP_OPS, parseGroupArgs, toolManageGroups } from "./groups.js";
 
 const GROUP_CHAT_CLIENT = "context_texts_group";
 const OPS = new Set(["list", "set_role", "remove", "cancel_invite"]);
@@ -34,17 +38,24 @@ const MAX_WHO = 320;
 const UNAVAILABLE = "managing members is not available on this deployment.";
 const NOT_CLEARED = "that cannot be done from this connection: it needs write access, in a shared workspace this connection reaches.";
 const NOT_FROM_GROUP =
-  "A workspace's members are managed by its owner in their own chat with Tex, not a group chat: ask them to text Tex directly, or use the Context app → Settings → People & sharing → Members.";
+  "A workspace's members and groups are managed by its owner in their own chat with Tex, not a group chat: ask them to text Tex directly, or use the Context app → Settings → People & sharing → Members.";
 const UNTRUSTED_TURN =
-  "This turn read something untrusted, so it can't change who is in a workspace. Ask again in a new turn that hasn't, or use the Context app → Settings → People & sharing → Members.";
+  "This turn read something untrusted, so it can't change who is in a workspace or its groups. Ask again in a new turn that hasn't, or use the Context app → Settings → People & sharing → Members.";
 
-/** The arguments as `{ op, who?, role? }`, or `{ error }` with a sentence saying what is wrong. */
+/** The arguments as `{ op, who?, role?, group? }`, or `{ error }` with a sentence saying what is wrong. */
 function parseArgs(args) {
   const op = args?.op;
-  if (!OPS.has(op)) return { error: "op must be list, set_role, remove or cancel_invite." };
+  if (!OPS.has(op) && !GROUP_OPS.has(op)) {
+    return { error: "op must be list, set_role, remove or cancel_invite, or for people groups groups, make_group, group_add, group_remove or delete_group." };
+  }
   if (op === "list") return { op, emails: args.emails === true };
+  if (GROUP_OPS.has(op)) {
+    const parsed = parseGroupArgs(op, args);
+    if (parsed.error || (op !== "group_add" && op !== "group_remove")) return parsed.error ? parsed : { op, ...parsed };
+  }
   const who = typeof args.who === "string" ? args.who.trim() : "";
   if (!who || who.length > MAX_WHO) return { error: "who is required: their @handle or email address, as op list shows them." };
+  if (GROUP_OPS.has(op)) return { op, group: args.group.trim(), who };
   if (op === "remove") {
     if (args.confirm !== undefined && (typeof args.confirm !== "string" || !/^[0-9a-f]{10}$/.test(args.confirm))) {
       return { error: "confirm is the code the first remove call answered, after the owner's confirming reply." };
@@ -129,10 +140,11 @@ export async function toolManageMembers(store, args = {}, session = null) {
   const asked = parseArgs(args ?? {});
   if (asked.error) return toolError(asked.error);
   // Before the control plane is asked, so an injected turn changes nobody. A missing ledger is trusted.
-  if (asked.op !== "list" && session?.egress?.ledger?.untrusted === true) return toolError(UNTRUSTED_TURN);
+  if (asked.op !== "list" && asked.op !== "groups" && session?.egress?.ledger?.untrusted === true) return toolError(UNTRUSTED_TURN);
 
   let removing = null;
   const refusedWith = (answer) => toolError(typeof answer?.message === "string" && answer.message !== "" ? answer.message : NOT_CLEARED);
+  if (GROUP_OPS.has(asked.op)) return await toolManageGroups(calls, asked, session, refusedWith);
 
   if (asked.op === "list" || asked.op === "remove") {
     const listed = await calls.members({ op: "list" });

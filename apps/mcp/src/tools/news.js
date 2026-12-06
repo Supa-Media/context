@@ -40,6 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-06", text: "manage action members also manages a shared workspace's people groups, for its owner: op groups lists them, make_group (group), group_add and group_remove (group, who), and delete_group (group), which is read back first and runs only with its confirm code." },
   { date: "2026-12-06", text: "orient's bot check-in (for, check: true) takes wait (seconds, at most 120: held until something new is owed, a long-poll) and cursor (the one its last answer ended with: adds what reached the bot since and left its queue, answered, closed or dropped)." },
   { date: "2026-12-06", newTool: true, text: "manage action members (a shared workspace's owner; args { op: \"list\" | \"set_role\" | \"remove\" | \"cancel_invite\", who, role, emails, confirm }; a remove is read back first and runs only with the confirm code) lists who is in it and who is invited, makes someone an editor or a member, removes them, or takes an invitation back. Co-owners and handing a workspace over stay in the Context app." },
 
@@ -640,7 +641,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "9e930f13";
+export const TOOL_SHAPE = "e278626c";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

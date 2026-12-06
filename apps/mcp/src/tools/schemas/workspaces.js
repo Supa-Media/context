@@ -93,15 +93,23 @@ export function workspaceToolDefinitions() {
         "again with confirm only after the owner confirms in the same chat, and their connected AI clients lose it at " +
         "once. op \"cancel_invite\" takes a pending invitation back (who, as it was sent). who is their @handle or " +
         "email address. Co-owners and handing the workspace over stay in the Context app, because they ask the owner's " +
-        "email code. Refused from a group chat, and a change is refused on a turn that read something untrusted.",
+        "email code. People groups (what a folder or note rule names, like @crew-leads): op \"groups\" lists them and who " +
+        "each names; \"make_group\" (group: a label like leads); \"group_add\" and \"group_remove\" (group, who: someone " +
+        "already in the workspace); \"delete_group\" (group) first answers a line to say back and a confirm code, like " +
+        "remove. Refused from a group chat, and a change is refused on a turn that read something untrusted.",
       inputSchema: {
         type: "object",
         properties: {
-          op: { type: "string", enum: ["list", "set_role", "remove", "cancel_invite"], description: "What to do." },
+          op: {
+            type: "string",
+            enum: ["list", "set_role", "remove", "cancel_invite", "groups", "make_group", "group_add", "group_remove", "delete_group"],
+            description: "What to do.",
+          },
+          group: { type: "string", maxLength: 120, description: "For a group op: the group's name (@crew-leads) or label (leads)." },
           who: { type: "string", maxLength: 320, description: "Their @handle or email address; for cancel_invite, who the invitation went to." },
           role: { type: "string", enum: ["editor", "member"], description: "For set_role: the role they get." },
           emails: { type: "boolean", description: "For list: include email addresses, only when the owner asked for them." },
-          confirm: { type: "string", maxLength: 10, description: "For remove: the code the first remove answered, after the owner confirmed." },
+          confirm: { type: "string", maxLength: 10, description: "For remove or delete_group: the code the first call answered, after the owner confirmed." },
         },
         required: ["op"],
         additionalProperties: false,
