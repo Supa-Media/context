@@ -63,14 +63,9 @@ import {
 import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
 import { runGoogleGmailBackfill } from "./gmailBackfillRefusal";
+import { meteredOperation, type EgressMeter } from "./egressMeter";
 import { type ForwardSyncJob, timeoutFetch } from "./forwardSyncSupport";
-import {
-  type FileOperation,
-  IDLE_INDEX_PASS,
-  IDLE_PROJECTION,
-  IDLE_PRUNE,
-  type OperationResult,
-} from "./operationTypes";
+import { type FileOperation, IDLE_INDEX_PASS, IDLE_PROJECTION, IDLE_PRUNE, type OperationResult } from "./operationTypes";
 import { operationValidator } from "./operationValidators";
 import { runPrunePass } from "./prunePass";
 import { readTrashedText } from "../fileOps/trashedReading";
@@ -104,14 +99,17 @@ export async function runFileOperationHandler(
     actorName?: string | null;
     operation: Infer<typeof operationValidator>;
   },
+  /** Counts what this operation sends (`egressMeter.ts`). Absent on the action's own call, which logs it. */
+  meter?: EgressMeter,
 ): Promise<OperationResult> {
+  if (meter === undefined) return await meteredOperation(args.operation.kind, (counted) => runFileOperationHandler(ctx, args, counted));
   // The site's reads by `website/...` are judged where its folder is now, and answered by the name asked
   // (`lib/websites/siteLens.ts`, owner 2026-10-21).
   const lens = await siteLens(ctx, args);
-  if (lens !== null) return lens.relabel(await runFileOperationHandler(ctx, { ...args, operation: lens.operation as typeof args.operation }));
+  if (lens !== null) return lens.relabel(await runFileOperationHandler(ctx, { ...args, operation: lens.operation as typeof args.operation }, meter));
   // A path under a built-in folder's default name (`inbox/...`) goes to the folder doing that job (`jobLens.ts`).
   const job = await jobLens(ctx, args);
-  if (job !== null) return await runFileOperationHandler(ctx, { ...args, operation: job as typeof args.operation });
+  if (job !== null) return await runFileOperationHandler(ctx, { ...args, operation: job as typeof args.operation }, meter);
   /*
    * A PROJECTION PASS ASKS THE ROW BEFORE IT ASKS FOR A CREDENTIAL.
    *
@@ -440,7 +438,7 @@ export async function runFileOperationHandler(
     // Labelled with the operation, so the gateway counts which file operation reads the object (2026-11-06).
     const routing = await consoleWorkspaceRouting(ctx, args.workspaceId, { caller: `file:${args.operation.kind}` });
     store = storeForBinding(routing.credential(credential), undefined, {
-      ...routing.options, fetchImpl: timeoutFetch,
+      ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
       noteCap,
       // The cap counts the tree's rows, never the bucket (`store/noteCap.js`).
       noteCount: async () => (await servedNoteCount(ctx, args.workspaceId))?.notes ?? null,
@@ -451,7 +449,7 @@ export async function runFileOperationHandler(
       texChats: landingChats,
     }) as unknown as FileStore;
     if (args.operation.kind === "readOldCopies" || isMessagesBackupOperation(args.operation)) {
-      keyStore = storeForBinding(routing.credential(credential), undefined, { fetchImpl: timeoutFetch, managedEncryption, ...consoleTexRouting(ctx, args.workspaceId), ...routing.options }) as unknown as FileStore;
+      keyStore = storeForBinding(routing.credential(credential), undefined, { fetchImpl: meter.wrap(timeoutFetch), managedEncryption, ...consoleTexRouting(ctx, args.workspaceId), ...routing.options }) as unknown as FileStore;
     }
   } catch {
     // The constructor's message can quote the endpoint the customer typed.
