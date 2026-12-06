@@ -5,7 +5,7 @@
  *  1. Only a named developer list: `TEX_STAGING_DEVELOPERS`, set by an admin in the gateway's settings (and the same
  *     value in the control plane's), as comma-separated `<user id> <personal workspace id>` entries.
  *  2. Staging gets only the access that developer already has: their own grant, resolved as on production, with
- *     nothing added. Through Tex's door it also may not share, send or delete (`stagingDeveloperRefusal`): a read
+ *     nothing added, and only in the one workspace the list names (`isStagingDeveloperSession` checks the reach). Through Tex's door it also may not share, send or delete (`stagingDeveloperRefusal`): a read
  *     passes, and a write passes only when it is one of the few that change the developer's own notes in place.
  *  3. Every write carries the `tex-staging` stamp and can be undone (`TexMcpStaging`, `tools/texStagingUndo.js`).
  *  4. One switch: the setting. Unset, empty or malformed, it names nobody and staging is the persona's alone.
@@ -34,10 +34,20 @@ export function stagingDevelopersOf(env) {
   return developers;
 }
 
-/** Whether `session` acts as a named developer, in their own personal workspace (their grant's reach is their own). */
+/**
+ * Whether `session` acts as a named developer in the one workspace the list names, **and reaches no other** — the
+ * clause the persona check carries for the reason stated there (`stagingPersona.js`): a person later added to a
+ * shared workspace stops passing rather than carrying staging into it. A staff member's own grant reaches every
+ * context they are a live member of (`contextsFor` is `session.workspaces`, and Tex's door opens another context on
+ * it), and the narrowing below does not bound that: a read passes, and so do the four writes, in whatever context
+ * the call names.
+ */
 export function isStagingDeveloperSession(session, env) {
   if (session === null || typeof session !== "object") return false;
-  return stagingDevelopersOf(env).some((dev) => session.actorUserId === dev.userId && session.workspaceId === dev.workspaceId);
+  const reached = Array.isArray(session.workspaces) ? session.workspaces : [];
+  return stagingDevelopersOf(env).some(
+    (dev) => session.actorUserId === dev.userId && session.workspaceId === dev.workspaceId && reached.every((entry) => entry?.workspaceId === dev.workspaceId),
+  );
 }
 
 /** Whether a texts session ask names a named developer's personal workspace. */

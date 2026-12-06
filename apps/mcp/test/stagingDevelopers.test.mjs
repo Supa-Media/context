@@ -24,6 +24,8 @@ const DEV_TOKEN = `cat_staging_dev_${"6".repeat(26)}`;
 const OTHER_TOKEN = `cat_staging_odev_${"5".repeat(25)}`;
 const S3_ENDPOINT = "https://s3.example-staging-dev.test";
 const DEVELOPERS = "user_staging_dev ws_staging_dev";
+// The same developer on a connection that also reaches another workspace (`alsoMemberOf`), as a staff member's does.
+const REACHING_TOKEN = `cat_staging_dev_reach${"4".repeat(21)}`;
 
 let restoreS3;
 let restoreControlPlane;
@@ -49,6 +51,15 @@ before(async () => {
   }
   await controlPlane.addGrant({ workspaceId: "ws_staging_dev", role: "owner", userId: "user_staging_dev", accessToken: DEV_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
   await controlPlane.addGrant({ workspaceId: "ws_staging_odev", role: "owner", userId: "user_staging_odev", accessToken: OTHER_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
+  await controlPlane.addGrant({
+    workspaceId: "ws_staging_dev",
+    role: "owner",
+    userId: "user_staging_dev",
+    accessToken: REACHING_TOKEN,
+    scopes: ["context:read", "context:write"],
+    clientId: "context_texts",
+    alsoMemberOf: [{ workspaceId: "ws_staging_odev", role: "member" }],
+  });
 });
 after(() => {
   restoreControlPlane?.();
@@ -123,6 +134,30 @@ test("a named developer's share, send and delete calls are refused on staging, a
   // Production's door is unchanged for the same token.
   assert.equal((await serveTexMcp(rpc(TEX_MCP_CALL_PATH, DEV_TOKEN, { name: "send_email", arguments: {} }), env, ctx, { tools })).status, 200);
   assert.deepEqual(ran, ["send_email"]);
+});
+
+/*
+  A developer's staging session is their own grant, and a staff member's grant reaches the shared contexts they belong
+  to as well (`contextsFor` is `session.workspaces`, and Tex's door opens another context on it). Staging code is the
+  party this door keeps bounded, so its reach has to be the one workspace it was named for -- which is the clause the
+  persona check beside it already carries, for the reason stated there: "a persona later added to a shared workspace
+  stops passing rather than carrying staging into it." The narrowing on writes does not stand in for it: a read passes,
+  and so do the four writes, in whatever context the call names.
+*/
+test("a named developer whose connection reaches another workspace does not pass", () => {
+  const env = { TEX_STAGING_DEVELOPERS: DEVELOPERS };
+  const own = { actorUserId: "user_staging_dev", workspaceId: "ws_staging_dev", workspaces: [{ workspaceId: "ws_staging_dev" }] };
+  assert.equal(isStagingDeveloperSession(own, env), true);
+  assert.equal(isStagingDeveloperSession({ ...own, workspaces: [...own.workspaces, { workspaceId: "ws_staging_other" }] }, env), false);
+});
+
+test("staging refuses a developer's connection that reaches another workspace; production's door does not", async () => {
+  const env = { ...baseEnv(), TEX_STAGING_DEVELOPERS: DEVELOPERS };
+  const { tools, ran } = toolsSpy();
+  const call = () => rpc(TEX_MCP_CALL_PATH, REACHING_TOKEN, { name: "read_note", arguments: { path: "index.md" } });
+  assert.equal((await serveTexMcp(call(), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 403);
+  assert.deepEqual(ran, [], "nothing refused reached a handler");
+  assert.equal((await serveTexMcp(call(), env, ctx, { tools })).status, 200, "the same token still reads on production");
 });
 
 test("the refusals apply only to a session marked a staging developer", () => {
