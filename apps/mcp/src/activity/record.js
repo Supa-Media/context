@@ -18,7 +18,7 @@ import { ACTIVITY_PATH, mayBeReportable as mayBeActivity, nextFile as nextActivi
 import { AUDIT_PREFIX } from "../../../../packages/shared/src/storageLayout.cjs";
 import { isHomeRoutinePath, isRoutinePath } from "../../../../packages/shared/src/routines.cjs";
 import { effectiveVisibility, GROUP_SCOPE_PATTERN, isPlumbing, PRIVACY_KEY } from "../privacy/engine.js";
-import { generatedWholeBase, writeGeneratedNote } from "../notes/sealing.js";
+import { generatedCollaborationBase, writeGeneratedNote } from "../notes/sealing.js";
 import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
 import { timestampSlug } from "../notes/paths.js";
 import { sendsTreeHint, treeHintOf } from "./changes.js";
@@ -518,7 +518,7 @@ async function recordActivity(store, change) {
       let collaborationBase = null;
       try {
         collaborationBase = existing
-          ? await generatedWholeBase(store, ACTIVITY_PATH, stored)
+          ? await generatedCollaborationBase(store, ACTIVITY_PATH, stored)
           : null;
       } catch {
         continue;
