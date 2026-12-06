@@ -40,12 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
-  {
-    date: "2026-12-06",
-    text:
-      "orient's bot check-in (for, check: true) takes wait: seconds, at most 120, held until something new is owed to the bot (a long-poll), " +
-      "and cursor: the cursor its last answer ended with, which adds what reached the bot since then and left its queue (answered, closed or dropped).",
-  },
+  { date: "2026-12-06", text: "orient's bot check-in (for, check: true) takes wait (seconds, at most 120: held until something new is owed, a long-poll) and cursor (the one its last answer ended with: adds what reached the bot since and left its queue, answered, closed or dropped)." },
   {
     date: "2026-12-05",
     text:
@@ -636,10 +631,6 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-10-12",
     text: 'write_note `site: { action: "domain" }` shows or connects a website\'s own domain and the DNS records it needs.',
-  },
-  {
-    date: "2026-10-07",
-    text: "remember works without `note`: a fact with no note it belongs in is filed under inbox/memories.",
   },
 ]);
 
