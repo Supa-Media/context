@@ -4,9 +4,14 @@
  * (`apps/convex/__tests__/controlPlane/workspaceMembers.test.ts` proves the real route and the app's handlers); and the
  * tool directly, for the refusals it makes before the control plane is asked.
  *
+ * Billy's privacy review (2026-12-06): a remove is read back to the owner and runs only with the confirm code it
+ * answered, and email addresses come back only with emails: true.
+ *
  * Sabotage (temporary local edits, reverted; failures measured):
  *   `toolManageMembers` skipping its untrusted-turn check                         1
  *   `toolManageMembers` skipping its group-chat check                             1
+ *   remove running without checking the confirm code                              1
+ *   list showing emails without emails: true                                      2
  */
 
 import assert from "node:assert/strict";
@@ -95,10 +100,13 @@ test("the owner lists who is in a shared workspace and who is invited", async ()
   const answer = await members(OWNER, { op: "list" }, { context: "@homer-team" });
   assert.equal(answer.isError, false, answer.text);
   assert.match(answer.text, /2 people are in this workspace/);
-  assert.match(answer.text, /"Homer" @homer, homer@example\.test: the owner \(this is the person\)/);
-  assert.match(answer.text, /@bart, bart@example\.test: an editor/);
+  assert.match(answer.text, /"Homer" @homer: the owner \(this is the person\)/);
+  assert.match(answer.text, /@bart: an editor/);
   assert.match(answer.text, /ada@example\.test as a member/);
+  assert.doesNotMatch(answer.text, /homer@example\.test|bart@example\.test/, "no member's email unless asked");
   assert.equal(memberCalls().at(-1).workspaceId, "ws_team");
+  const asked = await members(OWNER, { op: "list", emails: true }, { context: "@homer-team" });
+  assert.match(asked.text, /@bart, bart@example\.test: an editor/);
 });
 
 test("a role change, a removal and a cancelled invitation run at once, with no hold, and say what is true now", async () => {
@@ -106,7 +114,11 @@ test("a role change, a removal and a cancelled invitation run at once, with no h
   const role = await members(OWNER, { op: "set_role", who: "@bart", role: "member" }, { context: "@homer-team" });
   assert.equal(role.isError, false, role.text);
   assert.equal(role.text, "@bart is now a member here.");
-  const removed = await members(OWNER, { op: "remove", who: "@bart" }, { context: "@homer-team" });
+  const readBack = await members(OWNER, { op: "remove", who: "@bart" }, { context: "@homer-team" });
+  assert.equal(readBack.isError, false, readBack.text);
+  assert.match(readBack.text, /^Not removed yet\. Say back to the owner, in one line: remove @bart from @homer-team\?/);
+  const code = readBack.text.match(/confirm: "([0-9a-f]{10})"/)[1];
+  const removed = await members(OWNER, { op: "remove", who: "@bart", confirm: code }, { context: "@homer-team" });
   assert.match(removed.text, /^@bart is no longer in this workspace/);
   const cancelled = await members(OWNER, { op: "cancel_invite", who: "ada@example.test" }, { context: "@homer-team" });
   assert.match(cancelled.text, /invitation to ada@example\.test is taken back/);
@@ -114,6 +126,8 @@ test("a role change, a removal and a cancelled invitation run at once, with no h
     memberCalls().slice(before).map(({ op, who, role: given }) => [op, who, given]),
     [
       ["set_role", "@bart", "member"],
+      ["list", undefined, undefined],
+      ["list", undefined, undefined],
       ["remove", "@bart", undefined],
       ["cancel_invite", "ada@example.test", undefined],
     ],
@@ -161,7 +175,7 @@ test("an untrusted turn can list but not change; a group chat can do neither", a
   assert.equal(asked.length, 1);
 
   for (const session of [owner, { ...owner, egress: { ledger: { untrusted: false } } }, null]) {
-    assert.equal((await toolManageMembers(store, { op: "remove", who: "@bart" }, session)).isError, undefined);
+    assert.equal((await toolManageMembers(store, { op: "set_role", who: "@bart", role: "member" }, session)).isError, undefined);
   }
 
   const group = { ...owner, actorClientId: "context_texts_group" };
@@ -172,4 +186,54 @@ test("an untrusted turn can list but not change; a group chat can do neither", a
     assert.match(answer.content[0].text, /not a group chat/);
   }
   assert.equal(asked.length, before);
+});
+
+test("a remove runs only with the confirm code its read-back gave, for that member, and names them by name and @handle", async () => {
+  const asked = [];
+  const people = [
+    { handle: "homer", name: "Homer", role: "owner", owner: true, you: true },
+    { handle: "bart", name: "Bart Simpson", email: "bart@example.test", role: "editor", owner: false, you: false },
+    { handle: "lisa", email: "lisa@example.test", role: "member", owner: false, you: false },
+  ];
+  const store = {
+    workspaceSetup: {
+      members: async (request) => (asked.push(request), request.op === "list" ? { ok: true, people, invitations: [] } : { ok: true, done: "removed", who: request.who }),
+    },
+  };
+  const session = { workspaceId: "ws_team", workspaceSlug: "homer-team", actorUserId: "user_homer", actorClientId: "context_texts", role: "owner" };
+  const removes = () => asked.filter((request) => request.op === "remove");
+
+  const readBack = await toolManageMembers(store, { op: "remove", who: "BART@example.test" }, session);
+  assert.match(readBack.content[0].text, /remove "Bart Simpson" \(@bart\) from @homer-team\?/);
+  assert.doesNotMatch(readBack.content[0].text, /bart@example\.test/i);
+  const code = readBack.structuredContent.confirm;
+  assert.equal(removes().length, 0, "the read-back removes nobody");
+
+  for (const confirm of ["0000000000", (await toolManageMembers(store, { op: "remove", who: "@lisa" }, session)).structuredContent.confirm]) {
+    const refused = await toolManageMembers(store, { op: "remove", who: "@bart", confirm }, session);
+    assert.equal(refused.isError, true, "a made-up code, or another member's, removes nobody");
+  }
+  const elsewhere = await toolManageMembers(store, { op: "remove", who: "@bart", confirm: code }, { ...session, workspaceId: "ws_other" });
+  assert.equal(elsewhere.isError, true, "a code is for one workspace");
+  assert.equal(removes().length, 0);
+
+  const done = await toolManageMembers(store, { op: "remove", who: "@bart", confirm: code }, session);
+  assert.equal(done.isError, undefined, done.content?.[0]?.text);
+  assert.deepEqual(removes(), [{ op: "remove", who: "@bart" }], "the member the owner confirmed, by @handle");
+
+  const nobody = await toolManageMembers(store, { op: "remove", who: "@maggie", confirm: code }, session);
+  assert.match(nobody.content[0].text, /not in this workspace/);
+  assert.equal(removes().length, 1, "someone the list doesn't show is never sent to the control plane");
+});
+
+test("emails stay out of the list and its structured answer unless asked for", async () => {
+  const people = [{ handle: "bart", email: "bart@example.test", role: "editor", owner: false, you: false }];
+  const store = { workspaceSetup: { members: async () => ({ ok: true, people, invitations: [] }) } };
+  const session = { workspaceId: "ws_team", actorClientId: "context_texts", role: "owner" };
+  const plain = await toolManageMembers(store, { op: "list" }, session);
+  assert.doesNotMatch(JSON.stringify(plain), /bart@example\.test/);
+  assert.match(plain.content[0].text, /Email addresses are left out/);
+  const asked = await toolManageMembers(store, { op: "list", emails: true }, session);
+  assert.match(asked.content[0].text, /bart@example\.test/);
+  assert.equal(asked.structuredContent.people[0].email, "bart@example.test");
 });

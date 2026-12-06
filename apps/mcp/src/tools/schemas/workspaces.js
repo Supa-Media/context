@@ -87,9 +87,11 @@ export function workspaceToolDefinitions() {
       title: "Manage a workspace's members",
       description:
         "A shared workspace's members, for its owner (pass context set to its @handle). op \"list\" says who is in it, " +
-        "with each person's role, @handle and email, and who is invited and not joined yet. op \"set_role\" makes someone " +
-        "an editor or a member (who, role); op \"remove\" takes them out (who), and their connected AI clients lose it " +
-        "at once; op \"cancel_invite\" takes a pending invitation back (who, as it was sent). who is their @handle or " +
+        "with each person's role and @handle (emails: true adds their email addresses, only when the owner asks for them), " +
+        "and who is invited and not joined yet. op \"set_role\" makes someone an editor or a member (who, role). op " +
+        "\"remove\" (who) first answers a line to say back to the owner and a confirm code, and removes nobody; call it " +
+        "again with confirm only after the owner confirms in the same chat, and their connected AI clients lose it at " +
+        "once. op \"cancel_invite\" takes a pending invitation back (who, as it was sent). who is their @handle or " +
         "email address. Co-owners and handing the workspace over stay in the Context app, because they ask the owner's " +
         "email code. Refused from a group chat, and a change is refused on a turn that read something untrusted.",
       inputSchema: {
@@ -98,6 +100,8 @@ export function workspaceToolDefinitions() {
           op: { type: "string", enum: ["list", "set_role", "remove", "cancel_invite"], description: "What to do." },
           who: { type: "string", maxLength: 320, description: "Their @handle or email address; for cancel_invite, who the invitation went to." },
           role: { type: "string", enum: ["editor", "member"], description: "For set_role: the role they get." },
+          emails: { type: "boolean", description: "For list: include email addresses, only when the owner asked for them." },
+          confirm: { type: "string", maxLength: 10, description: "For remove: the code the first remove answered, after the owner confirmed." },
         },
         required: ["op"],
         additionalProperties: false,

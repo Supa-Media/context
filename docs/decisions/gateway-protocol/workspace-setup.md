@@ -219,10 +219,18 @@ agent's client in it.
   owner or a co-owner, is refused in words that name the app: making or stepping
   down a co-owner and handing over ask the owner's email code
   ([co-owners](../identity-and-access/co-owners.md)), which a text cannot give.
-- **Nothing is held for a yes.** No email is sent, and each change is undone the way
-  it was made (a role set back, a person invited again), like a move or a visibility
-  change; the step that cannot be taken back, the invitation email, is still `invite`
-  and still held.
+- **A remove is read back first** (Billy's privacy review for Sayo, 2026-12-06).
+  `remove` without `confirm` removes nobody: it answers the one line the agent says
+  back to the owner (the member by name and @handle, and the workspace) and a confirm
+  code bound to the person, the workspace, that member and the hour. Only a second
+  call with that code, after the owner confirms in the same chat, removes them, and
+  it names the member the list showed, never the string the call carried.
+- **Email addresses only when asked** (the same review). `list` shows names, @handles
+  and roles; emails come back only with `emails: true`, for an owner who asked, and a
+  group chat is refused outright.
+- **set_role and cancel_invite are not held.** No email is sent, and each is undone
+  the way it was made; the step that cannot be taken back, the invitation email, is
+  still `invite` and still held.
 - **A group chat is refused, and a change on an untrusted turn is refused**
   (`tools/members.js`): the list carries members' email addresses, and injected
   words must not take someone out. `list` still answers on an untrusted turn.
