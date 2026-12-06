@@ -244,6 +244,9 @@ export function workspaceClient(env, workspaceId) {
       // Each line a bot sent to agent mail and how it was filed, and the tally per sender (`workspaceStore/mailRefusals.js`).
       filed: async (fields) => await ask("ws.mail.filed", fields),
       tally: async (fields) => await ask("ws.mail.tally", fields),
+      // Who a line reaches, and what one bot owes (`workspaceStore/mailReaders.js`, agent mail v2 changes 1 and 3).
+      readers: async (fields) => await ask("ws.mail.readers", fields),
+      waiting: async (fields) => await ask("ws.mail.waiting", fields),
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),

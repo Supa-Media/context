@@ -35,6 +35,8 @@ import { MailMessage, RepliesLink } from "./MailMessage";
 import { ThreadPanel } from "./ThreadPanel";
 import { messageKey, stateWords, threadStates, threadsOf } from "./threads";
 import { ThreadState } from "./ThreadState";
+import { audienceOfRead, readersLine, type NoteAudience } from "./readers";
+import { audienceContextOf } from "../privacy/audience";
 
 export { appWords } from "./MailMessage";
 
@@ -45,6 +47,9 @@ export interface MailNoteIO {
     etag: string;
     readOnly: boolean;
     encrypted?: boolean;
+    /** Who reaches the note, at the reader's own scope (`effectiveVisibility`); absent from an older answer. */
+    visibility?: string;
+    exception?: boolean;
   }>;
   write(path: string, text: string, expectedEtag: string): Promise<unknown>;
   /** A picture named on a note (a bot's logo on its card), as a `src`; absent where pictures can't be read. */
@@ -111,6 +116,8 @@ type NoteRead =
       status: "read";
       events: readonly MailEvent[];
       readOnly: boolean;
+      /** Who can read it, from the same read (`readers.ts`); null when the read did not say. */
+      audience: NoteAudience | null;
       /** A memo (`read_only: true`): who may post in it, from its area's `about.md`; null when it is no memo. */
       memo: { posters: readonly string[] | null } | null;
     };
@@ -173,6 +180,7 @@ export function MailThread({
   wide = true,
   onSender,
   combined,
+  slug,
 }: {
   conversation: Conversation;
   io: MailNoteIO;
@@ -195,6 +203,8 @@ export function MailThread({
    * press on that opening it. No receipts are kept, and there is no box: mail is written in its own conversation.
    */
   combined?: { readonly chats: number; readonly sourceTitle: (path: string) => string; readonly onSource: (path: string) => void };
+  /** The workspace's name, for "Everyone in @supa can read this mail" under the box. */
+  slug?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [read, setRead] = useState<Read>({ status: "reading" });
@@ -217,6 +227,7 @@ export function MailThread({
                   status: "read",
                   events: parseMail(note.text).events,
                   readOnly: note.readOnly,
+                  audience: audienceOfRead(note),
                   memo: isReadOnly(note.text) ? { posters: await memoPostersAt(io, each) } : null,
                 },
           );
@@ -369,6 +380,12 @@ export function MailThread({
     if (note?.status !== "read" || note.memo === null || canWriteIn(each)) return undefined;
     return `Read-only. Only ${postersWords(note.memo.posters)} can post here.`;
   };
+  /** Who can read the note a box writes into, said under the box before anything is sent (agent mail v2, change 10). */
+  const readersIn = (each: string): string | undefined => {
+    const note = noteOf(each);
+    if (note?.status !== "read" || note.audience === null) return undefined;
+    return readersLine(note.audience, audienceContextOf(slug, null, false));
+  };
   const failed = read.status === "read" && [...read.notes.values()].every((note) => note.status === "failed");
   const sealed = home?.status === "sealed";
 
@@ -382,6 +399,7 @@ export function MailThread({
         faceOf={faceOf}
         canWrite={canWriteIn(rootMessage.path)}
         {...(closedIn(rootMessage.path) === undefined ? {} : { closed: closedIn(rootMessage.path) })}
+        {...(readersIn(rootMessage.path) === undefined ? {} : { readers: readersIn(rootMessage.path) })}
         focus={focusKey}
         bar={MAIL_BAR}
         phone={!wide}
@@ -514,6 +532,7 @@ export function MailThread({
       <MailComposer
         canWrite={canWriteIn(path)}
         {...(closedIn(path) === undefined ? {} : { closed: closedIn(path) })}
+        {...(readersIn(path) === undefined ? {} : { readers: readersIn(path) })}
         label={`Write to ${conversation.other}`}
         placeholder={`Write to ${conversation.other}…`}
         onSend={async (words) => {
