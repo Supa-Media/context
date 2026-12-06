@@ -105,7 +105,10 @@ export async function sendObjectOp(target: ObjectMoveTarget, path: string, body:
   return sendGatewayOp(target, path, body);
 }
 
-/** `sendObjectOp` for a route the gateway answers wherever the workspace's notes live (`/files/proposals`). */
+/**
+ * `sendObjectOp` for a route every workspace's gateway answers, whether or not its object serves it yet (the
+ * agent proposals' `/files/proposals`): the same mint, retry and deadline, without the served check.
+ */
 export async function sendGatewayOp(target: ObjectMoveTarget, path: string, body: unknown): Promise<ObjectAnswer | null> {
   if (target.origin === null || typeof fetch !== "function") return null;
   let token: string;
