@@ -1,14 +1,18 @@
 /**
  * Two writers rebuilding `activity.md` from the same version must not have their rewrites merged letter by letter
  * (Dec 1 UI audit: the activity view and the updates popover showed "Currdwaresor added favorite-epucisode", the
- * stored file itself spliced). `recordActivity` builds the whole file from the text it read, so a version that moved
- * since is a conflict it re-reads and rebuilds from (`writeGeneratedNote` with `onlyCurrent`), never a merge.
+ * stored file itself spliced). `recordActivity` builds the whole file from the text it read and saves it as plain
+ * Markdown with a conditional put, so a version that moved since is refused and rebuilt from, never a merge.
+ *
+ * It keeps no editing history (`@context/collaboration` `eligible`): as a document with `gc: false` its state held
+ * every line ever written, about 10 MB in one workspace, rewritten on every save (`projects/context-mcp-memory`,
+ * 2026-12-05).
  *
  * ## Sabotage record
  *
- * Dropping `{ onlyCurrent: true }` from the activity write in `activity/record.js` fails "a write that landed since
- * the read is re-read, not spliced": the second writer's rewrite of the line and the first's come back interleaved ("revised 2 notes in 2 notes in",
- * `"n":22`, `"at":"…03:17:31.28781Z"`).
+ * Dropping the `onlyIf` from the activity put in `activity/record.js` fails "a write that landed since the read is
+ * re-read, not spliced": the raced line is lost. Taking `activity.md` out of `GENERATED_WHOLE`
+ * (`packages/collaboration/src/eligibility.js`) fails "activity.md keeps no editing history".
  */
 
 import assert from "node:assert/strict";
@@ -52,7 +56,7 @@ function memoryStore() {
 const actor = (name, client) => ({ userId: `u_${name}`, clientId: `c_${client}`, workspaceId: "ws_1", name, client });
 
 async function stored(store) {
-  return (await readDocument(store, ACTIVITY_PATH)).text;
+  return await (await store.get(ACTIVITY_PATH)).text();
 }
 
 test("a write that landed since the read is re-read, not spliced", async () => {
@@ -61,8 +65,6 @@ test("a write that landed since the read is re-read, not spliced", async () => {
   // that collide are two rewrites of the same line, which is what a letter-by-letter merge splices.
   store.actor = actor("@nora", "Cursor");
   await recordChange(store, "update_note", "private", ["inbox/around-on-archive.md"]);
-  // Its editing history started, so the next writes go through the collaboration engine, as they do in production.
-  await readDocument(store, ACTIVITY_PATH);
   assert.match(await stored(store), /around-on-archive/);
 
   // Writer B reads the file and builds its version; as it goes to write, writer A's line lands first (another
@@ -100,6 +102,18 @@ test("a write that landed since the read is re-read, not spliced", async () => {
   const drawn = text.split("\n").filter((line) => line.startsWith("- **"));
   assert.equal(drawn.length, entries.length, "every drawn line carries a machine copy that parses");
   assert.ok(entries.some((entry) => entry.paths.includes("inbox/favorite-episode.md")), "the later write is recorded");
+  assert.ok(entries.some((entry) => entry.paths.includes("inbox/hardware-list.md")), "the raced write is kept");
+});
+
+test("activity.md keeps no editing history", async () => {
+  const store = memoryStore();
+  store.actor = actor("@nora", "Cursor");
+  await recordChange(store, "create_note", "private", ["inbox/one.md"]);
+  await recordChange(store, "create_note", "private", ["projects/two.md"]);
+  assert.match(await stored(store), /projects\/two\.md/);
+  const history = [...store.objects.keys()].filter((key) => key.startsWith(".context/collaboration/"));
+  assert.deepEqual(history, [], "no document, state or version was written for it");
+  await assert.rejects(readDocument(store, ACTIVITY_PATH), (error) => error.code === "INELIGIBLE_DOCUMENT");
 });
 
 test("the replacement engine refuses a stale base when asked to, rather than merging", async () => {
