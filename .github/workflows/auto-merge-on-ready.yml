@@ -12,6 +12,12 @@
 # hold label lets the pull request come back on the next sweep. Any other switch-off counts. The sweep's token
 # belongs to the same account people and agents use, so the actor is not what decides it.
 #
+# Auto-merge that is on but never fires: GitHub sometimes leaves a pull request clean, auto-merge on and every check
+# green without merging it (context#306, tex#517; re-enabling then answers 422 "clean status"). The sweep merges such a
+# pull request itself, at its head sha, once every required check on main's branch protection has been green for 10
+# minutes or more. Held, fork and jewunetie's pull requests are left alone here too, and a required check that is
+# missing, still running or not green leaves it alone.
+#
 # It holds GH_ADMIN_TOKEN (a merge made by github.token starts no workflow, so staging would never deploy), so it
 # never runs on a branch (packages/sandbox/src/trust.mjs: keys never meet branch code). workflow_run and schedule
 # run main's copy of this file, and it checks nothing out: it reads pull request metadata and calls the API. It
@@ -55,6 +61,31 @@ jobs:
           for pr in $held; do
             if gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --disable-auto; then echo "#$pr: held by label; auto-merge switched off."; else echo "::warning::#$pr: could not switch auto-merge off"; fi
           done
+          # Auto-merge on, unheld, but not merged: merge it at its head once it is clean and every required check has
+          # been green for 10+ minutes. Required checks come from main's branch protection; none readable merges nothing.
+          stuck=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]
+            | select(.auto_merge != null and .draft == false)
+            | select(.head.repo.full_name == .base.repo.full_name)
+            | select(.user.login != "jewunetie")
+            | select([.labels[].name | select(startswith("hold"))] | length == 0)
+            | "\(.number) \(.head.sha)"')
+          if [ -n "$stuck" ]; then
+            required=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '[.protection.required_status_checks.contexts[]?]')
+            while read -r pr sha; do
+              if [ "$required" = "[]" ]; then echo "::warning::no required checks readable; #$pr left to auto-merge"; continue; fi
+              state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.mergeable_state')
+              if [ "$state" != "clean" ]; then echo "#$pr: auto-merge on, $state; left to auto-merge."; continue; fi
+              verdict=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '.check_runs[] | {name, status, conclusion, started_at, completed_at}' \
+                | jq -rs --argjson req "$required" --argjson now "$(date +%s)" '
+                  [$req[] as $n | (map(select(.name == $n)) | sort_by(.started_at // "") | last)] as $latest
+                  | if any($latest[]; . == null) then "a required check is missing"
+                    elif any($latest[]; .status != "completed" or ((.conclusion // "") | IN("success", "neutral", "skipped") | not)) then "a required check is not green"
+                    elif ($now - ([$latest[].completed_at | fromdateiso8601] | max)) < 600 then "green for under 10 minutes"
+                    else "green" end')
+              if [ "$verdict" != "green" ]; then echo "#$pr: auto-merge on, clean, $verdict; left to auto-merge."; continue; fi
+              if gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$pr/merge" -f merge_method=squash -f sha="$sha" >/dev/null; then echo "#$pr: auto-merge stalled with every required check green 10+ min; merged at ${sha:0:7}."; else echo "::warning::#$pr: stalled, and the merge was refused"; fi
+            done <<< "$stuck"
+          fi
           # Ready, same-repo, not jewunetie's, no auto-merge yet, no hold label.
           prs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" --jq '.[]
             | select(.draft == false and .auto_merge == null)
