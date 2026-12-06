@@ -29,7 +29,7 @@ queue for a whole note, and no `propose_note`, `list_proposals`, `read_proposal`
   scope, an owner's or editor's role (checked again on the grant's own scopes) and sight of the note, so a share link never reaches it. Approve marks the proposal answered and the app writes
   the field through its ordinary path, with its `ranked-by` stamps and Undo; Decline keeps an optional reason and
   tells the agent by mail on the note when its write was shown as a bot. The contract's capability list says approving
-  is a step only a person takes, and that the agent hands over the note's link (`@supa-media/tex-contract` 0.16.34).
+  is a step only a person takes, and that the agent hands over the note's link (`@supa-media/tex-contract` 0.16.35).
 - **Two proposals for one field from one agent merge**, the newest winning and keeping the id. Another agent's newer
   proposal for the same field declines the first with the reason "Replaced by another agent's proposal" and gets an
   id of its own, so an agent never holds an id another was given. **Fourteen days unanswered** declines

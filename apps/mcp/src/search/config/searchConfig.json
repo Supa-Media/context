@@ -403,7 +403,7 @@
     {
       "id": "rerank",
       "label": "Rerank",
-      "goal": "Ranks: each workspace’s first rows (rerankTop, rerankChars of each) read beside the query by a cross-encoder, every workspace in one call; a row Rerank word hits already scored is not read again, and with readLate 0 the rest keep their places unread (no call here). With leadChars above 0 each row is read as its note’s title and first leadChars characters instead of its snippets, and read again even if Rerank word hits scored it. Each adds a part for its place (rerankWeight, as one more reciprocal-rank list, under the path prior) and keeps the model’s score, which Rank across workspaces ranks together. Never adds or drops a note. Off on main until a Lab draft shows it helps.",
+      "goal": "Ranks: each workspace’s first rows (rerankTop, rerankChars of each) read beside the query by a cross-encoder, every workspace in one call; a row Rerank word hits already scored is not read again, and with readLate 0 the rest keep their places unread (no call here). With leadChars above 0 each row is read as its note’s title, its first leadChars characters, then its matched snippet, and read again even if Rerank word hits scored it. Each adds a part for its place (rerankWeight, as one more reciprocal-rank list, under the path prior) and keeps the model’s score, which Rank across workspaces ranks together. Never adds or drops a note. Off on main until a Lab draft shows it helps.",
       "on": true,
       "model": "code",
       "icon": "star",
