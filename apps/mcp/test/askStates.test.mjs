@@ -149,6 +149,28 @@ test("an ask moves sent > seen > accepted > done, with its due time", { skip }, 
   assert.deepEqual(w.routines.inbox.check("Worker").filter((each) => each.kind === "mail"), []);
 });
 
+/*
+  The delegate's name comes from a person card, read unfiltered on purpose: `commentReach.js` `propsOf` says so --
+  "Read here, unfiltered: nothing of it is handed to a reader." `sentBy` hands it to the ask's sender as
+  `escalatedTo`, and its `sees` is about the mail note, not about the card the name was read from. Same shape as
+  948, one subsystem over.
+*/
+test("the sender is told which bot an ask escalated to only where it may open that bot's card", { skip }, () => {
+  const w = world();
+  w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot");
+  const CARD = "bots/nora/ops-bot/about.md";
+  const seesMailOnly = (path) => path === TO_WORKER;
+  const [hidden] = w.states().sentBy("@ada", seesMailOnly);
+  assert.equal(hidden.note, TO_WORKER, "the ask itself is still answered");
+  assert.equal(hidden.escalated, true, "and that it escalated");
+  assert.equal(hidden.escalatedTo, undefined, "but not to which bot, from a card this reader may not open");
+  const [shown] = w.states().sentBy("@ada", (path) => path === TO_WORKER || path === CARD);
+  assert.equal(shown.escalatedTo, "ops-bot", "a reader who may open the card is told as before");
+});
+
 test("unseen past 20 minutes escalates to the bot's principal's delegate, then dead-letters an hour later", { skip }, () => {
   const w = world();
   w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });

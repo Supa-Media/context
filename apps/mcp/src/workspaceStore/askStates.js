@@ -80,6 +80,17 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   /** The queue's row for this ask (`botInbox.js`), or undefined when it left the queue. */
   const queued = (bot, noteKey, threadKey) => (tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT legacy FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
 
+  /**
+   * Whether `sees` lets this reader open the card of the bot `mail` names. The card is how a bot's name becomes a
+   * fact about a person (`principals.js` reads it, and the person card beside it, unfiltered), so a name read from
+   * one is told only to a reader who could read it themselves. A bot with no card, or a card with no path of its
+   * own, is not named.
+   */
+  const cardSeen = (mail, sees) => {
+    const card = bots()?.cardOfMail?.(mailJoinName(String(mail ?? ""))) ?? null;
+    return card !== null && typeof card.path === "string" && sees(card.path) === true;
+  };
+
   /** Whether the bot answered or closed something in this note since `at` (the queue's log, `botEvents.js`). */
   const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
 
@@ -315,7 +326,11 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
     },
     /**
      * Where the asks `sender` sent stand, in notes `sees` lets its connection read: the ones not yet seen past their
-     * limit, escalated, dead-lettered or overdue. `[{bot, note, thread, state, escalatedTo?, dead?, dueAt?, overdue?}]`.
+     * limit, escalated, dead-lettered or overdue. `[{bot, note, thread, state, escalated?, escalatedTo?, dead?, dueAt?, overdue?}]`.
+     *
+     * `escalatedTo` names a bot read from a **person card**, which `principals.js` reads unfiltered because
+     * "nothing of it is handed to a reader" (`commentReach.js` `propsOf`). It is handed to a reader here, so it is
+     * named only where that reader may open the bot's own card; the state still says the ask escalated either way.
      */
     sentBy(sender, sees = () => false, at = now()) {
       const who = mailJoinName(sender ?? "");
@@ -327,7 +342,9 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         if (row.escalated_at == null && row.dead_at == null && !overdue) continue;
         const path = pathOf(row);
         if (path === null || !sees(path)) continue;
-        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
+        // That it escalated is the sender's own ask's state; which bot took it is a fact about somebody else's card.
+        const told = { ...(row.escalated_at != null ? { escalated: true } : {}), ...(row.escalated_to && cardSeen(row.escalated_to, sees) ? { escalatedTo: row.escalated_to } : {}) };
+        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...told, ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
       }
       return out;
     },

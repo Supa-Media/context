@@ -92,7 +92,15 @@ function heldLine(item) {
 /** An ask this bot sent that needs its eye (`askStates.js` `sentBy`): unseen and escalated, dead-lettered, or overdue. */
 function sentLine(item) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
-  const where = item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `unseen, escalated to ${item.escalatedTo}` : item.state;
+  // The bot it escalated to is named only to a reader who may open that bot's card (`askStates.js` `sentBy`).
+  const where =
+    item.dead === true
+      ? "on its owner's dead-letter list"
+      : typeof item.escalatedTo === "string"
+        ? `unseen, escalated to ${item.escalatedTo}`
+        : item.escalated === true
+          ? "unseen, escalated"
+          : item.state;
   const overdue = item.overdue === true && typeof item.dueAt === "number" ? `, overdue since ${easternLabel(item.dueAt)}` : "";
   return `- your ask to ${item.bot}: ${where}${overdue}: ${item.note}${thread}`;
 }
