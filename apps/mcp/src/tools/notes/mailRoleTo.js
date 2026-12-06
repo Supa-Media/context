@@ -1,0 +1,45 @@
+/**
+ * Mail to a role (agent mail v2, change 8; Seyi approved 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`): a
+ * line to `role:product` is sent to whoever holds the product area now (`packages/shared/src/mailRoles.cjs`), so a
+ * sender never names a holder that a handover or a new holder has since changed.
+ *
+ * The holder is read from the area's `about.md` on every send, never remembered, and resolves to its bot's mail name
+ * on its card (`botBind.js` `botCardOf`), so the line lands where an area's own mail lands. Nothing crosses owners:
+ * the holder is the area's own, and a person-held area with no delegate bot is refused, never sent to someone else.
+ * Why: the holder changes without the sender's knowing, so it is read at send time (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
+ */
+
+import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
+import { factProps } from "../../tree/facts.js";
+import { areasRootOf } from "./botCards.js";
+import { botCardOf } from "./botBind.js";
+
+const { holderOfArea, roleArea } = mailRoles;
+
+/**
+ * Who holds `role` now: `{role, area, holder, mail}`, or `{error}` with the fix to say. `mail` is the holder's card's
+ * mail name, the one its line is stored under. Why: a line to a role lands with whoever holds it now (agent mail v2 change 8, approved by Seyi 2026-12-05 7:10 PM ET, `projects/agent-mail-v2/doc.md`).
+ *
+ * @param {object} store
+ * @param {string} role a day-one role (`product`, `devops-lead`, `ops`, `finance`)
+ */
+export async function resolveRole(store, role) {
+  const area = roleArea(await areasRootOf(store), role);
+  if (area === null) return { error: `refused: "${role}" is no role here` };
+  const about = `${area}/about.md`;
+  const properties = (await factProps(store, [about]))?.get(about)?.props?.properties ?? null;
+  if (properties === null) return { error: `refused: role ${role} has no area here: its area ${area} has no about.md, so no one holds it` };
+  const holder = holderOfArea(properties);
+  if (holder === null) {
+    const owner = typeof properties.owner === "string" ? properties.owner.trim() : "";
+    return {
+      error: owner.startsWith("@")
+        ? `refused: role ${role} is held by ${owner}, who has no delegate bot; name them with to`
+        : `refused: role ${role} is held by no bot here; name the one you mean with to`,
+    };
+  }
+  const found = await botCardOf(store, holder);
+  if (found === null) return { error: `refused: role ${role} is held by ${holder}, which has no bot card here; name them with to` };
+  if (found.ambiguous) return { error: `refused: role ${role} is held by ${holder}, and ${found.ambiguous.join(" and ")} both answer to that name; name the one you mean with to` };
+  return { role, area, holder, mail: found.mail };
+}

@@ -534,3 +534,6 @@ test/peopleVsAgents.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
 test/mailWakeWarning.test.mjs
+test/mailRoles.test.mjs
+test/mailRoleTo.test.mjs
+test/botHandover.test.mjs

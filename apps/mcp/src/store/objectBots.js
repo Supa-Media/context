@@ -38,7 +38,7 @@ export function objectFirstBots(options) {
         const previousAt = typeof answer.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
         const cursor = Number.isSafeInteger(answer.cursor) && answer.cursor >= 0 ? answer.cursor : null;
         const missed = answer.missed && Array.isArray(answer.missed.lines) ? { lines: answer.missed.lines, more: Number(answer.missed.more) || 0 } : null;
-        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}) };
+        return { items: Array.isArray(answer.items) ? answer.items : [], previousAt, cursor, ...(missed ? { missed } : {}), ...(Array.isArray(answer.handovers) && answer.handovers.length > 0 ? { handovers: answer.handovers } : {}) };
       } catch (error) {
         log("workspace_object_bots_failed", { workspaceId, error: error?.name ?? "Error" });
         return null;
