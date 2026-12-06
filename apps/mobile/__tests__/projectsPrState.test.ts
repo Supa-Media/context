@@ -1,0 +1,70 @@
+/**
+ * A project's pull requests and their state from GitHub (`folderPage/projects/prState.ts`),
+ * behind `projects.pr-state` (Steve Jobs, 2026-12-06).
+ *
+ * Sabotage: drop the label check in `stateOf` and "a hold label is held" fails;
+ * read a bare number with no `repo:` from some repository and "no repo: line" fails.
+ */
+
+import { beforeEach, describe, expect, test } from "@jest/globals";
+import { forgetPrStates, prRefsOf, readPrState, stateOf } from "../features/console/files/folderPage/projects/prState";
+import { isFlagId, FLAGS } from "@context/shared/src/flags.cjs";
+
+beforeEach(() => forgetPrStates());
+
+describe("prRefsOf", () => {
+  test("bare numbers are read in the project's repo: line; owner/repo#N stands alone; repeats go", () => {
+    expect(prRefsOf({ repo: "acme/shop", prs: ["268", "#279", "other/site#5", "268"] })).toEqual([
+      { repo: "acme/shop", number: 268 },
+      { repo: "acme/shop", number: 279 },
+      { repo: "other/site", number: 5 },
+    ]);
+    expect(prRefsOf({ repo: "acme/shop", prs: "#1, #2" })).toEqual([
+      { repo: "acme/shop", number: 1 },
+      { repo: "acme/shop", number: 2 },
+    ]);
+  });
+
+  test("no repo: line leaves a bare number with no repository, never a guessed one", () => {
+    expect(prRefsOf({ prs: ["12"] })).toEqual([{ repo: null, number: 12 }]);
+  });
+});
+
+describe("stateOf", () => {
+  test("merged, closed, held, draft and open", () => {
+    expect(stateOf({ state: "closed", merged_at: "2026-12-05T10:00:00Z" })).toBe("merged");
+    expect(stateOf({ state: "closed", merged_at: null })).toBe("closed");
+    expect(stateOf({ state: "open", labels: [{ name: "held" }] })).toBe("held");
+    expect(stateOf({ state: "open", labels: [{ name: "On Hold" }], draft: true })).toBe("held");
+    expect(stateOf({ state: "open", draft: true })).toBe("draft");
+    expect(stateOf({ state: "open" })).toBe("open");
+  });
+});
+
+describe("readPrState", () => {
+  const answer = (body: unknown, ok = true) => (async () => ({ ok, json: async () => body })) as unknown as typeof fetch;
+
+  test("reads the state and title, and keeps them five minutes", async () => {
+    let calls = 0;
+    const fetcher = (async (url: string) => {
+      calls += 1;
+      expect(url).toBe("https://api.github.com/repos/acme/shop/pulls/7");
+      return { ok: true, json: async () => ({ state: "open", title: "Add the menu", labels: [] }) };
+    }) as unknown as typeof fetch;
+    expect(await readPrState({ repo: "acme/shop", number: 7 }, 1000, fetcher)).toEqual({ repo: "acme/shop", number: 7, state: "open", title: "Add the menu" });
+    await readPrState({ repo: "acme/shop", number: 7 }, 2000, fetcher);
+    expect(calls).toBe(1);
+    await readPrState({ repo: "acme/shop", number: 7 }, 1000 + 5 * 60 * 1000, fetcher);
+    expect(calls).toBe(2);
+  });
+
+  test("a refusal (a private repository, the hourly limit) or no repository is unknown", async () => {
+    expect((await readPrState({ repo: "acme/private", number: 1 }, 0, answer({}, false))).state).toBe("unknown");
+    expect((await readPrState({ repo: null, number: 1 }, 0, answer({ state: "open" }))).state).toBe("unknown");
+  });
+});
+
+test("projects.pr-state is a flag, on for staff first", () => {
+  expect(isFlagId("projects.pr-state")).toBe(true);
+  expect((FLAGS as Record<string, { staff?: boolean }>)["projects.pr-state"]?.staff).toBe(true);
+});

@@ -17,6 +17,7 @@ import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../cons
 import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
 import { HeardFixture } from "../onboarding/HeardFixture";
 import { VaultImportFixture } from "../onboarding/VaultImportFixture";
+import { prStateLook } from "../console/files/folderPage/panel/PanelProjectRows";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
 import { CastStudioFixture } from "./CastStudioFixture";
 import { LiveMapFixture } from "./LiveMapFixture";
@@ -66,6 +67,8 @@ export interface FixtureParams {
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
   /** `screen=projects`: the name of a row or card to open at once, its side panel shown. */
   open?: string | string[];
+  /** `screen=projects`: `1` reads each pull request's state from GitHub in the panel, as `projects.pr-state` does. */
+  prstate?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -123,6 +126,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const slow = Number(first(params.slow) ?? "0");
     const view = first(params.view);
     const open = first(params.open);
+    // `prstate=1`: the panel reads each pull request's state from GitHub, as `projects.pr-state` does for staff.
+    prStateLook.forced = first(params.prstate) === "1";
     return (
       <ProjectsFixture
         member={first(params.role) === "member"}
