@@ -133,7 +133,7 @@ function selfTest() {
   });
   cases.push(["a head that moves while waiting re-runs nothing", !moved.some((line) => line.startsWith("run rerun"))]);
   const blind = [];
-  rerun("o/r", "abc123", { ghRun: (args) => (blind.push(args.join(" ")), "[]"), sleepFor: () => {}, headNow: () => "" });
+  rerun("o/r", "abc123", { ghRun: (args) => (blind.push(args.join(" ")), JSON.stringify([{ databaseId: 9, status: "completed" }])), sleepFor: () => {}, headNow: () => "" });
   cases.push(["an unreadable head re-runs nothing", !blind.some((line) => line.startsWith("run rerun"))]);
   cases.push(
     ["the live head is read from the pull request", liveHead("o/r", "5", { ghRun: (args) => (args.join(" ") === "api repos/o/r/pulls/5 --jq .head.sha" ? "abc\n" : "x") }) === "abc"],
