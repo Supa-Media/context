@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-n
 import { Icon } from "../../design/components/Icon";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../../design/theme";
 import { T } from "./TexPageParts";
+import { radii } from "../../design/tokens/radii";
 
 export interface SelectOption {
   key: string;
@@ -109,7 +110,7 @@ const ROW_HEIGHT = 34;
 const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
     wrap: { position: "relative", alignSelf: "flex-start" },
-    trigger: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, borderWidth: 1, paddingVertical: 5, paddingHorizontal: 8 },
+    trigger: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radii.sm, borderWidth: 1, paddingVertical: 5, paddingHorizontal: 8 },
     sel: { backgroundColor: colors.surface2, borderColor: colors.lineStrong },
     pick: { backgroundColor: "transparent", borderColor: colors.lineStrong, maxWidth: 108 },
     menu: {
@@ -118,7 +119,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       right: 8,
       minWidth: 170,
       paddingVertical: 4,
-      borderRadius: 10,
+      borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,

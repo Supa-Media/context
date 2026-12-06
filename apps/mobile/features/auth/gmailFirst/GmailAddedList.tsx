@@ -2,6 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { fonts, pointerType as t, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The Gmails already added, on the Gmail pages (Tex onboarding, req 5: "a list
@@ -34,7 +35,7 @@ const makeStyles = (colors: Colors) =>
       marginTop: space.x5,
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 10,
+      borderRadius: radii.card,
       paddingHorizontal: 14,
       paddingBottom: space.x1,
     },
@@ -57,7 +58,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.accentDim,
       paddingHorizontal: 8,
       paddingVertical: 2,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       overflow: "hidden",
     },
   });

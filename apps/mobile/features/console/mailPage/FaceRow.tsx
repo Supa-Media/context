@@ -154,7 +154,7 @@ const makeStyles = (colors: Colors) =>
     label: { color: colors.text, fontWeight: "600", maxWidth: 64 },
     muted: { color: colors.muted, maxWidth: 64 },
     live: { color: colors.ok, fontWeight: "600" },
-    liveDot: { position: "absolute", right: 1, bottom: 1, width: 11, height: 11, borderRadius: 6, backgroundColor: colors.ok, borderWidth: 2, borderColor: colors.ground },
+    liveDot: { position: "absolute", right: 1, bottom: 1, width: 11, height: 11, borderRadius: radii.sm, backgroundColor: colors.ok, borderWidth: 2, borderColor: colors.ground },
     allFace: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: colors.text, alignItems: "center", justifyContent: "center" },
     square: { borderRadius: radii.card },
     allWord: { color: colors.ground, fontWeight: "700" },

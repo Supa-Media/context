@@ -1,3 +1,4 @@
+import { radii } from "../../../../design/tokens/radii";
 /**
  * Tables: the monospace fallback, the laid-out grid, its editing chrome and
  * menus, and the horizontal rule that follows them in the sheet.
@@ -239,7 +240,7 @@ export const tableStyles = `
   flex-direction: column;
   background: var(--lp-bg);
   border: 1px solid var(--lp-line-strong);
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   box-shadow: 0 6px 20px rgba(0,0,0,0.14);
   font-family: var(--lp-body);
   font-size: 0.8em;

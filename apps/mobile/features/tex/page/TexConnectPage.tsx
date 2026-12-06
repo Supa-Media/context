@@ -10,6 +10,7 @@ import { pairingFacts } from "./texMachineFormat";
 import type { Read } from "./texPageSource";
 import type { MachinesPage, Pairing } from "./texMachineTypes";
 import { INSTALL_AND_PAIR_COMMAND } from "../../install/installGuide";
+import { radii } from "../../design/tokens/radii";
 
 /** How often the page re-reads the machines while it is open: the pairing code appears on its own. */
 const POLL_MS = 3_000;
@@ -162,6 +163,6 @@ const makeStyles = (colors: Colors) =>
     heading: { flexDirection: "row", alignItems: "center", gap: 10 },
     /** Pushes the button to the card's foot, so the two cards' buttons share a line. */
     pinned: { marginTop: "auto", paddingTop: 6, alignSelf: "flex-start" },
-    code: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: 8, padding: 10, backgroundColor: colors.surface2 },
+    code: { borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, padding: 10, backgroundColor: colors.surface2 },
     pair: { padding: 16, gap: 12 },
   });

@@ -25,6 +25,7 @@ import {
   type VaultImportStrategy,
   type VaultPlan,
 } from "../../onboarding/vaultImport";
+import { radii } from "../../design/tokens/radii";
 
 type UploadState =
   | { kind: "idle" }
@@ -631,12 +632,12 @@ const makeStyles = (colors: Colors) =>
       height: 7,
       marginTop: 9,
       overflow: "hidden",
-      borderRadius: 99,
+      borderRadius: radii.pill,
       backgroundColor: colors.line,
     },
     progressFill: {
       height: "100%",
-      borderRadius: 99,
+      borderRadius: radii.pill,
       backgroundColor: colors.accent,
     },
     skipDetail: { marginTop: 7, color: colors.muted },

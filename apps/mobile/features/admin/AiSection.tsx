@@ -28,6 +28,7 @@ import { DEFAULT_AI_PLACE, aiSub, parseAiPlace, type AiPlace, type AiViewKey } f
 import type { AiScreenProps } from "./aiScreen";
 import { useAiCatalog } from "./useAiCatalog";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { radii } from "../design/tokens/radii";
 
 const RAIL: readonly { key: Exclude<AiViewKey, "files">; label: string }[] = [
   { key: "helpers", label: "Helper agents" },
@@ -194,7 +195,7 @@ const makeStyles = (colors: Colors) =>
     frame: { flexDirection: "row", gap: space.x5, alignItems: "flex-start" },
     frameCompact: { flexDirection: "column", gap: space.x3, alignItems: "stretch" },
     rail: { width: 200, flexShrink: 0, gap: 2, paddingTop: space.x1 },
-    railRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.x3, borderRadius: 8 },
+    railRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.x3, borderRadius: radii.sm },
     railOn: { backgroundColor: colors.rowSelected },
     files: { marginTop: space.x5, paddingHorizontal: space.x3 },
     alert: { color: colors.crit, fontWeight: "700" },

@@ -608,7 +608,7 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
     },
     stack: { flexDirection: "row" },
-    face: { borderRadius: 7, borderWidth: 2, borderColor: colors.surface },
+    face: { borderRadius: radii.sm, borderWidth: 2, borderColor: colors.surface },
     faceOverlap: { marginLeft: -6 },
     detail: { gap: 16 },
     section: { gap: 8 },

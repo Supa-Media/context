@@ -14,6 +14,7 @@ import { thisMacLine, useThisMac } from "./useThisMac";
 import { Chevron } from "./TexMachineParts";
 import type { MachinesPage } from "./texMachineTypes";
 import { useContactNames } from "../contacts/useContactNames";
+import { radii } from "../../design/tokens/radii";
 
 /** The control plane's limit on the text (`apps/convex/functions/lib/texInstructions.ts` `MAX_INSTRUCTIONS`). */
 const MAX_INSTRUCTIONS = 1_500;
@@ -222,7 +223,7 @@ export function ComputerPage({
     <SubPage title="Tex's computer" lead={lead} testID="tex-computer">
       {live !== null ? (
         <>
-          <View style={{ borderRadius: 10, overflow: "hidden", backgroundColor: colors.appSurface }}>
+          <View style={{ borderRadius: radii.card, overflow: "hidden", backgroundColor: colors.appSurface }}>
             <T size={11} mono numberOfLines={1} style={{ color: colors.appMuted, paddingVertical: 6, paddingHorizontal: 10 }}>
               {addressOf(live.url, live.title)}
             </T>
@@ -255,7 +256,7 @@ function SteerButton({ label, onPress, testID }: { label: string; onPress: () =>
       style={{
         height: 36,
         paddingHorizontal: 12,
-        borderRadius: 8,
+        borderRadius: radii.sm,
         borderWidth: 1,
         borderColor: colors.lineStrong,
         backgroundColor: colors.surface,

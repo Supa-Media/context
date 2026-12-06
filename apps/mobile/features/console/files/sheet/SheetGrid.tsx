@@ -511,7 +511,7 @@ const makeStyles = (colors: Colors) =>
     rowArmed: { backgroundColor: colors.critWash, boxShadow: `inset 0 0 0 1px ${colors.critBorder}` } as object,
     gutterHover: { backgroundColor: colors.surface3 },
     gutterArmed: { backgroundColor: colors.critWash, boxShadow: `inset 1px 1px 0 0 ${colors.critBorder}, inset 0 -1px 0 0 ${colors.critBorder}` } as object,
-    handle: { width: 24, height: 20, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+    handle: { width: 24, height: 20, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
     handleMenu: { backgroundColor: colors.accent },
     handleArmed: { backgroundColor: colors.crit },
     handleText: { color: colors.text2, lineHeight: 14 },

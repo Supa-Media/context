@@ -4,6 +4,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { jobCount, type HistoryDay, type HistoryLine } from "./historyLines";
 import { TimingPill, TurnTiming, timingFor } from "./TurnTiming";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * One day of a chat's history, its turns one line a message: time, who,
@@ -212,7 +213,7 @@ const makeStyles = (colors: Colors) =>
     whoFile: { width: 128 },
     stacked: { paddingVertical: 7, gap: 2 },
     whoTime: { flexDirection: "row", gap: 8, alignItems: "baseline" },
-    pill: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: "hidden" },
+    pill: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radii.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: "hidden" },
     thinking: { fontStyle: "italic" },
     // The wait sits beside the line, never inside it: a button in a button is neither valid nor reachable.
     withPill: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
@@ -222,7 +223,7 @@ const makeStyles = (colors: Colors) =>
     pillPhone: { paddingTop: 7 },
     whoJob: { width: 104 },
     jobHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2 },
-    state: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: 999, borderWidth: 1, borderColor: colors.muted, overflow: "hidden" },
+    state: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.muted, overflow: "hidden" },
     stateStuck: { borderColor: colors.crit },
     steps: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 14, marginBottom: 4 },
     // What a reply answers, quoted above its words like a reply bubble's quote (Dev2, 2026-11-05).
@@ -231,5 +232,5 @@ const makeStyles = (colors: Colors) =>
     stepsFile: { marginLeft: 72 + 12 + 128 + 12 },
     stepsPage: { marginLeft: 64 + 12 + 104 + 12 },
     stepLine: { paddingVertical: 3 },
-    raw: { backgroundColor: colors.surface2, borderRadius: 8, padding: 10, marginBottom: 8 },
+    raw: { backgroundColor: colors.surface2, borderRadius: radii.sm, padding: 10, marginBottom: 8 },
   });

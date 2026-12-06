@@ -194,7 +194,7 @@ const makeStyles = (colors: Colors) =>
     optionOn: { backgroundColor: colors.accentDim },
     optionPick: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 40, paddingHorizontal: space.x3 },
     optionText: { color: colors.text2 },
-    radio: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, borderColor: colors.muted },
+    radio: { width: 14, height: 14, borderRadius: radii.sm, borderWidth: 1.5, borderColor: colors.muted },
     radioOn: { borderColor: colors.accent, borderWidth: 4.5 },
     hear: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
     volume: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x3, paddingTop: space.x2 },

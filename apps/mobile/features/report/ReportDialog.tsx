@@ -203,7 +203,7 @@ const makeStyles = (colors: Colors) =>
       borderTopColor: colors.line,
     },
     itemFirst: { borderTopWidth: 0 },
-    radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: colors.muted },
+    radio: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1.5, borderColor: colors.muted },
     radioOn: { borderWidth: 5, borderColor: colors.accent },
     details: {
       fontFamily: fonts.body,

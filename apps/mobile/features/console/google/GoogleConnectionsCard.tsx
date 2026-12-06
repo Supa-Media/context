@@ -23,6 +23,7 @@ import {
 import { aiMissingSentence, useGoogleAiAccess, type GoogleAiRow } from "./useGoogleAiAccess";
 import { useGoogleStart } from "./useGoogleStart";
 import { narrowedSentence, reconnectWarning, type NarrowedProduct } from "./reconnectWords";
+import { radii } from "../../design/tokens/radii";
 
 export { accountStatus } from "./googleStatus";
 
@@ -563,7 +564,7 @@ const makeStyles = (colors: Colors) =>
     serviceMark: {
       width: 26,
       height: 26,
-      borderRadius: 7,
+      borderRadius: radii.sm,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: colors.surface3,
@@ -576,12 +577,12 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.surface2,
       width: 11,
       height: 11,
-      borderRadius: 6,
+      borderRadius: radii.sm,
     },
     more: {
       width: 30,
       height: 30,
-      borderRadius: 15,
+      borderRadius: radii.tile,
       alignItems: "center",
       justifyContent: "center",
     },

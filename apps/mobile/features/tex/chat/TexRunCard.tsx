@@ -14,6 +14,7 @@ import {
   type RunCardData,
   type StepIcon,
 } from "./appChatRun";
+import { radii } from "../../design/tokens/radii";
 
 type Glyph = { paths: string[]; circles?: Array<[number, number, number]> };
 
@@ -212,7 +213,7 @@ export function TexRunCard({
 }
 
 const spinStyles = StyleSheet.create({
-  ring: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
+  ring: { width: 12, height: 12, borderRadius: radii.sm, borderWidth: 2 },
   dot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 2 },
 });
 
