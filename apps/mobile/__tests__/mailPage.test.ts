@@ -28,7 +28,12 @@ const mockNoteText: Record<string, string> = {
     "# Mail with Finance\n\n```mail\n- 2026-11-25T20:00:00.000Z @nora to everyone: How much this month?\n- 2026-11-25T20:01:00.000Z finance (Grok) to everyone [used 2%]: $512 so far.\n```\n",
 };
 const mockWrites: { path: string; text: string; expectedEtag?: string }[] = [];
-const mockReadNote = jest.fn(async ({ path }: { path: string }) => ({ path, text: mockNoteText[path] ?? "# Empty\n", etag: `etag-${(mockNoteText[path] ?? "").length}`, readOnly: false, encrypted: false }));
+// Who reaches each note, as the read answers it (`effectiveVisibility`); a note not named here answers none.
+const mockAudience: Record<string, { visibility: string; exception: boolean }> = {
+  "areas/finance/mail/nora.md": { visibility: "team", exception: false },
+  "areas/growth/mail/nora.md": { visibility: "private", exception: true },
+};
+const mockReadNote = jest.fn(async ({ path }: { path: string }) => ({ path, text: mockNoteText[path] ?? "# Empty\n", etag: `etag-${(mockNoteText[path] ?? "").length}`, readOnly: false, encrypted: false, ...(mockAudience[path] ?? {}) }));
 
 jest.mock("convex/react", () => ({
   useAction: () => mockReadNote,
@@ -205,7 +210,7 @@ describe("the page", () => {
     for (const unmount of roots.splice(0)) unmount();
   });
 
-  async function mountPage(compact: boolean) {
+  async function mountPage(compact: boolean, slug?: string) {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -213,7 +218,7 @@ describe("the page", () => {
       act(() => root.unmount());
       container.remove();
     });
-    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
+    const route: MailRoute = { open: true, workspaceId: "ws-test", me: "@nora", ...(slug === undefined ? {} : { slug }), openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} };
     const opened: string[] = [];
     await act(async () => {
       root.render(createElement(MailPage, { route, compact, onOpen: (path: string) => void opened.push(path), onClose: () => {} }));
@@ -232,6 +237,22 @@ describe("the page", () => {
     await press(one("mail-view-notes"));
     expect(all("mail-row-areas/growth/mail/nora.md")).toHaveLength(0);
     expect(all("mail-row-products/search/speed-plan.md")).toHaveLength(1);
+  });
+
+  test("the box says who can read the mail before anything is sent, from the read's own answer", async () => {
+    // Agent mail v2, change 10 (Seyi approved 2026-12-05): "every thread shows who can read it before you send".
+    windowOf(1440);
+    await mountPage(false, "acme");
+    await press(one("mail-row-areas/finance/mail/nora.md"));
+    for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(strip(one("mail-readers").textContent)).toBe("Everyone in @acme can read this mail · Inherited from its folder");
+    await press(one("mail-row-areas/growth/mail/nora.md"));
+    for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(strip(one("mail-readers").textContent)).toBe("Only the owners of @acme can read this mail · Set on this note");
+    // A read that names no audience says nothing rather than guess.
+    await press(one("mail-row-bots/grok-bot/mail/nora.md"));
+    for (let i = 0; i < 3; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(all("mail-readers")).toHaveLength(0);
   });
 
   test("a reply is appended to the note's mail, at the version just read, with no note under the box", async () => {

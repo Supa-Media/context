@@ -206,6 +206,7 @@ export function MailPage({
         onSent={refresh}
         faceOf={faceOf}
         wide={!compact}
+        {...(route.slug === undefined ? {} : { slug: route.slug })}
         combined={{ chats: shown.length, sourceTitle: titleOf, onSource: (path) => pick(path) }}
         onSender={(from) => showQuery(mailboxQuery("from", from))}
         {...leave}
@@ -223,6 +224,7 @@ export function MailPage({
         faceOf={faceOf}
         focus={focus !== null && (open.paths ?? [open.path]).includes(focus.path) ? focus : null}
         wide={!compact}
+        {...(route.slug === undefined ? {} : { slug: route.slug })}
         onSender={(from) => showQuery(mailboxQuery("from", from))}
         {...leave}
       />
