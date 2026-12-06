@@ -7,10 +7,11 @@
  * chose rather than whatever a connected client registered as.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { botsVersion, subscribeBots } from "../../faces/botIdentity";
 import type { ListNote } from "../listBlock/model";
 import { ANY_AGENT, type OwnerSearch } from "../owners";
-import { AGENTS_KEY, agentName, agentsHome, folderAgents, parseAgentOwner, withAgent } from "./agents";
+import { AGENTS_KEY, agentName, agentsHome, folderAgents, parseAgentOwner, withAgent, workspaceBots } from "./agents";
 import type { FolderNotes } from "./useFolderPage";
 
 export interface FolderAgentOwners {
@@ -32,7 +33,10 @@ const NO_NOTES: readonly ListNote[] = [];
 
 export function useAgents(loaded: FolderNotes, folder: string, notes: readonly ListNote[] | null, base: OwnerSearch): FolderAgentOwners {
   const all = notes ?? NO_NOTES;
-  const { list, note } = useMemo(() => folderAgents(folder, all), [folder, all]);
+  // With no `agents:` line, the workspace's bots, read again as the bot directory fills.
+  const bots = useSyncExternalStore(subscribeBots, botsVersion, botsVersion);
+  const defaults = useMemo(() => workspaceBots(), [bots]);
+  const { list, note } = useMemo(() => folderAgents(folder, all, defaults), [folder, all, defaults]);
   const search = useCallback<OwnerSearch>(
     async (query, prefer) => ({ ...(await base(query, prefer)), agents: matchingAgents(list, query) }),
     [base, list],
