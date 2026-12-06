@@ -180,6 +180,54 @@ export async function stagingBodyIsDeveloperOnly(
   return true;
 }
 
+/** The simulator's group ids (Tex's `simulatedGroup.ts` `SIM_GROUP_ID`): minted there, never a real chat's. */
+const SIM_GROUP_ID = /^sim-group-[0-9a-f]{32}$/;
+/** What a simulated group's turn may send; anything else (a workspace named, an unknown key) is refused. */
+const SIM_GROUP_KEYS = new Set(["line", "groupId", "sender", "participants", "command", "mint", "routine", "asked"]);
+/** The commands a simulated group may carry: none that shares a workspace or a mailbox with the chat. */
+const SIM_GROUP_COMMANDS = new Set(["stop", "start", "speaks_up"]);
+
+/**
+ * Whether a staging body is the Tex simulator's group of fictional phones, the persona's own (`/agent-texts/group`
+ * alone opts in, `agentWorkerRoute`'s `simulatedGroup` in `http.ts`). Every phone in it, the sender's included, is a
+ * fictional 555-01XX number linked to the persona's account or to nobody, at least one is the persona's, the group is
+ * one the simulator minted, it carries no command that shares anything, and the persona is the staging test account.
+ * So the chat's people are the persona alone, and no real person's chat, workspace or mailbox is reached.
+ */
+export async function stagingBodyIsSimulatedGroup(ctx: ActionCtx, body: Record<string, unknown>, env: Record<string, string | undefined>): Promise<boolean> {
+  // Fails closed (Billy's condition 1): a number out of range or unreadable, or a lookup that errors, refuses.
+  try {
+    const persona = stagingPersonaOf(env);
+    if (persona === null) return false;
+    if (Object.keys(body).some((key) => !SIM_GROUP_KEYS.has(key))) return false;
+    if (typeof body.groupId !== "string" || !SIM_GROUP_ID.test(body.groupId)) return false;
+    const command = body.command as { kind?: unknown } | undefined;
+    if (command !== undefined && (typeof command !== "object" || command === null || !SIM_GROUP_COMMANDS.has(command.kind as string))) return false;
+    const participants = body.participants;
+    if (!Array.isArray(participants) || participants.length === 0 || participants.length > 9) return false;
+    // Tex's own line in the group is the simulator's fictional one too, and so is the sender and every participant.
+    if (![body.line, body.sender, ...participants].every((phone) => typeof phone === "string" && FICTIONAL_PHONE.test(phone))) return false;
+    let personaHolds = false;
+    for (const phone of new Set([body.sender as string, ...(participants as string[])])) {
+      if (phone === body.line) continue;
+      const owners = await ctx.runQuery(internal.functions.texStagingPersona.phoneOwners, { phone });
+      if (!Array.isArray(owners) || owners.some((owner) => owner !== persona.userId)) return false;
+      if (owners.includes(persona.userId)) personaHolds = true;
+    }
+    return personaHolds && (await personaIsTexLive(ctx, persona.userId));
+  } catch {
+    return false;
+  }
+}
+
+/** Bodies the staging door let through as the simulator's group: an object nothing in a request body can name. */
+const STAGING_SIMULATED_GROUP = new WeakSet<object>();
+
+/** Whether the staging door passed `body` as the simulator's group, so what it writes is marked staging. */
+export function isStagingSimulatedGroup(body: Record<string, unknown>): boolean {
+  return STAGING_SIMULATED_GROUP.has(body);
+}
+
 /**
  * A texting door's body (`agentWorkerRoute` in `http.ts`), once the door has named which Worker's secret it carries:
  * production's is answered as before; staging's only for a route that reads a subject of its own, whose subject is the
@@ -191,7 +239,7 @@ export async function agentWorkerBody(
   request: Request,
   door: "production" | "staging",
   subject: StagingSubject | null = null,
-  { developerPhone = false }: { developerPhone?: boolean } = {},
+  { developerPhone = false, simulatedGroup = false }: { developerPhone?: boolean; simulatedGroup?: boolean } = {},
 ): Promise<Record<string, unknown> | Response> {
   const body = await readJsonBody(request);
   if (body === null) return badRequest();
@@ -203,7 +251,11 @@ export async function agentWorkerBody(
       stagingBodyNamesPersona(body, subject, process.env) &&
       stagingBodyIsPersonaOnly(body, process.env) &&
       (await personaIsTexLive(ctx, persona.userId));
-    if (!asPersona && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
+    const asSimulatedGroup = simulatedGroup && !asPersona && (await stagingBodyIsSimulatedGroup(ctx, body, process.env));
+    // Logged as staging, counts only (Billy's condition 4): never a number or an id.
+    if (simulatedGroup) console.log(JSON.stringify({ event: "staging_simulated_group", outcome: asSimulatedGroup ? "allowed" : asPersona ? "persona" : "refused" }));
+    if (asSimulatedGroup) STAGING_SIMULATED_GROUP.add(body);
+    if (!asPersona && !asSimulatedGroup && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
   }
   return body;
 }

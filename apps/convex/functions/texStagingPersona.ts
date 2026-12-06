@@ -158,3 +158,16 @@ export const phoneOwner = internalQuery({
     return owners.size === 1 ? [...owners][0] : null;
   },
 });
+
+/**
+ * Every account a phone is linked to, at most three: the staging door's check that a simulated group's fictional phones
+ * are the persona's own or nobody's (`lib/stagingPersona.ts` `stagingBodyIsSimulatedGroup`).
+ */
+export const phoneOwners = internalQuery({
+  args: { phone: v.string() },
+  returns: v.array(v.string()),
+  handler: async (ctx, { phone }) => {
+    const links = await ctx.db.query("phoneLinks").withIndex("by_phone", (q) => q.eq("phone", phone)).take(3);
+    return [...new Set(links.map((link) => link.userId as string))];
+  },
+});
