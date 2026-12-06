@@ -20,7 +20,7 @@ import { deviceFirst } from "./deviceFirst";
 import { READ_TIMEOUT_MS, withTimeout } from "./useMirrorSync";
 import type { FolderListSource } from "../console/files/listBlock/model";
 import { visibilityTierForRole } from "../console/visibility";
-import { DEFAULT_AGENTS } from "../console/files/folderPage/agents";
+import { workspaceBots } from "../console/files/folderPage/agents";
 import { matchingAgents } from "../console/files/folderPage/useAgents";
 import { useReadNotes } from "../console/files/useReadNotes";
 
@@ -160,10 +160,11 @@ export function useFolderLists(
         }
       },
       // People from the server; agents are the workspace's own list, which a
-      // folder page lays over these defaults (`folderPage/agents.ts`).
+      // folder page lays over these defaults, the workspace's bots
+      // (`folderPage/agents.ts`).
       searchOwners: async (query: string, prefer: readonly string[]) => ({
         ...(await convex.query(api.functions.owners.searchOwners, { workspaceId: id, query, prefer: [...prefer] })),
-        agents: matchingAgents(DEFAULT_AGENTS, query),
+        agents: matchingAgents(workspaceBots(), query),
       }),
       suggestOwner: async (path: string, prefer: readonly string[], agents?: readonly string[]) =>
         (
@@ -171,7 +172,7 @@ export function useFolderLists(
             workspaceId: id,
             path,
             prefer: [...prefer],
-            agents: [...(agents ?? DEFAULT_AGENTS)],
+            agents: [...(agents ?? workspaceBots())],
           })
         )?.value ?? null,
     };

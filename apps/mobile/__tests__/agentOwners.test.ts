@@ -15,7 +15,8 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { agentName, agentOwner, agentShown, knownAgent, ownerNote, parseAgentOwner } from "../features/console/files/agentOwners";
-import { DEFAULT_AGENTS, agentsHome, folderAgents, withAgent } from "../features/console/files/folderPage/agents";
+import { DEFAULT_AGENTS, agentsHome, folderAgents, withAgent, workspaceBots } from "../features/console/files/folderPage/agents";
+import { clearBots, setBots } from "../features/console/faces/botIdentity";
 import { matchingAgents } from "../features/console/files/folderPage/useAgents";
 import { ownerRows, whoseRows, type OwnerResults } from "../features/console/files/owners";
 import type { ListNote } from "../features/console/files/listBlock/model";
@@ -23,9 +24,19 @@ import type { ListNote } from "../features/console/files/listBlock/model";
 const note = (path: string, properties: ListNote["properties"] = {}): ListNote => ({ path, updatedAt: 1, properties });
 
 describe("the list", () => {
-  test("is Claude and Codex until a front note says otherwise", () => {
-    expect(folderAgents("1-projects/web", [])).toEqual({ list: DEFAULT_AGENTS, note: null });
-    expect(DEFAULT_AGENTS).toEqual(["Claude", "Codex"]);
+  // Seyi, 2026-12-03: an owner is a bot by its own name, never a model or app. Sabotage: Claude and Codex back in
+  // DEFAULT_AGENTS, or the fallback dropped, fails this.
+  test("is the workspace's bots until a front note says otherwise, never a model's name", () => {
+    expect(DEFAULT_AGENTS).toEqual([]);
+    expect(folderAgents("1-projects/web", [])).toEqual({ list: [], note: null });
+    setBots([
+      { name: "Ledger", keys: ["ledger", "Ledger"] },
+      { name: "Scout", keys: ["scout"] },
+    ]);
+    expect(workspaceBots()).toEqual(["Ledger", "Scout"]);
+    expect(folderAgents("1-projects/web", [], workspaceBots())).toEqual({ list: ["Ledger", "Scout"], note: null });
+    clearBots();
+    expect(workspaceBots()).toEqual([]);
   });
 
   test("comes from the nearest front note above that declares one, as a line or a list", () => {

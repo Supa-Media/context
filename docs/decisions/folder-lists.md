@@ -654,8 +654,13 @@ of words** the workspace keeps as text:
 
 - **It lives in a front note**, the way a folder's statuses do: the nearest
   folder at or above the page that declares `agents:` decides, and with none,
-  Claude and Codex (`DEFAULT_AGENTS`, `packages/shared/src/agentOwners.ts`, so
-  the app and the owner suggestion agree about "no list yet").
+  the workspace's bots by their own names (`workspaceBots` in
+  `folderPage/agents.ts`, read from the bot directory). The shared starting
+  list (`DEFAULT_AGENTS`, `packages/shared/src/agentOwners.ts`) is empty, so
+  the owner suggestion never names a model either. It was Claude and Codex
+  until 2026-12-06; Seyi's rule of 2026-12-03 (an owner is a bot by its own
+  name, never a model or app) retired them, and `agentOwners.test.ts` fails if
+  they come back.
 - **Anybody who can edit adds one by typing it** in the owner picker ("Add
   “Cursor” as an agent"). The line is written where it already is, or, while
   nothing declares it, into the projects folder's own front note (the outermost
