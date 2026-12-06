@@ -77,7 +77,8 @@ export function TextField({
   leading,
   ...props
 }: TextFieldProps) {
-  const size: InputSize = asked === "md" && densityFor(useWindowDimensions().width) === "compact" ? "lg" : asked;
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const size: InputSize = asked === "md" && compact ? "lg" : asked;
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
