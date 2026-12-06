@@ -47,11 +47,13 @@ describe("read receipts", () => {
     expect(last !== undefined && last !== "unread" && last.at).toBe(Date.parse(at(15)));
   });
 
-  // Seyi, 2026-12-05: "Read by @wren", never "@wren's Claude Code". Sabotage: naming `${name}'s ${client}` fails this.
-  it("an AI client that never wrote here is its person, by their own face, never the app", () => {
+  // Seyi, 2026-12-05: "Read by @wren (unbound)", never "@wren's Claude Code" and never plain "@wren", which is the
+  // person's own read. Sabotage: naming `${name}'s ${client}`, or the handle alone, fails this.
+  it("an AI client that never wrote here is its person's unbound agent, never the app or the person", () => {
     const reader = readerOf({ name: "@wren", by: "ai", clientName: "Claude Code", at: at(5) }, MESSAGES);
-    expect(reader.label).toBe("@wren");
-    expect(reader.face).toEqual({ name: "@wren", app: null });
+    expect(reader.label).toBe("@wren (unbound)");
+    expect(reader.unbound).toBe("@wren");
+    expect(readByWords([reader])).toBe("Read by @wren (unbound)");
   });
 
   it("names many readers briefly", () => {
