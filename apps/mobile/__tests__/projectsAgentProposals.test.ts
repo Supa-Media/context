@@ -9,6 +9,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import {
+  alreadyHeld,
   approvePlans,
   changeWords,
   proposalCount,
@@ -121,6 +122,18 @@ describe("approvePlans", () => {
     expect(writes(approvePlans([item], item, proposal({ field: "status", value: "done" }), STAMP))).toEqual([
       ["projects/c/overview.md", [["status", "done"]]],
     ]);
+  });
+});
+
+describe("alreadyHeld", () => {
+  test("a note that already holds the value is answered without a write; any real write or other refusal is not", () => {
+    const rows = [row("a", "1"), row("b", "2")];
+    expect(alreadyHeld(approvePlans(rows, rows[0]!, proposal({ value: "1" }), STAMP))).toBe(true);
+    const item = { ...row("c"), properties: { status: "done" } };
+    expect(alreadyHeld(approvePlans([item], item, proposal({ field: "status", value: "done" }), STAMP))).toBe(true);
+    expect(alreadyHeld(approvePlans(rows, rows[1]!, proposal({ value: "1" }), STAMP))).toBe(false);
+    expect(alreadyHeld(approvePlans(rows, rows[1]!, proposal({ value: "p0" }), STAMP))).toBe(false);
+    expect(alreadyHeld([])).toBe(false);
   });
 });
 

@@ -138,6 +138,11 @@ export function approvePlans(rows: readonly RankRow[], item: RankRow, proposal: 
   return rankPlans(changes, stamp);
 }
 
+/** Whether an Approve's writes are all "already has that": the note holds the value, so there is nothing to write. */
+export function alreadyHeld(plans: readonly Planned[]): boolean {
+  return plans.length > 0 && plans.every((plan) => !plan.ok && / already has that /.test(plan.problem));
+}
+
 /** The toast after an Approve, from the count of notes written. */
 export function approvedMessage(proposal: AgentProposal, count: number): string {
   const what = changeWords(proposal);

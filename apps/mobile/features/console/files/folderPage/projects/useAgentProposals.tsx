@@ -3,7 +3,9 @@
  * with the console grant, behind `projects.agent-proposals` (staff first).
  *
  * The list is read when the page opens, every minute while it is open, and after each answer. Answering goes to the
- * same route; the write an Approve makes is the caller's, through the page's own planning and undo.
+ * same route; the write an Approve makes is the caller's, through the page's own planning and undo, and comes first:
+ * it is checked still pending, written, then marked approved (Bug Basher, 2026-12-06), so a write that fails never
+ * leaves a proposal marked approved on a note that did not change.
  *
  * The grant can only be minted under a Convex client, which a fixture has none of, so the network side is a small
  * component (`ProposalsLink`) the page mounts only where the flag is on; it hands its client up. The e2e fixture hands
@@ -35,6 +37,8 @@ export const proposalsLook: { fixture: ProposalsClient | null } = { fixture: nul
 
 export interface ProposalsView {
   readonly proposals: readonly AgentProposal[];
+  /** Whether it still waits (not answered, withdrawn or past its expiry), read fresh; null when that could not be read. */
+  readonly stillPending: (proposal: AgentProposal) => Promise<boolean | null>;
   readonly settle: (proposal: AgentProposal, action: "approve" | "decline", reason: string | null) => Promise<SettleAnswer>;
 }
 
@@ -85,9 +89,22 @@ export function useAgentProposals(
     [client, read],
   );
 
+  const stillPending = useCallback(
+    async (proposal: AgentProposal): Promise<boolean | null> => {
+      if (client === null) return null;
+      const found = await client.list(folder);
+      if (found === null) return null;
+      setProposals(found);
+      setHeld({ folder });
+      const now = Date.now();
+      return found.some((each) => each.id === proposal.id && (each.expiresAt === null || each.expiresAt > now));
+    },
+    [client, folder],
+  );
+
   const view = useMemo<ProposalsView | null>(
-    () => (client === null ? null : { proposals: held?.folder === folder ? proposals : [], settle }),
-    [client, held, folder, proposals, settle],
+    () => (client === null ? null : { proposals: held?.folder === folder ? proposals : [], stillPending, settle }),
+    [client, held, folder, proposals, stillPending, settle],
   );
   const link = enabled && fixture === null && flagged && workspaceId !== null ? <ProposalsLink workspaceId={workspaceId} slug={slug} onClient={setLinked} /> : null;
   return { view, link };

@@ -63,7 +63,7 @@ import { wroteMessage } from "../tasks/taskEdits";
 import { percentOf, ownersOf, rankOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
-import { approvedMessage, approvePlans, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
+import { alreadyHeld, approvedMessage, approvePlans, changeWords, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
 import { ProposalAsk } from "./ProposalAsk";
 import type { ProposalsView } from "./useAgentProposals";
 
@@ -176,15 +176,27 @@ export function RankedList(props: RankedListProps) {
     void props.performMany?.([rankUndoPlan(item, stamp)], () => wroteMessage(item.target, [["priority", undoneRank(item)]]));
   };
 
-  /** Approve: the gateway marks it answered, then the page writes it as a person's change, with its undo. */
+  /**
+   * Approve (Bug Basher, 2026-12-06): checked still waiting, written as a person's change with its undo, and only then
+   * marked approved, so a write that fails leaves the proposal waiting rather than approved on an unchanged note.
+   */
   const approve = async (item: FolderItem, proposal: AgentProposal) => {
-    const answer = await props.proposals?.settle(proposal, "approve", null);
-    if (answer === undefined) return;
-    if (!answer.ok) {
-      void props.performMany?.([{ ok: false, problem: settleProblem(answer.why) }], () => "");
+    const view = props.proposals;
+    const performMany = props.performMany;
+    if (view == null || performMany == null) return;
+    const pending = await view.stillPending(proposal);
+    if (pending !== true) {
+      void performMany([{ ok: false, problem: settleProblem(pending === false ? "answered" : "failed") }], () => "");
       return;
     }
-    void props.performMany?.(approvePlans(items, item, proposal, stamp), (count) => approvedMessage(proposal, count));
+    const plans = approvePlans(items, item, proposal, stamp);
+    // The note already holds it: nothing to write, and the proposal is answered all the same.
+    const held = alreadyHeld(plans);
+    if (!held && (await performMany(plans, (count) => approvedMessage(proposal, count))) !== null) return;
+    const answer = await view.settle(proposal, "approve", null);
+    // Written, but not marked: the change stands (Undo is on the toast), and the proposal expires as "No answer".
+    if (!answer.ok && answer.why !== "answered") props.say?.("Approved here, but the agent was not told. Its proposal will lapse on its own.");
+    else if (held) props.say?.(`Approved ${changeWords(proposal)} · the project already had it`);
   };
   const decline = async (proposal: AgentProposal, reason: string | null) => {
     const answer = await props.proposals?.settle(proposal, "decline", reason);
