@@ -49,7 +49,7 @@ export async function runForwardRuleChecks(check) {
 
   const FORWARD = {
     to: ["books@receipts.example"],
-    subject: "Fwd: Your receipt from Anthropic #2508-0278-2435",
+    subject: "Fwd: Your receipt from Anthropic #0000-0000-0000",
     body: "Forwarded automatically.",
     forward: "email:ada@gmail.example/18rcpt",
   };

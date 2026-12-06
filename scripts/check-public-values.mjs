@@ -327,6 +327,11 @@ function selfTest() {
     ["account id: 32-hex id next to the word account", join2("account_id = ", "9f8e7d6c5b4a3928", "1706f5e4d3c2b1a0"), true],
     ["account id: 32-hex id next to the word account", join2("account_id = ", "0123456789abcdef", "0123456789abcdef"), false],
     ["account id: 32-hex id next to the word account", join2("account_id = ", "0".repeat(32)), false],
+    // A payment receipt identifies the account that paid, so it is an account id here. All-one-digit receipts are the fake.
+    ["account id: payment receipt number", join2("receipt from Anthropic ", "#3104-", "9926-5518"), true],
+    ["account id: payment receipt number", "receipt from Anthropic #0000-0000-0000", false],
+    ["account id: payment receipt number", "see PR #2187 and 0297-4015 separately", false],
+    ["account id: payment receipt number", "trace #1234-5678-9012-3456", false],
     ["fixture: email outside the reserved domains", join2("someone", "@realcorp.com"), true],
     ["fixture: email outside the reserved domains", join2("pubsub-push", "@acme-123.iam.gserviceaccount.com"), true],
     ["fixture: email outside the reserved domains", join2("push-sa", "@example-project.iam.gserviceaccount.com"), false],

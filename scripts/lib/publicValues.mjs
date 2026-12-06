@@ -65,6 +65,13 @@ export const RULES = [
   ["hostname", "R2 endpoint", (line) => line.match(/\b[0-9a-f]{32}\.r2\.cloudflarestorage\.com\b/g)],
   ["hostname", "pages.dev or r2.dev host", (line) => (line.match(/\b[a-z0-9-]+\.(?:pages|r2)\.dev\b/gi) ?? []).filter((host) => !SAFE_HOST_PART.test(host))],
   ["account id", "32-hex id next to the word account", (line) => (/account/i.test(line) ? (line.match(/\b[0-9a-f]{32}\b/g) ?? []).filter((id) => !PLACEHOLDER_HEX.test(id)) : null)],
+  // A provider's receipt number (`#NNNN-NNNN-NNNN`): it identifies the account that paid and can be quoted at that
+  // provider's support, so it is an account id, not an invoice detail. An all-one-digit receipt is the fake to use.
+  [
+    "account id",
+    "payment receipt number",
+    (line) => (line.match(/(?<![\w-])#\d{4}-\d{4}-\d{4}(?![\d-])/g) ?? []).filter((id) => !/^#(\d)\1{3}-\1{4}-\1{4}$/.test(id)),
+  ],
   [
     "fixture",
     "email outside the reserved domains",
