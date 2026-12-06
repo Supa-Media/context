@@ -226,7 +226,7 @@ const SIM_GROUP_ROW_KEYS = new Set(["chat", "style", "line", "sender", "calls", 
 const GROUP_STYLES = new Set(["quiet", "attentive", "followAlong", "helpful"]);
 
 /**
- * Whether a staging body is decide's gate or usage report for a simulated group already let in (`/agent-texts/decide/gate`
+ * Whether a staging body is decide's gate or usage report for a simulated group already let in (the gate
  * and `/usage` alone opt in, `agentWorkerRoute`'s `simulatedGroupRow` in `http.ts`): a group style, a `sim-group-` id,
  * the simulator's fictional line (and sender, if named), and a `textGroups` row for that key marked `staging`, which only
  * `stagingBodyIsSimulatedGroup` makes. So it meters the persona's simulated chat and no real one. Fails closed.
