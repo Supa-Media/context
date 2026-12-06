@@ -481,5 +481,10 @@ before it was stored while its sender read "sent to everyone".
   tag or mention it, in notes the connection may read (`ws.mail.waiting`). A several-bot call that names none gets no
   count rather than one credited by guess.
 
+- **Send warns when a reader can't be woken** (change 7, from its card: `botPresence.cjs`). A bot reached by webhook
+  is always woken; a loop or runner bot that is paused, offline (three missed checks) or has never checked in reads
+  `NOTHING WILL WAKE IT` on the `told` line, with how each other bot wakes ("checks every 15 min"). Tested by
+  `apps/mcp/test/mailWakeWarning.test.mjs`.
+
 Tested by `apps/mcp/test/mailNamedReaders.test.mjs` and `botLogins.test.mjs` ("a several-bot send that names no bot,
 and an ask to nobody, are sent and told the dry run").
