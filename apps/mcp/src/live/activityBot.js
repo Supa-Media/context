@@ -32,9 +32,11 @@ async function mailboxName(store, mailboxId) {
   return typeof mailbox?.name === "string" && mailbox.name !== "" ? mailbox.name : null;
 }
 
-/** The one bot of `bots` whose card's `works_in` holds `path` most closely, or null. */
-async function botWorkingIn(store, bots, path) {
-  if (typeof path !== "string" || path === "") return null;
+/**
+ * Each bound bot beside the areas its card's `works_in` names, lower-cased: everything `botWorkingIn` needs from the
+ * tree, read once (the job roots, the bot cards, the cards' facts). Null when the facts could not be read.
+ */
+async function worksInOf(store, bots) {
   const jobs = await factJobs(store);
   const root = jobs?.jobs?.areas ?? "areas";
   // A bound bot is its mail name (`muse-shyoh`), whose card may be in an owner's folder (`bots/shyoh/muse/`).
@@ -45,21 +47,80 @@ async function botWorkingIn(store, bots, path) {
   });
   const facts = await factProps(store, paths.flat());
   if (facts === null) return null;
+  return bots.map((each, at) => {
+    const card = paths[at].map((one) => facts.get(one)?.props?.properties).find(Boolean);
+    return { bot: each, areas: (parseWorksIn(card?.works_in) ?? []).map(({ area }) => area.toLowerCase()) };
+  });
+}
+
+/** The one bot of `works` whose areas hold `path` most closely, or null (a tie is null). */
+function deepestWorking(works, path) {
+  if (works === null || typeof path !== "string" || path === "") return null;
   const lower = path.toLowerCase();
   let best = null;
   let depth = -1;
   let tied = false;
-  bots.forEach((each, at) => {
-    const card = paths[at].map((one) => facts.get(one)?.props?.properties).find(Boolean);
-    for (const { area } of parseWorksIn(card?.works_in) ?? []) {
-      const key = area.toLowerCase();
+  for (const { bot, areas } of works) {
+    for (const key of areas) {
       if (!lower.startsWith(`${key}/`)) continue;
       const deep = key.split("/").length;
-      if (deep > depth) [best, depth, tied] = [each, deep, false];
-      else if (deep === depth && best !== each) tied = true;
+      if (deep > depth) [best, depth, tied] = [bot, deep, false];
+      else if (deep === depth && best !== bot) tied = true;
     }
-  });
+  }
   return tied ? null : best;
+}
+
+/** The one bot of `bots` whose card's `works_in` holds `path` most closely, or null. */
+async function botWorkingIn(store, bots, path, { cached = false } = {}) {
+  if (typeof path !== "string" || path === "") return null;
+  const works = cached ? await worksInHeld(store, bots) : await worksInOf(store, bots);
+  return deepestWorking(works, path);
+}
+
+/**
+ * What the identity hint (`unboundHint`) reads, kept per grant for `HINT_HELD_MS` in this isolate (2026-12-06: the
+ * hint asked the object for the grant's bound bots, and often for every bot card's facts, in front of every fetch and
+ * save with no mailbox, and fetch's median went from about 190 ms to 390 ms). Only the hint reads these copies: what a
+ * call shows as in the activity log and on the caret, and who mail is signed as, still ask afresh. A bot bound or
+ * unbound a moment ago changes the hint's words within a minute.
+ */
+const HINT_HELD_MS = 60_000;
+const HINT_HELD_MAX = 5_000;
+const heldBots = new Map();
+const heldWorks = new Map();
+
+/** The grant this store acts for, as a key, or null when it names none (then nothing is kept). */
+function grantKey(store) {
+  const workspace = store?.actor?.workspaceId;
+  const grant = store?.actor?.grantId;
+  return typeof workspace === "string" && workspace !== "" && typeof grant === "string" && grant !== "" ? `${workspace}:${grant}` : null;
+}
+
+/** `read()`, or its answer kept under `key` in `map` for `HINT_HELD_MS`. */
+async function held(map, key, read) {
+  if (key === null) return read();
+  const now = Date.now();
+  const kept = map.get(key);
+  if (kept !== undefined && now - kept.at < HINT_HELD_MS) return kept.value;
+  const value = await read();
+  if (map.size >= HINT_HELD_MAX) map.clear();
+  map.set(key, { value, at: now });
+  return value;
+}
+
+/** The grant's bound bots, as `boundBotsOf` answers, kept a minute per grant for the hint. */
+function boundBotsHeld(store) {
+  return held(heldBots, grantKey(store), () => boundBotsOf(store).catch(() => []));
+}
+
+/** `worksInOf`, kept a minute per grant and bound-bot list for the hint. A failed read is not kept. */
+async function worksInHeld(store, bots) {
+  const grant = grantKey(store);
+  const key = grant === null ? null : `${grant}:${bots.map((each) => each.bot).join(",")}`;
+  const kept = await held(heldWorks, key, () => worksInOf(store, bots).catch(() => null));
+  if (kept === null && key !== null) heldWorks.delete(key);
+  return kept;
 }
 
 /** Whether `path` is inside a bots folder (`bots/<bot>/…`, `bots/<owner>/<bot>/…`, or the Areas folder's `bots/`). */
@@ -108,7 +169,7 @@ function sentAs(value) {
  * the person whose grant carried it (Seyi, 2026-12-05: "@seyi revised areas/operations/Finance/mail/workhorse.md - sent
  * mail to finance" for a line signed "workhorse"). A name that is no bot of this connection's falls through to the rest.
  */
-export async function activityBot(store, { path = null, mailbox = null, as = null } = {}) {
+export async function activityBot(store, { path = null, mailbox = null, as = null } = {}, { held: fromHeld = false } = {}) {
   // A bot's helper shows as its bot, by the bot's own name and picture ("Grok Bot"), never as the app it runs in
   // ("Claude via Grok Bot"; Seyi, 2026-12-05). Its own mail and tool answers still say which helper it is.
   const helper = store?.actor?.helper;
@@ -119,7 +180,7 @@ export async function activityBot(store, { path = null, mailbox = null, as = nul
     return { bot: helper.mail, name, helper: true };
   }
   const signed = sentAs(as);
-  const bots = await boundBotsOf(store).catch(() => []);
+  const bots = fromHeld ? await boundBotsHeld(store) : await boundBotsOf(store).catch(() => []);
   if (bots.length === 0) {
     if (signed !== null) {
       const own = await ownBot(store, { named: signed }).catch(() => null);
@@ -135,7 +196,7 @@ export async function activityBot(store, { path = null, mailbox = null, as = nul
   if (signedBot !== undefined) return { bot: signedBot.bot, name: botShortName(signedBot.name) ?? signedBot.name };
   const named = await mailboxName(store, mailbox).catch(() => null);
   let chosen = named !== null && bots.some((each) => each.bot === named) ? botFor(bots, { named }).bot : botFor(bots, { path }).bot;
-  if (chosen === undefined) chosen = await botWorkingIn(store, bots, path).catch(() => null);
+  if (chosen === undefined) chosen = await botWorkingIn(store, bots, path, { cached: fromHeld }).catch(() => null);
   if (chosen === null || chosen === undefined) return null;
   return { bot: chosen.bot, name: botShortName(chosen.name) ?? chosen.name };
 }
@@ -182,9 +243,10 @@ async function ownsBots(store) {
 export async function unboundHint(store, { path = null, mailbox = null } = {}) {
   if (store?.actor?.helper) return null;
   if (typeof mailbox === "string" && mailbox !== "") return null;
-  const bot = await activityBot(store, { path, mailbox }).catch(() => null);
+  // The copies kept a minute per grant: this runs in front of every agent read and save, so it asks nothing afresh.
+  const bot = await activityBot(store, { path, mailbox }, { held: true }).catch(() => null);
   if (bot !== null) return null;
-  const bots = await boundBotsOf(store).catch(() => []);
+  const bots = await boundBotsHeld(store);
   const who = typeof store?.actor?.name === "string" && store.actor.name.trim() !== "" ? store.actor.name.trim() : "its person";
   if (bots.length > 1) {
     const list = bots.map((each) => `"${each.bot}"`).join(", ");
