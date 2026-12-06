@@ -17,8 +17,9 @@
 
 import { ControlPlaneError } from "../../controlPlane.js";
 import { toolError, toolText } from "../results.js";
+import { SWITCH_OFF, describeOn, formPageFor } from "./siteOn.js";
 
-const ACTIONS = new Set(["status", "check", "publish", "screenshot", "history", "domain"]);
+const ACTIONS = new Set(["status", "check", "publish", "screenshot", "history", "domain", "on"]);
 const SIZES = ["phone", "tablet", "desktop"];
 
 /** One sentence for every refusal, so it says nothing about why. */
@@ -65,7 +66,8 @@ async function photograph(store, target, sizes) {
   };
 }
 
-export async function toolSiteAction(store, args) {
+/** `access` is the caller's `{ scope, rules, overrides }`, read only by `on` to open the form's page. */
+export async function toolSiteAction(store, args, access = null) {
   const request = args.site;
   if (!request || typeof request !== "object" || !ACTIONS.has(request.action)) {
     return toolError(
@@ -116,11 +118,21 @@ export async function toolSiteAction(store, args) {
   ) {
     return toolError('hostname goes with action "domain" and is the domain to connect, e.g. "example.com" or "blog.example.com"');
   }
+  if (request.form !== undefined && request.action !== "on") {
+    return toolError('form goes with action "on" and names the form\'s page under website/; drop form otherwise');
+  }
   if (typeof store.site !== "function") {
     return toolError("websites are not available on this deployment; tell the person, and don't try again");
   }
   if (request.action === "screenshot" && typeof store.shootSite !== "function") {
     return toolError("screenshots are not available on this deployment; run a site check instead, which needs no browser.");
+  }
+  let form = null;
+  if (request.action === "on") {
+    if (store.siteSwitch !== true || access === null) return toolError(SWITCH_OFF);
+    const page = await formPageFor(store, request.form, access);
+    if (page.refusal) return page.refusal;
+    form = page.path;
   }
   let answer;
   try {
@@ -131,6 +143,7 @@ export async function toolSiteAction(store, args) {
       ...(request.revision !== undefined ? { revision: request.revision } : {}),
       ...(request.action === "screenshot" ? { page: request.page ?? "/" } : {}),
       ...(request.hostname !== undefined ? { hostname: request.hostname.trim() } : {}),
+      ...(form !== null ? { form } : {}),
     });
   } catch (error) {
     // A slow answer is not an outage, and a publish we stopped waiting for
@@ -140,7 +153,9 @@ export async function toolSiteAction(store, args) {
       return toolError(
         request.action === "publish"
           ? 'the website took too long to answer, so this publish may or may not have landed. Check with site: { action: "history" } before publishing again.'
-          : `the website took too long to answer this ${request.action}. Try again in a minute.`,
+          : request.action === "on"
+            ? 'the website took too long to answer, so it may or may not be on now. Check with site: { action: "status" } before asking again.'
+            : `the website took too long to answer this ${request.action}. Try again in a minute.`,
       );
     }
     throw error;
@@ -150,6 +165,7 @@ export async function toolSiteAction(store, args) {
   if (request.action === "check") return describeCheck(answer);
   if (request.action === "history") return describeHistory(answer);
   if (request.action === "domain") return describeDomain(answer);
+  if (request.action === "on") return describeOn(answer);
   return request.action === "status" ? describeStatus(answer) : describePublish(answer);
 }
 

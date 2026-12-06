@@ -553,6 +553,9 @@ SEARCH_SUBREQUEST_BUDGET = "600"
 # Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
 # previews only; production leaves it unset, so it is off there.
 CONTEXT_FORMS_WAKE = "on"
+# Forms cut B2: an owner's or editor's agent may turn the website on for one form (`src/tools/notes/siteOn.js`).
+# Staging and previews only; production leaves it unset, so it is off there.
+CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
 CONTEXT_BUG_ROUTING = "on"
@@ -697,6 +700,9 @@ SEARCH_TEST_SET_RUNS = "off"
 # Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
 # previews only; production leaves it unset, so it is off there.
 CONTEXT_FORMS_WAKE = "on"
+# Forms cut B2: an owner's or editor's agent may turn the website on for one form (`src/tools/notes/siteOn.js`).
+# Staging and previews only; production leaves it unset, so it is off there.
+CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
 CONTEXT_BUG_ROUTING = "on"

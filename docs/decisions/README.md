@@ -336,6 +336,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Edits wait for Publish
 - [An agent can publish, the draft it checked and nothing newer](./websites/agent-tools.md)
 - [An owner's agent connects the domain; buying one stays in the person's own account](./websites/agent-tools.md#an-owners-agent-connects-the-domain-buying-one-stays-in-the-persons-own-account)
+- [An owner's or editor's agent turns a site on for one form](./websites/agent-tools.md#an-owners-or-editors-agent-turns-a-site-on-for-one-form-sayo-2026-12-04)
 - Every site's pages are kept at the edge per Publish
 - A fallback never reverses an explicit restriction
 - The index may lag on widening, never on narrowing
