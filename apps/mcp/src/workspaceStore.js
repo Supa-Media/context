@@ -55,6 +55,7 @@ import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
+import { docAsksWatch } from "./workspaceStore/docAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
@@ -123,6 +124,8 @@ export class WorkspaceStore {
     let botMail = null;
     // And a comment that tags a bot, for that bot (`workspaceStore/commentTags.js`).
     let commentTags = null;
+    // And a line or comment that asks a bot by a time, for that bot (`workspaceStore/docAsks.js`).
+    let docAsks = null;
     // And an area's routines and its bot's budget, kept here (`workspaceStore/areaRoutines.js`).
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
@@ -132,6 +135,7 @@ export class WorkspaceStore {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
         botMail?.noted(key, change);
         commentTags?.noted(key, change);
+        docAsks?.noted(key, change);
         routines?.noted(key, change);
         formRows?.noted(key, change);
       },
@@ -278,6 +282,8 @@ export class WorkspaceStore {
       },
       tell: (message) => void tellBot(message),
     });
+    docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots });
+    store.docAsks = docAsks;
     this.store = store;
     const tree = treeSockets(this.state, sql, this.store);
     this.store.onTreeChange = (change) => {
@@ -286,6 +292,7 @@ export class WorkspaceStore {
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
       commentTags.treeChanged(change);
+      docAsks.treeChanged(change);
     };
     this.tree = tree;
     this.access = accessSockets(this.state, sql);

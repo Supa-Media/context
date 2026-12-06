@@ -37,6 +37,7 @@ import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
 import { AGENT_MAIL_NOTE, byThread, describeThreaded, fileLine, threadLineRequest } from "./mailThread.js";
+import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
 import { MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 
 /** A note in a bot's or an area's mail folder, where every agent line says what it used. */
@@ -252,6 +253,9 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     let sentFrom = null;
     // The one bot a sent line is signed by, if any: in a memo (`mail/memo.js`) that bot is who posts.
     let speakingBot = null;
+    // Agent mail v2's dry run (changes 1 and 3, `mailReaders.js`): what launch would refuse, told and recorded.
+    const warnings = [];
+    const flags = { unnamed: false, unbound: false };
 
     if (joining) {
       const name = mailName(request.join);
@@ -316,6 +320,12 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       const from = helper ? helper.mail : (speaking.bot?.bot ?? joinedAs ?? unjoinedName(store.actor));
       if (!helper && speaking.bot !== undefined) app = botAppFor(speaking.bot, store.actor);
       if (!helper && speaking.bot !== undefined) speakingBot = speaking.bot;
+      const unbound = unboundSendVerdict({ bots, helper, as: request.as, joinedAs });
+      if (unbound?.error) return toolError(unbound.error);
+      if (unbound?.warn) {
+        warnings.push(unbound.warn);
+        flags.unbound = true;
+      }
       // A mailbox joined under a bot's name before logins were bound speaks as that bot only once it is bound.
       if (bots.length === 0 && found.mailbox?.name !== undefined && (await botCardOf(store, from, { byMail: true }).catch(() => null)) !== null) {
         return toolError(`refused: "${from}" is a bot's name here, and this connection isn't bound as that bot. If you are that bot, run manage area { bind_bot: "<your name>" } from your main chat, then send again`);
@@ -351,6 +361,13 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
       }
       const refused = mailGuard({ events, from, to, mailKind, role: store.mailTurn?.role ?? null, now: Date.now() });
       if (refused) return toolError(refused);
+      const unnamed = unnamedAskVerdict({ mailKind, to, replyTo });
+      if (unnamed?.error) return toolError(unnamed.error);
+      if (unnamed?.warn) {
+        warnings.push(unnamed.warn);
+        flags.unnamed = true;
+      }
+      if (flags.unnamed || flags.unbound) logNamedAsk(store, flags.unnamed ? "mail_unnamed_ask_would_refuse" : "mail_unbound_send_would_refuse", from, to);
       // A thread is one level deep, as in Slack: answering a reply threads under the message it answered. In agent mail
       // a new line opens a thread with a topic, and a bot's line with neither is refused with the fix (`mailThread.js`).
       const bot = helper !== null || speakingBot !== null;
@@ -382,7 +399,7 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     const conflicted = written?.isError && /^conflict:/.test(written?.content?.[0]?.text ?? "");
     if (conflicted && attempt === 0) continue;
     if (written?.isError) return written;
-    if (ledger !== null) await recordFiled(store, { path, from: entry.from, outcome: ledger });
+    if (ledger !== null) await recordFiled(store, { path, from: entry.from, outcome: ledger, ...flags });
     if (joined) return signedAs(toolText(`${written.content[0].text}\n${joinedText(path, joined, events, false, store.mailTurn?.job, device)}`), entry.from);
     // A person's own Tex that sends here without joining keeps a mailbox all the same, so a reply to it wakes their Tex
     // in mail (`mail/deliver.js`). Nothing is written to the note for it; a name another connection holds stays theirs.
@@ -397,7 +414,13 @@ async function mailNoteAt(store, scope, rules, overrides, args) {
     }
     // An ack, a close or a new topic wakes nobody (`mail.cjs` `SILENT_KINDS`).
     const delivered = typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text }).catch(() => []) : [];
-    const sent = `${written.content[0].text}\nmail: sent${mailKind === "note" ? "" : ` (${mailKind})`} to ${entry.to} as ${entry.from} (${app})` + (delivered.length ? `; delivered at once to ${delivered.join(", ")}` : "");
+    // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
+    const told = mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
+    const sent =
+      `${written.content[0].text}\nmail: sent${mailKind === "note" ? "" : ` (${mailKind})`} to ${entry.to} as ${entry.from} (${app})` +
+      (delivered.length ? `; delivered at once to ${delivered.join(", ")}` : "") +
+      (told ? `\nmail ${told}` : "") +
+      warnings.map((warning) => `\nmail ${warning}`).join("");
     if (wait > 0) return signedAs(toolText(`${sent}\n${await waitForAnswer(store, scope, rules, overrides, path, entry.from, entry.to, at, wait)}`), entry.from);
     return signedAs(toolText(sent), entry.from);
   }
@@ -487,7 +510,7 @@ function logNamedAsk(store, event, from, to) {
  * note's row id, with who sent it and from which client, never its words, so the dry run shows every scripted sender
  * at zero before launch and the first-retry fix rate can be read. A refused line is logged as above. Never fails a send.
  */
-async function recordFiled(store, { path, from, outcome }) {
+async function recordFiled(store, { path, from, outcome, unnamed = false, unbound = false }) {
   const client = store.actor?.clientId ?? null;
   if (outcome !== "filed") {
     const fields = wouldRefuseFields(store, from, outcome === "refused" ? "mail_thread_refused" : "mail_thread_would_refuse");
@@ -498,7 +521,7 @@ async function recordFiled(store, { path, from, outcome }) {
       // A log line never fails a send.
     }
   }
-  await store.objectMail?.filed?.(path, { sender: from, client: typeof client === "string" ? client.slice(0, 120) : null, outcome });
+  await store.objectMail?.filed?.(path, { sender: from, client: typeof client === "string" ? client.slice(0, 120) : null, outcome, unnamed, unbound });
 }
 
 /**

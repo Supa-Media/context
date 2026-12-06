@@ -19,6 +19,7 @@ export function MailComposer({
   onSend,
   alsoToConversation,
   closed,
+  readers,
   testID = "mail",
 }: {
   canWrite: boolean;
@@ -31,6 +32,8 @@ export function MailComposer({
   alsoToConversation?: boolean;
   /** Said in place of the placeholder when the reader may not write here, e.g. a read-only memo naming who can. */
   closed?: string;
+  /** Who can read the note this box writes into, said before anything is sent (agent mail v2, change 10). */
+  readers?: string;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -100,6 +103,11 @@ export function MailComposer({
           </Text>
         </Pressable>
       ) : null}
+      {readers !== undefined ? (
+        <Text variant="treeMeta" style={[styles.muted, styles.readers]} numberOfLines={2} testID={`${testID}-readers`}>
+          {readers}
+        </Text>
+      ) : null}
       {problem !== null ? (
         <Text variant="treeMeta" style={styles.problem} testID={`${testID}-problem`}>
           {problem}
@@ -162,5 +170,6 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.muted,
     },
     muted: { color: colors.muted },
+    readers: { paddingHorizontal: space.x1 },
     problem: { color: colors.warnText },
   });
