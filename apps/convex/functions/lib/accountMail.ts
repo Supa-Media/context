@@ -65,7 +65,7 @@ async function acceptedId(response: Response): Promise<string | undefined> {
 /** Send one account mail and say what happened. Never throws. */
 export async function sendAccountMailResult(
   event: string,
-  mail: { to: string; subject: string; text: string; from?: string; headers?: Record<string, string> },
+  mail: { to: string; subject: string; text: string; from?: string; headers?: Record<string, string>; idempotencyKey?: string },
 ): Promise<AccountMailResult> {
   const apiKey = process.env.RESEND_API_KEY;
   if (typeof apiKey !== "string" || apiKey.length === 0) {
@@ -75,7 +75,12 @@ export async function sendAccountMailResult(
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        // Resend keeps the key a day: the same key again answers with the first send instead of sending twice.
+        ...(mail.idempotencyKey === undefined ? {} : { "Idempotency-Key": mail.idempotencyKey }),
+      },
       body: JSON.stringify({
         from: mail.from ?? process.env.AUTH_EMAIL_FROM ?? "auth@context.lc",
         to: mail.to,

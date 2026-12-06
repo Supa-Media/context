@@ -6,11 +6,12 @@
 // Sabotage: drop the `isQuiet` branch in `emailDue` → "quiet hours" fails; drop `person.last_sent + EMAIL_GAP_MS` →
 // "the cap" fails; skip `item.at <= marks.readTo` in `commentEmailRun.js` → "read in the app" fails; pass `() => true`
 // as `sees` in `unreadFor` → "a note the person can no longer open" fails; skip the `w` check in `verifyLink` →
-// "a link signed for another workspace" fails.
+// "a link signed for another workspace" fails; drop `idempotencyKey` from `compose`'s mail → "one comment, one email"
+// fails; drop the `no_recipient` branch in `run` → "nobody the control plane will mail" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
 import comments from "../../../packages/shared/src/comments.cjs";
-import { EMAIL_GAP_MS, emailDue, localTime, QUIET_UNTIL, ROUNDUP_MINUTE } from "../src/workspaceStore/commentEmail.js";
+import { EMAIL_GAP_MS, EMAIL_RETRY_MS, emailDue, localTime, QUIET_UNTIL, ROUNDUP_MINUTE } from "../src/workspaceStore/commentEmail.js";
 import { emailSubject } from "../src/workspaceStore/commentEmailRun.js";
 import { commentEmailFor } from "../src/workspaceStore/commentEmailWire.js";
 import { readEmailLink, signEmailLink } from "../src/workspaceStore/commentEmailLinks.js";
@@ -115,7 +116,7 @@ function middayZone(now) {
 }
 
 /** A shared workspace's object: two team notes with a thread by @kim each, @lee a member, and the email stood in. */
-async function world() {
+async function world({ send = null } = {}) {
   const { WorkspaceStore } = await import("../src/workspaceStore.js");
   const { sql, transact } = durableSqlite();
   const waits = [];
@@ -160,7 +161,7 @@ async function world() {
   inner.commentEmail = commentEmailFor(inner, ENV, {
     arm: () => {},
     now: () => clock.now,
-    send: async (userId, mail) => (sent.push({ userId, ...mail }), { ok: true }),
+    send: send ?? (async (userId, mail) => (sent.push({ userId, ...mail }), { ok: true })),
     zoneOf: async () => zone,
     sees: (userId, path) => personSees(judging, userId, path),
   });
@@ -256,4 +257,60 @@ test("a note the person can no longer open is never quoted, re-checked at send",
   const [mail] = sent;
   assert.equal(mail.subject, "1 comment on Budget");
   assert.doesNotMatch(mail.text, /Plan|can you check the date/);
+});
+
+test("one comment, one email: a send whose answer was lost is retried under the same key, and Resend sends it once", { skip }, async () => {
+  // Resend stood in: it keeps each key, and a key it has seen answers with the first send instead of sending again.
+  const delivered = [];
+  const keys = new Map();
+  let lose = true;
+  const tries = [];
+  const resend = async (userId, mail) => {
+    tries.push(mail.idempotencyKey);
+    if (mail.idempotencyKey === undefined || !keys.has(mail.idempotencyKey)) {
+      delivered.push({ userId, ...mail });
+      if (mail.idempotencyKey !== undefined) keys.set(mail.idempotencyKey, true);
+    }
+    // The first answer never arrives: the control plane outran the gateway's timeout after Resend took the email.
+    if (lose) {
+      lose = false;
+      throw new Error("timeout");
+    }
+    return { ok: true };
+  };
+  const { inner, clock, ping, call, lee, threads } = await world({ send: resend });
+  ping(PLAN_ID);
+  await call("ws.comments.email", { reader: lee, enabled: true });
+  assert.equal(await inner.commentEmail.runDue(), 0);
+  assert.equal(delivered.length, 1);
+  assert.match(tries[0], /^comment-email\/[a-f0-9]{64}$/);
+  // The retry, half an hour on, is the same email under the same key, and Resend sends nothing new.
+  clock.now += EMAIL_RETRY_MS + 1000;
+  assert.equal(await inner.commentEmail.runDue(), 1);
+  assert.equal(tries.length, 2);
+  assert.equal(tries[1], tries[0]);
+  assert.equal(delivered.length, 1);
+  // Marked mailed now: nothing more, even after the cap.
+  clock.now += EMAIL_GAP_MS + HOUR;
+  assert.equal(await inner.commentEmail.runDue(), 0);
+  assert.equal(delivered.length, 1);
+  // A new comment is a different email, under a different key.
+  inner.commentPings.ping({ who: "@lee", noteId: BUDGET_ID, thread: threads[BUDGET_ID], commentKey: `${threads[BUDGET_ID]}|@kim|z`, from: "@kim", at: clock.now - 20 * 60 * 1000, reason: "mention" });
+  assert.equal(await inner.commentEmail.runDue(), 1);
+  assert.equal(delivered.length, 2);
+  assert.notEqual(delivered[1].idempotencyKey, delivered[0].idempotencyKey);
+});
+
+test("nobody the control plane will mail: the digest is switched off, not retried every half hour", { skip }, async () => {
+  let tries = 0;
+  const { inner, clock, ping, call, lee } = await world({ send: async () => (tries++, { ok: false, reason: "no_recipient" }) });
+  ping(PLAN_ID);
+  await call("ws.comments.email", { reader: lee, enabled: true });
+  assert.equal(await inner.commentEmail.runDue(), 0);
+  assert.equal(tries, 1);
+  assert.equal(inner.commentEmail.rows.person("u_lee").enabled, 0);
+  assert.equal(inner.commentEmail.wake(), null);
+  clock.now += EMAIL_RETRY_MS + 1000;
+  assert.equal(await inner.commentEmail.runDue(), 0);
+  assert.equal(tries, 1);
 });
