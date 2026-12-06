@@ -16,9 +16,15 @@
  *    answers for everyone whatever the body says, so naming the persona in a key it never reads proved nothing. Each
  *    route declares the body key it takes its subject from (`agentWorkerRoute`'s `stagingSubject` in `http.ts`), and
  *    one that declares none is closed to staging.
+ *  - And the persona must be the staging test account (Seyi approved the staging checks, 2026-12-05): its account's
+ *    address is the deployment's `TEX_LIVE_EMAIL`. Unset, or the ids naming any other account, a staff member's
+ *    included, and the staging secret opens nothing (`isTexLivePersonaAccount`).
  */
 
+import { internal } from "../../_generated/api";
+import type { ActionCtx, QueryCtx } from "../../_generated/server";
 import { badRequest, json, readJsonBody, requestIsFromAgentWorker, requestIsFromStagingAgentWorker } from "./gatewayAuth";
+import { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } from "./reviewerPassword";
 
 export { requestIsFromAgentWorker, requestIsFromStagingAgentWorker };
 
@@ -59,6 +65,29 @@ export function stagingBodyIsPersonaOnly(body: Record<string, unknown>, env: Rec
 }
 
 /**
+ * Whether `userId` is the persona and its account is the staging test account: `TEX_LIVE_EMAIL` is set (not the
+ * reserved fallback nobody holds) and the account's own address is exactly that. Every other answer is `false`, so a
+ * persona setting that names a staff member, a customer or an account since given another address opens nothing.
+ */
+export async function isTexLivePersonaAccount(ctx: QueryCtx, userId: string, env: Record<string, string | undefined>): Promise<boolean> {
+  const persona = stagingPersonaOf(env);
+  if (persona === null || userId !== persona.userId) return false;
+  const address = texLiveEmail(env);
+  if (address === TEX_LIVE_FALLBACK_EMAIL) return false;
+  const id = ctx.db.normalizeId("users", userId);
+  if (id === null) return false;
+  const email = (await ctx.db.get(id))?.email?.trim().toLowerCase();
+  return email === address;
+}
+
+/** The same question from an action: asked only when `userId` is the persona's, so nobody else's request reads a row. */
+export async function personaIsTexLive(ctx: ActionCtx, userId: string, env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  const persona = stagingPersonaOf(env);
+  if (persona === null || userId !== persona.userId) return false;
+  return await ctx.runQuery(internal.functions.texStagingPersona.personaIsTexLive, { userId });
+}
+
+/**
  * The body key a route takes its subject from, for the staging door (`agentWorkerRoute`'s `stagingSubject`). A route
  * that declares none reads no subject of its own, and staging never reaches it. Declare a key only where the handler
  * acts on that key alone: every other identifying field in the body is a claim nothing checks.
@@ -84,9 +113,10 @@ export function stagingBodyNamesPersona(
 /**
  * A texting door's body (`agentWorkerRoute` in `http.ts`), once the door has named which Worker's secret it carries:
  * production's is answered as before; staging's only for a route that reads a subject of its own, whose subject is the
- * persona, in a body that names nobody else.
+ * persona, in a body that names nobody else, while the persona is the staging test account.
  */
 export async function agentWorkerBody(
+  ctx: ActionCtx,
   request: Request,
   door: "production" | "staging",
   subject: StagingSubject | null = null,
@@ -94,7 +124,13 @@ export async function agentWorkerBody(
   const body = await readJsonBody(request);
   if (body === null) return badRequest();
   if (door === "staging") {
-    const allowed = subject !== null && stagingBodyNamesPersona(body, subject, process.env) && stagingBodyIsPersonaOnly(body, process.env);
+    const persona = stagingPersonaOf(process.env);
+    const allowed =
+      persona !== null &&
+      subject !== null &&
+      stagingBodyNamesPersona(body, subject, process.env) &&
+      stagingBodyIsPersonaOnly(body, process.env) &&
+      (await personaIsTexLive(ctx, persona.userId));
     if (!allowed) return json({ error: "forbidden" }, 403);
   }
   return body;

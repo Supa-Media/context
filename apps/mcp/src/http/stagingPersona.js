@@ -8,6 +8,11 @@
  *
  * A session passes only when it acts as that user, in that workspace, and reaches no other workspace at all, so a
  * persona later added to a shared workspace stops passing rather than carrying staging into it.
+ *
+ * And only when the control plane says that user is the staging test account (`texLivePersona` on the session): its
+ * account's address is the control plane's `TEX_LIVE_EMAIL` (Seyi approved the staging checks, 2026-12-05). Ids alone
+ * can't say whose account they are, so a setting that named a staff member's ids would otherwise hand staging that
+ * person. The control plane checks the address itself; nothing here reads or holds it.
  */
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -25,6 +30,7 @@ export function isStagingPersonaSession(session, env) {
   const persona = stagingPersonaOf(env);
   if (persona === null || session === null || typeof session !== "object") return false;
   if (session.actorUserId !== persona.userId || session.workspaceId !== persona.workspaceId) return false;
+  if (session.texLivePersona !== true) return false;
   const reached = Array.isArray(session.workspaces) ? session.workspaces : [];
   return reached.every((entry) => entry?.workspaceId === persona.workspaceId);
 }

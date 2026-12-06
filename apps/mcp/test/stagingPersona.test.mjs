@@ -10,6 +10,12 @@
  * 2. `isStagingPersonaSession` not checking the other workspaces a session reaches: "a persona that reaches another
  *    workspace…" fails.
  * 3. `TexTextsStaging` not checking the ask's workspace: "TexTextsStaging opens no session…" fails.
+ *
+ * Staging limited to the staging test account (staging checks approved by Seyi, 2026-12-05). Sabotage record
+ * (2026-12-06; each applied, the named test seen failing, reverted):
+ * 4. `isStagingPersonaSession` not reading `texLivePersona`: "a staff member's own token is refused…" fails.
+ * 5. `normalizeSession` passing `texLivePersona` through as sent (not `=== true`): "only the control plane's true…"
+ *    fails.
  */
 
 import assert from "node:assert/strict";
@@ -18,12 +24,14 @@ import { after, before, test } from "node:test";
 import { GatewayStaging, TexMcpStaging, TexTextsStaging } from "../src/index.js";
 import { serveTexMcp, TEX_MCP_ACTION_PATH } from "../src/http/texMcpDoor.js";
 import { isStagingPersonaSession, stagingPersonaOf } from "../src/http/stagingPersona.js";
+import { normalizeSession } from "../src/sessionPayload.js";
 import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 
 const PERSONA_TOKEN = `cat_staging_persona_${"8".repeat(22)}`;
 const OTHER_TOKEN = `cat_staging_other_${"9".repeat(24)}`;
+const STAFF_TOKEN = `cat_staging_staff_${"7".repeat(24)}`;
 const S3_ENDPOINT = "https://s3.example-staging-persona.test";
 const PERSONA = "user_staging_persona ws_staging_persona";
 
@@ -35,7 +43,7 @@ before(async () => {
   const controlPlane = createControlPlaneStub();
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
-  for (const [workspaceId, slug, bucket] of [["ws_staging_persona", "stagingpersona", "staging-persona"], ["ws_staging_other", "stagingother", "staging-other"]]) {
+  for (const [workspaceId, slug, bucket] of [["ws_staging_persona", "stagingpersona", "staging-persona"], ["ws_staging_other", "stagingother", "staging-other"], ["ws_staging_staff", "stagingstaff", "staging-staff"]]) {
     controlPlane.addWorkspace(workspaceId, slug, {
       provider: "s3",
       endpoint: S3_ENDPOINT,
@@ -49,7 +57,9 @@ before(async () => {
     });
     s3.bucketFor(bucket).set("index.md", { body: "# Synthetic", etag: "p0" });
   }
-  await controlPlane.addGrant({ workspaceId: "ws_staging_persona", role: "owner", userId: "user_staging_persona", accessToken: PERSONA_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
+  await controlPlane.addGrant({ workspaceId: "ws_staging_persona", role: "owner", userId: "user_staging_persona", accessToken: PERSONA_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts", texLivePersona: true });
+  // A staff member's own grant: the control plane never calls them the staging test account, whatever the setting says.
+  await controlPlane.addGrant({ workspaceId: "ws_staging_staff", role: "owner", userId: "user_staging_staff", accessToken: STAFF_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
   await controlPlane.addGrant({ workspaceId: "ws_staging_other", role: "owner", userId: "user_staging_other", accessToken: OTHER_TOKEN, scopes: ["context:read", "context:write"], clientId: "context_texts" });
 });
 after(() => {
@@ -87,7 +97,7 @@ test("the staging door refuses another person, and everyone while the persona is
 
 test("a persona that reaches another workspace, or acts in another, is not the persona", () => {
   const env = { TEX_STAGING_PERSONA: PERSONA };
-  const own = { actorUserId: "user_staging_persona", workspaceId: "ws_staging_persona", workspaces: [{ workspaceId: "ws_staging_persona" }] };
+  const own = { actorUserId: "user_staging_persona", workspaceId: "ws_staging_persona", workspaces: [{ workspaceId: "ws_staging_persona" }], texLivePersona: true };
   assert.equal(isStagingPersonaSession(own, env), true);
   assert.equal(isStagingPersonaSession({ ...own, workspaces: [...own.workspaces, { workspaceId: "ws_staging_other" }] }, env), false);
   assert.equal(isStagingPersonaSession({ ...own, workspaceId: "ws_staging_other" }, env), false);
@@ -112,4 +122,30 @@ test("GatewayStaging refuses a request with no token, another person's token, an
   assert.equal((await GatewayStaging.fetch(get(OTHER_TOKEN), env, ctx)).status, 403);
   assert.equal((await GatewayStaging.fetch(get(PERSONA_TOKEN), baseEnv(), ctx)).status, 403);
   assert.notEqual((await GatewayStaging.fetch(get(PERSONA_TOKEN), env, ctx)).status, 403, "the persona's own request reaches the gateway");
+});
+
+test("a staff member's own token is refused on every staging door, even with the setting naming their ids", async () => {
+  // The negative check "a staff member's grant token on staging's door": the setting is pointed at the staff member's
+  // own ids (a mistyped or pasted setting), and every door still refuses, because the control plane does not call that
+  // account the staging test account.
+  const env = { ...baseEnv(), TEX_STAGING_PERSONA: "user_staging_staff ws_staging_staff" };
+  const tools = { call: async () => ({ content: [] }), action: async () => ({ content: [] }), list: async () => [] };
+  assert.equal((await serveTexMcp(actionRequest(STAFF_TOKEN), env, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 403);
+  const get = new Request("https://context-mcp.binding/agent", { method: "POST", headers: { Authorization: `Bearer ${STAFF_TOKEN}` } });
+  assert.equal((await GatewayStaging.fetch(get, env, ctx)).status, 403);
+  // And with the setting naming the test account, the staff token is somebody else's and refused as before.
+  const persona = { ...baseEnv(), TEX_STAGING_PERSONA: PERSONA };
+  assert.equal((await serveTexMcp(actionRequest(STAFF_TOKEN), persona, ctx, { tools, deployment: TEX_STAGING_DEPLOYMENT })).status, 403);
+  // Production's door is unchanged for staff.
+  assert.equal((await serveTexMcp(actionRequest(STAFF_TOKEN), env, ctx, { tools })).status, 200);
+});
+
+test("only the control plane's true makes a session the staging test account", () => {
+  const raw = { grantId: "g", clientId: "c", actorUserId: "user_staging_persona", scopes: [], defaultWorkspaceId: "ws_staging_persona", workspaces: [{ workspaceId: "ws_staging_persona", role: "owner" }] };
+  assert.equal(normalizeSession({ ...raw, texLivePersona: true }).texLivePersona, true);
+  for (const value of [undefined, false, "true", 1, {}]) assert.equal(normalizeSession({ ...raw, texLivePersona: value }).texLivePersona, undefined, String(value));
+  const env = { TEX_STAGING_PERSONA: PERSONA };
+  const session = { actorUserId: "user_staging_persona", workspaceId: "ws_staging_persona", workspaces: [{ workspaceId: "ws_staging_persona" }] };
+  assert.equal(isStagingPersonaSession(session, env), false, "the right ids without the control plane's word");
+  assert.equal(isStagingPersonaSession({ ...session, texLivePersona: true }, env), true);
 });

@@ -239,6 +239,8 @@ export function sessionFromPayload(resolved, slug, token) {
     // and never reached the session, so a gateway check of a flag was always off; `noteWriteRoute.test.mjs` fails
     // ("a save over a note…") if they stop here again.
     flags: session.flags,
+    // Tex's staging test account, in the control plane's word (`sessionPayload.js`); the staging doors need it.
+    ...(session.texLivePersona === true ? { texLivePersona: true } : {}),
   };
 
   /**

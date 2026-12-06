@@ -54,6 +54,18 @@ export function coreToolDefinitions() {
             description:
               "Optional, with for naming a bot. true is a bot's cheap check-in: one line when nothing is new, or what is new and its path.",
           },
+          wait: {
+            type: "number",
+            description:
+              "Optional, with check. Seconds, at most 120, to hold the check-in until something new is owed to the bot (a long-poll, " +
+              "for a bot on a local runner): it answers the moment an ask arrives, or with nothing new when the time is up.",
+          },
+          cursor: {
+            type: "string",
+            description:
+              "Optional, with check. The cursor your last check-in ended with: the answer adds what reached you since then and is no " +
+              "longer waiting (answered, closed or dropped), so a bot that was offline replays what it missed.",
+          },
           all: {
             type: "boolean",
             description: "Optional, with area. true lists every mail thread there, closed ones too; without it only open threads are listed.",

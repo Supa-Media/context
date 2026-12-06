@@ -10,15 +10,22 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { setupTest } from "./fixtures.helpers";
 import { stagingBodyIsPersonaOnly, stagingPersonaOf } from "../functions/lib/stagingPersona";
+import { gatewayPost } from "./fixtures.helpers";
+import { ACCESS_A, ACCESS_B, twoConnectedTenants } from "./controlPlane/fixtures.helpers";
 
 const STAGING_SECRET = "test-staging-agent-secret-not-a-real-one";
 const PERSONA = "user_persona ws_persona";
 const env = { TEX_STAGING_PERSONA: PERSONA };
 
-async function post(path: string, body: unknown, secret: string) {
-  const t = setupTest();
+const TEST_ACCOUNT = "test-account@example.test";
+
+async function postOn(t: ReturnType<typeof setupTest>, path: string, body: unknown, secret: string) {
   const response = await t.fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
   return response.status;
+}
+
+async function post(path: string, body: unknown, secret: string) {
+  return await postOn(setupTest(), path, body, secret);
 }
 
 describe("the staging texting secret", () => {
@@ -67,12 +74,133 @@ describe("the staging texting secret", () => {
   });
 
   test("the persona's own body gets past the door with the staging secret", async () => {
+    const t = setupTest();
+    const persona = await t.run(async (ctx) => await ctx.db.insert("users", { email: TEST_ACCOUNT, emailVerificationTime: 1, isActive: true, createdAt: 1 } as never));
     vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
-    vi.stubEnv("TEX_STAGING_PERSONA", PERSONA);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
     // Each route's own subject key: `/agent-texts/jobs/person` reads `phone`, `/agent-texts/jobs/end` reads `userId`.
     // A body that names the persona in some other key is refused now, because the route would not have read it.
-    expect([401, 403]).not.toContain(await post("/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
-    expect([401, 403]).not.toContain(await post("/agent-texts/jobs/end", { userId: "user_persona", job: "heartbeat" }, STAGING_SECRET));
+    expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
+    expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/end", { userId: persona, job: "heartbeat" }, STAGING_SECRET));
+  });
+});
+
+// Staging limited to the staging test account (staging checks approved by Seyi, 2026-12-05): the persona must be the
+// account whose address is `TEX_LIVE_EMAIL`, or the staging secret opens nothing and the gateway's staging doors get no
+// `texLivePersona`. Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
+// 1. `agentWorkerBody` not asking `personaIsTexLive`: "a persona setting that names a staff member…" fails.
+// 2. `isTexLivePersonaAccount` accepting the reserved fallback address: "…while TEX_LIVE_EMAIL is unset" fails.
+describe("staging reaches only the staging test account", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const STAFF = "staff-member@example.test";
+  const user = async (t: ReturnType<typeof setupTest>, email: string) =>
+    await t.run(async (ctx) => await ctx.db.insert("users", { email, emailVerificationTime: 1, isActive: true, createdAt: 1 } as never));
+  const isTexLive = async (t: ReturnType<typeof setupTest>, userId: string) => {
+    const { internal } = await import("../_generated/api");
+    return await t.query(internal.functions.texStagingPersona.personaIsTexLive, { userId });
+  };
+
+  test("the test account is the persona only when its address is TEX_LIVE_EMAIL", async () => {
+    const t = setupTest();
+    const account = await user(t, TEST_ACCOUNT);
+    const staff = await user(t, STAFF);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${account} ws_persona`);
+    expect(await isTexLive(t, account)).toBe(true);
+    // Anyone else, the persona setting unchanged, is not.
+    expect(await isTexLive(t, staff)).toBe(false);
+    expect(await isTexLive(t, "not-an-id")).toBe(false);
+  });
+
+  test("a persona setting that names a staff member opens nothing, not even for their own body", async () => {
+    const t = setupTest();
+    await user(t, TEST_ACCOUNT);
+    const staff = await user(t, STAFF);
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${staff} ws_staff`);
+    expect(await isTexLive(t, staff)).toBe(false);
+    expect(await postOn(t, "/agent-texts/jobs/end", { userId: staff, job: "heartbeat" }, STAGING_SECRET)).toBe(403);
+    expect(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET)).toBe(403);
+  });
+
+  test("the persona opens nothing while TEX_LIVE_EMAIL is unset, or names another address", async () => {
+    const t = setupTest();
+    const { TEX_LIVE_FALLBACK_EMAIL } = await import("../functions/lib/reviewerPassword");
+    // Even an account that holds the reserved fallback address is not the test account: the setting must be set.
+    const reserved = await user(t, TEX_LIVE_FALLBACK_EMAIL);
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${reserved} ws_persona`);
+    expect(await isTexLive(t, reserved)).toBe(false);
+    expect(await postOn(t, "/agent-texts/jobs/end", { userId: reserved, job: "heartbeat" }, STAGING_SECRET)).toBe(403);
+    const account = await user(t, TEST_ACCOUNT);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${account} ws_persona`);
+    vi.stubEnv("TEX_LIVE_EMAIL", "someone-else@example.test");
+    expect(await isTexLive(t, account)).toBe(false);
+    expect(await postOn(t, "/agent-texts/jobs/end", { userId: account, job: "heartbeat" }, STAGING_SECRET)).toBe(403);
+  });
+
+  test("the staging secret asking about a staff member's phone is refused", async () => {
+    const t = setupTest();
+    const account = await user(t, TEST_ACCOUNT);
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${account} ws_persona`);
+    // A real number (not a fictional 555-01XX one), as a staff member's would be, on a route that reads a phone.
+    expect(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025551234" }, STAGING_SECRET)).toBe(403);
+    expect(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123", userId: "someone_else" }, STAGING_SECRET)).toBe(403);
+    // The test account's own fictional phone still passes the door.
+    expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
+  });
+
+  test("the gateway's session says texLivePersona for the test account's grant alone", async () => {
+    // Alice stands in for the test account (her address is TEX_LIVE_EMAIL here), Bob for a staff member.
+    const { t, alice, bob, aliceWs, bobWs } = await twoConnectedTenants();
+    const flag = async (accessToken: string) => {
+      const answer = (await (await gatewayPost(t, "/gateway/session", { accessToken })).json()) as { session: Record<string, unknown> | null };
+      expect(answer.session).not.toBeNull();
+      return answer.session?.texLivePersona;
+    };
+    vi.stubEnv("TEX_LIVE_EMAIL", "alice@example.invalid");
+    vi.stubEnv("TEX_STAGING_PERSONA", `${alice} ${aliceWs}`);
+    expect(await flag(ACCESS_A)).toBe(true);
+    expect(await flag(ACCESS_B)).toBeUndefined();
+    // The setting pointed at the staff member's own ids: still not the test account.
+    vi.stubEnv("TEX_STAGING_PERSONA", `${bob} ${bobWs}`);
+    expect(await flag(ACCESS_B)).toBeUndefined();
+    // Unset, nobody is.
+    vi.stubEnv("TEX_STAGING_PERSONA", `${alice} ${aliceWs}`);
+    vi.stubEnv("TEX_LIVE_EMAIL", "");
+    expect(await flag(ACCESS_A)).toBeUndefined();
+  });
+
+  test("setUp makes the test account's personal workspace once and answers its ids, and refuses while unset", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const setUp = () => t.mutation(internal.functions.texStagingPersona.setUp, {});
+    await expect(setUp()).rejects.toThrow(/TEX_LIVE_EMAIL/);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    await expect(setUp()).rejects.toThrow(/set-reviewer-password/);
+    const account = await user(t, TEST_ACCOUNT);
+    await user(t, STAFF);
+    const first = await setUp();
+    expect(first.userId).toBe(account);
+    const workspace = await t.run(async (ctx) => await ctx.db.get(first.workspaceId as never));
+    expect(workspace).toMatchObject({ kind: "personal", createdBy: account });
+    // Idempotent: a second run answers the same workspace and makes no other.
+    expect(await setUp()).toEqual(first);
+    // And with those ids set, the account is the staging persona.
+    vi.stubEnv("TEX_STAGING_PERSONA", `${first.userId} ${first.workspaceId}`);
+    expect(await isTexLive(t, account)).toBe(true);
+  });
+
+  test("the sign-in key opens only the test account's address", async () => {
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const { passwordAccount, passwordAccounts } = await import("../functions/lib/reviewerPassword");
+    expect(passwordAccount(TEST_ACCOUNT)).toBe(TEST_ACCOUNT);
+    for (const other of [STAFF, "staff-member@example.test ", "test-account@example.test.invalid"]) expect(passwordAccount(other)).toBeNull();
+    expect(passwordAccounts()).not.toContain(STAFF);
   });
 });
 

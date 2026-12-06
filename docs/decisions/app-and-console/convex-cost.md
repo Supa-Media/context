@@ -63,3 +63,18 @@ bill back.
 - `relayV2SpeculativeUpdates.test.mjs`: solo keystrokes are authorized once.
 - `workspaceObjectTreeReads.test.ts`: a share taken back is not read from the
   object, and a content edit still waiting is.
+
+### Every file operation logs what it sent (2026-12-06)
+
+Convex's Usage page shows one Data Egress total for `files.runFileOperation`,
+which is every operation the file barrier runs: saves, Gmail day notes, index
+and projection passes. A total that size cannot say which sender to cut. The
+barrier wraps its stores' `fetchImpl` in a meter
+(`functions/lib/filesFns/egressMeter.ts`) and logs one line per operation that
+sent anything: `file_op_egress` with the operation `kind`, `requests`, body
+`bytes` and `unsized` (streamed bodies). Counts only: no URL, key, path or
+body. Calls made outside the stores (D1, Vectorize, Google) are not counted
+here, so the logged sum is a floor of the function's egress.
+
+**Tests that fail.** `egressMeter.test.ts`: UTF-8 byte counting, requests
+passed through unchanged, and a log line with no URL in it.

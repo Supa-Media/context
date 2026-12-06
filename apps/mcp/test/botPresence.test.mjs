@@ -1,5 +1,5 @@
 /**
- * A bot's card facts and presence (agent mail v2, change 7; Seyi approved 2026-12-05): runtime, cadence, same-owner
+ * A bot's card facts and presence (agent mail v2, change 7; approved by Seyi, 2026-12-05): runtime, cadence, same-owner
  * backup, and online / offline / paused from its check-ins (`packages/shared/src/botPresence.cjs`).
  *
  * ## Sabotage record
@@ -63,20 +63,20 @@ test("a paused bot is paused, never offline", () => {
 test("a backup is the same owner's bot, never another person's", () => {
   const cards = botFolders.botCardsOf(
     [
-      { path: "areas/bots/seyi/workhorse/about.md", props: { holder: "Workhorse", bot: "claude", belongs_to: "@seyi", backup: "Bug Basher" } },
-      { path: "areas/bots/seyi/bug-basher/about.md", props: { holder: "Bug Basher", bot: "claude", belongs_to: "@seyi" } },
-      { path: "areas/bots/shyoh/billy/about.md", props: { holder: "Billy", bot: "claude", belongs_to: "@shyoh", backup: "Workhorse" } },
-      { path: "areas/bots/shyoh/muse/about.md", props: { holder: "Muse", bot: "muse", belongs_to: "@shyoh", backup: "Muse" } },
-      { path: "areas/bots/shyoh/pablo/about.md", props: { holder: "Pablo", bot: "grok", belongs_to: "@shyoh", backup: "Nobody Here" } },
+      { path: "areas/bots/ada/ledger/about.md", props: { holder: "Ledger", bot: "claude", belongs_to: "@ada", backup: "Tally" } },
+      { path: "areas/bots/ada/tally/about.md", props: { holder: "Tally", bot: "claude", belongs_to: "@ada" } },
+      { path: "areas/bots/lin/atlas/about.md", props: { holder: "Atlas", bot: "claude", belongs_to: "@lin", backup: "Ledger" } },
+      { path: "areas/bots/lin/muse/about.md", props: { holder: "Muse", bot: "muse", belongs_to: "@lin", backup: "Muse" } },
+      { path: "areas/bots/lin/quill/about.md", props: { holder: "Quill", bot: "grok", belongs_to: "@lin", backup: "Nobody Here" } },
     ],
     "areas/bots",
   );
   const card = (slug) => cards.find((each) => each.slug === slug);
-  const workhorse = backupOf(cards, card("workhorse"));
-  assert.equal(workhorse.name, "Bug Basher");
-  assert.equal(workhorse.card, card("bug-basher"));
-  assert.deepEqual(backupOf(cards, card("billy")), { name: "Workhorse", refused: "not @shyoh's bot" });
+  const ledger = backupOf(cards, card("ledger"));
+  assert.equal(ledger.name, "Tally");
+  assert.equal(ledger.card, card("tally"));
+  assert.deepEqual(backupOf(cards, card("atlas")), { name: "Ledger", refused: "not @lin's bot" });
   assert.deepEqual(backupOf(cards, card("muse")), { name: "Muse", refused: "it can't back itself up" });
-  assert.deepEqual(backupOf(cards, card("pablo")), { name: "Nobody Here", refused: "no such bot" });
-  assert.equal(backupOf(cards, card("bug-basher")), null);
+  assert.deepEqual(backupOf(cards, card("quill")), { name: "Nobody Here", refused: "no such bot" });
+  assert.equal(backupOf(cards, card("tally")), null);
 });
