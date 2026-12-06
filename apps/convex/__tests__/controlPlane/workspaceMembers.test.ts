@@ -59,7 +59,9 @@ async function world() {
   const outsider = await createUser(f.t, "outsider@example.invalid");
   await grant(OUTSIDER, outsider, await createWorkspace(f.t, outsider, "outsider"));
 
-  const post = async (body: Record<string, unknown>) => bodyOf(await gatewayPost(f.t, MEMBERS, body));
+  // The route's answer, loosely typed: each test reads the fields it checks.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const post = async (body: Record<string, unknown>) => (await bodyOf(await gatewayPost(f.t, MEMBERS, body))) as { members: any };
   const made = await bodyOf(
     await gatewayPost(f.t, "/gateway/workspaces/create", { accessToken: OWNER, expectedWorkspaceId: f.workspaceId, slug: "crew", name: "Crew" }),
   );
