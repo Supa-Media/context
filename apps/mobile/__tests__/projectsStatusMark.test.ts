@@ -5,7 +5,8 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { stopOf, wedge } from "../features/console/files/folderPage/projects/StatusMark";
+import type { FolderItem } from "../features/console/files/folderPage/model";
+import { ringPercent, spokenStatus, stopOf, wedge } from "../features/console/files/folderPage/projects/StatusMark";
 
 describe("stopOf", () => {
   test("Stalled is its own stop, whatever its case", () => {
@@ -42,5 +43,27 @@ describe("wedge", () => {
   test("a percent past the ends stays a drawable wedge", () => {
     expect(wedge(150)).not.toContain("NaN");
     expect(wedge(-5)).not.toContain("NaN");
+  });
+});
+
+describe("ringPercent and spokenStatus", () => {
+  const item = (status: string, percent?: string): Pick<FolderItem, "status" | "properties"> => ({ status, properties: percent === undefined ? {} : { percent } });
+
+  test("a project with no percent, or 0, shows no wedge, so it never reads as 0%", () => {
+    expect(ringPercent(item("in progress"), "in-progress")).toBeNull();
+    expect(ringPercent(item("in progress", "0"), "in-progress")).toBeNull();
+    expect(ringPercent(item("in progress", "80"), "in-progress")).toBe(80);
+  });
+
+  test("a stopped or finished project shows no wedge, whatever its percent says", () => {
+    expect(ringPercent(item("blocked", "50"), "in-progress")).toBeNull();
+    expect(ringPercent(item("Stalled", "50"), "unplaced")).toBeNull();
+    expect(ringPercent(item("finished", "100"), "done")).toBeNull();
+  });
+
+  test("a screen reader hears the status and the percent", () => {
+    expect(spokenStatus(item("in progress", "80"), "in-progress")).toBe("in progress, 80%");
+    expect(spokenStatus(item("blocked", "50"), "in-progress")).toBe("blocked");
+    expect(spokenStatus(item(""), null)).toBe("No status");
   });
 });

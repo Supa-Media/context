@@ -59,6 +59,9 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
     [`${PROJECTS}/rota.md`, note("Staff rota for spring", { status: "finished" }, "Done in the spring."), 6],
     [`${PROJECTS}/training.md`, note("Training for the new till", { status: "to do", owner: "Mail Bot" }, "Walk every shift through the till."), 9],
     [`${PROJECTS}/old-pilot.md`, note("Old pilot scheme", { status: "Stalled" }, "Waiting on the council."), 30],
+    // A paused word and a project with no status yet: the ring's pause mark and its dotted "no status" ring.
+    [`${PROJECTS}/terrace-permit.md`, note("Terrace permit", { status: "blocked", owner: "@ada", percent: "50" }, "Waiting on the planning office."), 4],
+    [`${PROJECTS}/tasting-menu.md`, note("Tasting menu", { owner: "@ada" }, "An idea for the winter."), 5],
   ];
   return { files: rows.map(([path, text]) => [path, text] as [string, string]), ages: Object.fromEntries(rows.map(([path, , days]) => [path, days])) };
 }

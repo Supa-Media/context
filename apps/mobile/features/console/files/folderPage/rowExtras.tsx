@@ -45,7 +45,7 @@ import type { StatusMenuSection } from "./statuses";
 import { ownersOf, percentOf, rankOf } from "./taskProps";
 import { projectsLook } from "./projectsLook";
 import { Pill } from "../../../design/components/Pill";
-import { ProjectStatusMark } from "./projects/StatusMark";
+import { ProjectStatusMark, spokenStatus } from "./projects/StatusMark";
 
 /** What one row adds to its plain self: `null` tone for a row with no status. */
 export interface RowExtra {
@@ -159,12 +159,15 @@ export function RowExtraLead({ extra }: { extra: RowExtra | null }) {
   const styles = useThemedStyles(makeStyles);
   const edit = useRowEdit();
   const item = extra?.item;
-  const circles = projectsLook.redesign && item !== undefined ? projectsLook.circles : "today";
-  if (circles === "word" && extra?.tone != null) return null;
-  const dot =
-    extra?.tone != null && item !== undefined && (circles === "ring" || circles === "dot") ? (
-      <ProjectStatusMark item={item} tone={extra.tone} look={circles} />
-    ) : extra?.tone != null ? <StatusDot tone={extra.tone} /> : extra?.unset === true ? <View style={styles.unset} testID="folder-row-status-unset" /> : null;
+  // A project on the Projects page shows its ring, filled to its percent (`projects/StatusMark.tsx`).
+  const ring = projectsLook.redesign && item !== undefined && (extra?.tone != null || extra?.unset === true);
+  const dot = ring ? (
+    <ProjectStatusMark item={item} tone={extra?.tone ?? null} />
+  ) : extra?.tone != null ? (
+    <StatusDot tone={extra.tone} />
+  ) : extra?.unset === true ? (
+    <View style={styles.unset} testID="folder-row-status-unset" />
+  ) : null;
   if (edit === null || item === undefined || dot === null) {
     return <View style={styles.lead}>{dot}</View>;
   }
@@ -179,6 +182,7 @@ export function RowExtraLead({ extra }: { extra: RowExtra | null }) {
         noteWord={edit.noteWord}
         savesTo={item.creates ? NEW_FRONT_NOTE : null}
         onChoose={(value) => edit.onChoose(item, "status", value)}
+        {...(ring ? { spokenAs: spokenStatus(item, extra?.tone ?? null) } : {})}
         lead={dot}
         glyph
         testID="folder-row-status"
