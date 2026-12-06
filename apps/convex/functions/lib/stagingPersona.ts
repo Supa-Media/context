@@ -150,8 +150,12 @@ export function stagingBodyIsDeveloperOnly(body: Record<string, unknown>, subjec
 /**
  * A texting door's body (`agentWorkerRoute` in `http.ts`), once the door has named which Worker's secret it carries:
  * production's is answered as before; staging's only for a route that reads a subject of its own, whose subject is the
+<<<<<<< HEAD
  * persona, in a body that names nobody else, while the persona is the staging test account; or a named developer's own
  * ids, likewise alone (`stagingBodyIsDeveloperOnly`).
+=======
+ * persona, in a body that names nobody else, while the persona is the staging test account.
+>>>>>>> origin/main
  */
 export async function agentWorkerBody(
   ctx: ActionCtx,
@@ -163,13 +167,21 @@ export async function agentWorkerBody(
   if (body === null) return badRequest();
   if (door === "staging") {
     const persona = stagingPersonaOf(process.env);
+<<<<<<< HEAD
     const asPersona =
+=======
+    const allowed =
+>>>>>>> origin/main
       persona !== null &&
       subject !== null &&
       stagingBodyNamesPersona(body, subject, process.env) &&
       stagingBodyIsPersonaOnly(body, process.env) &&
       (await personaIsTexLive(ctx, persona.userId));
+<<<<<<< HEAD
     if (!asPersona && !stagingBodyIsDeveloperOnly(body, subject, process.env)) return json({ error: "forbidden" }, 403);
+=======
+    if (!allowed) return json({ error: "forbidden" }, 403);
+>>>>>>> origin/main
   }
   return body;
 }

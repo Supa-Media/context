@@ -410,7 +410,9 @@ pipeline, which is the first non-negotiable spent on a chart.
 
 So `usageDaily` holds an integer per day per metric per optional workspace
 (split over up to eight rows that readers sum, so concurrent reports do not
-conflict on one row; Sentry CONTEXT-LC-MOBILE-2D, 2026-12-05), and
+conflict on one row; Sentry CONTEXT-LC-MOBILE-2D, 2026-12-05; an hourly job
+folds each finished day back to one row per key, so only today is split and
+the admin reports read no more rows than before), and
 `usageActiveDaily` one row per context per day per surface. There is
 **structurally no field** a path, a query, a note title or a sub-day timestamp
 could occupy, the metric name comes from a closed vocabulary and an

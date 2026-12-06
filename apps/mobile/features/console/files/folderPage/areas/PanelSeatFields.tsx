@@ -30,7 +30,7 @@ import type { ItemEntry } from "../model";
 import type { OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { reachOf } from "@context/shared/src/botApps.cjs";
 import { AddBotForm, UploadLogo, botDetail, usePeopleList } from "./PanelBotFields";
-import { HealthDot, unreachable, useBotHealth } from "./botHealth";
+import { HealthDot, cardPresence, unreachable, useBotHealth, type CardPresence } from "./botHealth";
 import { KEY_WIDTH, Row } from "./panelFields";
 import { MODES, MODE_TIPS, fileKind, type Card, type Mode, type Seat, type SeatEdit } from "./seat";
 
@@ -157,7 +157,7 @@ export function PanelOwnerRows({
       </Row>
       {/* A bot's setup is on its own page now (Dev, 2026-11-27); here, how it is doing and the way there. */}
       {card !== null && owner !== null && ownerIsAgent && card.bot !== "" ? (
-        <BotStatus name={owner} reach={card.reach} detail={botDetail(card, label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />
+        <BotStatus name={owner} reach={card.reach} presence={cardPresence(card)} detail={botDetail(card, label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />
       ) : null}
       {inherited === null ? null : <Text variant="treeMeta" style={[styles.muted, styles.under]}>{inherited}</Text>}
       {addingBot ? <AddBotForm people={known} label={label} onAdd={addBot} onCancel={() => setAddingBot(false)} /> : null}
@@ -215,7 +215,7 @@ export function PanelOwnerRows({
           <Row label="Email">
             <InlineField value={card.email} label="Email" placeholder={canEdit ? "Add an email" : "Not set"} editable={canEdit} onCommit={(email) => writeCard({ email })} style={styles.field} keyboard="email-address" testID="area-panel-email" />
           </Row>
-          {delegateBot === null ? null : <BotStatus name={delegateBot} reach={cardFor(delegateBot, "agent").reach} detail={botDetail(cardFor(delegateBot, "agent"), label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />}
+          {delegateBot === null ? null : <BotStatus name={delegateBot} reach={cardFor(delegateBot, "agent").reach} presence={cardPresence(cardFor(delegateBot, "agent"))} detail={botDetail(cardFor(delegateBot, "agent"), label)} label={label} {...(tools.openBot === undefined ? {} : { onOpen: tools.openBot })} />}
         </>
       )}
       {owner === null || (ownerIsAgent && card?.bot !== "") ? null : (
@@ -235,9 +235,9 @@ export function PanelOwnerRows({
 }
 
 /** A bot holding the area: its health and whose it is, and its page, where its setup is. */
-function BotStatus({ name, reach, detail, label, onOpen }: { name: string; reach: string; detail: string; label: (owner: string) => string; onOpen?: (holder: string) => void }) {
+function BotStatus({ name, reach, presence, detail, label, onOpen }: { name: string; reach: string; presence: CardPresence; detail: string; label: (owner: string) => string; onOpen?: (holder: string) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const health = useBotHealth(name, reach);
+  const health = useBotHealth(name, reach, presence);
   return (
     <View style={[styles.under, styles.status]} testID="area-panel-bot-status">
       <View style={styles.statusHead}>

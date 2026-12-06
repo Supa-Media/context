@@ -38,6 +38,23 @@ import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
 
+/** A saved version larger than this is not copied back to the bucket inside a request (`remirror`). */
+export const REMIRROR_MAX_BYTES = 2 * 1024 * 1024;
+/** A handed-back write larger than this is logged by size (`copyHandedBack`). */
+const LARGE_HANDED_BACK_BYTES = 1024 * 1024;
+const sizeOfBody = (body) => (typeof body === "string" ? body.length : body?.byteLength ?? 0);
+
+/**
+ * Every revision a document state names, found without parsing it: a state can be 10 MB, and parsing it held several
+ * times that in the gateway on every save (`projects/context-mcp-memory`, 2026-12-05). Any `"revision":"<id>"` in it
+ * counts, which can only name more than its `revision` and `pending.revision`, so pruning keeps more, never less.
+ */
+export function namedRevisions(text) {
+  const named = new Set();
+  for (const match of text.matchAll(/"revision"\s*:\s*"([^"\\]{1,200})"/g)) named.add(match[1]);
+  return named;
+}
+
 const routedPrefix = (prefix) => typeof prefix === "string" && (prefix.startsWith("notes/") || prefix.startsWith(".context/collaboration/"));
 
 /** A workspace note's key in its object, the one form `ws.collab.read` serves (`workspaceStore/collabRead.js`). */
@@ -120,6 +137,12 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
     try {
       const found = await object.get(key);
       if (found === null || found === undefined) return;
+      // A saved version can be tens of MB, and the gateway isolate has 128 for every request in it: a large one is left
+      // for a sweep that does not run in a request (`projects/context-mcp-memory`, 2026-12-05).
+      if (Number.isFinite(found.size) && found.size > REMIRROR_MAX_BYTES) {
+        log("workspace_revision_remirror_skipped", { workspaceId, key, bytes: found.size });
+        return;
+      }
       await store.put(key, new Uint8Array(await found.arrayBuffer()), { onlyIf: { absent: true } });
       log("workspace_revision_remirrored", { workspaceId, key });
     } catch (error) {
@@ -134,8 +157,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   const pruneRevisions = async (documentId, bytes) => {
     let named;
     try {
-      const state = JSON.parse(typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
-      named = new Set([state?.revision, state?.pending?.revision].filter((value) => typeof value === "string"));
+      named = namedRevisions(typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes));
     } catch {
       return;
     }
@@ -310,7 +332,21 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
    * response exactly as `put` copies one, and a document state it wrote prunes the object's older versions the same way.
    */
   const copyHandedBack = async (answer) => {
-    for (const write of lastWriteEach(Array.isArray(answer?.writes) ? answer.writes : [])) {
+    const handed = lastWriteEach(Array.isArray(answer?.writes) ? answer.writes : []);
+    // Sizes of what the object handed this isolate to copy, when one is large: every byte of it is held here until the
+    // bucket has it (`projects/context-mcp-memory`, 2026-12-05: a 10 MB document state rewritten on every save).
+    const largest = handed.reduce((most, write) => (sizeOfBody(write.body) > sizeOfBody(most?.body) ? write : most), null);
+    if (largest !== null && sizeOfBody(largest.body) > LARGE_HANDED_BACK_BYTES) {
+      log("workspace_handed_back_large", {
+        workspaceId,
+        writes: handed.length,
+        bytes: handed.reduce((sum, write) => sum + sizeOfBody(write.body), 0),
+        largest: sizeOfBody(largest.body),
+        kind: documentStateId(largest.key) !== null ? "state" : isRevisionKey(largest.key) ? "revision" : "other",
+        document: documentStateId(largest.key),
+      });
+    }
+    for (const write of handed) {
       await mirror("put", write.key, () => store.put(write.key, write.body));
       const documentId = documentStateId(write.key);
       if (documentId !== null) await mirror("prune", write.key, () => pruneRevisions(documentId, write.body));

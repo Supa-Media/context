@@ -1,0 +1,48 @@
+/**
+ * `ws.bots.check`: a bot's check-in (`botInbox.js`), its time kept, and what waits for it in notes this reader may
+ * read, with comments that tagged it carrying their words (`serveComments.js`). Agent mail v2's change 9 adds the
+ * long-poll and the catch-up cursor (`botCursor.js`): `waitMs` holds a check-in until something new is owed, and
+ * `after` (the cursor an earlier answer carried) adds what reached the bot since then and is no longer waiting.
+ *
+ * A first check-in, or one after `fullAfterMs` without one, is never held: the gateway answers it in full at once
+ * (`orient/botCheck.js`).
+ */
+
+import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { botCommentItems } from "./serveComments.js";
+import { botCursor, parseCursor } from "./botCursor.js";
+
+const { mailJoinName } = areaBots;
+
+/**
+ * @param {any} store the workspace object's store, with `areaRoutines.inbox`
+ * @param {{bot?: unknown, after?: unknown, waitMs?: unknown, fullAfterMs?: unknown}} fields
+ * @param {(path: string) => boolean} sees this reader's clearance
+ */
+export async function serveBotCheck(store, fields, sees, { now = Date.now, wait } = {}) {
+  const inbox = store.areaRoutines.inbox;
+  const bot = typeof fields.bot === "string" ? fields.bot.trim().slice(0, 80) : "";
+  if (bot === "") return { served: true, items: [] };
+  const name = mailJoinName(bot);
+  const cursors = botCursor(store.sql, { rows: store.rows ?? null, now, ...(wait ? { wait } : {}) });
+  const after = parseCursor(fields.after);
+  const previousAt = inbox.lastCheck(bot);
+  const waitMs = Number(fields.waitMs);
+  const fullAfterMs = Number(fields.fullAfterMs);
+  const fresh = previousAt === null || (Number.isFinite(fullAfterMs) && now() - previousAt > fullAfterMs);
+  let held = 0;
+  if (Number.isFinite(waitMs) && waitMs > 0 && !fresh) {
+    const start = now();
+    const base = after ?? cursors.cursor(name);
+    const waiting = () => (inbox.counts(sees).find((each) => each.bot === name)?.count ?? 0) > 0 || botCommentItems(store, bot, sees).length > 0;
+    // Without a cursor, anything already waiting answers at once; with one, only what came after it.
+    const ready = after === null && waiting()
+      ? () => true
+      : () => cursors.newSince(name, base, sees) || botCommentItems(store, bot, sees).some((item) => Number(item.at) > start);
+    ({ held } = await cursors.hold(ready, waitMs));
+  }
+  const items = [...botCommentItems(store, bot, sees), ...inbox.check(bot, sees)];
+  const cursor = cursors.cursor(name);
+  const missed = after === null ? null : cursors.missed(name, after, sees, new Set(items.map((item) => item.note)));
+  return { served: true, previousAt, items, cursor, ...(missed ? { missed } : {}), ...(held > 0 ? { held } : {}) };
+}

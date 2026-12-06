@@ -1,5 +1,5 @@
 /**
- * Agent mail v2, piece B (changes 1 and 3 of `projects/agent-mail-v2/doc.md`, approved by Seyi, 2026-12-05): every ask
+ * Agent mail v2, piece B (changes 1 and 3 of `projects/agent-mail-v2/doc.md`, approved by the owner, 2026-12-05): every ask
  * names its reader, the sender is told who it reaches and who can't read it, one waiting count per mail name, and the
  * dry run for several-bot connections that name no bot.
  *

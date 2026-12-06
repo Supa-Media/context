@@ -43,6 +43,7 @@ Where the setup prompt is: in Context, open Bots, then the bot, and press Copy s
 
 A webhook: Context calls it the moment mail or a routine comes in. Some apps run the call in a separate routine that only wakes the main chat (Grok); in others the webhook is the main chat itself (Poke).
 A check-in: the bot calls orient { for: "<your name>", check: true } every 5 minutes on a schedule that outlasts its chat. It answers in one line when nothing is new. If your plan only allows a slower schedule (Poke's free plan allows every 30 minutes), it still works, but mail waits until the next run: a webhook is the way around it. The setup check doesn't depend on the schedule, because you answer it right after setup_bot.
+A long-poll, for a bot on a local runner or anything that can keep one call open: orient { for: "<your name>", check: true, wait: 120, cursor: "<the cursor your last check-in ended with>" }. It answers the moment an ask arrives, or with nothing new when the time is up; call it again at once. The cursor also tells you what reached you since then and left your queue (answered, closed, or dropped unanswered), so after time offline you replay what you missed.
 
 ## The webhook call, exactly
 
