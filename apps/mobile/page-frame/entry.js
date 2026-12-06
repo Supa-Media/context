@@ -80,6 +80,23 @@ function tell(message) {
 
 /* ------------------------------- drawing -------------------------------- */
 
+/*
+  The app's components (`components.js`, about 450 KB) are fetched only the
+  first time a page is drawn in Context's look, so a reader with the flag off
+  loads nothing more. Until it arrives the page is drawn as before, then again.
+*/
+let componentsScript = null;
+function componentsReady() {
+  if (window.__contextPageReact) return window.__contextPageReact;
+  if (componentsScript === null) {
+    componentsScript = document.createElement("script");
+    componentsScript.src = "./components.js";
+    componentsScript.onload = () => draw();
+    document.body.appendChild(componentsScript);
+  }
+  return undefined;
+}
+
 function draw() {
   page = pages.parsePage(state.source);
   const threads = commentsLayer.threads(state.source);
@@ -92,8 +109,12 @@ function draw() {
   document.documentElement.classList.toggle("pg-ctx", state.contextStyle);
   const caret = saveCaret();
   // A page with a layout of its own (`layout.js`) has its parts placed by it; its CSS comes after the layout's, so the note's own ```css still wins.
-  const layoutCss = layout === null ? "" : drawLayout(root, layout, parts);
-  if (layout === null) root.innerHTML = html;
+  // In Context's look the page is drawn with the app's own components (`components/PageApp.tsx`), when that bundle loaded.
+  const app = state.contextStyle ? componentsReady() : undefined;
+  if (app) app.draw(root, page, { dark: state.dark, open, me: state.me });
+  else if (window.__contextPageReact) window.__contextPageReact.clear(root);
+  const layoutCss = app || layout === null ? "" : drawLayout(root, layout, parts);
+  if (!app && layout === null) root.innerHTML = html;
   // In Context's look a page's own styling is left out: its ```css fences and its layout's <style>. The layout still places the parts.
   userStyle.textContent = state.contextStyle ? "" : [layoutCss, ...css].join("\n");
   originals.clear();
@@ -101,7 +122,8 @@ function draw() {
   for (const span of root.querySelectorAll("[data-f]")) originals.set(span, span.textContent);
   for (const el of root.querySelectorAll("[data-edit]")) owned.set(el, [...el.querySelectorAll("[data-f]")]);
   boxFrames.clear(); // the old boxes went with the old HTML
-  for (const slot of root.querySelectorAll("[data-box]")) mountBox(slot, found[Number(slot.dataset.box)]);
+  // A component-drawn page numbers its boxes per block, so a slot finds its box by where it starts in the note.
+  for (const slot of root.querySelectorAll("[data-box]")) mountBox(slot, app ? found.find((box) => String(box.from) === slot.dataset.node) : found[Number(slot.dataset.box)]);
   for (const img of root.querySelectorAll("img[data-src]")) loadImage(img);
   decorate();
   commentsLayer.refresh(threads);

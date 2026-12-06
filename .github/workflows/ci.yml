@@ -133,6 +133,7 @@ jobs:
           - 'apps/convex/functions/files.ts'
           - 'apps/convex/functions/lib/archiveRoots.ts'
           - 'apps/convex/functions/lib/consentScopes.ts'
+          - 'scripts/build-page-frame.mjs'
           - 'apps/convex/functions/lib/feedback/report.ts'
           - 'apps/convex/functions/lib/fileOps/errors.ts'
           - 'apps/convex/functions/lib/fileOps/images.ts'
