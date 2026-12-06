@@ -37,10 +37,17 @@ export function rerankText(hit) {
 }
 
 /**
- * A row's text (`stages.js`): its note's lead when `readLeads` laid one on (`leadChars` above 0), else a word hit's
- * own, or what `snippets` read for a note only meaning found.
+ * A row's text (`stages.js`): a word hit's own, or what `snippets` read for a note only meaning found. When
+ * `readLeads` laid a lead on (`leadChars` above 0), its note's opening goes between the title and that snippet: the
+ * opening tells near-duplicate siblings apart, and the snippet keeps the passage that answers in a long note whose
+ * answer is far past its opening (search-hard hard-25 and hard-28, 2026-12-06).
  */
-const rowText = (entry) => rerankText({ key: entry.key, ...(entry.lead ?? entry.word ?? entry.read ?? {}) });
+const rowText = (entry) => {
+  const own = entry.word ?? entry.read ?? {};
+  if (!entry.lead) return rerankText({ key: entry.key, ...own });
+  const snippets = Array.isArray(own.snippets) ? own.snippets : [];
+  return rerankText({ key: entry.key, title: entry.lead.title ?? own.title, snippets: [...(entry.lead.snippets ?? []), ...snippets] });
+};
 
 /**
  * Each of the first `top` rows with `lead`: its note's title and the first `chars` characters of its body (passage 0,

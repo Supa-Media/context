@@ -285,7 +285,7 @@ test("with leadChars, Rerank reads each row's title and opening across workspace
   assert.ok(runs.every((r) => r.ok !== false), JSON.stringify(runs.filter((r) => r.ok === false)));
   // Rerank word hits read the snippets early (one call per workspace); Rerank reads the rows again by their leads.
   assert.equal(calls.length, 3);
-  assert.ok(calls[2].includes("Renewal\nThe renewal plan."), "read as its title and opening, not its matched snippet");
+  assert.ok(calls[2].some((text) => text.startsWith("Renewal\nThe renewal plan.")), "read as its title and opening, then its matched snippet");
   assert.ok(found.hits.length > 0);
   assert.equal(found.hits[0].key, "projects/renewal.md");
 });
