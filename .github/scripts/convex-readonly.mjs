@@ -159,14 +159,16 @@ function parseJsonl(text) {
 
 /**
  * The `file_op_egress` counts in one entry's log lines (`functions/lib/filesFns/egressMeter.ts` writes them). Only the
- * operation kind and three numbers are taken out; the rest of a log line is never read further, let alone printed.
+ * operation kind, three numbers and the store-write counts per fixed category are taken out; the rest of a log line
+ * is never read further, let alone printed.
  */
+const PUT_CATEGORIES = new Set(["gmail_cache", "communications", "collaboration", "search", "context_other", "note", "file"]);
 function egressCounts(event) {
   const out = [];
   const lines = Array.isArray(event.logLines) ? event.logLines : [];
   for (const raw of lines) {
     const text = typeof raw === "string" ? raw : Array.isArray(raw?.messages) ? raw.messages.join(" ") : "";
-    const match = /\{"event":"file_op_egress"[^{}]*\}/.exec(text);
+    const match = /\{"event":"file_op_egress"(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/.exec(text);
     if (!match) continue;
     let parsed;
     try {
@@ -176,7 +178,14 @@ function egressCounts(event) {
     }
     const kind = typeof parsed.kind === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(parsed.kind) ? parsed.kind : "(other)";
     const num = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
-    out.push({ kind, requests: num(parsed.requests), bytes: num(parsed.bytes), unsized: num(parsed.unsized) });
+    const puts = {};
+    for (const [category, row] of Object.entries(parsed.puts && typeof parsed.puts === "object" ? parsed.puts : {})) {
+      const name = PUT_CATEGORIES.has(category) ? category : "(other)";
+      const into = (puts[name] ??= { n: 0, bytes: 0 });
+      into.n += num(row?.n);
+      into.bytes += num(row?.bytes);
+    }
+    out.push({ kind, requests: num(parsed.requests), bytes: num(parsed.bytes), unsized: num(parsed.unsized), puts });
   }
   return out;
 }
@@ -192,11 +201,16 @@ function sumEgress(events) {
       last = Math.max(last, t);
     }
     for (const c of egressCounts(event)) {
-      const row = byKind.get(c.kind) ?? { kind: c.kind, ops: 0, requests: 0, bytes: 0, unsized: 0 };
+      const row = byKind.get(c.kind) ?? { kind: c.kind, ops: 0, requests: 0, bytes: 0, unsized: 0, puts: {} };
       row.ops += 1;
       row.requests += c.requests;
       row.bytes += c.bytes;
       row.unsized += c.unsized;
+      for (const [category, p] of Object.entries(c.puts)) {
+        const into = (row.puts[category] ??= { n: 0, bytes: 0 });
+        into.n += p.n;
+        into.bytes += p.bytes;
+      }
       byKind.set(c.kind, row);
     }
   }
@@ -395,7 +409,11 @@ async function main() {
       return;
     }
     console.log("kind  operations  requests  bytes  unsized");
-    for (const r of rows) console.log(`${r.kind}  ${r.ops}  ${r.requests}  ${r.bytes}  ${r.unsized}`);
+    for (const r of rows) {
+      console.log(`${r.kind}  ${r.ops}  ${r.requests}  ${r.bytes}  ${r.unsized}`);
+      const puts = Object.entries(r.puts).sort((a, b) => b[1].bytes - a[1].bytes);
+      for (const [category, p] of puts) console.log(`  writes ${category}  ${p.n}  ${p.bytes}`);
+    }
     const total = rows.reduce((a, r) => a + r.bytes, 0);
     console.log(`total bytes  ${total}${seconds > 0 ? `  (about ${Math.round((total / seconds) * 86400 / 1e6)} MB/day at this rate)` : ""}`);
     return;
@@ -493,6 +511,22 @@ async function selfTest() {
   if (kinds !== "gmailDay:1:100,write:2:15,(other):1:1" || summed.seconds !== 60) throw new Error(`egress sums wrong: ${kinds} ${summed.seconds}`);
   if (JSON.stringify(summed).includes("secret")) throw new Error("egress read kept other log text");
   console.log("ok - egress sums file_op_egress by kind and keeps nothing else");
+
+  const withPuts = {
+    kind: "Completion",
+    identifier: "files.js:runFileOperation",
+    timestamp: 100,
+    logLines: [
+      '{"event":"file_op_egress","kind":"writeGmailDay","requests":3,"bytes":30,"unsized":0,"puts":{"gmail_cache":{"n":2,"bytes":20},"notes/secret.md":{"n":1,"bytes":10}}}',
+    ],
+  };
+  const [gmail] = sumEgress([withPuts, withPuts]).rows;
+  const puts = JSON.stringify(gmail?.puts);
+  if (gmail?.bytes !== 60 || puts !== '{"gmail_cache":{"n":4,"bytes":40},"(other)":{"n":2,"bytes":20}}') {
+    throw new Error(`egress write categories wrong: ${puts}`);
+  }
+  if (puts.includes("secret")) throw new Error("egress read kept a key that is not a category");
+  console.log("ok - egress sums store writes by fixed category");
 }
 
 if (process.argv.includes("--self-test")) {
