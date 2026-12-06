@@ -44,7 +44,9 @@ function itemLine(item) {
   const area = typeof item.area === "string" && item.area !== "" ? ` in ${item.area}` : "";
   // Where a v2 ask stands, and its due time (`workspaceStore/askStates.js`, agent mail v2 change 4).
   const state = typeof item.state === "string" && item.state !== "seen" && item.state !== "sent" ? `, ${item.state}` : "";
-  const due = typeof item.dueAt === "number" && Number.isFinite(item.dueAt) ? `, due ${easternLabel(item.dueAt)}` : "";
+  // The queue's own due time (an ask from a doc) where it has one, else the one read from the ask's words.
+  const dueAt = typeof item.due === "number" && Number.isFinite(item.due) ? item.due : item.dueAt;
+  const due = typeof dueAt === "number" && Number.isFinite(dueAt) ? `, due ${easternLabel(dueAt)}` : "";
   // Only a reply in an ask's own thread clears it (agent mail v2 change 2), so the line names the thread to answer in.
   const thread = typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";

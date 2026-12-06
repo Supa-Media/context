@@ -305,3 +305,11 @@ test("due times read 'by …' in Eastern time", () => {
   assert.equal(askDueAt("no time here", sat), null);
   assert.equal(askDueAt("by 13 PM", sat), null);
 });
+
+test("a due time the queue keeps (an ask from a doc) wins over the words", { skip }, () => {
+  const w = world();
+  w.notes.set("d1", { path: "projects/plan.md", text: "" });
+  const due = Date.parse(START) + 3 * 60 * 60 * 1000;
+  w.routines.inbox.add({ bot: "worker", noteId: "d1", note: "projects/plan.md", kind: "mail", from: "@ada", at: w.now(), ask: true, addressed: "one", thread: "t_cd34", text: "by 9 PM", due });
+  assert.equal(w.row("worker").due_at, due);
+});

@@ -100,10 +100,10 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
      * An ask entered `bot`'s queue (`botInbox.js` `add` kept it): sent, with its due time. A newer line in a thread
      * already seen is unseen again, its clock started anew; a thread already done is a new ask.
      */
-    sent({ bot, noteId = null, note, thread = null, area = null, from = null, kind = "mail", at = now(), text = null, legacy = false }) {
+    sent({ bot, noteId = null, note, thread = null, area = null, from = null, kind = "mail", at = now(), text = null, due: given = null, legacy = false }) {
       const name = mailJoinName(bot ?? "");
       if (name === "" || typeof note !== "string" || note === "" || !Number.isFinite(at)) return;
-      const due = askDueAt(text, at);
+      const due = Number.isFinite(given) ? given : askDueAt(text, at);
       sql.exec(
         "INSERT INTO ws_ask_states (bot, note_key, thread_key, note_id, note, area, sender, kind, sent_at, limit_at, due_at, legacy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
           "ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, area = excluded.area, sender = excluded.sender, kind = excluded.kind, " +
@@ -350,10 +350,14 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
     ...inbox,
     add(entry) {
       inbox.add(entry);
-      if (entry?.kind !== "mail" || typeof entry.bot !== "string" || typeof entry.note !== "string") return;
-      const row = all(sql.exec("SELECT legacy, at FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(entry.bot), keyOf(entry.noteId ?? null, entry.note), threadKeyOf(entry.thread ?? null)))[0];
+      // Mail asks, and asks from docs (`kind: "doc"`, change 6), which are never legacy.
+      if ((entry?.kind !== "mail" && entry?.kind !== "doc") || typeof entry.bot !== "string" || typeof entry.note !== "string") return;
+      const row = all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", mailJoinName(entry.bot), keyOf(entry.noteId ?? null, entry.note), threadKeyOf(entry.thread ?? null)))[0];
       if (row === undefined) return;
-      states.sent({ bot: entry.bot, noteId: entry.noteId ?? null, note: entry.note, thread: entry.thread ?? null, area: entry.area ?? null, from: entry.from ?? null, at: Number(row.at), text: entry.text ?? null, legacy: Number(row.legacy) === 1 });
+      // The queue's own due time where it keeps one (`ws_bot_asks.due`, set by an ask from a doc), else the caller's,
+      // else what the ask's words say (`askDue.js`).
+      const kept = Number.isFinite(Number(row.due)) && row.due !== null ? Number(row.due) : Number.isFinite(entry.due) ? entry.due : null;
+      states.sent({ bot: entry.bot, noteId: entry.noteId ?? null, note: entry.note, thread: entry.thread ?? null, area: entry.area ?? null, from: entry.from ?? null, kind: entry.kind, at: Number(row.at), text: entry.text ?? null, due: kept, legacy: entry.kind !== "doc" && Number(row.legacy) === 1 });
       // Its seen limit is a timer on the object's one alarm.
       if (Number(row.legacy) !== 1) arm();
     },
@@ -398,12 +402,12 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
     check(bot, sees, at = now()) {
       const items = inbox.check(bot, sees, at);
       return items.map((item) => {
-        if (item?.kind !== "mail" || typeof item.note !== "string") return item;
+        if ((item?.kind !== "mail" && item?.kind !== "doc") || typeof item.note !== "string") return item;
         const where = keyAt(item.note);
         const thread = typeof item.thread === "string" ? item.thread : "";
         states.seen(bot, where, { thread, at, by: "check" });
         const state = states.statesOf(bot, where).find((each) => (each.thread ?? "") === thread);
-        return state === undefined ? item : { ...item, state: state.state, ...(state.dueAt !== null ? { dueAt: state.dueAt } : {}) };
+        return state === undefined ? item : { ...item, state: state.state, ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
       });
     },
     /** The ask states, for the alarm, the check-in's held lists and the webhook's answers. */
