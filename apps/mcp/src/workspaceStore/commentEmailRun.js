@@ -14,6 +14,12 @@
  * The object composes the email and the control plane sends it (`/gateway/comments/email`, through Resend as every
  * other email is): the control plane finds the address on the account, checks the person is still a member here, and
  * keeps none of the words.
+ *
+ * **One email, even when the answer is lost.** Each email carries a key made from its person, its kind and its items
+ * (`emailKey`), which Resend keeps for a day: a send that timed out after Resend took it is retried with the same
+ * items, so the same key, and Resend answers with the first email instead of sending a second. A person the control
+ * plane will not mail (`no_recipient`: not a member, no verified address) has the digest switched off rather than
+ * retried every half hour for ever.
  */
 
 import { commentInbox } from "./commentInbox.js";
@@ -44,6 +50,17 @@ export function emailSubject(items) {
   return `${plural(items.length, "comment")} on ${notes.size} notes`;
 }
 
+/**
+ * The key one email is sent under: the same person, kind, day (for a roundup) and items always give the same key, and
+ * any other email a different one. Only ids and times go in, never words.
+ */
+export async function emailKey(workspaceId, userId, kind, day, items) {
+  const parts = items.map((item) => `${item.noteId}|${item.thread}|${item.at}`).sort();
+  const bytes = new TextEncoder().encode(JSON.stringify([workspaceId, userId, kind, kind === "roundup" ? day : null, parts]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return `comment-email/${Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** The link that opens a note at one comment's highlight in the app. */
 export function noteLink(appOrigin, slug, path, thread) {
   const url = new URL(slug ? `/console/@${encodeURIComponent(slug)}` : "/console", appOrigin);
@@ -55,7 +72,7 @@ export function noteLink(appOrigin, slug, path, thread) {
 /**
  * @param {{rows: any, objects: any, members?: any}} store
  * @param {{email: ReturnType<import("./commentEmail.js").commentEmailRows>, pings: any, sees: (userId: string, path: string) => boolean|null,
- *   send: (userId: string, mail: {subject: string, text: string, unsubscribe: string}) => Promise<{ok: boolean, timeZone?: string}|null>,
+ *   send: (userId: string, mail: {subject: string, text: string, unsubscribe: string, idempotencyKey: string}) => Promise<{ok: boolean, timeZone?: string, reason?: string}|null>,
  *   secret: string, gatewayOrigin: string|null, appOrigin: string|null, slug: () => string|null, now?: () => number}} deps
  */
 export function commentEmailWatch(store, { email, pings, sees, send, zoneOf = null, secret, gatewayOrigin, appOrigin, slug, now = Date.now }) {
@@ -110,7 +127,8 @@ export function commentEmailWatch(store, { email, pings, sees, send, zoneOf = nu
     }
     if (chosen.length > listed) lines.push(`And ${chosen.length - listed} more in the app.`, "");
     lines.push("--", "Reply in the note. Replies to this email are not read.", `Turn off comment emails: ${offUrl}`);
-    return { items: chosen, mail: { subject: emailSubject(chosen), text: lines.join("\n"), unsubscribe: offUrl } };
+    const idempotencyKey = await emailKey(workspaceId, userId, kind, day, chosen);
+    return { items: chosen, mail: { subject: emailSubject(chosen), text: lines.join("\n"), unsubscribe: offUrl, idempotencyKey } };
   }
 
   return {
@@ -162,7 +180,9 @@ export function commentEmailWatch(store, { email, pings, sees, send, zoneOf = nu
           result = null;
         }
         if (result?.ok !== true) {
-          email.failed(person.user_id);
+          // Nobody the control plane will mail: off, not retried every half hour. Turning it on again starts over.
+          if (result?.reason === "no_recipient") email.set(person.user_id, { enabled: false });
+          else email.failed(person.user_id);
           continue;
         }
         for (const item of composed.items) email.mailed(person.user_id, item.noteId, item.thread, item.at);
