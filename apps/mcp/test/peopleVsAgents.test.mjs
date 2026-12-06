@@ -32,6 +32,8 @@ import { recordAgentActivity } from "../src/live/agentActivity.js";
 import { activityForCaller, recordActivity, recordPersonActivity } from "../src/agentActivity.js";
 import { writerActor } from "../src/live/activityBot.js";
 import { activityHintOf } from "../src/live/activityHint.js";
+import { withWaitingLine } from "../src/mail/waiting.js";
+import { boundBotsOf } from "../src/mail/boundBot.js";
 import { withIdentityHint } from "../src/live/identityHint.js";
 import { heartbeatPerson } from "../src/live/activityHeartbeat.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -216,4 +218,22 @@ test("the identity hint asks the object nothing afresh on a grant's next call (f
   assert.deepEqual(asked, before, "the next call on that grant reads neither the bound bots nor the bot cards again");
   const inFolder = await withIdentityHint(read, "read_note", { path: "bots/finance/plan.md" }, store);
   assert.equal(said(inFolder), said(read), "a kept answer still follows the note's path");
+});
+
+test("the waiting count asks for the grant's bound bots once a minute, not on every answer (fetch's speed, 2026-12-06)", async () => {
+  const { store } = await world([{ bot: "workhorse", name: "Workhorse" }]);
+  let bound = 0;
+  const ask = store.objectReading.client.mail.bound;
+  store.objectReading.client.mail.bound = async (fields) => (bound++, ask(fields));
+  store.objectMail = { waiting: async () => ({ count: 1, unread: 0 }) };
+  const read = { content: [{ type: "text", text: "body" }] };
+  assert.match(said(await withWaitingLine(read, "read_note", {}, store)), /mail: 1 waiting for workhorse/);
+  // The next request on the same grant: a new actor object, as each request has.
+  store.actor = { ...store.actor };
+  assert.match(said(await withWaitingLine(read, "read_note", {}, store)), /mail: 1 waiting for workhorse/);
+  assert.equal(bound, 1, "the second answer on that grant did not ask the object for its bound bots again");
+  // Who a line is signed as still asks afresh.
+  store.actor = { ...store.actor };
+  await boundBotsOf(store);
+  assert.equal(bound, 2, "boundBotsOf, which signs mail, is never served from the kept copy");
 });
