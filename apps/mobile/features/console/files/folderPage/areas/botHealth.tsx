@@ -15,14 +15,20 @@
  * while the bot answered none until its person wrote in its chat, and the card said Answering.
  * A bot with none whose card says `reach: mail`, or that has checked in:
  *   never checked in                                 → Not checking yet (grey, hollow)
- *   no check in 10 minutes                           → Stopped checking (crit)
+ *   three of its checks missed                       → Offline          (crit)
  *   a routine sent >1 h ago this week, no answer yet → Not answering    (warn)
- *   otherwise                                        → Checking         (ok)
+ *   otherwise                                        → Online           (ok)
  * Any other bot                                      → Not set up       (grey, hollow)
+ * A bot whose card says `paused: true`               → Paused           (grey), never offline, whatever else is true
+ *
+ * Presence is agent mail v2's change 7 (Seyi, 2026-12-05): every check is a heartbeat, three missed checks of the
+ * bot's own cadence (its card's `checks_every:`, 5 min with none) is offline, and a paused bot is paused
+ * (`@context/shared/src/botPresence.cjs`, which the gateway's roster reads too).
  */
 
 import { createContext, useContext, type ReactNode } from "react";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
+import { cadenceWords, DEFAULT_CHECK_MINUTES, offlineAfterMs, presenceOf } from "@context/shared/src/botPresence.cjs";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
@@ -31,7 +37,7 @@ import type { BotFeedback, BotScorecard } from "./botScorecard";
 import { cardSlug } from "./seat";
 import type { HookRow } from "./PanelBotHook";
 
-export type HealthState = "not set up" | "webhook failing" | "not answering" | "not tried" | "reachable" | "answering" | "not checking" | "stopped checking" | "checking";
+export type HealthState = "not set up" | "webhook failing" | "not answering" | "not tried" | "reachable" | "answering" | "not checking" | "stopped checking" | "checking" | "paused";
 export type HealthTone = "ok" | "warn" | "crit" | "quiet";
 
 export interface RunFacts {
@@ -57,14 +63,26 @@ export interface BotHealth {
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-/** Two missed check-ins: a bot asked to check every 5 minutes that hasn't in 10 has stopped. */
-export const CHECK_STALE_MS = 10 * MINUTE;
+/** Three missed check-ins at the default 5 minutes: a bot that hasn't checked in 15 minutes is offline. */
+export const CHECK_STALE_MS = offlineAfterMs(DEFAULT_CHECK_MINUTES);
 const WEEK = 7 * 24 * HOUR;
 
 /** How the bot reaches Context: its card's `reach` and when it last checked in, if ever. */
 export interface ReachFacts {
   readonly reach?: string | null;
   readonly checkedAt?: number | null;
+  /** Minutes between its checks, its card's `checks_every:`; 5 with none. */
+  readonly minutes?: number;
+  /** Its card says it is paused. */
+  readonly paused?: boolean;
+}
+
+/** What the card adds to its health: its cadence and whether it is paused. */
+export type CardPresence = Pick<ReachFacts, "minutes" | "paused">;
+
+/** A card's cadence and pause, as its health reads them. */
+export function cardPresence(card: { readonly checksEvery?: number; readonly paused?: boolean } | null | undefined): CardPresence {
+  return { ...(card?.checksEvery === undefined ? {} : { minutes: card.checksEvery }), ...(card?.paused === true ? { paused: true } : {}) };
 }
 
 const ago = (at: number, now: number) => {
@@ -79,11 +97,16 @@ export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: n
   const routines = week.length === 0 ? null : `${answered} of ${week.length} routine${week.length === 1 ? "" : "s"} answered this week`;
   const when = row?.lastCallAt == null ? "" : ` · ${clockAt(row.lastCallAt, now)}`;
   const checkedAt = reach.checkedAt ?? null;
+  const minutes = reach.minutes ?? DEFAULT_CHECK_MINUTES;
+  const via: BotHealth["via"] = row !== null ? "webhook" : reach.reach === "mail" || checkedAt !== null ? "check" : null;
+  // Paused on its card: not expected to check in, so never offline and never a bad state (agent mail v2, change 7).
+  if (reach.paused === true) return { state: "paused", tone: "quiet", word: "Paused", why: checkedAt === null ? "Paused. It isn't expected to check in." : `Paused · last check ${clockAt(checkedAt, now)}`, routines, bad: false, via };
   if (row === null && (reach.reach === "mail" || checkedAt !== null)) {
     if (checkedAt === null) return { state: "not checking", tone: "quiet", word: "Not checking yet", why: "It hasn't checked in yet.", routines, bad: true, via: "check" };
-    if (now - checkedAt > CHECK_STALE_MS) return { state: "stopped checking", tone: "crit", word: "Stopped checking", why: `Last check ${clockAt(checkedAt, now)}`, routines, bad: true, via: "check" };
+    const presence = presenceOf({ props: null, checkedAt, now, minutes });
+    if (presence.state === "offline") return { state: "stopped checking", tone: "crit", word: "Offline", why: `Missed ${presence.missed} checks · last check ${clockAt(checkedAt, now)}`, routines, bad: true, via: "check" };
     if (missed > 0) return { state: "not answering", tone: "warn", word: "Not answering", why: `It checks in, but ${missed === 1 ? "a routine has" : `${missed} routines have`} no answer.`, routines, bad: true, via: "check" };
-    return { state: "checking", tone: "ok", word: "Checking", why: `Checks every 5 min · last check ${ago(checkedAt, now)}`, routines, bad: false, via: "check" };
+    return { state: "checking", tone: "ok", word: "Online", why: `Last check ${ago(checkedAt, now)}`, routines, bad: false, via: "check" };
   }
   if (row === null) return { state: "not set up", tone: "quiet", word: "Not set up", why: "No webhook, and it hasn't checked in, so nothing reaches it yet.", routines: null, bad: true, via: null };
   if (row.lastCallAt !== null && row.lastCallOk === false) {
@@ -97,7 +120,7 @@ export function botHealth(row: HookRow | null, runs: readonly RunFacts[], now: n
   // Answering is the bot's own answer, or its own check-in: its webhook taking a call says only that the call landed.
   const lastAnswer = Math.max(...week.map((run) => run.answeredAt ?? 0));
   if (answered > 0) return { state: "answering", tone: "ok", word: "Answering", why: `Last routine answered ${clockAt(lastAnswer, now)}`, routines, bad: false, via: "webhook" };
-  if (checkedAt !== null && now - checkedAt <= CHECK_STALE_MS) return { state: "answering", tone: "ok", word: "Answering", why: `Checks every 5 min · last check ${ago(checkedAt, now)}`, routines, bad: false, via: "webhook" };
+  if (checkedAt !== null && now - checkedAt < offlineAfterMs(minutes)) return { state: "answering", tone: "ok", word: "Answering", why: `Checks every ${cadenceWords(minutes)} · last check ${ago(checkedAt, now)}`, routines, bad: false, via: "webhook" };
   const waiting = week.length > 0 ? " No answer yet." : " No routines this week.";
   return { state: "reachable", tone: "ok", word: "Reachable", why: `Webhook took the last call (${row.lastCallStatus})${when}.${waiting}`, routines, bad: false, via: "webhook" };
 }
@@ -127,7 +150,7 @@ export interface BotLookups {
   /** The kudos and critiques it was given; undefined for a reader the gateway sends none to. */
   readonly feedbackOf?: (bot: string) => readonly BotFeedback[] | undefined;
   /** Its health; `reach` is its card's, where the caller has the card. */
-  readonly healthOf: (bot: string, reach?: string | null) => BotHealth | undefined;
+  readonly healthOf: (bot: string, reach?: string | null, card?: CardPresence) => BotHealth | undefined;
 }
 
 const NOTHING: BotLookups = { hookRowOf: () => undefined, healthOf: () => undefined };
@@ -153,8 +176,9 @@ export function botLookups(rows: readonly HookRow[] | undefined, state: RoutineS
     },
     feedbackOf: (bot) => (state === null || state === "loading" || state.feedback === undefined ? undefined : state.feedback.filter((each) => key(each.recipient) === key(bot))),
     scorecardOf: (bot) => (state === null || state === "loading" ? undefined : state.scorecards?.find((each) => key(each.bot) === key(bot))),
-    healthOf: (bot, reach) =>
+    healthOf: (bot, reach, card) =>
       botHealth(hookRowOf(bot), runs.filter((run) => run.bot !== null && key(run.bot) === key(bot)), now, {
+        ...card,
         reach: reach ?? null,
         checkedAt: checks.find((check) => key(check.bot) === key(bot))?.at ?? null,
       }),
@@ -168,9 +192,9 @@ export function BotLookupsScope({ lookups, children }: { lookups: BotLookups | u
   return lookups === undefined ? <>{children}</> : <BotLookupsContext.Provider value={lookups}>{children}</BotLookupsContext.Provider>;
 }
 
-export const useBotHealth = (bot: string | null, reach?: string | null): BotHealth | undefined => {
+export const useBotHealth = (bot: string | null, reach?: string | null, card?: CardPresence): BotHealth | undefined => {
   const { healthOf } = useContext(BotLookupsContext);
-  return bot === null ? undefined : healthOf(bot, reach);
+  return bot === null ? undefined : healthOf(bot, reach, card);
 };
 
 /** The states where nothing reaches the bot yet, so Context has nothing to send it to. */

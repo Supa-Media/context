@@ -28,6 +28,7 @@ import type * as functions_texFolderEditGrants from "../functions/texFolderEditG
 import type * as functions_texFolderEditRevoke from "../functions/texFolderEditRevoke.js";
 import type * as functions_texFolderTeamNarrow from "../functions/texFolderTeamNarrow.js";
 import type * as functions_texLineAdmin from "../functions/texLineAdmin.js";
+import type * as functions_texStagingPersona from "../functions/texStagingPersona.js";
 import type * as functions_texChatHomeCensus from "../functions/texChatHomeCensus.js";
 import type * as functions_texChatHomeGrants from "../functions/texChatHomeGrants.js";
 import type * as functions_texChatHomeManifest from "../functions/texChatHomeManifest.js";
@@ -341,6 +342,7 @@ declare const fullApi: ApiFromModules<{
   "functions/texFolderEditRevoke": typeof functions_texFolderEditRevoke;
   "functions/texFolderTeamNarrow": typeof functions_texFolderTeamNarrow;
   "functions/texLineAdmin": typeof functions_texLineAdmin;
+  "functions/texStagingPersona": typeof functions_texStagingPersona;
   "functions/texChatHomeCensus": typeof functions_texChatHomeCensus;
   "functions/texChatHomeGrants": typeof functions_texChatHomeGrants;
   "functions/texChatHomeManifest": typeof functions_texChatHomeManifest;

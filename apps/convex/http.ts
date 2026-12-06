@@ -251,7 +251,7 @@ function agentWorkerRoute(
 ) {
   return httpAction(async (ctx, request) => {
     const door = (await requestIsFromAgentWorker(request)) ? "production" : (await requestIsFromStagingAgentWorker(request)) ? "staging" : null;
-    const asked = door === null ? unauthorized() : await agentWorkerBody(request, door, stagingSubject); // staging: its persona only
+    const asked = door === null ? unauthorized() : await agentWorkerBody(ctx, request, door, stagingSubject); // staging: its persona only
     return asked instanceof Response ? asked : await handler(ctx, asked);
   });
 }

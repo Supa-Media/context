@@ -258,11 +258,52 @@ test("orient about roster says when each bot last checked in and what waits for 
   });
   const served = { week: "2026-11-23", routines: [], usage: [], checks: [{ bot: "finance", at: Date.parse("2026-11-28T01:20:00Z") }], inbox: [{ bot: "finance", count: 2 }] };
   const out = text(await toolOrient(withState(served), "team", RULES, OVERRIDES, { about: "roster" }));
-  assert.match(out, /- Finance \(@nora's\)[^\n]* — last check-in 2026-11-28T01:20:00Z; 2 asks waiting for its answer/);
+  assert.match(out, /- Finance \(@nora's\)[^\n]* — offline \(missed \d+ checks\), last check-in 2026-11-28T01:20:00Z; 2 asks waiting for its answer/);
   assert.match(out, /- Pipeline \(@kim's\)[^\n]* — never checked in/);
   // Where the object did not answer, nothing is said about check-ins rather than "never".
   const unserved = text(await toolOrient(withState(null), "team", RULES, OVERRIDES, { about: "roster" }));
   assert.doesNotMatch(unserved, /last check-in|never checked in/);
+});
+
+test("orient about roster states each bot's card and presence: runtime, cadence, same-owner backup, online, offline, paused", async () => {
+  // Agent mail v2, change 7 (Seyi, 2026-12-05): every check is a heartbeat; three missed checks is offline; a paused bot
+  // is paused, not offline; a backup is the same owner's bot, never another person's.
+  const props = {
+    ...PROPS,
+    "areas/bots/finance/about.md": { properties: { bot: "claude", holder: "Finance", belongs_to: "@nora", checks_every: "15 min", backup: "Ledger" } },
+    "areas/bots/ledger/about.md": { properties: { bot: "claude", holder: "Ledger", belongs_to: "@nora", backup: "Pipeline" } },
+    "areas/bots/pipeline/about.md": { properties: { bot: "grok", holder: "Pipeline", belongs_to: "@kim", paused: true } },
+  };
+  const base = store();
+  const cards = Object.keys(props).filter((path) => path.startsWith("areas/bots/"));
+  const now = Date.now();
+  const state = {
+    week: "2026-11-23",
+    routines: [],
+    usage: [],
+    // Finance checks every 15 min and last checked 40 min ago: two missed, still online. Ledger keeps the default 5 min
+    // and last checked 16 min ago: three missed, offline. Pipeline is paused, so a stale check doesn't make it offline.
+    checks: [
+      { bot: "finance", at: now - 40 * 60_000 },
+      { bot: "ledger", at: now - 16 * 60_000 },
+      { bot: "pipeline", at: now - 5 * 24 * 60 * 60_000 },
+    ],
+    inbox: [],
+  };
+  const withState = {
+    ...base,
+    treeEntries: async () => [...ENTRIES, ...cards.map((key) => ({ key, uploaded: at(1) }))],
+    treeFacts: async (request) =>
+      request.ask === "props"
+        ? { served: true, props: request.paths.filter((path) => props[path]).map((path) => ({ path, props: JSON.stringify(props[path]) })) }
+        : base.treeFacts(request),
+    objectBots: { state: async () => state },
+  };
+  const out = text(await toolOrient(withState, "team", RULES, OVERRIDES, { about: "roster" }));
+  assert.match(out, /- Finance \(@nora's\)[^\n]*; loop, checks every 15 min, backup Ledger — online, last check-in /);
+  assert.match(out, /- Ledger \(@nora's\)[^\n]*; loop, checks every 5 min, backup Pipeline refused \(not @nora's bot\) — offline \(missed 3 checks\), last check-in /);
+  assert.match(out, /- Pipeline \(@kim's\)[^\n]*; webhook, woken by its webhook — paused, last check-in /);
+  assert.doesNotMatch(out, /^- Pipeline[^\n]*offline/m);
 });
 
 // Poke, 2026-11-28: "the orient topic "webhook" does not exist ... A bot looking for webhook help has nowhere to start".

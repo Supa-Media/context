@@ -298,6 +298,15 @@ scheduled anywhere else.
   member per workspace, keeping none of the words. `COMMENT_EMAIL_FROM` sets
   the sender. Without `PUBLIC_ORIGIN` and `APP_ORIGIN` the gateway sends none,
   since it has no links to put in one.
+- **One email, even when the answer is lost** (2026-12-06, Pass 21 Q3). Each
+  email carries a key made from its person, kind and items (`emailKey`),
+  passed to Resend as its `Idempotency-Key`. A send that timed out after
+  Resend took it is retried 30 minutes later with the same items, so the
+  same key, and Resend answers with the first send instead of a second
+  email. A person the control plane will not mail (`no_recipient`: not a
+  member, or no verified address) has the digest switched off, not retried
+  every half hour. A save that tells more than 20 people logs
+  `comment_items_capped`.
 
 Reversing any of these fails `apps/mcp/test/commentEmail.test.mjs` or
 `apps/convex/__tests__/commentEmail.test.ts`.

@@ -8,9 +8,12 @@ const COMMENT_EMAIL_TIMEOUT_MS = 20_000;
 
 export function createCommentEmailMethods({ post }) {
   return {
-    /** Resolves `{ok, timeZone?}`: `timeZone` is the account's own, for the quiet hours. Throws when unreachable. */
-    async commentEmail(workspaceId, { userId, subject, text, unsubscribe }) {
-      return await post("/gateway/comments/email", { workspaceId, userId, subject, text, unsubscribe }, { timeoutMs: COMMENT_EMAIL_TIMEOUT_MS });
+    /**
+     * Resolves `{ok, timeZone?, reason?}`: `timeZone` is the account's own, for the quiet hours. Throws when unreachable.
+     * `idempotencyKey` goes on to Resend, so a retry of an email whose answer was lost is not sent twice.
+     */
+    async commentEmail(workspaceId, { userId, subject, text, unsubscribe, idempotencyKey }) {
+      return await post("/gateway/comments/email", { workspaceId, userId, subject, text, unsubscribe, idempotencyKey }, { timeoutMs: COMMENT_EMAIL_TIMEOUT_MS });
     },
   };
 }

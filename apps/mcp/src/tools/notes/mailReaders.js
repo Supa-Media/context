@@ -75,13 +75,42 @@ const ago = (at, now) => {
   return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
 };
 
-/** One reader as words: who, whether they can open the note, and when a bot last checked in. */
+const cadence = (minutes) => (minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`);
+
+/**
+ * Whether nothing will wake a bot reader (change 7, from its card: `botPresence.cjs`): a webhook bot is called, so it
+ * always can be; a loop or runner bot that is paused, offline (three missed checks) or has never checked in has no
+ * way to be woken. Null for a reader the object said nothing about (an older object, or not a bot).
+ */
+export function unwakeable(reader) {
+  if (reader?.kind !== "bot" || typeof reader.presence !== "string" || reader.runtime === "webhook") return null;
+  if (reader.presence === "paused") return "it is paused";
+  if (reader.presence === "offline") return "it is offline (three checks missed)";
+  if (reader.presence === "never") return "it has never checked in";
+  return null;
+}
+
+/** How a bot reader wakes, when the object said: "Context calls its webhook", "checks every 15 min". */
+function wakeWords(reader) {
+  if (reader.runtime === "webhook") return "Context calls its webhook";
+  return typeof reader.checksEvery === "number" ? `checks every ${cadence(reader.checksEvery)}` : null;
+}
+
+/** One reader as words: who, whether they can open the note, how a bot wakes, and when it last checked in. */
 function readerWords(reader, now) {
   const name = reader.name;
   if (reader.sees === false) return `${name} CAN'T READ this note${reader.owner ? ` (${reader.owner}, whose bot it is, can't open it)` : ""}, so it never sees this line`;
   const parts = [];
   if (reader.sees === null && reader.kind !== "unknown") parts.push("can't tell whether it can read this note");
-  if (reader.kind === "bot") parts.push(typeof reader.lastCheck === "number" && Number.isFinite(reader.lastCheck) ? `last checked in ${ago(reader.lastCheck, now)}` : "has never checked in");
+  if (reader.kind === "bot") {
+    const asleep = unwakeable(reader);
+    if (asleep !== null) parts.push(`NOTHING WILL WAKE IT: ${asleep}, so it sees this only when someone starts it`);
+    else {
+      const wakes = wakeWords(reader);
+      if (wakes !== null) parts.push(wakes);
+    }
+    if (reader.presence !== "never") parts.push(typeof reader.lastCheck === "number" && Number.isFinite(reader.lastCheck) ? `last checked in ${ago(reader.lastCheck, now)}` : "has never checked in");
+  }
   return parts.length === 0 ? name : `${name} (${parts.join(", ")})`;
 }
 
@@ -99,6 +128,8 @@ export async function readersLine({ to, root, events, from, readersOf, now = Dat
   const found = typeof readersOf === "function" ? await readersOf(names).catch(() => null) : null;
   const shown = Array.isArray(found) && found.length > 0 ? found.map((reader) => readerWords(reader, now)) : names;
   const blind = Array.isArray(found) ? found.filter((reader) => reader.sees === false).length : 0;
+  const asleep = Array.isArray(found) ? found.filter((reader) => reader.sees !== false && unwakeable(reader) !== null).length : 0;
   const head = to !== EVERYONE ? "told" : "told (this thread's people)";
-  return `${head}: ${shown.join("; ")}` + (blind > 0 && blind === names.length ? ". Nobody who can read this note is told" : "");
+  const nobody = blind > 0 && blind === names.length ? ". Nobody who can read this note is told" : blind + asleep === names.length && asleep > 0 ? ". Nobody told can be woken: name a reader that checks in, or tell its person" : "";
+  return `${head}: ${shown.join("; ")}${nobody}`;
 }

@@ -9,6 +9,10 @@
  * a non-zero exit, a signal, or an entry that never started all count.
  */
 import { spawn } from "node:child_process";
+
+// `activity.md` writes are paused in production during the memory incident (`src/activity/record.js`); the suite keeps
+// proving them.
+process.env.CONTEXT_ACTIVITY_NOTE = "on";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

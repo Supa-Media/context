@@ -328,6 +328,7 @@ test/directoryEndpoint.test.mjs
 test/chatgptParity.test.mjs
 test/searchDates.test.mjs
 test/conflictNoHistoryLoad.test.mjs
+test/generatedInObject.test.mjs
 test/inFlight.test.mjs
 test/isolateLoad.test.mjs
 test/emailReplyNeedsId.test.mjs
@@ -418,11 +419,14 @@ test/dataSyncMail.test.mjs
 test/areaRoutineBrief.test.mjs
 test/areaRoutines.test.mjs
 test/botFolders.test.mjs
+test/botPresence.test.mjs
 test/botsRoot.test.mjs
 test/areaRoutinesRoute.test.mjs
+test/botCursor.test.mjs
 test/botInbox.test.mjs
 test/botWake.test.mjs
 test/principals.test.mjs
+test/askStates.test.mjs
 test/botEvents.test.mjs
 test/botScorecard.test.mjs
 test/blankFields.test.mjs
@@ -509,6 +513,7 @@ test/answerReport.test.mjs
 test/botMailRules.test.mjs
 test/activitySplicedHeal.test.mjs
 test/activityConcurrentWrite.test.mjs
+test/activityPaused.test.mjs
 test/generatedRewriteRace.test.mjs
 test/commentTags.test.mjs
 test/commentPings.test.mjs
@@ -526,6 +531,7 @@ test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
 test/stagingPersona.test.mjs
+test/stagingDevelopers.test.mjs
 test/texContractDownloads.test.mjs
 test/peopleVsAgents.test.mjs
 test/mailBoard.test.mjs
@@ -533,3 +539,7 @@ test/mailBoardPost.test.mjs
 test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
+test/mailWakeWarning.test.mjs
+test/mailRoles.test.mjs
+test/mailRoleTo.test.mjs
+test/botHandover.test.mjs

@@ -35,6 +35,7 @@
 import mail from "../../../../packages/shared/src/mail.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
+import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
 import { mailRoute } from "./mailRoute.js";
 import { botDirectory } from "./botDirectory.js";
 import { askUntil } from "./askUntil.js";
@@ -44,6 +45,7 @@ import { isArchivedPath } from "../mail/archive.js";
 const { parseMail, SILENT_KINDS } = mail;
 const { mailJoinName } = areaBots;
 const { isNotePath } = fileKinds;
+const { holderOfArea } = mailRoles;
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 /** A line older than this, noticed only because its note's row landed or moved, is not news. */
@@ -116,11 +118,8 @@ export function botOfArea(propsJson) {
     const holder = word(properties.holder);
     return holder.startsWith("@") || holder.toLowerCase() === "tex" ? null : holder;
   }
-  const owner = word(properties.owner);
-  if (owner === null) return null;
-  const bot = owner.startsWith("@") ? word(properties.delegate) ?? word(properties.helper) : owner;
-  if (bot === null || bot.startsWith("@") || bot.toLowerCase() === "tex") return null;
-  return bot;
+  // The area's holder: one rule, shared with mail to a role (`mailRoles.cjs`, agent mail v2 change 8).
+  return holderOfArea(properties);
 }
 
 /**
@@ -221,7 +220,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
       const key = `${message.bot}\n${message.thread ?? ""}`;
       if (told.has(key)) return;
       told.add(key);
-      tell(message);
+      // Its webhook's answer decides delivered (seen) or a retry with backoff (`askStates.js`, change 4).
+      const reply = tell(message);
+      routines?.inbox?.states?.track({ bot: message.bot, noteId, note: row.path, thread: message.thread ?? null }, message, reply);
     };
     for (const line of fresh) noticeLine({ noteId, row, area, lines, line, bot, folderBot, threadOf, wake });
   }
@@ -235,7 +236,8 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     // Whom the line went to, for Billy's request rule (`botEvents.js`): one named reader, or everyone.
     const addressed = typeof line.to === "string" && line.to !== "" && line.to !== mail.EVERYONE ? "one" : "everyone";
     // A line answers what waited for its writer in its own thread only (`botInbox.js` `clear`), wherever the note sits.
-    routines?.inbox?.clear(writer, { noteId, note: row.path }, at, { thread: line.thread });
+    // An `[ack]` accepts a v2 ask in its thread and leaves it waiting (`askStates.js`, agent mail v2 change 4).
+    routines?.inbox?.clear(writer, { noteId, note: row.path }, at, { thread: line.thread, ack: line.mailKind === "ack" });
     // A bot writing its own line is reached: it counts as checking in (`botInbox.js` `seen`).
     if (bot !== null && writer === bot) routines?.inbox?.seen?.(bot, at);
     // A close line drops the asks waiting in its thread, by the bot or anyone (`botInbox.js` `closeThread`).
@@ -251,7 +253,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const upTo = lines.slice(0, lines.indexOf(line) + 1);
     // The other end of the conversation hears it too: the seat that asked, as whoever holds it now (Dev, 2026-11-28).
     for (const other of route.recipients(noteId, upTo, { from: writer, to: line.to }, bot)) {
-      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread });
+      routines?.inbox?.add({ bot: other, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread, text: line.text });
       if (ask && !helper) until.keep({ bot: other, noteId, note: row.path, text: line.text, at, thread: line.thread });
       wake({ bot: other, area, note: row.path, from: line.from, ...threadOf(line) });
     }
@@ -261,7 +263,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, routines = null,
     const found = routines?.budget(area) ?? null;
     if (found !== null && routines.spent(found)) return;
     // Kept for a bot that checks in, whether or not a webhook takes it; never the message.
-    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread });
+    // The seat the holder was asked in, so a handover can see the seat was replaced (`botHandover.js`); a bot's own
+    // folder is no seat.
+    routines?.inbox?.add({ bot, noteId, note: row.path, kind: "mail", area, from: line.from, at, ask, addressed, thread: line.thread, text: line.text, seat: folderBot === null ? area : null });
     if (ask && !helper) until.keep({ bot, noteId, note: row.path, text: line.text, at, thread: line.thread });
     wake({ bot, area, note: row.path, from: line.from, ...threadOf(line) });
   }

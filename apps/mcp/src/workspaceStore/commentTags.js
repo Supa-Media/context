@@ -164,7 +164,11 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
     let told = 0;
     const send = (to, where) => {
       for (const [who, why] of to) {
-        if (told >= MAX_TOLD_PER_SAVE) return false;
+        if (told >= MAX_TOLD_PER_SAVE) {
+          // The rest of this save tells nobody, and the note's last_at has already moved past them: said, by note id only.
+          console.log(JSON.stringify({ event: "comment_items_capped", noteId, told }));
+          return false;
+        }
         deliver(who, why, where);
         told += 1;
       }

@@ -399,3 +399,65 @@ simplification would cost: calling on every save (work on the send path, and a
 burst of calls per line), or waking for the whole backlog (every bot called at
 launch for old asks). Tests: `apps/mcp/test/botWake.test.mjs` and
 `apps/convex/__tests__/botHooks.test.ts` ("a wake names only the bot").
+
+## Each ask has a state, and an unseen one escalates inside its principal
+
+Agent mail v2, changes 4 and 5 (approved by Seyi, 2026-12-05 7:10 PM ET, in the
+@supa note `projects/agent-mail-v2/doc.md`). Every mail ask kept in a bot's queue
+has a state beside it (`apps/mcp/src/workspaceStore/askStates.js`):
+**sent > seen > accepted > done**, with a due time read from a plain "by …" in
+the ask (Eastern; `askDue.js`). **Seen** means delivered: a check-in returned
+it, the bot read the note, or its webhook answered 2xx. A non-2xx or no answer
+did not deliver it: the wake is retried at 1, 2, 4, 8, 16 and 32 minutes, and a
+bot with no webhook (`hook: false` from `/gateway/bots/mail`) is left to its
+checks. An `[ack]` in the ask's thread accepts it and leaves it waiting; a reply
+or close in the thread is done. Accepted or done by a bot is never a person's
+approval.
+
+An ask unseen 20 minutes (a bot) or an hour (a person) escalates to the
+**principal's delegate**: the person who owns the bot that missed it, their
+person card's `delegate:` (`principals.js`). Still unseen an hour later, or
+dropped by the queue's size or age limits unanswered, it lands on that
+principal's **dead-letter list**: their person card's `dead_letter:`, else their
+delegate. Either is used only when it names a bot whose own card belongs to the
+same person, so one person's missed asks never reach another person's bot,
+though both share the workspace. Each list is read through its owner's own
+check-in, at its own clearance, so it shows only notes that owner can already
+read; the owner closes an entry with the usual won't-reply close. Asks tagged
+legacy at the v2 launch never escalate or dead-letter. Timers ride the
+workspace object's one alarm. The sender's check-in lists its own asks that
+escalated, dead-lettered or went past their due time.
+
+What a "simplification" costs: escalating to the workspace's or the sender's
+delegate crosses principals; counting a webhook's 503 as delivered makes "seen"
+a lie. Tests: `apps/mcp/test/askStates.test.mjs`,
+`apps/mcp/test/principals.test.mjs`, `apps/convex/__tests__/botHooks.test.ts`.
+
+## A check-in can long-poll, and a cursor replays what a bot missed
+
+Agent mail v2, change 9, the runner half (approved by Seyi, 2026-12-05 7:10 PM
+ET, in @supa `projects/agent-mail-v2/doc.md`; open choice "local runner wake:
+long-poll, nothing to open on a home network"). A bot that can keep one call
+open, such as one on a local runner, holds its check-in instead of polling:
+`orient { for, check: true, wait: <seconds, at most 120> }` is held in the
+workspace object until something new is owed to the bot, then answers as an
+ordinary check-in; with nothing new it answers when the time is up
+(`apps/mcp/src/workspaceStore/botCursor.js`, `serveBotCheck.js`). A held
+check-in reads only the object's own mail log once a second, never a note, and
+costs the gateway one call. A first check-in, or one after six hours, is never
+held: it gets the full answer at once.
+
+Every check-in answer ends with a cursor, the newest event in the bot's own
+mail log (`ws_bot_events`, `bot-mail-history.md`). Passed back as `cursor`, it
+does two things: a held check-in waits only for asks logged after it (without
+one, anything already waiting answers at once), and the answer adds what
+reached the bot since then and is no longer waiting, as answered, closed, or
+dropped unanswered by the queue's fifty-item or two-week limits. So a bot that
+was offline replays what it missed instead of finding only what is still
+queued. Only what is owed an answer counts (`isOwedAsk`'s rule), only in notes
+the reader may read, and only the bot's own; the cursor is a number in its own
+log, not a credential. The webhook, its wake and the 5-minute check are
+unchanged. What a simplification would cost: waking on any line (a note to
+everyone ends every hold), or a cursor over the queue rather than the log
+(what the queue dropped is never replayed). Tests:
+`apps/mcp/test/botCursor.test.mjs`.

@@ -16,18 +16,20 @@
 
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import { handleSees } from "./commentReach.js";
 import { botCommentItems } from "./serveComments.js";
 
 const { cardMailName, cardOwner } = botFolders;
 const { mailJoinName } = areaBots;
+const { botRuntime, checkMinutes, presenceOf } = botPresence;
 
 /** The most names one readers ask judges: a thread's people, or one named reader. */
 export const MAX_READERS = 12;
 const NAME = /^@?[a-z0-9][a-z0-9._-]{0,79}$/i;
 
 /** One name a line goes to: a bot by its card, Tex, a person by `@handle`, or `unknown` (an app's own name). */
-function readerOf(store, raw, path) {
+function readerOf(store, raw, path, now = Date.now()) {
   const name = String(raw).trim().toLowerCase();
   const inbox = store.areaRoutines?.inbox ?? null;
   const lastCheckOf = (mail) => {
@@ -47,14 +49,28 @@ function readerOf(store, raw, path) {
   if (typeof mail !== "string" || mail === "") return { name, kind: "unknown", sees: null, lastCheck: null };
   const owner = cardOwner(card);
   const sees = typeof owner === "string" && owner !== "" && store.commentPings ? handleSees(store, store.commentPings, owner, path) : null;
-  return { name, kind: "bot", sees: typeof sees === "boolean" ? sees : null, lastCheck: lastCheckOf(mailJoinName(mail)), ...(typeof owner === "string" ? { owner } : {}) };
+  const lastCheck = lastCheckOf(mailJoinName(mail));
+  // How it wakes and whether it is there (agent mail v2 change 7, `botPresence.cjs`): the send says when nothing will.
+  const props = card.props ?? {};
+  const minutes = checkMinutes(props);
+  const presence = presenceOf({ props, checkedAt: lastCheck, now, minutes });
+  return {
+    name,
+    kind: "bot",
+    sees: typeof sees === "boolean" ? sees : null,
+    lastCheck,
+    runtime: botRuntime(props, props.reach),
+    checksEvery: minutes,
+    presence: presence.state,
+    ...(typeof owner === "string" ? { owner } : {}),
+  };
 }
 
 /** `ws.mail.readers` for a note the asking reader may see (`note`, from `mailOps.js` `visibleNote`), or `found: false`. */
-export function readersOf(store, note, names) {
+export function readersOf(store, note, names, now = Date.now()) {
   if (note === null) return { served: true, found: false };
   const asked = (Array.isArray(names) ? names : []).filter((name) => typeof name === "string" && NAME.test(name)).slice(0, MAX_READERS);
-  return { served: true, found: true, readers: asked.map((name) => readerOf(store, name, note.row.path)) };
+  return { served: true, found: true, readers: asked.map((name) => readerOf(store, name, note.row.path, now)) };
 }
 
 /** `ws.mail.waiting`: what one bot owes, in notes `sees` lets the asking reader read. */
