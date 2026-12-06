@@ -31,7 +31,7 @@ import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditi
 import type { EditorState } from "../../console/files/editor";
 import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
-import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
+import { setProjectsCircles, setProjectsRedesign, type CirclesLook } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
 import { rememberView } from "../../console/files/folderPage/viewMemory";
 import type { FolderPageView } from "../../console/files/folderPage/model";
@@ -71,7 +71,10 @@ export function ProjectsFixture({
   redesign = false,
   view,
   open,
+  circles = "today",
 }: {
+  /** Which status mark the Projects rows draw (`projectsLook.circles`). */
+  circles?: CirclesLook;
   member?: boolean;
   slowBodies?: number;
   redesign?: boolean;
@@ -82,6 +85,7 @@ export function ProjectsFixture({
   const styles = useThemedStyles(makeStyles);
   // Set before the first draw, so every component reads the look it is mocked in.
   setProjectsRedesign(redesign);
+  setProjectsCircles(circles);
   const store = useMemo(() => {
     const mock = mockFolder();
     if (mock?.bots !== undefined) setBots(mock.bots);

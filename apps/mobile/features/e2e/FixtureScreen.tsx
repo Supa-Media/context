@@ -95,6 +95,8 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
+  /** `screen=projects`: `ring`, `word` or `dot` draws that status circles option (`projects/StatusMark.tsx`); otherwise today's. */
+  circles?: string | string[];
   failed?: string | string[];
   available?: string | string[];
   /** `screen=resume`: which Resume surface to draw. See `ResumeFixture`. */
@@ -122,8 +124,10 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const slow = Number(first(params.slow) ?? "0");
     const view = first(params.view);
     const open = first(params.open);
+    const circles = first(params.circles);
     return (
       <ProjectsFixture
+        {...(circles === "ring" || circles === "word" || circles === "dot" ? { circles } : {})}
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}

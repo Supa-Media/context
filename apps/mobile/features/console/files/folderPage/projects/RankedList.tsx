@@ -37,6 +37,14 @@ import { wroteMessage } from "../tasks/taskEdits";
 import { percentOf, ownersOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
+import { projectsLook } from "../projectsLook";
+import { useRowExtra } from "../rowExtras";
+import { StatusPill } from "../StatusPill";
+import { stopOf } from "./StatusMark";
+
+function lowerStatus(status: string): string {
+  return status.trim().toLowerCase();
+}
 
 /** Under this many pixels a list is narrow: two-line names, no owner name, no percent. */
 export const NARROW_BELOW = 880;
@@ -332,8 +340,12 @@ function RankedTrail({
   const percent = percentOf(item.properties);
   const face = faceFor({ ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) }, owner);
   const updated = item.updatedAt === null ? null : daysAgo(item.updatedAt, now);
+  // The status circles review's "word" option: the status as the Board's pill, only when it is not In progress.
+  const tone = useRowExtra(item.path)?.tone ?? null;
+  const word = projectsLook.circles === "word" && tone !== null && item.status.trim().toLowerCase() !== "in progress" && lowerStatus(item.status) !== "stalled";
   return (
     <View style={styles.trail} testID="projects-trail">
+      {word && tone !== null ? <StatusPill value={item.status} tone={stopOf(item.status) === "paused" ? "unplaced" : tone} testID="projects-status-word" /> : null}
       {health.tone === "ok" ? null : (
         <Pill tone={health.tone} testID="projects-health">
           {health.label}
