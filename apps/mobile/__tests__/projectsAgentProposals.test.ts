@@ -17,8 +17,10 @@ import {
   proposalWords,
   proposalsOf,
   sameAsk,
+  settleAfterWrite,
   settleAnswerOf,
   type AgentProposal,
+  type SettleAnswer,
 } from "../features/console/files/folderPage/projects/agentProposals";
 import type { RankRow, RankStamp } from "../features/console/files/folderPage/projects/rankMoves";
 import { isFlagId, FLAGS } from "@context/shared/src/flags.cjs";
@@ -149,6 +151,33 @@ describe("sameAsk", () => {
     expect(sameAsk(proposal({ value: "3" }), proposal({ value: "2" }))).toBe(false);
     expect(sameAsk(proposal({ field: "owner", value: ["@bo"] }), proposal({ field: "owner", value: ["@bo"] }))).toBe(true);
     expect(sameAsk(proposal({ field: "owner", value: null }), proposal({ field: "owner", value: "" }))).toBe(false);
+  });
+});
+
+describe("settleAfterWrite", () => {
+  const answers = (...list: SettleAnswer[]) => {
+    let calls = 0;
+    return { settle: async () => list[Math.min(calls++, list.length - 1)]!, calls: () => calls };
+  };
+
+  test("a failure that may pass is tried once more, and only once", async () => {
+    const flaky = answers({ ok: false, why: "failed" }, { ok: true, mailed: false });
+    expect(await settleAfterWrite(flaky.settle)).toEqual({ ok: true, mailed: false });
+    expect(flaky.calls()).toBe(2);
+    const down = answers({ ok: false, why: "failed" });
+    expect(await settleAfterWrite(down.settle)).toEqual({ ok: false, why: "failed" });
+    expect(down.calls()).toBe(2);
+  });
+
+  test("a final answer is not retried", async () => {
+    for (const why of ["answered", "forbidden", "gone"] as const) {
+      const final = answers({ ok: false, why });
+      expect(await settleAfterWrite(final.settle)).toEqual({ ok: false, why });
+      expect(final.calls()).toBe(1);
+    }
+    const ok = answers({ ok: true, mailed: false });
+    await settleAfterWrite(ok.settle);
+    expect(ok.calls()).toBe(1);
   });
 });
 
