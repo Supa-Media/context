@@ -117,6 +117,14 @@ const BOOKKEEPING_TAIL = new WeakMap();
  * Changes whose audit entry is the whole point, so it lands before the answer and its failure fails the call: a routing
  * suggestion writes nothing else, and `suggestDestination.js` refuses to suggest what it could not record.
  */
+/**
+ * `activity.md` is not written while this is true (`projects/context-mcp-memory`, 2026-12-05): its editing history
+ * reached about 10 MB and every reportable write rewrote it, which filled the gateway isolate. The audit entry is still
+ * kept for every change, so `list_changes` has them all; only the 2-day `activity.md` view misses lines while paused.
+ * The suite turns it back on (`CONTEXT_ACTIVITY_NOTE=on`, `test/run.mjs`), so the note's own tests keep proving it.
+ */
+export const ACTIVITY_NOTE_PAUSED = globalThis.process?.env?.CONTEXT_ACTIVITY_NOTE !== "on";
+
 export const AUDITED_BEFORE_ANSWER = new Set(["route_suggestion"]);
 
 /**
@@ -142,6 +150,10 @@ function keepBookkeeping(store, auditKey, entry, change, as = null) {
     const named = bot === null ? change : { ...change, bot: bot.name };
     const audited = bot === null ? entry : { ...entry, actor_bot: bot.name, actor_bot_id: bot.bot };
     await run("record_audit", () => store.put(auditKey, JSON.stringify(audited)));
+    if (ACTIVITY_NOTE_PAUSED) {
+      console.log(JSON.stringify({ event: "activity_note_paused", action: String(change.action ?? "") }));
+      return;
+    }
     await run("record_activity", () => recordActivity(store, named));
   };
   if (typeof store.defer !== "function" || AUDITED_BEFORE_ANSWER.has(change.action)) return keep(true);
