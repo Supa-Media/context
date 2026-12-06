@@ -124,7 +124,8 @@ export function approvePlans(rows: readonly RankRow[], item: RankRow, proposal: 
     return [planSet(item, [[proposal.field, proposal.value]], `Approved ${changeWords(proposal)} for ${item.path}.`, `${item.path} already has that ${FIELD_WORDS[proposal.field]}.`)];
   }
   if (proposal.value === null) return rankPlans(renumber(rows, item.path, null, true), stamp);
-  const rank = typeof proposal.value === "string" && /^\d+$/.test(proposal.value.trim()) ? Number(proposal.value.trim()) : NaN;
+  // Read as the List reads a rank (`rankOf`: "3" or "#3"), so every rank the List can draw can be approved.
+  const rank = rankOf({ priority: proposal.value }) ?? NaN;
   if (!Number.isInteger(rank) || rank < 1) return [{ ok: false, problem: `${proposal.by ?? "The agent"} proposed a rank the List cannot place: ${shown(proposal.value)}.` }];
   // The rank the project takes is the place it lands among the others: before the one that holds that place now.
   const others = rows
@@ -136,6 +137,12 @@ export function approvePlans(rows: readonly RankRow[], item: RankRow, proposal: 
   const changes = renumber(rows, item.path, before, false);
   if (changes.length === 0) return [{ ok: false, problem: `${item.path} already has that rank.` }];
   return rankPlans(changes, stamp);
+}
+
+/** Whether two reads of a proposal ask for the same change (a newer proposal for the field merges into the same id). */
+export function sameAsk(a: Pick<AgentProposal, "field" | "value">, b: Pick<AgentProposal, "field" | "value">): boolean {
+  const text = (value: PropertyWriteValue) => (value === null ? null : typeof value === "string" ? value.trim() : value.join("\n"));
+  return a.field === b.field && text(a.value) === text(b.value);
 }
 
 /** Whether an Approve's writes are all "already has that": the note holds the value, so there is nothing to write. */

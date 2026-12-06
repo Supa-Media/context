@@ -43,7 +43,7 @@ const RULE = { prefix: "projects", vis: "team" };
 const NOTE = "projects/menu-costing.md";
 const BEFORE = "---\nstatus: to do\npriority: 5\nowner: \"@ada\"\n---\n# Menu costing\n\nPrice every dish.\n";
 
-const AGENT = { workspaceId: "wA", userId: "uSeyi", clientId: "claude", grantId: "gHermes", clientName: "Claude", flags: [PROPOSALS_FLAG] };
+const AGENT = { workspaceId: "wA", userId: "uAda", clientId: "claude", grantId: "gHermes", clientName: "Claude", flags: [PROPOSALS_FLAG] };
 const OTHER_AGENT = { ...AGENT, grantId: "gOther" };
 
 async function world(actor = AGENT, notes = []) {
@@ -114,12 +114,12 @@ test("an agent cannot approve or approve its own proposal: approval checks the a
     assert.ok(entry.tool !== "agent_proposals" || name === "withdraw", `${name} reaches agent_proposals`);
   }
   // The store refuses anything but the app's own client, whoever it says it is.
-  for (const person of [{ userId: "uSeyi", clientId: "claude" }, { userId: "uSeyi", clientId: "context_texts" }, { userId: "", clientId: "context_console" }, null]) {
+  for (const person of [{ userId: "uAda", clientId: "claude" }, { userId: "uAda", clientId: "context_texts" }, { userId: "", clientId: "context_console" }, null]) {
     assert.deepEqual(await settleProposal(store, held.id, { action: "approve", person }), { ok: false, why: "not_person" });
   }
   // And the app's door refuses an AI client's session, before anything is read.
   const asked = new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ id: held.id, action: "approve" }) });
-  const response = await handleProposals(asked, store, { actorClientId: "claude", actorUserId: "uSeyi", scope: "private", scopes: ["context:read", "context:write"] });
+  const response = await handleProposals(asked, store, { actorClientId: "claude", actorUserId: "uAda", scope: "private", scopes: ["context:read", "context:write"] });
   assert.equal(response.status, 403);
   assert.equal((await listProposals(store))[0].state, "pending");
   assert.equal(await read(store, NOTE), BEFORE);
@@ -133,7 +133,7 @@ test("a person in the app approves or declines; the decline keeps its reason", a
   await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 1") });
   await write(store, { path: NOTE, content: BEFORE.replace("owner: \"@ada\"", "owner: \"@bo\"") });
   const [owner, priority] = await listProposals(store);
-  const session = { actorClientId: "context_console", actorUserId: "uSeyi", workspaceId: "wA", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
+  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wA", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
   const post = (body, who = session) => handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify(body) }), store, who);
   const listed = await (await post({ folder: "projects" })).json();
   assert.deepEqual(listed.proposals.map((each) => each.field).sort(), ["owner", "priority"]);
@@ -168,7 +168,7 @@ test("another workspace cannot read a proposal: each workspace's proposals are i
   assert.deepEqual(await listProposals(theirs), []);
   assert.match(textOf(await callTool("agent_proposals", {}, theirs, "private")), /no proposals/);
   assert.deepEqual(await withdrawProposal(theirs, held.id, { actor: theirs.actor }), { ok: false, why: "not_found" });
-  const session = { actorClientId: "context_console", actorUserId: "uSeyi", workspaceId: "wB", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
+  const session = { actorClientId: "context_console", actorUserId: "uAda", workspaceId: "wB", scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set() };
   const response = await handleProposals(new Request("https://gateway.test/files/proposals", { method: "POST", body: JSON.stringify({ id: held.id, action: "approve" }) }), theirs, session);
   assert.equal(response.status, 404);
   assert.equal((await listProposals(mine))[0].state, "pending");

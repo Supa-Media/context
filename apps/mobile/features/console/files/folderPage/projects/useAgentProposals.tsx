@@ -37,8 +37,11 @@ export const proposalsLook: { fixture: ProposalsClient | null } = { fixture: nul
 
 export interface ProposalsView {
   readonly proposals: readonly AgentProposal[];
-  /** Whether it still waits (not answered, withdrawn or past its expiry), read fresh; null when that could not be read. */
-  readonly stillPending: (proposal: AgentProposal) => Promise<boolean | null>;
+  /**
+   * The proposal as it is now, read fresh: false when it no longer waits (answered, withdrawn or past its expiry),
+   * null when that could not be read. A newer proposal for the field keeps the id, so its value may have changed.
+   */
+  readonly stillPending: (proposal: AgentProposal) => Promise<AgentProposal | false | null>;
   readonly settle: (proposal: AgentProposal, action: "approve" | "decline", reason: string | null) => Promise<SettleAnswer>;
 }
 
@@ -90,14 +93,14 @@ export function useAgentProposals(
   );
 
   const stillPending = useCallback(
-    async (proposal: AgentProposal): Promise<boolean | null> => {
+    async (proposal: AgentProposal): Promise<AgentProposal | false | null> => {
       if (client === null) return null;
       const found = await client.list(folder);
       if (found === null) return null;
       setProposals(found);
       setHeld({ folder });
       const now = Date.now();
-      return found.some((each) => each.id === proposal.id && (each.expiresAt === null || each.expiresAt > now));
+      return found.find((each) => each.id === proposal.id && (each.expiresAt === null || each.expiresAt > now)) ?? false;
     },
     [client, folder],
   );
