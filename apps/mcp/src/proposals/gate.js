@@ -25,6 +25,7 @@ import { frontMatterBlock } from "../notes/format.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { PROPOSED_FIELDS } from "./fieldProposals.js";
+import { nameSays } from "../../../../packages/shared/src/texShared/folderJobInfo.cjs";
 
 export const PROPOSALS_FLAG = "projects.agent-proposals";
 // Both usual names, so a failed read of the folder jobs fails closed for either layout.
@@ -35,13 +36,36 @@ export function proposalsOn(actor) {
   return Array.isArray(actor?.flags) && actor.flags.includes(PROPOSALS_FLAG);
 }
 
-/** The folders whose notes are projects here: `projects/` and `1-projects/` always, and the folder doing the projects job if another. */
+/**
+ * The folders whose notes are projects here: `projects/` and `1-projects/` always, and the folder doing the projects
+ * job if another — with `known` false when the facts could not say which folder that is (the store serves no facts,
+ * the read threw, or the answer was not `served: true`).
+ *
+ * `known` is the difference between "this is not a project" and "nobody could tell". The two usual names fail closed
+ * on their own; every other layout the job answer covers is the job answer's alone.
+ */
 async function projectRoots(store) {
   const roots = new Set(DEFAULT_PROJECTS);
   const jobs = await factJobs(store).catch(() => null);
   const job = jobs?.jobs?.projects;
   if (typeof job === "string" && job !== "") roots.add(job.replace(/\/+$/, ""));
-  return [...roots];
+  return { roots: [...roots], known: jobs !== null };
+}
+
+/**
+ * The folders this path's own name claims the projects job for, read as the job is claimed in the first place
+ * (`folderJobInfo` `nameSays`: a leading number stripped, the job's few synonyms, and every job but the archive
+ * allowed to be nested). Used only where the facts could not answer, so the fallback agrees with the job answer
+ * rather than approximating it: `2-projects/`, `Active projects/` and a nested `work/projects/` are judged as they
+ * would be with the answer in hand, and a folder whose name claims nothing is still no project's.
+ */
+function rootsNamingProjects(path) {
+  const parts = path.split("/");
+  const roots = [];
+  for (let at = 0; at < parts.length - 1; at += 1) {
+    if (nameSays(parts[at])?.job === "projects") roots.push(parts.slice(0, at + 1).join("/"));
+  }
+  return roots;
 }
 
 const FRONT = new Set(FRONT_NOTES.map((name) => name.toLowerCase()));
@@ -86,7 +110,9 @@ export async function holdProjectFields(store, path, storedBody, next) {
   if (typeof storedBody !== "string" || typeof next !== "string") return none;
   // A sealed note's front matter is not readable here, so nothing in it is compared (`docs/decisions/encryption.md`).
   if (isEncryptedNote(storedBody) || isEncryptedNote(next)) return none;
-  if (!isProjectNote(path, await projectRoots(store))) return none;
+  // Where the facts could not name the projects folder, the folders' own names stand in (`rootsNamingProjects`).
+  const { roots, known } = await projectRoots(store);
+  if (!isProjectNote(path, known ? roots : [...roots, ...rootsNamingProjects(path)])) return none;
   const before = noteProperties(storedBody);
   const after = noteProperties(next);
   const held = [];

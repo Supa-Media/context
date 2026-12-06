@@ -545,3 +545,4 @@ test/mailRoleTo.test.mjs
 test/botHandover.test.mjs
 test/siteOn.test.mjs
 test/agentProposals.test.mjs
+test/proposalRoots.test.mjs
