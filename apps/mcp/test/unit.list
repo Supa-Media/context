@@ -115,6 +115,7 @@ test/cleanupPage.test.mjs
 test/searchHeldPasses.test.mjs
 test/workspaceSetup.test.mjs
 test/workspaceInvite.test.mjs
+test/workspaceMembers.test.mjs
 test/workspaceJoin.test.mjs
 test/dreamNow.test.mjs
 test/attention.test.mjs
@@ -425,6 +426,8 @@ test/areaRoutinesRoute.test.mjs
 test/botCursor.test.mjs
 test/botInbox.test.mjs
 test/botWake.test.mjs
+test/principals.test.mjs
+test/askStates.test.mjs
 test/botEvents.test.mjs
 test/botScorecard.test.mjs
 test/blankFields.test.mjs
@@ -511,6 +514,7 @@ test/answerReport.test.mjs
 test/botMailRules.test.mjs
 test/activitySplicedHeal.test.mjs
 test/activityConcurrentWrite.test.mjs
+test/activityPaused.test.mjs
 test/generatedRewriteRace.test.mjs
 test/commentTags.test.mjs
 test/commentPings.test.mjs
@@ -531,6 +535,9 @@ test/stagingPersona.test.mjs
 test/stagingDevelopers.test.mjs
 test/texContractDownloads.test.mjs
 test/peopleVsAgents.test.mjs
+test/mailBoard.test.mjs
+test/mailBoardPost.test.mjs
+test/projectStalls.test.mjs
 test/docAsks.test.mjs
 test/mailNamedReaders.test.mjs
 test/mailWakeWarning.test.mjs

@@ -10,7 +10,7 @@
  * card opens, and on a project's own page. The owner menu offered `Tess`, `Nora`,
  * `Nora Okafor` and "New value…", so one person had three spellings and
  * anybody could type a fourth. An owner is now somebody in the workspace, one
- * of the workspace's agents (optionally somebody's: `@shay's Claude`), or "any
+ * of the workspace's agents (optionally somebody's: `@shay's Ledger`), or "any
  * agent", with people found by a search the server runs — a workspace of a
  * hundred people is not a list to scroll.
  *
@@ -34,6 +34,7 @@ import { OWNER_SEARCH_DELAY_MS } from "../features/console/files/folderPage/Owne
 import type { ListNote } from "../features/console/files/listBlock/model";
 import { ANY_AGENT, localOwnerSearch, ownerRows, ownersInUse, type OwnerResults } from "../features/console/files/owners";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
+import { clearBots, setBots } from "../features/console/faces/botIdentity";
 
 const roots: (() => void)[] = [];
 
@@ -45,6 +46,11 @@ function windowOf(width: number, height: number) {
 
 beforeEach(() => {
   windowOf(1280, 800);
+  // The workspace's bots: the agents a folder offers while none is declared (Seyi, 2026-12-03: never a model's name).
+  setBots([
+    { name: "Ledger", keys: ["ledger"] },
+    { name: "Scout", keys: ["scout"] },
+  ]);
   forgetViews();
   // A view another test switched to is remembered here; each test starts on the page's own.
   try {
@@ -57,7 +63,10 @@ function unmountAll() {
   while (roots.length > 0) roots.pop()!();
   document.body.innerHTML = "";
 }
-afterEach(unmountAll);
+afterEach(() => {
+  unmountAll();
+  clearBots();
+});
 
 const strip = (text: string | null | undefined): string => (text ?? "").replace(/[\u2066-\u2069]/g, "");
 
@@ -102,7 +111,7 @@ function server(asked: Asked[], suggests = false) {
     const people = MEMBERS.filter((name) => name.toLowerCase().includes(q))
       .sort((a, b) => preferred(a) - preferred(b) || a.localeCompare(b))
       .map((value) => ({ value, isMe: value === "Tess" }));
-    return { people, agents: "claude".includes(q) ? ["Claude"] : [], truncated: false, suggests };
+    return { people, agents: "ledger".includes(q) ? ["Ledger"] : [], truncated: false, suggests };
   };
 }
 
@@ -218,7 +227,7 @@ describe("the owner picker in the side panel", () => {
     await settle();
     expect(all("owner-picker")).toHaveLength(1);
     expect(all("menu-root")).toHaveLength(0);
-    expect(options()).toEqual(["Nora Okafor", "Tess (you)", "John Adé", "Claude›", "Codex›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["Nora Okafor", "Tess (you)", "John Adé", "Ledger›", "Scout›", "Any agentWhichever picks it up"]);
     expect(strip(one("owner-picker").textContent)).not.toContain("New value");
 
     await press(all("owner-picker-option")[0]);
@@ -268,7 +277,7 @@ describe("the owner picker in the side panel", () => {
     await mount(entry("folder", "projects"), PROJECTS, host([], null));
     await addOwner("loose");
     await settle();
-    expect(options()).toEqual(["Demo Person", "Claude›", "Codex›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["Demo Person", "Ledger›", "Scout›", "Any agentWhichever picks it up"]);
   });
 });
 
@@ -278,13 +287,13 @@ describe("an agent owner", () => {
     await mount(entry("folder", "projects"), PROJECTS, host(writes, []));
     await addOwner("loose");
     await settle();
-    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Claude›")!);
+    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Ledger›")!);
     expect(writes).toEqual([]);
-    expect(strip(one("owner-picker-step").textContent)).toBe("Whose Claude?");
+    expect(strip(one("owner-picker-step").textContent)).toBe("Whose Ledger?");
     await settle();
-    expect(options()).toEqual(["Just Claudeanyone’s", "Nora Okafor's Claude", "Tess's Claudeyou", "John Adé's Claude"]);
+    expect(options()).toEqual(["Just Ledgeranyone’s", "Nora Okafor's Ledger", "Tess's Ledgeryou", "John Adé's Ledger"]);
     await press(all("owner-picker-option")[1]);
-    expect(writes).toEqual([["projects/loose.md", "owner", "Nora Okafor's Claude"]]);
+    expect(writes).toEqual([["projects/loose.md", "owner", "Nora Okafor's Ledger"]]);
     expect(all("owner-picker")).toHaveLength(0);
   });
 
@@ -293,14 +302,14 @@ describe("an agent owner", () => {
     await mount(entry("folder", "projects"), PROJECTS, host(writes, []));
     await addOwner("loose");
     await settle();
-    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Codex›")!);
+    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Scout›")!);
     await press(one("owner-picker-back"));
     expect(all("owner-picker-step")).toHaveLength(0);
-    expect(options()).toContain("Codex›");
-    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Codex›")!);
+    expect(options()).toContain("Scout›");
+    await press(all("owner-picker-option").find((node) => strip(node.textContent) === "Scout›")!);
     await settle();
     await press(all("owner-picker-option")[0]);
-    expect(writes).toEqual([["projects/loose.md", "owner", "Codex"]]);
+    expect(writes).toEqual([["projects/loose.md", "owner", "Scout"]]);
   });
 
   test("a new agent is typed once, kept in the projects folder's front note, then asked whose", async () => {
@@ -312,7 +321,7 @@ describe("an agent owner", () => {
     await type("Cursor");
     await press(one("owner-picker-add"));
     await act(async () => {});
-    expect(writes).toEqual([["projects/about.md", "agents", "Claude, Codex, Cursor"]]);
+    expect(writes).toEqual([["projects/about.md", "agents", "Ledger, Scout, Cursor"]]);
     expect(strip(one("owner-picker-step").textContent)).toBe("Whose Cursor?");
     await settle();
     await press(all("owner-picker-option")[0]);
@@ -321,7 +330,7 @@ describe("an agent owner", () => {
 
   test("is marked as an agent on its List row and its card, a person is not", async () => {
     const notes: ListNote[] = [
-      { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "@shay's Claude" }, heading: "Website" },
+      { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "@shay's Ledger" }, heading: "Website" },
       { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Tess" }, heading: "App" },
     ];
     const page = host([], []);
@@ -330,16 +339,16 @@ describe("an agent owner", () => {
     // An AI helper's face is the robot; a person's is their initials.
     for (const of of [listRow, card]) {
       if (of === card) await press(one("folder-view-board"));
-      expect(of(of === card ? "Website" : "web").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
-      expect(of(of === card ? "App" : "app").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(0);
-      expect(of(of === card ? "App" : "app").querySelectorAll('[data-testid="owner-face-person"]')).toHaveLength(1);
+      expect(of("Website").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
+      expect(of("App").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(0);
+      expect(of("App").querySelectorAll('[data-testid="owner-face-person"]')).toHaveLength(1);
     }
   });
 
   test("that noted its thread is still the robot, and shown by name", async () => {
     const notes: ListNote[] = [
-      { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Claude (faster CI/CD project thread)" }, heading: "Website" },
-      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Nora's Codex (release thread)" }, heading: "App" },
+      { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Ledger (faster CI/CD project thread)" }, heading: "Website" },
+      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Nora's Scout (release thread)" }, heading: "App" },
     ];
     const page = host([], []);
     page.source.load = async () => ({ notes, complete: true });
@@ -348,9 +357,9 @@ describe("an agent owner", () => {
     const web = one("task-panel-owners");
     expect(web.querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
     expect(web.querySelectorAll('[data-testid="owner-face-person"]')).toHaveLength(0);
-    expect(strip(web.textContent)).toBe("Claude");
+    expect(strip(web.textContent)).toBe("Ledger");
     await press(card("App"));
-    expect(strip(one("task-panel-owners").textContent)).toBe("Nora's Codex");
+    expect(strip(one("task-panel-owners").textContent)).toBe("Nora's Scout");
     expect(one("task-panel-owners").querySelectorAll('[data-testid="owner-face-agent"]')).toHaveLength(1);
   });
 });
@@ -394,7 +403,7 @@ describe("the suggested owner", () => {
     await settle();
     await act(async () => {});
     expect(askedAbout).toEqual(["projects/loose.md"]);
-    expect(options()).toEqual(["John AdéNamed in the note", "Nora Okafor", "Tess (you)", "Claude›", "Codex›", "Any agentWhichever picks it up"]);
+    expect(options()).toEqual(["John AdéNamed in the note", "Nora Okafor", "Tess (you)", "Ledger›", "Scout›", "Any agentWhichever picks it up"]);
     expect(strip(one("owner-picker").textContent)).toContain("Suggested");
     await press(all("owner-picker-option")[0]);
     expect(writes).toEqual([["projects/loose.md", "owner", "John Adé"]]);
@@ -434,7 +443,7 @@ describe("the owner on a project's own page", () => {
 });
 
 describe("what the picker offers, as data", () => {
-  const results: OwnerResults = { people: [{ value: "Tess", isMe: false }], agents: ["Codex"], truncated: false };
+  const results: OwnerResults = { people: [{ value: "Tess", isMe: false }], agents: ["Scout"], truncated: false };
 
   test("the owners in use, most used first, then most recent", () => {
     const notes = [
@@ -449,17 +458,17 @@ describe("what the picker offers, as data", () => {
 
   test("a task with several owners counts each of them", () => {
     const notes = [
-      { properties: { owner: ["Tess", "Claude"] }, updatedAt: 3 },
+      { properties: { owner: ["Tess", "Ledger"] }, updatedAt: 3 },
       { properties: { owner: "Tess" }, updatedAt: 1 },
       { properties: { owner: ["tess", " "] }, updatedAt: 2 },
     ];
-    expect(ownersInUse(notes)).toEqual(["Tess", "Claude"]);
+    expect(ownersInUse(notes)).toEqual(["Tess", "Ledger"]);
   });
 
   test("a known owner is checked in place; an unknown one leads, marked", () => {
     expect(ownerRows("", "tess", results).filter((row) => row.kind === "choice" && row.checked)).toHaveLength(1);
     expect(ownerRows("", "Bob", results)[0]).toEqual({ kind: "choice", value: "Bob", label: "Bob", detail: "Not a member", checked: true });
-    expect(ownerRows("", "codex", results).some((row) => row.kind === "choice" && row.detail === "Not a member")).toBe(false);
+    expect(ownerRows("", "scout", results).some((row) => row.kind === "choice" && row.detail === "Not a member")).toBe(false);
   });
 
   test("nothing is offered as a choice before the search answers, but the old owner is not called a stranger", () => {

@@ -43,6 +43,8 @@ export const makeStyles = (colors: Colors) =>
     rowOn: { backgroundColor: colors.rowSelected },
     rowText: { gap: 2, minWidth: 0 },
     rowTop: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    // The board's pin sits against its title, not at the title-to-time gap.
+    pin: { marginRight: -space.x1 },
     grow: { flexGrow: 1, flexShrink: 1 },
     name: { fontWeight: "600" },
     combinedWord: { color: colors.accentText },

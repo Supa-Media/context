@@ -174,6 +174,8 @@ describe("handles, never addresses", () => {
 });
 
 describe("which agents are offered", () => {
+  // The starting list is empty: the app offers the workspace's bots in its place, never a model's name.
+  // Sabotage: Claude and Codex back in DEFAULT_AGENTS fails this.
   test("the starting list, never the clients connected to the workspace", async () => {
     const { t, owner, workspaceId } = await team();
     // A connected client — Claude or the Sentry incident inbox alike — is not an owner anybody picks.
@@ -181,8 +183,8 @@ describe("which agents are offered", () => {
     await client(t, "c-cursor", "Cursor");
     await seedGrant(t, workspaceId, owner, "c-sentry", "a".repeat(64));
     await seedGrant(t, workspaceId, owner, "c-cursor", "b".repeat(64));
-    expect((await search(t, owner, workspaceId, "")).agents).toEqual(["Claude", "Codex"]);
-    expect((await search(t, owner, workspaceId, "cla")).agents).toEqual(["Claude"]);
+    expect((await search(t, owner, workspaceId, "")).agents).toEqual([]);
+    expect((await search(t, owner, workspaceId, "cla")).agents).toEqual([]);
     expect((await search(t, owner, workspaceId, "sentry")).agents).toEqual([]);
     expect((await search(t, owner, workspaceId, "cursor")).agents).toEqual([]);
   });
@@ -196,7 +198,7 @@ describe("which agents are offered", () => {
         prefer: [],
         ...(agents === undefined ? {} : { agents }),
       });
-    expect((await candidates()).agents).toEqual(["Claude", "Codex"]);
+    expect((await candidates()).agents).toEqual([]);
     expect((await candidates(["Claude", "Cursor", "cursor", " ", "Evil\nstatus: done\u0000 Agent"])).agents).toEqual([
       "Claude",
       "Cursor",

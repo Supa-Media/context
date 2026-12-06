@@ -4,7 +4,7 @@
  */
 
 import { commentKey, commentsFor, dayGroupOf, type CommentInboxItem, type InboxTab } from "./commentInbox";
-import type { Conversation, MailGroup } from "./model";
+import { pinnedGroup, type Conversation, type MailGroup } from "./model";
 
 export type InboxEntry =
   | { readonly kind: "mail"; readonly key: string; readonly at: string; readonly conversation: Conversation }
@@ -24,12 +24,14 @@ export function fromMailGroups(groups: readonly MailGroup[]): InboxGroup[] {
   return groups.map((group) => ({ key: group.key, title: group.title, entries: group.conversations.map(mailEntry) }));
 }
 
-/** The All tab: every conversation and comment, newest first, under Today and Earlier. */
+/** The All tab: the board pinned first, then every conversation and comment, newest first, under Today and Earlier. */
 export function allGroups(conversations: readonly Conversation[], items: readonly CommentInboxItem[], now: number = Date.now()): InboxGroup[] {
-  const entries = [...conversations.map(mailEntry), ...items.map(commentEntry)].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+  // The board is pinned above Today and Earlier (`model.ts`).
+  const pinned = fromMailGroups(pinnedGroup(conversations.filter((each) => each.pinned === true)));
+  const entries = [...conversations.filter((each) => each.pinned !== true).map(mailEntry), ...items.map(commentEntry)].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
   const today = entries.filter((each) => dayGroupOf(each.at, now) === "Today");
   const earlier = entries.filter((each) => dayGroupOf(each.at, now) !== "Today");
-  const out: InboxGroup[] = [];
+  const out: InboxGroup[] = [...pinned];
   if (today.length > 0) out.push({ key: "today", title: "Today", entries: today });
   if (earlier.length > 0) out.push({ key: "earlier", title: "Earlier", entries: earlier });
   return out;

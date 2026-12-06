@@ -49,7 +49,7 @@ export const MAX_PER_BOT = 50;
 /** Bots whose last check-in is kept; anyone who may read can check in under a name, so the oldest go first. */
 export const MAX_CHECKS = 200;
 /** `doc`: an ask written in a note's body or a comment, `@bot` with a time (agent mail v2 change 6, `docAsks.js`). */
-export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine", "comment", "doc"]);
+export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine", "comment", "doc", "board"]);
 
 /**
  * Whether an inbox row is owed an answer by its bot, the one rule every count reads (counts, check, the scorecard's
@@ -58,6 +58,7 @@ export const BOT_INBOX_KINDS = Object.freeze(["mail", "routine", "comment", "doc
  * `addressed` was (null) falls back to its `ask` flag.
  */
 export function isOwedAsk(row) {
+  if (row?.kind === "board") return false;
   if (row === null || typeof row !== "object") return false;
   if (row.kind === "routine" || row.kind === "comment" || row.kind === "doc") return true;
   if (row.kind !== "mail") return false;
@@ -65,6 +66,15 @@ export function isOwedAsk(row) {
   if (row.addressed === "one") return true;
   if (row.addressed === null || row.addressed === undefined) return Number(row.ask ?? 0) === 1;
   return false;
+}
+
+/**
+ * Whether a row is kept and listed in its bot's check: every owed ask, and a mention on the workspace board
+ * (`boardWatch.js`, agent mail v2 change 10: "an @mention creates an inbox item only for a bot that could read the
+ * post"). A board post is an FYI, so its item is listed but never owed: no count, no wake, no escalation or dead letter.
+ */
+export function isListed(row) {
+  return row?.kind === "board" || isOwedAsk(row);
 }
 
 /**
@@ -163,7 +173,7 @@ const mailKindOf = (row) => (row.kind === "routine" ? "routine" : Number(row.ask
  * Whether a line in `thread` answers this row: a mail ask only in its own thread (change 2); a routine, a comment
  * item and a legacy row (one per note, kept before threads) by any line in the note, as before. No thread: any row.
  */
-const answeredIn = (thread) => (row) => thread === null || row.kind !== "mail" || Number(row.legacy ?? 0) === 1 || row.thread_key === thread;
+const answeredIn = (thread) => (row) => thread === null || (row.kind !== "mail" && row.kind !== "board") || Number(row.legacy ?? 0) === 1 || row.thread_key === thread;
 
 /**
  * `{add, clear, closeAsk, closeThread, close, read, clearRoutines, check, seen, lastCheck, checks, counts, events}` over
@@ -209,11 +219,11 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       // A new line is to one bot or to everyone; only a row kept before `addressed` was may be null.
       const mailAddressed = kind === "mail" ? (addressed === "one" ? "one" : "everyone") : null;
       const askFlag = ask === true || addressed === "one" ? 1 : 0;
-      const itemThread = (kind === "comment" || kind === "mail" || kind === "doc") ? threadOf(thread) : null;
+      const itemThread = (kind === "comment" || kind === "mail" || kind === "doc" || kind === "board") ? threadOf(thread) : null;
       // A doc ask is one row per line or comment it was read from (`docAsks.js`), keyed by that, not by a mail thread.
       const rowThreadKey = kind === "doc" ? String(threadKey ?? "") : itemThread ?? "";
       const dueAt = Number.isFinite(due) ? Number(due) : null;
-      if (isOwedAsk({ kind, note, addressed: mailAddressed, ask: askFlag })) {
+      if (isListed({ kind, note, addressed: mailAddressed, ask: askFlag })) {
         sql.exec(
           "INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due), seat = COALESCE(excluded.seat, ws_bot_asks.seat)",
           name,
@@ -287,7 +297,7 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
       if (!Number.isFinite(at)) return { closed: 0 };
       const key = keyOf(noteId, note);
       const wanted = threadOf(thread);
-      const closing = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE note_key = ? AND kind = 'mail' AND at <= ?", key, at)).filter((row) => row.thread_key === (wanted ?? "") || (Number(row.legacy ?? 0) === 1 && row.thread_key === ""));
+      const closing = all(sql.exec("SELECT rowid AS id, * FROM ws_bot_asks WHERE note_key = ? AND kind IN ('mail', 'board') AND at <= ?", key, at)).filter((row) => row.thread_key === (wanted ?? "") || (Number(row.legacy ?? 0) === 1 && row.thread_key === ""));
       for (const row of closing) {
         drop(row);
         events.record({ bot: row.bot, event: "closed", noteKey: key, note: row.note, mailKind: Number(row.ask ?? 0) === 1 ? "ask" : "note", by: "thread", at: now() });
@@ -345,9 +355,9 @@ export function botInbox(sql, { rows = null, now = Date.now } = {}) {
           drop(row);
           continue;
         }
-        if (!sees(path) || !isOwedAsk({ ...row, note: path })) continue;
+        if (!sees(path) || !isListed({ ...row, note: path })) continue;
         const legacy = Number(row.legacy ?? 0) === 1;
-        const threaded = (row.kind === "comment" || row.kind === "mail" || row.kind === "doc") && typeof row.thread === "string" && row.thread !== "";
+        const threaded = (row.kind === "comment" || row.kind === "mail" || row.kind === "doc" || row.kind === "board") && typeof row.thread === "string" && row.thread !== "";
         const due = row.due === null || row.due === undefined ? null : Number(row.due);
         // An ask handed over from another bot says so, and why (`botHandover.js`): names only.
         const handed = typeof row.handed_from === "string" && row.handed_from !== "" ? { handedFrom: row.handed_from, handedWhy: row.handed_why ?? null } : {};

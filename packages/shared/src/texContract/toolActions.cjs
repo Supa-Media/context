@@ -158,6 +158,11 @@ const ACTIONS = {
       summary: "Invite people into a shared workspace the person owns; they are emailed once the person says yes.",
       take: plain,
     },
+    members: {
+      tool: "manage_members",
+      summary: "A shared workspace's members, for its owner: op list (emails: true only when asked), set_role (who, role editor or member), remove (who; read back, then confirm after the owner's yes) or cancel_invite (who); co-owners stay in the app.",
+      take: plain,
+    },
     join: {
       tool: "join_workspace",
       summary: "List the workspaces the person was invited to, or join or decline one (workspace, answer) on their own yes or no.",

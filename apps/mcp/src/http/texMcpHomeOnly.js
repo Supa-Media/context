@@ -36,7 +36,7 @@ import { translateV2Params } from "../tools/v2/translate.js";
 /** Tools such a chat never runs, whoever asks: each publishes, shares, changes who sees something or invites. */
 export const HOME_ONLY_REFUSED = Object.freeze([
   "set_visibility", "set_folder_visibility", "set_encryption", "rotate_encryption_keys", "create_link", "revoke_link",
-  "vault_share_link", "invite_member", "join_workspace", "apply_layout", "migrate_storage_layout",
+  "vault_share_link", "invite_member", "manage_members", "join_workspace", "apply_layout", "migrate_storage_layout",
 ]);
 
 /** A note tool's arguments such a chat never passes. */

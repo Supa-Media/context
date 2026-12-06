@@ -169,7 +169,7 @@ export function projectsStore(options: {
         { value: "@ada", name: "Ada", isMe: false },
         { value: "@bo", name: "Bo", isMe: false },
       ],
-      agents: ["Claude"],
+      agents: ["Scout"],
       truncated: false,
     }),
     ...(options.canWrite

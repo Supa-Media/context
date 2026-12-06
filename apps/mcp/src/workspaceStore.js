@@ -59,6 +59,8 @@ import { docAsksWatch } from "./workspaceStore/docAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
+import { boardWatch } from "./workspaceStore/boardWatch.js";
+import { projectStallWatch } from "./workspaceStore/projectStalls.js";
 import { commentEmailFor } from "./workspaceStore/commentEmailWire.js";
 import { formRowsWatch } from "./workspaceStore/formRows.js";
 import { bugRoutes } from "./workspaceStore/bugRoutes.js";
@@ -107,7 +109,7 @@ export class WorkspaceStore {
       // An owed member write waits its retry, whatever Tex arms the one alarm for.
       // So does an index build with changes still waiting (`workspaceStore/indexBuild.js`): the earlier of the two.
       const otherWake = () => {
-        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
+        const times = [store.members.pending().length > 0 || store.mirror.count() > 0 ? Date.now() + REACH_RETRY_MS : null, store.indexBuild.wake(), store.areaRoutines?.wake() ?? null, store.botWake?.wake() ?? null, store.projectStalls?.wake() ?? null, store.commentEmail?.wake() ?? null, store.formRows?.wake() ?? null];
         const set = times.filter((at) => typeof at === "number");
         return set.length === 0 ? null : Math.min(...set);
       };
@@ -130,6 +132,9 @@ export class WorkspaceStore {
     let routines = null;
     // And rows landing in a form's answer sheet, for the owner's Tex (`workspaceStore/formRows.js`).
     let formRows = null;
+    // And the workspace board's mentions, and project stall alerts (`workspaceStore/boardWatch.js`, `projectStalls.js`).
+    let board = null;
+    let stalls = null;
     const objects = texObjects(sql, {
       onPut: (key, change) => {
         countNoteWrite(this.env, this.state.id?.toString?.(), key, change);
@@ -137,6 +142,8 @@ export class WorkspaceStore {
         commentTags?.noted(key, change);
         docAsks?.noted(key, change);
         routines?.noted(key, change);
+        board?.noted(key, change);
+        stalls?.noted(key, change);
         formRows?.noted(key, change);
       },
     });
@@ -248,14 +255,20 @@ export class WorkspaceStore {
       objects,
       facts: store.facts,
       routines,
+      // Resolves the webhook's `{ok, status, hook?}`, or null when the control plane can't be reached: an ask's state
+      // reads it (`askStates.js`), so a non-2xx is retried with backoff instead of counted delivered.
       tell: (message) => {
         const workspaceId = rows.workspaceId();
-        if (workspaceId === null) return;
+        if (workspaceId === null) return null;
         store.botWake.told();
         const sent = createControlPlane(this.env)
           .botMail(workspaceId, message)
-          .catch((error) => log("bot_mail_failed", { workspaceId, reason: String(error?.reason ?? "unknown") }));
+          .catch((error) => {
+            log("bot_mail_failed", { workspaceId, reason: String(error?.reason ?? "unknown") });
+            return null;
+          });
         this.state.waitUntil?.(sent);
+        return sent;
       },
     });
     store.botMail = botMail;
@@ -282,6 +295,22 @@ export class WorkspaceStore {
       },
       tell: (message) => void tellBot(message),
     });
+    const areasRootNow = () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null;
+    const sees = (who, path) => handleSees(store, pings, who, path);
+    board = boardWatch(sql, { rows, objects, facts: store.facts, bots: () => routines.bots, inbox: () => routines.inbox, sees, areasRoot: areasRootNow, tell: (message) => void tellBot(message) });
+    stalls = projectStallWatch(sql, {
+      rows,
+      objects,
+      facts: store.facts,
+      bots: () => routines.bots,
+      inbox: () => routines.inbox,
+      sees,
+      tell: (message) => void tellBot(message),
+      projectsRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.projects ?? (rows.byPath("projects")?.kind === "folder" ? "projects" : null),
+      areasRoot: areasRootNow,
+      arm: () => this.tex().arm(),
+    });
+    store.projectStalls = stalls;
     docAsks = docAsksWatch(sql, { rows, objects, inbox: () => routines.inbox, bots: () => routines.bots });
     store.docAsks = docAsks;
     this.store = store;
@@ -292,6 +321,8 @@ export class WorkspaceStore {
       // A new mail note's row lands after its bytes: its first line is told then (`botMail.js`).
       botMail.treeChanged(change);
       commentTags.treeChanged(change);
+      board.treeChanged(change);
+      stalls.treeChanged(change);
       docAsks.treeChanged(change);
     };
     this.tree = tree;
@@ -383,6 +414,15 @@ export class WorkspaceStore {
         store.botWake.run();
       } catch (error) {
         console.log(JSON.stringify({ event: "bot_wake_failed", reason: String(error?.name ?? "Error") }));
+      }
+    }
+    // Project stall alerts that are due (`workspaceStore/projectStalls.js`); a failure is a code, never a path.
+    const stallWake = store.projectStalls.wake();
+    if (stallWake !== null && stallWake <= Date.now()) {
+      try {
+        store.projectStalls.run();
+      } catch (error) {
+        console.log(JSON.stringify({ event: "project_stalls_failed", reason: String(error?.name ?? "Error") }));
       }
     }
     // The comment email digest that is owed now (`workspaceStore/commentEmailRun.js`); a failure waits its retry.

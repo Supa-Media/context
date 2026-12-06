@@ -1,0 +1,78 @@
+# Read recent Convex production logs, redacted, for Workhorse and Bug Basher.
+#
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG. The production
+# deploy key can read function output, arguments and identifiers that belong
+# in the Convex dashboard, not here. The script this job runs prints only a
+# redacted line per event (time, function, kind, status, duration, and a
+# scrubbed error first line). Message bodies never reach this log. The key
+# is passed through `env:` — the house way a secret reaches a step — and the
+# script strips it from any CLI output before a byte is written.
+#
+# Manual only, and only from main: the key lives in the `production`
+# environment, whose branch policy is `main` and `prod-deploy/*`. A branch
+# run cannot see the key, which is what we want. There is no `pull_request`
+# or `push` trigger, so unreviewed code cannot call production, and the job
+# itself is not a deploy (`convex logs` is not `convex deploy`).
+#
+# Inputs reach the script as environment variables, never interpolated into
+# the `run:` text — GitHub would substitute them before bash saw the line.
+# The allowed Convex subcommand is hard-coded in the script. History and
+# minutes are bounded integers; the optional function filter is applied
+# after the CLI returns and is never a CLI argument. Nothing here can run a
+# mutation, a deploy, `env set`, an import or an export.
+#
+# No monorepo install: the script calls `npx convex@1.31.3` (the version
+# this repository pins) and needs only Node. ubuntu-latest, five-minute
+# cap, so a dispatch stays inside the December CI budget.
+name: Convex prod logs
+
+on:
+  workflow_dispatch:
+    inputs:
+      history:
+        description: "How many recent log events to fetch (1-200). Default 100."
+        required: false
+        default: "100"
+        type: string
+      minutes:
+        description: "Time limit for the Convex CLI call, in minutes (1-4). Default 2."
+        required: false
+        default: "2"
+        type: string
+      function:
+        description: "Optional function-name filter (letters, numbers, and _ / : . - only)."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: convex-prod-logs
+  cancel-in-progress: false
+
+jobs:
+  logs:
+    name: Read recent production logs
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Fetch and print redacted production logs
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          COMMAND: logs
+          HISTORY: ${{ inputs.history }}
+          MINUTES: ${{ inputs.minutes }}
+          FUNCTION: ${{ inputs.function }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/convex-readonly.mjs

@@ -40,11 +40,11 @@ export const NOTES: ListNote[] = [
   note("overview.md", { status: "in progress" }, 1, "Café opening"),
   note("lease.md", { status: "to do", priority: "p0", owner: "@nora", tags: ["Setup"], due: "2020-10-02" }, 5, "Sign the lease"),
   note("photos.md", { status: "to do", priority: "p2" }, 9, "Take photos for the menu"),
-  note("post.md", { status: "to do", priority: "p3", owner: "Claude", tags: ["Writing"] }, 7, "Write the opening-day post"),
+  note("post.md", { status: "to do", priority: "p3", owner: "Scout", tags: ["Writing"] }, 7, "Write the opening-day post"),
   note("later.md", { status: "backlog" }, 3, "Loyalty cards"),
   note("kitchen/overview.md", { status: "in progress", priority: "p1", owner: ["@tess", "@nora"], tags: ["Kitchen", "Suppliers"] }, 6, "Get the kitchen ready"),
   note("kitchen/oven.md", { status: "finished", owner: "@tess" }, 6, "Order the oven"),
-  note("kitchen/fridge.md", { status: "finished", owner: "Claude" }, 6, "Compare fridge prices"),
+  note("kitchen/fridge.md", { status: "finished", owner: "Scout" }, 6, "Compare fridge prices"),
   note("kitchen/inspection.md", { status: "to do" }, 6, "Book the health inspection"),
   note("kitchen/layout.md", {}, 6, "Kitchen layout sketch"),
   note("opened.md", { status: "finished" }, 2, "Open the doors"),
@@ -115,7 +115,7 @@ export function host(
         const text = bodies[path];
         return text === undefined ? null : { text, encrypted: false };
       },
-      searchOwners: async () => ({ people: [{ value: "@tess", name: "Tess", isMe: false }, { value: "@nora", name: "Nora", isMe: true }], agents: ["Claude"], truncated: false }),
+      searchOwners: async () => ({ people: [{ value: "@tess", name: "Tess", isMe: false }, { value: "@nora", name: "Nora", isMe: true }], agents: ["Scout"], truncated: false }),
       ...(writes === null
         ? {}
         : {

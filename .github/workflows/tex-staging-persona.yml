@@ -12,15 +12,16 @@ name: Tex staging persona
 #            Convex and the persona and developers from the gateway, so every staging door refuses everyone again.
 #   developers         push TEX_STAGING_DEVELOPERS (secret, from 1Password: "<user id> <workspace id>" pairs,
 #                      comma-separated) to Convex and the gateway. Unset, no developer reaches staging.
+#   status   print where the persona's storage stands: statuses and error codes only, never an id (`status` query).
 #   developers-off     the developers' kill switch: remove TEX_STAGING_DEVELOPERS from both, leaving the persona.
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "env, persona, off (the revert), developers, or developers-off (their kill switch)."
+        description: "env, persona, off (the revert), developers, developers-off (their kill switch), or status (read only)."
         type: choice
-        options: [env, persona, off, developers, developers-off]
+        options: [env, persona, off, developers, developers-off, status]
         default: env
 
 permissions:
@@ -140,3 +141,12 @@ jobs:
           (cd apps/convex && npx convex env remove TEX_STAGING_DEVELOPERS >/dev/null 2>&1 || true)
           (cd apps/mcp && pnpm exec wrangler secret delete TEX_STAGING_DEVELOPERS --env="" --config wrangler.toml --force >/dev/null 2>&1 || true)
           echo "TEX_STAGING_DEVELOPERS removed from Convex and the gateway"
+
+      - name: Say where the persona's storage stands (statuses and error codes only)
+        if: ${{ inputs.mode == 'status' }}
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          npx convex run functions/texStagingPersona:status '{}' 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY"

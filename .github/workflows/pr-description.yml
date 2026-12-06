@@ -46,6 +46,8 @@ jobs:
           BEFORE: ${{ github.event.changes.body.from }}
           AFTER: ${{ github.event.pull_request.body }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The script re-runs only if HEAD_SHA is still this pull request's head (#306).
+          PR: ${{ github.event.pull_request.number }}
         run: node scripts/pr-description.mjs
 
   public-values:

@@ -389,6 +389,15 @@ it lapses), or when anyone switched auto-merge off on it before. That last
 event is how a person says "not yet", and the workflow never overrides it.
 Removing the hold label turns auto-merge on.
 
+Auto-merge that is on but never fires is merged by the same sweep (Bug
+Basher, 2026-12-06, after context#306 and tex#517 sat clean and green with
+auto-merge on, and re-enabling it answered 422 "clean status"). A pull
+request with auto-merge on, unheld, `mergeable_state` `clean`, whose every
+required check on main's branch protection has been green for 10 minutes or
+more, is squash-merged at the head sha that was checked. A required check
+that is missing, running or not green, or a protection list that cannot be
+read, merges nothing. `scripts/auto-merge-sweep.test.mjs` holds it.
+
 It enables auto-merge with `GH_ADMIN_TOKEN`, because a merge made by
 `github.token` starts no workflow, so staging would not deploy. That token
 must never reach branch code (`packages/sandbox/src/trust.mjs`), so the

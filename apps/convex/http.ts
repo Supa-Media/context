@@ -904,6 +904,7 @@ http.route({ path: "/gateway/workspaces/layout", method: "POST", handler: gatewa
 http.route({ path: "/gateway/workspaces/connect-google", method: "POST", handler: gatewayWorkspacesConnectGoogle });
 http.route({ path: "/gateway/workspaces/invite", method: "POST", handler: gatewayWorkspacesInvite });
 http.route({ path: "/gateway/workspaces/invitations", method: "POST", handler: gatewayWorkspacesInvitations });
+http.route({ path: "/gateway/workspaces/members", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayWorkspacesMembersHandler) }); // an owner's members, through an agent (`functions/gatewayMembers.ts`)
 http.route({ path: "/gateway/access/profiles", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessProfilesHandler) }); // names for a workspace object's members (`functions/accessProfiles.ts`)
 http.route({ path: "/gateway/access/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayAccessMirrorHandler) }); // Convex written behind an object's access write (`functions/accessMirror.ts`)
 http.route({ path: "/gateway/rows/mirror", method: "POST", handler: gatewayRoute(workspaceRoutes.gatewayRowsMirrorHandler) }); // Convex written behind an object's note writes (`functions/objectRowsMirror.ts`)
