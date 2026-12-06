@@ -134,6 +134,36 @@ test("the refusals apply only to a session marked a staging developer", () => {
   assert.notEqual(stagingDeveloperActionRefusal({ name: "tex_chat_home" }, { stagingDeveloper: true }), null);
 });
 
+// Bug Basher's check of Billy's condition 2 (2026-12-05): each of these came back allowed while any write_note passed.
+test("a developer's write_note passes only as a plain save of a note: mail, site, upload, comments, rows and the rest are refused", () => {
+  const store = {};
+  const dev = { stagingDeveloper: true };
+  const refused = (params, legacy = false) => assert.notEqual(stagingDeveloperRefusal(params, store, dev, { legacy }), null, JSON.stringify(params));
+  const allowed = (params, legacy = false) => assert.equal(stagingDeveloperRefusal(params, store, dev, { legacy }), null, JSON.stringify(params));
+  // v2, as Tex calls them.
+  refused({ name: "write", arguments: { action: "mail", args: { to: "someone@example.test", subject: "s", body: "b" } } });
+  refused({ name: "manage", arguments: { action: "website", args: { action: "publish" } } });
+  refused({ name: "write", arguments: { action: "rows", args: { path: "t.md", delete: { match: { a: 1 } } } } });
+  refused({ name: "write", arguments: { action: "rows", args: { path: "t.md", add: [{ a: 1 }] } } });
+  refused({ name: "write", arguments: { action: "comment", args: { action: "delete", path: "a.md", id: "c1" } } });
+  refused({ name: "write", arguments: { action: "comment", args: { action: "add", path: "a.md", text: "hi" } } });
+  refused({ name: "write", arguments: { action: "upload", args: { path: "a.png" } } });
+  refused({ name: "write", arguments: { action: "save_many", args: { notes: [{ path: "a.md", content: "x" }] } } });
+  refused({ name: "write", arguments: { action: "save", args: { path: "a.md", delete: true } } });
+  refused({ name: "write", arguments: { action: "save", args: { path: "a.md", content: "x", visibility: "team" } } });
+  allowed({ name: "write", arguments: { action: "save", args: { path: "a.md", content: "x" } } });
+  allowed({ name: "write", arguments: { action: "save", args: { path: "a.md", section: "Notes", content: "x" } } });
+  allowed({ name: "write", arguments: { action: "save", args: { path: "a.md", edits: [{ old: "a", new: "b" }] } } });
+  allowed({ name: "write", arguments: { action: "remember", args: { fact: "Likes tea." } } });
+  // Legacy names.
+  for (const extra of [{ site: { action: "publish" } }, { mail: { to: "someone@example.test" } }, { comment: { action: "delete", id: "c1" } }, { rows: { delete: { match: {} } } }, { upload: {} }, { share: true }, { redact: {} }, { confirm_team_publish: true }]) {
+    refused({ name: "write_note", arguments: { path: "a.md", ...extra } }, true);
+  }
+  refused({ name: "write_note", arguments: {} }, true);
+  allowed({ name: "write_note", arguments: { path: "a.md", content: "x", expected_etag: "e1" } }, true);
+  allowed({ name: "write_note", arguments: { path: "a.md", insert: { after: "x", text: "y" } } }, true);
+});
+
 test("TexTextsStaging opens a session for a named developer's workspace only while the list names them", async () => {
   const ask = (personalWorkspaceId) =>
     new Request("https://context-mcp.binding/texts/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: "+12025550123", personalWorkspaceId }) });
