@@ -24,7 +24,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
@@ -41,7 +41,7 @@ import { planGroupDrop, runGroupDrop, type GroupDropRun } from "../projects/drop
 import { rankedBy } from "../projects/rankMoves";
 import { daysAgo, healthOf, threadsOf } from "../projects/projectFilters";
 import { Pill, type PillTone } from "../../../../design/components/Pill";
-import { prRefsOf, usePrStates, type PrInfo, type PrState } from "../projects/prState";
+import { prRefsOf, prUrl, usePrStates, type PrInfo, type PrState } from "../projects/prState";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
 
@@ -58,6 +58,8 @@ export interface PanelProjectWrites {
   readonly performMany: GroupDropRun["performMany"];
   /** The areas the project can serve (`useAreaChoices`); absent where there are none to offer. */
   readonly area?: { readonly choices: readonly string[]; readonly named: (folder: string) => string };
+  /** The Projects folder's `repos:` line, so a short "tex#547" is read and opened in its repository (`reposOf`). */
+  readonly repos?: readonly string[];
 }
 
 export function PanelProjectRows({
@@ -302,8 +304,11 @@ export function ProjectLinks({
   item,
   notes,
   onOpen,
+  repos,
 }: {
   item: FolderItem;
+  /** The Projects folder's `repos:` line (`reposOf`). */
+  repos?: readonly string[];
   /** The plain notes in the project's folder. */
   notes: readonly FolderItem[];
   /** Opens a note: a note of the folder, or the mail note a thread names. */
@@ -311,7 +316,7 @@ export function ProjectLinks({
 }) {
   const styles = useThemedStyles(makeStyles);
   const latest = textOf(item.properties, "update") || textOf(item.properties, "next");
-  const refs = useMemo(() => prRefsOf(item.properties), [item.properties]);
+  const refs = useMemo(() => prRefsOf(item.properties, repos), [item.properties, repos]);
   const infos = usePrStates(refs, true);
   const threads = useMemo(() => threadsOf(item), [item]);
   return (
@@ -386,22 +391,36 @@ function None() {
   );
 }
 
-/** One pull request: its number, its title and its state; a state nobody knows is left out, never guessed (Steve Jobs, 2026-12-07). */
-function PrLine({ pr }: { pr: PrInfo }) {
+/**
+ * One pull request: its number, its title and its state; a state nobody knows is left out, never guessed (Steve Jobs, 2026-12-07).
+ * Pressed, it opens on GitHub where its repository is known (Dev2, 2026-12-07); with no title known, the repository stands in.
+ */
+export function PrLine({ pr }: { pr: PrInfo }) {
   const styles = useThemedStyles(makeStyles);
   const look = STATE_TONE[pr.state];
+  const url = prUrl(pr);
+  const [hovered, setHovered] = useState(false);
   return (
-    <View style={styles.line} testID="task-panel-pr">
+    <Pressable
+      disabled={url === null}
+      onPress={() => (url === null ? undefined : void Linking.openURL(url).catch(() => {}))}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      role={url === null ? undefined : "link"}
+      accessibilityLabel={url === null ? undefined : `Open pull request #${pr.number} on GitHub`}
+      style={styles.line}
+      testID="task-panel-pr"
+    >
       <Text variant="meta" style={styles.prNumber}>{`#${pr.number}`}</Text>
-      <Text variant="meta" style={styles.lineWords} numberOfLines={1}>
-        {pr.title}
+      <Text variant="meta" style={[styles.lineWords, pr.title === "" && styles.muted, hovered && url !== null && styles.hover]} numberOfLines={1}>
+        {pr.title !== "" ? pr.title : (pr.repo ?? "")}
       </Text>
       {pr.state !== "unknown" ? (
         <Pill tone={look.tone} flat dashed={look.dashed === true} testID="task-panel-pr-state">
           {pr.state}
         </Pill>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -418,4 +437,5 @@ const makeStyles = (colors: Colors) =>
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     lineWords: { flex: 1, minWidth: 0, color: colors.text },
     prNumber: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
+    hover: { textDecorationLine: "underline" },
   });

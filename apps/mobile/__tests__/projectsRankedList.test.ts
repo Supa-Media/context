@@ -19,7 +19,7 @@ import { RowExtrasProvider, rowExtras } from "../features/console/files/folderPa
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { DROP_HEADER_NOTE } from "../features/console/files/folderPage/projects/rankMoves";
 import { planGroupDrop } from "../features/console/files/folderPage/projects/dropPlans";
-import { RankedList } from "../features/console/files/folderPage/projects/RankedList";
+import { RankedList, densityOf } from "../features/console/files/folderPage/projects/RankedList";
 import { clearBots, setBots } from "../features/console/faces/botIdentity";
 import type { Planned } from "../features/console/files/folderPage/tasks/taskWrites";
 import { projectsLook, setProjectsRedesign } from "../features/console/files/folderPage/projectsLook";
@@ -224,6 +224,26 @@ describe("the ranked list", () => {
     const trails = testIds(container, "projects-trail");
     expect(trails.some((trail) => trail.querySelector('[data-testid="projects-health"]') !== null)).toBe(false);
     expect(testIds(container, "projects-health").length).toBeGreaterThan(0);
+  });
+
+  // Dev2, 2026-12-07: with the panel open in a laptop window the List kept the full table in ~550, the names were
+  // squeezed to nothing and "12 PRs" ran past the panel's rule. It now draws by its own width.
+  test("the List picks its row by its own width: the full table, a mid row beside a panel, the phone's row", () => {
+    // Sabotage: go back to the page's width and a 550 List beside the panel is "wide" again.
+    expect(densityOf(980)).toBe("wide");
+    expect(densityOf(820)).toBe("wide");
+    expect(densityOf(550)).toBe("mid");
+    expect(densityOf(519)).toBe("narrow");
+    expect(densityOf(358)).toBe("narrow");
+  });
+
+  test("beside a panel (mid) a row keeps its name, Updated and its PR count, and drops the owner's name and the On track word", async () => {
+    windowOf(600);
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 600 }));
+    expect(container.textContent).not.toContain("@ada");
+    expect(container.textContent).not.toContain("On track");
+    expect(testIds(container, "projects-updated").length).toBeGreaterThan(0);
+    expect(container.querySelector('[aria-label="At risk"]')).not.toBeNull();
   });
 
   test("wide, the owner and the percent are drawn", async () => {
