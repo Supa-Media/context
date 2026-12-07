@@ -113,10 +113,21 @@ export const SCENARIOS = Object.freeze({
     "One thing: I don't sell to cafes anymore, so please don't keep that.",
   ],
   gmail: ["I run a small bakery, and this week I want help chasing two unpaid invoices.", "Yes, let's connect my Gmail."],
+  // The whole first session: the about-you, a typed yes to Gmail, then on past it, to where Tex offers the list of
+  // things to try (`curated_list`). A preview has no real Google, so Gmail stays offered; the list must still come.
+  session: [
+    "I run a small bakery, and this week I want help chasing two unpaid invoices.",
+    "Yes, let's connect my Gmail.",
+    "I'll connect it tonight. What else can you do for me?",
+    "Sounds good. What should I try first?",
+  ],
 });
 
 /** The scenarios that must end with Gmail connected by code's one link (`setupVerdict` `expectGmail`). */
-export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail"]));
+export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail", "session"]));
+
+/** The scenarios that must reach the list of things to try (`setupVerdict` `expectCurated`). */
+export const EXPECTS_CURATED = Object.freeze(new Set(["session"]));
 
 /** What a person texts when Tex asked about Gmail in words and no link came. Fiction, nobody's words. */
 export const GMAIL_YES = "Yes, let's connect my Gmail.";
@@ -221,7 +232,7 @@ export function connectPathsOf(texts) {
  * The verdict on one scenario: `{ problems, marks, links }`. `texts`: Tex's texts in the thread (strings). `steps`:
  * `stepsFor`. Problems are what code got wrong; marks are what Tex chose, reported only.
  */
-export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false }) {
+export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false, expectCurated = false }) {
   const problems = [];
   if (!steps.some((s) => s.name === "about_you" && s.outcome === "offered")) {
     problems.push("ready: the notes-ready turn did not start the about-you (is TEX_NAME_FIRST_SETUP on and the change deployed?)");
@@ -239,6 +250,9 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
     if (withLink.length !== 1) problems.push(`gmail: ${withLink.length} sign-in links went (expected exactly 1, from code)`);
     const own = ownWords(texts).filter((text) => /https?:\/\//.test(text)).length;
     if (own > 0) problems.push(`gmail: ${own} of Tex's own texts carried a link (expected none)`);
+  }
+  if (expectCurated && !steps.some((s) => s.name === "curated_list" && s.outcome === "offered")) {
+    problems.push("curated: Tex never offered the list of things to try (no curated_list offered mark)");
   }
   if (saidYes && withLink.length === 0) problems.push("link: they said yes to Gmail and no sign-in link went (Tex asked without marking gmail offered)");
   // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
@@ -296,7 +310,7 @@ async function runScenario(env, { origin, preview }, name, log) {
     await idle();
     saidYes = true;
   }
-  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name) });
+  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name), expectCurated: EXPECTS_CURATED.has(name) });
   log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
   const read = await chat.thread();
   const shape = read === null ? "unread" : threadShape(read.messages);
