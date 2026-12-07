@@ -165,9 +165,10 @@ function signedInOrigin(): boolean {
 function ownerNotice(form: HTMLFormElement): HTMLElement {
   const line = document.createElement("small");
   line.setAttribute("data-ctx-form-notice", "");
-  line.style.display = "block";
-  line.style.marginTop = "12px";
-  line.style.opacity = "0.7";
+  // Inline and important, so no rule in the site's own sheet can hide it.
+  for (const [property, value] of [["display", "block"], ["visibility", "visible"], ["opacity", "0.7"], ["margin-top", "12px"], ["position", "static"], ["clip-path", "none"], ["transform", "none"], ["font-size", "max(12px, 0.8em)"]] as const) {
+    line.style.setProperty(property, value, "important");
+  }
   line.textContent = "Answers go to this site's owner. Context never asks for your password in a site's form.";
   form.appendChild(line);
   return line;

@@ -153,3 +153,15 @@ describe("on the origin people sign in on", () => {
     expect(root.querySelector("[data-ctx-form-notice]")).toBeNull();
   });
 });
+
+test("a site's own sheet cannot hide Context's notice", () => {
+  const style = document.createElement("style");
+  style.textContent = "small[data-ctx-form-notice] { display: none !important; visibility: hidden !important; opacity: 0 !important; }";
+  document.head.appendChild(style);
+  const root = page('<form data-context-form="@supa/x"><input name="name"><button>Send</button></form>');
+  wireSiteForms(root, { submit: jest.fn(async () => ({})), check: passing });
+  const notice = root.querySelector("[data-ctx-form-notice]") as HTMLElement;
+  const shown = getComputedStyle(notice);
+  expect([shown.display, shown.visibility, shown.opacity]).toEqual(["block", "visible", "0.7"]);
+  style.remove();
+});

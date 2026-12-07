@@ -50,3 +50,14 @@ sending, refusals, no browser post).
 lists: `context.lc` works today, `<handle>.ctxlc.site` needs `ctxlc.site` added
 to the widget once, and a custom domain needs its own entry. A host it refuses
 says so in the form's check slot rather than leaving a dead button.
+
+**Context's notice cannot be styled away.** On context.lc the line under a
+site form is drawn with inline `!important` display, visibility and opacity,
+which no rule in a site's sheet outranks (checked in Chromium). It is not drawn
+on `ctxlc.site` or a custom domain: no one signs in to Context there.
+
+**Not bound to the site's own workspace.** A collect link is public by its
+owner's choice: anyone holding it can already answer through it, from its page
+or with a direct call, so refusing a site that names another workspace's link
+would be a check a direct call skips. The cap, Turnstile and the link's
+revocation are what bound it.
