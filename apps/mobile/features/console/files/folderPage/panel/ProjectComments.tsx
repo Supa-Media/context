@@ -9,22 +9,21 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Icon } from "../../../../design/components/Icon";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { pointerType, radii, space, touchType } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { pointerType, space, touchType } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useFieldFont } from "../../../../design/fieldFont";
 import type { MailNoteIO } from "../../../mailPage/MailThread";
 import { personName } from "../../../mailPage/commentInbox";
-import { MentionWords } from "../../../mailPage/CommentRow";
+import { CommentBox, CommentMessage, MentionPicks } from "../../../mailPage/CommentParts";
 import { whenLabel } from "../../comments/model";
 import { delegateLabel, filterRows, mentionRows, stepActive, type MentionRow } from "../../comments/mentions";
 import type { Mentionable } from "../../comments/tex/contract";
 import type { FolderListSource } from "../../listBlock/model";
 import { useMentionables } from "../../comments/tex/useTexInNote";
-import { OwnerFace, type Face } from "../Glyphs";
+import type { Face } from "../Glyphs";
 import {
   insertMention,
   mentionAt,
@@ -91,13 +90,11 @@ export function ProjectCommentsFor({
 
 export function ProjectComments({ path, io, me, people, faceOf, phone }: ProjectCommentsProps) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const fieldFont = useFieldFont(phone ? touchType.ui : pointerType.ui);
   const [note, setNote] = useState<NoteState | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [focused, setFocused] = useState(false);
   const [pick, setPick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -213,23 +210,17 @@ export function ProjectComments({ path, io, me, people, faceOf, phone }: Project
   const message = (each: ProjectComment, reply: boolean) => {
     const signed = delegateLabel(each.author);
     return (
-      <View key={`${each.at}|${each.author}`} style={[styles.message, reply && styles.reply]} testID="project-comment-message">
-        <OwnerFace face={faceOf(signed.forWhom === null ? each.author : signed.name)} size={FACE} />
-        <View style={styles.grow}>
-          <View style={styles.who}>
-            <Text variant="tree" style={styles.whoName}>
-              {nameOf(signed.name)}
-            </Text>
-            {signed.forWhom !== null ? <Text variant="treeMeta" style={styles.muted}>{`for ${signed.forWhom}`}</Text> : null}
-            <Text variant="treeMeta" style={styles.muted}>
-              {whenLabel(each.at)}
-            </Text>
-          </View>
-          <Text style={styles.words}>
-            <MentionWords text={each.text} style={styles.mention} />
-          </Text>
-        </View>
-      </View>
+      <CommentMessage
+        key={`${each.at}|${each.author}`}
+        face={faceOf(signed.forWhom === null ? each.author : signed.name)}
+        name={nameOf(signed.name)}
+        forWhom={signed.forWhom}
+        when={whenLabel(each.at)}
+        text={each.text}
+        faceSize={FACE}
+        indent={reply}
+        testID="project-comment-message"
+      />
     );
   };
 
@@ -290,65 +281,31 @@ export function ProjectComments({ path, io, me, people, faceOf, phone }: Project
               <TextLink label="Cancel" onPress={() => setReplyTo(null)} testID="project-comment-cancel" />
             </View>
           )}
-          <View style={[styles.box, focused && styles.boxFocused]}>
-            <TextInput
-              value={draft}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              onChangeText={(text) => {
-                setDraft(text);
-                setPick(0);
-              }}
-              onKeyPress={(event: { nativeEvent: { key: string } }) => onKeyPress(event.nativeEvent.key)}
-              placeholder={replyName === null ? "Comment, or @ someone…" : `Reply to ${replyName}…`}
-              placeholderTextColor={colors.muted}
-              accessibilityLabel={replyName === null ? "New comment" : `Reply to ${replyName}`}
-              style={[styles.input, fieldFont]}
-              onSubmitEditing={onSubmit}
-              testID="project-comment-input"
-            />
-            <Pressable
-              onPress={() => canSend && void send()}
-              disabled={!canSend}
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-              style={[styles.send, !canSend && styles.sendOff]}
-              testID="project-comment-send"
-            >
-              <Icon name="arrowUp" size={16} color={colors.surface} />
-            </Pressable>
-          </View>
-          {shown.length === 0 ? null : (
-            <View style={styles.picks} testID="project-comment-mentions">
-              {shown.map((row, at) => (
-                <Pressable
-                  key={row.pick}
-                  onPress={() => pickRow(row)}
-                  disabled={row.disabled}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: row.disabled }}
-                  style={({ hovered }: { hovered?: boolean; pressed: boolean }) => [
-                    styles.pickRow,
-                    phone && styles.pickPhone,
-                    hovered && !row.disabled && styles.hover,
-                    at === pick && !row.disabled && styles.hover,
-                    row.disabled && styles.dim,
-                  ]}
-                  testID={`project-comment-mention-${row.pick}`}
-                >
-                  <OwnerFace face={row.bot ? faceOf(row.name) : faceOf(row.handle ?? row.name)} size={20} />
-                  <Text variant="tree" style={styles.pickName}>
-                    {row.name}
-                  </Text>
-                  {row.hint === null ? null : (
-                    <Text variant="treeMeta" style={styles.muted}>
-                      {row.hint.text}
-                    </Text>
-                  )}
-                </Pressable>
-              ))}
-            </View>
-          )}
+          <CommentBox
+            value={draft}
+            onChangeText={(text) => {
+              setDraft(text);
+              setPick(0);
+            }}
+            onKeyPress={onKeyPress}
+            placeholder={replyName === null ? "Comment, or @ someone…" : `Reply to ${replyName}…`}
+            label={replyName === null ? "New comment" : `Reply to ${replyName}`}
+            canSend={canSend}
+            onSend={() => void send()}
+            onSubmit={onSubmit}
+            fieldFont={fieldFont}
+            inputTestID="project-comment-input"
+            sendTestID="project-comment-send"
+          />
+          <MentionPicks
+            rows={shown}
+            active={pick}
+            onPick={pickRow}
+            faceOf={faceOf}
+            touch={phone}
+            testID="project-comment-mentions"
+            rowTestID={(row) => `project-comment-mention-${row.pick}`}
+          />
         </View>
       ) : null}
       {problem === null ? null : (
@@ -368,31 +325,9 @@ const makeStyles = (colors: Colors) =>
     /** One line of a section, at the mock's height, over a hairline (`PanelProjectRows`' `line`). */
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
     thread: { gap: space.x2, paddingVertical: space.x2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-    grow: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
-    message: { flexDirection: "row", gap: space.x3, alignItems: "flex-start" },
-    // A reply sits under the first message, indented by the face's width and its gap.
-    reply: { marginLeft: FACE + space.x3 },
-    who: { flexDirection: "row", alignItems: "baseline", gap: space.x2, flexWrap: "wrap" },
-    whoName: { fontWeight: "700" },
-    words: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
-    mention: { color: colors.accentText, fontWeight: "600" },
     foot: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x3 },
     resolvedBlock: { gap: space.x2, paddingTop: space.x2 },
     composer: { gap: space.x2, paddingTop: space.x3 },
     replyLine: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    // CommentItem's box, send arrow and their sizes.
-    box: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 42, paddingLeft: space.x3, paddingRight: 4, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
-    // The accent hairline is the focus mark; the browser's own ring is never drawn (`design/components/Input.tsx`).
-    boxFocused: { borderColor: colors.accent },
-    input: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text, outlineStyle: "none" } as never,
-    send: { width: 32, height: 32, borderRadius: radii.tile, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
-    sendOff: { opacity: 0.35 },
-    // The @ list: rows over hairlines, as the project's lines are.
-    picks: { borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
-    pickRow: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26, paddingHorizontal: space.x3, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-    pickPhone: { minHeight: 44 },
-    pickName: { color: colors.text, flexShrink: 1 },
-    hover: { backgroundColor: colors.chrome },
-    dim: { opacity: 0.35 },
     problem: { color: colors.critText },
   });
