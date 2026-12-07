@@ -116,7 +116,7 @@ export interface RankedListProps {
   readonly doneWords?: readonly string[];
   /** The project open in the panel beside the list, drawn as the chosen row; null for none. */
   readonly openPath?: string | null;
-  /** Agents' pending changes, behind `projects.agent-proposals` (`useAgentProposals`); null or absent with it off. */
+  /** Agents' pending changes (`useAgentProposals`); null or absent where they cannot be read. */
   readonly proposals?: ProposalsView | null;
   /** A toast with no undo: a decline's answer. */
   readonly say?: (message: string) => void;

@@ -1,6 +1,6 @@
 /**
  * The Projects List's pending agent proposals (`agentProposals.ts`), read from the gateway's `POST /files/proposals`
- * with the console grant, behind `projects.agent-proposals` (staff first).
+ * with the console grant. On for everyone (`projects.agent-proposals` launched 2026-12-07).
  *
  * The list is read when the page opens, every minute while it is open, and after each answer. Answering goes to the
  * same route; the write an Approve makes is the caller's, through the page's own planning and undo, and comes first:
@@ -8,7 +8,7 @@
  * leaves a proposal marked approved on a note that did not change.
  *
  * The grant can only be minted under a Convex client, which a fixture has none of, so the network side is a small
- * component (`ProposalsLink`) the page mounts only where the flag is on; it hands its client up. The e2e fixture hands
+ * component (`ProposalsLink`) the page mounts where a workspace is open; it hands its client up. The e2e fixture hands
  * one of its own instead (`proposalsLook.fixture`), on invented proposals.
  */
 
@@ -18,10 +18,8 @@ import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { gatewayOriginFrom } from "../../../../meetings/gateway";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { sendGatewayOp } from "../../objectFileOps";
-import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { proposalsOf, settleAnswerOf, type AgentProposal, type SettleAnswer } from "./agentProposals";
 
-export const PROPOSALS_FLAG = "projects.agent-proposals";
 const PROPOSALS_ROUTE = "/files/proposals";
 const READ_EVERY_MS = 60_000;
 
@@ -46,7 +44,7 @@ export interface ProposalsView {
 }
 
 /**
- * The page's proposals: `view` is null with the flag off or `enabled` false (a page that is not the Projects List:
+ * The page's proposals: `view` is null with `enabled` false (a page that is not the Projects List:
  * nothing is drawn or read), and `link` is the element the page mounts to reach the gateway (null where nothing
  * needs mounting).
  */
@@ -56,10 +54,9 @@ export function useAgentProposals(
   enabled: boolean,
   slug: string | null = null,
 ): { view: ProposalsView | null; link: ReactNode } {
-  const flagged = useFlagWhereConnected(PROPOSALS_FLAG);
   const fixture = enabled ? proposalsLook.fixture : null;
   const [linked, setLinked] = useState<ProposalsClient | null>(null);
-  const client = enabled ? (fixture ?? (flagged ? linked : null)) : null;
+  const client = enabled ? (fixture ?? linked) : null;
   const [proposals, setProposals] = useState<readonly AgentProposal[]>([]);
   const [held, setHeld] = useState<{ folder: string } | null>(null);
 
@@ -109,7 +106,7 @@ export function useAgentProposals(
     () => (client === null ? null : { proposals: held?.folder === folder ? proposals : [], stillPending, settle }),
     [client, held, folder, proposals, stillPending, settle],
   );
-  const link = enabled && fixture === null && flagged && workspaceId !== null ? <ProposalsLink workspaceId={workspaceId} slug={slug} onClient={setLinked} /> : null;
+  const link = enabled && fixture === null && workspaceId !== null ? <ProposalsLink workspaceId={workspaceId} slug={slug} onClient={setLinked} /> : null;
   return { view, link };
 }
 
