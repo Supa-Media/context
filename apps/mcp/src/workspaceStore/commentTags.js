@@ -69,6 +69,16 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
   const pending = new Set();
   let scheduled = false;
 
+  /**
+   * When an item is dated, from the comment's own line, never past now: the line is note text, written by whoever may
+   * save the note, so a clock running fast or a typed future date must not stamp an item (or the time one is answered
+   * at) in the future, as it must not move the note's stored time past now (`newestAt` below).
+   */
+  const atOf = (event) => {
+    const parsed = Date.parse(event?.at);
+    return Number.isFinite(parsed) ? Math.min(parsed, now()) : now();
+  };
+
   /** The bot a tag names, as the mail name its card signs, or null for a person, Tex or nobody. */
   function botOfTag(tag) {
     if (tag === "tex") return null;
@@ -98,8 +108,7 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
 
   /** One item kept for `who`; a bot is also told of a mention by its webhook. */
   function deliver(who, { reason, via }, { noteId, path, thread, key, event }) {
-    const parsed = Date.parse(event.at);
-    const at = Number.isFinite(parsed) ? parsed : now();
+    const at = atOf(event);
     const wrote = String(event.author ?? "");
     pings.ping({ who, noteId, thread, commentKey: key, from: wrote.slice(0, 80), at, reason, via });
     if (isPerson(who)) return;
@@ -177,7 +186,7 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
     for (const item of said.slice(-MAX_COMMENTS_READ)) {
       const { thread, event, index, key } = item;
       const fresh = freshness.get(key) === true;
-      const at = Date.parse(event.at) || now();
+      const at = atOf(event);
       if (event.kind === "resolved") {
         // Recorded as seen, so the answer for it is news once, like a comment's.
         if (fresh) pings.resolved(noteId, thread.id, at);

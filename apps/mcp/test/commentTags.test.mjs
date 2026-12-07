@@ -88,7 +88,7 @@ function world() {
     watch.noted(`notes/${id}.md`, { changed: true });
     watch.drain();
   };
-  return { told, added, save, tick: (ms) => (clock += ms) };
+  return { told, added, save, pings, tick: (ms) => (clock += ms) };
 }
 
 test("a tag reaches the bot's check-in and its webhook, once, with the thread", { skip }, () => {
@@ -108,6 +108,30 @@ test("a tag reaches the bot's check-in and its webhook, once, with the thread", 
   const replied = reply(first.text, { thread: first.id, author: "@ada", body: "and @muse-wren too", at: iso(NOW - 30_000) });
   save("n1", "projects/plan.md", replied);
   assert.deepEqual(told.map((each) => each.bot), ["grok-bot", "muse-wren"]);
+});
+
+// The time a comment line carries is note text, written by whoever may save the note, so no item's time comes from it
+// unclamped: the note's stored time is already held to now (the test below), and an item's own time and the time an
+// item is answered at are held the same way. A 2099 date otherwise stamped a person's item as answered in 2099 and
+// pinned a forged item at the top of their list past the sweep that drops old ones.
+test("a comment dated in the future never stamps an item's time or its answered time past now", { skip }, () => {
+  const { pings, save } = world();
+  const base = "# Plan\n\nThe launch is Monday.\n";
+  const first = commentOn(base, { author: "@ada", body: "@grok-bot look", at: iso(NOW - 120_000) });
+  // A bot's item on the thread, unread, as a real mention leaves one.
+  save("n1", "projects/plan.md", first.text);
+  const before = pings.itemsOf(["grok-bot"]);
+  assert.equal(before.length, 1);
+  assert.equal(before[0].answeredAt, null, JSON.stringify(before[0]));
+  // Saved again with one line's author slot and date changed by hand: the bot's own name, dated 2099.
+  const forged = reply(first.text, { thread: first.id, author: "@ada", body: "mine", at: iso(NOW - 60_000) })
+    .replace(/^- \S+ @ada: mine$/m, "- 2099-01-01T00:00:00Z grok-bot: looks good to me");
+  save("n1", "projects/plan.md", forged);
+  const after = pings.itemsOf(["grok-bot"]);
+  for (const item of after) {
+    assert.ok(item.at <= NOW, `item dated past now: ${JSON.stringify(item)}`);
+    assert.ok(item.answeredAt === null || item.answeredAt <= NOW, `answered past now: ${JSON.stringify(item)}`);
+  }
 });
 
 // A comment dated later than now (a 2099 typed date) must not move the note's stored time past now, or every real
