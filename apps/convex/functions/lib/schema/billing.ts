@@ -287,7 +287,9 @@ export const billingTables = {
     /** How a subscription event finds the context it belongs to. */
     .index("by_subscription", ["stripeSubscriptionId"])
     /** How the backup retry finds a managed bucket that never landed (`functions/backupPending.ts`). */
-    .index("by_managed_provisioning", ["managedProvisioning", "managedProvisioningAt"]),
+    .index("by_managed_provisioning", ["managedProvisioning", "managedProvisioningAt"])
+    /** The same, by reason: the retry reads only failures another attempt can fix (`functions/backupPending.ts`). */
+    .index("by_managed_provisioning_error", ["managedProvisioning", "managedProvisioningError", "managedProvisioningAt"]),
 
   /**
    * One attempt to open Stripe's hosted checkout or customer portal.

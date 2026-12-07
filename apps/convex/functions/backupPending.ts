@@ -40,27 +40,47 @@ export function retryDue(plan: Pick<Doc<"workspacePlans">, "managedProvisioning"
   return now - at >= wait;
 }
 
-async function pending(ctx: QueryCtx, now: number) {
+/** Plans of the last week a pass reads: stalled ones, and failed ones (every reason, or only `RETRYABLE` ones). */
+async function plansToRead(ctx: QueryCtx, now: number, retryableOnly: boolean) {
+  const since = now - 7 * 24 * 60 * MINUTE;
+  const running = await ctx.db
+    .query("workspacePlans")
+    .withIndex("by_managed_provisioning", (q) => q.eq("managedProvisioning", "running").gte("managedProvisioningAt", since))
+    .take(500);
+  // The retry reads each fixable reason by itself, so failures it cannot fix never fill its page (Pass 19 F-14).
+  const failed = retryableOnly
+    ? (
+        await Promise.all(
+          [...RETRYABLE].map((reason) =>
+            ctx.db
+              .query("workspacePlans")
+              .withIndex("by_managed_provisioning_error", (q) =>
+                q.eq("managedProvisioning", "failed").eq("managedProvisioningError", reason).gte("managedProvisioningAt", since),
+              )
+              .take(500),
+          ),
+        )
+      ).flat()
+    : await ctx.db
+        .query("workspacePlans")
+        .withIndex("by_managed_provisioning", (q) => q.eq("managedProvisioning", "failed").gte("managedProvisioningAt", since))
+        .take(500);
+  return [...failed, ...running];
+}
+
+async function pending(ctx: QueryCtx, now: number, retryableOnly = false) {
   const out: { plan: Doc<"workspacePlans">; bornAt: number }[] = [];
-  for (const state of ["failed", "running"] as const) {
-    const plans = await ctx.db
-      .query("workspacePlans")
-      .withIndex("by_managed_provisioning", (q) =>
-        q.eq("managedProvisioning", state).gte("managedProvisioningAt", now - 7 * 24 * 60 * MINUTE),
-      )
-      .take(500);
-    for (const plan of plans) {
-      const workspace = await ctx.db.get(plan.workspaceId);
-      if (workspace === null) continue;
-      // A first bucket only. A workspace that has storage is moving it (`runManagedStorageMigration` has its own
-      // retries), and a long copy must never be restarted under it.
-      const bound = await ctx.db
-        .query("storageBindings")
-        .withIndex("by_workspace", (q) => q.eq("workspaceId", plan.workspaceId))
-        .first();
-      if (bound !== null) continue;
-      out.push({ plan, bornAt: workspace._creationTime });
-    }
+  for (const plan of await plansToRead(ctx, now, retryableOnly)) {
+    const workspace = await ctx.db.get(plan.workspaceId);
+    if (workspace === null) continue;
+    // A first bucket only. A workspace that has storage is moving it (`runManagedStorageMigration` has its own
+    // retries), and a long copy must never be restarted under it.
+    const bound = await ctx.db
+      .query("storageBindings")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", plan.workspaceId))
+      .first();
+    if (bound !== null) continue;
+    out.push({ plan, bornAt: workspace._creationTime });
   }
   return out;
 }
@@ -71,7 +91,7 @@ export const retryPendingBackups = internalMutation({
   returns: v.object({ queued: v.number(), pending: v.number() }),
   handler: async (ctx) => {
     const now = Date.now();
-    const all = await pending(ctx, now);
+    const all = await pending(ctx, now, true);
     let queued = 0;
     for (const { plan, bornAt } of all) {
       if (queued >= BATCH || !retryDue(plan, bornAt, now)) continue;
