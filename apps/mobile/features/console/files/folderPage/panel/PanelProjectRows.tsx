@@ -281,12 +281,14 @@ export function ProjectHealthLine({ item, now, done = false }: { item: FolderIte
   );
 }
 
-/** How a pull request's state is drawn: merged is done, held is stopped, the rest are words. */
+/** How a pull request's state is drawn: live is done, merged and staging on the way, held is stopped, the rest are words. */
 const STATE_TONE: Record<PrState, { tone: PillTone; dashed?: boolean }> = {
   open: { tone: "ok" },
   draft: { tone: "neutral", dashed: true },
   held: { tone: "crit" },
   merged: { tone: "accent" },
+  staging: { tone: "warn" },
+  live: { tone: "ok" },
   closed: { tone: "neutral" },
   unknown: { tone: "neutral", dashed: true },
 };
