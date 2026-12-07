@@ -30,6 +30,7 @@ import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } fr
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
+import type { ProjectLifecycleHost } from "./projects/LifecycleStatus";
 
 /** What a folder page is handed to read and change properties with. */
 export interface FolderPageHost {
@@ -67,6 +68,8 @@ export interface FolderPageHost {
    * (`panel/ProjectComments.tsx`). Absent otherwise, and the panel draws no Comments section.
    */
   readonly comments?: ProjectCommentsHost;
+  /** With `projects.lifecycle` on for the viewer: each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
+  readonly lifecycle?: ProjectLifecycleHost;
 }
 
 export interface FolderNotes {

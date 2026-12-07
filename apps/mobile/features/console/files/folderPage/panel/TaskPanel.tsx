@@ -51,7 +51,7 @@ import { ownersOf } from "../taskProps";
 import { projectName } from "../projects/projectFilters";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
-import { ProjectLifecycle } from "../projects/LifecycleStatus";
+import { ProjectLifecycle, type ProjectLifecycleHost } from "../projects/LifecycleStatus";
 import { DenseRows } from "./PanelRow";
 import { bodyPath, panelEntry, taskRefOf, type PanelEntry } from "./panelModel";
 import type { PeekEditing } from "./peekEditing";
@@ -99,6 +99,8 @@ export interface TaskPanelProps {
   onBack?: () => void;
   /** With `projects.comments` on: the project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
   comments?: ProjectCommentsHost;
+  /** With `projects.lifecycle` on: the project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
+  lifecycle?: ProjectLifecycleHost;
 }
 
 export function TaskPanel(props: TaskPanelProps) {
@@ -230,7 +232,14 @@ export function TaskPanel(props: TaskPanelProps) {
             </Text>
             <ProjectHealthLine item={item} now={now} done={done} />
           </View>
-          <ProjectLifecycle source={props.source} project={item.path} kind={item.kind} onOpen={onShow} />
+          <ProjectLifecycle
+            host={props.lifecycle}
+            source={props.source}
+            project={item.path}
+            kind={item.kind}
+            onOpen={(file) => (nav === null ? onNavigate(file) : nav.follow(file, "background"))}
+            onEdit={onNavigate}
+          />
           <PanelProperties
             item={item}
             target={item.creates ? null : ref.target}

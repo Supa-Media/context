@@ -30,10 +30,8 @@ import type { TaskHost } from "../../console/files/folderPage/tasks/taskHost";
 import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditing";
 import type { ProjectCommentsHost } from "../../console/files/folderPage/panel/ProjectComments";
 import type { EditorState } from "../../console/files/editor";
-import { HARBOR_LIFECYCLE, PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
-import { LifecycleDialog } from "../../console/files/folderPage/projects/LifecycleDialog";
-import { lifecycleLook } from "../../console/files/folderPage/projects/LifecycleStatus";
-import { parseLifecycle } from "../../console/files/folderPage/projects/lifecycle";
+import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import type { ProjectLifecycleHost } from "../../console/files/folderPage/projects/LifecycleStatus";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
@@ -74,6 +72,7 @@ export function ProjectsFixture({
   slowBodies = 0,
   redesign = false,
   comments = false,
+  lifecycle = false,
   view,
   open,
 }: {
@@ -82,6 +81,8 @@ export function ProjectsFixture({
   redesign?: boolean;
   /** `comments=1`: the project panel's Comments section, over the Harbor refit's threads in memory. */
   comments?: boolean;
+  /** `lifecycle=1`: each project's lifecycle.csv as the panel's Status section, read and approved in memory as Ada. */
+  lifecycle?: boolean;
   view?: FolderPageView;
   /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
   open?: string;
@@ -170,6 +171,21 @@ export function ProjectsFixture({
         : undefined,
     [comments, member, store],
   );
+  const lifecycleHost = useMemo<ProjectLifecycleHost | undefined>(
+    () =>
+      lifecycle
+        ? {
+            io: {
+              read: async (path) => ({ text: store.text(path) ?? "", etag: "fixture", readOnly: member }),
+              write: async (path, text) => {
+                store.write(path, text);
+              },
+            },
+            me: member ? [] : ["Ada", "@ada"],
+          }
+        : undefined,
+    [lifecycle, member, store],
+  );
   const page = useMemo<FolderPageHost>(
     () => ({
       source: store.source,
@@ -179,8 +195,9 @@ export function ProjectsFixture({
       ...(tasks === undefined ? {} : { tasks }),
       editing,
       ...(commentsHost === undefined ? {} : { comments: commentsHost }),
+      ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
     }),
-    [store, tasks, editing, commentsHost],
+    [store, tasks, editing, commentsHost, lifecycleHost],
   );
   const listing = store.listing(folder);
   return (
@@ -200,15 +217,6 @@ export function ProjectsFixture({
           page={page}
         />
       </ScrollView>
-      {lifecycleLook.settings ? (
-        <LifecycleDialog
-          steps={parseLifecycle(HARBOR_LIFECYCLE).map((step) => ({ ...step, owner: step.id === "brief" ? "project owner" : step.id === "code" ? "builder" : step.owner, state: "waiting" as const, by: "", at: "", link: "" }))}
-          savesTo={`${PROJECTS}/lifecycle.csv`}
-          inherited={null}
-          initialOpen="code"
-          onClose={() => {}}
-        />
-      ) : null}
       {/* Said only while a save is under way or just landed: a resting "Saved" line sat over the panel's last rows on a phone. */}
       {editing.editor.path === null || editing.editor.status === "clean" ? null : (
         <Text variant="treeMeta" style={styles.saveMark} testID="fixture-save-mark">

@@ -111,6 +111,13 @@ const FLAGS = Object.freeze({
     added: "2026-12-07",
     expires: "2027-01-06",
   },
+  "projects.lifecycle": {
+    label: "Lifecycle on Projects",
+    description: "A project's side panel opens on a Status section read from the lifecycle.csv in its folder: what holds it up, every step, Approve for a waiting approver, and Edit lifecycle.",
+    added: "2026-12-07",
+    expires: "2027-01-06",
+    staff: true,
+  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",

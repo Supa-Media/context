@@ -1,29 +1,33 @@
 /**
  * A project's Status section in the side panel (Seyi, 2026-12-07; doc projects/project-lifecycle/about.md
- * in @supa): one line that says what holds the project up, then every step of its `lifecycle.csv` as a
- * line in the panel's own grammar (26pt over a hairline, `meta` words, a 13pt mark): done steps say who
- * and when, the open step says who has it, later steps are dimmed. Neighbouring verification steps carry
- * "side by side". Read only; mock-only until Steve Jobs scopes the build (`lifecycleLook`).
+ * in @supa), behind `projects.lifecycle` (staff): one line that says what holds the project up, with
+ * Approve on it for a waiting approver and the open step's file to open in a new tab, then every step of
+ * its `lifecycle.csv` as a line in the panel's own grammar (26pt over a hairline, `meta` words, a 13pt
+ * mark): done steps say who and when, the open step says who has it, later steps are dimmed. A step opens
+ * to its done-when, approvers, template and prompt. "Edit lifecycle" opens the file in the CSV editor:
+ * there is no settings screen of its own (Seyi, 2026-12-07).
  */
 
 import { Pressable, StyleSheet, View } from "react-native";
 import { Circle, Svg } from "react-native-svg";
+import { Button } from "../../../../design/components/Button";
 import { Icon } from "../../../../design/components/Icon";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
+import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import type { MailNoteIO } from "../../../mailPage/MailThread";
 import type { FolderListSource } from "../../listBlock/model";
 import { usePanelBody } from "../panel/usePanelBody";
-import { approvedBy, blockingLine, currentSteps, lifecyclePathOf, parseLifecycle, stepsDone, type LifecycleStep } from "./lifecycle";
+import { approveStep, blockingLine, currentSteps, lifecycleAt, lifecyclePathOf, parseLifecycle, sameName, stepsDone, waitingOn, type LifecycleStep } from "./lifecycle";
 
-/** Whether the panel draws a project's lifecycle: a fixture's switch until the build is scoped. */
-export const lifecycleLook: { on: boolean; settings: boolean } = { on: false, settings: false };
-
-export function setLifecycleLook(on: boolean, settings = false): void {
-  lifecycleLook.on = on;
-  lifecycleLook.settings = settings;
+/** What the panel is handed to draw and approve a project's lifecycle (`FolderPageHost.lifecycle`). */
+export interface ProjectLifecycleHost {
+  readonly io: Pick<MailNoteIO, "read" | "write">;
+  /** The viewer's names and handles, to match the `approvers` column; empty for a reader who may not approve. */
+  readonly me: readonly string[];
 }
 
 const MARK = 13;
@@ -36,34 +40,103 @@ export function shortAt(at: string): string {
   return `${found[4]!.toUpperCase()} ${month} ${Number(found[3])}`;
 }
 
-/** A project's Status section, read from the `lifecycle.csv` in its folder; nothing when it has none or the look is off. */
+/** A project's Status section, read from the `lifecycle.csv` in its folder; nothing with no host or no file. */
 export function ProjectLifecycle({
+  host,
   source,
   project,
   kind,
   onOpen,
+  onEdit,
 }: {
+  host: ProjectLifecycleHost | undefined;
   source: FolderListSource | undefined;
   project: string;
   kind: "folder" | "note";
-  onOpen: (link: string) => void;
+  /** Opens a step's file in a new tab. */
+  onOpen: (path: string) => void;
+  /** Opens the lifecycle.csv itself, in the CSV editor. */
+  onEdit: (path: string) => void;
 }) {
-  const path = lifecycleLook.on ? lifecyclePathOf(project, kind) : null;
+  const path = host === undefined ? null : lifecyclePathOf(project, kind);
   const body = usePanelBody(source, path);
-  const steps = useMemo(() => (body.kind === "text" ? parseLifecycle(body.text) : []), [body]);
-  return <LifecycleStatus steps={steps} onOpen={onOpen} />;
+  // What this panel last wrote, shown until the page's own read catches up with it.
+  const [wrote, setWrote] = useState<{ path: string; from: string | null; text: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = body.kind === "text" ? body.text : null;
+  const text = wrote !== null && wrote.path === path && wrote.from === read ? wrote.text : read;
+  const steps = useMemo(() => (text === null ? [] : parseLifecycle(text)), [text]);
+  if (host === undefined || path === null) return null;
+  const approve = async (step: LifecycleStep, approver: string) => {
+    setProblem(null);
+    try {
+      const now = await host.io.read(path);
+      const next = approveStep(now.text, step.id, approver, lifecycleAt(new Date()));
+      if (next === null) {
+        setProblem("Already approved, or the step has moved on.");
+        return;
+      }
+      await host.io.write(path, next, now.etag);
+      setWrote({ path, from: read, text: next });
+    } catch (error) {
+      setProblem(`Couldn't approve: ${error instanceof Error ? error.message : "the file did not save"}`);
+    }
+  };
+  return (
+    <LifecycleStatus
+      steps={steps}
+      me={host.me}
+      problem={problem}
+      onOpen={onOpen}
+      onEdit={() => onEdit(path)}
+      onApprove={(step, approver) => void approve(step, approver)}
+    />
+  );
 }
 
-export function LifecycleStatus({ steps, onOpen }: { steps: readonly LifecycleStep[]; onOpen: (link: string) => void }) {
+/** The approver name, as the step spells it, that the viewer answers to; null when they are not one still waiting. */
+export function myApproval(step: LifecycleStep, me: readonly string[]): string | null {
+  return waitingOn(step).find((who) => me.some((mine) => sameName(mine, who))) ?? null;
+}
+
+/** The note or sheet a step's `link` names ("projects/x/about.md (Steve approved)"), else null. */
+export function linkedFile(link: string): string | null {
+  const found = /(?:^|\s)([^\s()]+\.(?:md|csv))(?=$|[\s),;])/i.exec(link);
+  return found === null ? null : found[1]!;
+}
+
+export function LifecycleStatus({
+  steps,
+  me = [],
+  problem = null,
+  onOpen,
+  onEdit,
+  onApprove,
+}: {
+  steps: readonly LifecycleStep[];
+  me?: readonly string[];
+  problem?: string | null;
+  onOpen: (path: string) => void;
+  onEdit?: () => void;
+  onApprove?: (step: LifecycleStep, approver: string) => void;
+}) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const [opened, setOpened] = useState<string | null | undefined>(undefined);
   if (steps.length === 0) return null;
-  const open = new Set(currentSteps(steps).map((step) => step.id));
+  const current = currentSteps(steps);
+  const open = new Set(current.map((step) => step.id));
   const { done, total } = stepsDone(steps);
   const blocker = blockingLine(steps);
+  const head = current[0];
+  const file = head === undefined ? null : linkedFile(head.link);
+  const mine = head === undefined || onApprove === undefined || head.state === "blocked" ? null : myApproval(head, me);
   return (
     <View style={styles.section} testID="task-panel-lifecycle">
-      <Text variant="eyebrow" style={styles.head}>{`Status · ${done} of ${total} steps`}</Text>
+      <View style={styles.headRow}>
+        <Text variant="eyebrow" style={styles.head}>{`Status · ${done} of ${total} steps`}</Text>
+        {onEdit === undefined ? null : <TextLink label="Edit lifecycle" onPress={onEdit} testID="lifecycle-edit" />}
+      </View>
       {blocker === null ? (
         <View style={[styles.blocker, styles.blockerDone]} testID="lifecycle-blocker">
           <Icon name="check" size={11} color={colors.ok} />
@@ -81,11 +154,32 @@ export function LifecycleStatus({ steps, onOpen }: { steps: readonly LifecycleSt
           <Text variant="meta" style={styles.blockerWords}>
             {blocker.words}
           </Text>
+          {file === null ? null : <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />}
+          {mine === null || head === undefined ? null : (
+            <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
+          )}
         </View>
+      )}
+      {problem === null ? null : (
+        <Text variant="meta" style={styles.problem} testID="lifecycle-problem">
+          {problem}
+        </Text>
       )}
       {steps.map((step, at) => {
         const sideBySide = step.type === "verification" && (steps[at - 1]?.type === "verification" || steps[at + 1]?.type === "verification");
-        return <StepLine key={step.id} step={step} current={open.has(step.id)} sideBySide={sideBySide} onOpen={onOpen} colors={colors} />;
+        // The open step shows its details until another is chosen.
+        const expanded = opened === undefined ? step.id === head?.id : opened === step.id;
+        return (
+          <StepLine
+            key={step.id}
+            step={step}
+            current={open.has(step.id)}
+            sideBySide={sideBySide}
+            expanded={expanded}
+            onToggle={() => setOpened(expanded ? null : step.id)}
+            colors={colors}
+          />
+        );
       })}
     </View>
   );
@@ -95,59 +189,73 @@ function StepLine({
   step,
   current,
   sideBySide,
-  onOpen,
+  expanded,
+  onToggle,
   colors,
 }: {
   step: LifecycleStep;
   current: boolean;
   sideBySide: boolean;
-  onOpen: (link: string) => void;
+  expanded: boolean;
+  onToggle: () => void;
   colors: Colors;
 }) {
   const styles = useThemedStyles(makeStyles);
   const closed = step.state === "done" || step.state === "skipped";
   const later = !closed && !current;
-  const linkable = step.state === "done" && /\.(md|csv)$|^https?:\/\//.test(step.link);
   const who = step.state === "done" ? step.by : current ? whoHasIt(step) : "";
-  const words = (
-    <>
-      <StepMark step={step} current={current} colors={colors} />
-      <Text variant="meta" numberOfLines={1} style={[styles.words, later && styles.later, step.state === "skipped" && styles.later]}>
-        {step.step}
-        {who === "" ? null : <Text variant="meta" style={styles.who}>{` · ${who}`}</Text>}
-      </Text>
-      {sideBySide && !closed ? (
-        <Pill flat testID="lifecycle-side-by-side">
-          side by side
-        </Pill>
-      ) : null}
-      {step.state === "done" && step.at !== "" ? (
-        <Text variant="meta" style={styles.when}>
-          {shortAt(step.at)}
+  return (
+    <View style={styles.step} testID={`lifecycle-step-${step.id}`}>
+      <Pressable onPress={onToggle} role="button" accessibilityState={{ expanded }} style={styles.line}>
+        <StepMark step={step} current={current} colors={colors} />
+        <Text variant="meta" numberOfLines={1} style={[styles.words, later && styles.later, step.state === "skipped" && styles.later]}>
+          {step.step}
+          {who === "" ? null : <Text variant="meta" style={styles.who}>{` · ${who}`}</Text>}
         </Text>
+        {sideBySide && !closed ? (
+          <Pill flat testID="lifecycle-side-by-side">
+            side by side
+          </Pill>
+        ) : null}
+        {step.state === "done" && step.at !== "" ? (
+          <Text variant="meta" style={styles.when}>
+            {shortAt(step.at)}
+          </Text>
+        ) : null}
+        {step.state === "skipped" ? (
+          <Text variant="meta" style={styles.when}>
+            skipped
+          </Text>
+        ) : null}
+      </Pressable>
+      {expanded ? (
+        <View style={styles.details} testID={`lifecycle-details-${step.id}`}>
+          <Detail label="Done when" words={step.doneWhen} />
+          {step.approvers.length === 0 ? null : <Detail label="Approvers" words={`${step.approvers.join(", ")} · getting them is ${step.owner === "" ? "the owner" : step.owner}'s job`} />}
+          <Detail label="Template" words={step.template} />
+          <Detail label="Prompt for agents" words={step.prompt} />
+          <Detail label={step.state === "skipped" ? "Why skipped" : step.state === "blocked" ? "Blocked by" : "Link"} words={step.link} />
+        </View>
       ) : null}
-      {step.state === "skipped" ? (
-        <Text variant="meta" style={styles.when}>
-          skipped
-        </Text>
-      ) : null}
-    </>
-  );
-  return linkable ? (
-    <Pressable onPress={() => onOpen(step.link)} role="link" style={styles.line} testID={`lifecycle-step-${step.id}`}>
-      {words}
-    </Pressable>
-  ) : (
-    <View style={styles.line} testID={`lifecycle-step-${step.id}`}>
-      {words}
     </View>
+  );
+}
+
+function Detail({ label, words }: { label: string; words: string }) {
+  const styles = useThemedStyles(makeStyles);
+  if (words === "") return null;
+  return (
+    <Text variant="meta" style={styles.detail}>
+      <Text variant="meta" style={styles.later}>{`${label} `}</Text>
+      {words}
+    </Text>
   );
 }
 
 /** Who has the open step: its approvers with a tick on those who said yes, else its owner. */
 function whoHasIt(step: LifecycleStep): string {
   if (step.approvers.length === 0) return step.owner;
-  const yes = approvedBy(step);
+  const yes = step.approved;
   return step.approvers.map((who) => (yes.includes(who) ? `${who} ✓` : who)).join(", ");
 }
 
@@ -177,7 +285,7 @@ function StepMark({ step, current, colors }: { step: LifecycleStep; current: boo
   }
   if (current) {
     return (
-      <View style={styles.box} accessibilityLabel="Now">
+      <View style={styles.box} accessibilityLabel="Open">
         <Svg width={MARK} height={MARK} viewBox={`0 0 ${MARK} ${MARK}`}>
           <Circle cx={MARK / 2} cy={MARK / 2} r={(MARK - 1.5) / 2} stroke={colors.accent} strokeWidth={1.5} fill="none" />
           <Circle cx={MARK / 2} cy={MARK / 2} r={2.5} fill={colors.accent} />
@@ -197,7 +305,12 @@ function StepMark({ step, current, colors }: { step: LifecycleStep; current: boo
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { gap: 0 },
-    head: { paddingBottom: space.x1 },
+    headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x2, paddingBottom: space.x1 },
+    head: { flexShrink: 1 },
+    problem: { color: colors.critText, paddingBottom: space.x1 },
+    step: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    details: { gap: space.x1, paddingLeft: 21, paddingBottom: space.x2 },
+    detail: { color: colors.text2 },
     blocker: {
       flexDirection: "row",
       alignItems: "center",
@@ -206,19 +319,22 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: space.x1,
       marginBottom: space.x1,
       borderRadius: radii.sm,
+      flexWrap: "wrap",
+      rowGap: space.x1,
       backgroundColor: colors.warnWash,
     },
     blockerStop: { backgroundColor: colors.critWash },
     blockerDone: { backgroundColor: colors.okWash },
     blockerMoving: { backgroundColor: colors.accentDim },
     pip: { width: 7, height: 7, borderRadius: radii.pill },
-    blockerWords: { flex: 1, minWidth: 0, color: colors.text },
-    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    // The words take the line; Open and Approve drop under them when the panel is too narrow for both.
+    blockerWords: { flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0, color: colors.text },
+    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     words: { flex: 1, minWidth: 0, color: colors.text },
     who: { color: colors.text2 },
     later: { color: colors.chromeMuted },
     when: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
     box: { width: MARK, height: MARK, flexShrink: 0 },
     mark: { width: MARK, height: MARK, borderRadius: radii.pill, borderWidth: 1.5, alignItems: "center", justifyContent: "center", flexShrink: 0 },
-    dash: { width: 5, height: 1.5, borderRadius: 1 },
+    dash: { width: 5, height: 1.5 },
   });

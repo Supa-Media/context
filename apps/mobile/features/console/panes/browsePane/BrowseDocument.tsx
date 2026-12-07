@@ -24,7 +24,7 @@ import { notFoundOnScreen } from "../../files/notFound";
 import { DocumentPage } from "./DocumentPage";
 import { NoteLoading } from "./NoteLoading";
 import { preloadFronts } from "../../files/folderPage/pageCache";
-import { useProjectCommentsHost } from "../../files/folderPage/projects/useProjectCommentsHost";
+import { useProjectCommentsHost, useProjectLifecycleHost } from "../../files/folderPage/projects/useProjectCommentsHost";
 import { noteNameEdit } from "./nameEdit";
 import { opensAsDocument, parentPath } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
@@ -161,7 +161,7 @@ export function BrowseDocument({
   // A folder row's arrow opens it in place from the tree's own listings (`files/NestedRows.tsx`).
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
-  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people); // `projects.comments`, off
+  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // `projects.comments`, off; `projects.lifecycle`, staff
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
@@ -176,9 +176,9 @@ export function BrowseDocument({
               .flatMap((member) => [member.name ?? "", member.email ?? ""])
               .filter((word) => word !== ""),
             ...(tasks === undefined ? {} : { tasks }),
-            ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }),
+            ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
           },
-    [folderLists, current?.id, current?.kind, people, memberNames, tasks, editing, commentsHost],
+    [folderLists, current?.id, current?.kind, people, memberNames, tasks, editing, commentsHost, lifecycleHost],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.
