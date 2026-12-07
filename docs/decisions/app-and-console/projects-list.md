@@ -69,6 +69,14 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
   (addressee facts)") give way to each one's GitHub title where it answers.
 - **More is a quiet button**, as Filter is, not an underlined link; the panel's
   scroll ends with room for the corner `+`, so its last line clears it.
+- **The Board and Lanes beside the panel** (Steve Jobs, 2026-12-07, UI audit
+  A-H21 and A-P18). The panel is the List's flush page column, not a card.
+  With more columns than room, every column takes one width so the room ends
+  at a column's edge and the rest scroll in sideways (`cutColumnWidth`),
+  never a column cut mid-card. **The lifecycle's waiting box** (A-P19) draws
+  the phone's layout at every width: the words and Open brief on one line,
+  Approve under them. `__tests__/projectsBoardBesidePanel.test.ts` fails if
+  either is reversed.
 
 What a "simplification" would cost: the page drifts from the look the owner
 approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`
