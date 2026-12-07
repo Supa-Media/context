@@ -70,7 +70,19 @@ export async function removeMemberHandler(
   ctx: MutationCtx,
   args: { workspaceId: Id<"workspaces">; userId: Id<"users"> },
 ): Promise<{ removed: boolean }> {
-  const actorId = (await requireAuthId(ctx)) as Id<"users">;
+  return await removeMemberAs(ctx, (await requireAuthId(ctx)) as Id<"users">, args);
+}
+
+/**
+ * `removeMember` for `actorId`, signed in or read off a live grant by a gateway route (`functions/gatewayMembers.ts`);
+ * `actorClientId` names an agent's client in the audit row, as an agent's invitation does.
+ */
+export async function removeMemberAs(
+  ctx: MutationCtx,
+  actorId: Id<"users">,
+  args: { workspaceId: Id<"workspaces">; userId: Id<"users"> },
+  { actorClientId }: { actorClientId?: string } = {},
+): Promise<{ removed: boolean }> {
   await requireWorkspaceRole(ctx, args.workspaceId, actorId, "owner");
 
   const target = await getMembership(ctx, args.workspaceId, args.userId);
@@ -100,6 +112,7 @@ export async function removeMemberHandler(
     actorUserId: actorId,
     action: "member.removed",
     details: { targetUserId: args.userId, previousRole: target.role },
+    ...(actorClientId === undefined ? {} : { actorClientId }),
   });
 
   return { removed: true };
@@ -142,7 +155,16 @@ export async function setMemberRoleHandler(
   ctx: MutationCtx,
   args: { workspaceId: Id<"workspaces">; userId: Id<"users">; role: Role },
 ): Promise<{ role: string; pending?: boolean }> {
-  const actorId = (await requireAuthId(ctx)) as Id<"users">;
+  return await setMemberRoleAs(ctx, (await requireAuthId(ctx)) as Id<"users">, args);
+}
+
+/** `setMemberRole` for `actorId`, as `removeMemberAs` is `removeMember`'s. */
+export async function setMemberRoleAs(
+  ctx: MutationCtx,
+  actorId: Id<"users">,
+  args: { workspaceId: Id<"workspaces">; userId: Id<"users">; role: Role },
+  { actorClientId }: { actorClientId?: string } = {},
+): Promise<{ role: string; pending?: boolean }> {
   const { workspace } = await requireWorkspaceRole(ctx, args.workspaceId, actorId, "owner");
 
   const target = await getMembership(ctx, args.workspaceId, args.userId);
@@ -163,6 +185,7 @@ export async function setMemberRoleHandler(
       previousRole: target.role,
       role: args.role,
     },
+    ...(actorClientId === undefined ? {} : { actorClientId }),
   });
 
   return { role: args.role };

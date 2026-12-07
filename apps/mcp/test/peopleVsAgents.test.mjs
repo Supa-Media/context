@@ -32,6 +32,8 @@ import { recordAgentActivity } from "../src/live/agentActivity.js";
 import { activityForCaller, recordActivity, recordPersonActivity } from "../src/agentActivity.js";
 import { writerActor } from "../src/live/activityBot.js";
 import { activityHintOf } from "../src/live/activityHint.js";
+import { withWaitingLine } from "../src/mail/waiting.js";
+import { boundBotsOf } from "../src/mail/boundBot.js";
 import { withIdentityHint } from "../src/live/identityHint.js";
 import { heartbeatPerson } from "../src/live/activityHeartbeat.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -44,6 +46,9 @@ const RULES = [{ prefix: "areas", vis: "team" }, { prefix: "bots", vis: "team" }
 const BOTS = [{ bot: "workhorse", name: "Workhorse" }, { bot: "finance", name: "Finance · Books and taxes" }];
 const NOTE = "areas/operations/Finance/mail/workhorse.md";
 
+// Each world is a grant of its own: the identity hint keeps what it read a minute per grant (`live/activityBot.js`).
+let grants = 0;
+
 async function world(bots = BOTS) {
   const base = createMemoryStore();
   await base.put(NOTE, "# Mail between Workhorse and Finance\n");
@@ -53,7 +58,7 @@ async function world(bots = BOTS) {
       return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
     },
   });
-  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Cursor · @nora", clientName: "Cursor", clientId: "cursor", grantId: "grant-1", userId: "u1", role: "editor", name: "@nora" };
+  store.actor = { workspaceId: "ws-test", workspaceKind: "shared", client: "Cursor · @nora", clientName: "Cursor", clientId: "cursor", grantId: `grant-${++grants}`, userId: "u1", role: "editor", name: "@nora" };
   const served = store.treeFacts;
   store.treeFacts = async (request) =>
     request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request);
@@ -176,7 +181,7 @@ test("a connection bound as several bots that names none is told how to be shown
   assert.match(said(told), /identity: .*several bots .*"workhorse", "finance".*@nora \(unbound\)/);
   assert.match(said(told), /pass your mailbox/i);
   assert.match(said(told), /manage area \{ bind_bot: "<mail name>" \}/);
-  assert.doesNotMatch(said(told), /grant-1|token/i, "no grant id or secret is printed");
+  assert.doesNotMatch(said(told), /grant-\d|token/i, "no grant id or secret is printed");
 
   const withMailbox = await withIdentityHint(read, "read_note", { path: "areas/operations/plan.md", mailbox: "mb1" }, store);
   assert.equal(said(withMailbox), said(read), "a call that passed its mailbox is not nagged");
@@ -190,6 +195,45 @@ test("a connection bound as several bots that names none is told how to be shown
   assert.equal(said(await withIdentityHint(read, "read_note", { path: "todo.md" }, plain.store)), said(read), "a person with no bots here is not told");
   await plain.base.put("bots/nora/finance/about.md", "---\nkind: agent\nholder: Finance\nbelongs_to: \"@nora\"\n---\n\n# Finance\n");
   // Kept a few minutes per grant, so a person who just made a bot is told on a fresh grant here.
-  plain.store.actor = { ...plain.store.actor, grantId: "grant-2" };
+  plain.store.actor = { ...plain.store.actor, grantId: `grant-${++grants}` };
   assert.match(said(await withIdentityHint(read, "read_note", { path: "todo.md" }, plain.store)), /bound as no bot.*@nora \(unbound\)/);
+});
+
+test("the identity hint asks the object nothing afresh on a grant's next call (fetch's speed, 2026-12-06)", async () => {
+  const { store } = await world();
+  const asked = { bound: 0, facts: 0 };
+  const bound = store.objectReading.client.mail.bound;
+  store.objectReading.client.mail.bound = async (fields) => (asked.bound++, bound(fields));
+  const facts = store.treeFacts;
+  store.treeFacts = async (request) => (asked.facts++, facts(request));
+  const read = { content: [{ type: "text", text: "path: areas/operations/plan.md\n\nbody" }] };
+  const first = await withIdentityHint(read, "read_note", { path: "areas/operations/plan.md" }, store);
+  assert.match(said(first), /several bots/);
+  assert.ok(asked.bound >= 1 && asked.facts >= 1, "the first call reads the bound bots and the bot cards");
+  const before = { ...asked };
+  // A new request on the same grant: a new actor object, as each request has.
+  store.actor = { ...store.actor };
+  const again = await withIdentityHint(read, "read_note", { path: "areas/operations/other.md" }, store);
+  assert.equal(said(again).replace("other", "plan"), said(first), "the same hint");
+  assert.deepEqual(asked, before, "the next call on that grant reads neither the bound bots nor the bot cards again");
+  const inFolder = await withIdentityHint(read, "read_note", { path: "bots/finance/plan.md" }, store);
+  assert.equal(said(inFolder), said(read), "a kept answer still follows the note's path");
+});
+
+test("the waiting count asks for the grant's bound bots once a minute, not on every answer (fetch's speed, 2026-12-06)", async () => {
+  const { store } = await world([{ bot: "workhorse", name: "Workhorse" }]);
+  let bound = 0;
+  const ask = store.objectReading.client.mail.bound;
+  store.objectReading.client.mail.bound = async (fields) => (bound++, ask(fields));
+  store.objectMail = { waiting: async () => ({ count: 1, unread: 0 }) };
+  const read = { content: [{ type: "text", text: "body" }] };
+  assert.match(said(await withWaitingLine(read, "read_note", {}, store)), /mail: 1 waiting for workhorse/);
+  // The next request on the same grant: a new actor object, as each request has.
+  store.actor = { ...store.actor };
+  assert.match(said(await withWaitingLine(read, "read_note", {}, store)), /mail: 1 waiting for workhorse/);
+  assert.equal(bound, 1, "the second answer on that grant did not ask the object for its bound bots again");
+  // Who a line is signed as still asks afresh.
+  store.actor = { ...store.actor };
+  await boundBotsOf(store);
+  assert.equal(bound, 2, "boundBotsOf, which signs mail, is never served from the kept copy");
 });

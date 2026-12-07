@@ -213,7 +213,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     minWidth: 0,
     paddingVertical: 5,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: radii.sm,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,

@@ -610,8 +610,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
       6 of the chip beside it and the 10 of a panel, and taking 6 here makes a
       34pt tab look like a 28pt chip that grew.
     */
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
+    borderTopLeftRadius: radii.sm,
+    borderTopRightRadius: radii.sm,
   },
 
   /**

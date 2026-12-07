@@ -7,6 +7,7 @@ import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
 import { fonts, layout } from "../../../design/tokens";
 import type { Colors } from "../../../design/theme";
+import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 /**
  * The stylesheet, injected once per document rather than per editor.
@@ -270,7 +271,7 @@ export function liveEditorCss(colors: Colors): string {
       looser than the reference and enough to make a paragraph read as a list
       of lines rather than a block of prose.
     */
-    font-size: 16px;
+    font-size: ${typeScale.body}px;
     line-height: 1.5;
     padding: 8px 24px 32px;
   }
@@ -300,7 +301,7 @@ export function liveEditorCss(colors: Colors): string {
 */
 .cm-lp-root .cm-lp-title-note {
   font-family: ${fonts.body};
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
   line-height: 20px;
   padding: 2px 0 6px;
 }

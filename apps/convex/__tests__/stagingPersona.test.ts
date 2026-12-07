@@ -175,6 +175,19 @@ describe("staging reaches only the staging test account", () => {
     expect(await flag(ACCESS_A)).toBeUndefined();
   });
 
+  test("the gateway's word for a person object's session is the same, asked by id", async () => {
+    // A token its person object answers never passes /gateway/session; the gateway asks this for the persona's id alone.
+    const { t, alice, bob, aliceWs, bobWs } = await twoConnectedTenants();
+    const word = async (userId: unknown) => ((await (await gatewayPost(t, "/gateway/staging-persona", { userId })).json()) as { texLivePersona: boolean }).texLivePersona;
+    vi.stubEnv("TEX_LIVE_EMAIL", "alice@example.invalid");
+    vi.stubEnv("TEX_STAGING_PERSONA", `${alice} ${aliceWs}`);
+    expect(await word(alice)).toBe(true);
+    expect(await word(bob)).toBe(false);
+    expect(await word(undefined)).toBe(false);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${bob} ${bobWs}`);
+    expect(await word(bob)).toBe(false);
+  });
+
   test("setUp makes the test account's personal workspace once and answers its ids, and refuses while unset", async () => {
     const t = setupTest();
     const { internal } = await import("../_generated/api");
@@ -232,12 +245,42 @@ describe("staging reaches only the staging test account", () => {
     });
     const shown = await t.query(internal.functions.texStagingPersona.status, {});
     expect(shown).toMatchObject({ account: "found", workspace: "found", freeManagedOffered: true, binding: null, plan: { managedStorage: true, freeManaged: true, provisioning: "failed", provisioningError: "NOT_CONFIGURED" } });
+    expect(shown).toMatchObject({ door: { personaSetOnControlPlane: false, personaNamesThisAccount: false, texLivePersona: false, workspacesReached: 1 } });
+    vi.stubEnv("TEX_STAGING_PERSONA", `${made.userId} ${made.workspaceId}`);
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toMatchObject({ door: { personaSetOnControlPlane: true, personaNamesThisAccount: true, personaNamesThisWorkspace: true, texLivePersona: true, workspacesReached: 1 } });
+    expect(JSON.stringify(await t.query(internal.functions.texStagingPersona.status, {}))).not.toContain(made.userId);
+    vi.stubEnv("TEX_STAGING_PERSONA", "");
     expect(JSON.stringify(shown)).not.toContain(made.workspaceId);
     expect(JSON.stringify(shown)).not.toContain(made.userId);
     const scheduledBefore = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
     await t.mutation(internal.functions.texStagingPersona.setUp, {});
     const scheduledAfter = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
     expect(scheduledAfter).toBe(scheduledBefore + 1);
+  });
+
+  test("setUp gives a workspace already on Premium Context's storage on that plan, with no plan change", async () => {
+    const t = setupTest();
+    const { internal } = await import("../_generated/api");
+    const { MANAGED_R2_ACCOUNT_ID_ENV_VAR } = await import("../functions/lib/managedStorage");
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "0123456789abcdef0123456789abcdef");
+    await user(t, TEST_ACCOUNT);
+    // Made while no storage was offered, then found on Premium (a founding account), as on production 2026-12-06.
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "");
+    const made = await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, "0123456789abcdef0123456789abcdef");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("workspacePlans", { workspaceId: made.workspaceId as never, managedStorage: false, fastSearch: false, status: "active", createdAt: 1, updatedAt: 1 } as never);
+    });
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toMatchObject({ freeManagedRefusal: "ALREADY_PREMIUM", plan: { status: "active", managedStorage: false } });
+    const provisions = async () => await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("provisionManagedStorage")).length);
+    const before = await provisions();
+    await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    expect(await provisions()).toBe(before + 1);
+    expect(await t.query(internal.functions.texStagingPersona.status, {})).toMatchObject({ plan: { status: "active", managedStorage: true, freeManaged: null, provisioning: "running" } });
+    // A second run while it runs starts nothing more.
+    await t.mutation(internal.functions.texStagingPersona.setUp, {});
+    expect(await provisions()).toBe(before + 1);
   });
 
   test("the sign-in key opens only the test account's address", async () => {
@@ -338,8 +381,8 @@ describe("Tex's staging test account signs in with a staff-set password kept in 
 });
 
 // Named developers on Tex's staging Worker (Billy's four conditions, 2026-12-05): off until TEX_STAGING_DEVELOPERS
-// names one, and reached only by their own ids, never by a phone. Sabotage: let `stagingBodyIsDeveloperOnly` take a
-// phone subject, and "a developer is never reached by a phone…" fails.
+// names one, and reached by their own ids, or by their own linked phone on the session and job-person routes only.
+// Sabotage: drop the `developerPhone` check in `stagingBodyIsDeveloperOnly`, and the link/invite/unlink case fails.
 describe("named developers on the staging texting door", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -359,12 +402,196 @@ describe("named developers on the staging texting door", () => {
     expect(await post("/agent-texts/jobs/end", { userId: "user_dev", workspaceId: "ws_other", job: "heartbeat" }, STAGING_SECRET)).toBe(403);
   });
 
-  test("a developer is never reached by a phone, real or fictional", async () => {
-    const { stagingBodyIsDeveloperOnly } = await import("../functions/lib/stagingPersona");
-    const env = { TEX_STAGING_DEVELOPERS: "user_dev ws_dev" };
-    expect(stagingBodyIsDeveloperOnly({ phone: "+12025550123" }, "phone", env)).toBe(false);
-    expect(stagingBodyIsDeveloperOnly({ phone: "+12025551234" }, "phone", env)).toBe(false);
-    expect(stagingBodyIsDeveloperOnly({ userId: "user_dev", phone: "+12025550123" }, "userId", env)).toBe(false);
-    expect(stagingBodyIsDeveloperOnly({ userId: "user_dev" }, "userId", env)).toBe(true);
+  test("a developer is reached by their own linked phone, only on the session and job-person routes, and by no one else's", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    const DEV_PHONE = "+12025550123";
+    const OTHER_PHONE = "+12025550145";
+    const SHARED_PHONE = "+12025550167";
+    const TWICE_THEN_OTHER = "+12025550178";
+    const { dev, other } = await t.run(async (ctx) => {
+      const dev = await ctx.db.insert("users", { email: "dev@example.test" });
+      const other = await ctx.db.insert("users", { email: "other@example.test" });
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: DEV_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: OTHER_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: SHARED_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: SHARED_PHONE, linkedAt: 1 });
+      // The developer holds this one twice (a texted code and a sign-in), and someone else holds it after them.
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: TWICE_THEN_OTHER, linkedAt: 1, via: "text" });
+      await ctx.db.insert("phoneLinks", { userId: dev, phone: TWICE_THEN_OTHER, linkedAt: 2, via: "sign_in" });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: TWICE_THEN_OTHER, linkedAt: 3 });
+      return { dev, other };
+    });
+    const forbidden = async (path: string, body: unknown) => expect(await postOn(t, path, body, STAGING_SECRET)).toBe(403);
+    const passes = async (path: string, body: unknown) => expect([401, 403]).not.toContain(await postOn(t, path, body, STAGING_SECRET));
+    // Off: the list names nobody, so the developer's own phone is refused.
+    await forbidden("/agent-texts/session", { phone: DEV_PHONE });
+    vi.stubEnv("TEX_STAGING_DEVELOPERS", `${dev} ws_dev`);
+    await passes("/agent-texts/session", { phone: DEV_PHONE });
+    await passes("/agent-texts/jobs/person", { phone: DEV_PHONE });
+    // Someone else's phone, a phone linked to two accounts, an unlinked one, or the developer's phone beside another's.
+    await forbidden("/agent-texts/session", { phone: OTHER_PHONE });
+    await forbidden("/agent-texts/session", { phone: SHARED_PHONE });
+    await forbidden("/agent-texts/session", { phone: TWICE_THEN_OTHER });
+    await forbidden("/agent-texts/session", { phone: "+12025550189" });
+    await forbidden("/agent-texts/session", { phone: DEV_PHONE, to: OTHER_PHONE });
+    await forbidden("/agent-texts/session", { phone: DEV_PHONE, userId: other });
+    // Routes that link, invite, unlink, set up or share never open to a developer's phone.
+    for (const path of ["/agent-texts/link", "/agent-texts/invite", "/agent-texts/unlink", "/agent-texts/setup", "/agent-texts/gmail", "/agent-texts/style"]) {
+      await forbidden(path, { phone: DEV_PHONE });
+    }
+  });
+});
+
+// Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
+// 1. `stagingBodyIsSimulatedGroup` not looking up who each phone is linked to: "the simulator's group…" fails.
+// 2. `/agent-texts/group` not opting in (`simulatedGroup`): the same test fails on its first pass.
+// 3. `phoneOwner` / `phoneOwners` reading only the first 2 / 3 links (2026-12-06): a phone one account holds twice or
+//    three times, then someone else, passed as theirs alone; "a developer is reached by their own linked phone…" and
+//    "the simulator's group…" fail.
+describe("the simulator's fictional group on the staging door", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("the simulator's group of the persona's fictional phones passes /agent-texts/group; nothing else does", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const MEMBER = "+12025550122";
+    const OTHERS_PHONE = "+12025550133";
+    const HELD_THEN_OTHER = "+12025550144";
+    const { persona } = await t.run(async (ctx) => {
+      const persona = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      const other = await ctx.db.insert("users", { email: "other@example.test" });
+      await ctx.db.insert("phoneLinks", { userId: persona, phone: PERSONA_PHONE, linkedAt: 1 });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: OTHERS_PHONE, linkedAt: 1 });
+      // The persona holds this one three times, and someone else holds it after them.
+      for (const linkedAt of [1, 2, 3]) await ctx.db.insert("phoneLinks", { userId: persona, phone: HELD_THEN_OTHER, linkedAt });
+      await ctx.db.insert("phoneLinks", { userId: other, phone: HELD_THEN_OTHER, linkedAt: 4 });
+      return { persona };
+    });
+    const group = { line: "+15555550100", groupId: `sim-group-${"a".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, MEMBER], mint: true };
+    const status = async (body: unknown) => await postOn(t, "/agent-texts/group", body, STAGING_SECRET);
+    // Unset: refused.
+    expect(await status(group)).toBe(403);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    expect([401, 403]).not.toContain(await status(group));
+    expect([401, 403]).not.toContain(await status({ ...group, command: { kind: "stop" } }));
+    // Someone else's linked phone, a real number, a real group's id, no phone of the persona's, a sharing command, a
+    // workspace named, or the persona no longer the test account: refused.
+    expect(await status({ ...group, participants: [PERSONA_PHONE, OTHERS_PHONE] })).toBe(403);
+    expect(await status({ ...group, sender: OTHERS_PHONE })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, HELD_THEN_OTHER] })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, "+12025551234"] })).toBe(403);
+    expect(await status({ ...group, groupId: "3f2b9c1e-0000-4000-8000-000000000000" })).toBe(403);
+    expect(await status({ ...group, sender: MEMBER, participants: [MEMBER] })).toBe(403);
+    expect(await status({ ...group, command: { kind: "invite", slug: "someone" } })).toBe(403);
+    expect(await status({ ...group, command: { kind: "share_mail", address: "a@example.test" } })).toBe(403);
+    expect(await status({ ...group, named: ["someone"] })).toBe(403);
+    vi.stubEnv("TEX_LIVE_EMAIL", "someone-else@example.test");
+    expect(await status(group)).toBe(403);
+    // No other route takes a simulated group.
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    expect(await postOn(t, "/agent-texts/group/name", group, STAGING_SECRET)).toBe(403);
+    // Tex's line must be the simulator's fictional one, and an unreadable number refuses.
+    expect(await status({ ...group, line: "+12025551234" })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, 12025550122] })).toBe(403);
+    expect(await status({ ...group, participants: [PERSONA_PHONE, "+1 202 555 0122"] })).toBe(403);
+  });
+
+  test("one real-format number in the simulator's group is refused, wherever it stands (Billy's condition 3)", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const persona = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      await ctx.db.insert("phoneLinks", { userId: id, phone: PERSONA_PHONE, linkedAt: 1 });
+      return id;
+    });
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    const group = { line: "+15555550100", groupId: `sim-group-${"b".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, "+12025550122"] };
+    expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/group", group, STAGING_SECRET));
+    // 555-0200 is just past the fictional range; +1 202 555 1234 is an ordinary number; both are real-format.
+    for (const real of ["+12025550200", "+12025551234", "+447700900123"]) {
+      expect(await postOn(t, "/agent-texts/group", { ...group, participants: [PERSONA_PHONE, "+12025550122", real] }, STAGING_SECRET)).toBe(403);
+      expect(await postOn(t, "/agent-texts/group", { ...group, participants: [real, PERSONA_PHONE] }, STAGING_SECRET)).toBe(403);
+    }
+  });
+
+  test("the simulator's group row is marked staging and purgeable; a real chat's row is not touched", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const persona = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      await ctx.db.insert("phoneLinks", { userId: id, phone: PERSONA_PHONE, linkedAt: 1 });
+      await ctx.db.insert("textGroups", { groupKey: "f".repeat(64), lastSeenAt: 1 });
+      return id;
+    });
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => void logged.push(String(line)));
+    await postOn(t, "/agent-texts/group", { line: "+15555550100", groupId: `sim-group-${"c".repeat(32)}`, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, "+12025550122"] }, STAGING_SECRET);
+    spy.mockRestore();
+    expect(logged.some((line) => line.includes('"staging_simulated_group"') && line.includes('"allowed"'))).toBe(true);
+    expect(logged.join("\n")).not.toContain(PERSONA_PHONE);
+    const rows = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
+    expect(rows.filter((row) => row.staging === true)).toHaveLength(1);
+    const { internal } = await import("../_generated/api");
+    expect(await t.mutation(internal.functions.textGroupsStaging.purge, {})).toEqual({ removed: 1, more: false });
+    const left = await t.run(async (ctx) => await ctx.db.query("textGroups").collect());
+    expect(left.map((row) => row.groupKey)).toEqual(["f".repeat(64)]);
+  });
+});
+
+// Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
+// 1. `/agent-texts/decide/gate` not opting in (`simulatedGroupRow`): "decide's gate and usage…" fails on its first pass.
+// 2. `stagingBodyIsSimulatedGroupRow` not reading the row's `staging` mark: the same test fails at "a real chat's row".
+describe("decide's gate and usage for the simulator's group on the staging door", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("decide's gate and usage pass for a simulated group already let in, and for nothing else", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const LINE = "+15555550100";
+    const SIM = `sim-group-${"d".repeat(32)}`;
+    const UNSEEN = `sim-group-${"e".repeat(32)}`;
+    const REAL = `sim-group-${"9".repeat(32)}`;
+    const { hashToken } = await import("../functions/lib/crypto");
+    const realKey = await hashToken(`${LINE}:${REAL}`);
+    const persona = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      await ctx.db.insert("phoneLinks", { userId: id, phone: PERSONA_PHONE, linkedAt: 1 });
+      // A row with no staging mark, as a real chat's is, even under a simulator-shaped id.
+      await ctx.db.insert("textGroups", { groupKey: realKey, lastSeenAt: 1 });
+      return id;
+    });
+    const gate = { chat: SIM, style: "attentive", line: LINE, sender: PERSONA_PHONE };
+    const usage = { chat: SIM, style: "attentive", line: LINE, calls: 1, failed: 0, refused: 0, questions: 2, chars: 300, ms: 900 };
+    const status = async (path: string, body: unknown) => await postOn(t, path, body, STAGING_SECRET);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    // Before the simulator's group is let in through /agent-texts/group, it has no row: refused.
+    expect(await status("/agent-texts/decide/gate", gate)).toBe(403);
+    expect([401, 403]).not.toContain(await status("/agent-texts/group", { line: LINE, groupId: SIM, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, "+12025550122"] }));
+    expect(await status("/agent-texts/decide/gate", gate)).toBe(200);
+    expect(await status("/agent-texts/decide/usage", usage)).toBe(200);
+    // A real chat's row, a group never let in, a real line or sender, a 1:1, or anything else named: refused.
+    expect(await status("/agent-texts/decide/gate", { ...gate, chat: REAL })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, chat: UNSEEN })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, line: "+12025551234" })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, sender: "+12025551234" })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { chat: SIM, style: "direct", sender: PERSONA_PHONE })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, workspaceId: "ws_persona" })).toBe(403);
+    expect(await status("/agent-texts/decide/usage", { ...usage, chat: REAL })).toBe(403);
+    // The persona no longer the test account: refused.
+    vi.stubEnv("TEX_LIVE_EMAIL", "someone-else@example.test");
+    expect(await status("/agent-texts/decide/gate", gate)).toBe(403);
+    // No other group route takes it (the home sign-in stays closed to staging).
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    expect(await status("/agent-texts/group/home-session", { line: LINE, groupId: SIM })).toBe(403);
   });
 });

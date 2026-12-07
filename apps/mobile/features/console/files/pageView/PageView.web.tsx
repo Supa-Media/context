@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useScheme } from "../../../design/theme";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { answerPage } from "./pageAnswer";
 import type { PageViewProps } from "./props";
 import { PAGE_CHANNEL, pageFrameUrls, readPageMessage } from "./pageHost";
@@ -37,8 +38,10 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
   const frame = useRef<HTMLIFrameElement | null>(null);
   const ready = useRef(false);
   const shown = useRef<string | null>(null);
-  const latest = useRef({ source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset });
-  latest.current = { source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset };
+  // Context's own look for pages (`cssContext.cjs`), while it is reviewed.
+  const contextStyle = useFlagWhereConnected("pages.context-style");
+  const latest = useRef({ source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle });
+  latest.current = { source, editable, author, onEdit, onOpenNote, onLoadImage, dark: scheme === "dark", topInset, contextStyle };
 
   const post = useCallback((message: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage({ channel: PAGE_CHANNEL, ...message }, "*");
@@ -57,10 +60,11 @@ export function PageView({ source, editable, author, onEdit, onOpenNote, onLoadI
       // Their own name, so the vote they cast shows as theirs; votes are written by `pageChange`, never by the frame.
       me: now.author,
       inset: Math.max(0, Math.round(now.topInset)),
+      contextStyle: now.contextStyle,
     });
   }, [post]);
 
-  useEffect(render, [render, source, editable, author, scheme, topInset]);
+  useEffect(render, [render, source, editable, author, scheme, topInset, contextStyle]);
 
   useEffect(() => {
     ready.current = false;

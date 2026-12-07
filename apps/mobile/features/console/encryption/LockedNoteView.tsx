@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
+import { TextField } from "../../design/components/Input";
 import { fonts, pointerType as t, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { kdfSupport } from "./kdf";
 import { UNSUPPORTED_TITLE } from "./acknowledgement";
 import { PassphraseActionDialog } from "./PassphraseActionDialog";
@@ -62,7 +63,6 @@ export function LockedNoteView({
 }) {
   const styles = useThemedStyles(makeStyles);
   const fieldFont = useFieldFont();
-  const colors = useColors();
   const support = kdfSupport();
 
   const [storedText, setStoredText] = useState(stored);
@@ -168,12 +168,15 @@ export function LockedNoteView({
         <Text variant="hint" style={styles.path}>
           {path}
         </Text>
-        <TextInput
-          style={[styles.input, fieldFont]}
+        <TextField
+          label="Passphrase"
+          labelHidden
+          size="md"
+          containerStyle={styles.gate}
+          style={styles.input}
           value={passphrase}
           onChangeText={setPassphrase}
           placeholder="Passphrase"
-          placeholderTextColor={colors.muted}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -346,18 +349,8 @@ function makeStyles(colors: Colors) {
     point: { marginTop: 2 },
     path: { fontFamily: fonts.mono },
     problem: { color: colors.warnText },
-    input: {
-      fontFamily: fonts.mono,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-      marginTop: 6,
-    },
+    gate: { marginTop: 6 },
+    input: { fontFamily: fonts.mono },
     editor: { flex: 1, minHeight: 0, padding: space.x4, gap: space.x3 },
     toolbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x2 },
     toolbarActions: { flexDirection: "row", gap: space.x2 },

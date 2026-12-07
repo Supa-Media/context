@@ -429,3 +429,35 @@ drawing; and its sources were bare addresses, drawn as words.
 What a "simplification" would cost: leaving the cover to the prompt is what
 failed; hunting people by name alone finds someone else of that name.
 Tests: `apps/mcp/test/pageVisual.test.mjs`.
+
+### A page is drawn in Context's own look, not a look of its own (behind `pages.context-style`)
+
+*Dev2, 2026-12-06*, on the pages group chats get: "super ugly. Looks extremely
+AI generated. why are there ai generated components when we have context
+components. why is there not a standardized style for these pages."
+
+**Why.** The page sheet (`css.cjs`, `cssBlocks.cjs`) grew its own design
+beside the app's: a 64 to 76 px landing-page title, a mono eyebrow in the
+accent, a black hero card for the pick, 14 to 26 px radii, lettered tiles
+where a photo was missing, voter chips in Tailwind's 700 colours, and six
+accents plus `theme:` and ```` ```css ```` that let any writer restyle a page.
+That is the generic look `tokens/colors.ts` was written to get away from.
+
+**What it does.** `cssContext.cjs` draws a page in the app's tokens and
+components: Paper and Graphite with one hue for "yours", the app's type scale
+(`touchType` in a phone column, `pointerType` when wide) and its `eyebrow`,
+radius 6 for rows and 10 for cards, `Card`, `Button` and `Pill` as the app
+draws them, and no tile for a missing picture. With the flag on, the frame
+puts `pg-ctx` on the page and leaves out what a writer could restyle with:
+its ```` ```css ```` fences, a layout's `<style>` (the layout still places
+the parts), `accent:` and `theme:` (the reader's scheme wins). So every page
+reads as one product, whoever wrote it.
+
+**Not yet.** The texted cover picture and the `/p/` page viewer still draw
+the old look; the page skill still offers `css`, `accent` and `theme`. Both
+follow once the look is signed off, the skill change with Tex's staging day.
+
+**What a simplification would cost.** Copying a token value by hand lets the
+page drift from the app again: `apps/mobile/__tests__/pageContextStyle.test.ts`
+compares every colour with `tokens/colors.ts` and every radius with
+`tokens/radii.ts`, and fails on a colour written into the sheet.

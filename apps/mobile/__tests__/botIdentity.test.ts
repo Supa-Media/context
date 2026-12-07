@@ -124,9 +124,12 @@ describe("activity lines", () => {
 
   // Seyi, 2026-12-05: an unbound connection's line is its person's, "@wren", never "Cursor".
   test("the folder header names the bot, and counts it once beside its person's own line", () => {
-    const view = folderActivity([entry({ bot: "Billy" }), entry({ bot: "Billy" }), entry({ bot: "Steve Jobs" }), entry({})], "areas", NOW);
+    const view = folderActivity([entry({ bot: "Billy" }), entry({ bot: "Billy" }), entry({ bot: "Steve Jobs" }), entry({ via: null })], "areas", NOW);
     expect(view.latest?.actor).toMatchObject({ name: "Billy", bot: "Billy", agent: true });
     expect(view.actors.map((actor) => actor.name)).toEqual(["Billy", "Steve Jobs", "@wren"]);
+    // The same person's connection bound as no bot is not their own hand.
+    const unbound = folderActivity([entry({ bot: "Billy" }), entry({})], "areas", NOW);
+    expect(unbound.actors.map((actor) => actor.name)).toEqual(["Billy", "@wren (unbound)"]);
   });
 
   test("the note's last-change line names the bot", () => {

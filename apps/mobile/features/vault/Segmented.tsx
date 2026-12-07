@@ -103,7 +103,7 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       paddingVertical: 8,
       paddingHorizontal: 10,
-      borderRadius: 9,
+      borderRadius: radii.card,
     },
     segmentHover: { backgroundColor: colors.rowSelected },
     segmentOn: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, paddingVertical: 7 },

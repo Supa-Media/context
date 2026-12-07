@@ -164,3 +164,18 @@ export async function gatewayToolsListedHandler(
   }
   return json({ ok: true });
 }
+
+/**
+ * `POST /gateway/staging-persona`: whether `userId` is Tex's staging test account, the word `/gateway/session` adds to
+ * its sessions. The gateway asks it for a token its person object answered (`apps/mcp/src/controlPlane/session.js`),
+ * and only when `TEX_STAGING_PERSONA` names that person; anyone else's id answers false without a row read.
+ */
+async function gatewayStagingPersonaHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const userId = stringField(body, "userId");
+  return json({ texLivePersona: userId !== null && (await personaIsTexLive(ctx, userId).catch(() => false)) });
+}
+
+/** The paths http.ts registers, each POST and each behind `gatewayRoute`. */
+export const STAGING_PERSONA_GATEWAY_ROUTES: ReadonlyArray<readonly [string, (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>]> = [
+  ["/gateway/staging-persona", gatewayStagingPersonaHandler],
+];

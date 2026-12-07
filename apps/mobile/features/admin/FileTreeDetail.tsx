@@ -16,6 +16,7 @@ import { StyleSheet, View } from "react-native";
 import { Button, Dot, Text, space, useThemedStyles, type Colors } from "../design";
 import { healthTone, type IndexHealth, type MigrationRow, type WorkspaceIndexes } from "./searchIndexes";
 import type { IndexActions } from "./IndexRows";
+import { radii } from "../design/tokens/radii";
 
 export function FileTreeDetail({ row, actions }: { row: WorkspaceIndexes; actions: IndexActions }) {
   const styles = useThemedStyles(makeStyles);
@@ -93,7 +94,7 @@ const makeStyles = (colors: Colors) =>
       flexBasis: 240,
       gap: space.x2,
       padding: space.x3,
-      borderRadius: 10,
+      borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,

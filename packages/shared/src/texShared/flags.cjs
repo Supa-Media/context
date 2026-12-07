@@ -78,6 +78,7 @@ const FLAGS = Object.freeze({
     description: "The app's Trash page lists the trash from the workspace object through the gateway, not from Convex.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
   },
   "notes.app-visibility-in-objects": {
     label: "App visibility in objects",
@@ -90,6 +91,7 @@ const FLAGS = Object.freeze({
     description: "The app's Shared with me list follows the person's own object instead of holding a live Convex query.",
     added: "2026-11-29",
     expires: "2027-02-26",
+    staff: true,
   },
   "files.share-cards-in-objects": {
     label: "Share cards and access lists from objects",
@@ -102,6 +104,26 @@ const FLAGS = Object.freeze({
     description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
     added: "2026-11-29",
     expires: "2027-02-26",
+  },
+  "projects.pr-state": {
+    label: "PR state on Projects",
+    description: "A project's side panel shows each pull request its prs: line names with its state from GitHub: open, draft, held, merged or closed.",
+    added: "2026-12-06",
+    expires: "2027-01-05",
+    staff: true,
+  },
+  "projects.agent-proposals": {
+    label: "Agent proposals on Projects",
+    description: "An agent's change to a project's rank, owner, status or area waits on the project's row for a person to approve or decline, instead of landing at once.",
+    added: "2026-12-06",
+    expires: "2027-01-05",
+    staff: true,
+  },
+  "pages.context-style": {
+    label: "Pages in Context's look",
+    description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",
+    added: "2026-12-06",
+    expires: "2027-01-05",
   },
 });
 

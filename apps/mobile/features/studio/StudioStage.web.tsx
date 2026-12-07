@@ -4,6 +4,7 @@ import { useThemedStyles, type Colors } from "../design/theme";
 import type { Shadows } from "../design/tokens";
 import { fitScale } from "./studioFrames";
 import type { StudioStageProps } from "./StudioStage";
+import { radii } from "../design/tokens/radii";
 
 /**
  * The stage: the homepage itself, in an iframe the size of a real window for
@@ -64,7 +65,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     box: { flex: 1, minHeight: 0, minWidth: 0, alignItems: "center", justifyContent: "center" },
     window: {
       overflow: "hidden",
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
       boxShadow: shadows.floating,

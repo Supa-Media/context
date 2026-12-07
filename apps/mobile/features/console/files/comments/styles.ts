@@ -13,6 +13,8 @@
  */
 
 import type { Colors } from "../../../design/theme";
+import { radii } from "../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 /** The colours comments are drawn in. */
 export type CommentPalette = Pick<
@@ -52,24 +54,24 @@ function marginStyles(colors: CommentPalette): string {
 .cm-cmt-av {
   width: 22px; height: 22px; border-radius: 50%;
   display: grid; place-items: center;
-  font-size: 10.5px; font-weight: 700;
+  font-size: ${typeScale.label}px; font-weight: 700;
   background: ${colors.accentDim}; color: ${colors.accent};
 }
-.cm-cmt-av-agent { border-radius: 6px; background: ${colors.chipFill}; color: ${colors.markTeam}; }
-.cm-cmt-av-bot { border-radius: 6px; background: ${colors.chipFill}; color: ${colors.text2}; }
+.cm-cmt-av-agent { border-radius: ${radii.sm}px; background: ${colors.chipFill}; color: ${colors.markTeam}; }
+.cm-cmt-av-bot { border-radius: ${radii.sm}px; background: ${colors.chipFill}; color: ${colors.text2}; }
 .cm-cmt-who { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; line-height: 1.3; }
 .cm-cmt-who b { font-weight: 600; }
-.cm-cmt-tag { font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: ${colors.markTeam}; }
-.cm-cmt-for { font-size: 11.5px; font-weight: 400; color: ${colors.muted}; }
-.cm-cmt-when { font-size: 11.5px; color: ${colors.muted}; font-variant-numeric: tabular-nums; }
+.cm-cmt-tag { font-size: ${typeScale.label}px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: ${colors.markTeam}; }
+.cm-cmt-for { font-size: ${typeScale.label}px; font-weight: 400; color: ${colors.muted}; }
+.cm-cmt-when { font-size: ${typeScale.label}px; color: ${colors.muted}; font-variant-numeric: tabular-nums; }
 .cm-cmt-who .cm-cmt-del { margin-left: auto; }
 .cm-cmt-del[hidden] { display: none; }
-.cm-cmt-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; font-size: 12.5px; color: ${colors.text2}; }
+.cm-cmt-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; font-size: ${typeScale.meta}px; color: ${colors.text2}; }
 .cm-cmt-confirm-actions { display: flex; gap: 6px; margin-left: auto; }
 .cm-cmt-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 1px; }
-.cm-cmt-detached, .cm-cmt-problem { font-size: 12px; color: ${colors.muted}; }
+.cm-cmt-detached, .cm-cmt-problem { font-size: ${typeScale.meta}px; color: ${colors.muted}; }
 .cm-cmt-problem { color: ${colors.critText}; }
-.cm-cmt-resolved { display: flex; gap: 8px; align-items: center; font-size: 12px; color: ${colors.okText}; }
+.cm-cmt-resolved { display: flex; gap: 8px; align-items: center; font-size: ${typeScale.meta}px; color: ${colors.okText}; }
 .cm-cmt-resolved .cm-cmt-link { margin-left: auto; }
 .cm-cmt-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .cm-cmt-compose { display: flex; flex-direction: column; gap: 4px; }
@@ -77,11 +79,11 @@ function marginStyles(colors: CommentPalette): string {
   box-sizing: border-box; width: 100%; resize: none; overflow: hidden;
   min-height: 32px; padding: 6px 9px;
   font: inherit; color: ${colors.text};
-  background: ${colors.surface}; border: 1px solid ${colors.lineStrong}; border-radius: 7px;
+  background: ${colors.surface}; border: 1px solid ${colors.lineStrong}; border-radius: ${radii.sm}px;
 }
 .cm-cmt-input:focus { outline: none; border-color: ${colors.accent}; box-shadow: 0 0 0 3px ${colors.accentDim}; }
 /* A tablet's field, typed into with a finger: 16px, or iOS zooms on focus. */
-@media (pointer: coarse) { .cm-cmt-input { font-size: 16px; } }
+@media (pointer: coarse) { .cm-cmt-input { font-size: ${typeScale.body}px; } }
 @media (prefers-reduced-motion: reduce) { .cm-lp-root .cm-cmt-hl { transition: none; } }
 `;
 }
@@ -96,7 +98,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet-layer {
   box-sizing: border-box;
   font-family: ${font};
-  font-size: 15px;
+  font-size: ${typeScale.lede}px;
   line-height: 1.45;
   color: ${colors.text};
   text-align: left;
@@ -109,7 +111,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
   box-sizing: border-box;
   padding: 6px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   background: ${colors.surface};
-  border-radius: 16px 16px 0 0;
+  border-radius: ${radii.tile}px ${radii.tile}px 0 0;
   box-shadow: 0 -8px 30px rgba(0,0,0,0.18);
 }
 .cm-cmt-sheet-inline { position: absolute; z-index: 4; }
@@ -118,7 +120,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
   padding: 10px 12px 12px;
   background: ${colors.surface};
   border: 1px solid ${colors.lineStrong};
-  border-radius: 12px;
+  border-radius: ${radii.card}px;
   box-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.12);
 }
 .cm-cmt-sheet-body { display: flex; flex-direction: column; gap: 12px; }
@@ -127,39 +129,39 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet-head { display: flex; align-items: center; gap: 8px; }
 .cm-cmt-sheet-title {
   flex: 1; min-width: 0; margin: 0;
-  font-size: 15px; font-weight: 600;
+  font-size: ${typeScale.lede}px; font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.cm-cmt-badge { font-size: 12.5px; font-weight: 600; color: ${colors.okText}; }
+.cm-cmt-badge { font-size: ${typeScale.meta}px; font-weight: 600; color: ${colors.okText}; }
 .cm-cmt-sheet-list { display: flex; flex-direction: column; gap: 14px; }
 .cm-cmt-sheet .cm-cmt-msg { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
-.cm-cmt-sheet .cm-cmt-av { width: 28px; height: 28px; font-size: 12px; }
-.cm-cmt-sheet .cm-cmt-resolved, .cm-cmt-sheet .cm-cmt-detached, .cm-cmt-sheet .cm-cmt-problem { font-size: 14px; }
+.cm-cmt-sheet .cm-cmt-av { width: 28px; height: 28px; font-size: ${typeScale.meta}px; }
+.cm-cmt-sheet .cm-cmt-resolved, .cm-cmt-sheet .cm-cmt-detached, .cm-cmt-sheet .cm-cmt-problem { font-size: ${typeScale.ui}px; }
 .cm-cmt-sheet button {
-  font: inherit; font-size: 15px; cursor: pointer;
-  min-height: 40px; padding: 8px 14px; border-radius: 10px;
+  font: inherit; font-size: ${typeScale.lede}px; cursor: pointer;
+  min-height: 40px; padding: 8px 14px; border-radius: ${radii.card}px;
   border: 1px solid transparent; background: transparent; color: ${colors.text2};
 }
 .cm-cmt-sheet button:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 1px; }
-.cm-cmt-sheet .cm-cmt-del { min-height: 32px; padding: 2px 6px; font-size: 13.5px; color: ${colors.muted}; }
-.cm-cmt-sheet .cm-cmt-confirm { font-size: 14px; }
+.cm-cmt-sheet .cm-cmt-del { min-height: 32px; padding: 2px 6px; font-size: ${typeScale.ui}px; color: ${colors.muted}; }
+.cm-cmt-sheet .cm-cmt-confirm { font-size: ${typeScale.ui}px; }
 .cm-cmt-sheet .cm-cmt-resolve { border-color: ${colors.line}; }
 .cm-cmt-sheet .cm-cmt-primary { background: ${colors.accent}; color: ${colors.surface}; font-weight: 600; }
 .cm-cmt-sheet .cm-cmt-danger { background: ${colors.critText}; color: ${colors.surface}; font-weight: 600; }
-.cm-cmt-sheet .cm-cmt-close { min-height: 36px; padding: 2px 10px; font-size: 22px; line-height: 1; color: ${colors.muted}; }
+.cm-cmt-sheet .cm-cmt-close { min-height: 36px; padding: 2px 10px; font-size: ${typeScale.h2}px; line-height: 1; color: ${colors.muted}; }
 .cm-cmt-sheet .cm-cmt-input, .cm-cmt-sheet .cm-cmt-signin {
   box-sizing: border-box; width: 100%;
   min-height: 44px; padding: 10px 12px;
-  font: inherit; font-size: 16px; text-align: left;
+  font: inherit; font-size: ${typeScale.body}px; text-align: left;
   color: ${colors.text}; background: ${colors.surface};
-  border: 1px solid ${colors.lineStrong}; border-radius: 10px;
+  border: 1px solid ${colors.lineStrong}; border-radius: ${radii.card}px;
 }
 .cm-cmt-sheet .cm-cmt-signin { color: ${colors.muted}; }
 .cm-cmt-float {
   position: absolute; z-index: 5;
-  font-family: ${font}; font-size: 15px; font-weight: 600;
+  font-family: ${font}; font-size: ${typeScale.lede}px; font-weight: 600;
   min-height: 40px; padding: 8px 16px;
-  border: none; border-radius: 10px;
+  border: none; border-radius: ${radii.card}px;
   background: ${colors.text}; color: ${colors.surface};
   box-shadow: 0 3px 10px rgba(0,0,0,0.2);
   cursor: pointer;

@@ -11,16 +11,16 @@
  */
 
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { BOT_KINDS, botLabel, setupPrompt, type OwnedArea } from "@context/shared/src/areaBots.cjs";
 import { appOf } from "@context/shared/src/botApps.cjs";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { writeClipboard } from "../../../../design/clipboard";
 import { Menu } from "../../../../design/components/Menu";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useFieldFont } from "../../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { radii, space } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menuItem";
 import type { OwnerSearch } from "../../owners";
 import { agentName } from "../agents";
@@ -85,13 +85,11 @@ export function AddBotForm({
   const [app, setApp] = useState<string>(BOT_KINDS[0] ?? "grok");
   const [other, setOther] = useState("");
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   const [name, setName] = useState("");
   const [whose, setWhose] = useState<string>(people[0] ?? "");
   const [menu, setMenu] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const fieldFont = useFieldFont(pointerType.ui);
   const add = async () => {
     const named = agentName(name);
     if ("problem" in named) return setProblem(named.problem);
@@ -123,13 +121,15 @@ export function AddBotForm({
       {app === OTHER_APP ? (
         <View style={styles.row}>
           <Text variant="tree" style={styles.key}>Type</Text>
-          <TextInput
+          <TextField
+            label="The app it runs in"
+            labelHidden
+            size="sm"
+            containerStyle={styles.flex}
             value={other}
             onChangeText={setOther}
             accessibilityLabel="The app it runs in"
             placeholder="e.g. Codex thread"
-            placeholderTextColor={colors.muted}
-            style={[styles.input, fieldFont]}
             testID="area-panel-add-bot-app-other-name"
           />
         </View>
@@ -143,15 +143,17 @@ export function AddBotForm({
       </View>
       <View style={styles.row}>
         <Text variant="tree" style={styles.key}>Name</Text>
-        <TextInput
+        <TextField
+          label="The bot's name"
+          labelHidden
+          size="sm"
+          containerStyle={styles.flex}
           value={name}
           onChangeText={setName}
           onSubmitEditing={() => void add()}
           autoFocus
           accessibilityLabel="The bot's name"
           placeholder="e.g. Finance"
-          placeholderTextColor={colors.muted}
-          style={[styles.input, fieldFont]}
           testID="area-panel-add-bot-name"
         />
       </View>
@@ -255,7 +257,6 @@ const makeStyles = (colors: Colors) =>
     value: { color: colors.text },
     muted: { color: colors.muted },
     pick: { flexGrow: 1, flexShrink: 1, minWidth: 0, paddingVertical: 3, paddingHorizontal: 6, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
-    input: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: fonts.body, color: colors.text, paddingVertical: 3, paddingHorizontal: 6, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
     problem: { color: colors.critText },
     apps: { flexDirection: "row", flexWrap: "wrap", gap: space.x2, flexShrink: 1 },
     app: { paddingVertical: 3, paddingHorizontal: space.x3, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },

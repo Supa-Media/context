@@ -164,6 +164,14 @@ test("write report_problem passes its args to report_problem", () => {
   });
 });
 
+test("write withdraw takes back one of the agent's own proposals by id", () => {
+  assert.deepEqual(translated("write", { action: "withdraw", args: { id: "p_abcdefghijkl" } }), {
+    name: "agent_proposals",
+    arguments: { withdraw: "p_abcdefghijkl" },
+    v2: { tool: "write", action: "withdraw" },
+  });
+});
+
 // --- manage: one row each -----------------------------------------------------
 
 const MANAGE = [
@@ -182,6 +190,7 @@ const MANAGE = [
   ["vault_view", "vault_view_link", { entry: "e1" }],
   ["create_workspace", "create_workspace", { slug: "acme", name: "Acme", dry_run: true }],
   ["invite", "invite_member", { people: [{ who: "ada@example.com" }] }],
+  ["members", "manage_members", { op: "set_role", who: "@bart", role: "member" }],
   ["join", "join_workspace", { workspace: "@acme", answer: "join" }],
   ["layout", "apply_layout", { template: "business" }],
   ["folder_job", "apply_layout", { job: "tex", path: "Life/Assistant" }],
@@ -436,7 +445,7 @@ test("every row of ACTIONS names a tool, and every row is covered above", () => 
   const rows = Object.entries(ACTIONS).flatMap(([verb, actions]) => Object.keys(actions).map((action) => `${verb}.${action}`));
   const covered = new Set([
     // `write.save_many` is covered through the worker in `bulkNotes.test.mjs`.
-    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.rows"],
+    ...["write.save", "write.save_many", "write.comment", "write.mail", "write.upload", "write.remember", "write.answer", "write.update_answer", "write.retract_answer", "write.vote", "write.save_session", "write.report_problem", "write.withdraw", "write.rows"],
     ...MANAGE.map(([action]) => `manage.${action}`),
     ...["manage.website", "send.api", "send.email", "send.email_draft", "send.calendar", "send.forward_rule", "send.notify", "send.answer_report", "send.slack", "send.google_chat", "send.app"],
   ]);

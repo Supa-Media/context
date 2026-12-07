@@ -19,6 +19,12 @@ export const textGroupTables = {
     /** sha256 of `<line>:<group_id>`. */
     groupKey: v.string(),
     /**
+     * The Tex simulator's group, opened by staging Tex (`lib/stagingPersona.ts` `stagingBodyIsSimulatedGroup`): a
+     * test-only row, its people the staging test account and fictional numbers alone, removed by
+     * `textGroupsStaging.purge` (Billy's condition 2, 2026-12-06).
+     */
+    staging: v.optional(v.literal(true)),
+    /**
      * DEPRECATED (2026-10-31): the one workspace a chat used to be bound to ("Tex, use @slug"). Nothing binds a chat
      * now: its reach is every shared workspace all its people share (`reach`). Kept readable for old rows and set by
      * "Tex, add everyone here to @slug"; where one workspace is needed, `chatWorkspace` (`lib/textGroupReach.ts`)
@@ -153,6 +159,7 @@ export const textGroupTables = {
     ),
   })
     .index("by_key", ["groupKey"])
+    .index("by_staging", ["staging"])
     .index("by_workspace", ["workspaceId"])
     .index("by_nextLookAt", ["nextLookAt"])
     .index("by_home_words", ["homeWords"])

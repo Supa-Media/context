@@ -29,13 +29,18 @@ import { CAFE, LISTING, NOTES, all, drag, entry, host, mount, note, one, press, 
 beforeEach(() => {
   windowOf(1280);
   forgetViews();
+  // The workspace's bot: an agent owner while the folder declares no list (never a model's name).
+  setBots([{ name: "Scout", keys: ["scout"] }]);
   try {
     localStorage.clear();
   } catch {
     // no storage in this environment
   }
 });
-afterEach(unmountAll);
+afterEach(() => {
+  unmountAll();
+  clearBots();
+});
 
 const column = (label: string) => all("folder-board-column").find((node) => node.getAttribute("aria-label")?.startsWith(`${label},`));
 const DAY = 24 * 60 * 60 * 1000;
@@ -224,6 +229,8 @@ describe("the board with the Projects redesign", () => {
     await redesignBoard(writes, toasts);
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
     expect(strip(one("task-panel-rank").textContent)).toContain("#2");
+    // Moving a rank waits under the panel's More (the approved mock shows the rank as a word).
+    await press(one("task-panel-more"));
     await press(one("task-panel-rank-remove"));
     expect(priorities(writes)).toEqual([[`${CAFE}/photos.md`, "priority", null]]);
     expect(toasts).toHaveLength(1);
@@ -233,6 +240,7 @@ describe("the board with the Projects redesign", () => {
     const writes: Write[] = [];
     await redesignBoard(writes, []);
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Write the opening-day post"))!);
+    await press(one("task-panel-more"));
     await press(one("task-panel-rank-last"));
     expect(priorities(writes)).toEqual([[`${CAFE}/post.md`, "priority", "3"]]);
   });
@@ -255,6 +263,7 @@ describe("the board with the Projects redesign", () => {
     await mount(host([], { notes: stamped, files: [], toasts: [] }), LISTING);
     await press(one("folder-view-board"));
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    await press(one("task-panel-more"));
     expect(strip(one("task-panel-ranked-by").textContent)).toContain("Lint Bot · 1 day ago");
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Sign the lease"))!);
     expect(all("task-panel-ranked-by")).toHaveLength(0);
@@ -265,6 +274,7 @@ describe("the board with the Projects redesign", () => {
     await mount(host(writes, { notes: REDESIGN_NOTES, files: [], toasts: [], me: ["@ada"] }), LISTING);
     await press(one("folder-view-board"));
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    await press(one("task-panel-more"));
     await press(one("task-panel-rank-remove"));
     expect(writes.map((write) => write.slice(1, 3))).toEqual([
       ["priority", null],
@@ -285,10 +295,11 @@ describe("a narrow project List with the redesign on", () => {
   test("a row opens its panel in place of the List, and Back returns to the List", async () => {
     windowOf(600);
     await mount(host([], { notes: REDESIGN_NOTES, files: [], toasts: [] }), LISTING);
-    const row = all("folder-row").find((node) => strip(node.textContent).startsWith("photos"))!;
+    // The List and the panel call a project by its short name, its file's name in words (the approved mock, 2026-12-06).
+    const row = all("folder-row").find((node) => strip(node.textContent).includes("Photos"))!;
     await press(row);
     expect(all("projects-phone-panel")).toHaveLength(1);
-    expect(strip(one("task-panel-title").textContent)).toBe("Take photos for the menu");
+    expect(strip(one("task-panel-title").textContent)).toBe("Photos");
     expect(strip(one("task-panel-rank").textContent)).toContain("#2");
     // In place of the list the panel already is the page: Back, and no Expand.
     expect(all("task-panel-expand")).toHaveLength(0);

@@ -9,6 +9,7 @@ import { Text, space, useThemedStyles, type Colors } from "../design";
 import { Menu } from "../design/components/Menu";
 import type { MenuItem } from "../console/files/menuItem";
 import type { AiPlace, AiViewKey } from "./aiPlace";
+import { radii } from "../design/tokens/radii";
 
 type PickId = `view:${AiViewKey}`;
 
@@ -58,7 +59,7 @@ export function AiPhonePicker({ place, rail, counts, onView }: {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    button: { flexDirection: "row", alignItems: "center", gap: space.x2, borderWidth: 1, borderColor: colors.line, borderRadius: 8, paddingHorizontal: space.x3, paddingVertical: space.x2, minWidth: 0 },
+    button: { flexDirection: "row", alignItems: "center", gap: space.x2, borderWidth: 1, borderColor: colors.line, borderRadius: radii.sm, paddingHorizontal: space.x3, paddingVertical: space.x2, minWidth: 0 },
     label: { flex: 1, minWidth: 0, color: colors.text },
     caret: { color: colors.muted },
   });

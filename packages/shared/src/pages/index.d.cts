@@ -49,6 +49,9 @@ export declare function renderPage(
 export declare function pageData(page: ParsedPage): unknown;
 export declare function pageTokens(fields: Record<string, string>, viewerDark: boolean): { dark: boolean; vars: string };
 export declare const BASE_CSS: string;
+/** Context's own look for a page (`cssContext.cjs`), drawn after `BASE_CSS` on a `.pg-ctx` page. */
+export declare const CONTEXT_CSS: string;
+export declare function contextTokens(viewerDark: boolean): { dark: boolean; vars: string };
 export declare function escapeText(text: string): string;
 export declare function sourceOffset(source: string, from: number, to: number, offset: number): number;
 export declare function applyRunEdits(source: string, edits: { from: number; to: number; text: string }[]): PageEditResult;

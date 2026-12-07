@@ -119,3 +119,24 @@ read off production screenshots).
 What a simplification would cost: accepting words without a link, or a run on another branch, lets a fix merge with
 nothing having run it outside tests, which is the chain's link. `node scripts/pr-follows.mjs --self-test` fails when
 the line, the link forms, the branch check or the revert exemption stop being read.
+
+## A refusal is not dodged by calling the change new (2026-12-06)
+
+Steve Jobs, t_3kpl ("A: yes, PRIORITY"), on Bug Basher's count for Hermes (t_bfqi). Both guards above fired
+(context runs 47618840562 and 47592472189; tex runs 47591318187, 47572237508, 47571009834 and 47627854474), but follow-ups
+of follow-ups rose to 6 of 14 since Dec 6 00:00 ET (43%, against 38% on Dec 5). context#348 was refused for having
+no `Ran for real:` line, switched to `Follows: none`, and merged. It then rooted 9 follow-ups (#357, #363, #364, #376,
+#378, #380, #382, #384 and their chain). tex#583 did the same.
+
+- **`scripts/pr-follows.mjs`:** when the description says `Follows: none`, the guard reads the annotations of this
+  workflow's failed runs on the same branch. If one of them is a follow-up refusal ("This follow-up shows no run of its
+  fix", "This pull request is an incomplete follow-up"), the description needs `Not a follow-up because: <why>`.
+- **That line labels the pull request `follow-up:other`**, so a change that was refused as a follow-up still counts
+  in the rate whatever it is called.
+- **Backtest:** run against context#348's branch, it reads 4 refusal annotations and refuses #348's merged description.
+- **Fails open on a read error** (a warning, not a refusal): this is a guard against a dodge, and a GitHub outage
+  should not block every `Follows: none` pull request. It needs `checks: read` for the annotations.
+
+What a simplification would cost: dropping the branch read lets a refused follow-up pass as new work, and dropping the
+label lets the reason line hide it from the rate. `node scripts/pr-follows.mjs --self-test` fails when the refusal
+messages, the reason line or the label stop being read.

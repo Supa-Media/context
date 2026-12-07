@@ -6,6 +6,9 @@
  * does, and re-runs them only when the "Follows:" or "Missed case tested:" line changed. (Tex's replay
  * gate and its owner's skip line moved to Supa-Media/tex with the Tex split.)
  *
+ * A re-run happens only while HEAD_SHA is still the pull request's live head
+ * (read from the API), so a stale edit event never cancels a newer run (#306).
+ *
  * Other lines the guards read are read from the live description on the next
  * push. A re-run started here also reads the live description.
  *
@@ -17,7 +20,7 @@
 import { execFileSync } from "node:child_process";
 
 import { mergeGroupPr } from "./merge-group.mjs";
-import { CASE_LINE, LINE as FOLLOWS_LINE, RAN_LINE } from "./pr-follows.mjs";
+import { CASE_LINE, LINE as FOLLOWS_LINE, NOT_LINE, RAN_LINE } from "./pr-follows.mjs";
 export const WORKFLOWS = ["fast-guards.yml"];
 const RUNNING = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 
@@ -31,9 +34,9 @@ export function followsLine(body, start = FOLLOWS_LINE) {
   );
 }
 
-/** The workflows a description edit re-runs: the guards, when the "Follows:", "Missed case tested:" or "Ran for real:" line changed. */
+/** The workflows a description edit re-runs: the guards, when the "Follows:", "Missed case tested:", "Ran for real:" or "Not a follow-up because:" line changed. */
 export function workflowsToRerun(before, after) {
-  const changed = [FOLLOWS_LINE, CASE_LINE, RAN_LINE].some((start) => followsLine(before, start) !== followsLine(after, start));
+  const changed = [FOLLOWS_LINE, CASE_LINE, RAN_LINE, NOT_LINE].some((start) => followsLine(before, start) !== followsLine(after, start));
   return changed ? WORKFLOWS : [];
 }
 
@@ -71,6 +74,7 @@ function selfTest() {
     ["prose around the same Follows line re-runs nothing", workflowsToRerun("Follows: none", "More\nFollows: none").length === 0],
     ["a removed Follows line re-runs the guards", workflowsToRerun("Follows: none", "Intro").join() === "fast-guards.yml"],
     ["a Missed case tested line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nMissed case tested: run 5 on the branch").join() === "fast-guards.yml"],
+    ["a Not a follow-up line added re-runs the guards", workflowsToRerun("Follows: none", "Follows: none\nNot a follow-up because: a new decision, not a miss").join() === "fast-guards.yml"],
     ["a Ran for real line added re-runs the guards", workflowsToRerun("Follows: #3 (incomplete)", "Follows: #3 (incomplete)\nRan for real: https://github.com/o/r/actions/runs/5").join() === "fast-guards.yml"],
     ["no pull request uses the event body", liveBody({ pr: "", eventBody: "event", run: () => "live" }) === "event"],
     ["a live read wins", liveBody({ pr: "1", eventBody: "event", run: () => "live\n" }) === "live"],
@@ -108,6 +112,34 @@ function selfTest() {
     refused = error instanceof Error && /still in_progress/.test(error.message);
   }
   cases.push(["a run that is still going is not re-run", refused]);
+  const stale = [];
+  rerun("o/r", "old1234", {
+    ghRun: (args) => {
+      stale.push(args.join(" "));
+      return JSON.stringify([{ databaseId: 9, status: "completed" }]);
+    },
+    sleepFor: () => {},
+    headNow: () => "new5678",
+  });
+  cases.push(["an old sha that is no longer the head re-runs nothing", !stale.some((line) => line.startsWith("run rerun"))]);
+  const moved = [];
+  let heads = ["old1234", "new5678"];
+  rerun("o/r", "old1234", {
+    ghRun: (args) => {
+      moved.push(args.join(" "));
+      return JSON.stringify([{ databaseId: 9, status: "completed" }]);
+    },
+    sleepFor: () => {},
+    headNow: () => heads.shift() ?? "new5678",
+  });
+  cases.push(["a head that moves while waiting re-runs nothing", !moved.some((line) => line.startsWith("run rerun"))]);
+  const blind = [];
+  rerun("o/r", "abc123", { ghRun: (args) => (blind.push(args.join(" ")), JSON.stringify([{ databaseId: 9, status: "completed" }])), sleepFor: () => {}, headNow: () => "" });
+  cases.push(["an unreadable head re-runs nothing", !blind.some((line) => line.startsWith("run rerun"))]);
+  cases.push(
+    ["the live head is read from the pull request", liveHead("o/r", "5", { ghRun: (args) => (args.join(" ") === "api repos/o/r/pulls/5 --jq .head.sha" ? "abc\n" : "x") }) === "abc"],
+    ["a failed head read is empty", liveHead("o/r", "5", { ghRun: () => { throw new Error("no"); } }) === ""],
+  );
   let failed = 0;
   for (const [name, good] of cases) {
     if (!good) failed += 1;
@@ -128,9 +160,34 @@ function sleep(seconds) {
   execFileSync("sleep", [String(seconds)]);
 }
 
-/** Re-run the latest guards on this commit, once each has finished. */
-export function rerun(repo, sha, { ghRun = gh, sleepFor = sleep, waitMs = 12 * 60 * 1000, workflows = WORKFLOWS } = {}) {
+/**
+ * The pull request's head right now, or "" when it cannot be read. An edit
+ * event, or a re-run of one, carries the head it saw then: on #306 that was an
+ * older commit, and re-running its guards cancelled the new head's run through
+ * the shared concurrency group. So a re-run asks the API first.
+ */
+export function liveHead(repo, pr, { ghRun = gh } = {}) {
+  if (!pr) return "";
+  try {
+    return String(ghRun(["api", `repos/${repo}/pulls/${pr}`, "--jq", ".head.sha"]) ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Re-run the latest guards on this commit, once each has finished, and only
+ * while it is still the pull request's head (`headNow`, read before each
+ * re-run, since the wait can outlast a push). An unreadable head re-runs
+ * nothing: the next push runs the guards on the live description anyway.
+ */
+export function rerun(repo, sha, { ghRun = gh, sleepFor = sleep, waitMs = 12 * 60 * 1000, workflows = WORKFLOWS, headNow = () => sha } = {}) {
   for (const workflow of workflows) {
+    const head = headNow();
+    if (head !== sha) {
+      console.log(`${workflow}: ${sha.slice(0, 7)} is not the pull request's head (${head ? head.slice(0, 7) : "unreadable"}); not re-running.`);
+      continue;
+    }
     const started = Date.now();
     let row = null;
     for (;;) {
@@ -146,6 +203,11 @@ export function rerun(repo, sha, { ghRun = gh, sleepFor = sleep, waitMs = 12 * 6
       continue;
     }
     if (RUNNING.has(row.status)) throw new Error(`${workflow} run ${row.databaseId} was still ${row.status}`);
+    const after = headNow();
+    if (after !== sha) {
+      console.log(`${workflow}: the head moved to ${after ? after.slice(0, 7) : "unreadable"} while waiting; not re-running ${sha.slice(0, 7)}.`);
+      continue;
+    }
     ghRun(["run", "rerun", String(row.databaseId), "--repo", repo]);
     console.log(`re-ran ${workflow} run ${row.databaseId}`);
   }
@@ -203,6 +265,7 @@ if (process.argv[1]?.endsWith("pr-description.mjs")) {
     }
     const workflows = workflowsToRerun(process.env.BEFORE, process.env.AFTER);
     console.log(`pr-description: the description's Follows line changed; re-running ${workflows.join(" and ")}.`);
-    rerun(repo, sha, { workflows });
+    const pr = process.env.PR || "";
+    rerun(repo, sha, { workflows, headNow: pr ? () => liveHead(repo, pr) : () => "" });
   }
 }

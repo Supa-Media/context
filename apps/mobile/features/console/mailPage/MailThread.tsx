@@ -22,6 +22,7 @@ import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type N
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { UnboundFace } from "../faces/AgentIdentityFace";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import type { FaceOf } from "./useBotFaces";
 import { readByWords, receiptsFor, type MailRead, type Receipt } from "./receipts";
@@ -579,7 +580,7 @@ const makeStyles = (colors: Colors) =>
     faces: { flexDirection: "row", alignItems: "flex-end" },
     faceBehind: {
       marginLeft: -10,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       borderWidth: 2,
       borderColor: colors.pageSurface,
     },
@@ -616,7 +617,7 @@ const makeStyles = (colors: Colors) =>
     receiptFaces: { flexDirection: "row" },
     receiptFaceBehind: {
       marginLeft: -5,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       borderWidth: 1.5,
       borderColor: colors.pageSurface,
     },
@@ -645,7 +646,11 @@ function ReadReceipt({ receipt, faceOf }: { receipt: Receipt | "unread" | undefi
       <View style={styles.receiptFaces} aria-hidden>
         {receipt.readers.slice(0, 3).map((reader, at) => (
           <View key={`${reader.label}|${at}`} style={at === 0 ? undefined : styles.receiptFaceBehind}>
-            <OwnerFace face={faceOf(reader.face.name, reader.face.app)} size={16} />
+            {reader.unbound !== undefined ? (
+              <UnboundFace person={reader.unbound} size={16} />
+            ) : (
+              <OwnerFace face={faceOf(reader.face.name, reader.face.app)} size={16} />
+            )}
           </View>
         ))}
       </View>

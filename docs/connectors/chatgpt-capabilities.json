@@ -57,6 +57,7 @@
     "vote_form",
     "create_form",
     "save_context",
+    "withdraw_proposal",
     "report_problem",
     "move_note",
     "move_notes",
@@ -81,6 +82,7 @@
     "fill_dates",
     "mail_archive",
     "data_sync",
+    "manage_members",
     "pair_device",
     "tex_line",
     "set_area",
@@ -209,6 +211,12 @@
       ]
     },
     {
+      "capability": "write.withdraw",
+      "tools": [
+        "withdraw_proposal"
+      ]
+    },
+    {
       "capability": "manage.move",
       "tools": [
         "move_note"
@@ -308,6 +316,12 @@
       "capability": "manage.invite",
       "tools": [
         "invite_member"
+      ]
+    },
+    {
+      "capability": "manage.members",
+      "tools": [
+        "manage_members"
       ]
     },
     {

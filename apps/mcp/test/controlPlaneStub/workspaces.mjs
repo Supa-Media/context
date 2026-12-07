@@ -80,6 +80,29 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
         if (cleared.entry.role !== "owner") return { invite: { ok: false, message: "Only an owner of this workspace can invite people into it." } };
         return { invite: { ok: true, invited: body.invitations.length } };
       }
+      case "/gateway/workspaces/members": {
+        // As `gatewayWorkspacesMembersHandler`: a shared workspace, by its owner; owners stay in the app.
+        const cleared = await clear(body);
+        if (!cleared || !["list", "set_role", "remove", "cancel_invite"].includes(body.op)) return { members: null };
+        calls.push({ path, userId: cleared.grant.userId, workspaceId: cleared.entry.workspaceId, op: body.op, who: body.who, role: body.role });
+        if (cleared.entry.kind !== "shared") return { members: { ok: false, message: "A personal workspace has only its owner in it; members are in shared workspaces." } };
+        if (cleared.entry.role !== "owner") return { members: { ok: false, message: "Only an owner of this workspace can change who is in it." } };
+        if (body.op === "list") {
+          return {
+            members: {
+              ok: true,
+              people: [
+                { handle: "homer", email: "homer@example.test", name: "Homer", role: "owner", owner: true, you: true },
+                { handle: "bart", email: "bart@example.test", role: "editor", owner: false, you: false },
+              ],
+              invitations: [{ invitee: "ada@example.test", role: "member" }],
+            },
+          };
+        }
+        if (body.who === "@homer") return { members: { ok: false, message: "@homer is an owner of this workspace. Co-owners stay in the Context app → Settings → People & sharing → Members." } };
+        if (body.op === "set_role") return { members: { ok: true, done: "role", who: body.who, role: body.role } };
+        return { members: { ok: true, done: body.op === "remove" ? "removed" : "cancelled", who: body.who } };
+      }
       case "/gateway/workspaces/invitations": {
         // As `gatewayWorkspacesInvitationsHandler`: the person's own, from their personal workspace as its owner.
         const cleared = await clear(body);

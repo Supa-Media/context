@@ -80,7 +80,6 @@ import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { invalidateInvitationSignInCode } from "./invitationEmail";
-import { recordAudit } from "./lib/audit";
 import { handleForUser } from "./lib/identities";
 import { formatInvitee } from "./lib/invitees";
 import { findName } from "./lib/nameClaims";
@@ -88,6 +87,7 @@ import { purgeExpiredInvitationsHandler } from "./lib/invitations/sweep";
 import { invitationForCaller, isPending } from "./lib/invitations/forCaller";
 import { MAX_INVITATIONS_RETURNED, inviteMemberHandler } from "./lib/invitations/invite";
 import { joinByInvitation } from "./lib/invitations/join";
+import { withdrawInvitation } from "./lib/invitations/revoke";
 import { myPendingInvitations } from "./lib/invitations/mine";
 import {
   getMembership,
@@ -278,23 +278,7 @@ export const revokeInvitation = mutation({
     const now = Date.now();
     if (!isPending(invitation, now)) return { revoked: false };
 
-    await ctx.db.patch(args.invitationId, { status: "revoked", respondedAt: now });
-    // Withdrawing the offer withdraws the credential it mailed. Leaving the
-    // magic-link code live for the rest of its 24 hours would mean an owner who
-    // revoked an invitation had revoked the half that is visible in the console
-    // and none of the half sitting in the invitee's inbox.
-    await invalidateInvitationSignInCode(ctx, invitation);
-    await recordAudit(ctx, {
-      workspaceId: invitation.workspaceId,
-      actorUserId: userId,
-      action: "invitation.revoked",
-      details: {
-        invitee: formatInvitee({
-          kind: invitation.inviteeKind,
-          value: invitation.invitee,
-        }),
-      },
-    });
+    await withdrawInvitation(ctx, userId, invitation);
 
     return { revoked: true };
   },

@@ -227,6 +227,51 @@ async function giveJobHandler(ctx: ActionCtx, body: Record<string, unknown>): Pr
   }
 }
 
+const MEMBER_OPS = new Set(["list", "set_role", "remove", "cancel_invite"]);
+
+/**
+ * `/gateway/workspaces/members` — a shared workspace's members, managed by its
+ * owner through an agent (`functions/gatewayMembers.ts`): `op` list, or
+ * set_role, remove or cancel_invite with `who` (an @handle or an email) and,
+ * for set_role, `role` editor or member. A personal workspace and anyone but
+ * an owner are refused in words, as an invite is.
+ */
+export async function gatewayWorkspacesMembersHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const op = stringField(body, "op");
+  if (op === null || !MEMBER_OPS.has(op)) return json({ members: null });
+  const who = stringField(body, "who");
+  const role = body.role;
+  if (op !== "list" && (who === null || who.trim() === "" || who.length > MAX_INVITEE_FIELD)) return json({ members: null });
+  if (role !== undefined && role !== "editor" && role !== "member") return json({ members: null });
+  const cleared = await clear(ctx, body);
+  if (cleared === null) return json({ members: null });
+  const { entry } = cleared;
+  if (entry.kind !== "shared") {
+    return json({ members: { ok: false, message: "A personal workspace has only its owner in it; members are in shared workspaces." } });
+  }
+  if (entry.role !== "owner") {
+    return json({ members: { ok: false, message: "Only an owner of this workspace can change who is in it." } });
+  }
+  const workspaceId = entry.workspaceId as Id<"workspaces">;
+  try {
+    if (op === "list") {
+      const listed = await ctx.runQuery(internal.functions.gatewayMembers.list, { actorUserId: cleared.actorUserId, workspaceId });
+      return json({ members: { ok: true, ...listed } });
+    }
+    const done = await ctx.runMutation(internal.functions.gatewayMembers.change, {
+      actorUserId: cleared.actorUserId,
+      actorClientId: cleared.clientId,
+      workspaceId,
+      op: op as "set_role" | "remove" | "cancel_invite",
+      who: (who as string).trim(),
+      ...(role === undefined ? {} : { role }),
+    });
+    return json({ members: { ok: true, ...done } });
+  } catch (error) {
+    return json({ members: refusal(toConvexError(error)) });
+  }
+}
+
 /**
  * `/gateway/workspaces/invite` — invite people into the shared workspace the
  * call addressed, as its owner, through the app's own handler. A personal
