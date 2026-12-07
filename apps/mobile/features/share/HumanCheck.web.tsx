@@ -38,11 +38,11 @@ import { Text } from "../design/components/Text";
 import { Notice } from "../design/components/Input";
 
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-const SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
+export const SITE_KEY = process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
 
 export const HUMAN_CHECK_AVAILABLE = SITE_KEY !== "";
 
-interface Turnstile {
+export interface Turnstile {
   render: (
     element: HTMLElement,
     options: {
@@ -66,7 +66,7 @@ interface Turnstile {
  */
 let loading: Promise<Turnstile | null> | null = null;
 
-function loadTurnstile(): Promise<Turnstile | null> {
+export function loadTurnstile(): Promise<Turnstile | null> {
   if (loading !== null) return loading;
   loading = new Promise((resolve) => {
     const existing = (window as unknown as { turnstile?: Turnstile }).turnstile;

@@ -349,6 +349,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - The homepage is the console's frame, never a copy of it
 - A page's emoji travel with the page
 - [A website's design is code notes](./websites/code-notes.md)
+- [A site draws its own forms, and answers go through the form's collect link](./websites/site-forms.md)
 - [A lagging row is read before a page is left out](./websites/lagging-facts.md)
 - [A page the scan could not read is not a page that left the site](./websites/scan-read-errors.md)
 - [Publish keeps a site's look; a visit never rebuilds it into "no design"](./websites/kept-design.md)

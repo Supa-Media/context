@@ -6,9 +6,15 @@
  * a new document is written from the tokens that survive:
  *
  * - **Elements** come from a closed list of layout and text tags. Scripts,
- *   frames, forms, SVG, MathML, `<template>` and every raw-text element are
- *   dropped with their content; any other unknown tag is dropped and its text
- *   kept. `<style>` is lifted out for `./css.ts`, and a Google Fonts `<link>`
+ *   frames, SVG, MathML, `<template>` and every raw-text element are dropped
+ *   with their content; any other unknown tag is dropped and its text kept.
+ * - **Forms** are drawn only as a Context form: `<form data-context-form>`
+ *   naming a form's collect link, with its fields inside it
+ *   (`docs/decisions/websites/site-forms.md`). It keeps no `action` or `target`
+ *   and is written with `method="dialog"`, so the browser never posts it: the
+ *   page's own script sends it through the collect link. A `<form>` without
+ *   that attribute is dropped with its fields kept as text, and a field outside
+ *   one is dropped. `<style>` is lifted out for `./css.ts`, and a Google Fonts `<link>`
  *   for the page to load.
  * - **Attributes** come from a closed list per element. No event handler, no
  *   `srcset`, no `name`. Every value is decoded, checked and written back
@@ -52,7 +58,7 @@ export interface SanitizedHtml {
 const MAX_HTML = 300_000;
 const MAX_DEPTH = 200;
 
-const VOID = new Set(["br", "hr", "img", "wbr", "col"]);
+const VOID = new Set(["br", "hr", "img", "wbr", "col", "input"]);
 
 const ELEMENTS = new Set([
   "a", "abbr", "address", "article", "aside", "b", "bdi", "bdo", "blockquote",
@@ -62,16 +68,32 @@ const ELEMENTS = new Set([
   "ins", "kbd", "li", "main", "mark", "nav", "ol", "p", "pre", "q", "rp", "rt",
   "ruby", "s", "samp", "section", "small", "span", "strong", "sub", "summary",
   "sup", "table", "tbody", "td", "tfoot", "th", "thead", "time", "tr", "u",
-  "ul", "var", "wbr",
+  "ul", "var", "wbr", "label", "fieldset", "legend",
 ]);
+
+/**
+ * The attribute that makes a `<form>` a Context form: the form's collect link,
+ * as `@handle/slug`, `/s/<token>` or a context.lc URL of either. Read by the
+ * page (`apps/mobile/features/site/website/siteForms.ts`), never by the browser.
+ */
+export const SITE_FORM_ATTRIBUTE = "data-context-form";
+/** Inside a Context form: the element shown in its place once an answer is sent. */
+export const SITE_FORM_DONE_ATTRIBUTE = "data-context-done";
+
+const SITE_FORM_LINK = /^[A-Za-z0-9@/:._~?=&%-]{1,300}$/;
+
+/** Drawn only inside a Context form; a field anywhere else is no field. */
+const FORM_FIELDS = new Set(["input", "select", "option", "optgroup", "textarea", "button"]);
 
 /** Dropped with everything inside them. */
 const DROPPED_WITH_CONTENT = new Set([
-  "script", "style", "textarea", "title", "xmp", "iframe", "noembed",
+  "script", "style", "title", "xmp", "iframe", "noembed",
   "noframes", "noscript", "template", "svg", "math", "object", "embed",
-  "applet", "frameset", "frame", "select", "audio", "video", "canvas",
-  "plaintext",
+  "applet", "frameset", "frame", "audio", "video", "canvas", "plaintext",
 ]);
+
+/** Outside a Context form these go with their content, as every other dropped element does. */
+const FIELDS_DROPPED_WITH_CONTENT = new Set(["select", "textarea"]);
 
 /** Elements whose content a browser reads as raw text, up to the end tag. */
 const RAW_TEXT = new Set([
@@ -93,7 +115,36 @@ const ELEMENT_ATTRIBUTES: Record<string, ReadonlySet<string>> = {
   time: new Set(["datetime"]),
   data: new Set(["value"]),
   details: new Set(["open"]),
+  form: new Set([SITE_FORM_ATTRIBUTE, "novalidate"]),
+  label: new Set(["for"]),
+  fieldset: new Set(["disabled"]),
+  input: new Set([
+    "type", "name", "value", "placeholder", "required", "checked", "disabled", "readonly",
+    "min", "max", "step", "minlength", "maxlength", "autocomplete", "inputmode", "size",
+  ]),
+  select: new Set(["name", "required", "disabled"]),
+  option: new Set(["value", "selected", "disabled", "label"]),
+  optgroup: new Set(["label", "disabled"]),
+  textarea: new Set(["name", "placeholder", "required", "disabled", "readonly", "rows", "cols", "minlength", "maxlength"]),
+  button: new Set(["type", "disabled"]),
 };
+
+/** A field's name: a form block's field name (`FIELD_NAME_RE` in `apps/mcp/src/forms/grammar.js`). */
+const FIELD_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+
+/** Per element, where one attribute means different things on different elements. */
+const FIELD_ENUMERATED: Record<string, Record<string, RegExp>> = {
+  input: {
+    type: /^(?:text|email|tel|number|date|checkbox|radio|url|search)$/i,
+    inputmode: /^(?:none|text|decimal|numeric|tel|search|email|url)$/i,
+  },
+  button: { type: /^(?:submit|button|reset)$/i },
+};
+
+const AUTOCOMPLETE =
+  /^(?:on|off|name|given-name|family-name|nickname|email|tel|organization|organization-title|street-address|address-level1|address-level2|postal-code|country-name)$/i;
+
+const FIELD_NUMERIC = new Set(["minlength", "maxlength", "rows", "cols", "size"]);
 
 /** Attributes that name other elements by id, prefixed like `id`. */
 const ID_REFERENCES = new Set(["aria-labelledby", "aria-describedby", "aria-controls"]);
@@ -109,7 +160,7 @@ const ENUMERATED: Record<string, RegExp> = {
   target: /^_blank$/i,
 };
 
-const BOOLEAN = new Set(["hidden", "reversed", "open"]);
+const BOOLEAN = new Set(["hidden", "reversed", "open", "novalidate", "disabled", "required", "checked", "readonly", "selected"]);
 
 type Token =
   | { kind: "text"; text: string }
@@ -270,6 +321,8 @@ function attributeValue(
   value: string,
   options: SiteHtmlOptions,
 ): string | null {
+  const field = fieldAttributeValue(element, name, value);
+  if (field !== undefined) return field;
   if (name === "id") return /^[^\s]{1,100}$/.test(value) ? `${SITE_ID_PREFIX}${value}` : null;
   if (ID_REFERENCES.has(name)) return value.trim() === "" ? null : prefixIds(value);
   if (name === "style") return sanitizeStyleAttribute(value, options);
@@ -289,6 +342,27 @@ function attributeValue(
   if (BOOLEAN.has(name)) return "";
   if (element === "time" && name === "datetime") return value.slice(0, 100);
   return value.slice(0, 1_000);
+}
+
+/**
+ * A form's and its fields' own attributes, or `undefined` for one this does not
+ * decide. `name` is only ever a form block's field name, so it can shadow
+ * nothing on the page; `for` names an id, prefixed like `id`.
+ */
+function fieldAttributeValue(element: string, name: string, value: string): string | null | undefined {
+  if (name === SITE_FORM_ATTRIBUTE) return element === "form" && SITE_FORM_LINK.test(value.trim()) ? value.trim() : null;
+  if (name === "for") return /^[^\s]{1,100}$/.test(value) ? `${SITE_ID_PREFIX}${value}` : null;
+  if (!FORM_FIELDS.has(element)) return undefined;
+  if (name === "name") return FIELD_NAME.test(value) ? value : null;
+  const pattern = FIELD_ENUMERATED[element]?.[name];
+  if (pattern !== undefined) return pattern.test(value.trim()) ? value.trim().toLowerCase() : null;
+  if (FIELD_NUMERIC.has(name)) return /^\d{1,6}$/.test(value.trim()) ? value.trim() : null;
+  if (name === "min" || name === "max" || name === "step") return /^[0-9.:T-]{1,32}$|^any$/.test(value.trim()) ? value.trim() : null;
+  // Only what a sign-up asks for: no card, password or one-time-code autofill on a page drawn where people sign in.
+  if (name === "autocomplete") return AUTOCOMPLETE.test(value.trim()) ? value.trim().toLowerCase() : null;
+  if (BOOLEAN.has(name)) return "";
+  if (name === "value" || name === "placeholder" || name === "label") return value.slice(0, 1_000);
+  return undefined;
 }
 
 function allowedAttribute(element: string, name: string): boolean {
@@ -367,6 +441,8 @@ export function sanitizeSiteHtml(html: string, options: SiteHtmlOptions = {}): S
   }
   const { tokens, raw } = tokenize(html);
   const open: string[] = [];
+  /** How deep the open Context form is in `open`, or -1 outside one. */
+  let formAt = -1;
   let out = "";
   /** Inside a dropped element: its name and nesting, until it closes. */
   let dropping: { name: string; depth: number } | null = null;
@@ -402,6 +478,49 @@ export function sanitizeSiteHtml(html: string, options: SiteHtmlOptions = {}): S
         }
         continue;
       }
+      const inForm = formAt !== -1;
+      if (token.name === "form") {
+        const link = token.attributes.find(([name]) => name === SITE_FORM_ATTRIBUTE)?.[1].trim() ?? "";
+        if (inForm || !SITE_FORM_LINK.test(link)) {
+          report?.({ what: "<form>", why: inForm ? "a form cannot hold another form" : FORM_REFUSAL, at: token.at });
+          continue;
+        }
+        if (open.length >= MAX_DEPTH) {
+          report?.({ what: "<form>", why: `elements nest at most ${MAX_DEPTH} deep`, at: token.at });
+          continue;
+        }
+        // `method="dialog"`: a submit the page's script does not take over goes nowhere, never to a URL with the answers in it.
+        out += writeStart("form", token.attributes, options, token.at).replace(/^<form/, '<form method="dialog"');
+        formAt = open.length;
+        open.push("form");
+        continue;
+      }
+      if (FORM_FIELDS.has(token.name) && !inForm) {
+        if (FIELDS_DROPPED_WITH_CONTENT.has(token.name)) {
+          report?.({ what: `<${token.name}> and everything inside it`, why: FIELD_REFUSAL, at: token.at });
+          if (token.name === "select") dropping = { name: token.name, depth: 1 };
+          else if (tokens[index + 1]?.kind === "end") index += 1;
+          continue;
+        }
+        report?.({ what: `<${token.name}>`, why: FIELD_REFUSAL, at: token.at });
+        continue;
+      }
+      if (token.name === "textarea") {
+        if (open.length >= MAX_DEPTH) continue;
+        // Its content is text the browser reads with entities decoded, so it is written back escaped, once.
+        out += `${writeStart("textarea", token.attributes, options, token.at)}${escapeHtml(raw.get(index) === undefined ? "" : decodeEntities(raw.get(index)!))}</textarea>`;
+        if (tokens[index + 1]?.kind === "end" && (tokens[index + 1] as { name: string }).name === "textarea") index += 1;
+        continue;
+      }
+      if (FORM_FIELDS.has(token.name)) {
+        if (open.length >= MAX_DEPTH) {
+          report?.({ what: `<${token.name}>`, why: `elements nest at most ${MAX_DEPTH} deep`, at: token.at });
+          continue;
+        }
+        out += writeStart(token.name, token.attributes, options, token.at);
+        if (!VOID.has(token.name)) open.push(token.name);
+        continue;
+      }
       if (DROPPED_WITH_CONTENT.has(token.name)) {
         if (token.name !== "style") {
           report?.({ what: `<${token.name}> and everything inside it`, why: droppedElementRefusal(token.name), at: token.at });
@@ -426,12 +545,17 @@ export function sanitizeSiteHtml(html: string, options: SiteHtmlOptions = {}): S
     while (open.length > 0) {
       const name = open.pop()!;
       out += `</${name}>`;
+      if (open.length === formAt) formAt = -1;
       if (name === token.name) break;
     }
   }
   while (open.length > 0) out += `</${open.pop()!}>`;
   return { html: out, styles, fonts };
 }
+
+const FORM_REFUSAL =
+  'a site draws a form only as a Context form: <form data-context-form="@handle/link">, naming the form\'s collect link; the text inside is kept';
+const FIELD_REFUSAL = 'a field is drawn only inside <form data-context-form="…">';
 
 const LINK_REFUSAL = "a site links only Google Fonts stylesheets; put other CSS in a stylesheet note or a <style> element";
 
@@ -443,6 +567,5 @@ function droppedElementRefusal(name: string): string {
     return "a site cannot embed another page or plugin";
   }
   if (name === "audio" || name === "video" || name === "canvas") return "sites do not play media or draw on a canvas yet";
-  if (name === "select" || name === "textarea") return "a site has no form fields; use a form note for answers";
   return "this element is removed with its content";
 }
