@@ -26,12 +26,12 @@ import type { ActionCtx, QueryCtx } from "../../_generated/server";
 import { badRequest, json, readJsonBody, requestIsFromAgentWorker, requestIsFromStagingAgentWorker } from "./gatewayAuth";
 import { hashToken } from "./crypto";
 import { TEX_LIVE_FALLBACK_EMAIL, texLiveEmail } from "./reviewerPassword";
+import { isFictionalPhone } from "./testAccounts";
 
 export { requestIsFromAgentWorker, requestIsFromStagingAgentWorker };
 
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
-const FICTIONAL_PHONE = /^\+1\d{3}55501\d{2}$/;
 const PERSON_KEYS = new Set(["userId", "actorUserId", "ownerUserId"]);
 const WORKSPACE_KEYS = new Set(["personalWorkspaceId", "workspaceId"]);
 const PHONE_KEYS = new Set(["phone", "from", "to"]);
@@ -52,19 +52,28 @@ export function stagingBodyIsPersonaOnly(body: Record<string, unknown>, env: Rec
   return persona !== null && bodyNamesOnly(body, persona);
 }
 
+/**
+ * Whether a person key names the persona. `userId` may also be the persona's personal workspace id: the job routes read
+ * a personal workspace's id as its owner (`texJobGrants.ts` `resolveGrantUserId`), and Tex's form wake asks for a grant
+ * that way (`TexRoutines.formRows`), so on staging every form wake was refused before it reached the route.
+ */
+function namesPersonaAsPerson(key: string, value: unknown, persona: StagingIdentity): boolean {
+  return value === persona.userId || (key === "userId" && value === persona.workspaceId);
+}
+
 /** Whether every person, workspace and phone `body` names is `who`'s (or a fictional phone), and it names one. */
 function bodyNamesOnly(body: Record<string, unknown>, persona: StagingIdentity): boolean {
   let named = false;
   for (const [key, value] of Object.entries(body)) {
     if (REFUSED_KEYS.has(key)) return false;
     if (PERSON_KEYS.has(key)) {
-      if (value !== persona.userId) return false;
+      if (!namesPersonaAsPerson(key, value, persona)) return false;
       named = true;
     } else if (WORKSPACE_KEYS.has(key)) {
       if (value !== persona.workspaceId) return false;
       named = true;
     } else if (PHONE_KEYS.has(key)) {
-      if (typeof value !== "string" || !FICTIONAL_PHONE.test(value)) return false;
+      if (!isFictionalPhone(value)) return false;
       named = true;
     }
   }
@@ -114,10 +123,10 @@ export function stagingBodyNamesPersona(
 /** Whether `body`'s own `subject` key names `persona` (or, for a phone key, a fictional phone). */
 function bodyNamesAs(body: Record<string, unknown>, subject: StagingSubject, persona: StagingIdentity): boolean {
   const value = body[subject];
-  if (PERSON_KEYS.has(subject)) return value === persona.userId;
+  if (PERSON_KEYS.has(subject)) return namesPersonaAsPerson(subject, value, persona);
   if (WORKSPACE_KEYS.has(subject)) return value === persona.workspaceId;
   // Named rather than left as the fallback, so a key added to the union later is refused until it is placed here.
-  if (PHONE_KEYS.has(subject)) return typeof value === "string" && FICTIONAL_PHONE.test(value);
+  if (PHONE_KEYS.has(subject)) return isFictionalPhone(value);
   return false;
 }
 
@@ -207,7 +216,7 @@ export async function stagingBodyIsSimulatedGroup(ctx: ActionCtx, body: Record<s
     const participants = body.participants;
     if (!Array.isArray(participants) || participants.length === 0 || participants.length > 9) return false;
     // Tex's own line in the group is the simulator's fictional one too, and so is the sender and every participant.
-    if (![body.line, body.sender, ...participants].every((phone) => typeof phone === "string" && FICTIONAL_PHONE.test(phone))) return false;
+    if (![body.line, body.sender, ...participants].every((phone) => isFictionalPhone(phone))) return false;
     let personaHolds = false;
     for (const phone of new Set([body.sender as string, ...(participants as string[])])) {
       if (phone === body.line) continue;
@@ -238,8 +247,8 @@ export async function stagingBodyIsSimulatedGroupRow(ctx: ActionCtx, body: Recor
     if (Object.keys(body).some((key) => !SIM_GROUP_ROW_KEYS.has(key))) return false;
     if (typeof body.style !== "string" || !GROUP_STYLES.has(body.style)) return false;
     if (typeof body.chat !== "string" || !SIM_GROUP_ID.test(body.chat)) return false;
-    if (typeof body.line !== "string" || !FICTIONAL_PHONE.test(body.line)) return false;
-    if (body.sender !== undefined && (typeof body.sender !== "string" || !FICTIONAL_PHONE.test(body.sender))) return false;
+    if (!isFictionalPhone(body.line)) return false;
+    if (body.sender !== undefined && !isFictionalPhone(body.sender)) return false;
     const groupKey = await hashToken(`${body.line}:${body.chat}`);
     if (!(await ctx.runQuery(internal.functions.textGroupsStaging.isStagingGroup, { groupKey }))) return false;
     return await personaIsTexLive(ctx, persona.userId);

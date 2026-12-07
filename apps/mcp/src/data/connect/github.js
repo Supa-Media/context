@@ -14,8 +14,10 @@
  *   workflows deploy to production is read from each repository's own workflow list by name (`githubDeploys.js`), so it
  *   works for any repository; their rows say `deploy` "yes", with the run's `attempt`, and each earlier attempt of a
  *   re-run deploy is a row of its own keyed `<run id>/<attempt>`, so a failed attempt counts even when the re-run passed.
- *   `count(github/workflow-runs.started where deploy = yes and conclusion = failure)` is the failed production deploys
- *   of every repository read. Kept 30 days: a busy repository runs thousands a week.
+ *   `count(github/workflow-runs.started where deploy = yes and conclusion = failure)` counts every failed production
+ *   deploy of every repository read. A failed deploy refused at its gate job (`GATE_JOBS`: Tex's "What this deploy
+ *   includes") says `refused` "yes", read once from the run's jobs; every other failed deploy says "no". Failed deploys
+ *   are that count `and refused != yes`, and refused ones a count of their own `where refused = yes`. Kept 30 days: a busy repository runs thousands a week.
  *
  * `deployed` is when the first production release that ships the pull request's merge finished successfully, so
  * "open to live" is `deployed - opened`. A release is a successful run of the production deploy workflow, or a
@@ -41,7 +43,7 @@
 import { cellText } from "../../sheets/csv.js";
 import { appJson } from "./appFetch.js";
 import { GITHUB_API, REACH_AGAIN, githubAppOf, githubHeaders, installationRepos, installationToken, withinReach } from "./githubApp.js";
-import { deployWorkflows, earlierAttempts } from "./githubDeploys.js";
+import { deployWorkflows, earlierAttempts, markRefused } from "./githubDeploys.js";
 
 const NAME = "GitHub";
 const DAY_MS = 86_400_000;
@@ -83,8 +85,8 @@ export const GITHUB_SETS = Object.freeze([
     key: "id",
     date: "started",
     keepDays: 30,
-    columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha"), number("attempt"), text("deploy")]),
-    added: Object.freeze(["sha", "attempt", "deploy"]),
+    columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha"), number("attempt"), text("deploy"), text("refused")]),
+    added: Object.freeze(["sha", "attempt", "deploy", "refused"]),
   }),
 ]);
 
@@ -173,6 +175,7 @@ export function workflowRunRow(repo, run, deploy = false) {
     sha: clip(run.head_sha, 40),
     attempt: Number.isInteger(run.run_attempt) ? String(run.run_attempt) : "",
     deploy: deploy ? "yes" : "",
+    refused: "",
   };
 }
 
@@ -526,6 +529,17 @@ export async function readGithub({ kept, spans = {}, sheets = {}, now, fetcher, 
       if (cellOf(row.deploy) !== "" || !deployNames.has(cellOf(row.workflow)) || readIds.has(cellOf(row.id))) continue;
       out["workflow-runs"].rows.push({ ...runOfSheet(row), deploy: "yes" });
     }
+    // A failed deploy refused at its gate says `refused` "yes", read once from its jobs: a row read again keeps what
+    // was found, and a kept failed deploy not yet looked at is read now (`markRefused`).
+    // A run re-run since is a new attempt, and is read again.
+    const keptRefused = new Map(keptRuns.map((row) => [`${cellOf(row.id)} ${cellOf(row.attempt)} ${cellOf(row.conclusion)}`, cellOf(row.refused)]));
+    const repoRows = out["workflow-runs"].rows.filter((row) => row.repo === repo);
+    for (const row of repoRows) if (!row.refused) row.refused = keptRefused.get(`${row.id} ${row.attempt} ${row.conclusion}`) ?? "";
+    const inRun = new Set(repoRows.map((row) => row.id));
+    const unread = keptRuns.filter((row) => !inRun.has(cellOf(row.id)) && cellOf(row.refused) === "" && cellOf(row.deploy) === "yes" && cellOf(row.conclusion) === "failure").map(runOfSheet);
+    const refused = await markRefused({ fetcher, token: minted.token, repo, rows: [...repoRows, ...unread], said: NAME });
+    if (!refused.ok) return failedOf(refused);
+    out["workflow-runs"].rows.push(...unread.filter((row) => row.refused !== ""));
   }
   // A pull request read now, or kept from before, gets `deployed` from any release read now or kept.
   // A pull request read again keeps the `deployed` it already had unless the releases kept reach back to its merge.

@@ -45,9 +45,13 @@ import { PanelBody } from "./PanelBody";
 import { PanelHead } from "./PanelHead";
 import { PanelProperties } from "./PanelProperties";
 import { ProjectHealthLine, ProjectLinks, type PanelProjectWrites } from "./PanelProjectRows";
+import { ProjectCommentsFor, type ProjectCommentsHost } from "./ProjectComments";
+import { faceFor } from "../taskFace";
+import { ownersOf } from "../taskProps";
 import { projectName } from "../projects/projectFilters";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
+import { ProjectLifecycle, type ProjectLifecycleHost } from "../projects/LifecycleStatus";
 import { DenseRows } from "./PanelRow";
 import { bodyPath, panelEntry, taskRefOf, type PanelEntry } from "./panelModel";
 import type { PeekEditing } from "./peekEditing";
@@ -93,6 +97,10 @@ export interface TaskPanelProps {
   projects?: PanelProjectWrites | null;
   /** On a phone, where the panel is drawn in place of the list: back to the list. */
   onBack?: () => void;
+  /** The project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
+  comments?: ProjectCommentsHost;
+  /** With `projects.lifecycle` on: the project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
+  lifecycle?: ProjectLifecycleHost;
 }
 
 export function TaskPanel(props: TaskPanelProps) {
@@ -224,6 +232,15 @@ export function TaskPanel(props: TaskPanelProps) {
             </Text>
             <ProjectHealthLine item={item} now={now} done={done} />
           </View>
+          <ProjectLifecycle
+            host={props.lifecycle}
+            source={props.source}
+            project={item.path}
+            kind={item.kind}
+            onOpen={(file) => (nav === null ? onNavigate(file) : nav.follow(file, "background"))}
+            onEdit={onNavigate}
+            phone={props.onBack !== undefined}
+          />
           <PanelProperties
             item={item}
             target={item.creates ? null : ref.target}
@@ -235,6 +252,16 @@ export function TaskPanel(props: TaskPanelProps) {
             part="lead"
           />
           <ProjectLinks item={item} notes={entry.notes} onOpen={onShow} {...(props.projects?.repos === undefined ? {} : { repos: props.projects.repos })} />
+          {props.comments === undefined || words === null ? null : (
+            <ProjectCommentsFor
+              host={props.comments}
+              path={words}
+              source={props.source}
+              faceOf={(author) => faceFor(actions, author)}
+              phone={props.onBack !== undefined || props.width < PHONE_WIDTH}
+              owners={ownersOf(item.properties)}
+            />
+          )}
           {/* The rest of the project's fields, folded: a quiet button as the List's Filter is, not a link (Dev2, 2026-12-07). */}
           <View style={styles.more}>
             <Button label={more ? "Less" : "More"} kind="quiet" size="sm" onPress={() => setMore(!more)} testID="task-panel-more" />
@@ -315,6 +342,9 @@ function newSubtask(task: QuickAddTask, parent: TaskRef, notes: readonly ListNot
   const inside = parent.kind === "folder" ? parent.path : parent.path.replace(/\.md$/i, "");
   return { ...task, status: makeItTaskStatus(folderStatuses(inside, notes).list) };
 }
+
+/** Narrower than this, the panel's comments are drawn with phone-sized rows. */
+const PHONE_WIDTH = 500;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

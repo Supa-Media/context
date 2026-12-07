@@ -24,6 +24,7 @@ function person(id: string, name: string, joinedAt: number, activity: Activity |
     textingPhones: [],
     joinedAt,
     archived: false,
+    test: false,
     lastSeenAt: null,
     from: "direct",
     invitedBy: null,

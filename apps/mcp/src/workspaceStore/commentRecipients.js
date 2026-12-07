@@ -10,6 +10,9 @@
  *      card names a `delegate:` is reached through that bot first (`via` the person), never past it.
  *   2. `owner`: the note's owner, for a new thread, and for any comment that tags nobody (agent mail v2 change 6,
  *      approved by Seyi 2026-12-05: "Untagged comments on a note reach its owner").
+ *   2b. the mock's maker, as an owner of the mock, when the comment is pinned on a mock or an attached `.html` artifact,
+ *      on the same terms as the note's owner (`mockMakers.js`; projects/mock-comments-in-mail, option A). A mock with
+ *      no maker recorded has none here, and its note's owner is the one told.
  *   3. `following`: who commented earlier in this thread, and who already holds an item on it (commenting follows that
  *      thread, and only that thread).
  *   4. `subscribed`: who subscribed to the whole note.
@@ -23,13 +26,13 @@ import { isPerson, whoKey } from "./commentPings.js";
 
 /**
  * @param {{
- *   author: string, first: boolean, tags: string[], earlier: string[], holders: string[], owner: string | null,
+ *   author: string, first: boolean, tags: string[], earlier: string[], holders: string[], owner: string | string[] | null, maker?: string | null,
  *   follows: {subscribed: Set<string>, unsubscribed: Set<string>, muted: Set<string>}, thread: string,
  *   botOf: (tag: string) => string | null, sees: (handle: string) => boolean | null, delegateOf: (handle: string) => string | null,
  * }} input
  * @returns {{to: Map<string, {reason: string, via: string | null}>, refused: string[]}}
  */
-export function recipientsFor({ author, first, tags, earlier, holders, owner, follows, thread, botOf, sees, delegateOf }) {
+export function recipientsFor({ author, first, tags, earlier, holders, owner, maker = null, follows, thread, botOf, sees, delegateOf }) {
   const self = authorKey(author, botOf);
   const to = new Map();
   const refused = [];
@@ -64,7 +67,10 @@ export function recipientsFor({ author, first, tags, earlier, holders, owner, fo
     }
     add(person, "mention");
   }
-  if ((first || tags.length === 0) && owner !== null) add(whoKey(owner), "owner");
+  // A note may name several owners (a project's `owner:` list): each is told.
+  if (first || tags.length === 0) for (const each of [owner ?? []].flat()) add(whoKey(each), "owner");
+  // The mock's maker is kept as a holder is (`@ada`, `grok-bot`): a person, or a bot whose card still signs that name.
+  if ((first || tags.length === 0) && typeof maker === "string") add(isPerson(maker) ? whoKey(maker) : botOf(maker), "owner");
   for (const who of [...earlier, ...holders]) add(whoKey(who), "following");
   for (const who of follows.subscribed) add(who, "subscribed");
   return { to, refused: [...new Set(refused)] };

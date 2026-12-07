@@ -111,6 +111,10 @@ read off production screenshots).
   on another branch, one that does not exist, or a run of Fast repository guards itself. A test change does not
   replace it: a follow-up needs both what the second guard asks and this.
 - **A revert needs none:** a line of its own `Reverts #N`.
+- **Main only (Bug Basher, 2026-12-07):** a follow-up that changes only `.github/` and `scripts/`, whose run can only
+  start from main (a harness that needs a deploy key branch code never meets, context#448), may say
+  `Ran for real: main only, <why>` with a reason of 20 characters or more. A change to anything the product ships
+  still needs a run before the merge.
 - **Editing the line re-runs the guards** (`scripts/pr-description.mjs`).
 - **Reach:** from Dec 1 to Dec 5, 111 of 288 merged Context pull requests and 71 of 308 Tex ones were follow-ups; each
   would have needed the line. Whether it turns the rate is measured by the share of follow-ups that follow a

@@ -233,6 +233,7 @@ import type * as functions_signInEmails from "../functions/signInEmails.js";
 import type * as functions_otherEmail from "../functions/otherEmail.js";
 import type * as functions_workspaceDomains from "../functions/workspaceDomains.js";
 import type * as functions_telemetry from "../functions/telemetry.js";
+import type * as functions_testAccounts from "../functions/testAccounts.js";
 import type * as functions_appearance from "../functions/appearance.js";
 import type * as functions_mapLook from "../functions/mapLook.js";
 import type * as functions_texStyle from "../functions/texStyle.js";
@@ -547,6 +548,7 @@ declare const fullApi: ApiFromModules<{
   "functions/otherEmail": typeof functions_otherEmail;
   "functions/workspaceDomains": typeof functions_workspaceDomains;
   "functions/telemetry": typeof functions_telemetry;
+  "functions/testAccounts": typeof functions_testAccounts;
   "functions/appearance": typeof functions_appearance;
   "functions/mapLook": typeof functions_mapLook;
   "functions/texStyle": typeof functions_texStyle;

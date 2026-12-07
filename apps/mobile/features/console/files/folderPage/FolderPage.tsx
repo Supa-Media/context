@@ -367,7 +367,7 @@ export function FolderPage({
   const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage || drawsRedesign);
   // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
-  // Agents' pending changes on the Projects List, staff first (`projects.agent-proposals`, Steve Jobs, 2026-12-05).
+  // Agents' pending changes on the Projects List (Steve Jobs, 2026-12-05; on for everyone, 2026-12-07).
   const agentProposals = useAgentProposals(host?.workspaceId ?? null, folder, drawsRedesign);
   // The Projects folder's own `repos:` line: where the team's short "context#371" is read and opened (`reposOf`).
   const folderRepos = useMemo(() => reposOf(summary?.properties), [summary?.properties]);
@@ -531,6 +531,8 @@ export function FolderPage({
             onNavigate={onSelect}
             onClose={panel.close}
             {...(host.editing === undefined ? {} : { editing: host.editing })}
+            {...(host.comments === undefined ? {} : { comments: host.comments })}
+            {...(host.lifecycle === undefined ? {} : { lifecycle: host.lifecycle })}
           />
         );
 
@@ -570,7 +572,7 @@ export function FolderPage({
       <View style={headShift === 0 ? undefined : { marginLeft: headShift }}>
       <FolderHead
         large={compact}
-        pageTitle={ranked}
+        pageTitle={ranked || (drawsRedesign && tracks)}
         title={summary?.title ?? fallbackTitle}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
@@ -600,8 +602,9 @@ export function FolderPage({
             onChoose={edit === null ? null : (key, value) => void edit(summary.target, key, value, summary.creates)}
           />
         ) : null}
-        {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way. */}
-        {ranked ? null : (
+        {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way,
+            and on its Board and Lanes too, so the three views share one head (A-P16, UI audit 2026-12-07). */}
+        {ranked || (drawsRedesign && tracks) ? null : (
           <AboutBlock
           path={about}
           title={summary?.heading ?? fallbackTitle}

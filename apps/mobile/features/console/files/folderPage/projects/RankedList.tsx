@@ -71,7 +71,7 @@ export const NARROW_BELOW = 880;
  * names were squeezed to nothing and "12 PRs" ran past the panel's rule): from `WIDE_FROM` the mock's full table,
  * from `MID_FROM` a row of rank, mark, name, a health dot, face, bar, Updated and Links, and under it the phone's row.
  */
-export const WIDE_FROM = 820;
+export const WIDE_FROM = 760;
 export const MID_FROM = 520;
 export type { ListDensity };
 export function densityOf(width: number): ListDensity {
@@ -116,7 +116,7 @@ export interface RankedListProps {
   readonly doneWords?: readonly string[];
   /** The project open in the panel beside the list, drawn as the chosen row; null for none. */
   readonly openPath?: string | null;
-  /** Agents' pending changes, behind `projects.agent-proposals` (`useAgentProposals`); null or absent with it off. */
+  /** Agents' pending changes (`useAgentProposals`); null or absent where they cannot be read. */
   readonly proposals?: ProposalsView | null;
   /** A toast with no undo: a decline's answer. */
   readonly say?: (message: string) => void;
@@ -131,7 +131,10 @@ export function RankedList(props: RankedListProps) {
   const screen = useWindowDimensions();
   // Its own width once drawn: a panel beside it takes some of the page (`densityOf`).
   const [drawn, setDrawn] = useState(0);
-  const density = densityOf(drawn > 0 ? drawn : pageWidth > 0 ? pageWidth : screen.width);
+  // A narrow page (under 880, where a row's panel opens in place of the List) never draws the full table.
+  const page = pageWidth > 0 ? pageWidth : screen.width;
+  const measured = densityOf(drawn > 0 ? drawn : page);
+  const density: ListDensity = measured === "wide" && page < NARROW_BELOW ? "mid" : measured;
   const wide = density === "wide";
   const [links, setLinks] = useState<{ item: FolderItem; refs: PrWritten[]; x: number; y: number } | null>(null);
   const repos = props.repos;

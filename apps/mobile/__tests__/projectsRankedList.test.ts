@@ -232,6 +232,9 @@ describe("the ranked list", () => {
     // Sabotage: go back to the page's width and a 550 List beside the panel is "wide" again.
     expect(densityOf(980)).toBe("wide");
     expect(densityOf(820)).toBe("wide");
+    // The page's own column at 1440 with no panel open is about 800: it must stay the mock's full table (#431 drew it mid).
+    expect(densityOf(800)).toBe("wide");
+    expect(densityOf(760)).toBe("wide");
     expect(densityOf(550)).toBe("mid");
     expect(densityOf(519)).toBe("narrow");
     expect(densityOf(358)).toBe("narrow");

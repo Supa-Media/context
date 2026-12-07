@@ -26,6 +26,8 @@ import comments from "../../../../packages/shared/src/comments.cjs";
 import commentTagsModule from "../../../../packages/shared/src/commentTags.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import mockPins from "../../../../packages/shared/src/mockPins.cjs";
+import htmlMocks from "../../../../packages/shared/src/htmlMocks.cjs";
 import { isPerson } from "./commentPings.js";
 import { authorKey, recipientsFor } from "./commentRecipients.js";
 
@@ -62,9 +64,11 @@ export const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
  * its `owner:` names, found with the `botOf` it is handed) and a person's delegate; without it no person is told, only bots.
  *
  * @param {any} sql
- * @param {{rows: any, objects: any, bots: () => any, pings: any, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string, botOf: (tag: string) => string | null) => string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
+ * `makers` (`mockMakers.js`) says who made a mock, so a comment pinned on one reaches its maker too.
+ *
+ * @param {{rows: any, objects: any, bots: () => any, pings: any, makers?: {of: (noteId: string, embed: string) => string | null} | null, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string, botOf: (tag: string) => string | null) => string[] | string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function commentTagWatch(sql, { rows, objects, bots, pings, makers = null, reach = null, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const pending = new Set();
   let scheduled = false;
@@ -117,6 +121,18 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
     if (reason === "mention") tell({ type: "comment", bot: who, area: "", note: path, from, thread, comment: key });
   }
 
+  /**
+   * Who made the mock a pin is on, as its signer was recorded: an inline mock by the note and its number, an attached
+   * `.html` artifact by that file's own note. Null where nothing was recorded.
+   */
+  function makerOf(noteId, notePath, embed) {
+    if (makers === null) return null;
+    if (/^inline:\d+$/.test(embed)) return makers.of(noteId, embed);
+    const target = htmlMocks.embedPath(notePath, embed);
+    const fileId = target === null ? null : rows.byPath?.(target)?.noteId;
+    return typeof fileId === "string" && fileId !== "" ? makers.of(fileId, "file") : null;
+  }
+
   function check(noteId) {
     const row = rows.byNoteId(noteId);
     if (typeof row?.path !== "string") return;
@@ -166,6 +182,8 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
         JSON.stringify(keep.slice(-50)),
       );
     }
+    // Pinned threads, by id, with the mock each is on.
+    const pinned = text.includes("@ pin ") ? new Map(mockPins.parsePins(text).map((pin) => [pin.thread.id, pin.embed])) : new Map();
     const follows = pings.followsOf(noteId);
     const sees = (who) => (reach === null ? null : reach.sees(who, row.path));
     const delegateOf = (who) => (reach === null ? null : reach.delegateOf(who));
@@ -227,7 +245,9 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null,
       // The owner hears of a new thread, and of every comment that tags nobody (agent mail v2 change 6: "Untagged
       // comments on a note reach its owner"), unless they muted the thread or unsubscribed from the note.
       const owner = (first || tags.length === 0) && reach !== null ? reach.owner(row.path, botOfTag) : null;
-      if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, thread: thread.id }), where)) return;
+      // A comment pinned on a mock reaches who made it, on the owner's terms (projects/mock-comments-in-mail).
+      const maker = (first || tags.length === 0) && pinned.has(thread.id) ? makerOf(noteId, row.path, pinned.get(thread.id)) : null;
+      if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, maker, thread: thread.id }), where)) return;
     }
   }
 
