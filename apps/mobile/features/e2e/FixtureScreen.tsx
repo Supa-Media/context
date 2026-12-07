@@ -100,6 +100,8 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
+  /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
+  comments?: string | string[];
   failed?: string | string[];
   available?: string | string[];
   /** `screen=resume`: which Resume surface to draw. See `ResumeFixture`. */
@@ -135,6 +137,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
+        comments={first(params.comments) === "1"}
         {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />
