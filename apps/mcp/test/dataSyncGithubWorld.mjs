@@ -65,7 +65,7 @@ const DEFAULT_DEPLOY_RUNS = (repo) => (repo === "supa/app" ? [DEPLOY_RUN] : new 
  * GitHub as it answers. `repos` is what the installation holds; `reach` is what the owner's own token can read in it
  * (`/user/installations/<id>/repositories`), which defaults to all of them.
  */
-export function github(w, { installations = [Number(INSTALLATION)], mintStatus = 200, repos = ["supa/app", "supa/context"], reach = repos, trade = null, deployRuns = DEFAULT_DEPLOY_RUNS, search = () => [], closed = DEFAULT_CLOSED, mainRuns = (repo) => (repo === "supa/app" ? [CI_RUN] : []), workflows = DEFAULT_WORKFLOWS, attempts = () => null } = {}) {
+export function github(w, { installations = [Number(INSTALLATION)], mintStatus = 200, repos = ["supa/app", "supa/context"], reach = repos, trade = null, deployRuns = DEFAULT_DEPLOY_RUNS, search = () => [], closed = DEFAULT_CLOSED, mainRuns = (repo) => (repo === "supa/app" ? [CI_RUN] : []), workflows = DEFAULT_WORKFLOWS, attempts = () => null, jobs = () => null } = {}) {
   const seen = [];
   const auth = (init) => String(new Headers(init?.headers ?? {}).get("authorization") ?? "");
   w.net.answers.set("github.com", (url, init) => {
@@ -133,6 +133,13 @@ export function github(w, { installations = [Number(INSTALLATION)], mintStatus =
     if (listingWorkflows) {
       const answer = workflows(listingWorkflows[1]);
       return answer instanceof Response ? answer : Response.json({ total_count: answer.length, workflows: answer });
+    }
+    // A run's jobs, of one attempt or the latest: `jobs(repo, id, attempt)` (attempt null for the latest), null for 404.
+    const jobbing = /^\/repos\/(.+)\/actions\/runs\/(\d+)(?:\/attempts\/(\d+))?\/jobs$/.exec(pathname);
+    if (jobbing) {
+      const answer = jobs(jobbing[1], Number(jobbing[2]), jobbing[3] === undefined ? null : Number(jobbing[3]));
+      if (answer instanceof Response) return answer;
+      return answer === null ? new Response("{}", { status: 404 }) : Response.json({ total_count: answer.length, jobs: answer });
     }
     const attempting = /^\/repos\/(.+)\/actions\/runs\/(\d+)\/attempts\/(\d+)$/.exec(pathname);
     if (attempting) {

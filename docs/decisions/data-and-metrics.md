@@ -236,7 +236,14 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   keyed `<run id>/<attempt>`, read once: GitHub's run list answers only the
   latest attempt, so a deploy that failed and passed on a re-run read as one
   success. Failed production deploys are
-  `count(github/workflow-runs.started where deploy = yes and conclusion = failure)`.
+  `count(github/workflow-runs.started where deploy = yes and conclusion = failure and refused != yes)`,
+  and refused deploys, counted beside them and never hidden, are the same with
+  `refused = yes` (Grok Bot for Bug Basher, 2026-12-07): a failed deploy whose
+  only failed job is its workflow's gate (`GATE_JOBS`, only Tex's Deploy to
+  Production and its "What this deploy includes") was refused while deploys
+  were off or production held, not broken. `refused` is read once from the
+  run's jobs; any other failure, a gate failing beside another job included,
+  says "no". The two counts add up to the old one.
   `deploys.csv` is not used for that count: GitHub makes a deployment for
   every job that names an environment, so a nightly benchmark that borrows
   the production environment's secrets reads there as a failed deploy. `deployed` is when the

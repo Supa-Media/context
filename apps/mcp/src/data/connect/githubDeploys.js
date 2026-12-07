@@ -83,3 +83,54 @@ export async function earlierAttempts({ fetcher, token, repo, rows, have, rowOf,
   }
   return { ok: true, rows: out };
 }
+
+/**
+ * A deploy workflow's gate job, by the workflow's name: the job that decides whether the run deploys at all. A failed
+ * run whose only failed job is its gate was refused, not a deploy that broke, and its row says `refused` "yes" (Grok
+ * Bot for Bug Basher, 2026-12-07: Tex's "What this deploy includes" fails on purpose while deploys are off or
+ * production is held, and read as failed deploys). Any other failure, a failed gate beside another failed job
+ * included, stays failed. Kept to the one workflow and job named, so no other repository's failure is hidden.
+ */
+export const GATE_JOBS = Object.freeze(new Map([["Deploy to Production", "What this deploy includes"]]));
+/** The most failed deploy runs of one repository whose jobs a run reads. */
+export const MAX_JOB_READS = 20;
+/** A job conclusion that is not a failure: anything else (failure, timed out, cancelled, action required) is one. */
+const PASSED = new Set(["success", "skipped", "neutral"]);
+
+/** Whether a failed run of `workflow`, with these jobs as GitHub lists them, was refused at its gate. */
+export function refusedAtGate(workflow, jobs) {
+  const gate = GATE_JOBS.get(String(workflow ?? ""));
+  if (gate === undefined || !Array.isArray(jobs)) return false;
+  const failed = jobs.filter((job) => job?.conclusion != null && !PASSED.has(String(job.conclusion)));
+  return failed.length === 1 && failed[0].name === gate;
+}
+
+/** The jobs read of a run row: `<run id>/<attempt>` or a run id with its `attempt`, or the run's latest attempt. */
+function jobsPath(repo, row) {
+  const [id, earlier] = String(row.id).split("/");
+  const attempt = earlier ?? (Number.isInteger(Number(row.attempt)) && Number(row.attempt) > 0 ? row.attempt : "");
+  const run = `${GITHUB_API}/repos/${repo}/actions/runs/${encodeURIComponent(id)}`;
+  return attempt === "" ? `${run}/jobs?filter=latest&per_page=100` : `${run}/attempts/${encodeURIComponent(attempt)}/jobs?per_page=100`;
+}
+
+/**
+ * Fills `refused` ("yes" or "no") in place on each failed deploy row of `rows` that has none, reading the run's jobs
+ * only for a workflow with a gate: `{ok: true}` or the failed read. A run GitHub no longer has (404) says "no", so it
+ * stays failed and is not asked for again. At most `MAX_JOB_READS` reads a call; the rest are filled by a later run.
+ */
+export async function markRefused({ fetcher, token, repo, rows, said }) {
+  let reads = 0;
+  for (const row of rows) {
+    if (row.deploy !== "yes" || row.conclusion !== "failure" || row.refused === "yes" || row.refused === "no") continue;
+    if (!GATE_JOBS.has(row.workflow)) {
+      row.refused = "no";
+      continue;
+    }
+    if (reads >= MAX_JOB_READS) continue;
+    reads += 1;
+    const got = await appJson(fetcher, jobsPath(repo, row), { headers: githubHeaders(token) }, said);
+    if (!got.ok && got.status !== 404) return got;
+    row.refused = got.ok && refusedAtGate(row.workflow, got.body?.jobs) ? "yes" : "no";
+  }
+  return { ok: true };
+}
