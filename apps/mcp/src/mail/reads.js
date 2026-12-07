@@ -17,6 +17,13 @@ const MAIL_FENCE = /^ {0,3}```mail\s*$/m;
 const id = (value) => (typeof value === "string" && /^[A-Za-z0-9_:.-]{1,128}$/.test(value) ? value : "-");
 const handle = (value) => (typeof value === "string" && /^@[a-z0-9][a-z0-9._-]{0,63}$/.test(value) ? value : null);
 
+/** The name the call's mailbox joined its note's mail as, or null. Never rejects. */
+async function joinedName(store, mailboxId) {
+  if (typeof mailboxId !== "string" || mailboxId === "" || typeof store?.mail?.get !== "function") return null;
+  const mailbox = await store.mail.get(mailboxId).catch(() => null);
+  return typeof mailbox?.name === "string" && mailbox.name !== "" ? mailbox.name : null;
+}
+
 /** The object client and the reader's judged fields, or null where the notes are not in an object. */
 function readerOf(store) {
   const reader = objectReader(store?.objectReading ?? {});
@@ -47,15 +54,22 @@ export function countAiMailRead(name, args, store, result) {
     if (!readsMail) return;
     const actor = store?.actor ?? {};
     // A bound bot's login reads as the bot (`tools/notes/botBind.js`, `./boundBot.js`), never as the app it connects through.
-    // A connection bound as several bots reads as the one whose folder the note is in, or its only one.
-    const fields = boundBotsOf(store).then((bots) => {
-      const bound = actor.helper ? null : (botFor(bots, { path }).bot ?? null);
+    // A connection bound as several bots reads as the bot its mailbox joined as, as a send does (`tools/notes/mail.js`),
+    // else the one whose folder the note is in, or its only one (Dev, 2026-12-07: "Read by @seyi (unbound)" three times
+    // for bots that passed their mailbox on every read, in mail outside their own folders).
+    const fields = Promise.all([boundBotsOf(store), joinedName(store, args?.mailbox)]).then(([bots, joinedAs]) => {
+      const joined = bots.some((each) => each.bot === joinedAs) ? joinedAs : null;
+      const bound = actor.helper ? null : (botFor(bots, { path, named: joined }).bot ?? null);
       const named = bound?.name ?? actor.clientName;
       const clientName = typeof named === "string" && named !== "" ? named.slice(0, 120) : null;
       // Only a login bound as the bot marks that bot's waiting mail read (`workspaceStore/botInbox.js` `read`): a client
       // that merely registered under a bot's name never does.
       const bot = typeof bound?.bot === "string" && bound.bot !== "" ? bound.bot : null;
-      return { path, by: "ai", reader: `ai:${id(actor.userId)}:${id(actor.clientId)}`, name: handle(actor.name), clientName, ...(bot === null ? {} : { bot }) };
+      // One connection bound as several bots keeps one receipt per bot, as its activity keeps one row per bot; a
+      // connection that is one bot keeps the key it always had.
+      const perBot = bot !== null && bots.length > 1;
+      const reader = `ai:${id(actor.userId)}:${id(actor.clientId)}${perBot ? `:bot:${id(bot)}` : ""}`;
+      return { path, by: "ai", reader, name: handle(actor.name), clientName, ...(bot === null ? {} : { bot }) };
     });
     record(store, fields);
   } catch {
