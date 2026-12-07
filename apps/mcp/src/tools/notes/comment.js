@@ -278,7 +278,8 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
     } else if (request.action === "add" && request.pin !== undefined) {
       if (typeof request.text !== "string") return toolError("comment.text is required to add a comment");
       if (request.quote !== undefined || request.occurrence !== undefined) return toolError("pass quote or pin, not both: a pin is on a mock, a quote is on the note's words");
-      const placed = await pinOnMock(store, scope, rules, overrides, { text, path, pin: request.pin, author, body: request.text });
+      // `body`, not `request.text`: a pin keeps the `mention` names tagged into its words, as any comment does.
+      const placed = await pinOnMock(store, scope, rules, overrides, { text, path, pin: request.pin, author, body });
       if (placed.refused) return placed.refused;
       outcome = placed.outcome;
       quote = placed.embed;

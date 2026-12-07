@@ -55,6 +55,7 @@ import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
+import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch } from "./workspaceStore/docAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
@@ -284,11 +285,14 @@ export class WorkspaceStore {
     store.commentPings = pings;
     store.commentEmail = commentEmailFor(store, this.env, { arm: () => this.tex().arm(), waitUntil: (promise) => this.state.waitUntil?.(promise) });
     moveBotCommentItems(sql, pings);
+    // Who made each mock, recorded by the gateway from a save's signer (`workspaceStore/mockMakers.js`).
+    store.mockMakers = mockMakers(sql);
     commentTags = commentTagWatch(sql, {
       rows,
       objects,
       bots: () => routines.bots,
       pings,
+      makers: store.mockMakers,
       reach: {
         sees: (who, path) => handleSees(store, pings, who, path),
         owner: (path, botOf) => noteOwners(store, propsOf(store.facts, path), botOf),
