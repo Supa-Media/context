@@ -24,7 +24,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
@@ -39,12 +39,12 @@ import { faceFor } from "../taskFace";
 import { textOf, type ItemActions } from "../items";
 import { planGroupDrop, runGroupDrop, type GroupDropRun } from "../projects/dropPlans";
 import { rankedBy } from "../projects/rankMoves";
-import { daysAgo, healthOf } from "../projects/projectFilters";
+import { daysAgo, healthOf, threadsOf } from "../projects/projectFilters";
 import { Pill, type PillTone } from "../../../../design/components/Pill";
-import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import { prRefsOf, usePrStates, type PrInfo, type PrState } from "../projects/prState";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
 
 /** The percents a project can be set to: 0 to 100 in steps of 10. */
 export const PERCENT_STEPS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
@@ -67,7 +67,13 @@ export function PanelProjectRows({
   projects,
   actions,
   now,
+  show = "all",
 }: {
+  /**
+   * Which rows: every one ("all"); or, in the mock's order, the rank as a word ("rank"), Done and Updated
+   * ("done"), and what the mock leaves out, under the panel's More ("more": moving the rank, Set by, Area).
+   */
+  show?: "all" | "rank" | "done" | "more";
   item: FolderItem;
   /** Null for somebody who may not write: the rows are then words. */
   write: ((key: string, value: string | null) => void) | null;
@@ -108,7 +114,7 @@ export function PanelProjectRows({
     stamped === null || face === null
       ? null
       : `${face.kind === "bot" || face.kind === "person" ? face.name : stamped.by}${stamped.at === null ? "" : ` · ${daysAgo(stamped.at, now)}`}`;
-  return (
+  const rankRow = (
     <>
       <Row label="Rank" testID="task-panel-rank">
         {rank === null ? (
@@ -141,6 +147,45 @@ export function PanelProjectRows({
           </View>
         )}
       </Row>
+    </>
+  );
+  const rankWordRow = (
+    <>
+      <Row label="Rank" testID="task-panel-rank">
+        <Text variant="tree" style={rank === null ? styles.muted : styles.value}>
+          {rank === null ? "Not ranked" : `#${rank}`}
+        </Text>
+      </Row>
+    </>
+  );
+  const movesRow = (
+    <>
+      {canMove ? (
+        <Row label="Move" testID="task-panel-rank-move">
+          <View style={styles.wrap}>
+            {rank === null ? (
+              <Button label="Rank it last" kind="quiet" size="sm" onPress={() => run("ranked", null)} testID="task-panel-rank-last" />
+            ) : (
+              <>
+                <Button label="Up" kind="quiet" size="sm" disabled={at <= 0} onPress={() => run("ranked", ranked[at - 1]?.path ?? null)} testID="task-panel-rank-up" />
+                <Button
+                  label="Down"
+                  kind="quiet"
+                  size="sm"
+                  disabled={at < 0 || at >= ranked.length - 1}
+                  onPress={() => run("ranked", ranked[at + 2]?.path ?? null)}
+                  testID="task-panel-rank-down"
+                />
+                <Button label="Remove rank" kind="quiet" size="sm" onPress={() => run("unranked", null)} testID="task-panel-rank-remove" />
+              </>
+            )}
+          </View>
+        </Row>
+      ) : null}
+    </>
+  );
+  const setByRow = (
+    <>
       {face === null || setBy === null ? null : (
         <Row label="Set by" testID="task-panel-ranked-by">
           <View style={styles.wrap}>
@@ -151,6 +196,10 @@ export function PanelProjectRows({
           </View>
         </Row>
       )}
+    </>
+  );
+  const doneRows = (
+    <>
       <Row label="Done" testID="task-panel-percent">
         {write === null ? (
           <Text variant="tree" style={percent === null ? styles.muted : styles.value}>
@@ -183,6 +232,10 @@ export function PanelProjectRows({
           </Text>
         </Row>
       )}
+    </>
+  );
+  const areaRow = (
+    <>
       {projects.area === undefined ? null : (
         <Row label="Area" testID="task-panel-area">
           <PropertyValue
@@ -200,6 +253,15 @@ export function PanelProjectRows({
       )}
     </>
   );
+  return (
+    <>
+      {show === "all" ? rankRow : show === "rank" ? rankWordRow : null}
+      {show === "all" || show === "more" ? setByRow : null}
+      {show === "more" ? movesRow : null}
+      {show === "all" || show === "done" ? doneRows : null}
+      {show === "all" || show === "more" ? areaRow : null}
+    </>
+  );
 }
 
 /** The local day a time falls on, as 2026-12-04. */
@@ -208,11 +270,12 @@ function isoDay(ms: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** The project's health, under its title in the panel, as on its row. */
-export function ProjectHealthLine({ item, now }: { item: FolderItem; now: number }) {
+/** The project's health, under its title in the panel, as on its row; a finished project has none. */
+export function ProjectHealthLine({ item, now, done = false }: { item: FolderItem; now: number; done?: boolean }) {
+  if (done) return null;
   const health = healthOf(item, now);
   return (
-    <Pill tone={health.tone} testID="task-panel-health">
+    <Pill tone={health.tone} flat testID="task-panel-health">
       {health.label}
     </Pill>
   );
@@ -220,59 +283,124 @@ export function ProjectHealthLine({ item, now }: { item: FolderItem; now: number
 
 /** How a pull request's state is drawn: merged is done, held is stopped, the rest are words. */
 const STATE_TONE: Record<PrState, { tone: PillTone; dashed?: boolean }> = {
-  open: { tone: "neutral" },
+  open: { tone: "ok" },
   draft: { tone: "neutral", dashed: true },
   held: { tone: "crit" },
-  merged: { tone: "ok" },
+  merged: { tone: "accent" },
   closed: { tone: "neutral" },
   unknown: { tone: "neutral", dashed: true },
 };
 
-/** Turns the GitHub state on where no flag can be read (the e2e fixture, `&prstate=1`). */
-export const prStateLook = { forced: false };
-
-/** The project's latest update and the pull requests it names, after its values. */
-export function ProjectLinks({ item }: { item: FolderItem }) {
+/**
+ * After the values, as the approved mock lays them out: the latest update, then
+ * "Pull requests · live state" (each one's title and state from GitHub, staff
+ * first behind `projects.pr-state`), "Mail and chat" (the `threads:` line) and
+ * "Notes in this folder". A section with nothing in it says "None linked".
+ */
+export function ProjectLinks({
+  item,
+  notes,
+  onOpen,
+}: {
+  item: FolderItem;
+  /** The plain notes in the project's folder. */
+  notes: readonly FolderItem[];
+  /** Opens a note: a note of the folder, or the mail note a thread names. */
+  onOpen: (path: string) => void;
+}) {
   const styles = useThemedStyles(makeStyles);
-  // Steve Jobs, 2026-12-06: each pull request's state from GitHub, staff first (`projects.pr-state`).
-  const flagged = useFlagWhereConnected("projects.pr-state");
-  const live = flagged || prStateLook.forced;
   const latest = textOf(item.properties, "update") || textOf(item.properties, "next");
   const refs = useMemo(() => prRefsOf(item.properties), [item.properties]);
+  // The state from GitHub stays staff-first until private repositories have their fallback (Steve Jobs, 2026-12-07).
+  const live = useFlagWhereConnected("projects.pr-state") || prStateLook.forced;
   const infos = usePrStates(refs, live);
-  if (latest === "" && refs.length === 0) return null;
+  const threads = useMemo(() => threadsOf(item), [item]);
   return (
     <View style={styles.links}>
       {latest === "" ? null : (
-        <Text variant="tree" style={styles.value} testID="task-panel-latest">
+        <Text variant="meta" style={styles.latest} testID="task-panel-latest">
           {`${textOf(item.properties, "update") ? "Latest update" : "Next"}: ${latest}`}
         </Text>
       )}
-      {refs.length === 0 ? null : (
-        <View style={styles.section} testID="task-panel-prs">
-          <Text variant="tree" style={styles.head}>
-            {live ? `Pull requests · ${refs.length} · live state` : `Pull requests · ${refs.length}`}
-          </Text>
-          {infos.map((pr) => (
-            <PrLine key={`${pr.repo ?? ""}#${pr.number}`} pr={pr} live={live} />
-          ))}
-        </View>
-      )}
+      <View style={styles.section} testID="task-panel-prs">
+        <Text variant="eyebrow" style={styles.head}>
+          {live ? "Pull requests · live state" : "Pull requests"}
+        </Text>
+        {infos.length === 0 ? <None /> : infos.map((pr) => <PrLine key={`${pr.repo ?? ""}#${pr.number}`} pr={pr} live={live} />)}
+      </View>
+      <View style={styles.section} testID="task-panel-threads">
+        <Text variant="eyebrow" style={styles.head}>
+          Mail and chat
+        </Text>
+        {threads.length === 0 ? (
+          <None />
+        ) : (
+          threads.map((thread, at) => (
+            <Pressable
+              key={`${thread.words}-${at}`}
+              disabled={thread.path === null}
+              onPress={() => (thread.path === null ? undefined : onOpen(thread.path))}
+              role={thread.path === null ? undefined : "link"}
+              style={styles.line}
+              testID="task-panel-thread"
+            >
+              <Text variant="meta" numberOfLines={1} style={styles.lineWords}>
+                {thread.words}
+              </Text>
+              {thread.id === null ? null : (
+                <Pill flat testID="task-panel-thread-id">
+                  {thread.id}
+                </Pill>
+              )}
+            </Pressable>
+          ))
+        )}
+      </View>
+      <View style={styles.section} testID="task-panel-folder-notes">
+        <Text variant="eyebrow" style={styles.head}>
+          Notes in this folder
+        </Text>
+        {notes.length === 0 ? (
+          <None />
+        ) : (
+          notes.map((note) => (
+            <Pressable key={note.path} onPress={() => onOpen(note.path)} role="link" style={styles.line} testID="task-panel-folder-note">
+              <Text variant="meta" numberOfLines={1} style={styles.lineWords}>
+                {note.label}
+              </Text>
+            </Pressable>
+          ))
+        )}
+      </View>
     </View>
   );
 }
+
+function None() {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.line}>
+      <Text variant="meta" style={styles.muted}>
+        None linked
+      </Text>
+    </View>
+  );
+}
+
+/** Turns the GitHub state on where no flag can be read (the e2e fixture, `&prstate=1`). */
+export const prStateLook = { forced: false };
 
 function PrLine({ pr, live }: { pr: PrInfo; live: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const look = STATE_TONE[pr.state];
   return (
-    <View style={styles.prLine} testID="task-panel-pr">
-      <Text variant="tree" style={styles.prNumber}>{`#${pr.number}`}</Text>
-      <Text variant="tree" style={styles.prTitle} numberOfLines={1}>
+    <View style={styles.line} testID="task-panel-pr">
+      <Text variant="meta" style={styles.prNumber}>{`#${pr.number}`}</Text>
+      <Text variant="meta" style={styles.lineWords} numberOfLines={1}>
         {pr.title}
       </Text>
       {live ? (
-        <Pill tone={look.tone} dashed={look.dashed === true} testID="task-panel-pr-state">
+        <Pill tone={look.tone} flat dashed={look.dashed === true} testID="task-panel-pr-state">
           {pr.state === "unknown" ? (pr.repo === null ? "no repo:" : "unknown") : pr.state}
         </Pill>
       ) : null}
@@ -286,9 +414,11 @@ const makeStyles = (colors: Colors) =>
     value: { color: colors.text },
     muted: { color: colors.chromeMuted },
     links: { gap: space.x4 },
-    section: { gap: 2 },
-    head: { color: colors.muted, fontWeight: "600", paddingBottom: space.x1 },
-    prLine: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28 },
+    latest: { color: colors.text2 },
+    section: { gap: 0 },
+    head: { paddingBottom: space.x1 },
+    /** One line of a section, at the mock's height, over a hairline. */
+    line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    lineWords: { flex: 1, minWidth: 0, color: colors.text },
     prNumber: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
-    prTitle: { flex: 1, minWidth: 0, color: colors.text },
   });

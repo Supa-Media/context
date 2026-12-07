@@ -15,6 +15,8 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 export const METER_WIDTH = 40;
 /** The Projects List's bar (the approved mock, 2026-12-06): a column of its own, so it reads a tenth. */
 export const METER_WIDE = 84;
+/** A phone's ranked row: the mock's short bar beside the percent. */
+export const METER_SHORT = 20;
 
 /** The share done, 0 to 100, whole. */
 export function progressPercent(done: number, total: number): number {
@@ -27,6 +29,7 @@ export function ProgressMeter({
   total,
   label,
   wide = false,
+  short = false,
   testID,
 }: {
   done: number;
@@ -35,6 +38,8 @@ export function ProgressMeter({
   label?: string;
   /** The Projects List's longer bar (`METER_WIDE`). */
   wide?: boolean;
+  /** The Projects List's phone bar (`METER_SHORT`). */
+  short?: boolean;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -48,7 +53,7 @@ export function ProgressMeter({
       aria-label={label === undefined ? `${done} of ${total} done` : `${label} done`}
       testID={testID}
     >
-      <View style={[styles.track, wide && styles.trackWide]} testID="progress-track">
+      <View style={[styles.track, wide && styles.trackWide, short && styles.trackShort]} testID="progress-track">
         <View style={[styles.fill, { width: `${progressPercent(done, total)}%` }]} testID="progress-fill" />
       </View>
       <Text variant="meta" numberOfLines={1} style={styles.fraction} testID="progress-fraction">
@@ -63,6 +68,7 @@ function makeStyles(colors: Colors) {
     meter: { flexDirection: "row", alignItems: "center", gap: space.x2, flexShrink: 0, whiteSpace: "nowrap" } as never,
     track: { width: METER_WIDTH, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong, overflow: "hidden" },
     trackWide: { width: METER_WIDE },
+    trackShort: { width: METER_SHORT },
     fill: { height: "100%", backgroundColor: colors.accent },
     fraction: { color: colors.chromeMuted, fontVariant: ["tabular-nums"] },
   });

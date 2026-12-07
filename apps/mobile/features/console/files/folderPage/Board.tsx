@@ -222,10 +222,13 @@ export function GroupHead({
   lead,
   end,
   onDrop,
+  caps = false,
   testID,
 }: {
   label: string;
   count: number;
+  /** The Projects List's quiet label, "RANKED · 11" in small capitals over a hairline (the approved mock). */
+  caps?: boolean;
   /** The label's colour; the head's default is the page's secondary text. */
   tint?: string;
   /** The rule under the head; defaults to `tint`. */
@@ -239,14 +242,22 @@ export function GroupHead({
   const colors = useColors();
   const ref = useColumnDrop({ enabled: onDrop !== undefined, onOver: () => undefined, onDrop: onDrop ?? (() => undefined) });
   return (
-    <View ref={ref as never} style={[styles.head, { borderBottomColor: rule ?? tint ?? colors.lineStrong }]} testID={testID}>
+    <View ref={ref as never} style={[styles.head, caps && styles.headCaps, { borderBottomColor: rule ?? tint ?? (caps ? colors.line : colors.lineStrong) }]} testID={testID}>
       {lead}
-      <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint ?? colors.text2 }]}>
-        {label}
-      </Text>
-      <Text variant="tree" style={styles.count}>
-        {String(count)}
-      </Text>
+      {caps ? (
+        <Text variant="eyebrow" numberOfLines={1} style={styles.headLabel}>
+          {`${label} · ${count}`}
+        </Text>
+      ) : (
+        <>
+          <Text variant="tree" numberOfLines={1} style={[styles.headLabel, { color: tint ?? colors.text2 }]}>
+            {label}
+          </Text>
+          <Text variant="tree" style={styles.count}>
+            {String(count)}
+          </Text>
+        </>
+      )}
       {end === null || end === undefined ? null : <View style={styles.headEnd}>{end}</View>}
     </View>
   );
@@ -387,6 +398,7 @@ const makeStyles = (colors: Colors) =>
     columnTouch: { flexGrow: 0, flexBasis: "auto", width: 264, minWidth: 264, maxWidth: 264 },
     head: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32, paddingBottom: space.x2, borderBottomWidth: 2 },
     headLabel: { flexShrink: 1, fontWeight: "600" },
+    headCaps: { minHeight: 28, paddingBottom: space.x1, borderBottomWidth: StyleSheet.hairlineWidth },
     count: { color: colors.chromeMuted },
     headEnd: { marginLeft: "auto" },
     // A column is a drop target down its whole height, not only where its cards end.

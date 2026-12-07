@@ -164,7 +164,7 @@ describe("the ranked list", () => {
     setProjectsRedesign(true);
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     const heads = testIds(container, "projects-group-head");
-    expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
+    expect(heads.map((head) => head.textContent)).toEqual(["Ranked · 3", "Needs a rank · 3"]);
     const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, ""));
     expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0])).toEqual(["Alpha", "Bravo", "Charlie", "Echo", "Delta", "Foxtrot"]);
   });
@@ -204,13 +204,26 @@ describe("the ranked list", () => {
     expect(testIds(container, "projects-percent").map((cell) => cell.textContent)).toEqual(["80%", "—", "—", "—", "—", "—"]);
   });
 
-  test("under 880 wide the owner, the percent and the date move to a second line under the name, with no bar", async () => {
+  test("under 880 wide a row is the mock's one line: the face, a short bar and its percent, and a dot for a row that needs a look", async () => {
     windowOf(800);
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 800 }));
-    const subs = testIds(container, "projects-sub").map((node) => node.textContent ?? "");
-    expect(subs.some((text) => text.includes("@ada") && text.includes("80%"))).toBe(true);
-    expect(testIds(container, "projects-meter")).toHaveLength(0);
-    expect(container.textContent).toContain("At risk");
+    expect(container.textContent).not.toContain("@ada");
+    expect(container.textContent).toContain("80%");
+    expect(testIds(container, "projects-meter").length).toBeGreaterThan(0);
+    expect(container.textContent).not.toContain("On track");
+    expect(container.querySelector('[aria-label="At risk"]')).not.toBeNull();
+  });
+
+  test("on a phone the ring gives its slot to the health dot, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
+    // Sabotage: drop FolderRow's `glyph` and the rings come back here, and this fails.
+    projectsLook.redesign = true;
+    windowOf(390);
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 390 }));
+    expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-mark-"]')).toBeNull();
+    const trails = testIds(container, "projects-trail");
+    expect(trails.some((trail) => trail.querySelector('[data-testid="projects-health"]') !== null)).toBe(false);
+    expect(testIds(container, "projects-health").length).toBeGreaterThan(0);
   });
 
   test("wide, the owner and the percent are drawn", async () => {

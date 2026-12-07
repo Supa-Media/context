@@ -50,7 +50,7 @@ import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { JobIcon } from "../jobIcons/JobIcon";
 import { TEX_HOME_LINE, builtInLine } from "../jobIcons/folderJobs";
 import { isNestedJobIcon, jobOfIcon, twinJobOfIcon } from "../jobIcons/marker";
-import { areasType, leading, space, touchType, tracking } from "../../../design/tokens";
+import { areasType, leading, pointerType, space, touchType, tracking } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { shortWhen } from "../listBlock/words";
 import { NEW_FRONT_NOTE, type FolderPageView, type FolderSummary } from "./model";
@@ -130,12 +130,15 @@ export function FolderHead({
   actions,
   children,
   large = false,
+  pageTitle = false,
 }: {
   title: string;
   /** The emoji somebody gave this folder, drawn before its title as it is beside its name in every listing. */
   icon?: string | null;
   /** A phone's page: Home's big title, so a folder reads as a place (board 07). */
   large?: boolean;
+  /** On a desktop, a page's heading rather than a note's: the Projects List's "Projects" at the `h2` size (the approved mock). */
+  pageTitle?: boolean;
   /** Opens the front note; absent when there is none to open. */
   onOpenTitle?: () => void;
   switcher: ReactNode;
@@ -152,7 +155,7 @@ export function FolderHead({
   const texHome = icon === TEX_FIGURE_ICON;
   const jobLine = texHome ? TEX_HOME_LINE : job === null ? null : builtInLine(job, title);
   const heading = (
-    <Text variant="noteTitle" role="heading" aria-level={2} style={[styles.title, large && styles.titleLarge, hovered && styles.titleHover]}>
+    <Text variant="noteTitle" role="heading" aria-level={2} style={[styles.title, pageTitle && !large && styles.titlePage, large && styles.titleLarge, hovered && styles.titleHover]}>
       {title}
     </Text>
   );
@@ -352,6 +355,7 @@ const makeStyles = (colors: Colors) =>
       fontWeight: "700",
       letterSpacing: tracking(touchType.title, -0.02),
     },
+    titlePage: { fontSize: pointerType.h2, lineHeight: leading(pointerType.h2, 1.25), letterSpacing: tracking(pointerType.h2, -0.01) },
     titleHover: { textDecorationLine: "underline" },
     // The pill toggle from the Areas board (the owner, 2026-11-24): a tinted track, the chosen view raised on the page's own ground.
     switch: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 4, padding: 3, borderRadius: 8, backgroundColor: colors.chipFill },
