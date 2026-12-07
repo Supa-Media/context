@@ -20,6 +20,7 @@ import { VaultImportFixture } from "../onboarding/VaultImportFixture";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
 import { fixtureProposalsClient } from "./projects/fixtureProposals";
 import { proposalsLook } from "../console/files/folderPage/projects/useAgentProposals";
+import { setLifecycleLook } from "../console/files/folderPage/projects/LifecycleStatus";
 import { CastStudioFixture } from "./CastStudioFixture";
 import { LiveMapFixture } from "./LiveMapFixture";
 import { SharedLinkFixture } from "./SharedLinkFixture";
@@ -70,6 +71,8 @@ export interface FixtureParams {
   open?: string | string[];
   /** `screen=projects`: `1` draws agents' pending changes on the List, as `projects.agent-proposals` does for staff. */
   proposals?: string | string[];
+  /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section (mock, no flag yet). */
+  lifecycle?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -129,6 +132,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const open = first(params.open);
     // `proposals=1`: invented agent proposals on the List, answered in memory, as `projects.agent-proposals` does for staff.
     // Made once, so a redraw keeps what was answered.
+    setLifecycleLook(first(params.lifecycle) === "1" || first(params.lifecycle) === "settings", first(params.lifecycle) === "settings");
     proposalsLook.fixture = first(params.proposals) === "1" ? (proposalsLook.fixture ?? fixtureProposalsClient()) : null;
     return (
       <ProjectsFixture

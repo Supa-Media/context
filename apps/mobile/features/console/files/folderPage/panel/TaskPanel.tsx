@@ -48,6 +48,7 @@ import { ProjectHealthLine, ProjectLinks, type PanelProjectWrites } from "./Pane
 import { projectName } from "../projects/projectFilters";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
+import { ProjectLifecycle } from "../projects/LifecycleStatus";
 import { DenseRows } from "./PanelRow";
 import { bodyPath, panelEntry, taskRefOf, type PanelEntry } from "./panelModel";
 import type { PeekEditing } from "./peekEditing";
@@ -224,6 +225,7 @@ export function TaskPanel(props: TaskPanelProps) {
             </Text>
             <ProjectHealthLine item={item} now={now} done={done} />
           </View>
+          <ProjectLifecycle source={props.source} project={item.path} kind={item.kind} onOpen={onShow} />
           <PanelProperties
             item={item}
             target={item.creates ? null : ref.target}
