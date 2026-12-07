@@ -38,6 +38,11 @@ describe("project lifecycle", () => {
     expect(stepsDone(steps)).toEqual({ done: 1, total: 4 });
   });
 
+  it("names each side-by-side step's own approvers", () => {
+    const steps = parseLifecycle(csv("ux,UX review,verification,Bo,Lint Bot,,85,,active,,,", "qa,QA,verification,Bo,Grace,,passes,,active,,,"));
+    expect(blockingLine(steps)?.words).toBe("Waiting on Lint Bot to approve UX review and Grace to approve QA");
+  });
+
   it("says blocked, and nothing once every step is done or skipped", () => {
     expect(blockingLine(parseLifecycle(csv("code,Code complete,blocking,Bo,,,merged,,blocked,,,waiting on the vendor")))?.kind).toBe("blocked");
     expect(blockingLine(parseLifecycle(csv("a,A,blocking,Bo,,,x,,done,,,", "b,B,blocking,Bo,,,x,,skipped,,,no need")))).toBeNull();
