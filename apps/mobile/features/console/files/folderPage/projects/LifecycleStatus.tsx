@@ -1,6 +1,6 @@
 /**
  * A project's Status section in the side panel (Seyi, 2026-12-07; doc projects/project-lifecycle/about.md
- * in @supa), behind `projects.lifecycle` (staff): one line that says what holds the project up, with
+ * in @supa), on for everyone: one line that says what holds the project up, with
  * Approve on it for a waiting approver and the open step's file to open in a new tab, then every step of
  * its `lifecycle.csv` as a line in the panel's own grammar (26pt over a hairline, `meta` words, a 13pt
  * mark): done steps say who and when, the open step says who has it, later steps are dimmed. A step opens

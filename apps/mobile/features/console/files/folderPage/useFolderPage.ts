@@ -68,7 +68,7 @@ export interface FolderPageHost {
    * (`panel/ProjectComments.tsx`). Absent otherwise, and the panel draws no Comments section.
    */
   readonly comments?: ProjectCommentsHost;
-  /** With `projects.lifecycle` on for the viewer: each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
+  /** Each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
   readonly lifecycle?: ProjectLifecycleHost;
 }
 
