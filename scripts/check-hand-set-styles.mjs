@@ -16,7 +16,8 @@
  *   radius   a `...Radius...:` key with a non-zero numeric literal, or a CSS
  *            `border-radius:` with a non-zero px value
  *   shadow   `boxShadow:`, `shadowColor:` or `textShadow:` with a string literal,
- *            or a CSS `box-shadow:` inside a string whose value is not `none`
+ *            or a CSS `box-shadow:` inside a string whose value is not `none`,
+ *            a `var(...)` or a `${...}` interpolation (Dec 6, step 2)
  *
  * No file may count more than scripts/hand-set-styles-baseline.json allows for
  * any kind; a file not in it allows zero. A file that counts fewer passes, and
@@ -55,7 +56,12 @@ const FONT_SIZE = /\bfontSize:\s*\d|\bfont-size\s*:\s*\d/g;
 const RADIUS_KEY = /\b\w*Radius\w*\s*:\s*(\d+(?:\.\d+)?)\b/g;
 const CSS_RADIUS = /border(?:-[a-z]+)*-radius\s*:\s*(\d+(?:\.\d+)?)px/g;
 const SHADOW_KEY = /\b(?:boxShadow|shadowColor|textShadow)\s*:\s*["'`]/g;
-const CSS_SHADOW = /\b(?:box|text)-shadow\s*:\s*(?!none\b)[^\s"'`;]/g;
+/**
+ * A CSS shadow written out. One that is only a variable (`var(--shadow)`) or a
+ * template interpolation (`${shadow.window}`, `${ring(...)}`) is a token, as a
+ * `boxShadow: shadows.card` key is.
+ */
+const CSS_SHADOW = /\b(?:box|text)-shadow\s*:\s*(?!none\b|var\(|\$\{)[^\s"'`;]/g;
 
 /** Code lines, so a comment explaining a check is not one. */
 export function codeLines(text) {
@@ -189,7 +195,7 @@ function selfTest() {
   for (const line of radiusMisses) if (countLine(line).radius !== 0) throw new Error(`self-test: radius should not count ${line}`);
 
   const shadowHits = ['  boxShadow: "0 1px 2px #000",', "  shadowColor: '#000',", "  textShadow: `0 0 2px red`,", '  css: "box-shadow: 0 1px 2px red;",', "  box-shadow: 0 6px 20px -6px black;"];
-  const shadowMisses = ["  boxShadow: shadows.card,", "  shadowOpacity: 0.2,", '  css: "box-shadow: none;",', "  textShadow: tokens.glow,"];
+  const shadowMisses = ["  boxShadow: shadows.card,", "  shadowOpacity: 0.2,", '  css: "box-shadow: none;",', "  textShadow: tokens.glow,", ".a{box-shadow:var(--shadow)}", ".a{box-shadow:${ring(\"var(--line2)\")}}"];
   for (const line of shadowHits) if (countLine(line).shadow !== 1) throw new Error(`self-test: shadow should count ${line}`);
   for (const line of shadowMisses) if (countLine(line).shadow !== 0) throw new Error(`self-test: shadow should not count ${line}`);
 
