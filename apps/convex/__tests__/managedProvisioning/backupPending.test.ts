@@ -79,6 +79,22 @@ describe("the backup retry", () => {
     expect(counts.oldestMinutes).toBeGreaterThanOrEqual(10);
   });
 
+  test("a refused bucket is reached behind hundreds of failures it cannot fix (Pass 19 F-14)", async () => {
+    // The pass read the first 500 failed rows, oldest first, and only then kept the retryable ones: 500 older
+    // NOT_ENTITLED rows left a refused bucket unread for good.
+    const t = setupTest();
+    const { workspaceId } = await failedPlan(t, "retry-behind", "CLOUDFLARE_REFUSED");
+    await t.run(async (ctx) => {
+      const plan = await ctx.db.query("workspacePlans").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
+      const { _id, _creationTime, ...fields } = plan!;
+      for (let n = 0; n < 500; n++) {
+        await ctx.db.insert("workspacePlans", { ...fields, managedProvisioningError: "NOT_ENTITLED", managedProvisioningAt: Date.now() - 2 * 60 * MIN + n });
+      }
+    });
+    expect((await t.mutation(internal.functions.backupPending.retryPendingBackups, {})).queued).toBe(1);
+    expect((await retries(t)).map((job) => job.args[0])).toEqual([{ workspaceId }]);
+  });
+
   test("never restarts a workspace with storage", async () => {
     const t = setupTest();
     const { workspaceId, owner } = await failedPlan(t, "retry-bound", "PROVISION_FAILED");

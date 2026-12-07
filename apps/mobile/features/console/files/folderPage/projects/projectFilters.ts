@@ -23,6 +23,7 @@ import { projectAreaTag } from "../areas/areaProjects";
 import type { FolderItem } from "../model";
 import { groupByOwner } from "../ownerGroups";
 import { ownersOf, rankOf } from "../taskProps";
+import { prRefsOf } from "./prState";
 
 /** What the List reads of a project row. */
 export type ProjectRow = Pick<FolderItem, "path" | "label" | "status" | "properties" | "updatedAt">;
@@ -177,11 +178,12 @@ export function projectName(item: Pick<ProjectRow, "path" | "properties">): stri
   return words.join(" ");
 }
 
-/** The pull requests a project names in a `prs:` line ("#268, #279" or a list); [] for none. */
+/**
+ * The pull requests a project names in a `prs:` line ("#268, #279" or a list); [] for none. Read as the panel reads
+ * it (`prRefsOf`), so the List's "N PRs" counts pull requests, never the digits of a time or a run id written beside them.
+ */
 export function prsOf(item: Pick<ProjectRow, "properties">): number[] {
-  const value = item.properties.prs;
-  const text = Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : "";
-  return [...new Set((text.match(/\d+/g) ?? []).map(Number))];
+  return [...new Set(prRefsOf(item.properties).map((ref) => ref.number))];
 }
 
 /**

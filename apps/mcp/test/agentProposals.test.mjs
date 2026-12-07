@@ -13,6 +13,7 @@
  *   the gate holding every note under projects/, not a project's own -> "a task's status inside a project lands" fails
  *   setArea's change() reading a held write as written              -> "set_area attach says the area waits" fails
  *   the door's role check dropped (write scope alone)               -> "a view-only grantee cannot approve or decline" fails
+ *   write.js comparing a held save's etag to the stored object's   -> "a held edit to a note with editing history..." fails
  * Tenant isolation is the workspace store itself (one per workspace, `docs/decisions/storage-and-credentials`): the
  * isolation test shows the store, the tool, withdraw and the app's door each find nothing of another workspace's, but
  * no local edit makes it fail, so it is not sabotage-checked.
@@ -301,4 +302,25 @@ test("a proposal nobody answers in 14 days is declined with the reason No answer
   assert.deepEqual([aged.state, aged.reason], ["declined", NO_ANSWER]);
   // And kept for its agent to read for 14 more days, then dropped.
   assert.equal((await listProposals(store, { now: 1_000 + 2 * PROPOSAL_TTL_MS + 1 })).length, 0);
+});
+
+test("a held edit to a note with editing history writes nothing and says so (its etag is the document's c2 version)", async () => {
+  // The suite's memory store, made able to hold a note's editing history, as R2 is (`noteVersions.test.mjs`).
+  const raw = createMemoryStore();
+  const put = raw.put.bind(raw);
+  raw.capabilities = { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true };
+  raw.put = async (key, value, options) => (options?.onlyIf?.absent && (await raw.get(key)) ? null : put(key, value, options));
+  const store = withPrivacyAuthority(withServedTree(raw), { rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] } });
+  await store.put(NOTE, BEFORE);
+  store.actor = AGENT;
+  // A body change starts the note's document, so its etag is a c2 one from then on.
+  const first = await callTool("write_note", { path: NOTE, edits: [{ old: "Price every dish.", new: "Price every dish today." }] }, store, "team");
+  assert.match(textOf(first), /^written: /, textOf(first));
+  const before = textOf(await callTool("read_note", { path: NOTE }, store, "team"));
+  assert.match(before, /^etag: c2\./m);
+  const result = await callTool("write_note", { path: NOTE, edits: [{ old: "priority: 5", new: "priority: 1" }] }, store, "team");
+  assert.match(textOf(result), /^proposed: projects\/menu-costing\.md \(nothing written; the note is unchanged\)/, textOf(result));
+  assert.doesNotMatch(textOf(result), /applied: true/);
+  assert.match(textOf(result), /proposed, waiting for a person: priority 1 \(was 5\)/);
+  assert.equal(/^etag: (\S+)$/m.exec(textOf(await callTool("read_note", { path: NOTE }, store, "team")))?.[1], /^etag: (\S+)$/m.exec(before)?.[1], "nothing was written");
 });

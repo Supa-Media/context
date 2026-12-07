@@ -73,6 +73,8 @@ export type Said = {
 export const MAX_NAME = 60;
 /** Wrong codes allowed against one pending SMS pick. */
 export const MAX_CODE_TRIES = 5;
+/** How long the code texted for an SMS pick checks, from when it was texted: as a sign-in code (Pass 19 F-8). */
+export const SETUP_CODE_TTL_MS = 10 * 60 * 1000;
 /** Handles tried for one suggestion, each one an index read. */
 const MAX_SUGGESTION_CHECKS = 10;
 
@@ -214,6 +216,8 @@ type Row = {
   pending?: string;
   codeHash?: string;
   codeTries?: number;
+  codeExpiresAt?: number;
+  at: number;
 };
 
 /**
@@ -234,12 +238,19 @@ export async function nameFirstStep(
     return await offer(ctx, row._id, name, now);
   }
 
+  // A code past its ten minutes drops the pick, as five wrong tries do; a pick made before codes kept their own expiry
+  // lasts ten minutes from the row's last change.
+  if (row.pending !== undefined && (row.codeExpiresAt ?? row.at + SETUP_CODE_TTL_MS) <= now) {
+    await ctx.db.patch(row._id, { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now });
+    row = { ...row, pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined };
+  }
+
   // Over SMS, the code Tex texted the number is what proves it.
   if (over.sms && said.codeHash !== undefined && row.pending !== undefined) {
     if (said.codeHash === row.codeHash) return { status: "set_up_with", handle: row.pending, name: row.name };
     const tries = (row.codeTries ?? 0) + 1;
     await ctx.db.patch(row._id, tries >= MAX_CODE_TRIES
-      ? { pending: undefined, codeHash: undefined, codeTries: undefined, at: now }
+      ? { pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now }
       : { codeTries: tries, at: now });
     return { status: "rejected", reason: "wrong_code", handle: row.pending };
   }
@@ -263,7 +274,7 @@ export async function nameFirstStep(
   }
   if (!over.sms) return { status: "set_up_with", handle: availability.normalized, name: row.name };
   if (over.newCodeHash === undefined) return { status: "not_eligible" };
-  await ctx.db.patch(row._id, { pending: availability.normalized, codeHash: over.newCodeHash, codeTries: 0, at: now });
+  await ctx.db.patch(row._id, { pending: availability.normalized, codeHash: over.newCodeHash, codeTries: 0, codeExpiresAt: now + SETUP_CODE_TTL_MS, at: now });
   return { status: "confirm", handle: availability.normalized };
 }
 
@@ -275,6 +286,6 @@ export async function offer(
   now: number,
 ): Promise<{ status: "suggest"; name: string; suggested?: string }> {
   const suggested = await suggestHandle(ctx, name);
-  await ctx.db.patch(rowId, { step: "handle", name, suggested, pending: undefined, codeHash: undefined, codeTries: undefined, at: now });
+  await ctx.db.patch(rowId, { step: "handle", name, suggested, pending: undefined, codeHash: undefined, codeTries: undefined, codeExpiresAt: undefined, at: now });
   return { status: "suggest", name, ...(suggested === undefined ? {} : { suggested }) };
 }

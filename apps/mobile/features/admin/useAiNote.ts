@@ -31,7 +31,7 @@ export function useIo(): AiNoteIo {
   const provided = useContext(AiNoteIoContext);
   // Not a peek: what is read here is saved back with its etag.
   const readNote = useReadNote();
-  // Through the gateway with `files.app-saves-in-objects`, the control plane otherwise (`useWriteNote`).
+  // Through the gateway, the control plane when the gateway hands it back (`useWriteNote`).
   const writeNote = useWriteNote();
   const moveEntry = useAction(api.functions.files.moveEntry);
   const trashEntry = useAction(api.functions.files.trashEntry);

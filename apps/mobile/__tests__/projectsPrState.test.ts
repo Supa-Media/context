@@ -7,9 +7,9 @@
  */
 
 import { beforeEach, describe, expect, test } from "@jest/globals";
-import { forgetPrStates, prRefsOf, readPrState, stateOf, withWritten } from "../features/console/files/folderPage/projects/prState";
+import { forgetPrStates, prRefsOf, prUrl, readPrState, reposOf, stateOf, withWritten } from "../features/console/files/folderPage/projects/prState";
 import { isFlagId, FLAGS } from "@context/shared/src/flags.cjs";
-import { threadsOf } from "../features/console/files/folderPage/projects/projectFilters";
+import { prsOf, threadsOf } from "../features/console/files/folderPage/projects/projectFilters";
 
 beforeEach(() => forgetPrStates());
 
@@ -58,13 +58,48 @@ describe("prRefsOf", () => {
   test("the team's shorthand: several at once, a GitHub link, and \"in prod\" (the clean read's real lines, 2026-12-07)", () => {
     // Sabotage: drop the shorthand and "#380" and "#382" go missing.
     expect(prRefsOf({ repo: "acme/shop", prs: "shop#378/#380/#382 (403 fix, live 2:57 AM ET); other/site#5 (merged, in prod 5:40 AM ET)" })).toEqual([
-      { repo: "acme/shop", number: 378, written: "403 fix", mark: "live" },
-      { repo: "acme/shop", number: 380, written: "403 fix", mark: "live" },
-      { repo: "acme/shop", number: 382, written: "403 fix", mark: "live" },
+      { repo: "acme/shop", number: 378, written: "403 fix", mark: "live", shared: true },
+      { repo: "acme/shop", number: 380, written: "403 fix", mark: "live", shared: true },
+      { repo: "acme/shop", number: 382, written: "403 fix", mark: "live", shared: true },
       { repo: "other/site", number: 5, written: "", mark: "live" },
     ]);
     expect(prRefsOf({ prs: ["https://github.com/acme/shop/pull/281"] })).toEqual([{ repo: "acme/shop", number: 281, written: "", mark: null }]);
     expect(prRefsOf({ repo: "acme/shop", prs: "#9 live after 2 runs" }).map((ref) => ref.number)).toEqual([9]);
+  });
+});
+
+describe("the Projects page's PR links (Dev2, 2026-12-07: \"click on the PRs and go to it in github\")", () => {
+  test("the folder's repos: line gives the team's short form its repository, so it opens on GitHub", () => {
+    const repos = reposOf({ repos: "acme/shop, acme/kitchen-app" });
+    expect(repos).toEqual(["acme/shop", "acme/kitchen-app"]);
+    // Sabotage: ignore the folder's line and "kitchen-app#547" has no repository, so nothing opens.
+    const refs = prRefsOf({ prs: "kitchen-app#547 (merged); shop#9" }, repos);
+    expect(refs.map((ref) => ref.repo)).toEqual(["acme/kitchen-app", "acme/shop"]);
+    expect(prUrl(refs[0]!)).toBe("https://github.com/acme/kitchen-app/pull/547");
+    // A name no line knows is still left without one, never guessed.
+    expect(prRefsOf({ prs: "other#3" }, repos)[0]!.repo).toBeNull();
+    expect(prUrl({ repo: null, number: 3 })).toBeNull();
+    expect(reposOf({ repos: ["acme/shop", "not a repo"] })).toEqual(["acme/shop"]);
+    expect(reposOf(null)).toEqual([]);
+  });
+
+  test("a run id, a clock time or a commit is never a title (the panel said \"Run 47660175113\")", () => {
+    // Sabotage: drop NOT_A_TITLE and the written title is "Run 47660175113".
+    expect(prRefsOf({ repo: "acme/shop", prs: "shop#547 (merged, in prod 5:40 AM ET, run 47660175113)" })[0]).toEqual({ repo: "acme/shop", number: 547, written: "", mark: "live" });
+    expect(prRefsOf({ repo: "acme/shop", prs: "shop#5 (menu screens, 1a971ac, 10:01 AM ET, Deploy run 4778)" })[0]!.written).toBe("Menu screens");
+  });
+
+  test("words written once for several give way to each one's own title from GitHub", () => {
+    const [first] = prRefsOf({ repo: "acme/shop", prs: "shop#593/#598 (addressee facts, live)" });
+    // Sabotage: keep shared words over GitHub's and both lines say "Addressee facts".
+    expect(withWritten({ repo: "acme/shop", number: 593, state: "merged", title: "Addressee facts: read the To line" }, first!).title).toBe("Addressee facts: read the To line");
+    // Where GitHub has nothing (a private repository), the shared words stand in.
+    expect(withWritten({ repo: "acme/shop", number: 593, state: "unknown", title: "" }, first!).title).toBe("Addressee facts");
+  });
+
+  test("the List counts pull requests, never the digits of a time or run id beside them", () => {
+    // Sabotage: count every number in the line and this is "5 PRs".
+    expect(prsOf({ properties: { prs: "tex#547 (merged, in prod 5:40 AM ET, run 47660175113)" } })).toEqual([547]);
   });
 });
 

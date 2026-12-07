@@ -3,10 +3,10 @@
  * written into the note's workspace object as an AI client's save is, with no control plane on the way (decided by
  * the owner, 2026-11-24; `docs/decisions/storage-and-credentials/app-saves-through-gateway.md`).
  *
- * Behind the flag `files.app-saves-in-objects`. The control plane's `files.writeNote` is asked only when the gateway
- * says the save is not its to make (409 `not_object`: a workspace not on its object, an encrypted note, a form, a
- * member's edit grant, and the rest the route lists), when it refuses the address or the client, or when there is no
- * gateway address to ask. Anything else is the answer:
+ * For everyone since 2026-12-07 (the flag `files.app-saves-in-objects` launched and was deleted). The control
+ * plane's `files.writeNote` is asked only when the gateway says the save is not its to make (409 `not_object`: a
+ * workspace not on its object, an encrypted note, a form, a member's edit grant, and the rest the route lists), when
+ * it refuses the address or the client, or when there is no gateway address to ask. Anything else is the answer:
  *
  *  - a conflict is the control plane's `CONFLICT`, with the same words and the note's current version, so the offline
  *    outbox parks it and Keep mine sends against that version exactly as before (`offline/sync.ts`);
@@ -22,9 +22,6 @@
 
 import { ConvexError } from "convex/values";
 import type { ConflictCheck } from "./types";
-
-/** The flag that turns this on (`packages/shared/src/flags.cjs`). */
-export const APP_SAVES_FLAG = "files.app-saves-in-objects";
 
 /** Long enough for a large note on a slow link. */
 export const GATEWAY_NOTE_WRITE_TIMEOUT_MS = 30_000;

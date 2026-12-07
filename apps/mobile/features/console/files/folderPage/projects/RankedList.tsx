@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
 import { Dot } from "../../../../design/components/Dot";
@@ -35,46 +35,51 @@ import { baseName } from "../../paths";
 import { FolderRow } from "../../FolderRow";
 import { GroupHead } from "../Board";
 import { useCardDrag, useRowDrop, useColumnDrop } from "../boardDrag";
-import { OwnerFace, type Face } from "../Glyphs";
-import { ownerLabel, type OwnerChoice } from "../items";
+import type { Face } from "../Glyphs";
+import type { OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
-import { faceFor } from "../taskFace";
-import { ProgressMeter } from "../ProgressMeter";
 import {
   areaLabelOf,
-  daysAgo,
-  daysBetween,
   filterProjects,
   groupProjects,
   healthOf,
   inQuick,
   NO_AREA,
   projectName,
-  prsOf,
   quickCounts,
-  shortAgo,
-  STALE_DAYS,
   type ProjectFilter,
   type ProjectGroup,
   type ProjectGroupBy,
   type ProjectQuick,
 } from "./projectFilters";
 import { planGroupDrop, type GroupDropPlan } from "./dropPlans";
+import { prUrl, type PrWritten } from "./prState";
+import { COLUMNS, RankedTrail, type ListDensity } from "./RankedTrail";
 import { botRankChange, rankUndoPlan, undoneRank } from "./rankMoves";
 import { wroteMessage } from "../tasks/taskEdits";
-import { percentOf, ownersOf, rankOf } from "../taskProps";
+import { ownersOf, rankOf } from "../taskProps";
 import type { Planned } from "../tasks/taskWrites";
 import { projectAreaTag } from "../areas/areaProjects";
 import { alreadyHeld, approvedMessage, approvePlans, changeWords, sameAsk, settleAfterWrite, declinedMessage, proposalCount, proposalFor, settleProblem, type AgentProposal } from "./agentProposals";
 import { ProposalAsk } from "./ProposalAsk";
 import type { ProposalsView } from "./useAgentProposals";
 
-/** Under this many pixels a list is narrow: two-line names, no owner name, no percent. */
+/** Under this many pixels a page is narrow: a phone's List, and a row's panel opens in place of it. */
 export const NARROW_BELOW = 880;
+/**
+ * The List draws by its own width, not the page's (Dev2, 2026-12-07: with the panel open in a laptop window the
+ * names were squeezed to nothing and "12 PRs" ran past the panel's rule): from `WIDE_FROM` the mock's full table,
+ * from `MID_FROM` a row of rank, mark, name, a health dot, face, bar, Updated and Links, and under it the phone's row.
+ */
+export const WIDE_FROM = 820;
+export const MID_FROM = 520;
+export type { ListDensity };
+export function densityOf(width: number): ListDensity {
+  return width >= WIDE_FROM ? "wide" : width >= MID_FROM ? "mid" : "narrow";
+}
 /** A name's width at its widest; longer names wrap or are cut. */
 export const NAME_WIDTH = 360;
-/** The table's columns after the name, as the mock lays them out: health, owner, done, updated, links. */
-export const COLUMNS = { health: 116, owner: 128, done: 128, updated: 44, links: 52 } as const;
+export { COLUMNS };
 /** A wide page's List keeps this much: its rank, mark and name, and the columns after it. */
 export const RANKED_WIDTH = NAME_WIDTH + 620;
 /** The panel beside the ranked List: the mock's narrow detail column, so the table keeps its columns. */
@@ -115,6 +120,8 @@ export interface RankedListProps {
   readonly proposals?: ProposalsView | null;
   /** A toast with no undo: a decline's answer. */
   readonly say?: (message: string) => void;
+  /** The Projects folder's `repos:` line (`reposOf`): the repositories the team's "context#371" short form is read in. */
+  readonly repos?: readonly string[];
 }
 
 export function RankedList(props: RankedListProps) {
@@ -122,7 +129,12 @@ export function RankedList(props: RankedListProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const screen = useWindowDimensions();
-  const narrow = (pageWidth > 0 ? pageWidth : screen.width) < NARROW_BELOW;
+  // Its own width once drawn: a panel beside it takes some of the page (`densityOf`).
+  const [drawn, setDrawn] = useState(0);
+  const density = densityOf(drawn > 0 ? drawn : pageWidth > 0 ? pageWidth : screen.width);
+  const wide = density === "wide";
+  const [links, setLinks] = useState<{ item: FolderItem; refs: PrWritten[]; x: number; y: number } | null>(null);
+  const repos = props.repos;
   const [menu, setMenu] = useState<{ kind: "filter" | "group"; x: number; y: number } | null>(null);
   const filtering = filter.owner.length + filter.status.length + filter.area.length > 0;
   const [quick, setQuick] = useState<ProjectQuick>("active");
@@ -255,23 +267,31 @@ export function RankedList(props: RankedListProps) {
   );
 
   return (
-    <View style={styles.list} testID="projects-ranked">
+    <View style={styles.list} onLayout={(event) => setDrawn(Math.round(event.nativeEvent.layout.width))} testID="projects-ranked">
       <View style={styles.toolbar} testID="projects-toolbar">
-        <View style={styles.chips} testID="projects-counts">
-          {chips}
-        </View>
-        {narrow ? null : tools}
+        {density !== "mid" ? (
+          // Wide and on a phone the chips wrap, as the mock draws them (#418).
+          <View style={styles.chips} testID="projects-counts">
+            {chips}
+          </View>
+        ) : (
+          // Beside an open panel the chips keep one line and scroll sideways, so the List's first row stays put.
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipLine} testID="projects-counts">
+            {chips}
+          </ScrollView>
+        )}
+        {wide ? tools : null}
       </View>
-      <View style={[styles.caption, narrow && styles.captionNarrow]} testID="projects-caption">
+      <View style={[styles.caption, !wide && styles.captionNarrow]} testID="projects-caption">
         <Text variant="meta" style={[styles.captionText, styles.captionLead]} numberOfLines={1}>
           {by === "rank"
-            ? narrow
+            ? !wide
               ? "Sorted by rank"
               : "Sorted by rank · health from updated date and status"
-            : `Grouped by ${GROUP_WORDS[by].toLowerCase()}${narrow ? "" : " · health from updated date and status"}`}
+            : `Grouped by ${GROUP_WORDS[by].toLowerCase()}${!wide ? "" : " · health from updated date and status"}`}
         </Text>
-        {/* On a phone Filter and Group sit at the end of this line, so the first row starts where the mock's does. */}
-        {narrow ? (
+        {/* Short of the table's width Filter and Group sit at the end of this line, so the chips keep theirs. */}
+        {!wide ? (
           tools
         ) : (
           <Text variant="meta" style={styles.captionText} numberOfLines={1}>
@@ -279,6 +299,26 @@ export function RankedList(props: RankedListProps) {
           </Text>
         )}
       </View>
+      {links === null ? null : (
+        <Menu
+          items={links.refs.map((ref, at) => ({
+            id: String(at),
+            label: `#${ref.number}${ref.written === "" ? "" : `  ${ref.written}`}`,
+            // The repository only where they differ; one with none known opens the project instead.
+            ...(ref.repo === null ? { detail: "Open the project" } : new Set(links.refs.map((each) => each.repo)).size > 1 ? { detail: ref.repo.split("/")[1]! } : {}),
+          }))}
+          anchor={{ x: links.x, y: links.y }}
+          title="Pull requests"
+          onSelect={(id: string) => {
+            const ref = links.refs[Number(id)];
+            const url = ref === undefined ? null : prUrl(ref);
+            if (url !== null) void Linking.openURL(url).catch(() => {});
+            else props.onOpen(links.item);
+            setLinks(null);
+          }}
+          onDismiss={() => setLinks(null)}
+        />
+      )}
       {menu === null ? null : (
         <Menu
           items={menuItems}
@@ -314,7 +354,14 @@ export function RankedList(props: RankedListProps) {
                   item={item}
                   row={rowOf.get(item.path) ?? fallbackRow(item)}
                   now={now}
-                  narrow={narrow}
+                  density={density}
+                  repos={repos}
+                  onLinks={(refs, x, y) => {
+                    // One pull request opens on GitHub at once; several ask which (a project with none known opens the panel).
+                    const url = refs.length === 1 ? prUrl(refs[0]!) : null;
+                    if (url !== null) void Linking.openURL(url).catch(() => {});
+                    else setLinks({ item, refs, x, y });
+                  }}
                   done={isDone(item.status)}
                   open={props.openPath === item.path}
                   canWrite={canWrite && props.performMany !== null}
@@ -394,7 +441,9 @@ function RankedRow({
   item,
   row,
   now,
-  narrow,
+  density,
+  repos,
+  onLinks,
   done,
   open,
   canWrite,
@@ -411,7 +460,10 @@ function RankedRow({
   item: FolderItem;
   row: FileEntry;
   now: number;
-  narrow: boolean;
+  density: ListDensity;
+  repos: readonly string[] | undefined;
+  /** "N PRs" pressed, at that point of the window. */
+  onLinks: (refs: PrWritten[], x: number, y: number) => void;
   /** A finished project: it carries no health, since nothing is late about work that is done. */
   done: boolean;
   open: boolean;
@@ -440,7 +492,8 @@ function RankedRow({
         onDecline={(reason) => onDecline(proposal, reason)}
       />
     );
-  const trail = <RankedTrail item={item} now={now} narrow={narrow} done={done} faceOf={faceOf} owners={owners} />;
+  const narrow = density === "narrow";
+  const trail = <RankedTrail item={item} now={now} density={density} repos={repos} onLinks={onLinks} done={done} faceOf={faceOf} owners={owners} />;
   // A phone row is the mock's rank, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
   const health = healthOf(item, now);
   const glyph = !narrow ? undefined : done || health.tone === "ok" ? null : (
@@ -465,7 +518,7 @@ function RankedRow({
           trail={trail}
           title={projectName(item)}
           lead={lead}
-          {...(narrow ? { glyph } : { nameWidth: NAME_WIDTH })}
+          {...(narrow ? { glyph } : density === "wide" ? { nameWidth: NAME_WIDTH } : {})}
         />
       </View>
       {ask !== null ? (
@@ -478,90 +531,6 @@ function RankedRow({
           {canWrite ? <TextLink label="Undo" onPress={onUndo} style={styles.link} testID="projects-undo-rank" /> : null}
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/**
- * A row's end, in the mock's columns: health, owner, a bar and its percent, Updated, and Links.
- * On a phone, the mock's one line: the owner's face and the bar with its percent, and a health
- * dot only for a row that needs a look (Steve Jobs's review of the mock, 2026-12-05).
- */
-function RankedTrail({
-  item,
-  now,
-  narrow,
-  done,
-  faceOf,
-  owners,
-}: {
-  item: FolderItem;
-  now: number;
-  narrow: boolean;
-  done: boolean;
-  faceOf: ((owner: string) => Face) | undefined;
-  owners: OwnerChoice | undefined;
-}) {
-  const styles = useThemedStyles(makeStyles);
-  const health = healthOf(item, now);
-  const owner = ownersOf(item.properties)[0];
-  const percent = percentOf(item.properties);
-  const face = faceFor({ ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) }, owner);
-  const stale = !done && item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
-  const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
-  const prs = prsOf(item);
-  const meter =
-    percent === null ? (
-      <Text variant="meta" style={done ? styles.muted : styles.warn} accessibilityLabel="No percent">
-        —
-      </Text>
-    ) : (
-      <ProgressMeter done={percent} total={100} label={`${percent}%`} wide={!narrow} short={narrow} testID="projects-meter" />
-    );
-  if (narrow) {
-    return (
-      <View style={[styles.trail, styles.trailNarrow]} testID="projects-trail">
-        <OwnerFace face={face} size={18} />
-        <View style={styles.phoneDone} testID="projects-percent">
-          {meter}
-        </View>
-      </View>
-    );
-  }
-  return (
-    <View style={styles.trail} testID="projects-trail">
-      <View style={styles.healthCell}>
-        {done ? null : (
-          <Pill tone={health.tone} flat testID="projects-health">
-            {health.label}
-          </Pill>
-        )}
-      </View>
-      <View style={styles.ownerCell}>
-        <OwnerFace face={face} size={18} />
-        {owner === undefined ? null : (
-          <Text variant="meta" numberOfLines={1} style={styles.ownerName} testID="projects-owner">
-            {ownerLabel(owners, owner)}
-          </Text>
-        )}
-      </View>
-      <View style={styles.doneCell} testID="projects-percent">
-        {meter}
-      </View>
-      <View style={styles.updatedCell}>
-        {updated === null ? null : (
-          <Text variant="meta" style={stale ? styles.warn : styles.muted} accessibilityLabel={`Updated ${daysAgo(item.updatedAt!, now)}`} testID="projects-updated">
-            {updated}
-          </Text>
-        )}
-      </View>
-      <View style={styles.linksCell}>
-        {prs.length === 0 ? null : (
-          <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-links">
-            {prs.length === 1 ? "1 PR" : `${prs.length} PRs`}
-          </Text>
-        )}
-      </View>
     </View>
   );
 }
@@ -587,21 +556,12 @@ const makeStyles = (colors: Colors) =>
     empty: { paddingVertical: space.x3, color: colors.chromeMuted },
     emptyGroup: { paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.md, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     lifted: { opacity: 0.4 },
-    trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
-    /** A phone row's end: face, bar and percent, close together so the name keeps the room. */
-    trailNarrow: { gap: space.x2 },
-    healthCell: { width: COLUMNS.health },
-    ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
-    ownerName: { color: colors.text2, flexShrink: 1 },
-    doneCell: { width: COLUMNS.done },
-    updatedCell: { width: COLUMNS.updated },
-    linksCell: { width: COLUMNS.links },
+    chipScroll: { flexGrow: 0, flexShrink: 1, maxWidth: "100%" },
+    chipLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
     warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
     markLine: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     link: { paddingVertical: 2 },
-    /** A phone row's short bar and percent, the mock's 54-wide column. */
-    phoneDone: { width: 56 },
     chipWords: { color: colors.text2 },
     chipWordsPicked: { color: colors.surface },
     captionNarrow: { alignItems: "center", marginBottom: 0 },

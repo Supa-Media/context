@@ -63,7 +63,7 @@ import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { holdProjectFields, sameAsStored } from "../../proposals/gate.js";
-import { proposedOnly, recordHeld } from "../../proposals/held.js";
+import { heldEtagCurrent, proposedOnly, recordHeld } from "../../proposals/held.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
 const SHARE_REQUESTS = new Set(["members", "anyone", "collect"]);
@@ -436,7 +436,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (!sheet && !(storedBody !== null && isEncryptedNote(storedBody))) {
     content = await phase(store, "write_dates", () => datedForWrite(store, path, content, storedBody, Date.now(), stampAsked));
   }
-  if (holding.held.length > 0 && sameAsStored(storedBody, content) && (expectedEtag === undefined || expectedEtag === existing?.etag)) {
+  // The etag is checked as every tool checks one (`notes/version.js`): a note with editing history hands out its
+  // document's `c2.` version, never the stored object's, so a raw comparison sent every held edit on to be written.
+  if (holding.held.length > 0 && sameAsStored(storedBody, content) && (await heldEtagCurrent(store, path, existing, storedBody, expectedEtag))) {
     return toolText(proposedOnly(path, await recordHeld(store, path, holding.held, heldFrom)));
   }
   // A link anyone can open is never minted over an encrypted note
