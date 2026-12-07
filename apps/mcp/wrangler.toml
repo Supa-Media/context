@@ -130,6 +130,12 @@ USAGE_WORKSPACE = "supa"
 # turns it off. Self-hosting: leave it out unless you run the usage source.
 CONTEXT_BUG_ROUTING = "on"
 
+# Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
+# wakes its handlers, Tex by default or the bots its playbook names, by row id
+# only (src/workspaceStore/formRows.js). On in production since 2026-12-07
+# (Dev), after staging's live check saw the wake sent. Anything but "on" turns it off.
+CONTEXT_FORMS_WAKE = "on"
+
 # Store operations one search may spend (index sync + conditional write +
 # snippet reads). Set ONLY on a worker verifiably on the paid plan: the code's
 # default of 40 fits the free tier's 50-subrequest ceiling, and a raised value
@@ -550,8 +556,8 @@ PUBLIC_ORIGIN = "https://mcp-staging.context.lc"
 ALLOWED_ORIGINS = "https://staging.context.lc https://tex-staging.context.lc"
 APP_ORIGIN = "https://staging.context.lc"
 SEARCH_SUBREQUEST_BUDGET = "600"
-# Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
-# previews only; production leaves it unset, so it is off there.
+# Forms A3: rows landing in a form's answer sheet wake its handlers (`src/workspaceStore/formRows.js`), as in
+# production.
 CONTEXT_FORMS_WAKE = "on"
 # Forms cut B2: an owner's or editor's agent may turn the website on for one form (`src/tools/notes/siteOn.js`).
 # Staging and previews only; production leaves it unset, so it is off there.
@@ -697,8 +703,8 @@ ALLOWED_ORIGINS = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 APP_ORIGIN = "https://context-router-__PREVIEW__.__WORKERS_DEV__"
 SEARCH_SUBREQUEST_BUDGET = "600"
 SEARCH_TEST_SET_RUNS = "off"
-# Forms A3: rows landing in a form's answer sheet wake the owner's Tex (`src/workspaceStore/formRows.js`). Staging and
-# previews only; production leaves it unset, so it is off there.
+# Forms A3: rows landing in a form's answer sheet wake its handlers (`src/workspaceStore/formRows.js`), as in
+# production.
 CONTEXT_FORMS_WAKE = "on"
 # Forms cut B2: an owner's or editor's agent may turn the website on for one form (`src/tools/notes/siteOn.js`).
 # Staging and previews only; production leaves it unset, so it is off there.
