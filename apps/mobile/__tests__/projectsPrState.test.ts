@@ -87,8 +87,15 @@ describe("withWritten (the private-repository fallback, Steve Jobs, 2026-12-07)"
     expect(withWritten({ repo: "acme/private", number: 3, state: "unknown", title: "" }, ref)).toEqual({ repo: "acme/private", number: 3, state: "staging", title: "menu screens" });
   });
 
-  test("GitHub's own answer wins where it gave one", () => {
-    expect(withWritten({ repo: "acme/private", number: 3, state: "merged", title: "Menu screens v2" }, ref)).toEqual({ repo: "acme/private", number: 3, state: "merged", title: "Menu screens v2" });
+  test("the note's title and a telling mark hold once GitHub answers, so the line does not change after it loads (Mock Verifier, #419)", () => {
+    // Sabotage: prefer GitHub's title and the line flips from "Menu screens" to GitHub's own words.
+    expect(withWritten({ repo: "acme/private", number: 3, state: "merged", title: "Menu screens v2" }, ref)).toEqual({ repo: "acme/private", number: 3, state: "staging", title: "menu screens" });
+    expect(withWritten({ repo: "acme/shop", number: 4, state: "open", title: "Follow-up" }, { repo: "acme/shop", number: 4, written: "Redesign follow-up", mark: "held" })).toEqual({ repo: "acme/shop", number: 4, state: "held", title: "Redesign follow-up" });
+  });
+
+  test("GitHub's state wins where the note says less, and its title where the note wrote none", () => {
+    expect(withWritten({ repo: "acme/shop", number: 4, state: "merged", title: "Follow-up" }, { repo: "acme/shop", number: 4, written: "", mark: "held" })).toEqual({ repo: "acme/shop", number: 4, state: "merged", title: "Follow-up" });
+    expect(withWritten({ repo: "acme/shop", number: 5, state: "closed", title: "Old" }, { repo: "acme/shop", number: 5, written: "Old try", mark: "open" }).state).toBe("closed");
   });
 
   test("no words and no answer stays unknown", () => {

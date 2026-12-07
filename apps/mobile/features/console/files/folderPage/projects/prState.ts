@@ -16,7 +16,8 @@
  *   last state word ("live" or "prod", "staging", "merged", "held", "draft",
  *   "open", "closed") is its written mark. Where GitHub will not answer (a
  *   private repository, the hourly limit, no repository), the panel falls back
- *   to them (Steve Jobs, 2026-12-07).
+ *   to them (Steve Jobs, 2026-12-07); the note's title always leads, and its
+ *   mark leads where it says more than GitHub (`withWritten`).
  * - **The state**, read from GitHub's public API without a key: `merged` once
  *   merged, `closed` closed unmerged, `held` open with a label containing
  *   "hold" (the team's "hold" / "held"), `draft` an open draft, else `open`.
@@ -143,13 +144,26 @@ export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): P
   return refs;
 }
 
-/** GitHub's answer where it gave one, else what the note says: its title, and its mark for an unknown state. */
+/**
+ * What the panel shows for one pull request, so it does not change once GitHub
+ * answers (Mock Verifier on #419, 2026-12-07): the note's title where it wrote
+ * one, else GitHub's; and the note's mark where GitHub has nothing more
+ * telling. "live" and "staging" say more than GitHub's "merged" or "open",
+ * and "held" more than "open" or "draft"; a closed or merged pull request the
+ * note still calls held is GitHub's to say.
+ */
 export function withWritten(read: PrInfo, ref: PrWritten): PrInfo {
+  const mark = ref.mark;
+  const markWins =
+    mark !== null &&
+    (read.state === "unknown" ||
+      ((mark === "live" || mark === "staging") && (read.state === "merged" || read.state === "open")) ||
+      (mark === "held" && (read.state === "open" || read.state === "draft")));
   return {
     repo: read.repo,
     number: read.number,
-    state: read.state === "unknown" && ref.mark !== null ? ref.mark : read.state,
-    title: read.title !== "" ? read.title : ref.written,
+    state: markWins ? mark : read.state,
+    title: ref.written !== "" ? ref.written : read.title,
   };
 }
 
