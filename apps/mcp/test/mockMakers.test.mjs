@@ -128,7 +128,7 @@ test("a new pinned thread that tags someone still reaches the maker, as it reach
   assert.equal(inbox("steve-jobs")[0].reason, "mention");
 });
 
-// Workhorse's review of #438, (1): A made X; B saved X with one character changed and a new mock Y in one save.
+// Workhorse's review of context#438, (1): A made X; B saved X with one character changed and a new mock Y in one save.
 test("an edited mock saved beside a new one keeps its maker; only the new one is the editor's", { skip }, () => {
   const { save, inbox, makers } = world({ owner: null });
   const x = "<section><h1>Ranks</h1><p>Drag to reorder the projects.</p></section>";

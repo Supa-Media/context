@@ -10,10 +10,10 @@
  * Kept per note: `html:<hash>` for an inline `html-preview` mock, by `mockHash` of its HTML, and `file` for a `.html`
  * note itself (an attached artifact, embedded elsewhere as `![[name.html]]`). A pin records the hash of the mock it was
  * made on, so it finds its mock's maker by that hash whatever number the mock has now (a mock added above it renumbers
- * the fences, never the pins; Workhorse's review of #438). Each version of a mock keeps a row, so a pin made on an
+ * the fences, never the pins; Workhorse's review of context#438). Each version of a mock keeps a row, so a pin made on an
  * older version still finds it; an edited mock takes its earlier version's maker (`mockMaker.js` pairs them), and a
  * replaced one is its new signer's. A mock with none recorded (made before this, or in the app's editor) falls back
- * to the note's owner. The `inline:N` rows #438 kept for an hour are no longer read.
+ * to the note's owner. The `inline:N` rows kept by number in the first version are no longer read.
  */
 
 const SCHEMA = ["CREATE TABLE IF NOT EXISTS ws_mock_makers (note_id TEXT NOT NULL, embed TEXT NOT NULL, author TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (note_id, embed))"];
