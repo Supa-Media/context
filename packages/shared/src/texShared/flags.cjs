@@ -105,12 +105,6 @@ const FLAGS = Object.freeze({
     expires: "2027-01-05",
     staff: true,
   },
-  "projects.comments": {
-    label: "Comments on Projects",
-    description: "A project's side panel lists the comment threads of its front note, and starts, answers and resolves them, with @mentions of people and bots.",
-    added: "2026-12-07",
-    expires: "2027-01-06",
-  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",

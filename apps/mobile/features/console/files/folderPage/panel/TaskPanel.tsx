@@ -97,7 +97,7 @@ export interface TaskPanelProps {
   projects?: PanelProjectWrites | null;
   /** On a phone, where the panel is drawn in place of the list: back to the list. */
   onBack?: () => void;
-  /** With `projects.comments` on: the project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
+  /** The project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
   comments?: ProjectCommentsHost;
   /** The project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
   lifecycle?: ProjectLifecycleHost;

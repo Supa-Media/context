@@ -64,7 +64,7 @@ export interface FolderPageHost {
    */
   readonly personal?: boolean;
   /**
-   * With `projects.comments` on for the viewer: a project's comment threads, read and written in its front note
+   * A project's comment threads, read and written in its front note
    * (`panel/ProjectComments.tsx`). Absent otherwise, and the panel draws no Comments section.
    */
   readonly comments?: ProjectCommentsHost;
