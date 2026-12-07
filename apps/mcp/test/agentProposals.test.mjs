@@ -36,7 +36,7 @@ import {
   settleProposal,
   withdrawProposal,
 } from "../src/proposals/fieldProposals.js";
-import { PROPOSALS_FLAG } from "../src/proposals/gate.js";
+import { proposalsOn } from "../src/proposals/gate.js";
 import { handleProposals } from "../src/http/proposals.js";
 import { ACTIONS } from "../src/tools/v2/actions.js";
 import { isFlagId } from "../../../packages/shared/src/flags.cjs";
@@ -45,7 +45,7 @@ const RULE = { prefix: "projects", vis: "team" };
 const NOTE = "projects/menu-costing.md";
 const BEFORE = "---\nstatus: to do\npriority: 5\nowner: \"@ada\"\n---\n# Menu costing\n\nPrice every dish.\n";
 
-const AGENT = { workspaceId: "wA", userId: "uAda", clientId: "claude", grantId: "gHermes", clientName: "Claude", flags: [PROPOSALS_FLAG] };
+const AGENT = { workspaceId: "wA", userId: "uAda", clientId: "claude", grantId: "gHermes", clientName: "Claude", flags: [] };
 const OTHER_AGENT = { ...AGENT, grantId: "gOther" };
 
 async function world(actor = AGENT, notes = []) {
@@ -65,8 +65,16 @@ const textOf = (result) => result.content.map((part) => part.text).join("\n");
 const read = async (store, key) => (await (await store.get(key))?.text()) ?? null;
 const etagOf = async (store, key) => (await store.get(key))?.etag;
 
-test("projects.agent-proposals is a real flag", () => {
-  assert.equal(isFlagId(PROPOSALS_FLAG), true);
+test("launched to everyone (Dev2, 2026-12-07): the flag is gone, every agent is held but a Tex turn", () => {
+  assert.equal(isFlagId("projects.agent-proposals"), false);
+  assert.equal(proposalsOn(AGENT), true);
+  assert.equal(proposalsOn({ ...AGENT, clientId: "context_console" }), true);
+  for (const clientId of ["context_texts", "context_texts_group", "context_routines", "context_housekeeping", "context_dreams", "context_heartbeat"]) {
+    assert.equal(proposalsOn({ ...AGENT, clientId }), false, clientId);
+  }
+  assert.equal(proposalsOn(null), false);
+  assert.equal(proposalsOn(undefined), false);
+  assert.equal(proposalsOn({ workspaceId: "wA", role: "owner" }), false, "an actor with no client is the gateway's own job");
 });
 
 test("an agent's write to priority under projects/ is held: the note is unchanged until a person approves", async () => {
@@ -165,8 +173,8 @@ test("a view-only grantee cannot approve or decline: answering needs edit rights
   assert.equal((await post({ id: held.id, action: "approve" }, { ...viewer, role: "editor" })).status, 200);
 });
 
-test("a person's write lands at once: without the flag nothing is held, and the app's saves never pass the gate", async () => {
-  const store = await world({ ...AGENT, flags: [] });
+test("a Tex turn's write lands at once (its own release comes later), and the app's saves never pass the gate", async () => {
+  const store = await world({ ...AGENT, clientId: "context_texts" });
   const result = await write(store, { path: NOTE, content: BEFORE.replace("priority: 5", "priority: 2"), expected_etag: await etagOf(store, NOTE) });
   assert.match(textOf(result), /^written: /);
   assert.match(await read(store, NOTE), /priority: 2/);

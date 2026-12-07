@@ -168,14 +168,17 @@ export async function runTreeHintChecks(check) {
       and the Projects List went on showing the old values until the
       console's five-minute pass. Sabotage-checked: gating on TREE_ACTIONS
       alone fails "an agent changing a note's status tells the consoles".
+      A task inside a project, not the project's own note: an agent's change
+      to a project's own status waits for a person (`proposals/gate.js`,
+      on for every agent since 2026-12-07), and a task's lands.
     */
     const fm = async (content) => {
-      const current = await call("read_note", { path: "1-projects/status.md" });
+      const current = await call("read_note", { path: "1-projects/launch/status.md" });
       const tag = /etag: (\S+)/.exec(current?.content?.[0]?.text ?? "")?.[1];
-      return await call("write_note", { path: "1-projects/status.md", content, ...(tag ? { expected_etag: tag } : {}) });
+      return await call("write_note", { path: "1-projects/launch/status.md", content, ...(tag ? { expected_etag: tag } : {}) });
     };
     await call("write_note", {
-      path: "1-projects/status.md",
+      path: "1-projects/launch/status.md",
       content: "---\nstatus: to do\n---\n\n# Status\n",
       visibility: "team",
       confirm_team_publish: true,
@@ -201,7 +204,7 @@ export async function runTreeHintChecks(check) {
     reset();
     const dropped = await fm("updated: 2026-10-07\nstatus: finished\ntags: [context]\n---\n\n# Status\n");
     const droppedText = dropped?.content?.[0]?.text ?? "";
-    const stored = await store.get("1-projects/status.md");
+    const stored = await store.get("1-projects/launch/status.md");
     const storedText = stored ? await stored.text() : "";
     check(
       "a missing opening --- is put back, and the stored note opens with its front matter again",
@@ -315,11 +318,11 @@ export async function runTreeHintChecks(check) {
       reporting only `website/` paths fails both checks below.
     */
     reset();
-    await call("move_note", { source: "1-projects/status.md", destination: "1-projects/status-old.md" });
+    await call("move_note", { source: "1-projects/launch/status.md", destination: "1-projects/status-old.md" });
     check(
       "a move outside the folder names its paths, so the control plane can tell whether a page published them",
       JSON.stringify(siteCalls()) ===
-        JSON.stringify([{ workspaceId: "ws_tree", paths: ["1-projects/status.md", "1-projects/status-old.md"] }]),
+        JSON.stringify([{ workspaceId: "ws_tree", paths: ["1-projects/launch/status.md", "1-projects/status-old.md"] }]),
     );
 
     const dryRun = await call("set_folder_visibility", { path: "1-projects", visibility: "private", dry_run: true });

@@ -388,15 +388,13 @@ test("a line saved into a memo by anyone but its area's owner or delegate is ref
   assert.equal(posted.status, 200, JSON.stringify(posted.body));
 }));
 
-// Agent proposals (`src/proposals/`, Steve Jobs 2026-12-05): with `projects.agent-proposals` on, an AI client's
+// Agent proposals (`src/proposals/`, Steve Jobs 2026-12-05; on for everyone 2026-12-07): an AI client's
 // change to a project's priority waits for a person, while the person's own save through this route lands at once.
-// End to end, so the flag is proven to reach the agent's write (`actorFor` carries it; `identity.cjs`).
-// Sabotage, confirmed: `flags` dropped from `actorFor` → the agent's write lands and this case fails.
+// End to end, so the gate is proven to reach the agent's write (`actorFor` carries the client; `identity.cjs`).
 test("a person's write lands at once while an agent's change to a project's priority is held", { skip }, withBucket(async () => {
   const key = "notes/0199a000-0000-7000-8000-000000000009.md";
   const before = "---\nstatus: to do\npriority: 5\n---\n# Menu\n";
   const w = await world({
-    flags: ["projects.agent-proposals"],
     rows: [
       { id: "d-projects", path: "projects", kind: "folder", at: 5 },
       { id: "f-menu", path: "projects/menu.md", kind: "file", at: 6, storageKey: key, noteId: "0199a000-0000-7000-8000-000000000009", etag: "e-menu" },
