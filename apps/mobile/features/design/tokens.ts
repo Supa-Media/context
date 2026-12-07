@@ -54,6 +54,6 @@ export {
   bottomBarGeometry,
 } from "./tokens/layout";
 
-export { darkShadows, type Shadows, lightShadows } from "./tokens/shadows";
+export { darkShadows, type Shadows, lightShadows, ring } from "./tokens/shadows";
 
 export { motion } from "./tokens/motion";
