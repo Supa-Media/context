@@ -1,8 +1,10 @@
 # An agent's change to a project's rank, owner, status or area waits for a person
 
 Signed off by Steve Jobs on 2026-12-05 (`projects/projects-page-redesign/agent-proposals.md` in @supa), built in two
-halves in one pull request: the gateway's (Workhorse) and the app's (Urkel). Behind the staff flag
-`projects.agent-proposals`. This narrows, and does not undo, [No proposals](./no-proposals.md): there is still no
+halves in one pull request: the gateway's (Workhorse) and the app's (Urkel). Launched to everyone on 2026-12-07 (Dev2:
+"all context changes should ship with the flag default on for everyone ... only Tex changes need a more careful
+release"): the staff flag `projects.agent-proposals` is gone, and every agent's change is held except a Tex turn's
+(`TEX_CLIENTS`), which lands as before until a Tex release of its own. This narrows, and does not undo, [No proposals](./no-proposals.md): there is still no
 queue for a whole note, and no `propose_note`, `list_proposals`, `read_proposal` or `review_proposal` tool.
 
 ## What it does
@@ -10,14 +12,16 @@ queue for a whole note, and no `propose_note`, `list_proposals`, `read_proposal`
 - **The gateway decides, never the model.** A save through the write tools (`tools/notes/write.js`, which every
   agent's write reaches: AI clients, Tex, the app's own assistant, a routine) holds a change to `priority`, `owner`,
   `status` or `area` on an existing project's own note (a single-file project directly in the projects folder, or a
-  project folder's front note: `about.md`, `overview.md`, `index.md`, `README.md`) when the acting person has the flag
-  on. A task or any other note deeper in a project is not the project, so its status lands. The projects folder is
+  project folder's front note: `about.md`, `overview.md`, `index.md`, `README.md`) when the actor is an agent with a
+  client that is not a Tex turn's. A task or any other note deeper in a project is not the project, so its status lands. The projects folder is
   `projects/` and `1-projects/` always, plus the folder doing the projects job; if that job cannot be read, both
   defaults are still held. The held
   fields are put back to the note's values before anything is stored; the rest of the save lands as asked. A save that
   changed nothing else stores nothing. Code: `apps/mcp/src/proposals/gate.js`.
-- **The flag is the acting person's**, carried on the actor from their session (`texContract/identity.cjs`), not the
-  workspace's: in a shared workspace, an agent acting for a person with the flag off is not held.
+- **Who is held is the actor's client**, carried on the actor from the session (`texContract/identity.cjs`): every
+  AI client, routine on a computer and the app's own assistant; never a Tex turn (`context_texts`, group texts,
+  routines, housekeeping, dreams, heartbeat) and never the gateway's own jobs, which have no client. Before the launch
+  it was the acting person's flag.
 - **`set_area` attach and detach say so** when the front note's `area` change is held: the project is "not attached
   yet", with the proposal's lines, never "now serves".
 - **A person's own save lands at once.** The app saves through `/files/write` and the control plane, which never pass

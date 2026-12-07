@@ -3,13 +3,15 @@
  * by the model and never by an argument the caller passes.
  *
  * A save made through the write tools (`tools/notes/write.js`, which every agent's write reaches: AI clients, Tex,
- * the app's own assistant, a routine) holds a change to `priority`, `owner`, `status` or `area` when all of these are
+ * the app's own assistant, a routine; Tex's left out below) holds a change to `priority`, `owner`, `status` or `area` when all of these are
  * true:
  *
  *  - the note already exists and is a project's own note in the workspace's projects folder (`projects/`, or the
  *    folder that does the projects job here): a single-file project directly in it, or a project folder's front note
  *    (`about.md`, `overview.md`, `index.md`, `README.md`); a task inside a project is not held;
- *  - the person the agent acts for has `projects.agent-proposals` on (`flags.cjs`; the actor carries their flags);
+ *  - the agent is not a Tex turn (`TEX_CLIENTS`): on for every other agent and every person since the launch
+ *    (Dev2, 2026-12-07: every Context change ships on for everyone; only Tex changes need a careful release, so a
+ *    Tex turn's save lands as it did until that release);
  *  - the change is to one of those four fields.
  *
  * Every other field, every other folder, a new note, and every person's own save (the app saves through
@@ -25,14 +27,19 @@ import { frontMatterBlock } from "../notes/format.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { PROPOSED_FIELDS } from "./fieldProposals.js";
+import { TEX_CLIENTS } from "../search/quality.js";
 
-export const PROPOSALS_FLAG = "projects.agent-proposals";
 // Both usual names, so a failed read of the folder jobs fails closed for either layout.
 const DEFAULT_PROJECTS = ["projects", "1-projects"];
 
-/** Whether the acting person has proposals on: their flags ride on the actor (`texContract/identity.cjs`). */
+/**
+ * Whether this actor's project changes are held: every agent's, since `projects.agent-proposals` launched to everyone
+ * (2026-12-07), except a Tex turn's, which keeps landing until a Tex release of its own. An actor with no client
+ * (the gateway's own jobs) is no agent: nothing held, as before the launch.
+ */
 export function proposalsOn(actor) {
-  return Array.isArray(actor?.flags) && actor.flags.includes(PROPOSALS_FLAG);
+  const clientId = actor !== null && typeof actor === "object" ? actor.clientId : null;
+  return typeof clientId === "string" && clientId !== "" && !TEX_CLIENTS.has(clientId);
 }
 
 /** The folders whose notes are projects here: `projects/` and `1-projects/` always, and the folder doing the projects job if another. */
