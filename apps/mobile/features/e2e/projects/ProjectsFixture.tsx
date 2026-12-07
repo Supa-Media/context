@@ -30,7 +30,10 @@ import type { TaskHost } from "../../console/files/folderPage/tasks/taskHost";
 import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditing";
 import type { ProjectCommentsHost } from "../../console/files/folderPage/panel/ProjectComments";
 import type { EditorState } from "../../console/files/editor";
-import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import { HARBOR_LIFECYCLE, PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import { LifecycleDialog } from "../../console/files/folderPage/projects/LifecycleDialog";
+import { lifecycleLook } from "../../console/files/folderPage/projects/LifecycleStatus";
+import { parseLifecycle } from "../../console/files/folderPage/projects/lifecycle";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
@@ -197,6 +200,15 @@ export function ProjectsFixture({
           page={page}
         />
       </ScrollView>
+      {lifecycleLook.settings ? (
+        <LifecycleDialog
+          steps={parseLifecycle(HARBOR_LIFECYCLE).map((step) => ({ ...step, owner: step.id === "brief" ? "project owner" : step.id === "code" ? "builder" : step.owner, state: "waiting" as const, by: "", at: "", link: "" }))}
+          savesTo={`${PROJECTS}/lifecycle.csv`}
+          inherited={null}
+          initialOpen="code"
+          onClose={() => {}}
+        />
+      ) : null}
       {/* Said only while a save is under way or just landed: a resting "Saved" line sat over the panel's last rows on a phone. */}
       {editing.editor.path === null || editing.editor.status === "clean" ? null : (
         <Text variant="treeMeta" style={styles.saveMark} testID="fixture-save-mark">

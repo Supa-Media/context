@@ -44,6 +44,32 @@ export const REDESIGN_BOTS = [
   { name: "Mail Bot", keys: ["mail bot"], src: null },
 ] as const;
 
+const LIFECYCLE_HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link";
+
+export const HARBOR_LIFECYCLE = [
+  LIFECYCLE_HEAD,
+  "brief,Write the brief,blocking,Ada,,projects/_templates/brief.md,the brief exists from the template,,done,Ada,2026-12-03 9:10 AM ET,projects/harbor/kitchen-plan.md",
+  '"approve","Approve the brief",blocking,Ada,"Bo; Lint Bot; Grace",,every approver approved,,active,Bo,2026-12-05 4:02 PM ET,"Bo approved; Lint Bot approved; Grace waiting"',
+  'fields,Estimate and fields,blocking,Ada,,,"estimate, priority and builder set",,waiting,,,',
+  "assign,Work assigned,blocking,Bo,,,a builder is named,,waiting,,,",
+  "ready,Ready to code,blocking,Bo,,,Bo marks it ready,,waiting,,,",
+  "code,Code complete,blocking,Mail Bot,,,every PR on the prs line is merged,Build behind an off flag.,waiting,,,",
+  "ux,UX review,verification,Lint Bot,,,the mock check scores 85 or more,,waiting,,,",
+  "qa,QA,verification,Grace,,,basic checks pass on the preview,,waiting,,,",
+  "live,Live,blocking,Mail Bot,,,deployed and a 1-hour read is clean,,waiting,,,",
+].join("\n");
+
+const NEWSLETTER_LIFECYCLE = [
+  LIFECYCLE_HEAD,
+  "brief,Write the brief,blocking,Mail Bot,,,the brief exists,,done,Mail Bot,2026-11-20 10:00 AM ET,projects/newsletter/overview.md",
+  '"approve","Approve the brief",blocking,Mail Bot,"Ada; Bo",,every approver approved,,done,Ada,2026-11-21 2:15 PM ET,"Ada approved; Bo approved"',
+  "fields,Estimate and fields,blocking,Mail Bot,,,estimate set,,skipped,Ada,2026-11-21 2:20 PM ET,a monthly letter needs no estimate",
+  "code,Code complete,blocking,Mail Bot,,,every PR merged,,done,Mail Bot,2026-12-04 6:40 PM ET,",
+  "ux,UX review,verification,Lint Bot,,,the mock check scores 85 or more,,active,,,",
+  "qa,QA,verification,Grace,,,basic checks pass,,active,,,",
+  "live,Live,blocking,Mail Bot,,,deployed,,waiting,,,",
+].join("\n");
+
 function redesignSeed(): { files: [string, string][]; ages: Record<string, number> } {
   const ranked = (path: string, daysAgo: number, properties: Record<string, Value>, title: string, words: string): [string, string, number] => [path, note(title, properties, words), daysAgo];
   const rows: [string, string, number][] = [
@@ -55,6 +81,9 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
     ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "6", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
     // A bot moved this rank a day ago from 5: the List's marker and Undo, and the panel's "Set by" (the stamp is fake).
     ranked(`${PROJECTS}/menu-costing.md`, 1, { status: "to do", priority: "7", owner: "@ada", "ranked-by": "Lint Bot", "ranked-at": new Date(Date.now() - DAY).toISOString(), "ranked-from": "5" }, "Menu costing", "Price every dish against this month's supplier invoices."),
+    // Lifecycles (doc projects/project-lifecycle): Harbor waits on one approver; the newsletter has UX review and QA side by side.
+    [`${PROJECTS}/harbor/lifecycle.csv`, HARBOR_LIFECYCLE, 0],
+    [`${PROJECTS}/newsletter/lifecycle.csv`, NEWSLETTER_LIFECYCLE, 2],
     // A plain note in Harbor's folder: the panel's "Notes in this folder".
     [`${PROJECTS}/harbor/kitchen-plan.md`, note("Kitchen plan", {}, "Where the ovens go."), 0],
     [`${PROJECTS}/courtyard.md`, note("Courtyard seating", { status: "to do", owner: "@ada", percent: "20" }, "Chairs and tables for the yard."), 1],
