@@ -79,6 +79,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A save keeps one current copy of its history, and a version when the person goes idle
 - The app opens a note through the gateway, read by the object's one engine
 - An owner may purge a note's earlier versions
+- `activity.md` keeps no editing history
 
 ## [Premium, Stripe, and the promise money may not touch](./billing.md)
 
@@ -214,6 +215,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A new argument reaches a client that a new tool cannot
 - [Six tools that never change, and new capabilities are actions](./gateway-protocol/six-tools.md)
 - [No proposals](./gateway-protocol/no-proposals.md)
+- [An agent's change to a project's rank, owner, status or area waits for a person](./gateway-protocol/agent-proposals.md) (narrows No proposals, 2026-12-05)
 - [An agent sets a workspace up, and only a third party's sign-in needs a browser](./gateway-protocol/workspace-setup.md)
 - [Open CORS on the gateway, and HSTS with nosniff on the control plane](./gateway-protocol/cors-and-headers.md)
 - [URL tokens are counted, then retired route by route](./gateway-protocol/token-transport.md) (retired on every route but the live sockets, 2026-11-05)
@@ -336,6 +338,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Edits wait for Publish
 - [An agent can publish, the draft it checked and nothing newer](./websites/agent-tools.md)
 - [An owner's agent connects the domain; buying one stays in the person's own account](./websites/agent-tools.md#an-owners-agent-connects-the-domain-buying-one-stays-in-the-persons-own-account)
+- [An owner's or editor's agent turns a site on for one form](./websites/agent-tools.md#an-owners-or-editors-agent-turns-a-site-on-for-one-form-sayo-2026-12-04)
 - Every site's pages are kept at the edge per Publish
 - A fallback never reverses an explicit restriction
 - The index may lag on widening, never on narrowing
@@ -414,6 +417,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Search and answer engines are recognised by name, and only real pages are offered to them](./app-and-console/crawler-surface.md#search-and-answer-engines-are-recognised-by-name-and-only-real-pages-are-offered-to-them-2026-11-26) (2026-11-26)
 - [The MCP endpoint is on a page of its own, and in every description](./app-and-console/crawler-surface.md#the-mcp-endpoint-is-on-a-page-of-its-own-and-in-every-description-2026-11-27) (2026-11-27)
 - [Staff see each account's last 30 days by name, as counts](./app-and-console/people-activity.md#staff-see-each-accounts-last-30-days-by-name-as-counts-2026-11-28) (2026-11-28)
+- [The Projects List is the approved mock's table](./app-and-console/projects-list.md#the-projects-list-is-the-approved-mocks-table-2026-12-06) (2026-12-06)
 - [Above the right rail's rule, full-page apps; below it, side-panel apps](./app-and-console/rail-pages-and-panels.md#above-the-rails-rule-full-page-apps-below-it-side-panel-apps-2026-11-26) (2026-11-26)
 - [The vault is a tab on the right rail, and a phone's account sheet button, not a page of Settings](./app-and-console/vault-on-the-rail.md#the-vault-is-a-tab-on-the-right-rail-and-a-phones-account-sheet-button-not-a-page-of-settings-2026-11-23) (2026-11-23)
 - [Approvals are cards in the Tex chat, and there is no Approvals tab](./app-and-console/approvals-in-tex-chat.md#approvals-are-cards-in-the-tex-chat-and-there-is-no-approvals-tab-2026-11-19) (2026-11-19)

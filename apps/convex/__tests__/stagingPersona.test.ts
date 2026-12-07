@@ -545,3 +545,53 @@ describe("the simulator's fictional group on the staging door", () => {
     expect(left.map((row) => row.groupKey)).toEqual(["f".repeat(64)]);
   });
 });
+
+// Sabotage record (2026-12-06; each applied, the named test seen failing, reverted):
+// 1. `/agent-texts/decide/gate` not opting in (`simulatedGroupRow`): "decide's gate and usage…" fails on its first pass.
+// 2. `stagingBodyIsSimulatedGroupRow` not reading the row's `staging` mark: the same test fails at "a real chat's row".
+describe("decide's gate and usage for the simulator's group on the staging door", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test("decide's gate and usage pass for a simulated group already let in, and for nothing else", async () => {
+    const t = setupTest();
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    const PERSONA_PHONE = "+12025550111";
+    const LINE = "+15555550100";
+    const SIM = `sim-group-${"d".repeat(32)}`;
+    const UNSEEN = `sim-group-${"e".repeat(32)}`;
+    const REAL = `sim-group-${"9".repeat(32)}`;
+    const { hashToken } = await import("../functions/lib/crypto");
+    const realKey = await hashToken(`${LINE}:${REAL}`);
+    const persona = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: TEST_ACCOUNT });
+      await ctx.db.insert("phoneLinks", { userId: id, phone: PERSONA_PHONE, linkedAt: 1 });
+      // A row with no staging mark, as a real chat's is, even under a simulator-shaped id.
+      await ctx.db.insert("textGroups", { groupKey: realKey, lastSeenAt: 1 });
+      return id;
+    });
+    const gate = { chat: SIM, style: "attentive", line: LINE, sender: PERSONA_PHONE };
+    const usage = { chat: SIM, style: "attentive", line: LINE, calls: 1, failed: 0, refused: 0, questions: 2, chars: 300, ms: 900 };
+    const status = async (path: string, body: unknown) => await postOn(t, path, body, STAGING_SECRET);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${persona} ws_persona`);
+    // Before the simulator's group is let in through /agent-texts/group, it has no row: refused.
+    expect(await status("/agent-texts/decide/gate", gate)).toBe(403);
+    expect([401, 403]).not.toContain(await status("/agent-texts/group", { line: LINE, groupId: SIM, sender: PERSONA_PHONE, participants: [PERSONA_PHONE, "+12025550122"] }));
+    expect(await status("/agent-texts/decide/gate", gate)).toBe(200);
+    expect(await status("/agent-texts/decide/usage", usage)).toBe(200);
+    // A real chat's row, a group never let in, a real line or sender, a 1:1, or anything else named: refused.
+    expect(await status("/agent-texts/decide/gate", { ...gate, chat: REAL })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, chat: UNSEEN })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, line: "+12025551234" })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, sender: "+12025551234" })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { chat: SIM, style: "direct", sender: PERSONA_PHONE })).toBe(403);
+    expect(await status("/agent-texts/decide/gate", { ...gate, workspaceId: "ws_persona" })).toBe(403);
+    expect(await status("/agent-texts/decide/usage", { ...usage, chat: REAL })).toBe(403);
+    // The persona no longer the test account: refused.
+    vi.stubEnv("TEX_LIVE_EMAIL", "someone-else@example.test");
+    expect(await status("/agent-texts/decide/gate", gate)).toBe(403);
+    // No other group route takes it (the home sign-in stays closed to staging).
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    expect(await status("/agent-texts/group/home-session", { line: LINE, groupId: SIM })).toBe(403);
+  });
+});

@@ -8,17 +8,17 @@
  */
 
 import { useEffect, useState } from "react";
-import { Image, StyleSheet, TextInput, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { CUSTOM_EMOJI_NAME } from "@context/shared";
 
 import { Button } from "../../../design/components/Button";
 import { Card } from "../../../design/components/Card";
+import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
-import { fonts, pointerType as t, radii } from "../../../design/tokens";
+import { fonts } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { useCustomEmoji, type CustomEmojiValue } from "../../emoji/context";
 import { PanelHead } from "./PanelHead";
-import { useFieldFont } from "../../../design/fieldFont";
 
 export function EmojiPanel({ sectioned }: { sectioned: boolean }) {
   const emoji = useCustomEmoji();
@@ -79,7 +79,6 @@ function EmojiRow({
   onProblem: (problem: string | null) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const [src, setSrc] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,14 +112,18 @@ function EmojiRow({
           :{name}:
         </Text>
       ) : (
-        <TextInput
+        <TextField
+          label={`New name for ${name}`}
+          labelHidden
+          size="sm"
+          containerStyle={styles.flex}
           value={renaming}
           onChangeText={(next) => setRenaming(next.toLowerCase())}
           accessibilityLabel={`New name for ${name}`}
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
-          style={[styles.input, styles.flex, fieldFont]}
+          style={styles.input}
         />
       )}
       {!emoji.canEdit ? null : renaming === null ? (
@@ -157,15 +160,5 @@ const makeStyles = (colors: Colors) =>
     },
     picture: { width: 28, height: 28 },
     flex: { flex: 1 },
-    input: {
-      fontFamily: fonts.mono,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 6,
-      paddingHorizontal: 10,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
+    input: { fontFamily: fonts.mono },
   });

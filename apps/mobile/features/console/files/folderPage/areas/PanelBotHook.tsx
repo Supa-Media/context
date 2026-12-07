@@ -12,17 +12,17 @@
  */
 
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { mailJoinName } from "@context/shared/src/areaBots.cjs";
 import { makeSigningKey } from "@context/shared/src/botHooks.cjs";
 import { writeClipboard } from "../../../../design/clipboard";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useFieldFont } from "../../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
+import { fonts, radii, space } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 
 /** One saved webhook as the list answers it: never the address or a secret. */
 export interface HookRow {
@@ -63,8 +63,6 @@ export function BotHookView({
   extra?: React.ReactNode;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
   const [editing, setEditing] = useState(false);
   const [address, setAddress] = useState("");
   const [header, setHeader] = useState("");
@@ -181,26 +179,28 @@ export function BotHookView({
       ) : null}
       {showForm ? (
         <View style={styles.form}>
-          <TextInput
+          <TextField
+            label={`${label}'s webhook address`}
+            labelHidden
+            size="sm"
             value={address}
             onChangeText={setAddress}
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel={`${label}'s webhook address`}
             placeholder="https://… the bot's webhook"
-            placeholderTextColor={colors.muted}
-            style={[styles.input, fieldFont]}
             testID="area-panel-hook-address"
           />
-          <TextInput
+          <TextField
+            label="A header to send, optional"
+            labelHidden
+            size="sm"
             value={header}
             onChangeText={setHeader}
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel="A header to send, optional"
             placeholder="Authorization: Bearer … (optional)"
-            placeholderTextColor={colors.muted}
-            style={[styles.input, fieldFont]}
             testID="area-panel-hook-header"
           />
           <Text variant="treeMeta" style={styles.muted}>Saved sealed. Nobody can read it back, you included.</Text>
@@ -267,7 +267,6 @@ const makeStyles = (colors: Colors) =>
     link: { paddingVertical: 2 },
     linkWord: { color: colors.text, fontWeight: "600" },
     form: { gap: space.x1 },
-    input: { fontFamily: fonts.body, color: colors.text, paddingVertical: 4, paddingHorizontal: 8, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line },
     save: { alignSelf: "flex-start", paddingVertical: 4, paddingHorizontal: space.x3, borderRadius: radii.sm, backgroundColor: colors.text },
     off: { opacity: 0.5 },
     saveWord: { color: colors.surface, fontWeight: "600" },

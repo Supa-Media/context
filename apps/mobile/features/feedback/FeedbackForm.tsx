@@ -1,13 +1,13 @@
 import { describeForPerson, reportDevice } from "./device";
 import { DialogActions } from "../design/components/Dialog";
 import { useState, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Button } from "../design/components/Button";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { useFieldFont } from "../design/fieldFont";
-import { fonts, pointerType as t, radii } from "../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../design/theme";
+import { TextField } from "../design/components/Input";
+import { pointerType as t, radii } from "../design/tokens";
+import { useThemedStyles, type Colors } from "../design/theme";
 import { MESSAGE_MAX, canSubmit } from "./model";
 import type { Screenshot } from "./screenshot";
 
@@ -64,20 +64,18 @@ export function FeedbackForm({
   onSend: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont();
   const [logOpen, setLogOpen] = useState(false);
   const ready = canSubmit(message) && !sending;
 
   return (
     <View style={styles.form}>
-      <Text variant="eyebrow">What happened?</Text>
-      <TextInput
-        style={[styles.message, fieldFont]}
+      <TextField
+        label="What happened?"
+        size="lg"
+        style={styles.message}
         value={message}
         onChangeText={onMessage}
         placeholder="What happened?"
-        placeholderTextColor={colors.muted}
         multiline
         maxLength={MESSAGE_MAX}
         autoFocus
@@ -224,20 +222,7 @@ function Item({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     form: { gap: 10 },
-    message: {
-      fontFamily: fonts.body,
-      fontSize: t.ui,
-      color: colors.text,
-      minHeight: 88,
-      maxHeight: 200,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-      textAlignVertical: "top",
-    },
+    message: { minHeight: 88, maxHeight: 200 },
     list: {
       borderWidth: 1,
       borderColor: colors.line,

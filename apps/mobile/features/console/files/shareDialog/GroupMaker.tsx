@@ -1,11 +1,14 @@
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Button } from "../../../design/components/Button";
+import { TextField } from "../../../design/components/Input";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles } from "../../../design/theme";
 import type { AccessMember } from "../access";
 import { canMakeGroup, memberLabel, previewGroupName } from "../../groups/groups";
 import { makeStyles } from "./styles";
-import { useFieldFont } from "../../../design/fieldFont";
+
+/** The field takes the row's width; the box itself is the shared field's. */
+const makerField = { flexGrow: 1, flexShrink: 1, minWidth: 0 };
 
 /**
  * Making a group without leaving the note.
@@ -40,20 +43,21 @@ export function GroupMaker({
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const ready = canMakeGroup(state.label, state.picked);
 
   return (
     <View style={styles.maker} testID="share-group-maker">
       <View style={styles.makerRow}>
-        <TextInput
+        <TextField
+          label="Group name"
+          labelHidden
+          size="md"
+          containerStyle={makerField}
           value={state.label}
           onChangeText={(label) => onChange({ ...state, label })}
           autoCapitalize="none"
           autoCorrect={false}
-          style={[styles.makerInput, fieldFont]}
           placeholder="Group name"
-          placeholderTextColor={colors.muted}
           accessibilityLabel="Group name"
         />
         <Button label="Create" variant="dialogPrimary" disabled={!ready} onPress={onCreate} />

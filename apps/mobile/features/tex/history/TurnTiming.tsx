@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pill } from "../../design/components/Pill";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { seconds, turnTimingView, type TimingRow, type TurnTimingSource, type TurnTimingView } from "./turnTiming";
@@ -9,20 +10,16 @@ type Look = "page" | "file" | "phone";
 
 /** The pill on a turn's first text from Tex: the wait the person had, amber at 10 s or more. */
 export function TimingPill({ view, open, onPress, id }: { view: TurnTimingView; open: boolean; onPress: () => void; id: string }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
+    <Pill
+      tone={view.slow ? "warn" : "neutral"}
+      expanded={open}
       accessibilityLabel={`Where this turn's ${seconds(view.totalMs)} went`}
       onPress={onPress}
-      style={[styles.pill, view.slow ? styles.pillSlow : null]}
       testID={`tex-history-timing-pill-${id}`}
     >
-      <T size={12} weight={view.slow ? "600" : "400"} tone={view.slow ? "warn" : "muted"}>
-        {`${seconds(view.totalMs)}${open ? " ▾" : ""}`}
-      </T>
-    </Pressable>
+      {`${seconds(view.totalMs)}${open ? " ▾" : ""}`}
+    </Pill>
   );
 }
 
@@ -132,8 +129,6 @@ export function TurnTiming({ view, look, id }: { view: TurnTimingView; look: Loo
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    pill: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 1, borderRadius: radii.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong },
-    pillSlow: { backgroundColor: colors.warnWash, borderColor: colors.warnBorder },
     panel: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 14, paddingVertical: 6, marginBottom: 8, gap: 2 },
     // Under the words, past the time and who columns (`HistoryDayLines`).
     panelFile: { marginLeft: 72 + 12 + 128 + 12 },

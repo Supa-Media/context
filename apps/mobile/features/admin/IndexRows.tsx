@@ -303,5 +303,6 @@ const makeStyles = (colors: Colors) =>
     warn: { backgroundColor: colors.warn },
     crit: { backgroundColor: colors.crit },
     neutral: { backgroundColor: colors.muted },
+    accent: { backgroundColor: colors.accent },
     num: { fontVariant: ["tabular-nums"] },
   });

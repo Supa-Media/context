@@ -704,7 +704,8 @@ describe("the Projects List with the redesign on (step 7)", () => {
 
   test("a row opens beside the List in the side panel, where the window has room for one", async () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
-    await press(rowNamed("Website folder"));
+    // The List calls a project by its folder's name in words (the approved mock, Dev2 2026-12-06); its heading is the panel's.
+    await press(rowNamed("Web"));
     expect(all("task-panel-peek")).toHaveLength(1);
   });
 

@@ -290,10 +290,11 @@ describe("a narrow project List with the redesign on", () => {
   test("a row opens its panel in place of the List, and Back returns to the List", async () => {
     windowOf(600);
     await mount(host([], { notes: REDESIGN_NOTES, files: [], toasts: [] }), LISTING);
-    const row = all("folder-row").find((node) => strip(node.textContent).startsWith("Take photos for the menu"))!;
+    // The List and the panel call a project by its short name, its file's name in words (the approved mock, 2026-12-06).
+    const row = all("folder-row").find((node) => strip(node.textContent).includes("Photos"))!;
     await press(row);
     expect(all("projects-phone-panel")).toHaveLength(1);
-    expect(strip(one("task-panel-title").textContent)).toBe("Take photos for the menu");
+    expect(strip(one("task-panel-title").textContent)).toBe("Photos");
     expect(strip(one("task-panel-rank").textContent)).toContain("#2");
     // In place of the list the panel already is the page: Back, and no Expand.
     expect(all("task-panel-expand")).toHaveLength(0);

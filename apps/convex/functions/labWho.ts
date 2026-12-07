@@ -78,7 +78,7 @@ export const who = internalQuery({
   },
 });
 
-async function developer(ctx: QueryCtx, hashedAccessToken: string): Promise<Id<"users"> | null> {
+export async function developer(ctx: QueryCtx, hashedAccessToken: string): Promise<Id<"users"> | null> {
   const caller = await callerOf(ctx, hashedAccessToken);
   return caller !== null && (await developsOnTex(ctx, caller)) ? caller.userId : null;
 }
