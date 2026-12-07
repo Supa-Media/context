@@ -14,21 +14,29 @@
  * panel is drawn: moving from row to row keeps it, and closing it, switching
  * to Notes, or leaving the page — Expand, another folder — brings the tree
  * back the same way.
+ *
+ * Only where the panel lies beside the list. Drawn in place of it (a narrow
+ * project List, `fold` false), the panel needs no width from the tree, and
+ * folding it anyway is what made the page flip forever: the tree folded, the
+ * page grew past the narrow line, the panel moved beside the list and the
+ * in-place one unmounted and gave the tree back, the page narrowed again, and
+ * round (Dev, 2026-12-07).
  */
 
 import { useEffect, useRef } from "react";
 import { useFrame } from "../../../../app/appFrame/context";
 
-export function useFoldTree(): void {
+export function useFoldTree(fold = true): void {
   const frame = useFrame();
   // Read when the panel opens and closes, not a reason to run again.
   const latest = useRef(frame);
   latest.current = frame;
   useEffect(() => {
+    if (!fold) return;
     const shown = latest.current.regions.explorer === "column";
     if (shown) latest.current.setExplorerFolded(true);
     return () => {
       if (shown) latest.current.setExplorerFolded(false);
     };
-  }, []);
+  }, [fold]);
 }

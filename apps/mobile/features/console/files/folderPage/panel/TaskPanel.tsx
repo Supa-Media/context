@@ -99,8 +99,9 @@ export function TaskPanel(props: TaskPanelProps) {
   const { path, folder, notes, actions, chooseMany, perform, now, onShow, onNavigate, onClose } = props;
   const styles = useThemedStyles(makeStyles);
   const nav = useConsoleNav();
-  // Notion's side peek: the file tree gives the panel its width while it is on screen.
-  useFoldTree();
+  // Notion's side peek: the file tree gives the panel its width while it is on screen. Drawn in place of the
+  // list (`onBack`), it needs none, and folding the tree there widens the page past the line that put it there.
+  useFoldTree(props.onBack === undefined);
   // What was last shown stays while the device's copy catches up with a move (a task that just became a folder).
   const last = useRef<PanelEntry | null>(null);
   // A one-note task that just became a folder is drawn as that folder at once (the List's pending
