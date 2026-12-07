@@ -23,7 +23,7 @@ export const WEBSITE_GUIDE = [
   "- **Forms**: in HTML, `<form data-context-form=\"@handle/link\">` (the form's collect link) with fields named as in its block, plus a `data-context-done` thank-you. Answers go to its CSV and wake its playbook.",
   "- HTML and CSS are cleaned before they are drawn: no scripts, event handlers, iframes or SVG; pictures only from this workspace: attach them in the same write, as its `images` argument, and `src=\"logo.png\"` or `url(logo.png)` is pointed at the stored copy; no remote `url()`.",
   "- Published at `context.lc/@<handle>`, `<handle>.ctxlc.site`, and the owner's domain (site `domain`).",
-  "- **No site scripts yet**; later each runs sealed in its own box (a calculator, quiz or chart). Say so when asked: no analytics, chat bubbles, cookie banners or third-party scripts. Do sticky headers, menus and dark mode in CSS.",
+  "- **No site scripts yet**; later each runs sealed in its own box (a calculator, quiz or chart). Tell the person when asked: no analytics, chat bubbles, cookie banners or third-party scripts. Do sticky headers, menus and dark mode in CSS.",
 ].join("\n");
 
 /** Whether this connection can see a website folder in the survey, wherever it is nested (`survey.jobs`). */
