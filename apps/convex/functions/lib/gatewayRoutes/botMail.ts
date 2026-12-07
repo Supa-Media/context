@@ -6,7 +6,8 @@
  * What a caller holding only that secret can do here: make a bot that already has a webhook in that workspace hear
  * "mail arrived" for a path under its area's `mail/`, "a routine is due" (`type: "routine"`) for a path under its
  * area's `routines/`, or "you were tagged in a comment" (`type: "comment"`) on a note path and a thread id, within the
- * bot's hourly allowance, or "asks wait for you unread" (`type: "wake"`), naming nothing but the bot. It reads nothing back: no
+ * bot's hourly allowance, or "asks wait for you unread" (`type: "wake"`), naming nothing but the bot, or "new answers
+ * on a form whose playbook names you" (`type: "form"`), naming the form's own files and row ids. It reads nothing back: no
  * address, no key, no note. See `functions/botHooks.ts`.
  */
 
@@ -40,6 +41,8 @@ export async function gatewayBotMailHandler(ctx: ActionCtx, body: Record<string,
   // A wake (agent mail v2, change 9: `apps/mcp/src/workspaceStore/botWake.js`): asks waited unread past their first
   // call. It names the bot only: no area, note or thread, so it can point the bot at nothing its own check won't.
   if (said === "wake") return await wakeHandler(ctx, body);
+  // A form's new answers for a bot its playbook names (`apps/mcp/src/workspaceStore/formRows.js`): ids only.
+  if (said === "form") return await formHandler(ctx, body);
   const type = said === "routine" ? "routine" : said === "comment" ? "comment" : "mail";
   const fields = {
     workspaceId: stringField(body, "workspaceId"),
@@ -74,6 +77,52 @@ async function wakeHandler(ctx: ActionCtx, body: Record<string, unknown>): Promi
     workspaceId: cleared.workspaceId,
     bot,
     payload: { type: "wake", workspace: cleared.workspace, bot, from: "context" },
+  });
+  return json(result);
+}
+
+/** A form answer's row id as the object sends it (`formRows.js`): a response id or a row number. */
+const FORM_ROW_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const FORM_MAX_ROWS = 500;
+
+/**
+ * `{ workspaceId, bot, type: "form", note, form, csv, rows, kinds, batched }` → `{ ok, status }`: the bot a form's
+ * playbook names hears which rows arrived. The paths are held to the one shape a form wake has
+ * (`forms/<name>/<name>.md`, `.csv`, `.playbook.md`), so a caller holding the gateway's secret can point a bot only
+ * at a form's own three files; the rows are ids, never values.
+ */
+async function formHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
+  const workspaceId = stringField(body, "workspaceId");
+  const bot = stringField(body, "bot");
+  const note = stringField(body, "note");
+  const form = stringField(body, "form");
+  const csv = stringField(body, "csv");
+  const rows = Array.isArray(body.rows) ? body.rows : null;
+  const kinds = Array.isArray(body.kinds) ? body.kinds : [];
+  if (workspaceId === null || bot === null || note === null || form === null || csv === null || rows === null) return json({ ok: false, status: 0, hook: false });
+  const name = /^forms\/([A-Za-z0-9][A-Za-z0-9 ._-]{0,119})\/\1\.playbook\.md$/.exec(note)?.[1] ?? null;
+  if (name === null || name.includes("..") || form.slice(form.lastIndexOf("/") + 1) !== `${name}.md` || csv !== `forms/${name}/${name}.csv` || form.length > 512) {
+    return json({ ok: false, status: 0, hook: false });
+  }
+  if (rows.length < 1 || rows.length > FORM_MAX_ROWS || !rows.every((id) => typeof id === "string" && FORM_ROW_ID.test(id))) return json({ ok: false, status: 0, hook: false });
+  const cleared = await ctx.runMutation(internal.functions.botHooks.authorizeObjectMail, { workspaceId, bot, area: "", note, from: "form", type: "form" });
+  if (cleared === null) return json({ ok: false, status: 0, hook: false });
+  const result = await ctx.runAction(internal.functions.botHooks.callBotHook, {
+    workspaceId: cleared.workspaceId,
+    bot,
+    payload: {
+      type: "form",
+      workspace: cleared.workspace,
+      bot,
+      from: "form",
+      area: "",
+      note,
+      form,
+      csv,
+      rows: rows as string[],
+      kinds: rows.map((_, index) => (kinds[index] === "changed" ? "changed" : "added")),
+      batched: body.batched === true,
+    },
   });
   return json(result);
 }

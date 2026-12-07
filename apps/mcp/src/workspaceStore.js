@@ -274,7 +274,8 @@ export class WorkspaceStore {
     store.botMail = botMail;
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
     store.bugRoutes = bugRoutes(sql, { env: this.env, facts: store.facts, bots: routines.bots, rows, objects, areasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null });
-    formRows = formRowsWatch(sql, { rows, objects, env: this.env, arm: () => this.tex().arm() });
+    // A playbook's `handler:` may name bots: they are called through their webhooks the way mail calls them.
+    formRows = formRowsWatch(sql, { rows, objects, env: this.env, facts: store.facts, bots: () => routines.bots, tell: tellBot, arm: () => this.tex().arm() });
     store.formRows = formRows;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
     // waited in their mail queue before comments had their own are moved here once.

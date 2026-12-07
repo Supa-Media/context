@@ -46,6 +46,7 @@ import { isNodesOperation, runNodesOperation } from "../nodes/run";
 import { isTreeRead, treeReadAnswer } from "../nodes/treeReads";
 import { TreeUnbound } from "../nodes/treeGate";
 import { attachQueueMove, isMoveOperation, pendingMovesLookup, runMoveOperation } from "../nodes/moveBarrier";
+import { watchSheetSaves } from "../formWakeHandOver";
 import { attachPlacesFollower } from "../nodes/followPlaces";
 import { attachTreeListing } from "../nodes/treeNames";
 import { jobLens } from "./jobLens";
@@ -557,6 +558,7 @@ export async function runFileOperationHandler(
   attachTreeListing(ctx, args.workspaceId, listing.store);
   await attachArrivalAccess(ctx, args, listing.store);
   const followPlaces = attachPlacesFollower(ctx, args.workspaceId, listing.store);
+  const sheetSaves = watchSheetSaves(listing.store as never, args.operation.kind); // reach the form wake (`../formWakeHandOver.ts`)
   // Where Tex's folder is before this runs: a move or trash may take it out of reach (see `routinePathsTouched`).
   const texBefore = mayRelocateRoutines(args.operation as FileOperation) ? await texFolderOf(ctx, args.workspaceId) : null;
   // An operation that may narrow tells the workspace's object first (`../rowWatch/objectFirst.ts`).
@@ -580,7 +582,7 @@ export async function runFileOperationHandler(
     },
     args.workspaceId,
   ));
-  const result = await (RELOCATING_OPERATIONS.has(args.operation.kind) ? asRelocation(store, operate) : operate()).catch(rethrowUnreadable);
+  const result = await sheetSaves.after<Awaited<ReturnType<typeof operate>>>(ctx, args.workspaceId, (RELOCATING_OPERATIONS.has(args.operation.kind) ? asRelocation(store, operate) : operate()).catch(rethrowUnreadable));
 
   // Website rows are a derivative of bucket bytes: mark them stale after the
   // canonical write lands. Best effort; the periodic reconciler repairs a miss.

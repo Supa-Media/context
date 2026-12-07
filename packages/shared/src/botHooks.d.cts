@@ -1,7 +1,7 @@
 /** Types for `botHooks.cjs`; see that file for the reasons. */
 
 export interface HookPayload {
-  type: "test" | "mail" | "routine" | "comment" | "wake";
+  type: "test" | "mail" | "routine" | "comment" | "wake" | "form";
   workspace: string;
   bot: string;
   from: string;
@@ -14,6 +14,12 @@ export interface HookPayload {
   topic?: string;
   /** A `comment` call's comment key (`<thread>|<author>|<at>`), also its `Idempotency-Key`. */
   comment_id?: string;
+  /** A `form` call's form note, its answers sheet, the row ids that arrived (never their values), and how each arrived. */
+  form?: string;
+  csv?: string;
+  rows?: string[];
+  kinds?: ("added" | "changed")[];
+  batched?: boolean;
   at?: number;
 }
 

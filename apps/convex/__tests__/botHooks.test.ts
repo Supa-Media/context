@@ -200,6 +200,47 @@ describe("a bot's webhook", () => {
     expect(seen).toHaveLength(1);
   });
 
+  test("a form's new answers reach the bot its playbook names: the form's three files and row ids, never a value", async () => {
+    // Dev, 2026-12-07: the playbook and waking work for any bot connected to Context, not only Tex.
+    const seen = stubNet();
+    const { t, ana, supa } = await world();
+    await asUser(t, ana).action(api.functions.botHooks.setBotHook, { workspaceId: supa, bot: "finance", address: HOOK, signingKey: KEY });
+    const call = {
+      workspaceId: supa,
+      bot: "finance",
+      type: "form",
+      from: "form",
+      area: "",
+      note: "forms/serve/serve.playbook.md",
+      form: "website/serve.md",
+      csv: "forms/serve/serve.csv",
+      rows: ["r-0000aaaa", "r-0000bbbb"],
+      kinds: ["added", "added"],
+      batched: false,
+    };
+    expect(await (await gatewayPost(t, "/gateway/bots/mail", call)).json()).toEqual({ ok: true, status: 200 });
+    const sent = JSON.parse(seen[0]!.body);
+    expect(Object.keys(sent).sort()).toEqual(["area", "at", "batched", "bot", "csv", "form", "from", "instructions", "kinds", "note", "rows", "type", "workspace"]);
+    expect(sent).toMatchObject({ type: "form", workspace: "@supa-bots", bot: "finance", from: "form", note: call.note, form: call.form, csv: call.csv, rows: call.rows });
+    expect(sent.instructions).toContain(RELAY_PROMPT);
+    expect(sent.instructions).toContain('fetch { context: "@supa-bots", id: "forms/serve/serve.csv" }');
+    expect(seen[0]!.headers.get("idempotency-key")).toBe("form:forms/serve/serve.csv:r-0000aaaa,r-0000bbbb");
+    // Any path but a form's own files, a row that is not an id, no rows, or a bot with no webhook: nobody.
+    for (const odd of [
+      { note: "areas/finance/mail/kim.md" },
+      { note: "forms/serve/other.playbook.md" },
+      { note: "forms/../serve/serve.playbook.md" },
+      { csv: "forms/serve/other.csv" },
+      { form: "website/other.md" },
+      { rows: ["Ada Lovelace, 555-0100"] },
+      { rows: [] },
+      { bot: "payroll" },
+    ]) {
+      expect(await (await gatewayPost(t, "/gateway/bots/mail", { ...call, ...odd })).json(), JSON.stringify(odd)).toEqual({ ok: false, status: 0, hook: false });
+    }
+    expect(seen).toHaveLength(1);
+  });
+
   test("a wake names only the bot, from Context itself, and reaches only a bot with a webhook", async () => {
     // Agent mail v2, change 9 (Seyi, 2026-12-05): an ask still unread after its first call wakes its bot once more.
     const seen = stubNet();
