@@ -101,14 +101,28 @@ const word = (value) => (typeof value === "string" && value.trim() !== "" ? valu
  * most project notes name their owning bot by its card's name, not by an `@handle`.
  */
 export function noteOwner(store, props, botOf = () => null) {
-  const said = word(props?.owner);
-  if (said !== null && /^@[a-z0-9][a-z0-9._-]{0,63}$/i.test(said)) return said.toLowerCase();
-  if (said !== null && !said.startsWith("@")) {
-    const bot = botOf(mailJoinName(said));
-    if (typeof bot === "string" && bot !== "") return bot;
+  return noteOwners(store, props, botOf)[0] ?? null;
+}
+
+/**
+ * Every owner a note's `owner:` list names, each as `noteOwner` answers one: a project with two owners (`owner: [@ada,
+ * Grok Bot]`) tells both of a new thread (Seyi, 2026-12-07: "comments go to the project owners inbox").
+ * One line is one owner, as the app's `ownersOf` reads it. Names no person or card answers to are left out; with none left, a personal workspace's own person, else nobody.
+ */
+export function noteOwners(store, props, botOf = () => null) {
+  const raw = props?.owner;
+  const words = (Array.isArray(raw) ? raw : [raw]).map(word).filter((each) => each !== null);
+  const found = [];
+  for (const said of words) {
+    if (/^@[a-z0-9][a-z0-9._-]{0,63}$/i.test(said)) found.push(said.toLowerCase());
+    else if (!said.startsWith("@")) {
+      const bot = botOf(mailJoinName(said));
+      if (typeof bot === "string" && bot !== "") found.push(bot);
+    }
   }
+  if (found.length > 0) return [...new Set(found)];
   const own = ownerHandle(store);
-  return own === null ? null : `@${own}`;
+  return own === null ? [] : [`@${own}`];
 }
 
 /** A note's front matter, read from its facts, or null. Read here, unfiltered: nothing of it is handed to a reader. */

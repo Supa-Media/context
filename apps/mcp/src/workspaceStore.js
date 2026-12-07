@@ -57,7 +57,7 @@ import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
 import { docAsksWatch } from "./workspaceStore/docAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
-import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
+import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
@@ -290,7 +290,7 @@ export class WorkspaceStore {
       pings,
       reach: {
         sees: (who, path) => handleSees(store, pings, who, path),
-        owner: (path, botOf) => noteOwner(store, propsOf(store.facts, path), botOf),
+        owner: (path, botOf) => noteOwners(store, propsOf(store.facts, path), botOf),
         delegateOf: (who) => delegateOf(routines.bots, store.facts, () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null, who),
       },
       tell: (message) => void tellBot(message),

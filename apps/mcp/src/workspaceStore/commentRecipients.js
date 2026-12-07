@@ -23,7 +23,7 @@ import { isPerson, whoKey } from "./commentPings.js";
 
 /**
  * @param {{
- *   author: string, first: boolean, tags: string[], earlier: string[], holders: string[], owner: string | null,
+ *   author: string, first: boolean, tags: string[], earlier: string[], holders: string[], owner: string | string[] | null,
  *   follows: {subscribed: Set<string>, unsubscribed: Set<string>, muted: Set<string>}, thread: string,
  *   botOf: (tag: string) => string | null, sees: (handle: string) => boolean | null, delegateOf: (handle: string) => string | null,
  * }} input
@@ -64,7 +64,8 @@ export function recipientsFor({ author, first, tags, earlier, holders, owner, fo
     }
     add(person, "mention");
   }
-  if ((first || tags.length === 0) && owner !== null) add(whoKey(owner), "owner");
+  // A note may name several owners (a project's `owner:` list): each is told.
+  if (first || tags.length === 0) for (const each of [owner ?? []].flat()) add(whoKey(each), "owner");
   for (const who of [...earlier, ...holders]) add(whoKey(who), "following");
   for (const who of follows.subscribed) add(who, "subscribed");
   return { to, refused: [...new Set(refused)] };

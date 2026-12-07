@@ -47,6 +47,7 @@ import { PanelProperties } from "./PanelProperties";
 import { ProjectHealthLine, ProjectLinks, type PanelProjectWrites } from "./PanelProjectRows";
 import { ProjectCommentsFor, type ProjectCommentsHost } from "./ProjectComments";
 import { faceFor } from "../taskFace";
+import { ownersOf } from "../taskProps";
 import { projectName } from "../projects/projectFilters";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
@@ -246,6 +247,7 @@ export function TaskPanel(props: TaskPanelProps) {
               source={props.source}
               faceOf={(author) => faceFor(actions, author)}
               phone={props.onBack !== undefined || props.width < PHONE_WIDTH}
+              owners={ownersOf(item.properties)}
             />
           )}
           {/* The rest of the project's fields, folded: a quiet button as the List's Filter is, not a link (Dev2, 2026-12-07). */}

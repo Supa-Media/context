@@ -126,6 +126,11 @@ test("a pin on a mock reaches the bot the note's owner line names, and shows for
   assert.equal(noteOwner(shared, { owner: "@Ada" }, botOf), "@ada");
   // Without a bot directory, as before.
   assert.equal(noteOwner(shared, { owner: "Grok Bot" }), null);
+  // A project with several owners tells each of them (Seyi, 2026-12-07: "comments go to the project owners inbox").
+  const { noteOwners } = await import("../src/workspaceStore/commentReach.js");
+  assert.deepEqual(noteOwners(shared, { owner: ["@Ada", "Grok Bot", "Nobody Here"] }, botOf), ["@ada", "grok-bot"]);
+  assert.deepEqual(noteOwners(shared, { owner: "Grok Bot" }, botOf), ["grok-bot"], "one line is one owner");
+  assert.deepEqual(noteOwners(shared, {}, botOf), [], "a shared note with no owner line tells no owner");
 
   const { save, inbox, told } = world({ owner: "grok-bot" });
   const mock = "# Redesign\n\n```html-preview\n<p>mock</p>\n```\n";
