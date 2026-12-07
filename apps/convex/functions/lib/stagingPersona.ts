@@ -52,13 +52,22 @@ export function stagingBodyIsPersonaOnly(body: Record<string, unknown>, env: Rec
   return persona !== null && bodyNamesOnly(body, persona);
 }
 
+/**
+ * Whether a person key names the persona. `userId` may also be the persona's personal workspace id: the job routes read
+ * a personal workspace's id as its owner (`texJobGrants.ts` `resolveGrantUserId`), and Tex's form wake asks for a grant
+ * that way (`TexRoutines.formRows`), so on staging every form wake was refused before it reached the route.
+ */
+function namesPersonaAsPerson(key: string, value: unknown, persona: StagingIdentity): boolean {
+  return value === persona.userId || (key === "userId" && value === persona.workspaceId);
+}
+
 /** Whether every person, workspace and phone `body` names is `who`'s (or a fictional phone), and it names one. */
 function bodyNamesOnly(body: Record<string, unknown>, persona: StagingIdentity): boolean {
   let named = false;
   for (const [key, value] of Object.entries(body)) {
     if (REFUSED_KEYS.has(key)) return false;
     if (PERSON_KEYS.has(key)) {
-      if (value !== persona.userId) return false;
+      if (!namesPersonaAsPerson(key, value, persona)) return false;
       named = true;
     } else if (WORKSPACE_KEYS.has(key)) {
       if (value !== persona.workspaceId) return false;
@@ -114,7 +123,7 @@ export function stagingBodyNamesPersona(
 /** Whether `body`'s own `subject` key names `persona` (or, for a phone key, a fictional phone). */
 function bodyNamesAs(body: Record<string, unknown>, subject: StagingSubject, persona: StagingIdentity): boolean {
   const value = body[subject];
-  if (PERSON_KEYS.has(subject)) return value === persona.userId;
+  if (PERSON_KEYS.has(subject)) return namesPersonaAsPerson(subject, value, persona);
   if (WORKSPACE_KEYS.has(subject)) return value === persona.workspaceId;
   // Named rather than left as the fallback, so a key added to the union later is refused until it is placed here.
   if (PHONE_KEYS.has(subject)) return typeof value === "string" && FICTIONAL_PHONE.test(value);
