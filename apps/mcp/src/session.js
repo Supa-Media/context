@@ -242,7 +242,7 @@ export function sessionFromPayload(resolved, slug, token) {
     // Tex's staging test account, in the control plane's word (`sessionPayload.js`); the staging doors need it.
     ...(session.texLivePersona === true ? { texLivePersona: true } : {}),
     // And its word that this group chat is staging-only (`sessionPayload.js`); `GatewayStaging` needs it for a group grant.
-    ...(session.texStagingChat === true ? { texStagingChat: true } : {}),
+    ...(session.texStagingChat !== undefined ? { texStagingChat: session.texStagingChat } : {}),
   };
 
   /**

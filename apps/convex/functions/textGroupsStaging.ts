@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { isFictionalPhone } from "./lib/testAccounts";
+import { chatHomeOf } from "./lib/textGroupHome";
 
 export const purge = internalMutation({
   args: {},
@@ -47,12 +48,17 @@ export function stagingChatRowHolds(row: StagingChatRow | null, userId: string):
   return (row.reachGuests ?? []).every((phone: string) => isFictionalPhone(phone));
 }
 
-/** `stagingChatRowHolds` for the chat with this key; no row is not staging-only. */
-export const stagingChatHolds = internalQuery({
+/**
+ * The staging-only chat's home for this key, `{ workspaceId, chatHome }`, when `stagingChatRowHolds`; otherwise null (no
+ * row, not staging-only, or no home yet). The gateway admits the grant only on that one home (`gatewayRoutes/sessions.ts`).
+ */
+export const stagingChatHome = internalQuery({
   args: { groupKey: v.string(), userId: v.string() },
-  returns: v.boolean(),
+  returns: v.union(v.null(), v.object({ workspaceId: v.string(), chatHome: v.string() })),
   handler: async (ctx, { groupKey, userId }) => {
     const row = await ctx.db.query("textGroups").withIndex("by_key", (q) => q.eq("groupKey", groupKey)).first();
-    return stagingChatRowHolds(row, userId);
+    if (row === null || !stagingChatRowHolds(row, userId)) return null;
+    const home = await chatHomeOf(ctx, row._id);
+    return home === null ? null : { workspaceId: home.workspaceId, chatHome: home.folder };
   },
 });

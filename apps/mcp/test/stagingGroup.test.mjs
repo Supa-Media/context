@@ -10,6 +10,10 @@
  * 2. The `homeOnly` row check dropped (any row passes): "a group grant reaching a non-staging chat home…" fails.
  * 3. `normalizeSession` passing `texStagingChat` through as sent: "only the control plane's true…" fails.
  * 4. The developer-list cap removed: "a developer list longer than two shuts the group door" fails.
+ * 5. The home check not comparing `chatHome` to the word's (Bug Basher's gap 1, 2026-12-07): "a staging word for one chat
+ *    on a grant reaching another chat's home is refused" fails.
+ * 6. The setup row checked as any home rather than the word's (gap 2): "a refusal names the check…" fails at "a setup
+ *    row on another chat's home".
  */
 
 import assert from "node:assert/strict";
@@ -31,6 +35,8 @@ const PERSONA = "user_staging_persona ws_staging_persona";
 const CHAT_KEY = "a".repeat(64);
 const HOME = "tex/groups/blue-fox";
 const GROUP = "context_texts_group";
+const WORD = { workspaceId: "ws_staging_pin", chatHome: HOME };
+const OTHER_HOME_TOKEN = `cat_staging_otherhome_${"6".repeat(20)}`;
 
 let restoreS3;
 let restoreControlPlane;
@@ -56,15 +62,17 @@ before(async () => {
   }
   const group = { workspaceId: "ws_staging_pin", role: "editor", clientId: GROUP, texChatId: CHAT_KEY, homeOnly: true, chatHome: HOME, scopes: ["context:read", "context:write"] };
   // The simulator's group: the persona's grant, the control plane's two words, the chat's home and nothing else.
-  await controlPlane.addGrant({ ...group, accessToken: SIM_GROUP_TOKEN, userId: "user_staging_persona", texLivePersona: true, texStagingChat: true });
+  await controlPlane.addGrant({ ...group, accessToken: SIM_GROUP_TOKEN, userId: "user_staging_persona", texLivePersona: true, texStagingChat: WORD });
   // A real group the persona is in: the control plane does not call it staging-only.
   await controlPlane.addGrant({ ...group, accessToken: REAL_GROUP_TOKEN, userId: "user_staging_persona", texLivePersona: true });
   // Somebody else's group grant, even if a word said staging.
-  await controlPlane.addGrant({ ...group, accessToken: OTHER_GROUP_TOKEN, userId: "user_staging_other", texStagingChat: true });
+  await controlPlane.addGrant({ ...group, accessToken: OTHER_GROUP_TOKEN, userId: "user_staging_other", texStagingChat: WORD });
   // The simulator's grant, but reaching another workspace too.
-  await controlPlane.addGrant({ ...group, accessToken: WIDE_GROUP_TOKEN, userId: "user_staging_persona", texLivePersona: true, texStagingChat: true, alsoMemberOf: [{ workspaceId: "ws_staging_other", role: "member" }] });
+  await controlPlane.addGrant({ ...group, accessToken: WIDE_GROUP_TOKEN, userId: "user_staging_persona", texLivePersona: true, texStagingChat: WORD, alsoMemberOf: [{ workspaceId: "ws_staging_other", role: "member" }] });
+  // The staging word for the simulator's chat, on a grant whose one home is another (real) chat's.
+  await controlPlane.addGrant({ ...group, chatHome: "tex/groups/red-owl", accessToken: OTHER_HOME_TOKEN, userId: "user_staging_persona", texLivePersona: true, texStagingChat: WORD });
   // The simulator's grant, but on the pin as a whole rather than the chat's home row.
-  await controlPlane.addGrant({ ...group, homeOnly: undefined, chatHome: undefined, accessToken: PIN_GROUP_TOKEN, userId: "user_staging_persona", texLivePersona: true, texStagingChat: true });
+  await controlPlane.addGrant({ ...group, homeOnly: undefined, chatHome: undefined, accessToken: PIN_GROUP_TOKEN, userId: "user_staging_persona", texLivePersona: true, texStagingChat: WORD });
 });
 after(() => {
   restoreControlPlane?.();
@@ -103,6 +111,10 @@ test("a group grant reaching a non-staging chat home, the pin, or another worksp
   assert.equal((await GatewayStaging.fetch(agent(PIN_GROUP_TOKEN), env(), ctx)).status, 403);
 });
 
+test("a staging word for one chat on a grant reaching another chat's home is refused", async () => {
+  assert.equal((await GatewayStaging.fetch(agent(OTHER_HOME_TOKEN), env(), ctx)).status, 403);
+});
+
 test("every group grant is refused while the persona is unset", async () => {
   const unset = env();
   delete unset.TEX_STAGING_PERSONA;
@@ -125,16 +137,18 @@ test("the door logs each group grant as one word, never an id", async () => {
   for (const line of lines) for (const id of ["user_staging", "ws_staging", CHAT_KEY, HOME]) assert.ok(!line.includes(id), `logged ${id}`);
 });
 
-test("only the control plane's true, beside a group chat, makes a chat staging-only", () => {
+test("only the control plane's whole home, beside a group chat, makes a chat staging-only", () => {
   const raw = { grantId: "g", clientId: GROUP, actorUserId: "user_staging_persona", scopes: [], defaultWorkspaceId: "ws_staging_pin", workspaces: [{ workspaceId: "ws_staging_pin", role: "editor", homeOnly: true, chatHome: HOME }], texChatId: CHAT_KEY };
-  assert.equal(normalizeSession({ ...raw, texStagingChat: true }).texStagingChat, true);
-  for (const value of [undefined, false, "true", 1, {}]) assert.equal(normalizeSession({ ...raw, texStagingChat: value }).texStagingChat, undefined, String(value));
-  assert.equal(normalizeSession({ ...raw, texChatId: undefined, texStagingChat: true }).texStagingChat, undefined, "no chat, no word");
-  assert.equal(normalizeSession({ ...raw, clientId: "context_texts", texStagingChat: true }).texStagingChat, undefined, "not a group client");
+  assert.deepEqual(normalizeSession({ ...raw, texStagingChat: WORD }).texStagingChat, WORD);
+  for (const value of [undefined, true, "true", 1, {}, [], { workspaceId: "ws_staging_pin" }, { chatHome: HOME }, { workspaceId: "", chatHome: HOME }, { workspaceId: "ws_staging_pin", chatHome: "notes/x" }]) {
+    assert.equal(normalizeSession({ ...raw, texStagingChat: value }).texStagingChat, undefined, JSON.stringify(value));
+  }
+  assert.equal(normalizeSession({ ...raw, texChatId: undefined, texStagingChat: WORD }).texStagingChat, undefined, "no chat, no word");
+  assert.equal(normalizeSession({ ...raw, clientId: "context_texts", texStagingChat: WORD }).texStagingChat, undefined, "not a group client");
 });
 
 test("a refusal names the check that failed, and anything unreadable refuses", () => {
-  const ok = { actorClientId: GROUP, actorUserId: "user_staging_persona", texLivePersona: true, texChatId: CHAT_KEY, texStagingChat: true, workspaces: [{ workspaceId: "ws_staging_pin", homeOnly: true, chatHome: HOME }, { workspaceId: "ws_staging_persona" }], setupReach: { workspaceId: "ws_staging_pin", homeOnly: true, chatHome: HOME } };
+  const ok = { actorClientId: GROUP, actorUserId: "user_staging_persona", texLivePersona: true, texChatId: CHAT_KEY, texStagingChat: WORD, workspaces: [{ workspaceId: "ws_staging_pin", homeOnly: true, chatHome: HOME }, { workspaceId: "ws_staging_persona" }], setupReach: { workspaceId: "ws_staging_pin", homeOnly: true, chatHome: HOME } };
   const e = { TEX_STAGING_PERSONA: PERSONA };
   assert.equal(stagingGroupCheckFailed(ok, e), null);
   assert.equal(stagingGroupCheckFailed(ok, {}), "persona_unset");
@@ -146,6 +160,10 @@ test("a refusal names the check that failed, and anything unreadable refuses", (
   assert.equal(stagingGroupCheckFailed({ ...ok, workspaces: [{ workspaceId: "ws_staging_persona" }] }, e), "reaches_other_workspaces", "no home");
   assert.equal(stagingGroupCheckFailed({ ...ok, workspaces: [...ok.workspaces, { workspaceId: "ws_staging_pin", homeOnly: true, chatHome: "tex/groups/red-owl" }] }, e), "reaches_other_workspaces", "two homes");
   assert.equal(stagingGroupCheckFailed({ ...ok, setupReach: { workspaceId: "ws_staging_pin", setupOnly: true } }, e), "reaches_other_workspaces", "the pin's setup");
+  assert.equal(stagingGroupCheckFailed({ ...ok, setupReach: { workspaceId: "ws_staging_pin", homeOnly: true, chatHome: "tex/groups/red-owl" } }, e), "reaches_other_workspaces", "a setup row on another chat's home");
+  assert.equal(stagingGroupCheckFailed({ ...ok, workspaces: [{ workspaceId: "ws_staging_pin", homeOnly: true, chatHome: "tex/groups/red-owl" }] }, e), "reaches_other_workspaces", "another chat's home");
+  assert.equal(stagingGroupCheckFailed({ ...ok, workspaces: [{ workspaceId: "ws_staging_other", homeOnly: true, chatHome: HOME }] }, e), "reaches_other_workspaces", "the home's folder in another workspace");
+  assert.equal(stagingGroupCheckFailed({ ...ok, texStagingChat: true }, e), "not_staging_chat", "a bare true");
   assert.equal(stagingGroupCheckFailed({ ...ok, workspaces: "ws" }, e), "reaches_other_workspaces");
   const trap = new Proxy(ok, { get: (target, key) => { if (key === "workspaces") throw new Error("boom"); return target[key]; } });
   assert.equal(stagingGroupCheckFailed(trap, e), "unreadable");
