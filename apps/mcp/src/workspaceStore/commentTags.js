@@ -113,13 +113,14 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, makers = null
   }
 
   /**
-   * Who made the mock a pin is on, as its signer was recorded: an inline mock by the note and its number, an attached
-   * `.html` artifact by that file's own note. Null where nothing was recorded.
+   * Who made the mock a pin is on, as its signer was recorded: an inline mock by the hash of the HTML the pin was made
+   * on (a pin keeps its `inline:N` when mocks are renumbered, its hash never changes), an attached `.html` artifact by
+   * that file's own note. Null where nothing was recorded.
    */
-  function makerOf(noteId, notePath, embed) {
+  function makerOf(noteId, notePath, pin) {
     if (makers === null) return null;
-    if (/^inline:\d+$/.test(embed)) return makers.of(noteId, embed);
-    const target = htmlMocks.embedPath(notePath, embed);
+    if (/^inline:\d+$/.test(pin.embed)) return makers.of(noteId, `html:${pin.hash}`);
+    const target = htmlMocks.embedPath(notePath, pin.embed);
     const fileId = target === null ? null : rows.byPath?.(target)?.noteId;
     return typeof fileId === "string" && fileId !== "" ? makers.of(fileId, "file") : null;
   }
@@ -174,7 +175,7 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, makers = null
       );
     }
     // Pinned threads, by id, with the mock each is on.
-    const pinned = text.includes("@ pin ") ? new Map(mockPins.parsePins(text).map((pin) => [pin.thread.id, pin.embed])) : new Map();
+    const pinned = text.includes("@ pin ") ? new Map(mockPins.parsePins(text).map((pin) => [pin.thread.id, pin])) : new Map();
     const follows = pings.followsOf(noteId);
     const sees = (who) => (reach === null ? null : reach.sees(who, row.path));
     const delegateOf = (who) => (reach === null ? null : reach.delegateOf(who));

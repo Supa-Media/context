@@ -224,7 +224,11 @@ maker differ. A pin on that mock, inline or an attached `.html` artifact,
 reaches its maker on the owner's terms (a new thread, or a comment that tags
 nobody) and through the same can-read, mute and unsubscribe filters. A mock with
 no maker recorded, made before this or in the app's editor, falls back to the
-note's owner. An agent's pin keeps the names its `mention` tags, as any comment
+note's owner. An inline mock's maker is kept by the hash of its HTML, the hash a
+pin records, so a pin finds its own mock's maker after mocks are added above it
+(a pin keeps its `inline:N`; only the fences renumber). A changed mock at least
+half like a version it replaced is that mock edited and keeps its maker; a mock
+replaced by a different one is its new signer's (Workhorse's review of #438). An agent's pin keeps the names its `mention` tags, as any comment
 does. The tests that fail if this is reversed are in
 `apps/mcp/test/mockMakers.test.mjs`.
 
