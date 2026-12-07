@@ -136,6 +136,12 @@ CONTEXT_BUG_ROUTING = "on"
 # (Dev), after staging's live check saw the wake sent. Anything but "on" turns it off.
 CONTEXT_FORMS_WAKE = "on"
 
+# Forms cut B2 (docs/decisions/websites/agent-tools.md): an owner's or editor's
+# agent may turn the website on for one form (src/tools/notes/siteOn.js). On in
+# production since 2026-12-07, after a day on staging and the last of its cut B
+# conditions (no secret field names, #454). Anything but "on" turns it off.
+CONTEXT_FORMS_SITE_SWITCH = "on"
+
 # Store operations one search may spend (index sync + conditional write +
 # snippet reads). Set ONLY on a worker verifiably on the paid plan: the code's
 # default of 40 fits the free tier's 50-subrequest ceiling, and a raised value
@@ -560,7 +566,7 @@ SEARCH_SUBREQUEST_BUDGET = "600"
 # production.
 CONTEXT_FORMS_WAKE = "on"
 # Forms cut B2: an owner's or editor's agent may turn the website on for one form (`src/tools/notes/siteOn.js`).
-# Staging and previews only; production leaves it unset, so it is off there.
+# As in production.
 CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.
@@ -707,7 +713,7 @@ SEARCH_TEST_SET_RUNS = "off"
 # production.
 CONTEXT_FORMS_WAKE = "on"
 # Forms cut B2: an owner's or editor's agent may turn the website on for one form (`src/tools/notes/siteOn.js`).
-# Staging and previews only; production leaves it unset, so it is off there.
+# As in production.
 CONTEXT_FORMS_SITE_SWITCH = "on"
 # Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
 # production.

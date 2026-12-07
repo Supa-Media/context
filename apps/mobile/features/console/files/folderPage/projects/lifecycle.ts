@@ -8,7 +8,7 @@
  * There is no separate approve step (Seyi, 2026-12-07): a step's approvers sit on the step itself, the
  * project owner owns every step and gets its approvals, and the step is done once each approver approved.
  * Who has approved so far is the `approved` column (names separated by semicolons). The panel's Status
- * section is drawn from this file, behind `projects.lifecycle` (staff), and Approve writes it back
+ * section is drawn from this file, for everyone (Dev2, 2026-12-07: Context ships with no flag held back), and Approve writes it back
  * (`approveStep`); agents edit the same file as any note.
  */
 

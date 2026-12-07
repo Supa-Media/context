@@ -120,6 +120,36 @@ export const NOTIFY_RE = /^(?:owner|@[a-z0-9-]{2,32})$/;
  */
 export const RESERVED_FIELD_NAMES = new Set(["id", "by", "at", "votes"]);
 
+/**
+ * Field names a form may never use, because what they ask for is a secret:
+ * passwords, card numbers and codes, PINs and social security numbers. A form
+ * can be public and drawn on `<workspace>.ctxlc.site`, so a field called
+ * `password` or `card_number` is how a fake sign-in or checkout page would be
+ * built (forms cut B condition 8). Checked on the name's underscore-separated
+ * words, so `pinned` or `cardigan_size` stay allowed.
+ */
+const SECRET_WORDS = new Set([
+  "password",
+  "passwd",
+  "passcode",
+  "pwd",
+  "pin",
+  "ssn",
+  "cvv",
+  "cvv2",
+  "cvc",
+  "iban",
+]);
+const CARD_WORDS = new Set(["number", "num", "no", "credit", "debit", "expiry", "exp", "code"]);
+
+export function isSecretFieldName(name) {
+  const lower = String(name).toLowerCase();
+  if (/password|passwd|creditcard|cardnumber|social_?security/.test(lower)) return true;
+  const words = lower.split("_").filter(Boolean);
+  if (words.some((word) => SECRET_WORDS.has(word))) return true;
+  return words.includes("card") && words.some((word) => CARD_WORDS.has(word));
+}
+
 export const MAX_FIELDS = 24;
 export const MAX_OPTIONS = 24;
 export const MAX_OPTION_LENGTH = 64;
