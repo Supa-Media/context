@@ -71,6 +71,10 @@ export async function runMockPinToolChecks(check, { call, contextStore, storedTe
   const CODEX = "cat_test_comments_codex_00000000000";
   const path = "1-projects/comments/checkout.md";
   const mockPath = "1-projects/comments/checkout.html";
+  // An agent attaches a mock as a `.html` note through write; the retired rule grammar refused every one until 2026-12-07.
+  const attached = await call(CODEX, "write", { path: "1-projects/comments/attached.html", content: MOCK });
+  check("mock pins via MCP: write saves a .html mock", !attached?.isError && (await storedText("1-projects/comments/attached.html")) === MOCK);
+  check("mock pins via MCP: a .html path is still checked for the rule grammar's characters", (await call(CODEX, "write", { path: "1-projects/comments/#bad.html", content: MOCK }))?.isError === true);
   await contextStore.put(mockPath, MOCK);
   await contextStore.put(path, "# Checkout\n\n![[checkout.html]]\n\n```html-preview\n<p>inline</p>\n```\n");
 

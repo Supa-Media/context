@@ -76,6 +76,9 @@ export const UNWRITABLE_PATH_REFUSAL =
  * parser actually does.
  */
 export function writesOneRule(path, visibility = "private") {
+  // The retired grammar names only `.md` and `.csv` notes, so a `.html` mock is read back as the same path ending in
+  // `.md`: the characters before it are what this checks, and every `.html` note was refused here until 2026-12-07.
+  const shaped = typeof path === "string" && /\.html$/i.test(path) ? `${path.slice(0, -5)}.md` : path;
   let parsed;
   try {
     parsed = parsePrivacyManifest(
@@ -89,7 +92,7 @@ export function writesOneRule(path, visibility = "private") {
         "  # none",
         "",
         "note_overrides:",
-        `  ${path}: ${visibility}`,
+        `  ${shaped}: ${visibility}`,
         "```",
         "",
         PRIVACY_RULES_END,
@@ -104,7 +107,7 @@ export function writesOneRule(path, visibility = "private") {
   // which is exactly why reaching past the helper would be a harmless-looking
   // exception, and `__tests__/privacyAccessors.test.ts` exists to have no
   // harmless-looking exceptions to point at.
-  return overrideFor(parsed.overrides, path) === visibility;
+  return overrideFor(parsed.overrides, shaped) === visibility;
 }
 
 /** Record one note's visibility on its row (`setRowTier`). The rows are the only access. */
