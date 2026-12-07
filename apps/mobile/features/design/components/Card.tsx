@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { densityFor } from "../../app/frame";
 import { radii } from "../tokens";
+import { cardShadow, direction } from "../tokens/direction";
 import { useThemedStyles, type Colors } from "../theme";
 
 /**
@@ -82,9 +83,10 @@ export function Grow({
 const makeStyles = (colors: Colors) => StyleSheet.create({
   card: {
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: direction.cards === "shadow" ? "transparent" : colors.line,
     borderRadius: radii.card,
     backgroundColor: colors.surface2,
+    ...(direction.cards === "shadow" ? { boxShadow: cardShadow(isLight(colors.text) ? "dark" : "light") } : null),
     paddingVertical: 17,
     paddingHorizontal: 18,
   },
@@ -104,3 +106,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     minWidth: 0,
   },
 });
+
+/** Whether a colour is a light one: a light ink means a dark world. */
+function isLight(hex: string): boolean {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  return ((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255) > 384;
+}

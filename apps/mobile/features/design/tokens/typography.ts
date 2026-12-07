@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { pointerType } from "./typeScale";
+import { direction } from "./direction";
 
 /**
  * Font families.
@@ -13,7 +14,7 @@ import { pointerType } from "./typeScale";
  */
 const webStack = (primary: string, fallback: string) => `${primary}, ${fallback}`;
 
-export const fonts = {
+const baseFonts = {
   /**
    * The display voice.
    *
@@ -60,6 +61,9 @@ export const fonts = {
     default: Platform.select({ ios: "Menlo", default: "monospace" }),
   }),
 } as const;
+
+/** In a fixture build drawing a style direction (`direction.ts`), its faces on web; otherwise today's. */
+export const fonts = (Platform.OS === "web" ? { ...baseFonts, ...direction.faces } : baseFonts) as typeof baseFonts;
 
 export { pointerType } from "./typeScale";
 
@@ -173,7 +177,7 @@ export const castKeyboardType = {
 
 export type TypeScale = Readonly<Record<keyof typeof pointerType, number>>;
 
-export const touchType: TypeScale = {
+const baseTouchType: TypeScale = {
   label: 11,
   meta: 12,
   ui: 16,
@@ -185,6 +189,8 @@ export const touchType: TypeScale = {
   page: 34,
   display: 46,
 };
+
+export const touchType: TypeScale = direction.type.touch ? { ...baseTouchType, ...direction.type.touch } as TypeScale : baseTouchType;
 
 /**
  * The scale for a density.

@@ -1,6 +1,7 @@
 import { Text as RNText, StyleSheet, type TextProps, type TextStyle } from "react-native";
 import { fonts, leading, pointerType as t, touchType, tracking } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
+import { direction } from "../tokens/direction";
 
 /**
  * Every voice in the application, drawn from the one type scale.
@@ -27,8 +28,7 @@ import { useThemedStyles, type Colors } from "../theme";
  * CSS tracking is in `em` and CSS line-height is a multiplier; React Native
  * wants points for both, so every entry runs its size through `tracking()` /
  * `leading()` rather than carrying a pre-baked magic number.
- */
-const variantsFor = (colors: Colors) => ({
+ */const variantsFor = (colors: Colors) => ({
   /** `.mark` — the wordmark in the top bar. */
   mark: {
     fontFamily: fonts.display,
@@ -368,7 +368,17 @@ const variantsFor = (colors: Colors) => ({
 
 export type TextVariant = keyof ReturnType<typeof variantsFor>;
 
-const makeStyles = (colors: Colors) => StyleSheet.create(variantsFor(colors));
+/** In a style direction that sets labels in mono (`direction.ts`), every uppercase label takes the mono face. */
+function directed(variants: ReturnType<typeof variantsFor>): ReturnType<typeof variantsFor> {
+  if (!direction.monoLabels) return variants;
+  const out: Record<string, object> = {};
+  for (const [name, style] of Object.entries(variants)) {
+    out[name] = (style as { textTransform?: string }).textTransform === "uppercase" ? { ...style, fontFamily: fonts.mono, letterSpacing: 0.4 } : style;
+  }
+  return out as ReturnType<typeof variantsFor>;
+}
+
+const makeStyles = (colors: Colors) => StyleSheet.create(directed(variantsFor(colors)));
 
 export interface ContextTextProps extends TextProps {
   variant?: TextVariant;
