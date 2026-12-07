@@ -131,6 +131,10 @@ describe("model: the artifact's statuses", () => {
     expect(visibleRows(rows, { ...all, ps: "test" }, "").map((r) => r.id)).toEqual(["u_tess"]);
     expect(countOf(rows, "all")).toBe(countOf(rowsOf(base), "all"));
     expect(countOf(rows, "test")).toBe(1);
+    // Its panel says so, and does not offer Archive's "hides them" line: it is hidden already.
+    const html = props(data({ people: withTest }), "u_tess") ?? "";
+    expect(html).toContain("· test user");
+    expect(html).not.toContain("Hides them from People and Growth");
   });
 
   it("names came-from as the artifact does and shows a friend's inviter", () => {
