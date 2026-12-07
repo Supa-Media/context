@@ -219,6 +219,25 @@ test("every required secret the preview environment takes is read by a job bound
   assert.deepEqual(unread, [], "add these to onlyIn without preview");
 });
 
+// The same for variables (2026-12-07): a required variable the preview takes must be read by a
+// preview-bound job and not be one convex-env.mjs sets on a preview itself. Seven that were neither
+// kept the scheduled Secret names check red every day.
+test("every required variable the preview environment takes is read by a job bound to it", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const { EMULATED_GOOGLE } = await import("../packages/sandbox/src/convex-env.mjs");
+  const dir = new URL("../.github/workflows/", import.meta.url);
+  const previewJobs = readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .map((name) => readFileSync(new URL(name, dir), "utf8"))
+    .filter((text) => /^\s+environment: preview\s*$/m.test(text))
+    .join("\n");
+  const unneeded = variablesFor(loadAllowlist(), "preview")
+    .filter(({ required }) => required)
+    .map(({ name }) => name)
+    .filter((name) => name in EMULATED_GOOGLE || !new RegExp(`vars\\.${name}\\b`).test(previewJobs));
+  assert.deepEqual(unneeded, [], "add these to onlyIn without preview");
+});
+
 // A preview's Google is its emulators: convex-env.mjs sets the OAuth client itself and never copies one.
 test("the preview environment never takes the real Google OAuth client secret", async () => {
   const { EMULATED_GOOGLE } = await import("../packages/sandbox/src/convex-env.mjs");
