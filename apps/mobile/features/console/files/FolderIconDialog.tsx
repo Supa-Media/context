@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { DialogActions } from "../../design/components/Dialog";
-import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { WORKSPACE_ICON_EMOJI, isSingleEmoji } from "@context/shared";
 import { densityFor } from "../../app/frame";
 import { Button } from "../../design/components/Button";
+import { TextField } from "../../design/components/Input";
 import { Text } from "../../design/components/Text";
-import { fonts, pointerType as t, radii, space } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
+import { pointerType as t, radii, space } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import { useCustomEmoji } from "../emoji/context";
 import { EmojiGlyph } from "../emoji/EmojiGlyph";
 import { toFileError } from "./browser";
@@ -102,14 +102,11 @@ export function FolderIconDialog({
   suggest?: (set?: "context") => Promise<string | null>;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont();
   const host = useCustomEmoji();
   const sheet = densityFor(useWindowDimensions().width) === "compact";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
   const [shown, setShown] = useState(EMOJI_PAGE);
   const [tab, setTab] = useState<Tab>(() => openingTab(current));
   // Per tab: `undefined` while Clef is asked, `null` for no suggestion.
@@ -159,7 +156,10 @@ export function FolderIconDialog({
       <Text variant="paneSub" testID="folder-icon-name">
         {note ? displayName(baseName(path)) : folderLabel(baseName(path))}
       </Text>
-      <TextInput
+      <TextField
+        label="Search icons and emoji"
+        labelHidden
+        size="md"
         value={query}
         onChangeText={(next) => {
           setQuery(next);
@@ -167,11 +167,7 @@ export function FolderIconDialog({
         }}
         autoFocus={!sheet}
         placeholder="Search icons and emoji"
-        placeholderTextColor={colors.muted}
         accessibilityLabel="Search icons and emoji"
-        style={[styles.input, focused && styles.inputFocused, fieldFont]}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
         testID="folder-icon-search"
       />
       {query.trim() !== "" ? null : (
@@ -389,17 +385,6 @@ export function sectionsFor(
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    input: {
-      fontFamily: fonts.body,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-    },
-    inputFocused: { borderColor: colors.accent },
     /* A fixed window onto the grid: the dialog is not itself a scroller, so this is the only one. */
     scroll: { maxHeight: 300, minHeight: 120 },
     section: { gap: space.x1, marginBottom: space.x3 },

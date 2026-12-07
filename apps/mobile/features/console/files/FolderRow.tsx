@@ -58,6 +58,8 @@ export function FolderRow({
   nameWidth,
   nameLines = 1,
   title,
+  lead,
+  sub,
 }: {
   row: FileEntry;
   /**
@@ -106,8 +108,12 @@ export function FolderRow({
   nameWidth?: number;
   /** Lines the name may take: two where a list is narrow and the row grows to fit. */
   nameLines?: 1 | 2;
-  /** What to call the row in place of its file name: a ranked project's note heading. Absent, the file name. */
+  /** What to call the row in place of its file name: a ranked project's short name. Absent, the file name. */
   title?: string;
+  /** What leads the row in the chevron's place: a ranked project's "#3" (the approved mock, 2026-12-06). */
+  lead?: ReactNode;
+  /** A second line under the name: a ranked project's owner, percent and date on a phone. Absent, the name stands alone. */
+  sub?: ReactNode;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -173,7 +179,7 @@ export function FolderRow({
     <PressRow
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
-      style={[styles.row, roomy && styles.rowRoomy, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
+      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, (nameLines === 2 || sub !== undefined) && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
       hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
@@ -204,8 +210,10 @@ export function FolderRow({
         Outside the card there is no trailing chevron, so the leading one is
         still the only thing carrying "this is a folder" and it stays.
       */}
-      <View style={styles.chevron}>
-        {picked !== undefined ? (
+      <View style={[styles.chevron, lead !== undefined && styles.lead]}>
+        {lead !== undefined ? (
+          lead
+        ) : picked !== undefined ? (
           /*
             In select mode the glyph slot is the pick mark: a ring, filled with
             a tick when picked. The slot and not a new column, so the names
@@ -268,8 +276,15 @@ export function FolderRow({
           ) : null}
         </View>
       )}
-      {home === null ? (
-        <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
+      {home === null && sub !== undefined ? (
+        <View style={styles.subText}>
+          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={1}>
+            {label}
+          </Text>
+          {sub}
+        </View>
+      ) : home === null ? (
+        <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
           {label}
         </Text>
       ) : (
@@ -442,6 +457,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowHover: { backgroundColor: colors.surface3 },
   /** A projects List row on a pointer: the Areas list's 40-high row (`AreasList.areaRow`), 8 between its marks. */
   rowRoomy: { height: 40, gap: 8 },
+  // A ranked project row: the mock's table pitch, one line a row.
+  rowDense: { height: 36 },
   /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   /**
@@ -474,6 +491,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     draws them, from the Home artboards the owner approved on 2026-09-30.
   */
   rowHome: { height: undefined, minHeight: 52, gap: space.x3, paddingVertical: space.x2 },
+  subText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeTop: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   homeName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },
@@ -491,6 +509,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   picked: { backgroundColor: colors.accent, borderColor: colors.accent },
   /** The chevron gutter, so a file's name lines up with a folder's. */
   chevron: { width: 18, alignItems: "center", justifyContent: "center" },
+  lead: { width: 36, alignItems: "flex-start" },
   /** The arrow as a button: the gutter's own box, so pressing it moves nothing. */
   toggle: { width: 18, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.sm, cursor: "pointer" as never },
   toggleHover: { backgroundColor: colors.lineStrong },
@@ -502,6 +521,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   rowName: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
   /** The Areas list's name: 13 semibold. */
   rowNameRoomy: { fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600" },
+  /** A ranked project's name: the mock's table weight. */
+  rowNameDense: { fontWeight: "500" },
   /** A finished task, in the List: still there, quieter. */
   rowNameDone: { color: colors.chromeMuted },
 

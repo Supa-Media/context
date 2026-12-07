@@ -9,11 +9,11 @@
  */
 
 import { useState } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useFieldFont } from "../../../../design/fieldFont";
-import { fonts, pointerType, radii, space } from "../../../../design/tokens";
+import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import { OwnerFace, StatusDot, type Face } from "../Glyphs";
 import type { StatusTone } from "../StatusPill";
@@ -42,7 +42,6 @@ const toneOf = (project: AreaProject): StatusTone => project.group ?? "unplaced"
 export function PanelProjects({ area, tools, onProblem }: { area: string; tools: PanelProjectsTools; onProblem: (problem: string | null) => void }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const fieldFont = useFieldFont();
   const { projects, attach } = tools;
   const [restOpen, setRestOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -109,12 +108,14 @@ export function PanelProjects({ area, tools, onProblem }: { area: string; tools:
       {attach === undefined ? null : picking ? (
         <View style={styles.pop} testID="area-panel-attach-list">
           {tools.choices.length > SHOWN ? (
-            <TextInput
+            <TextField
+              label="Find a project"
+              labelHidden
+              size="sm"
+              containerStyle={styles.filterField}
               value={filter}
               onChangeText={setFilter}
               placeholder="Find a project"
-              placeholderTextColor={colors.muted}
-              style={[styles.input, fieldFont]}
               autoFocus
               testID="area-panel-attach-filter"
             />
@@ -170,5 +171,5 @@ const makeStyles = (colors: Colors) =>
     addWord: { color: colors.accentText, fontWeight: "600" },
     pop: { marginTop: space.x1, padding: space.x1, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, backgroundColor: colors.surface2, gap: 1 },
     choice: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 28, paddingHorizontal: space.x2, borderRadius: radii.sm },
-    input: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text, height: 28, paddingHorizontal: 8, marginBottom: 2, borderWidth: 1, borderColor: colors.line, borderRadius: radii.sm },
+    filterField: { marginBottom: 2 },
   });

@@ -75,6 +75,7 @@ export async function attachProjects({ store, scope, rules, overrides, area, pro
     const front = frontOf(folder);
     const wrote = await change(front.path, [["area", area]], { create: front.create });
     if (wrote.error) problems.push(wrote.error);
+    else if (wrote.proposed) done.push(`${folder}: not attached yet, the area change waits for a person (${front.path})\n${wrote.proposed}`);
     else done.push(wrote.unchanged ? `${folder}: already serves ${area}` : `${folder}: now serves ${area} (area line in ${front.path})`);
   }
 
@@ -97,6 +98,7 @@ export async function attachProjects({ store, scope, rules, overrides, area, pro
     }
     const wrote = await change(front.path, [["area", null]]);
     if (wrote.error) problems.push(wrote.error);
+    else if (wrote.proposed) done.push(`${folder}: still serves ${said}, the area change waits for a person (${front.path})\n${wrote.proposed}`);
     else done.push(`${folder}: no longer serves ${said}`);
   }
   return { done, problems };

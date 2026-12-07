@@ -42,9 +42,10 @@ import type { FileEntry } from "../types";
 import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
-import { NARROW_BELOW, RANKED_WIDTH, RankedList } from "./projects/RankedList";
+import { NARROW_BELOW, RANKED_PANEL_WIDTH, RANKED_WIDTH, RankedList } from "./projects/RankedList";
 import { columnDropFor } from "./projects/dropPlans";
 import { viewerHandle } from "./projects/rankMoves";
+import { useAgentProposals } from "./projects/useAgentProposals";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
@@ -364,6 +365,8 @@ export function FolderPage({
   const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage || drawsRedesign);
   // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
+  // Agents' pending changes on the Projects List, staff first (`projects.agent-proposals`, Steve Jobs, 2026-12-05).
+  const agentProposals = useAgentProposals(host?.workspaceId ?? null, folder, drawsRedesign);
   const projectWrites = drawsRedesign
     ? { items: projectItems, viewer, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
     : null;
@@ -584,7 +587,9 @@ export function FolderPage({
             onChoose={edit === null ? null : (key, value) => void edit(summary.target, key, value, summary.creates)}
           />
         ) : null}
-        <AboutBlock
+        {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way. */}
+        {ranked ? null : (
+          <AboutBlock
           path={about}
           title={summary?.heading ?? fallbackTitle}
           source={host.source}
@@ -594,8 +599,9 @@ export function FolderPage({
           onReadMore={(path) => (panel.fits ? panel.show(path) : setSheet(path))}
           // The device's copy holds the front note's opening paragraph before the bucket answers.
           hint={summary !== null && summary.target === about ? summary.lede : null}
-        />
-        {isProject ? null : rule}
+          />
+        )}
+        {isProject || ranked ? null : rule}
       </FolderHead>
       {/* Lines that come and go above the list ease in and out rather than shoving it. */}
       <Reveal open={problem !== null || loaded.saving}>
@@ -622,7 +628,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : null} keepMain={rankedMain !== null} style={styles.contents}>
+      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
         ) : seats ? (
@@ -681,7 +687,11 @@ export function FolderPage({
                     pageWidth={pageWidth}
                     statusWords={GROUPS.flatMap((group) => list[group])}
                     doneWords={list.done.map((word) => word.toLowerCase())}
+                    openPath={panel.path}
+                    proposals={agentProposals.view}
+                    say={(message) => host.tasks?.say(message)}
                   />
+                  {agentProposals.link}
                   </View>
                 </View>
               ) : (
@@ -739,7 +749,8 @@ const makeStyles = (colors: Colors) =>
     wide: { alignSelf: "center" },
     // The ranked List starts at the page column's left edge, under the title, and is as wide as its widest row:
     // the name column fits the longest name up to 360, and each row ends at its Updated.
-    rankedWide: { alignSelf: "flex-start" },
+    // The ranked List fills its room up to its widest, its columns at the right edge and the names taking what is left.
+    rankedWide: { alignSelf: "stretch" },
     hidden: { display: "none" },
     // About a short column of cards, so the page does not collapse and grow back.
     waiting: { minHeight: 240 },

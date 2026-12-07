@@ -13,15 +13,16 @@
 
 import { Dialog, DialogActions } from "../design/components/Dialog";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { Button } from "../design/components/Button";
+import { TextField } from "../design/components/Input";
+import { Pill, type PillTone } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
 import { TextLink } from "../design/components/TextLink";
-import { useFieldFont } from "../design/fieldFont";
 import { useThemedStyles, type Colors } from "../design/theme";
 import { pointerType as t, radii } from "../design/tokens";
 import { blocker, describeInvite, dots, sendError, UNDO_SHOWN_MS, type Tone } from "./invites";
@@ -30,7 +31,6 @@ type Notice = { tone: "ok" | "error"; text: string; undo?: Id<"referralInvites">
 
 export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const mine = useQuery(api.functions.referrals.mine, {});
   const send = useMutation(api.functions.referrals.send);
   const cancel = useMutation(api.functions.referrals.cancel);
@@ -109,7 +109,11 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
         </Text>
       ) : (
         <View style={styles.field}>
-          <TextInput
+          <TextField
+            label="Friend's email"
+            labelHidden
+            size="md"
+            containerStyle={styles.emailField}
             value={email}
             onChangeText={setEmail}
             onSubmitEditing={() => void submit()}
@@ -120,7 +124,6 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
             keyboardType="email-address"
             inputMode="email"
             autoFocus
-            style={[styles.input, fieldFont]}
             testID="invite-email"
           />
           <Button
@@ -156,11 +159,7 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
                   </Text>
                   <Text variant="hint">{said.sub}</Text>
                 </View>
-                <View style={[styles.pill, pillTone(styles, said.tone)]}>
-                  <Text variant="mini" style={pillText(styles, said.tone)}>
-                    {said.pill}
-                  </Text>
-                </View>
+                <Pill tone={pillToneOf(said.tone)}>{said.pill}</Pill>
                 {invite.status === "pending" ? (
                   <TextLink
                     label="Cancel"
@@ -183,12 +182,8 @@ export function InviteFriendsDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-function pillTone(styles: Styles, tone: Tone) {
-  return tone === "positive" ? styles.pillPositive : tone === "attention" ? styles.pillAttention : tone === "negative" ? styles.pillNegative : styles.pillNeutral;
-}
-function pillText(styles: Styles, tone: Tone) {
-  return tone === "positive" ? styles.textPositive : tone === "attention" ? styles.textAttention : tone === "negative" ? styles.textNegative : styles.textNeutral;
+function pillToneOf(tone: Tone): PillTone {
+  return tone === "positive" ? "ok" : tone === "attention" ? "warn" : tone === "negative" ? "crit" : "neutral";
 }
 
 const makeStyles = (colors: Colors) =>
@@ -198,19 +193,7 @@ const makeStyles = (colors: Colors) =>
     dotUsed: { backgroundColor: colors.accent },
     dotLocked: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
     field: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    input: {
-      flexGrow: 1,
-      flexBasis: 200,
-      minWidth: 0,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 9,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
+    emailField: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
     blocker: { fontSize: t.ui, color: colors.text2 },
     skeleton: { height: 38, borderRadius: radii.lg, backgroundColor: colors.well },
     notice: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -224,13 +207,4 @@ const makeStyles = (colors: Colors) =>
       borderTopColor: colors.line,
     },
     flex: { flex: 1, minWidth: 0 },
-    pill: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: radii.pill },
-    pillPositive: { backgroundColor: colors.okWash },
-    pillAttention: { backgroundColor: colors.warnWash },
-    pillNegative: { backgroundColor: colors.critWash },
-    pillNeutral: { backgroundColor: colors.well },
-    textPositive: { color: colors.okText },
-    textAttention: { color: colors.warnText },
-    textNegative: { color: colors.critText },
-    textNeutral: { color: colors.muted },
   });

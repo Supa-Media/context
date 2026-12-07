@@ -43,7 +43,8 @@ import type { PropertyChanges } from "../useFolderPage";
 import { PanelBody } from "./PanelBody";
 import { PanelHead } from "./PanelHead";
 import { PanelProperties } from "./PanelProperties";
-import type { PanelProjectWrites } from "./PanelProjectRows";
+import { ProjectHealthLine, ProjectLinks, type PanelProjectWrites } from "./PanelProjectRows";
+import { projectName } from "../projects/projectFilters";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
 import { bodyPath, panelEntry, taskRefOf, type PanelEntry } from "./panelModel";
@@ -138,6 +139,7 @@ export function TaskPanel(props: TaskPanelProps) {
   const snapshot = { folder, notes, paths: props.paths };
   const canAdd = write !== null && perform !== null;
   const isTask = item.status !== "";
+  const project = isTask && props.projects !== undefined && props.projects !== null && parent === null;
   // A tab holds a note: a folder opens its front note, and one with none is not offered a tab.
   const words = bodyPath(ref);
   const onNewTab = nav === null || words === null ? null : () => nav.follow(words, "background");
@@ -156,9 +158,13 @@ export function TaskPanel(props: TaskPanelProps) {
         onClose={onClose}
         {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       />
-      <Text variant="paneTitle" testID="task-panel-title">
-        {item.label}
-      </Text>
+      {/* A project in the redesign is called by its short name, its health under it (the approved mock). */}
+      <View style={styles.title}>
+        <Text variant="paneTitle" testID="task-panel-title">
+          {project ? projectName(item) : item.label}
+        </Text>
+        {project ? <ProjectHealthLine item={item} now={now} /> : null}
+      </View>
       {isTask ? (
         <PanelProperties
           item={item}
@@ -170,6 +176,7 @@ export function TaskPanel(props: TaskPanelProps) {
           projects={props.projects ?? null}
         />
       ) : null}
+      {project ? <ProjectLinks item={item} /> : null}
       {!isTask || entry.subtasks === null ? null : (
         <View style={styles.section}>
           <Text variant="tree" style={styles.head} testID="task-panel-subtasks-head">
@@ -244,6 +251,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // The frame, the width and the scrolling are the peek's (`PanelBeside`).
     panel: { gap: space.x5 },
+    title: { gap: space.x2 },
     section: { gap: 2 },
     head: { color: colors.muted, fontWeight: "600", paddingBottom: space.x1 },
     // Under a task's values and lists, the words start below a rule.

@@ -1,5 +1,6 @@
 import { Pressable, Text as Inline, StyleSheet, View } from "react-native";
 import { Icon } from "../design/components/Icon";
+import { Pill } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
 import { pointerType, radii, space } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../design/theme";
@@ -105,11 +106,9 @@ export function StudioScriptRow({
             {row.verb}
           </Text>
           {marked ? (
-            <View style={styles.badge}>
-              <Text variant="treeMetaMono" style={styles.badgeText} numberOfLines={1}>
-                {changedBy === null ? "changed" : changedBy}
-              </Text>
-            </View>
+            <Pill tone="accent" numberOfLines={1} style={styles.badge}>
+              {changedBy === null ? "changed" : changedBy}
+            </Pill>
           ) : null}
           {onOpen === undefined ? null : <Icon name={open ? "chevronUp" : "pencil"} size={13} />}
         </Pressable>
@@ -149,6 +148,6 @@ const makeStyles = (colors: Colors) =>
     words: { color: colors.text, paddingBottom: space.x2 },
     wordsLine: { flexDirection: "row", alignItems: "center", gap: space.x2, paddingBottom: space.x1 },
     unit: { color: colors.muted },
-    badge: { paddingHorizontal: space.x2, paddingVertical: 2, borderRadius: radii.md, backgroundColor: colors.accentDim, maxWidth: 120 },
-    badgeText: { color: colors.accentText },
+    // A changed-by badge is a short name; it does not run to the row's width.
+    badge: { maxWidth: 120 },
   });

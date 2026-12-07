@@ -13,13 +13,12 @@
 import { reachOf } from "@context/shared/src/botApps.cjs";
 import type { OwnerSearch } from "../../owners";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Dialog, DialogActions } from "../../../../design/components/Dialog";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { fonts, pointerType, radii } from "../../../../design/tokens";
-import { useColors, useScheme, useThemedStyles, type Colors } from "../../../../design/theme";
-import { useFieldFont } from "../../../../design/fieldFont";
+import { useScheme, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { ListNote } from "../../listBlock/model";
 import type { Face } from "../Glyphs";
 import type { PropertyChanges } from "../useFolderPage";
@@ -589,8 +588,6 @@ function baseName(path: string): string {
 /** "Add a sub-area": one name, written as the new folder's `about.md`. */
 export function AddArea({ parent, onAdd, onClose }: { parent: Seat; onAdd: (name: string) => Promise<string | null>; onClose: () => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont();
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -603,12 +600,13 @@ export function AddArea({ parent, onAdd, onClose }: { parent: Seat; onAdd: (name
   };
   return (
     <Dialog title={`Add an area under ${parent.name}`} onClose={onClose} width={380} testID="area-add-dialog">
-      <TextInput
+      <TextField
+        label="Name, e.g. Marketing"
+        labelHidden
+        size="md"
         value={name}
         onChangeText={setName}
         placeholder="Name, e.g. Marketing"
-        placeholderTextColor={colors.muted}
-        style={[styles.input, fieldFont]}
         autoFocus
         onSubmitEditing={() => void submit()}
         testID="area-add-name"
@@ -627,16 +625,6 @@ export function AddArea({ parent, onAdd, onClose }: { parent: Seat; onAdd: (name
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    input: {
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      height: 32,
-      paddingHorizontal: 8,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-    },
     problem: { color: colors.critText },
     muted: { color: colors.muted },
   });

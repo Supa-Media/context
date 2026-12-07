@@ -1,33 +1,55 @@
-import type { ReactNode } from "react";
-import { StyleSheet, View, type ViewStyle } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
+import { Dot } from "./Dot";
+import { FocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
 /**
- * The pill's tones, which are `Dot`'s minus the one a pill has no use for.
+ * The pill's tones: `Dot`'s, word for word.
  *
  * `crit` is here because a refusal drawn in the neutral tone is a refusal that
  * reads as a category: the Plugins list puts "Won't run here" beside "Works
  * through your files", and those are different answers that must not share a
- * chip. `Dot` has carried `crit` since it was written; this is the same
- * vocabulary, not a new one.
+ * chip. `accent` is the brand blue a row already uses for "here, active,
+ * yours" (an invite that is yours, a step that is on); it was drawn by hand in
+ * the places that needed it, at three paddings and two corners
+ * (Standardized UI step 3, pills, Dec 6, 2026).
  */
-export type PillTone = "ok" | "warn" | "crit" | "neutral";
+export type PillTone = "ok" | "warn" | "crit" | "neutral" | "accent";
 
-/** `.pill` — `ok`, `warn`, and `neutral` exactly as the mockup defines them. */
+/**
+ * One pill, chip or badge (Standardized UI step 3, Dec 6, 2026).
+ *
+ * Urkel's component audit found 38 local pills, 11 on this one, each with its
+ * own padding, corner and wash. This is the one look: a capsule with a
+ * hairline in its tone's border colour over its tone's wash, words in the
+ * `pill` type. `dot` puts the 7pt status pip before the words in the same
+ * tone. `onPress` makes it a button (a timing pill that opens where the time
+ * went), with the hairline darkening under a pointer and the focus ring for
+ * the keyboard, and nothing else changing: a pill that can be pressed is
+ * still a pill, not a button wearing a pill's corner.
+ */
 export function Pill({
   tone = "neutral",
   children,
   leading,
+  dot = false,
   dashed = false,
+  onPress,
+  accessibilityLabel,
+  expanded,
+  numberOfLines,
   style,
   testID,
 }: {
   tone?: PillTone;
   children: ReactNode;
-  /** Optional leading element, e.g. a `<Dot />`. */
+  /** Optional leading element, e.g. an icon. For a status pip pass `dot`. */
   leading?: ReactNode;
+  /** The 7pt status pip, in the pill's tone, before the words. */
+  dot?: boolean;
   /**
    * Draw the border dashed rather than solid.
    *
@@ -39,17 +61,60 @@ export function Pill({
    * amber from grey.
    */
   dashed?: boolean;
-  style?: ViewStyle;
+  /** Makes the pill a button. */
+  onPress?: () => void;
+  accessibilityLabel?: string;
+  /** For a pill that opens something under it: whether that is open. */
+  expanded?: boolean;
+  /** Clamp the words, for a pill in a row that must not wrap. */
+  numberOfLines?: number;
+  style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={[styles.base, styles[tone], dashed && styles.dashed, style]} testID={testID}>
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const face = (
+    <>
+      {dot ? <Dot tone={tone} /> : null}
       {leading}
-      <Text variant="pill" style={styles[`${tone}Text` as const]}>
+      <Text
+        variant="pill"
+        style={[styles.words, styles[`${tone}Text` as const]]}
+        {...(numberOfLines === undefined ? {} : { numberOfLines })}
+      >
         {children}
       </Text>
-    </View>
+    </>
+  );
+  const box = [styles.base, styles[tone], dashed && styles.dashed];
+  if (onPress === undefined) {
+    return (
+      <View
+        style={[...box, style]}
+        testID={testID}
+        {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
+      >
+        {face}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      role="button"
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
+      {...(expanded === undefined ? {} : { accessibilityState: { expanded }, "aria-expanded": expanded })}
+      style={[...box, hovered && styles.hovered, style]}
+      testID={testID}
+    >
+      {face}
+      <FocusRing visible={focused} radius={radii.pill} />
+    </Pressable>
   );
 }
 
@@ -64,19 +129,25 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
     alignSelf: "flex-start",
+    maxWidth: "100%",
   },
+  words: { flexShrink: 1, minWidth: 0 },
   ok: { backgroundColor: colors.okWash, borderColor: colors.okBorder },
   warn: { backgroundColor: colors.warnWash, borderColor: colors.warnBorder },
   crit: { backgroundColor: colors.critWash, borderColor: colors.critBorder },
   neutral: { backgroundColor: colors.surface3, borderColor: colors.line },
+  accent: { backgroundColor: colors.accentDim, borderColor: colors.hintBorder },
   /*
     Transparent rather than `surface3`: a dashed border over a filled chip
     reads as a filled chip with a decorated edge, and the point is that this
     one is not filled in.
   */
   dashed: { borderStyle: "dashed", borderColor: colors.lineStrong, backgroundColor: "transparent" },
+  /* Under a pointer only the hairline moves, so the tone still reads. */
+  hovered: { borderColor: colors.lineStrong },
   okText: { color: colors.okText },
   critText: { color: colors.critText },
   warnText: { color: colors.warnText },
   neutralText: { color: colors.text2 },
+  accentText: { color: colors.accentText },
 });

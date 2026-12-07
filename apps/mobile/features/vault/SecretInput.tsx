@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { TextField, type TextFieldProps } from "../design/components/Input";
+import { INPUT_HEIGHT, TextField, type TextFieldProps } from "../design/components/Input";
 import { TextLink } from "../design/components/TextLink";
 import { useThemedStyles } from "../design/theme";
 
@@ -35,7 +35,7 @@ export function SecretInput({
       {props.value ? (
         <TextLink
           label={shown ? "Hide" : "Show"}
-          style={styles.reveal}
+          style={[styles.reveal, { lineHeight: INPUT_HEIGHT[props.size ?? "lg"] }]}
           accessibilityLabel={`${shown ? "Hide" : "Show"} ${revealName}`}
           onPress={() => setShown((value) => !value)}
           testID={`${testID}-reveal`}
@@ -45,11 +45,9 @@ export function SecretInput({
   );
 }
 
-// The reveal sits inside the well, over its right edge; the well's height is
-// its 13pt padding twice plus one line, so 48 centres it. A hint or error
-// under the field would push the well up, so callers put those elsewhere.
-const WELL_HEIGHT = 48;
-
+// The reveal sits inside the well, over its right edge; a line as tall as the
+// well (`INPUT_HEIGHT` for its size) centres it. A hint or error under the
+// field would push the well up, so callers put those elsewhere.
 const makeStyles = () =>
   StyleSheet.create({
     wrap: { position: "relative" },
@@ -58,7 +56,6 @@ const makeStyles = () =>
       position: "absolute",
       right: 14,
       bottom: 0,
-      lineHeight: WELL_HEIGHT,
       paddingVertical: 0,
       textDecorationLine: "none",
     },

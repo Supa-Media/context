@@ -246,6 +246,11 @@ export const oauthTables = {
          * on a grant minted before, which is never reused.
          */
         reachFor: v.optional(v.union(v.literal("asker"), v.literal("chat"), v.literal("home"))),
+        /**
+         * A Lab test chat's grant in one of a developer's own group chats (`lib/textGroupLabSession.ts`, plan step 5):
+         * never reused for a real turn's grant, nor a real one for it (`textGroupHomeOnly.ts` `mintHomeOnlyGrant`).
+         */
+        lab: v.optional(v.literal(true)),
       }),
     ),
     workspaceId: v.id("workspaces"),
