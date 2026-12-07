@@ -198,6 +198,7 @@ const MANAGE = [
   ["connect", "connect_app", { app: "slack" }],
   ["dream_now", "dream_now", {}],
   ["fill_dates", "fill_dates", { after: "a.md" }],
+  ["project_ids", "project_ids", { dry_run: true }],
   ["mail_archive", "mail_archive", { dry_run: true, prefixes: ["areas/devops/mail/"] }],
   ["data_sync", "data_sync", { op: "status", about: "data/status/about.md" }],
   ["area", "set_area", { area: "areas/finance", owner: "Finance", bot: { name: "Finance", whose: "@nora", reach: "webhook" } }],

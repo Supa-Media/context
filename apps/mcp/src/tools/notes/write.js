@@ -6,12 +6,7 @@
 
 import { shrinkRefusal } from "../partialEtag.js";
 import { withActivityHint } from "../../live/activityHint.js";
-import {
-  announceCommittedToPresence,
-  announceWriteToPresence,
-  isConsoleActor,
-  presenceActor,
-} from "../../live/presence.js";
+import { announceCommittedToPresence, announceWriteToPresence, isConsoleActor, presenceActor } from "../../live/presence.js";
 import { writerActor } from "../../live/activityBot.js";
 import {
   byteSize,
@@ -21,10 +16,7 @@ import {
   restoreOpeningDelimiter,
 } from "../../notes/format.js";
 import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
-import {
-  eligible as collaborationEligible,
-  supported as collaborationSupported,
-} from "@context/collaboration";
+import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
@@ -63,6 +55,7 @@ import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { holdProjectFields, sameAsStored } from "../../proposals/gate.js";
+import { projectIdForWrite } from "../../projects/projectIds.js";
 import { heldEtagCurrent, proposedOnly, recordHeld } from "../../proposals/held.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
@@ -436,6 +429,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   if (!sheet && !(storedBody !== null && isEncryptedNote(storedBody))) {
     content = await phase(store, "write_dates", () => datedForWrite(store, path, content, storedBody, Date.now(), stampAsked));
   }
+  // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
+  if (!sheet) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
   // The etag is checked as every tool checks one (`notes/version.js`): a note with editing history hands out its
   // document's `c2.` version, never the stored object's, so a raw comparison sent every held edit on to be written.
   if (holding.held.length > 0 && sameAsStored(storedBody, content) && (await heldEtagCurrent(store, path, existing, storedBody, expectedEtag))) {

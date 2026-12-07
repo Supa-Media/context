@@ -32,6 +32,7 @@ import { toolDreamNow } from "./dreamNow.js";
 import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
 import { toolFillDates } from "./fillDates.js";
+import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
 import { toolDataSync } from "./dataSync.js";
 import { toolManageMembers } from "./members.js";
@@ -394,6 +395,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolTexDev(store, args);
     case "fill_dates":
       return toolFillDates(store, scope, args);
+    case "project_ids":
+      return toolProjectIds(store, scope, args);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
     case "data_sync":

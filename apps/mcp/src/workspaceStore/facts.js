@@ -29,6 +29,7 @@ import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
 import { folderJobsAnswer } from "./jobsAnswer.js";
 import { dateFactAsks } from "./dateFacts.js";
+import { projectIdAsks } from "./projectIdFacts.js";
 import { workspaceMailIndex } from "./mailIndex.js";
 
 /** Paths one props ask names: a folder or list read's in one call (`tree/facts.js` `OBJECT_PROPS_REQUEST_PATHS`). */
@@ -177,6 +178,8 @@ export function workspaceFacts(sql, objects) {
   return {
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
+    // `projectIdNext`, `projectIds`, `projectIdFind`: the workspace's project id counter and its projects (`projectIdFacts.js`).
+    ...projectIdAsks({ sql, notes, parsed, stale, read }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
     ...workspaceMailIndex(sql, objects),
 
@@ -342,7 +345,7 @@ export function workspaceFacts(sql, objects) {
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail"]);
+export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "projectIds", "projectIdFind"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control
