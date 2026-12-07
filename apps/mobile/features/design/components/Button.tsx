@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { direction } from "../tokens/direction";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 import { leading, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
@@ -222,7 +223,7 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   mdLabel: { fontSize: t.ui, lineHeight: leading(t.ui, 1.4) },
   lgLabel: { fontSize: t.lede, lineHeight: leading(t.lede, 1.4) },
 
-  primary: { borderColor: colors.white, backgroundColor: colors.white },
+  primary: direction.primary === "accent" ? { borderColor: colors.accent, backgroundColor: colors.accent } : { borderColor: colors.white, backgroundColor: colors.white },
   danger: { borderColor: colors.crit, backgroundColor: colors.crit },
   primaryLabel: { color: colors.ink },
   primaryHover: { opacity: 0.9 },

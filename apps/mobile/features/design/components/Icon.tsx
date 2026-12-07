@@ -1,6 +1,7 @@
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { useColors } from "../theme";
 import { drawIcon } from "./icons";
+import { direction } from "../tokens/direction";
 import { ICON_NAMES, type IconName } from "./icons/names";
 
 /**
@@ -105,7 +106,7 @@ export { ICON_NAMES, type IconName };
  * either 25% heavier or 25% lighter than a 20pt one from the same set.
  */
 export function strokeFor(size: number): number {
-  return Math.max(1, Math.round(size * 0.09 * 2) / 2);
+  return Math.max(1, Math.round(size * direction.stroke * 2) / 2);
 }
 
 /**

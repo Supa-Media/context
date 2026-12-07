@@ -197,4 +197,13 @@ function pageData(page) {
   };
 }
 
-module.exports = { renderPage, pageData, esc, BLOCK_NAMES: Object.keys(BLOCK_KINDS) };
+/**
+ * One node as HTML, for a renderer that draws some nodes itself and hands the
+ * rest here (the page frame's component renderer, `apps/mobile/page-frame/components/`).
+ */
+function renderNodeHtml(node, { open = new Set(), me = null } = {}) {
+  const boxes = [];
+  return { html: nodeHtml(node, { open, images: null, me }, boxes), boxes };
+}
+
+module.exports = { renderPage, renderNodeHtml, pageData, esc, BLOCK_NAMES: Object.keys(BLOCK_KINDS) };

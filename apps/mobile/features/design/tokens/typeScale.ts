@@ -1,3 +1,5 @@
+import { direction } from "./direction";
+
 // The pointer type scale on its own, with no React Native import, so a sheet
 // that ships in a web view bundle (the editor's, the map's) can take its sizes
 // from the tokens. `typography.ts` re-exports it beside the rest of the type
@@ -30,7 +32,7 @@
  * to fit into is roughly 342pt rather than 640, and a title that wraps to three
  * lines is not emphatic, it is in the way.
  */
-export const pointerType = {
+const basePointerType = {
   /** Uppercase section labels, tracked +0.08em, weight 600. */
   label: 11,
   /** Counts, timestamps, paths, anything a row says about itself. */
@@ -56,3 +58,5 @@ export const pointerType = {
   /** Marketing and first-run only; nothing in the console is this size. */
   display: 40,
 } as const;
+
+export const pointerType = (direction.type.pointer ? { ...basePointerType, ...direction.type.pointer } : basePointerType) as typeof basePointerType;
