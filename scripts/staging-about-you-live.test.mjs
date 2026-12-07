@@ -127,9 +127,9 @@ test("the thread's shape says who sent what, in order, and never a word, host or
 });
 
 test("a preview run texts that preview's Worker, with its own simulator key and deployment", () => {
-  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.acct.workers.dev/", CONVEX_DEPLOY_KEY: "preview:key" };
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev/", CONVEX_DEPLOY_KEY: "preview:key" };
   const target = targetFor(env);
-  assert.deepEqual(target, { origin: "https://context-agent-pr42.acct.workers.dev", preview: "pr42" });
+  assert.deepEqual(target, { origin: "https://context-agent-pr42.fake-sub.workers.dev", preview: "pr42" });
   const chat = previewChatTarget(env, target.preview, "+12125550142");
   assert.deepEqual(chat.dataFlags, ["--preview-name", "pr42"]);
   assert.match(chat.simulatorKey, /^[0-9a-f]{64}$/);
@@ -137,8 +137,8 @@ test("a preview run texts that preview's Worker, with its own simulator key and 
 });
 
 test("a preview run refuses another preview's Worker, a non-main ref and a missing key", () => {
-  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.acct.workers.dev", CONVEX_DEPLOY_KEY: "k" };
-  assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://context-agent-pr43.acct.workers.dev" }), /PREVIEW_AGENT_ORIGIN/);
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev", CONVEX_DEPLOY_KEY: "k" };
+  assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://context-agent-pr43.fake-sub.workers.dev" }), /PREVIEW_AGENT_ORIGIN/);
   assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://tex.context.lc" }), /PREVIEW_AGENT_ORIGIN/);
   assert.throws(() => targetFor({ ...env, PREVIEW_NAME: "staging" }), /PREVIEW_NAME/);
   assert.throws(() => targetFor({ ...env, CONVEX_DEPLOY_KEY: "" }), /CONVEX_DEPLOY_KEY/);
