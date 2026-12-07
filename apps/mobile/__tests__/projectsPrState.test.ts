@@ -43,6 +43,17 @@ describe("prRefsOf", () => {
     ]);
     expect(prRefsOf({ prs: ["other/site#5 (on hold, pending review)"] })[0]).toMatchObject({ written: "Pending review", mark: "held" });
   });
+
+  test("the line as projects/about.md documents it: bare words after each, entries cut at semicolons", () => {
+    // Sabotage: drop the bare words and "shop#371 merged 10:01 AM ET" has no mark.
+    expect(prRefsOf({ repo: "acme/shop", prs: "shop#371 merged 10:01 AM ET; other/site#5 live; #7 open, needs review" })).toEqual([
+      { repo: "acme/shop", number: 371, written: "", mark: "merged" },
+      { repo: "other/site", number: 5, written: "", mark: "live" },
+      { repo: "acme/shop", number: 7, written: "Needs review", mark: "open" },
+    ]);
+    // A number inside the words is not a pull request.
+    expect(prRefsOf({ repo: "acme/shop", prs: "#9 live after 2 runs" }).map((ref) => ref.number)).toEqual([9]);
+  });
 });
 
 describe("stateOf", () => {
