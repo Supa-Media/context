@@ -14,7 +14,6 @@ import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { pointerType, space, touchType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useFieldFont } from "../../../../design/fieldFont";
 import type { MailNoteIO } from "../../../mailPage/MailThread";
 import { personName } from "../../../mailPage/commentInbox";
 import { CommentBox, CommentMessage, MentionPicks } from "../../../mailPage/CommentParts";
@@ -90,7 +89,6 @@ export function ProjectCommentsFor({
 
 export function ProjectComments({ path, io, me, people, faceOf, phone }: ProjectCommentsProps) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont(phone ? touchType.ui : pointerType.ui);
   const [note, setNote] = useState<NoteState | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -293,7 +291,7 @@ export function ProjectComments({ path, io, me, people, faceOf, phone }: Project
             canSend={canSend}
             onSend={() => void send()}
             onSubmit={onSubmit}
-            fieldFont={fieldFont}
+            size={phone ? touchType.ui : pointerType.ui}
             inputTestID="project-comment-input"
             sendTestID="project-comment-send"
           />

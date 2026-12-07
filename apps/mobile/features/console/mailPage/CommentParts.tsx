@@ -11,7 +11,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, TextInput, View, type TextStyle } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { pointerType, radii, space } from "../../design/tokens";
@@ -19,6 +19,7 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { OwnerFace, type Face } from "../files/folderPage/Glyphs";
 import type { MentionRow } from "../files/comments/mentions";
 import { MentionWords } from "./CommentRow";
+import { useFieldFont } from "../../design/fieldFont";
 
 export function CommentMessage({
   face,
@@ -72,7 +73,7 @@ export function CommentBox({
   onSend,
   onSubmit,
   onKeyPress,
-  fieldFont,
+  size,
   inputTestID,
   sendTestID,
 }: {
@@ -85,13 +86,15 @@ export function CommentBox({
   /** Enter: by default the same as Send. */
   onSubmit?: () => void;
   onKeyPress?: (key: string) => void;
-  fieldFont: TextStyle | undefined;
+  /** The words' size where the box is drawn; on a phone it is raised to 16px so the browser does not zoom (`fieldFont.ts`). */
+  size: number;
   inputTestID: string;
   sendTestID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const [focused, setFocused] = useState(false);
+  const fieldFont = useFieldFont(size);
   return (
     <View style={[styles.box, focused && styles.boxFocused]}>
       <TextInput

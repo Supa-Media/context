@@ -15,7 +15,6 @@ import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { follow, markRead, type CommentsAsk } from "../files/comments/commentsRoute";
 import { delegateLabel } from "../files/comments/mentions";
@@ -56,7 +55,6 @@ export function CommentItem({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const fieldFont = useFieldFont(wide ? pointerType.ui : 16);
   const [read, setRead] = useState<Read>({ status: "reading" });
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -253,7 +251,7 @@ export function CommentItem({
           label={`Reply to ${name}`}
           canSend={canSend}
           onSend={() => void write("comment", draft.trim())}
-          fieldFont={fieldFont}
+          size={wide ? pointerType.ui : 16}
           inputTestID="comment-reply"
           sendTestID="comment-send"
         />
