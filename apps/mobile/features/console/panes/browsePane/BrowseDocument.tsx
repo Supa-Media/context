@@ -161,7 +161,7 @@ export function BrowseDocument({
   // A folder row's arrow opens it in place from the tree's own listings (`files/NestedRows.tsx`).
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
-  const commentsHost = useProjectCommentsHost(current?.id, data.viewer, data.visitor !== undefined, people); // `projects.comments`, off
+  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people); // `projects.comments`, off
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null

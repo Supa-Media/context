@@ -5,24 +5,24 @@
  */
 
 import { useMemo } from "react";
-import { useFlag } from "../../../../flags/useFlag";
+import { useFlagWhereConnected } from "../../../../flags/useFlag";
 import type { ProjectCommentsHost } from "../panel/ProjectComments";
 import { useProjectNoteIO } from "./useProjectNoteIO";
 
 export function useProjectCommentsHost(
   workspaceId: string | null | undefined,
-  viewer: { readonly name: string },
+  viewerName: string | undefined,
   visitor: boolean,
   members: readonly { handle?: string; name?: string }[] | undefined,
 ): ProjectCommentsHost | undefined {
-  const on = useFlag("projects.comments");
+  const on = useFlagWhereConnected("projects.comments");
   const io = useProjectNoteIO(workspaceId ?? "");
   return useMemo(
     () =>
       !on || workspaceId == null
         ? undefined
         : // Signed as the viewer's handle; a visitor and a name without one write nothing.
-          { io, me: !visitor && viewer.name.startsWith("@") ? viewer.name : null, members: members ?? [] },
-    [on, workspaceId, io, visitor, viewer.name, members],
+          { io, me: !visitor && viewerName?.startsWith("@") === true ? viewerName : null, members: members ?? [] },
+    [on, workspaceId, io, visitor, viewerName, members],
   );
 }
