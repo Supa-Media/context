@@ -1,5 +1,5 @@
 /**
- * STAGING'S GATEWAY DOOR ADMITS THE SIMULATOR'S GROUP AND NO OTHER (Sayo's yes via Billy, 6:07 PM ET 2026-12-06, six
+ * STAGING'S GATEWAY DOOR ADMITS THE SIMULATOR'S GROUP AND NO OTHER (Sayo via Billy, 2026-12-06, six
  * conditions; `src/http/stagingGroup.js`, `GatewayStaging` in `src/index.js`).
  *
  * Bug Basher's condition-4 tests, held here: a real group's grant is refused, a grant reaching any chat home but a

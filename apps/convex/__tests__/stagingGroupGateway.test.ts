@@ -5,7 +5,7 @@ import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers"
 import { stagingChatRowHolds } from "../functions/textGroupsStaging";
 
 /**
- * THE CONTROL PLANE'S WORD THAT A GROUP CHAT IS STAGING-ONLY (Sayo's yes via Billy, 2026-12-06, six conditions;
+ * THE CONTROL PLANE'S WORD THAT A GROUP CHAT IS STAGING-ONLY (Sayo via Billy, 2026-12-06, six conditions;
  * `functions/textGroupsStaging.ts` `stagingChatHolds`, `lib/gatewayRoutes/sessions.ts`). `GatewayStaging` admits a group
  * grant only on this word (`apps/mcp/src/http/stagingGroup.js`). Fake values only.
  *

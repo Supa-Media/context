@@ -7,7 +7,6 @@ import { v } from "convex/values";
 import { internalQuery } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { isFictionalPhone } from "./lib/testAccounts";
-import type { Doc } from "./_generated/dataModel";
 
 export const purge = internalMutation({
   args: {},
@@ -32,17 +31,20 @@ export const isStagingGroup = internalQuery({
   },
 });
 
+/** The fields of a `textGroups` row this reads. */
+type StagingChatRow = { staging?: true; reachPeople?: readonly string[]; reachGuests?: readonly string[]; sponsorId?: string };
+
 /**
  * Whether a group chat's row is staging-only for `userId` (Sayo's yes via Billy, 2026-12-06, conditions 2 and 3): marked
  * `staging`, every account in it (as of its last turn) and its sponsor that user, and every number without an account a
  * fictional 555-0100 to 555-0199. `GatewayStaging` admits that chat's grant only on this word (`gatewayRoutes/sessions.ts`).
  * Anything else, an unread field included, is not.
  */
-export function stagingChatRowHolds(row: Pick<Doc<"textGroups">, "staging" | "reachPeople" | "reachGuests" | "sponsorId"> | null, userId: string): boolean {
+export function stagingChatRowHolds(row: StagingChatRow | null, userId: string): boolean {
   if (row === null || row.staging !== true) return false;
   if (row.sponsorId !== undefined && row.sponsorId !== userId) return false;
-  if (!(row.reachPeople ?? []).every((person) => person === userId)) return false;
-  return (row.reachGuests ?? []).every((phone) => isFictionalPhone(phone));
+  if (!(row.reachPeople ?? []).every((person: string) => person === userId)) return false;
+  return (row.reachGuests ?? []).every((phone: string) => isFictionalPhone(phone));
 }
 
 /** `stagingChatRowHolds` for the chat with this key; no row is not staging-only. */
