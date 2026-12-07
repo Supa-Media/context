@@ -38,6 +38,7 @@ function person(over: Partial<Person> & Pick<Person, "userId">): Person {
     textingPhones: [],
     joinedAt: Date.UTC(2026, 10, 1),
     archived: false,
+    test: false,
     lastSeenAt: null,
     from: "direct",
     invitedBy: null,

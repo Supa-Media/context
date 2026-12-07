@@ -1,5 +1,9 @@
 # The mobile app and the console
 
+### Test users are marked, never deleted, and kept out of the figures and the mail
+
+See [test-users](./app-and-console/test-users.md).
+
 ### Staff see each account's last 30 days by name, as counts
 
 See [people-activity](./app-and-console/people-activity.md).

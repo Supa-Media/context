@@ -43,6 +43,7 @@ const STATUS_OPTS: Array<[string, string]> = [
   ["invited", "Invited"],
   ["removed", "Removed"],
   ["archived", "Archived"],
+  ["test", "Test users"],
 ];
 const BY_OPTS: Array<[string, string]> = [
   ["new", "Newest first"],

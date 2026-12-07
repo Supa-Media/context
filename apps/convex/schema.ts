@@ -58,6 +58,7 @@ import { emailProofTables } from "./functions/lib/schema/emailProof";
 import { staffSecondFactorTables } from "./functions/lib/schema/staffSecondFactor";
 import { workspaceDomainTables } from "./functions/lib/schema/workspaceDomains";
 import { archivedAccountTables } from "./functions/lib/schema/archivedAccounts";
+import { testAccountTables } from "./functions/lib/schema/testAccounts";
 import { agentTurnTables } from "./functions/lib/schema/agentTurns";
 import { usagePeopleTables } from "./functions/lib/schema/usagePeople";
 import { signupChannelTables } from "./functions/lib/schema/signupChannels";
@@ -171,6 +172,7 @@ const schema = defineSchema({
   ...staffSecondFactorTables,
   ...workspaceDomainTables,
   ...archivedAccountTables,
+  ...testAccountTables,
   ...agentTurnTables,
   ...usagePeopleTables,
   ...signupChannelTables,

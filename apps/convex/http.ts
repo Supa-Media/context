@@ -968,7 +968,7 @@ http.route({ path: "/agent-texts/review-sharing", method: "POST", handler: agent
 /* The Lab in Tex's Worker asks who its caller is, their Tex page and the chats shared with developers (`labWho.ts`). */
 for (const [path, handler] of LAB_WHO_ROUTES) http.route({ path, method: "POST", handler: agentWorkerRoute(handler) });
 http.route({ path: "/agent-texts/lab-export", method: "POST", handler: agentWorkerRoute(retiredLinesExportHandler) }); // retired old-line rows, phones hashed (`retiredLines.ts`)
-export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler, "phone");
+export const agentTextsSetup = agentWorkerRoute(agentTexts.agentTextsSetupHandler); // never staging Tex's: it set fictional numbers up on production (Dev, 2026-12-07; docs/decisions/app-and-console/test-users.md)
 http.route({ path: "/agent-texts/setup", method: "POST", handler: agentTextsSetup });
 http.route({ path: "/agent-texts/ready", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsReadyHandler, "phone") });
 http.route({ path: "/agent-texts/gmail", method: "POST", handler: agentWorkerRoute(agentTexts.agentTextsGmailHandler, "phone") });

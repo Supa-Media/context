@@ -2,7 +2,7 @@
  * People's model: the console's queries turned into the artifact's row model (`everyone()` in
  * `staff-console.html`). Pure, so the page and its test read one definition.
  *
- * A row is an account (`acct`, or `archived`), a waitlist row (`wl`: waiting, let in or removed) or
+ * A row is an account (`acct`, `test` for a test user, or `archived`), a waitlist row (`wl`: waiting, let in or removed) or
  * a referral invite that has not joined (`inv`). `st` is the artifact's status key.
  */
 import type { FunctionReturnType } from "convex/server";
@@ -28,6 +28,8 @@ export type Person = {
   textingPhones: string[];
   joinedAt: number;
   archived: boolean;
+  /** Marked as a test user: out of the list unless "Test users" is picked. */
+  test: boolean;
   /** The newest use of any of this person's grants, active or revoked. */
   lastSeenAt: number | null;
   from: From;
@@ -118,7 +120,7 @@ export type WaitId = WaitRow["id"];
 export type PersonId = Person["userId"];
 export type InviteId = InviteRow["id"];
 
-export type Status = "acct" | "waiting" | "in" | "invited" | "removed" | "archived";
+export type Status = "acct" | "waiting" | "in" | "invited" | "removed" | "archived" | "test";
 export type Kind = "acct" | "wl" | "inv";
 
 export type Row = {
@@ -190,6 +192,7 @@ export const STATUS: Record<Status, [string, string]> = {
   invited: ["Invited", ""],
   removed: ["Removed", ""],
   archived: ["Archived", ""],
+  test: ["Test user", ""],
 };
 
 export const INVITE_TEXT: Record<InviteRow["status"], string> = {
@@ -270,7 +273,7 @@ export function rowsOf(people: ConsolePeople): Row[] {
     out.push({
       id: p.userId,
       k: "acct",
-      st: p.archived ? "archived" : "acct",
+      st: p.archived ? "archived" : p.test ? "test" : "acct",
       name: displayName(p),
       sub: p.name?.trim() ? handleLine({ handle: p.handle, email: p.emails[0] ?? null, phone: p.phone }) : "",
       when: fmtDate(p.joinedAt),
@@ -324,11 +327,14 @@ export function searchText(r: Row): string {
   return [r.name, r.sub, r.why ?? "", r.p ? [r.p.handle, r.p.phone].join(" ") : ""].join(" ").toLowerCase();
 }
 
+/** Rows "Everyone" leaves out: each shows only when its own status is picked. */
+const HIDDEN_FROM_EVERYONE: ReadonlySet<Status> = new Set(["removed", "archived", "test"]);
+
 /** The artifact's filters, in its order: status, came from, answered, never told, then the search words. */
 export function visibleRows(all: Row[], f: Filters, q: string): Row[] {
   const ql = q.toLowerCase();
   return all
-    .filter((r) => (f.ps === "all" ? r.st !== "removed" && r.st !== "archived" : r.st === f.ps))
+    .filter((r) => (f.ps === "all" ? !HIDDEN_FROM_EVERYONE.has(r.st) : r.st === f.ps))
     .filter((r) => f.cf === "all" || r.from === f.cf)
     .filter((r) => f.ans !== "1" || Boolean(r.why))
     .filter((r) => f.told !== "no" || (r.st === "in" && !r.told))
@@ -389,7 +395,7 @@ export function texOn(p: Person, tv: TexView): boolean {
 
 /** The artifact's status counts for the status select. */
 export function countOf(all: Row[], k: string): number {
-  return k === "all" ? all.filter((r) => r.st !== "removed" && r.st !== "archived").length : all.filter((r) => r.st === k).length;
+  return k === "all" ? all.filter((r) => !HIDDEN_FROM_EVERYONE.has(r.st)).length : all.filter((r) => r.st === k).length;
 }
 
 /** What a failed write says: the server's message when it has one. */
