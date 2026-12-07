@@ -99,7 +99,7 @@ describe("test users", () => {
     const fake = await phoneAccount(t, "+12125550177");
     const real = await createUser(t, "ada@example.invalid");
     const out = await t.query(internal.functions.usagePeople.exportRows, { since: Date.now() - 86_400_000 });
-    expect(out.signups.map((row) => row.userId)).toEqual([real]);
+    expect(out.signups.map((row: { userId: string }) => row.userId)).toEqual([real]);
     expect(out.testPeople).toEqual([fake]);
   });
 });

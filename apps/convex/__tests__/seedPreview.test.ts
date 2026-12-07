@@ -102,7 +102,11 @@ describe("seed:preview on an isolated preview", () => {
   test("each texting persona's phone resolves to its own account, and a second run adds no rows", async () => {
     const t = setupTest();
     const first = await t.mutation(internal.functions.seed.preview, {});
-    const links = await t.run(ctx => ctx.db.query("phoneLinks").collect());
+    const allLinks = await t.run(ctx => ctx.db.query("phoneLinks").collect());
+    // The preview's one test user (`seed.ts`) holds a fictional number of its own, and is marked as one.
+    const tester = allLinks.find(link => link.phone === "+12125550190");
+    expect(await t.run(ctx => ctx.db.query("testAccounts").collect())).toEqual([expect.objectContaining({ userId: tester?.userId })]);
+    const links = allLinks.filter(link => link !== tester);
     const byPhone = Object.fromEntries(links.map(link => [link.phone, link.userId]));
     expect(Object.keys(byPhone).sort()).toEqual(["+12125550101", "+12125550102", "+12125550103"]);
     const accounts = new Set(Object.values(byPhone));
