@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { asUser, createUser, drainScheduled, setupTest, type TestConvex } from "./fixtures.helpers";
 import { codeText, newCode } from "../functions/phoneCodes";
@@ -134,6 +134,18 @@ describe("checking it", () => {
     await start(t);
     const second = textedCode();
     if (first !== second) expect(await signIn(t, first)).toBe(false);
+    expect(await signIn(t, second)).toBe(true);
+  });
+
+  test("withdrawing a code Tex did not send leaves a newer attempt's code alone (Pass 19 F-9)", async () => {
+    // Two sign-ins on one phone at once: the first is handed to Tex's line, the second issues its own code, then Tex
+    // says the first did not go. Withdrawing that attempt must not take the second attempt's code with it.
+    const t = setupTest();
+    await held(t);
+    await t.mutation(internal.functions.phoneCodes.issue, { phone: PHONE, codeHash: "hash-first", expiresAt: Date.now() + 60_000 });
+    await start(t);
+    const second = textedCode();
+    await t.mutation(internal.functions.phoneCodes.withdraw, { phone: PHONE, codeHash: "hash-first" });
     expect(await signIn(t, second)).toBe(true);
   });
 
