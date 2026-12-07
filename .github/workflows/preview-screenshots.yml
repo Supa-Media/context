@@ -39,6 +39,7 @@ on:
     types: [completed]
 
 permissions:
+  actions: read
   contents: read
   statuses: write
 
@@ -65,6 +66,7 @@ jobs:
           INPUT_PR: ${{ inputs.pr }}
           INPUT_MATRIX: ${{ inputs.matrix }}
           TITLE: ${{ github.event.workflow_run.display_title }}
+          PREVIEW_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           if [ -n "$INPUT_PR" ]; then
@@ -81,6 +83,15 @@ jobs:
           fi
           BRANCH="${BASH_REMATCH[1]}"
           SHA="${BASH_REMATCH[2]}"
+          # A Preview run succeeds with its deploy job skipped when no pull request was open yet
+          # (a push just before the pull request is opened). Nothing was deployed, so there is no
+          # preview to sign in to: the run that does deploy it starts this workflow again.
+          deployed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select((.name | startswith("Deploy preview")) and .conclusion == "success")] | length')"
+          if [ "$deployed" = "0" ]; then
+            echo "That Preview run deployed nothing (no pull request was open yet); nothing to shoot."
+            echo "run=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // ""')"
           ui=""
           if [ -n "$pr" ]; then

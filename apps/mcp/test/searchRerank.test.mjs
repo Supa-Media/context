@@ -11,10 +11,15 @@
  *   scoreOf leaving `r` outside the path prior             "an archived copy … still ranks below it" fails
  *   fuseEverywhere ignoring rerankScore                    "across workspaces, the reranker's scores rank together" fails
  *   earlyScore ignoring a word hit's score                 "Rerank uses the early scores without a call…" fails
+ * (2026-12-06):
+ *   rowText ignoring a row's lead                           "with leads, Rerank reads each row's title and lead…" fails
+ *   earlyScore keeping a word hit's score beside a lead     "with leads, Rerank reads each row's title and lead…" fails
+ *   readLeads reading past the first `top` rows             "readLeads reads the first rows' leads…" fails
+ *   rowText dropping the matched snippet beside a lead      "with leads, Rerank reads each row's title and lead…" fails
  */
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { RERANK_MODEL, forgetRerankScores, rerankAcross, rerankEntries, rerankScores, rerankText, rerankWordHits } from "../src/search/rerank.js";
+import { RERANK_MODEL, forgetRerankScores, readLeads, rerankAcross, rerankEntries, rerankScores, rerankText, rerankWordHits } from "../src/search/rerank.js";
 import { lowerByPath, mergeLists, scoreOf } from "../src/search/stages.js";
 import { fuseEverywhere } from "../src/search/fuse.js";
 import { FUSE_RANKING } from "../src/search/ranking.js";
@@ -71,11 +76,12 @@ test("an answer out of shape is not used", async () => {
   assert.equal(await rerankScores(ai, "q", ["a", "b"]), null);
 });
 
-test("it reads the title and snippets, capped, and has its four settings", () => {
+test("it reads the title and snippets, capped, and has its five settings", () => {
   assert.equal(rerankText({ key: "x.md", title: "T", snippets: ["s"] }), "T\ns");
   assert.ok(rerankText({ key: "x.md", snippets: ["y".repeat(5000)] }).length <= 2000);
   const node = searchConfig.SEARCH_CONFIG.nodes.find((n) => n.id === "rerank");
-  assert.deepEqual(Object.keys(node.settings).sort(), ["readLate", "rerankChars", "rerankTop", "rerankWeight"]);
+  assert.deepEqual(Object.keys(node.settings).sort(), ["leadChars", "readLate", "rerankChars", "rerankTop", "rerankWeight"]);
+  assert.equal(node.settings.leadChars, 0, "main reads snippets until a bench shows leads win");
   const ids = searchConfig.SEARCH_CONFIG.nodes.map((n) => n.id);
   assert.equal(ids.indexOf("rerank"), ids.indexOf("snippets") + 1, "after the step where every row has text");
 });
@@ -161,4 +167,37 @@ test("Rerank uses the early scores without a call, and with readLate 0 a row nob
   assert.equal(ai.calls.length, 1);
   assert.deepEqual(ai.calls[0].input.contexts.map((c) => c.text), ["M\ns"]);
   assert.equal(late.reranked.early, 2);
+});
+
+test("readLeads reads the first rows' leads in one call to the object, and a store off its object reads each note", async () => {
+  const asked = [];
+  const objectStore = {
+    objectMeaning: {
+      async meaningSnippets(asks, chars) {
+        asked.push({ asks, chars });
+        return { served: true, snippets: Object.fromEntries(asks.map((a) => [a.path, a.path === "c.md" ? null : { title: a.path.toUpperCase(), snippets: ["opens"] }])) };
+      },
+    },
+  };
+  const rows = rowsOf(hits);
+  const out = await readLeads(objectStore, rows, 3, 400);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(asked[0], { asks: ["a.md", "b.md", "c.md"].map((path) => ({ path, chunk: 0 })), chars: 400 });
+  assert.deepEqual(out.map((e) => e.lead?.title ?? null), ["A.MD", "B.MD", null, null], "a note not read, and rows past top, keep no lead");
+  const bodies = { "a.md": "---\ntitle: A\n---\nAlpha opens here and goes on.", "b.md": "# B\nBeta opens." };
+  const bucket = { async get(path) { return bodies[path] ? { text: async () => bodies[path] } : null; } };
+  const read = await readLeads(bucket, rows, 2, 11);
+  assert.deepEqual(read.slice(0, 2).map((e) => e.lead.snippets[0].length <= 11), [true, true]);
+  assert.match(read[0].lead.snippets[0], /^Alpha/);
+  assert.equal(await readLeads(bucket, rows, 2, 0), rows, "leadChars 0 reads nothing");
+});
+
+test("with leads, Rerank reads each row's title and lead, word hits it scored early included", async () => {
+  const early = (key, score) => ({ key, word: { key, title: key, snippets: ["shared words"], rerankScore: score }, meaning: null, w: 0.01, m: 0, title: 0, prior: 1, order: 0 });
+  const rows = [early("a.md", 0.9), early("b.md", 0.1)].map((e) => ({ ...e, lead: { title: e.key, snippets: [`${e.key} opens`] } }));
+  const ai = aiScoring([0.2, 0.8]);
+  const { entries } = await rerankEntries(ai, "q", rows, { ...settings, rerankWeight: 2, readLate: 0 });
+  assert.equal(ai.calls.length, 1, "a lead is read even where the snippet was scored early");
+  assert.deepEqual(ai.calls[0].input.contexts.map((c) => c.text), ["a.md\na.md opens\nshared words", "b.md\nb.md opens\nshared words"], "title, opening, then the matched snippet");
+  assert.deepEqual(entries.map((e) => e.key), ["b.md", "a.md"]);
 });

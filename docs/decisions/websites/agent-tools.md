@@ -144,3 +144,39 @@ The simplification to resist is letting an editor's agent connect a domain
 because it may publish: choosing an address is the owner's call, as minting a
 link is. `controlPlane/siteDomain.test.ts` fails if a member, a stranger or an
 editor connects one, or if the agent's records differ from the screen's.
+
+## An owner's or editor's agent turns a site on for one form (Sayo, 2026-12-04)
+
+Until forms cut B2, only the owner could turn a website on, in the app's
+Website settings. Sayo said yes to B2 with Steve's conditions on 2026-12-04
+("Yes to both B1 and B2 with Steve's conditions"): when a workspace has no
+site, an owner's or editor's agent may turn it on so the form it just built is
+live at `<handle>.ctxlc.site`.
+
+`site: { action: "on", form: "website/<page>.md" }` does that, and nothing
+wider (`apps/mcp/src/tools/notes/siteOn.js`,
+`apps/convex/functions/lib/websites/agentSiteOn.ts`):
+
+- **Off unless the deployment sets `CONTEXT_FORMS_SITE_SWITCH = "on"`.**
+  Staging and previews set it; production leaves it unset until cut B's flag
+  turns on.
+- **Owner or editor, checked in code.** The grant is cleared as an editor's,
+  the file access is asked again at `editor`, and the lifecycle row is written
+  at `editor` only when a form is named. The Settings switch stays owner-only.
+- **A form-only start.** The page must be under `website/`, readable by the
+  caller and carry a form block (the gateway reads it). The website folder
+  must hold nothing else: turning a site on publishes what its folder holds,
+  so anything beside the form goes back to the owner's call in the app. No
+  starter homepage is written. The audit line names the form.
+- **Judged like every widening.** It publishes to anyone, so the sharing judge
+  reads the person's own words for "turn on the website and publish it with
+  the page …" (`privacy/widening.js`); a form-woken turn has no words and is
+  refused.
+
+Taking a site down stays the owner's own action. The simplification to resist
+is letting this switch turn a site on over a folder that already holds pages:
+that publishes notes nobody asked about. `controlPlane/siteOn.test.ts` fails
+if a member's agent turns a site on, if an editor's cannot, if a folder
+holding anything beside the form is turned on, or if a starter page is
+written; `apps/mcp/test/siteOn.test.mjs` fails if the switch works with the
+flag off, for a page with no form, or unjudged.

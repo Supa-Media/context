@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pill } from "../../design/components/Pill";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { jobCount, type HistoryDay, type HistoryLine } from "./historyLines";
@@ -67,9 +68,9 @@ function JobLine({ line, look }: { line: HistoryLine; look: Look }) {
     <View style={styles.jobHead}>
       <T size={look === "page" ? 14 : 15} weight="500">{`${open ? "▾" : "▸"} ${line.text}`}</T>
       {run.state ? (
-        <T size={12} tone={stuck ? "crit" : "muted"} style={[styles.state, stuck ? styles.stateStuck : null]} testID={`tex-history-job-state-${run.key}`}>
+        <Pill tone={stuck ? "crit" : "neutral"} testID={`tex-history-job-state-${run.key}`}>
           {run.state}
-        </T>
+        </Pill>
       ) : null}
       <T size={13} tone="muted">
         {jobCount(run)}
@@ -165,9 +166,15 @@ function Line({ line: given, open, onPress, look = "page", step = false }: { lin
             {line.calls ? `${open ? "▾" : "▸"} ${line.text}` : line.text}
           </T>
           {line.reactions ? (
-            <T size={12} tone="muted" style={look === "page" ? null : styles.pill} testID={`tex-history-reactions-${line.id}`}>
-              {line.reactions}
-            </T>
+            look === "page" ? (
+              <T size={12} tone="muted" testID={`tex-history-reactions-${line.id}`}>
+                {line.reactions}
+              </T>
+            ) : (
+              <Pill tone="neutral" testID={`tex-history-reactions-${line.id}`}>
+                {line.reactions}
+              </Pill>
+            )
           ) : null}
         </View>
       </Pressable>
@@ -213,7 +220,6 @@ const makeStyles = (colors: Colors) =>
     whoFile: { width: 128 },
     stacked: { paddingVertical: 7, gap: 2 },
     whoTime: { flexDirection: "row", gap: 8, alignItems: "baseline" },
-    pill: { alignSelf: "flex-start", marginTop: 2, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radii.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: "hidden" },
     thinking: { fontStyle: "italic" },
     // The wait sits beside the line, never inside it: a button in a button is neither valid nor reachable.
     withPill: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
@@ -223,8 +229,6 @@ const makeStyles = (colors: Colors) =>
     pillPhone: { paddingTop: 7 },
     whoJob: { width: 104 },
     jobHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2 },
-    state: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.muted, overflow: "hidden" },
-    stateStuck: { borderColor: colors.crit },
     steps: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 14, marginBottom: 4 },
     // What a reply answers, quoted above its words like a reply bubble's quote (Dev2, 2026-11-05).
     quote: { borderLeftWidth: 2, borderLeftColor: colors.line, paddingLeft: 8, marginBottom: 4 },

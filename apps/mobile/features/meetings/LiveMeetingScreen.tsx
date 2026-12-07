@@ -8,6 +8,7 @@ import { KeyboardSticky, dismissKeyboard, useKeyboardHeight } from "../design/ke
 import { fonts, layout, leading, pointerType as t, radii, tracking } from "../design/tokens";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../design/theme";
 import { Icon } from "../design/components/Icon";
+import { Pill } from "../design/components/Pill";
 import { Text } from "../design/components/Text";
 import { BackgroundCaptureWarning } from "./components/BackgroundCaptureWarning";
 import { CallAudioWarning } from "./components/CallAudioWarning";
@@ -426,8 +427,6 @@ const KEEPS_AUDIO = Platform.OS !== "web";
  */
 function TranscriptChip({ record }: { record: MeetingRecord }) {
   const snapshot = useMeetingsSnapshot();
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
 
   /*
     A capture failure that happened *to this meeting* outranks the build's
@@ -453,41 +452,32 @@ function TranscriptChip({ record }: { record: MeetingRecord }) {
     snapshot.capture.audio && (KEEPS_AUDIO || (counts?.waiting ?? 0) > 0)
       ? liveAudioLine(counts, snapshot.offline)
       : null;
+  /*
+    One testID per pill, so the words that a test reads carry it: the kept
+    line is `meeting-audio-kept`, and the chip around any other line is
+    `meeting-transcript-chip`.
+  */
   if (kept !== null && (snapshot.offline || snapshot.captureError === null)) {
     return (
-      <View style={[styles.chip, styles.chipWarn]} testID="meeting-transcript-chip">
-        <View style={[styles.pip, { backgroundColor: colors.warn }]} aria-hidden />
-        <Text
-          variant="pill"
-          style={styles.chipWarnText}
-          numberOfLines={2}
-          testID="meeting-audio-kept"
-        >
-          {kept}
-        </Text>
-      </View>
+      <Pill tone="warn" dot numberOfLines={2} testID="meeting-audio-kept">
+        {kept}
+      </Pill>
     );
   }
 
   if (snapshot.captureError !== null) {
     return (
-      <View style={[styles.chip, styles.chipCrit]} testID="meeting-transcript-chip">
-        <View style={[styles.pip, { backgroundColor: colors.crit }]} aria-hidden />
-        <Text variant="pill" style={styles.chipCritText} numberOfLines={1}>
-          {snapshot.captureError}
-        </Text>
-      </View>
+      <Pill tone="crit" dot numberOfLines={1} testID="meeting-transcript-chip">
+        {snapshot.captureError}
+      </Pill>
     );
   }
 
   if (!snapshot.capture.audio) {
     return (
-      <View style={styles.chip} testID="meeting-transcript-chip">
-        <View style={[styles.pip, { backgroundColor: colors.muted }]} aria-hidden />
-        <Text variant="pill" style={styles.chipText} numberOfLines={1}>
-          {snapshot.capture.unavailableReason ?? "Typed notes only"}
-        </Text>
-      </View>
+      <Pill tone="neutral" dot numberOfLines={1} testID="meeting-transcript-chip">
+        {snapshot.capture.unavailableReason ?? "Typed notes only"}
+      </Pill>
     );
   }
 
@@ -496,12 +486,9 @@ function TranscriptChip({ record }: { record: MeetingRecord }) {
     0,
   );
   return (
-    <View style={styles.chip} testID="meeting-transcript-chip">
-      <View style={[styles.pip, { backgroundColor: colors.ok }]} aria-hidden />
-      <Text variant="pill" style={styles.chipText}>
-        {words === 0 ? "Listening" : `Transcribing · ${words.toLocaleString()} words`}
-      </Text>
-    </View>
+    <Pill tone="ok" dot testID="meeting-transcript-chip">
+      {words === 0 ? "Listening" : `Transcribing · ${words.toLocaleString()} words`}
+    </Pill>
   );
 }
 
@@ -514,28 +501,25 @@ function TranscriptChip({ record }: { record: MeetingRecord }) {
  * reserved for the screen that has a path to show.
  */
 function SyncChip({ record, syncing }: { record: MeetingRecord; syncing: boolean }) {
-  const styles = useThemedStyles(makeStyles);
   const colors = useColors();
 
   if (record.rejection !== undefined) {
     return (
-      <View style={[styles.chip, styles.chipCrit]} testID="meeting-sync-chip">
-        <View style={[styles.pip, { backgroundColor: colors.crit }]} aria-hidden />
-        <Text variant="pill" style={styles.chipCritText} numberOfLines={1}>
-          Needs you
-        </Text>
-      </View>
+      <Pill tone="crit" dot numberOfLines={1} testID="meeting-sync-chip">
+        Needs you
+      </Pill>
     );
   }
 
   const label = syncing ? "Syncing" : isSynced(record) ? "Synced" : "Queued on this device";
   return (
-    <View style={styles.chip} testID="meeting-sync-chip">
-      <Icon name="arrowRight" size={12} color={colors.muted} />
-      <Text variant="pill" style={styles.chipText}>
-        {label}
-      </Text>
-    </View>
+    <Pill
+      tone="neutral"
+      leading={<Icon name="arrowRight" size={12} color={colors.muted} />}
+      testID="meeting-sync-chip"
+    >
+      {label}
+    </Pill>
   );
 }
 
@@ -555,13 +539,10 @@ function SyncChip({ record, syncing }: { record: MeetingRecord; syncing: boolean
  * glyph beside a bare "3" is not.
  */
 function Fact({ label, testID }: { label: string; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.fact} testID={testID}>
-      <Text variant="rowSub" style={styles.factText}>
-        {label}
-      </Text>
-    </View>
+    <Pill tone="neutral" testID={testID}>
+      {label}
+    </Pill>
   );
 }
 
@@ -580,24 +561,13 @@ function peopleLabel(count: number): string {
  * person", which is the honest default for a phone on a table.
  */
 function SourceChip({ label, detected }: { label: string; detected: boolean }) {
-  const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
   if (!detected) {
-    return (
-      <View style={styles.fact}>
-        <Text variant="rowSub" style={styles.factText}>
-          In person
-        </Text>
-      </View>
-    );
+    return <Pill tone="neutral">In person</Pill>;
   }
   return (
-    <View style={[styles.fact, styles.factOk]} testID="meeting-source-chip">
-      <View style={[styles.pip, { backgroundColor: colors.ok }]} aria-hidden />
-      <Text variant="pill" style={styles.factOkText}>
-        {label} detected
-      </Text>
-    </View>
+    <Pill tone="ok" dot testID="meeting-source-chip">
+      {label} detected
+    </Pill>
   );
 }
 
@@ -631,20 +601,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     fontWeight: "600",
     color: colors.text,
   },
-  fact: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 28,
-    paddingHorizontal: 11,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface2,
-  },
-  factText: { color: colors.text2 },
-  factOk: { borderColor: colors.okBorder, backgroundColor: colors.okWash },
-  factOkText: { color: colors.okText, fontSize: t.meta },
   chips: {
     flexDirection: "row",
     alignItems: "center",
@@ -653,23 +609,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     paddingBottom: 12,
     flexWrap: "wrap",
   },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 26,
-    maxWidth: "100%",
-    paddingHorizontal: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipText: { color: colors.muted, fontWeight: "500" },
-  chipCrit: { backgroundColor: colors.critWash, borderColor: colors.critBorder },
-  chipCritText: { color: colors.critText },
-  chipWarn: { backgroundColor: colors.warnWash, borderColor: colors.warnBorder, height: undefined, minHeight: 26 },
-  chipWarnText: { color: colors.warnText, flexShrink: 1 },
   callAudio: { marginHorizontal: layout.readingMargin, marginBottom: 12 },
   /*
     The background warning's band, in the quiet tone rather than the warning
@@ -689,7 +628,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   },
   endingText: { color: colors.text2 },
   chipPressed: { opacity: 0.8 },
-  pip: { width: 5, height: 5, borderRadius: 3 },
   /**
    * The bar's own inset, and why it is not 52 any more.
    *

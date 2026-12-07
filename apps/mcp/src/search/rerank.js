@@ -17,6 +17,8 @@
 
 import { unmarked } from "./evidence.js";
 import { ranked } from "./stages.js";
+import { objectMeaningSnippets } from "./meaning/objectMeaning.js";
+import { snippetFromText } from "./meaning/snippet.js";
 
 /** The Workers AI cross-encoder (`@cf/baai/bge-reranker-base`): { query, contexts: [{ text }] } → { response: [{ id, score }] }. */
 export const RERANK_MODEL = "@cf/baai/bge-reranker-base";
@@ -34,8 +36,48 @@ export function rerankText(hit) {
   return text.slice(0, RERANK_MOST_CHARS);
 }
 
-/** A row's text (`stages.js`): a word hit's own, or what `snippets` read for a note only meaning found. */
-const rowText = (entry) => rerankText({ key: entry.key, ...(entry.word ?? entry.read ?? {}) });
+/**
+ * A row's text (`stages.js`): a word hit's own, or what `snippets` read for a note only meaning found. When
+ * `readLeads` laid a lead on (`leadChars` above 0), its note's opening goes between the title and that snippet: the
+ * opening tells near-duplicate siblings apart, and the snippet keeps the passage that answers in a long note whose
+ * answer is far past its opening (search-hard hard-25 and hard-28, 2026-12-06).
+ */
+const rowText = (entry) => {
+  const own = entry.word ?? entry.read ?? {};
+  if (!entry.lead) return rerankText({ key: entry.key, ...own });
+  const snippets = Array.isArray(own.snippets) ? own.snippets : [];
+  return rerankText({ key: entry.key, title: entry.lead.title ?? own.title, snippets: [...(entry.lead.snippets ?? []), ...snippets] });
+};
+
+/**
+ * Each of the first `top` rows with `lead`: its note's title and the first `chars` characters of its body (passage 0,
+ * as `meaning/snippet.js` cuts it), so near-duplicate notes are told apart by how they open, not by the words they
+ * share with the query (Enterprise RAG triage, 2026-12-05). One call to the workspace's object for every row; a store
+ * not on its object reads each note. A row whose note could not be read keeps no lead and is read as before. The rows
+ * are ones the search already found and the person may see (`visible`), so this reads nothing new to them.
+ */
+export async function readLeads(store, entries, top, chars) {
+  if (!Array.isArray(entries) || entries.length < 2 || !(chars > 0)) return entries;
+  const head = entries.slice(0, Math.min(top, entries.length));
+  const paths = head.map((entry) => entry.key);
+  let leads = await objectMeaningSnippets(store, paths.map((path) => ({ path, chunk: 0 })), chars);
+  if (leads === null) {
+    leads = new Map(
+      await Promise.all(
+        paths.map(async (path) => {
+          try {
+            const object = await store?.get?.(path);
+            return [path, object ? snippetFromText(path, await object.text(), 0, chars) : null];
+          } catch {
+            return [path, null];
+          }
+        }),
+      ),
+    );
+  }
+  const wanted = new Set(head);
+  return entries.map((entry) => (wanted.has(entry) && leads.get(entry.key) ? { ...entry, lead: leads.get(entry.key) } : entry));
+}
 
 /**
  * The reranker's scores for `texts`, by index, or null when there is no model or its answer is not one score each.
@@ -109,8 +151,8 @@ function withParts(entries, head, scores, { rerankWeight, rrfK }) {
   );
 }
 
-/** A score the early step (`rerankWordHits`) laid on a row's word hit, or null. */
-const earlyScore = (entry) => (typeof entry.word?.rerankScore === "number" ? entry.word.rerankScore : null);
+/** A score the early step (`rerankWordHits`) laid on a row's word hit, or null; a row with a lead is read by it again. */
+const earlyScore = (entry) => (!entry.lead && typeof entry.word?.rerankScore === "number" ? entry.word.rerankScore : null);
 
 /**
  * Every workspace's rows with the reranker's part, in at most ONE model call: the first `rerankTop` rows of each list
@@ -128,7 +170,8 @@ export async function rerankAcross(ai, query, lists, { rerankTop, rerankWeight, 
   const heads = lists.map((entries) => (Array.isArray(entries) && entries.length >= 2 ? entries.slice(0, Math.min(rerankTop, entries.length)) : []));
   if (heads.every((head) => head.length === 0)) return { lists, reranked: { skipped: "fewer than two notes" } };
   const early = heads.map((head) => head.map(earlyScore));
-  const texts = heads.map((head, w) => head.map((e, i) => (early[w][i] === null && readLate ? rowText(e).slice(0, rerankChars) : null)));
+  // A row with a lead (`readLeads`) is always read: asking for leads is asking for that read, whatever `readLate` says.
+  const texts = heads.map((head, w) => head.map((e, i) => (early[w][i] === null && (readLate || e.lead) ? rowText(e).slice(0, rerankChars) : null)));
   const late = texts.flat().filter((text) => text !== null);
   const known = early.flat().filter((score) => score !== null).length;
   if (late.length + known === 0) return { lists, reranked: { skipped: "no row was read early, and none is read late" } };

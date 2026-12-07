@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Dialog, DialogActions } from "../../design/components/Dialog";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
-import { fonts, pointerType as t, radii } from "../../design/tokens";
-import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { TextField } from "../../design/components/Input";
+import { fonts } from "../../design/tokens";
+import { useThemedStyles, type Colors } from "../../design/theme";
 import {
   ACKNOWLEDGEMENT_CONFIRM,
   ACKNOWLEDGEMENT_PHRASE,
@@ -16,7 +17,6 @@ import {
 import { kdfSupport } from "./kdf";
 import { MINIMUM_PASSPHRASE_LENGTH } from "./passphraseOps";
 import { passphraseStrength } from "./strength";
-import { useFieldFont } from "../../design/fieldFont";
 
 /**
  * The screen that takes a decision nobody can take back.
@@ -58,8 +58,6 @@ export function LockNoteDialog({
   error?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
-  const colors = useColors();
   const support = useMemo(() => kdfSupport(), []);
   const [passphrase, setPassphrase] = useState("");
   const [again, setAgain] = useState("");
@@ -97,12 +95,14 @@ export function LockNoteDialog({
             </Text>
           ))}
 
-          <TextInput
-            style={[styles.input, fieldFont]}
+          <TextField
+            label="Passphrase"
+            labelHidden
+            size="md"
+            style={styles.input}
             value={passphrase}
             onChangeText={setPassphrase}
             placeholder="Passphrase"
-            placeholderTextColor={colors.muted}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
@@ -124,12 +124,14 @@ export function LockNoteDialog({
               {strength.label}
             </Text>
           ) : null}
-          <TextInput
-            style={[styles.input, fieldFont]}
+          <TextField
+            label="Passphrase again"
+            labelHidden
+            size="md"
+            style={styles.input}
             value={again}
             onChangeText={setAgain}
             placeholder="Passphrase again"
-            placeholderTextColor={colors.muted}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
@@ -137,12 +139,14 @@ export function LockNoteDialog({
             textContentType="none"
             accessibilityLabel="Passphrase again"
           />
-          <TextInput
-            style={[styles.input, fieldFont]}
+          <TextField
+            label={`Type ${ACKNOWLEDGEMENT_PHRASE} to confirm`}
+            labelHidden
+            size="md"
+            style={styles.input}
             value={acknowledged}
             onChangeText={setAcknowledged}
             placeholder={`Type "${ACKNOWLEDGEMENT_PHRASE}"`}
-            placeholderTextColor={colors.muted}
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel={`Type ${ACKNOWLEDGEMENT_PHRASE} to confirm`}
@@ -187,16 +191,6 @@ function makeStyles(colors: Colors) {
     body: { marginTop: 12, gap: 12 },
     point: { marginBottom: 4 },
     problem: { color: colors.warnText },
-    input: {
-      fontFamily: fonts.mono,
-      fontSize: t.ui,
-      color: colors.text,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.lg,
-      backgroundColor: colors.well,
-    },
+    input: { fontFamily: fonts.mono },
   });
 }

@@ -247,7 +247,7 @@ function emailWorkerRoute(
 function agentWorkerRoute(
   handler: (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>,
   // The body key this route reads its subject from (none: Tex's staging Worker never reaches it); `developerPhone`: a
-  stagingSubject: StagingSubject | null = null, doors: { developerPhone?: boolean; simulatedGroup?: boolean } = {}, // developer's own phone may too; `simulatedGroup`: the simulator's fictional group (`/agent-texts/group`)
+  stagingSubject: StagingSubject | null = null, doors: { developerPhone?: boolean; simulatedGroup?: boolean; simulatedGroupRow?: boolean } = {}, // developer's own phone may too; `simulatedGroup`: the simulator's fictional group (`/agent-texts/group`); `simulatedGroupRow`: decide's gate and usage for one already let in
 ) {
   return httpAction(async (ctx, request) => {
     const door = (await requestIsFromAgentWorker(request)) ? "production" : (await requestIsFromStagingAgentWorker(request)) ? "staging" : null;
@@ -955,9 +955,9 @@ http.route({ path: "/agent-texts/unlink", method: "POST", handler: agentTextsUnl
 /* A tagged message or a command in a group chat Tex is in (`functions/textGroups.ts`). */
 export const agentTextsGroup = agentWorkerRoute(agentTextGroups.agentTextsGroupHandler, null, { simulatedGroup: true });
 http.route({ path: "/agent-texts/group", method: "POST", handler: agentTextsGroup });
-/* Decide's daily cap and usage when the gateway asks the judge, and a group's chosen style. */
-http.route({ path: "/agent-texts/decide/gate", method: "POST", handler: agentWorkerRoute(textDecideMeter.agentTextsDecideGateHandler) });
-http.route({ path: "/agent-texts/decide/usage", method: "POST", handler: agentWorkerRoute(textDecideMeter.agentTextsDecideUsageHandler) });
+/* Decide's daily cap and usage when the gateway asks the judge (staging: the simulator's group once let in), and a group's chosen style. */
+http.route({ path: "/agent-texts/decide/gate", method: "POST", handler: agentWorkerRoute(textDecideMeter.agentTextsDecideGateHandler, null, { simulatedGroupRow: true }) });
+http.route({ path: "/agent-texts/decide/usage", method: "POST", handler: agentWorkerRoute(textDecideMeter.agentTextsDecideUsageHandler, null, { simulatedGroupRow: true }) });
 /* A group chat's own short sign-in, its home alone, for the judge in Tex's Worker (`lib/textGroupHomeSession.ts`). */
 http.route({ path: "/agent-texts/group/home-session", method: "POST", handler: agentWorkerRoute(agentTextGroups.agentTextsGroupHomeSessionHandler) });
 http.route({ path: "/agent-texts/group/engagement", method: "POST", handler: agentWorkerRoute(textEngagement.agentTextsGroupEngagementHandler) });

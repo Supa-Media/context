@@ -80,7 +80,9 @@ A preview is the quick way to iterate on a code change: open the pull request as
    panel each open and closed, a note open or none, Tex answering while the
    panel folds, at every layout) as delta, and posts a **UI matrix (signed
    in)** status on the pull request that fails when a folded panel still
-   draws itself or the page scrolls sideways.
+   draws itself or the page scrolls sideways. A Preview run that deployed
+   nothing (a push made just before its pull request opened) starts no
+   matrix: there is no preview to sign in to until the run that deploys it.
 5. Sign an AI agent in to drive the preview in its own browser, with no
    mailbox and no new secret:
    - `node packages/sandbox/src/agent-sign-in.mjs keygen` makes a throwaway

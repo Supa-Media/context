@@ -166,30 +166,50 @@ describe("the ranked list", () => {
     const heads = testIds(container, "projects-group-head");
     expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
     const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, ""));
-    expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0])).toEqual(["Alpha", "Bravo", "Charlie", "Echo", "Delta", "foxtrot"]);
+    expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0])).toEqual(["Alpha", "Bravo", "Charlie", "Echo", "Delta", "Foxtrot"]);
   });
 
-  // Steve Jobs, 2026-12-05: a project is called by its note's heading, its file name only when it has none.
-  // Sabotage: FolderRow ignoring `title` draws "alpha", and this fails.
-  test("a row is called by its note's heading, and by its file name when the note has none", async () => {
+  // The approved mock (Dev2, 2026-12-06): a row is the project's short name, never its long heading.
+  // Sabotage: FolderRow ignoring `title` draws "alpha.md", and this fails.
+  test("a row is called by its short name: its file or folder name in words, first letter up", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     const text = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, "") ?? "");
     expect(text.some((each) => each.includes("Alpha"))).toBe(true);
-    expect(text.some((each) => each.includes("alpha"))).toBe(false);
-    expect(text.some((each) => each.includes("foxtrot"))).toBe(true);
+    expect(text.some((each) => each.includes("alpha.md"))).toBe(false);
+    expect(text.some((each) => each.includes("Foxtrot"))).toBe(true);
   });
 
-  test("a health word shows only when it is not on track, and the updated day sits at the end", async () => {
+  // Sabotage: hide the ok pill again and the first "On track" goes missing.
+  test("every row has its health pill, On track included, and Updated says today or Nd", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
-    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["At risk", "Stalled", "Quiet"]);
-    expect(testIds(container, "projects-updated").map((node) => node.textContent)).toContain("3 days ago");
+    expect(testIds(container, "projects-health").map((pill) => pill.textContent)).toEqual(["On track", "At risk", "Stalled", "No update 3d", "No update 20d", "On track"]);
+    expect(testIds(container, "projects-updated").map((node) => node.textContent)).toEqual(["1d", "2d", "1d", "3d", "20d"]);
+    expect(testIds(container, "projects-rank").map((node) => node.textContent)).toEqual(["#1", "#2", "#3", "–", "–", "–"]);
   });
 
-  test("under 880 wide the owner's name and the percent are dropped, the health word kept", async () => {
+  test("the count chips say how many are active, in progress, to do, need attention and not ranked, and each one filters", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    const chips = testIds(container, "projects-counts")[0]!;
+    expect(chips.textContent).toBe("6 active2 in progress2 to do4 need attention3 not ranked");
+    await act(async () => {
+      testIds(container, "projects-count-attention")[0]!.click();
+    });
+    const names = testIds(container, "folder-row").map((row) => row.textContent?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0]);
+    expect(names).toEqual(["Bravo", "Charlie", "Echo", "Delta"]);
+  });
+
+  test("a project's percent is a bar and its number; one with none is a dash", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    expect(testIds(container, "projects-meter")).toHaveLength(1);
+    expect(testIds(container, "projects-percent").map((cell) => cell.textContent)).toEqual(["80%", "—", "—", "—", "—", "—"]);
+  });
+
+  test("under 880 wide the owner, the percent and the date move to a second line under the name, with no bar", async () => {
     windowOf(800);
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 800 }));
-    expect(container.textContent).not.toContain("@ada");
-    expect(container.textContent).not.toContain("80%");
+    const subs = testIds(container, "projects-sub").map((node) => node.textContent ?? "");
+    expect(subs.some((text) => text.includes("@ada") && text.includes("80%"))).toBe(true);
+    expect(testIds(container, "projects-meter")).toHaveLength(0);
     expect(container.textContent).toContain("At risk");
   });
 
@@ -197,6 +217,22 @@ describe("the ranked list", () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     expect(container.textContent).toContain("@ada");
     expect(container.textContent).toContain("80%");
+  });
+
+  test("each project leads with its ring: filled to its percent, the pause mark when stalled, dotted when it has no status", async () => {
+    projectsLook.redesign = true;
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    expect(testIds(container, "status-ring-80")).toHaveLength(1);
+    expect(testIds(container, "status-mark-stalled")).toHaveLength(1);
+    expect(testIds(container, "status-mark-unset")).toHaveLength(1);
+    expect(container.querySelector('[data-testid^="status-dot-"]')).toBeNull();
+    expect(container.querySelector('[aria-label="in progress, 80%"]')).not.toBeNull();
+  });
+
+  test("outside the Projects page a row keeps the plain status dot", async () => {
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
+    expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-dot-"]')).not.toBeNull();
   });
 
   test("a filter that matches nothing says so", async () => {
@@ -265,11 +301,11 @@ describe("the rank marker and its Undo", () => {
     expect(Object.fromEntries(plan.plan.steps[0].changes)).toMatchObject({ priority: "5", "ranked-by": "@ada", "ranked-from": "3" });
   });
 
-  test("on a phone the marker's words are dropped and only Undo is kept, beside the health word", async () => {
+  test("on a phone the marker keeps its words and its Undo, on the line under the name", async () => {
     windowOf(800);
     const performMany = jest.fn<(planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>>(async () => null);
     const container = await mount(() => list(performMany, true, 800));
-    expect(container.textContent).not.toContain("changed rank");
+    expect(testIds(container, "projects-rank-mark")).toHaveLength(1);
     expect(testIds(container, "projects-undo-rank").map((node) => node.textContent)).toEqual(["Undo"]);
   });
 });

@@ -278,7 +278,10 @@ test("about: tools lists the six tools, every action of write, manage and send, 
   for (const action of ["save", "comment", "remember", "save_session", "move", "move_many", "share_link", "api"]) {
     assert.ok(text.includes(`  - ${action} — `), `${action} is listed`);
   }
-  assert.ok(text.includes("## Fetch ids") && text.includes("`meetings:`") && !text.includes("proposals:"));
+  // `proposals:` left with the whole-note queue (2026-11-03) and came back as an agent's own held project fields
+  // (2026-12-05, `docs/decisions/gateway-protocol/agent-proposals.md`); the queue's own tools stay gone.
+  assert.ok(text.includes("## Fetch ids") && text.includes("`meetings:`") && text.includes("`proposals:`"));
+  assert.ok(!text.includes("list_proposals") && !text.includes("review_proposal"));
   assert.ok(text.includes("`write` takes a note's `path`, `content` and `expected_etag` at the top level"));
 });
 

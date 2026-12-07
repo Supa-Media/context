@@ -27,13 +27,14 @@
  */
 
 import { Dialog, DialogActions } from "../../../design/components/Dialog";
+import { TextField } from "../../../design/components/Input";
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Menu } from "../../../design/components/Menu";
 import { Text } from "../../../design/components/Text";
-import { fonts, pointerType, radii, space } from "../../../design/tokens";
+import { space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import type { MenuItem } from "../menu";
 import { groupLabel } from "../listBlock/words";
@@ -41,7 +42,6 @@ import { ChooseGroup } from "./ChooseGroup";
 import { GROUPS, GROUP_LABELS, moveStatus, placeStatus, type StatusGroup, type StatusList, type UndeclaredStatus } from "./statuses";
 import { StatusPill, toneColor } from "./StatusPill";
 import type { StatusEdits, StatusPlan } from "./useStatusEdits";
-import { useFieldFont } from "../../../design/fieldFont";
 
 type Typing = { kind: "add"; group: StatusGroup } | { kind: "rename"; word: string };
 type Pending = { verb: "Rename" | "Delete" | "Merge"; word: string; plan: StatusPlan };
@@ -62,7 +62,6 @@ export function StatusesDialog({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const colors = useColors();
   const [typing, setTyping] = useState<Typing | null>(null);
   const [draft, setDraft] = useState("");
@@ -123,7 +122,11 @@ export function StatusesDialog({
   };
 
   const field = (label: string) => (
-    <TextInput
+    <TextField
+      label={label}
+      labelHidden
+      size="sm"
+      containerStyle={styles.field}
       autoFocus
       value={draft}
       onChangeText={setDraft}
@@ -133,12 +136,10 @@ export function StatusesDialog({
         if (event.nativeEvent.key === "Escape") setTyping(null);
       }}
       placeholder={label}
-      placeholderTextColor={colors.chromeMuted}
       accessibilityLabel={label}
       autoCapitalize="none"
       autoCorrect={false}
       maxLength={40}
-      style={[styles.field, fieldFont]}
       testID="statuses-field"
     />
   );
@@ -384,18 +385,7 @@ const makeStyles = (colors: Colors) =>
     groupHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 28 },
     row: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 32 },
     more: { marginLeft: "auto" },
-    field: {
-      flexGrow: 1,
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-      height: 28,
-      paddingHorizontal: 8,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.sm,
-      backgroundColor: "transparent",
-    },
+    field: { flexGrow: 1 },
     inUse: { marginTop: space.x2, paddingTop: space.x4, borderTopWidth: 1, borderTopColor: colors.line },
     inUseHead: { color: colors.muted },
     inUseRow: { gap: space.x2, paddingVertical: space.x2 },

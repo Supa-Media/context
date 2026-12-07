@@ -18,7 +18,6 @@ import { ACTIVITY_PATH, mayBeReportable as mayBeActivity, nextFile as nextActivi
 import { AUDIT_PREFIX } from "../../../../packages/shared/src/storageLayout.cjs";
 import { isHomeRoutinePath, isRoutinePath } from "../../../../packages/shared/src/routines.cjs";
 import { effectiveVisibility, GROUP_SCOPE_PATTERN, isPlumbing, PRIVACY_KEY } from "../privacy/engine.js";
-import { generatedWholeBase, writeGeneratedNote } from "../notes/sealing.js";
 import { loadPrivacyState, persistExactVisibility } from "../privacy/state.js";
 import { timestampSlug } from "../notes/paths.js";
 import { sendsTreeHint, treeHintOf } from "./changes.js";
@@ -117,14 +116,6 @@ const BOOKKEEPING_TAIL = new WeakMap();
  * Changes whose audit entry is the whole point, so it lands before the answer and its failure fails the call: a routing
  * suggestion writes nothing else, and `suggestDestination.js` refuses to suggest what it could not record.
  */
-/**
- * `activity.md` is not written while this is true (`projects/context-mcp-memory`, 2026-12-05): its editing history
- * reached about 10 MB and every reportable write rewrote it, which filled the gateway isolate. The audit entry is still
- * kept for every change, so `list_changes` has them all; only the 2-day `activity.md` view misses lines while paused.
- * The suite turns it back on (`CONTEXT_ACTIVITY_NOTE=on`, `test/run.mjs`), so the note's own tests keep proving it.
- */
-export const ACTIVITY_NOTE_PAUSED = globalThis.process?.env?.CONTEXT_ACTIVITY_NOTE !== "on";
-
 export const AUDITED_BEFORE_ANSWER = new Set(["route_suggestion"]);
 
 /**
@@ -150,10 +141,6 @@ function keepBookkeeping(store, auditKey, entry, change, as = null) {
     const named = bot === null ? change : { ...change, bot: bot.name };
     const audited = bot === null ? entry : { ...entry, actor_bot: bot.name, actor_bot_id: bot.bot };
     await run("record_audit", () => store.put(auditKey, JSON.stringify(audited)));
-    if (ACTIVITY_NOTE_PAUSED) {
-      console.log(JSON.stringify({ event: "activity_note_paused", action: String(change.action ?? "") }));
-      return;
-    }
     await run("record_activity", () => recordActivity(store, named));
   };
   if (typeof store.defer !== "function" || AUDITED_BEFORE_ANSWER.has(change.action)) return keep(true);
@@ -526,16 +513,9 @@ async function recordActivity(store, change) {
     // this file has no business growing.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const existing = await store.get(ACTIVITY_PATH);
-      const stored = existing ? await existing.text() : "";
-      let collaborationBase = null;
-      try {
-        collaborationBase = existing
-          ? await generatedWholeBase(store, ACTIVITY_PATH, stored)
-          : null;
-      } catch {
-        continue;
-      }
-      const current = collaborationBase?.text ?? stored;
+      // Plain Markdown, never an editing history (`@context/collaboration` `eligible`): the file is rebuilt whole
+      // from what was read, so the conditional put below refuses a write that landed since, and this reads again.
+      const current = existing ? await existing.text() : "";
       const next = nextActivityFile(current, { ...change, actor });
       // The common answer: nothing substantial, or a line that already says it.
       if (!next) return;
@@ -558,12 +538,9 @@ async function recordActivity(store, change) {
             : null;
       let put;
       try {
-        put = collaborationBase
-          ? // Rebuilt from the whole file, so a write that landed since is a conflict to re-read, not a merge.
-            await writeGeneratedNote(store, ACTIVITY_PATH, next.text, collaborationBase, { onlyCurrent: true })
-          : conditional
-            ? await store.put(ACTIVITY_PATH, next.text, { onlyIf: conditional })
-            : await store.put(ACTIVITY_PATH, next.text);
+        put = conditional
+          ? await store.put(ACTIVITY_PATH, next.text, { onlyIf: conditional })
+          : await store.put(ACTIVITY_PATH, next.text);
       } catch {
         continue;
       }
