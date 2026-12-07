@@ -48,6 +48,7 @@ export function ProjectLifecycle({
   kind,
   onOpen,
   onEdit,
+  phone = false,
 }: {
   host: ProjectLifecycleHost | undefined;
   source: FolderListSource | undefined;
@@ -57,6 +58,8 @@ export function ProjectLifecycle({
   onOpen: (path: string) => void;
   /** Opens the lifecycle.csv itself, in the CSV editor. */
   onEdit: (path: string) => void;
+  /** A phone: each step's line is a 44pt target. */
+  phone?: boolean;
 }) {
   const path = host === undefined ? null : lifecyclePathOf(project, kind);
   const body = usePanelBody(source, path);
@@ -87,6 +90,7 @@ export function ProjectLifecycle({
       steps={steps}
       me={host.me}
       problem={problem}
+      phone={phone}
       onOpen={onOpen}
       onEdit={() => onEdit(path)}
       onApprove={(step, approver) => void approve(step, approver)}
@@ -109,6 +113,7 @@ export function LifecycleStatus({
   steps,
   me = [],
   problem = null,
+  phone = false,
   onOpen,
   onEdit,
   onApprove,
@@ -116,6 +121,7 @@ export function LifecycleStatus({
   steps: readonly LifecycleStep[];
   me?: readonly string[];
   problem?: string | null;
+  phone?: boolean;
   onOpen: (path: string) => void;
   onEdit?: () => void;
   onApprove?: (step: LifecycleStep, approver: string) => void;
@@ -177,6 +183,8 @@ export function LifecycleStatus({
             sideBySide={sideBySide}
             expanded={expanded}
             onToggle={() => setOpened(expanded ? null : step.id)}
+            onOpen={onOpen}
+            phone={phone}
             colors={colors}
           />
         );
@@ -191,6 +199,8 @@ function StepLine({
   sideBySide,
   expanded,
   onToggle,
+  onOpen,
+  phone,
   colors,
 }: {
   step: LifecycleStep;
@@ -198,6 +208,8 @@ function StepLine({
   sideBySide: boolean;
   expanded: boolean;
   onToggle: () => void;
+  onOpen: (path: string) => void;
+  phone: boolean;
   colors: Colors;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -206,16 +218,18 @@ function StepLine({
   const who = step.state === "done" ? step.by : current ? whoHasIt(step) : "";
   return (
     <View style={styles.step} testID={`lifecycle-step-${step.id}`}>
-      <Pressable onPress={onToggle} role="button" accessibilityState={{ expanded }} style={styles.line}>
+      <Pressable onPress={onToggle} role="button" accessibilityState={{ expanded }} style={[styles.line, phone && styles.lineTap]}>
         <StepMark step={step} current={current} colors={colors} />
         <Text variant="meta" numberOfLines={1} style={[styles.words, later && styles.later, step.state === "skipped" && styles.later]}>
           {step.step}
           {who === "" ? null : <Text variant="meta" style={styles.who}>{` · ${who}`}</Text>}
         </Text>
         {sideBySide && !closed ? (
-          <Pill flat testID="lifecycle-side-by-side">
-            side by side
-          </Pill>
+          <View style={styles.pill}>
+            <Pill flat testID="lifecycle-side-by-side">
+              side by side
+            </Pill>
+          </View>
         ) : null}
         {step.state === "done" && step.at !== "" ? (
           <Text variant="meta" style={styles.when}>
@@ -232,22 +246,28 @@ function StepLine({
         <View style={styles.details} testID={`lifecycle-details-${step.id}`}>
           <Detail label="Done when" words={step.doneWhen} />
           {step.approvers.length === 0 ? null : <Detail label="Approvers" words={`${step.approvers.join(", ")} · getting them is ${step.owner === "" ? "the owner" : step.owner}'s job`} />}
-          <Detail label="Template" words={step.template} />
+          <Detail label="Template" words={step.template} file={linkedFile(step.template)} onOpen={onOpen} />
           <Detail label="Prompt for agents" words={step.prompt} />
-          <Detail label={step.state === "skipped" ? "Why skipped" : step.state === "blocked" ? "Blocked by" : "Link"} words={step.link} />
+          <Detail
+            label={step.state === "skipped" ? "Why skipped" : step.state === "blocked" ? "Blocked by" : step.id === "brief" ? "Brief" : "Link"}
+            words={step.link}
+            file={step.state === "skipped" || step.state === "blocked" ? null : linkedFile(step.link)}
+            onOpen={onOpen}
+          />
         </View>
       ) : null}
     </View>
   );
 }
 
-function Detail({ label, words }: { label: string; words: string }) {
+/** One line of a step's details; a file it names is a link that opens it in a new tab. */
+function Detail({ label, words, file = null, onOpen }: { label: string; words: string; file?: string | null; onOpen?: (path: string) => void }) {
   const styles = useThemedStyles(makeStyles);
   if (words === "") return null;
   return (
     <Text variant="meta" style={styles.detail}>
       <Text variant="meta" style={styles.later}>{`${label} `}</Text>
-      {words}
+      {file === null || onOpen === undefined ? words : <TextLink label={`${words} ↗`} onPress={() => onOpen(file)} />}
     </Text>
   );
 }
@@ -328,8 +348,10 @@ const makeStyles = (colors: Colors) =>
     blockerMoving: { backgroundColor: colors.accentDim },
     pip: { width: 7, height: 7, borderRadius: radii.pill },
     // The words take the line; Open and Approve drop under them when the panel is too narrow for both.
-    blockerWords: { flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0, color: colors.text },
+    blockerWords: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0, color: colors.text },
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
+    lineTap: { minHeight: 44 },
+    pill: { alignSelf: "center" },
     words: { flex: 1, minWidth: 0, color: colors.text },
     who: { color: colors.text2 },
     later: { color: colors.chromeMuted },

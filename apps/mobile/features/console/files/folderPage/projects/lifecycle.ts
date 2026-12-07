@@ -141,8 +141,9 @@ export function blockingLine(steps: readonly LifecycleStep[]): { kind: "blocked"
   if (open.length === 0) return null;
   const head = open[0]!;
   if (head.state === "blocked") return { kind: "blocked", words: `Blocked at ${lower(head.step)}${head.link === "" ? "" : `: ${head.link}`}` };
-  const waiting = waitingOn(head);
-  if (waiting.length > 0) return { kind: "waiting", words: `Waiting on ${joinNames(waiting)} to approve ${approvesWhat(head.step)}` };
+  // Every open step still owed an approval: side-by-side steps each name their own approvers.
+  const owed = open.filter((step) => step.state !== "blocked" && waitingOn(step).length > 0);
+  if (owed.length > 0) return { kind: "waiting", words: `Waiting on ${owed.map((step) => `${joinNames(waitingOn(step))} to approve ${approvesWhat(step.step)}`).join(" and ")}` };
   if (head.owner === "") return { kind: "waiting", words: `${head.step} has no owner` };
   if (open.length > 1) return { kind: "moving", words: `${open.map((step) => `${step.step} with ${step.owner === "" ? "no owner" : step.owner}`).join(" and ")}, side by side` };
   return { kind: "moving", words: `${head.step} with ${head.owner}` };

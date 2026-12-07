@@ -239,6 +239,7 @@ export function TaskPanel(props: TaskPanelProps) {
             kind={item.kind}
             onOpen={(file) => (nav === null ? onNavigate(file) : nav.follow(file, "background"))}
             onEdit={onNavigate}
+            phone={props.onBack !== undefined}
           />
           <PanelProperties
             item={item}
