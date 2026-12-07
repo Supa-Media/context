@@ -105,6 +105,13 @@ const FLAGS = Object.freeze({
     added: "2026-11-29",
     expires: "2027-02-26",
   },
+  "projects.pr-state": {
+    label: "PR state on Projects",
+    description: "A project's side panel shows each pull request its prs: line names with its state from GitHub: open, draft, held, merged or closed.",
+    added: "2026-12-06",
+    expires: "2027-01-05",
+    staff: true,
+  },
   "projects.agent-proposals": {
     label: "Agent proposals on Projects",
     description: "An agent's change to a project's rank, owner, status or area waits on the project's row for a person to approve or decline, instead of landing at once.",

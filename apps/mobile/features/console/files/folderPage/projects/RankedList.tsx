@@ -441,6 +441,13 @@ function RankedRow({
       />
     );
   const trail = <RankedTrail item={item} now={now} narrow={narrow} done={done} faceOf={faceOf} owners={owners} />;
+  // A phone row is the mock's rank, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
+  const health = healthOf(item, now);
+  const glyph = !narrow ? undefined : done || health.tone === "ok" ? null : (
+    <View accessibilityLabel={health.label} testID="projects-health">
+      <Dot tone={health.tone} />
+    </View>
+  );
   // A bot's rank change from the last 7 days says so, with an Undo, on the line under the name (an agent's waiting change comes first).
   const mark = ask === null ? botRankChange(item.properties, now) : null;
   const rank = rankOf(item.properties);
@@ -458,7 +465,7 @@ function RankedRow({
           trail={trail}
           title={projectName(item)}
           lead={lead}
-          {...(narrow ? {} : { nameWidth: NAME_WIDTH })}
+          {...(narrow ? { glyph } : { nameWidth: NAME_WIDTH })}
         />
       </View>
       {ask !== null ? (
@@ -513,12 +520,7 @@ function RankedTrail({
     );
   if (narrow) {
     return (
-      <View style={styles.trail} testID="projects-trail">
-        {done || health.tone === "ok" ? null : (
-          <View accessibilityLabel={health.label} testID="projects-health">
-            <Dot tone={health.tone} />
-          </View>
-        )}
+      <View style={[styles.trail, styles.trailNarrow]} testID="projects-trail">
         <OwnerFace face={face} size={18} />
         <View style={styles.phoneDone} testID="projects-percent">
           {meter}
@@ -586,6 +588,8 @@ const makeStyles = (colors: Colors) =>
     emptyGroup: { paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.md, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     lifted: { opacity: 0.4 },
     trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
+    /** A phone row's end: face, bar and percent, close together so the name keeps the room. */
+    trailNarrow: { gap: space.x2 },
     healthCell: { width: COLUMNS.health },
     ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
     ownerName: { color: colors.text2, flexShrink: 1 },
@@ -597,7 +601,7 @@ const makeStyles = (colors: Colors) =>
     markLine: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
     link: { paddingVertical: 2 },
     /** A phone row's short bar and percent, the mock's 54-wide column. */
-    phoneDone: { width: 64 },
+    phoneDone: { width: 56 },
     chipWords: { color: colors.text2 },
     chipWordsPicked: { color: colors.surface },
     captionNarrow: { alignItems: "center", marginBottom: 0 },

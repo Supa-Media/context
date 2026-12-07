@@ -214,6 +214,18 @@ describe("the ranked list", () => {
     expect(container.querySelector('[aria-label="At risk"]')).not.toBeNull();
   });
 
+  test("on a phone the ring gives its slot to the health dot, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
+    // Sabotage: drop FolderRow's `glyph` and the rings come back here, and this fails.
+    projectsLook.redesign = true;
+    windowOf(390);
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 390 }));
+    expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-mark-"]')).toBeNull();
+    const trails = testIds(container, "projects-trail");
+    expect(trails.some((trail) => trail.querySelector('[data-testid="projects-health"]') !== null)).toBe(false);
+    expect(testIds(container, "projects-health").length).toBeGreaterThan(0);
+  });
+
   test("wide, the owner and the percent are drawn", async () => {
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     expect(container.textContent).toContain("@ada");

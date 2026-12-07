@@ -17,6 +17,7 @@ import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../cons
 import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
 import { HeardFixture } from "../onboarding/HeardFixture";
 import { VaultImportFixture } from "../onboarding/VaultImportFixture";
+import { prStateLook } from "../console/files/folderPage/panel/PanelProjectRows";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
 import { fixtureProposalsClient } from "./projects/fixtureProposals";
 import { proposalsLook } from "../console/files/folderPage/projects/useAgentProposals";
@@ -68,6 +69,8 @@ export interface FixtureParams {
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
   /** `screen=projects`: the name of a row or card to open at once, its side panel shown. */
   open?: string | string[];
+  /** `screen=projects`: `1` reads each pull request's state from GitHub in the panel, as `projects.pr-state` does. */
+  prstate?: string | string[];
   /** `screen=projects`: `1` draws agents' pending changes on the List, as `projects.agent-proposals` does for staff. */
   proposals?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
@@ -127,6 +130,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const slow = Number(first(params.slow) ?? "0");
     const view = first(params.view);
     const open = first(params.open);
+    // `prstate=1`: the panel reads each pull request's state from GitHub, as `projects.pr-state` does for staff.
+    prStateLook.forced = first(params.prstate) === "1";
     // `proposals=1`: invented agent proposals on the List, answered in memory, as `projects.agent-proposals` does for staff.
     // Made once, so a redraw keeps what was answered.
     proposalsLook.fixture = first(params.proposals) === "1" ? (proposalsLook.fixture ?? fixtureProposalsClient()) : null;

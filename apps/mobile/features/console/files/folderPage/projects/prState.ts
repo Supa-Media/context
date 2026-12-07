@@ -1,7 +1,7 @@
 /**
  * A project's pull requests with their state from GitHub, for the side panel
- * (Steve Jobs, 2026-12-06, from the approved mock's "Pull requests · live state"
- * section; staff first, then everyone from 2026-12-07).
+ * behind `projects.pr-state` (Steve Jobs, 2026-12-06, from the approved mock's
+ * "Pull requests · live state" section).
  *
  * - **Which pull requests**: the project's `prs:` line. An entry is
  *   `owner/repo#N`, or a bare `N` / `#N` read in the repository the project's

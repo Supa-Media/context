@@ -31,9 +31,10 @@ drawn as that mock:
 The Mock Verifier scored the live page 54 of 100 against the approved mock
 (85 ships), so the page follows the mock where it had drifted:
 
-- **Phone rows are one line**: rank, ring, name, a health dot only for a row
-  that needs a look (Steve Jobs's review of the mock, 2026-12-05), the owner's
-  face, a short bar and its percent. A finished project carries no health.
+- **Phone rows are one line**, the mock's rank, name, face, bar and percent:
+  the status ring gives its slot to a health dot, drawn only for a row that
+  needs a look (Steve Jobs's review of the mock, 2026-12-05), so a name of
+  about 22 characters fits at 390. A finished project carries no health.
 - **Group heads** are the mock's small capitals ("RANKED · 7"); count chips
   and health are the shared `Pill` (`selected` for the picked chip, `flat` for
   a row's tag).
@@ -42,7 +43,11 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
   "Mail and chat" (a `threads:` line) and "Notes in this folder". Moving the
   rank, Area, Estimate, Tags, Due and subtasks wait under More. On a phone the
   panel is the whole page with one way back.
-- **PR state is launched**: the `projects.pr-state` flag is gone.
+- **PR state stays staff-first** behind `projects.pr-state`: most project
+  repositories are private, where GitHub's state reads "unknown", so it waits
+  for a private-repository fallback and a clean two-hour read (Steve Jobs,
+  2026-12-07). Without the flag the section is "Pull requests" with numbers
+  and titles only.
 
 What a "simplification" would cost: the page drifts from the look the owner
 approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`
