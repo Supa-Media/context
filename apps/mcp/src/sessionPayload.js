@@ -147,6 +147,9 @@ export function normalizeSession(raw) {
     // The control plane's word that this person is Tex's staging test account (`apps/convex/.../gatewayRoutes/sessions.ts`):
     // only `true` counts. Read by the staging doors alone (`http/stagingPersona.js`), which refuse a session without it.
     ...(raw.texLivePersona === true ? { texLivePersona: true } : {}),
+    // And its word that this group chat is staging Tex's simulated chat (`gatewayRoutes/sessions.ts`): only `true`, only
+    // beside a chat. Read by `GatewayStaging` alone (`http/stagingGroup.js`), which refuses a group grant without it.
+    ...(texChatId !== null && raw.texStagingChat === true ? { texStagingChat: true } : {}),
     // Who is texting, as their person object keeps it (`personTexting.js`): only on a text's session, and only an
     // object. It decides nothing; it is what Tex is told about them (`agent/identity.js`).
     ...(clientId === TEXTS_CLIENT && raw.texterIdentity !== null && typeof raw.texterIdentity === "object" && !Array.isArray(raw.texterIdentity) ? { texterIdentity: raw.texterIdentity } : {}),

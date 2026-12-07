@@ -75,6 +75,9 @@ export async function gatewaySessionHandler(
   // is the staging test account (`TEX_LIVE_EMAIL`). Asked only for the persona's own grants, so no one else's resolve
   // reads a row; a failed read is `false`, which closes staging and nothing else.
   const texLivePersona = await personaIsTexLive(ctx, session.actorUserId).catch(() => false);
+  // And, for that account's group chat grant only, whether the chat is staging-only (`textGroupsStaging.stagingChatHolds`):
+  // the one word `GatewayStaging` admits a group grant on. A failed read is `false`, which closes that door alone.
+  const texStagingChat = texLivePersona && session.texChatId !== undefined && (await stagingChatWord(ctx, session.texChatId, session.actorUserId));
 
   return json({
     session: {
@@ -108,8 +111,18 @@ export async function gatewaySessionHandler(
       // The acting person's feature flags (`lib/featureFlags.ts`): ids only.
       flags,
       ...(texLivePersona ? { texLivePersona: true } : {}),
+      ...(texStagingChat ? { texStagingChat: true } : {}),
     },
   });
+}
+
+/** Whether `groupKey`'s chat is staging-only for `userId`; any error is no. */
+async function stagingChatWord(ctx: ActionCtx, groupKey: string, userId: string): Promise<boolean> {
+  try {
+    return (await ctx.runQuery(internal.functions.textGroupsStaging.stagingChatHolds, { groupKey, userId })) === true;
+  } catch {
+    return false;
+  }
 }
 
 /**

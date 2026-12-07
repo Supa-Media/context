@@ -107,6 +107,7 @@ import { SearchQualityKeyObject } from "./search/qualityKeyObject.js";
 import { CreditRestObject } from "./models/creditRest.js";
 import { openTextsSession, TEXTS_SESSION_PATH } from "./texts/session.js";
 import { isStagingPersonaSession, isStagingPersonaWorkspace, STAGING_REFUSED } from "./http/stagingPersona.js";
+import { isGroupSession, logStagingGroup, stagingGroupCheckFailed } from "./http/stagingGroup.js";
 import { isStagingDeveloperWorkspace } from "./http/stagingDevelopers.js";
 import { resolvePresentedSession } from "./http/presentedToken.js";
 import { createControlPlane } from "./controlPlane.js";
@@ -321,8 +322,9 @@ const gatewayWorker = {
 
 /**
  * The gateway's own routes for Tex's staging Worker alone (its live objects' `GATEWAY` binding): a request passes only
- * when its own bearer token is the one staff test persona's (`http/stagingPersona.js`); any other token, a secret
- * header, or no token is refused before a route runs. Unset, it refuses everything.
+ * when its own bearer token is the one staff test persona's (`http/stagingPersona.js`), or the grant of a staging-only
+ * group chat of that persona's, reaching that chat's home and the persona's own workspace alone (`http/stagingGroup.js`);
+ * any other token, a secret header, or no token is refused before a route runs. Unset, it refuses everything.
  */
 export const GatewayStaging = {
   async fetch(request, env, ctx) {
@@ -334,7 +336,13 @@ export const GatewayStaging = {
       } catch {
         return STAGING_REFUSED();
       }
-      if (!isStagingPersonaSession(session, env)) return STAGING_REFUSED();
+      // The persona's own session, or a staging-only group chat's grant for it (`http/stagingGroup.js`, Sayo's six conditions).
+      if (!isStagingPersonaSession(session, env)) {
+        if (!isGroupSession(session)) return STAGING_REFUSED();
+        const admitted = stagingGroupCheckFailed(session, env) === null;
+        logStagingGroup(admitted);
+        if (!admitted) return STAGING_REFUSED();
+      }
       return await gatewayWorker.fetch(request, env, ctx);
     } catch {
       return json({ error: "server_error" }, 500);
