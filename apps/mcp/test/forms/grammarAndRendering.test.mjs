@@ -67,6 +67,18 @@ export async function runFormGrammarAndRenderingChecks(check) {
         /may not ask for a password, card number, PIN or social security number/.test(named(secret).error || "")
       );
     }
+    // A one-time code is the secret this product's own sign-in texts ("… is your Context code", `phoneCodes.ts`), so a
+    // public form asking for a phone and a code is the fake sign-in page condition 8 names. Keys and recovery phrases
+    // are secrets by the same rule.
+    for (const secret of ["verification_code", "sms_code", "login_code", "one_time_code", "otp", "totp", "mfa", "api_key", "private_key", "auth_token", "seed_phrase", "recovery_phrase"]) {
+      check(`a field named ${secret} is refused too`, /may not ask for a password/.test(named(secret).error || ""));
+    }
+    // `2fa` is held back by the name rule before this one reaches it (a name starts with a letter), which is stricter.
+    check("a field named 2fa is refused by the name rule", /must be lowercase letters/.test(named("2fa").error || ""));
+    // The ordinary `*_code` fields a form really collects stay allowed: the refusal reads words, never "code" alone.
+    for (const plain of ["coupon_code", "postal_code", "country_code", "zip_code", "promo_code", "discount_code", "area_code", "dress_code"]) {
+      check(`a field named ${plain} is still allowed`, !named(plain).error && !!named(plain).config);
+    }
     for (const plain of ["pinned", "cardigan_size", "phone", "spin_class", "card_message"]) {
       check(`a field named ${plain} is still allowed`, !named(plain).error && !!named(plain).config);
     }

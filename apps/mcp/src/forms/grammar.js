@@ -139,14 +139,32 @@ const SECRET_WORDS = new Set([
   "cvv2",
   "cvc",
   "iban",
+  // A one-time code is the secret this product's own sign-in texts ("… is your Context code",
+  // `apps/convex/functions/phoneCodes.ts`), so a public form asking for a phone and a code is the fake sign-in page
+  // condition 8 names.
+  "otp",
+  "totp",
+  "2fa",
+  "mfa",
 ]);
 const CARD_WORDS = new Set(["number", "num", "no", "credit", "debit", "expiry", "exp", "code"]);
+/**
+ * What a `code` field has to be about before it is read as a one-time code: the ordinary `*_code` a form really
+ * collects (`coupon_code`, `postal_code`, `country_code`, `zip_code`, `promo_code`, `area_code`) stays allowed,
+ * because "code" alone is not a secret.
+ */
+const CODE_KINDS = new Set(["verification", "verify", "confirmation", "confirm", "sms", "text", "login", "signin", "sign", "one", "onetime", "otp", "auth", "access", "security", "2fa", "mfa"]);
+/** A secret that travels as a string: a key, a token, a recovery phrase. Paired, so `key_lime` and `public_key` stay allowed. */
+const KEY_WORDS = new Set(["key", "token", "phrase", "mnemonic"]);
+const KEY_KINDS = new Set(["api", "private", "auth", "access", "secret", "seed", "recovery", "session", "bearer", "refresh", "signing"]);
 
 export function isSecretFieldName(name) {
   const lower = String(name).toLowerCase();
   if (/password|passwd|creditcard|cardnumber|social_?security/.test(lower)) return true;
   const words = lower.split("_").filter(Boolean);
   if (words.some((word) => SECRET_WORDS.has(word))) return true;
+  if (words.includes("code") && words.some((word) => CODE_KINDS.has(word))) return true;
+  if (words.some((word) => KEY_WORDS.has(word)) && words.some((word) => KEY_KINDS.has(word))) return true;
   return words.includes("card") && words.some((word) => CARD_WORDS.has(word));
 }
 
