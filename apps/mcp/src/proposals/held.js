@@ -6,6 +6,7 @@
  */
 
 import { writerActor } from "../live/activityBot.js";
+import { currentVersion, versionMatches } from "../notes/version.js";
 import { proposeField, proposerOf } from "./fieldProposals.js";
 
 const shownValue = (value) => (value === null ? "(none)" : Array.isArray(value) ? value.join(", ") : value);
@@ -34,4 +35,21 @@ export async function recordHeld(store, path, held, { mailbox = null, as = null 
 /** The whole answer when the save changed nothing but held fields: nothing was written. */
 export function proposedOnly(path, lines) {
   return `proposed: ${path} (nothing written; the note is unchanged)\n${lines.join("\n")}`;
+}
+
+/**
+ * Whether a save that changed only held fields was made from the note as it is now, so it can answer "nothing
+ * written". `existing` is the stored object, `stored` its text. A note with editing history is at its document's
+ * `c2.` version, which never equals the object's etag; a version that cannot be read is not current, and the save
+ * goes on to the normal path, which refuses or merges it as any other.
+ */
+export async function heldEtagCurrent(store, path, existing, stored, expected) {
+  if (expected === undefined || expected === existing?.etag) return true;
+  if (!existing) return false;
+  try {
+    const { document } = await currentVersion(store, path, existing, stored);
+    return versionMatches(expected, { document, rawEtag: existing.etag });
+  } catch {
+    return false;
+  }
 }
