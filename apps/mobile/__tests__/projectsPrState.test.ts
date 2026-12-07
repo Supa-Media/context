@@ -1,6 +1,6 @@
 /**
  * A project's pull requests and their state from GitHub (`folderPage/projects/prState.ts`),
- * behind `projects.pr-state` (Steve Jobs, 2026-12-06), staff first until private repositories have a fallback (2026-12-07).
+ * for everyone (Steve Jobs, 2026-12-07, after a clean read; staff first from 2026-12-06).
  *
  * Sabotage: drop the label check in `stateOf` and "a hold label is held" fails;
  * read a bare number with no `repo:` from some repository and "no repo: line" fails.
@@ -126,9 +126,9 @@ describe("withWritten (the private-repository fallback, Steve Jobs, 2026-12-07)"
   });
 });
 
-test("projects.pr-state is a flag, on for staff first", () => {
-  expect(isFlagId("projects.pr-state")).toBe(true);
-  expect((FLAGS as Record<string, { staff?: boolean }>)["projects.pr-state"]?.staff).toBe(true);
+test("PR state is on for everyone: no flag holds it back (Steve Jobs, 2026-12-07)", () => {
+  expect(isFlagId("projects.pr-state")).toBe(false);
+  expect(Object.keys(FLAGS)).not.toContain("projects.pr-state");
 });
 
 describe("a project's mail and chat threads (the approved mock's Mail and chat)", () => {

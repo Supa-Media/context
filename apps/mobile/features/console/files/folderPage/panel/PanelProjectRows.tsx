@@ -44,7 +44,6 @@ import { Pill, type PillTone } from "../../../../design/components/Pill";
 import { prRefsOf, usePrStates, type PrInfo, type PrState } from "../projects/prState";
 import type { Anchor } from "../tasks/QuickAddParts";
 import { Row, Value } from "./PanelRow";
-import { useFlagWhereConnected } from "../../../../flags/useFlag";
 
 /** The percents a project can be set to: 0 to 100 in steps of 10. */
 export const PERCENT_STEPS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] as const;
@@ -295,8 +294,8 @@ const STATE_TONE: Record<PrState, { tone: PillTone; dashed?: boolean }> = {
 
 /**
  * After the values, as the approved mock lays them out: the latest update, then
- * "Pull requests · live state" (each one's title and state from GitHub, staff
- * first behind `projects.pr-state`), "Mail and chat" (the `threads:` line) and
+ * "Pull requests · live state" (each one's title and state, from GitHub or
+ * the note, for everyone since 2026-12-07, Steve Jobs), "Mail and chat" (the `threads:` line) and
  * "Notes in this folder". A section with nothing in it says "None linked".
  */
 export function ProjectLinks({
@@ -313,9 +312,7 @@ export function ProjectLinks({
   const styles = useThemedStyles(makeStyles);
   const latest = textOf(item.properties, "update") || textOf(item.properties, "next");
   const refs = useMemo(() => prRefsOf(item.properties), [item.properties]);
-  // The state from GitHub stays staff-first until private repositories have their fallback (Steve Jobs, 2026-12-07).
-  const live = useFlagWhereConnected("projects.pr-state") || prStateLook.forced;
-  const infos = usePrStates(refs, live);
+  const infos = usePrStates(refs, true);
   const threads = useMemo(() => threadsOf(item), [item]);
   return (
     <View style={styles.links}>
@@ -326,9 +323,9 @@ export function ProjectLinks({
       )}
       <View style={styles.section} testID="task-panel-prs">
         <Text variant="eyebrow" style={styles.head}>
-          {live ? "Pull requests · live state" : "Pull requests"}
+          Pull requests · live state
         </Text>
-        {infos.length === 0 ? <None /> : infos.map((pr) => <PrLine key={`${pr.repo ?? ""}#${pr.number}`} pr={pr} live={live} />)}
+        {infos.length === 0 ? <None /> : infos.map((pr) => <PrLine key={`${pr.repo ?? ""}#${pr.number}`} pr={pr} />)}
       </View>
       <View style={styles.section} testID="task-panel-threads">
         <Text variant="eyebrow" style={styles.head}>
@@ -389,10 +386,8 @@ function None() {
   );
 }
 
-/** Turns the GitHub state on where no flag can be read (the e2e fixture, `&prstate=1`). */
-export const prStateLook = { forced: false };
-
-function PrLine({ pr, live }: { pr: PrInfo; live: boolean }) {
+/** One pull request: its number, its title and its state; a state nobody knows is left out, never guessed (Steve Jobs, 2026-12-07). */
+function PrLine({ pr }: { pr: PrInfo }) {
   const styles = useThemedStyles(makeStyles);
   const look = STATE_TONE[pr.state];
   return (
@@ -401,9 +396,9 @@ function PrLine({ pr, live }: { pr: PrInfo; live: boolean }) {
       <Text variant="meta" style={styles.lineWords} numberOfLines={1}>
         {pr.title}
       </Text>
-      {live ? (
+      {pr.state !== "unknown" ? (
         <Pill tone={look.tone} flat dashed={look.dashed === true} testID="task-panel-pr-state">
-          {pr.state === "unknown" ? (pr.repo === null ? "no repo:" : "unknown") : pr.state}
+          {pr.state}
         </Pill>
       ) : null}
     </View>
