@@ -79,6 +79,8 @@ export type PersonLike = {
   clients: number;
   lastSeenAt: number | null;
   archived?: boolean;
+  /** A test user (`apps/convex/functions/lib/testAccounts.ts`): left out like an archived account. */
+  test?: boolean;
 };
 
 /** "@handle", else the first address, else the phone (Dev2, 2026-11-14). */
@@ -113,7 +115,7 @@ export function monthDay(at: number): string {
   return `${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
-const accountsOf = (people: readonly PersonLike[]) => people.filter((p) => p.joinedAt !== null && !p.archived);
+const accountsOf = (people: readonly PersonLike[]) => people.filter((p) => p.joinedAt !== null && !p.archived && !p.test);
 
 export function newestArrivals(people: readonly PersonLike[], count = 5): PersonLike[] {
   return [...accountsOf(people)].sort((a, b) => (b.joinedAt ?? 0) - (a.joinedAt ?? 0)).slice(0, count);

@@ -158,6 +158,18 @@ describe("staging reaches only the staging test account", () => {
     expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
   });
 
+  // Sabotage (2026-12-07): `/agent-texts/setup` given back its "phone" subject makes this fail with the account made.
+  test("staging Tex can't set up a new number on production, even a fictional one (Dev, 2026-12-07)", async () => {
+    const t = setupTest();
+    const account = await user(t, TEST_ACCOUNT);
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${account} ws_persona`);
+    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188" }, STAGING_SECRET)).toBe(403);
+    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188", flow: "name", said: { name: "Ada" } }, STAGING_SECRET)).toBe(403);
+    expect(await t.run(async (ctx) => await ctx.db.query("textSetups").collect())).toEqual([]);
+  });
+
   test("the gateway's session says texLivePersona for the test account's grant alone", async () => {
     // Alice stands in for the test account (her address is TEX_LIVE_EMAIL here), Bob for a staff member.
     const { t, alice, bob, aliceWs, bobWs } = await twoConnectedTenants();

@@ -7,6 +7,7 @@
  * workspace's object, so `packages/sandbox/src/seed.mjs` writes them after the deploy. Nothing here is a secret,
  * and nothing is a real phone number.
  */
+import { newPhoneAccount } from "./phoneSignIn";
 import { ConvexError, v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./lib/rowWatch/mutations";
 import { isIsolatedPreview } from "./lib/previewDeployment";
@@ -37,6 +38,9 @@ export const PREVIEW_PHONES = {
   beta: "+12125550102",
   gamma: "+12125550103",
 } as const;
+
+/** A fictional number nobody texts from: the preview's one test user, made with it. */
+const PREVIEW_TEST_USER_PHONE = "+12125550190";
 
 /** Folders made in the shared team workspace, outermost first, so each parent exists before its child. */
 const PREVIEW_FOLDERS = ["projects", "projects/launch"] as const;
@@ -78,6 +82,14 @@ export const preview = internalMutation({
       const workspaceId = await personalWorkspace(ctx, { userId, slug, name, now });
       allWorkspaces.push({ slug, workspaceId, owner: persona });
       await linkPhone(ctx, userId, PREVIEW_PHONES[persona], now);
+    }
+
+    // A test user, as the staging sign-up scripts left on production (Dev, 2026-12-07): made by the product's own
+    // path, so it is marked (`lib/testAccounts.ts`) and the console's "Test users" filter has someone to show.
+    const tester = await ctx.db.query("users").withIndex("by_phone", (q) => q.eq("phone", PREVIEW_TEST_USER_PHONE)).first();
+    if (tester === null) {
+      const userId = await newPhoneAccount(ctx, PREVIEW_TEST_USER_PHONE, { adConversions: false });
+      await ctx.db.patch(userId, { name: "Signup Test" });
     }
 
     return {

@@ -43,6 +43,7 @@ const STATUS_OPTS: Array<[string, string]> = [
   ["invited", "Invited"],
   ["removed", "Removed"],
   ["archived", "Archived"],
+  ["test", "Test users"],
 ];
 const BY_OPTS: Array<[string, string]> = [
   ["new", "Newest first"],
@@ -359,7 +360,7 @@ function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): strin
   const mailOpen = d.mailOpen.has(p.userId)
     ? `<div class="ppb"><div class="row"><span style="flex:1">Their mail inbox takes mail from anyone</span><button class="ghost" data-act="mailclose" data-id="${esc(p.userId)}">Known senders only</button></div></div>`
     : "";
-  const sub = `${p.handle ? esc("@" + p.handle) + " · " : ""}joined ${esc(isoDay(p.joinedAt))}`;
+  const sub = `${p.handle ? esc("@" + p.handle) + " · " : ""}joined ${esc(isoDay(p.joinedAt))}${p.test ? " · test user" : ""}`;
   return `<div class="pph"><span class="av">${esc((name || "?")[0])}</span><h3 tabindex="-1">${esc(name)}<div class="sub">${sub}</div></h3><button class="ib sm" data-act="close" aria-label="Close">${ic("x")}</button></div>
  <div class="ppb"><div class="h">Email</div>${p.emails.map((e, i) => `<div class="row"><span style="flex:1;overflow-wrap:anywhere">${esc(e)}</span>${i ? "" : pill("mail goes here")}</div>`).join("")}</div>
  <div class="ppb"><div class="row"><span class="h" style="flex:1">Phone</span>${editing ? "" : `<button class="link" data-act="phone">${p.phone ? "Change" : "Add"}</button>`}</div>${
@@ -372,7 +373,7 @@ function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): strin
  <div class="ppb"><div class="h">Today against today's limits</div>${limitsHtml(d.acct)}</div>
  ${codesHtml(p, d.codes)}
  <div class="kv"><span class="k">Last seen</span><span class="v">${p.usageKnown === false ? "—" : p.lastSeenAt === null ? "never" : esc(ago(p.lastSeenAt, now))}</span><span class="k">AI cost</span><span class="v"><button class="link" data-act="gocost" data-id="${esc(p.userId)}">${p.usageKnown === false ? "Open AI costs" : `${money(p.aiUsd)} in 30 days`}</button></span><span class="k">Their turns</span><span class="v"><button class="link" data-act="theirturns" data-id="${esc(p.handle ?? name)}">See in Turns</button></span><span class="k">Came from</span><span class="v">${camePill(d.people!, p)}</span></div>
- <div class="row"><button class="ghost${p.archived ? "" : " danger"}" data-act="archive" data-id="${esc(p.userId)}">${p.archived ? "Unarchive" : "Archive"}</button><span class="sub">${p.archived ? "" : "Hides them from People and Growth; deletes nothing"}</span></div>`;
+ <div class="row"><button class="ghost${p.archived ? "" : " danger"}" data-act="archive" data-id="${esc(p.userId)}">${p.archived ? "Unarchive" : "Archive"}</button><span class="sub">${p.archived || p.test ? "" : "Hides them from People and Growth; deletes nothing"}</span></div>`;
 }
 
 function inviteProps(people: ConsolePeople, i: InviteRow): string {

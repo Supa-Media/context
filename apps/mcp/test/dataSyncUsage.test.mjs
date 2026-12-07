@@ -17,6 +17,7 @@
  *    "a sign-ups sheet made before the ref column gains it ..." fails.
  * 10. `mergeSynced` filling a fill column over a typed cell: "a bug's answered fills itself ..." fails; dropping
  *     `fillColumns` from the merge fails the same test on `b`.
+ * 11. The run not dropping the sheets' rows of `testPeople`: "a test user's rows leave every sheet" fails.
  */
 
 import assert from "node:assert/strict";
@@ -182,6 +183,35 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   assert.equal(again.rows.length, activity.rows.length);
   // The bug sheet has rows now, so it reads back two days too.
   assert.equal(w.bugReads.at(-1), NOW + 3_600_000 - 2 * DAY);
+});
+
+test("a test user's rows leave every sheet, the ones written before they were marked included (Dev, 2026-12-07)", { skip }, async () => {
+  let exported = EXPORT;
+  const w = await usageWorld();
+  w.env.DATA_SYNC = w.data = dataNamespace({ env: w.env }, {
+    now: () => w.clock.now,
+    personKey: KEY,
+    usageExport: async () => structuredClone(exported),
+    openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
+  });
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  const bea = await usagePersonId(KEY, "uBea");
+  assert.ok((await w.usage.sheet("signups")).rows.some((row) => row.person === bea));
+  // Bea is marked a test user: the next export names her only in testPeople, and her rows already written go.
+  exported = { ...EXPORT, texts: [], signups: [], bugs: [], onboarding: { events: [], rungs: [], cut: false }, testPeople: ["uBea"] };
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  for (const name of Object.keys(USAGE_SHEETS)) {
+    const sheet = await w.usage.sheet(name);
+    for (const row of sheet.rows) {
+      assert.notEqual(row.person, bea, name);
+      assert.equal(String(row.id ?? "").endsWith(bea), false, name);
+    }
+  }
+  // Everyone else stays.
+  assert.ok((await w.usage.sheet("activity")).rows.some((row) => row.person === "aaaaaaaaaaaaaaaa"));
+  assert.equal((await w.usage.sheet("calls")).rows.length, 1);
 });
 
 test("a bug's status and answer are the team's: a run adds it as open and unanswered and never writes over them", { skip }, async () => {
