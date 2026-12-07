@@ -8,11 +8,13 @@
  * leaves a proposal marked approved on a note that did not change.
  *
  * The grant can only be minted under a Convex client, which a fixture has none of, so the network side is a small
- * component (`ProposalsLink`) the page mounts where a workspace is open; it hands its client up. The e2e fixture hands
+ * component (`ProposalsLink`) the page mounts only under a Convex client, as the flag read did before the launch; it
+ * hands its client up. The e2e fixture hands
  * one of its own instead (`proposalsLook.fixture`), on invented proposals.
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useConvex, type ConvexReactClient } from "convex/react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import { gatewayOriginFrom } from "../../../../meetings/gateway";
@@ -54,9 +56,12 @@ export function useAgentProposals(
   enabled: boolean,
   slug: string | null = null,
 ): { view: ProposalsView | null; link: ReactNode } {
+  // Only under a Convex client can the grant be minted; a render test's tree, or one with a stand-in, has none.
+  const convex = useConvex() as ConvexReactClient | undefined;
+  const connected = typeof convex?.watchQuery === "function";
   const fixture = enabled ? proposalsLook.fixture : null;
   const [linked, setLinked] = useState<ProposalsClient | null>(null);
-  const client = enabled ? (fixture ?? linked) : null;
+  const client = enabled ? (fixture ?? (connected ? linked : null)) : null;
   const [proposals, setProposals] = useState<readonly AgentProposal[]>([]);
   const [held, setHeld] = useState<{ folder: string } | null>(null);
 
@@ -106,7 +111,7 @@ export function useAgentProposals(
     () => (client === null ? null : { proposals: held?.folder === folder ? proposals : [], stillPending, settle }),
     [client, held, folder, proposals, stillPending, settle],
   );
-  const link = enabled && fixture === null && workspaceId !== null ? <ProposalsLink workspaceId={workspaceId} slug={slug} onClient={setLinked} /> : null;
+  const link = enabled && fixture === null && connected && workspaceId !== null ? <ProposalsLink workspaceId={workspaceId} slug={slug} onClient={setLinked} /> : null;
   return { view, link };
 }
 
