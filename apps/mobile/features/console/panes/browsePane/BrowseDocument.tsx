@@ -161,11 +161,7 @@ export function BrowseDocument({
   // A folder row's arrow opens it in place from the tree's own listings (`files/NestedRows.tsx`).
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
-<<<<<<< HEAD
-  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // `projects.comments`, off; lifecycle on for everyone
-=======
-  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // project comments, on for everyone; `projects.lifecycle`, staff
->>>>>>> origin/main
+  const commentsHost = useProjectCommentsHost(current?.id, (data.viewer as typeof data.viewer | undefined)?.name, data.visitor !== undefined, people), lifecycleHost = useProjectLifecycleHost(current?.id, data.visitor !== undefined, people); // project comments and lifecycle, on for everyone
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
