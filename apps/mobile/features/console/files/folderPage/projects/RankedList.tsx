@@ -269,12 +269,13 @@ export function RankedList(props: RankedListProps) {
   return (
     <View style={styles.list} onLayout={(event) => setDrawn(Math.round(event.nativeEvent.layout.width))} testID="projects-ranked">
       <View style={styles.toolbar} testID="projects-toolbar">
-        {wide ? (
+        {density !== "mid" ? (
+          // Wide and on a phone the chips wrap, as the mock draws them (#418).
           <View style={styles.chips} testID="projects-counts">
             {chips}
           </View>
         ) : (
-          // Short of the table's width the chips keep one line and scroll sideways, never a second row.
+          // Beside an open panel the chips keep one line and scroll sideways, so the List's first row stays put.
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipLine} testID="projects-counts">
             {chips}
           </ScrollView>

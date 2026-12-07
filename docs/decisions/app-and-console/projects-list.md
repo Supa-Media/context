@@ -57,7 +57,7 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
   from 520 (beside an open panel) a row is rank, ring, name, a health dot only
   when it needs a look, the owner's face, a short bar, Updated and Links, with
   the chips on one sideways line and Filter and Group on the caption line;
-  under 520 it is the phone's row.
+  under 520 it is the phone's row, the chips wrapping as the mock draws them.
 - **Pull requests open on GitHub** (Dev2, 2026-12-07). In the panel each line
   is a link; on the List "1 PR" opens it and "N PRs" asks which in a menu. The
   team's short form ("context#371", "tex#547") is read in the repository the
