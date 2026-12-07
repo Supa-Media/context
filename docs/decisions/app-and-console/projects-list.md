@@ -46,11 +46,11 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
 - **The desktop panel is a column of the page** beside the ranked List: no
   card, one hairline rule at its left (`PanelBeside` `flush`). Lying over the
   list on a narrow window it is still a card, lifted off the list.
-- **PR state stays staff-first** behind `projects.pr-state`: most project
-  repositories are private, where GitHub's state reads "unknown", so it waits
-  for a private-repository fallback and a clean two-hour read (Steve Jobs,
-  2026-12-07). Without the flag the section is "Pull requests" with numbers
-  and titles only.
+- **PR state is on for everyone** (Steve Jobs, 2026-12-07, after a clean
+  two-hour staff read): the `projects.pr-state` flag is gone. Each pull
+  request shows GitHub's state, or where GitHub will not answer (most project
+  repositories are private) the mark its `prs:` line writes; one with neither
+  shows no state at all rather than a guess.
 
 What a "simplification" would cost: the page drifts from the look the owner
 approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`
