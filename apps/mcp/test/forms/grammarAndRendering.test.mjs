@@ -59,6 +59,17 @@ export async function runFormGrammarAndRenderingChecks(check) {
         ]).error || ""
       )
     );
+    const named = (name) =>
+      broken(["id: a", "responses: a.md", "layout: table", "fields:", `  - { name: ${name}, type: line, max: 5 }`]);
+    for (const secret of ["password", "new_password", "card_number", "credit_card", "cvv", "pin", "ssn", "social_security_no"]) {
+      check(
+        `a field named ${secret} is refused, so no form asks for a secret (cut B condition 8)`,
+        /may not ask for a password, card number, PIN or social security number/.test(named(secret).error || "")
+      );
+    }
+    for (const plain of ["pinned", "cardigan_size", "phone", "spin_class", "card_message"]) {
+      check(`a field named ${plain} is still allowed`, !named(plain).error && !!named(plain).config);
+    }
     check(
       "two fields with one name are refused",
       /two fields are called/.test(
