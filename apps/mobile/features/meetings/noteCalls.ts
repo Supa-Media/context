@@ -22,8 +22,8 @@ export function writeNoteThrough(client: {
 
 /**
  * The same save through any `files.writeNote`-shaped callable: the app passes `useWriteNote()`, so a meeting's note
- * goes through the gateway into the workspace object with `files.app-saves-in-objects` and through the control plane
- * otherwise, exactly as the editor's saves do.
+ * goes through the gateway into the workspace object, and through the control plane when the gateway hands it back,
+ * exactly as the editor's saves do.
  */
 export function writeNoteWith(
   write: (args: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => Promise<unknown>,

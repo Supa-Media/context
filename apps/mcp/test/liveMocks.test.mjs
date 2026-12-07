@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { toolReadNote } from "../src/tools/notes/read.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { parsePrivacyManifest } from "../src/privacy/engine.js";
-import { APP_SAVES_FLAG, handleNoteWrite } from "../src/live/noteWriteRoute.js";
+import { handleNoteWrite } from "../src/live/noteWriteRoute.js";
 import mocks from "../../../packages/shared/src/htmlMocks.cjs";
 
 const MANIFEST =
@@ -130,7 +130,7 @@ test("an inline mock over 50 KB is refused through MCP, naming the one call that
 });
 
 test("the app's save refuses an oversized inline mock in the same words, before anything is read", async () => {
-  const session = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: "w1", actorClientId: "context_console", flags: [APP_SAVES_FLAG] };
+  const session = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: "w1", actorClientId: "context_console", flags: [] };
   const store = { objectReading: { client: {}, home: "object", behind: false }, get: async () => assert.fail("read for a refused save") };
   const text = `# App\n\n\`\`\`html-preview\n${"z".repeat(51 * 1024)}\n\`\`\`\n`;
   const request = new Request("https://gateway.test/files/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspaceId: "w1", path: "projects/app.md", text }) });
