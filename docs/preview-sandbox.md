@@ -106,6 +106,12 @@ A preview is the quick way to iterate on a code change: open the pull request as
      session already asked for (`functions/emailProof:previewReissue`).
    It is a workflow, not a tool on the Context MCP, so production never holds
    the preview deploy key (`packages/sandbox/src/agent-sign-in.mjs`).
+6. Run the new-number setup check on a preview. Actions → About-you setup
+   live (preview), with the pull request's number and a scenario, takes fresh
+   fictional 555-01XX numbers through name-first sign-up, the about-you and
+   the Gmail step on that preview (`scripts/staging-about-you-live.mjs`). It
+   replaces the staging run for new numbers: since tex#445 staging Tex answers
+   only the staff test persona.
 
 ## Real, as in production
 

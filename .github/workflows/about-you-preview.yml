@@ -1,0 +1,72 @@
+# The about-you and Gmail setup check (scripts/staging-about-you-live.mjs) on one
+# pull request's preview instead of staging. Since tex#445 (2026-12-05) staging
+# Tex runs on production Context and answers only the staff test persona, so a
+# never-seen number can no longer be set up on staging. A preview has its own
+# Convex deployment, runs name-first setup by default and has its own texts
+# simulator, so the same scenarios run there with fictional 555-01XX numbers.
+#
+# Manual, from main only. The preview deploy key reaches only pr<N> deployments,
+# never staging or production. Logs scenario names, step codes, counts and
+# timings only; the workers.dev subdomain names the account, so it is masked.
+name: About-you setup live (preview)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number whose preview to text (it must have a deployed preview)."
+        type: string
+        required: true
+      scenario:
+        description: "Which new person: all, typed, voice, skip, decline or gmail."
+        required: false
+        default: "all"
+        type: choice
+        options: [all, typed, voice, skip, decline, gmail]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: about-you-preview-${{ inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: New numbers go through the about-you and Gmail on a preview
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: preview
+    timeout-minutes: 60
+    env:
+      APP_ENV: preview
+      SCENARIO: ${{ inputs.scenario }}
+      PR: ${{ inputs.pr }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Read the preview's texting Worker origin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "::error::pr is a pull request number"; exit 1; }
+          sub="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // ""')"
+          [ -n "$sub" ] || { echo "::error::no workers.dev subdomain"; exit 1; }
+          echo "::add-mask::$sub"
+          echo "PREVIEW_NAME=pr$PR" >> "$GITHUB_ENV"
+          echo "PREVIEW_AGENT_ORIGIN=https://context-agent-pr$PR.$sub.workers.dev" >> "$GITHUB_ENV"
+
+      - name: Take new numbers through the setup steps
+        # The deploy key is on this step alone: it keys the simulator claim and
+        # reads the preview's tables. Never printed.
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_PREVIEW_DEPLOY_KEY }}
+        run: node scripts/staging-about-you-live.mjs
