@@ -43,6 +43,9 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
   "Mail and chat" (a `threads:` line) and "Notes in this folder". Moving the
   rank, Area, Estimate, Tags, Due and subtasks wait under More. On a phone the
   panel is the whole page with one way back.
+- **The desktop panel is a column of the page** beside the ranked List: no
+  card, one hairline rule at its left (`PanelBeside` `flush`). Lying over the
+  list on a narrow window it is still a card, lifted off the list.
 - **PR state stays staff-first** behind `projects.pr-state`: most project
   repositories are private, where GitHub's state reads "unknown", so it waits
   for a private-repository fallback and a clean two-hour read (Steve Jobs,
