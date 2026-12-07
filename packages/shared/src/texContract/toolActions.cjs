@@ -189,6 +189,7 @@ const ACTIONS = {
       take: plain,
     },
     fill_dates: { tool: "fill_dates", summary: "Fill every empty date created / date modified from each note's history, once (owner only).", take: plain },
+    project_ids: { tool: "project_ids", summary: "Give every project with no id: line its stable id (SUPA-12), oldest first, archive included; dry_run counts (owner only).", take: plain },
     mail_archive: {
       tool: "mail_archive",
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",

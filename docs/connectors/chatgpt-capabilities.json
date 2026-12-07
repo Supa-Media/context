@@ -80,6 +80,7 @@
     "connect_app",
     "run_context_reflection",
     "fill_dates",
+    "project_ids",
     "mail_archive",
     "data_sync",
     "manage_members",
@@ -375,6 +376,12 @@
       "capability": "manage.fill_dates",
       "tools": [
         "fill_dates"
+      ]
+    },
+    {
+      "capability": "manage.project_ids",
+      "tools": [
+        "project_ids"
       ]
     },
     {
