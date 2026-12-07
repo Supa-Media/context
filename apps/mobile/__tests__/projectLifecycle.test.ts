@@ -9,7 +9,7 @@ import { linkedFile, myApproval, shortAt } from "../features/console/files/folde
 
 const HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link";
 const csv = (...rows: string[]) => [HEAD, ...rows].join("\n");
-const BRIEF = 'brief,Write the brief,blocking,Urkel,"Seyi; Steve Jobs",,all,,active,,,"projects/x/about.md (Steve Jobs approved; Seyi waiting)"';
+const BRIEF = 'brief,Write the brief,blocking,Bo,"Lin; Grace",,all,,active,,,"projects/x/about.md (Grace approved; Lin waiting)"';
 
 describe("project lifecycle", () => {
   it("reads steps in order and leaves out rows with no id", () => {
@@ -20,8 +20,8 @@ describe("project lifecycle", () => {
   });
 
   it("waits on the approvers of the open step, with no approve step of its own", () => {
-    const steps = parseLifecycle(csv(BRIEF, "code,Code complete,blocking,Urkel,,,merged,,waiting,,,"));
-    expect(blockingLine(steps)).toEqual({ kind: "waiting", words: "Waiting on Seyi to approve the brief" });
+    const steps = parseLifecycle(csv(BRIEF, "code,Code complete,blocking,Bo,,,merged,,waiting,,,"));
+    expect(blockingLine(steps)).toEqual({ kind: "waiting", words: "Waiting on Lin to approve the brief" });
     expect(rowStep(steps)).toEqual({ kind: "waiting", words: "Write the brief · 1 of 2 approvals" });
   });
 
@@ -44,17 +44,17 @@ describe("project lifecycle", () => {
   });
 
   it("writes one approval, and the last one finishes the step and opens the next", () => {
-    const text = csv(BRIEF, "code,Code complete,blocking,Urkel,,,merged,,waiting,,,");
-    const once = approveStep(text, "brief", "Seyi", "2026-12-07 12:17 PM ET");
+    const text = csv(BRIEF, "code,Code complete,blocking,Bo,,,merged,,waiting,,,");
+    const once = approveStep(text, "brief", "Lin", "2026-12-07 12:17 PM ET");
     expect(once).not.toBeNull();
     const steps = parseLifecycle(once!);
-    expect(steps[0]).toMatchObject({ state: "done", by: "approved by Steve Jobs and Seyi", at: "2026-12-07 12:17 PM ET", approved: ["Seyi", "Steve Jobs"] });
+    expect(steps[0]).toMatchObject({ state: "done", by: "approved by Grace and Lin", at: "2026-12-07 12:17 PM ET", approved: ["Lin", "Grace"] });
     expect(steps[1]!.state).toBe("active");
     expect(once!.split("\n")[0]).toBe(`${HEAD},approved`);
     // Again, or by someone who is not an approver, or on a step not open: nothing to write.
-    expect(approveStep(once!, "brief", "Seyi", "x")).toBeNull();
+    expect(approveStep(once!, "brief", "Lin", "x")).toBeNull();
     expect(approveStep(text, "brief", "Grace", "x")).toBeNull();
-    expect(approveStep(text, "code", "Seyi", "x")).toBeNull();
+    expect(approveStep(text, "code", "Lin", "x")).toBeNull();
   });
 
   it("keeps a partial approval open and quotes cells that need it", () => {
@@ -66,8 +66,8 @@ describe("project lifecycle", () => {
 
   it("matches the viewer to an approver by name or handle, and finds the step's file", () => {
     const step = parseLifecycle(csv(BRIEF))[0]!;
-    expect(myApproval(step, ["@seyi"])).toBe("Seyi");
-    expect(myApproval(step, ["Steve Jobs"])).toBeNull();
+    expect(myApproval(step, ["@lin"])).toBe("Lin");
+    expect(myApproval(step, ["Grace"])).toBeNull();
     expect(linkedFile(step.link)).toBe("projects/x/about.md");
     expect(linkedFile("no file here")).toBeNull();
   });
