@@ -53,7 +53,7 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
   shows no state at all rather than a guess.
 - **The List draws by its own width, not the page's** (Dev2, 2026-12-07: with
   the panel open in a laptop window the names were squeezed to nothing and
-  "12 PRs" ran past the panel's rule). From 820 it is the mock's full table;
+  "12 PRs" ran past the panel's rule). From 760 (the page column at 1440 is about 800) it is the mock's full table;
   from 520 (beside an open panel) a row is rank, ring, name, a health dot only
   when it needs a look, the owner's face, a short bar, Updated and Links, with
   the chips on one sideways line and Filter and Group on the caption line;
