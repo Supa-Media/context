@@ -26,6 +26,24 @@ drawn as that mock:
   under the title, "Done" for the percent, an "Updated" row with the date, the
   latest update (`update:`, else `next:`) and the pull requests named.
 
+## Closing the Mock Verifier's gaps (2026-12-07)
+
+The Mock Verifier scored the live page 54 of 100 against the approved mock
+(85 ships), so the page follows the mock where it had drifted:
+
+- **Phone rows are one line**: rank, ring, name, a health dot only for a row
+  that needs a look (Steve Jobs's review of the mock, 2026-12-05), the owner's
+  face, a short bar and its percent. A finished project carries no health.
+- **Group heads** are the mock's small capitals ("RANKED · 7"); count chips
+  and health are the shared `Pill` (`selected` for the picked chip, `flat` for
+  a row's tag).
+- **The panel** reads in the mock's order: Rank, Owner, Status, Done, Updated,
+  the latest update, "Pull requests · live state" with each title and state,
+  "Mail and chat" (a `threads:` line) and "Notes in this folder". Moving the
+  rank, Area, Estimate, Tags, Due and subtasks wait under More. On a phone the
+  panel is the whole page with one way back.
+- **PR state is launched**: the `projects.pr-state` flag is gone.
+
 What a "simplification" would cost: the page drifts from the look the owner
 approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`
 ("every row has its health pill", "the count chips") and

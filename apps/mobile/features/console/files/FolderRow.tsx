@@ -59,7 +59,6 @@ export function FolderRow({
   nameLines = 1,
   title,
   lead,
-  sub,
 }: {
   row: FileEntry;
   /**
@@ -112,8 +111,6 @@ export function FolderRow({
   title?: string;
   /** What leads the row in the chevron's place: a ranked project's "#3" (the approved mock, 2026-12-06). */
   lead?: ReactNode;
-  /** A second line under the name: a ranked project's owner, percent and date on a phone. Absent, the name stands alone. */
-  sub?: ReactNode;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -179,7 +176,7 @@ export function FolderRow({
     <PressRow
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
-      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, (nameLines === 2 || sub !== undefined) && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
+      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
       hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
@@ -276,14 +273,7 @@ export function FolderRow({
           ) : null}
         </View>
       )}
-      {home === null && sub !== undefined ? (
-        <View style={styles.subText}>
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={1}>
-            {label}
-          </Text>
-          {sub}
-        </View>
-      ) : home === null ? (
+      {home === null ? (
         <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
           {label}
         </Text>
@@ -491,7 +481,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     draws them, from the Home artboards the owner approved on 2026-09-30.
   */
   rowHome: { height: undefined, minHeight: 52, gap: space.x3, paddingVertical: space.x2 },
-  subText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeTop: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   homeName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },

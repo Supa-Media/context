@@ -184,6 +184,28 @@ export function prsOf(item: Pick<ProjectRow, "properties">): number[] {
   return [...new Set((text.match(/\d+/g) ?? []).map(Number))];
 }
 
+/**
+ * The mail and chat threads a project names on its `threads:` line, the approved mock's "Mail and chat":
+ * each entry as written ("Urkel · mock asked (t_1wie)", "t_1wie", or a mail note's path), with the
+ * thread id it carries and the note it opens, where it names one.
+ */
+export interface ProjectThread {
+  readonly words: string;
+  readonly id: string | null;
+  readonly path: string | null;
+}
+
+export function threadsOf(item: Pick<ProjectRow, "properties">): ProjectThread[] {
+  const value = item.properties.threads;
+  const entries = (Array.isArray(value) ? value.map(String) : typeof value === "string" ? value.split(",") : []).map((each) => each.trim()).filter((each) => each !== "");
+  return entries.map((entry) => {
+    const id = /\bt_[a-z0-9]{3,}\b/i.exec(entry)?.[0] ?? null;
+    const path = /[^\s()]+\.md\b/.exec(entry)?.[0] ?? null;
+    const words = entry.replace(/\s*\(t_[a-z0-9]+\)\s*$/i, "").trim();
+    return { words: words === "" ? entry : words, id, path };
+  });
+}
+
 /** The quick filters over the List, the mock's count chips. */
 export type ProjectQuick = "active" | "progress" | "todo" | "attention" | "unranked";
 

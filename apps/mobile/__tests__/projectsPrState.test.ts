@@ -1,6 +1,6 @@
 /**
  * A project's pull requests and their state from GitHub (`folderPage/projects/prState.ts`),
- * behind `projects.pr-state` (Steve Jobs, 2026-12-06).
+ * for everyone (launched 2026-12-07; staff first from 2026-12-06).
  *
  * Sabotage: drop the label check in `stateOf` and "a hold label is held" fails;
  * read a bare number with no `repo:` from some repository and "no repo: line" fails.
@@ -9,6 +9,7 @@
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import { forgetPrStates, prRefsOf, readPrState, stateOf } from "../features/console/files/folderPage/projects/prState";
 import { isFlagId, FLAGS } from "@context/shared/src/flags.cjs";
+import { threadsOf } from "../features/console/files/folderPage/projects/projectFilters";
 
 beforeEach(() => forgetPrStates());
 
@@ -64,7 +65,23 @@ describe("readPrState", () => {
   });
 });
 
-test("projects.pr-state is a flag, on for staff first", () => {
-  expect(isFlagId("projects.pr-state")).toBe(true);
-  expect((FLAGS as Record<string, { staff?: boolean }>)["projects.pr-state"]?.staff).toBe(true);
+test("PR state is launched: no flag holds it back (Urkel, 2026-12-07, to match the approved mock)", () => {
+  expect(isFlagId("projects.pr-state")).toBe(false);
+  expect(Object.keys(FLAGS)).not.toContain("projects.pr-state");
+});
+
+describe("a project's mail and chat threads (the approved mock's Mail and chat)", () => {
+  test("each entry keeps its words, its thread id and the mail note it names", () => {
+    const threads = threadsOf({ properties: { threads: ["Ada · plan sign-off (t_ab12)", "areas/ops/mail/bo.md#t_cd34", "t_ef56"] } });
+    expect(threads).toEqual([
+      { words: "Ada · plan sign-off", id: "t_ab12", path: null },
+      { words: "areas/ops/mail/bo.md#t_cd34", id: "t_cd34", path: "areas/ops/mail/bo.md" },
+      { words: "t_ef56", id: "t_ef56", path: null },
+    ]);
+  });
+
+  test("a written line splits at commas, and none is an empty list", () => {
+    expect(threadsOf({ properties: { threads: "t_ab12, t_cd34" } }).map((each) => each.id)).toEqual(["t_ab12", "t_cd34"]);
+    expect(threadsOf({ properties: {} })).toEqual([]);
+  });
 });
