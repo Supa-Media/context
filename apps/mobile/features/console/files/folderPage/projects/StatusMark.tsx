@@ -17,7 +17,7 @@
  *   (blocked, waiting, on hold, paused) an amber one, each with the pause
  *   mark and no wedge: a stopped project never looks like a moving one.
  * - Not started is a solid ring in the secondary text colour; no status yet
- *   is a fine dotted ring in the line colour, so the two read apart at 15pt.
+ *   is a fine dotted ring in the muted ink (the line colour was near invisible in dark: A-P9, UI audit 2026-12-07), so the two read apart at 15pt.
  *
  * Colour is never the only signal: the mark is named by its status and its
  * percent (`spokenStatus`), and a list grouped by status says the group above.
@@ -72,7 +72,7 @@ export function ProjectStatusMark({ item, tone }: { item: FolderItem; tone: Stat
     return (
       <View style={styles.box} accessibilityLabel={label} testID="status-mark-unset">
         <Svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
-          <Circle cx={SIZE / 2} cy={SIZE / 2} r={(SIZE - 1) / 2} stroke={colors.lineStrong} strokeWidth={1} strokeDasharray="1.5 2" fill="none" />
+          <Circle cx={SIZE / 2} cy={SIZE / 2} r={(SIZE - 1) / 2} stroke={colors.chromeMuted} strokeWidth={1.25} strokeDasharray="1.5 2" fill="none" />
         </Svg>
       </View>
     );
