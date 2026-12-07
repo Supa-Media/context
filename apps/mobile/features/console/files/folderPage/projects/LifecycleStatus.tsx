@@ -151,18 +151,23 @@ export function LifecycleStatus({
           </Text>
         </View>
       ) : (
-        <View style={[styles.blocker, blocker.kind === "blocked" ? styles.blockerStop : blocker.kind === "moving" ? styles.blockerMoving : null]} testID={`lifecycle-blocker-${blocker.kind}`}>
-          {blocker.kind === "moving" ? (
-            <View style={[styles.pip, { backgroundColor: colors.accent }]} />
-          ) : (
-            <Icon name="pause" size={10} color={blocker.kind === "blocked" ? colors.crit : colors.warn} />
-          )}
-          <Text variant="meta" style={styles.blockerWords}>
-            {blocker.words}
-          </Text>
-          {file === null ? null : <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />}
+        <View style={[styles.blocker, styles.blockerStack, blocker.kind === "blocked" ? styles.blockerStop : blocker.kind === "moving" ? styles.blockerMoving : null]} testID={`lifecycle-blocker-${blocker.kind}`}>
+          {/* The phone's layout at every width (A-P19, Steve Jobs, 2026-12-07): the words and Open on one line, Approve under them. */}
+          <View style={styles.blockerLine}>
+            {blocker.kind === "moving" ? (
+              <View style={[styles.pip, { backgroundColor: colors.accent }]} />
+            ) : (
+              <Icon name="pause" size={10} color={blocker.kind === "blocked" ? colors.crit : colors.warn} />
+            )}
+            <Text variant="meta" style={styles.blockerWords}>
+              {blocker.words}
+            </Text>
+            {file === null ? null : <TextLink label={head?.id === "brief" ? "Open brief ↗" : "Open ↗"} onPress={() => onOpen(file)} testID="lifecycle-open" />}
+          </View>
           {mine === null || head === undefined ? null : (
-            <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
+            <View style={styles.blockerAct} testID="lifecycle-approve-row">
+              <Button label="Approve" kind="primary" size="sm" onPress={() => onApprove?.(head, mine)} accessibilityLabel={`Approve ${head.step}`} testID="lifecycle-approve" />
+            </View>
           )}
         </View>
       )}
@@ -347,8 +352,12 @@ const makeStyles = (colors: Colors) =>
     blockerDone: { backgroundColor: colors.okWash },
     blockerMoving: { backgroundColor: colors.accentDim },
     pip: { width: 7, height: 7, borderRadius: radii.pill },
-    // The words take the line; Open and Approve drop under them when the panel is too narrow for both.
-    blockerWords: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0, color: colors.text },
+    // The waiting box stacks: its line (mark, words, Open), then Approve under it, at every width.
+    blockerStack: { flexDirection: "column", alignItems: "stretch", flexWrap: "nowrap" },
+    blockerLine: { flexDirection: "row", alignItems: "center", gap: space.x2 },
+    blockerAct: { flexDirection: "row" },
+    // The words take the line, and Open keeps its place at the line's end.
+    blockerWords: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, color: colors.text },
     line: { flexDirection: "row", alignItems: "center", gap: space.x2, minHeight: 26 },
     lineTap: { minHeight: 44 },
     pill: { alignSelf: "center" },
