@@ -1,6 +1,7 @@
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { Text } from "../design/components/Text";
 import { useColors } from "../design/theme";
+import { MeetingRefusal } from "../meetings/components/MeetingRefusal";
 import { LockNoteDialog } from "../console/encryption/LockNoteDialog";
 import { PassphraseActionDialog } from "../console/encryption/PassphraseActionDialog";
 import { PluginTextDialog } from "../console/plugins/PluginTextDialog";
@@ -34,6 +35,10 @@ export function DialogsFixture({ at }: { at?: string }) {
           Notes for the team: what ships Saturday, who checks the preview, and what waits for Monday.
         </Text>
       </ScrollView>
+      {/* `at=refusal`: the New meeting refusal. */}
+      {at === "refusal" ? (
+        <MeetingRefusal reason="Claim an @name first. Meetings are saved under it." onClaimName={none} onClose={none} />
+      ) : null}
       {at === "lock" ? <LockNoteDialog path="projects/launch-plan.md" onLock={none} onClose={none} /> : null}
       {at === "passphrase" ? (
         <PassphraseActionDialog path="projects/launch-plan.md" mode="change" onConfirm={none} onClose={none} />
