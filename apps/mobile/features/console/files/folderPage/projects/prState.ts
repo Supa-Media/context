@@ -45,6 +45,8 @@ export interface PrRef {
 export interface PrWritten extends PrRef {
   /** The words that are not a state ("status circles"), "" for none. */
   readonly written: string;
+  /** The words were written once for several pull requests ("tex#593/#598 (addressee facts)"), so they name none of them alone. */
+  readonly shared?: boolean;
   /** The last state the words name ("live 10:07 AM ET" is `live`), null for none. */
   readonly mark: PrState | null;
 }
@@ -110,6 +112,16 @@ const MARKS: readonly [RegExp, PrState][] = [
   [/^closed\b/i, "closed"],
 ];
 
+/**
+ * Words in an entry that are bookkeeping, never a title (Dev2, 2026-12-07: the panel said "Run 47660175113"):
+ * a workflow run ("run 47660175113", "Deploy run 4766…"), a clock time ("5:40 AM ET"), a commit ("sha 1a971ac", "1a971ac").
+ */
+const NOT_A_TITLE: readonly RegExp[] = [
+  /^(deploy(\s+to\s+production)?\s+)?run\s+#?\d+$/i,
+  /^(at\s+)?\d{1,2}(:\d{2})?\s*(am|pm)(\s+et)?$/i,
+  /^((sha|commit)\s+)?[0-9a-f]{7,40}$/i,
+];
+
 /** Splits an entry's words, in their comma-cut parts, into its written title and its last state. */
 function writtenOf(parts: readonly string[]): { written: string; mark: PrState | null } {
   let mark: PrState | null = null;
@@ -117,16 +129,37 @@ function writtenOf(parts: readonly string[]): { written: string; mark: PrState |
   for (const part of parts.map((each) => each.trim()).filter((each) => each !== "")) {
     const hit = MARKS.find(([test]) => test.test(part));
     if (hit !== undefined) mark = hit[1];
-    else kept.push(part);
+    else if (!NOT_A_TITLE.some((test) => test.test(part))) kept.push(part);
   }
   const written = kept.join(", ");
   // A title reads as one: Hermes writes "status circles", the panel says "Status circles".
   return { written: written.charAt(0).toUpperCase() + written.slice(1), mark };
 }
 
-/** The pull requests a `prs:` line names, each with its repository and what the line says of it; repeats dropped. */
-export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): PrWritten[] {
+/**
+ * The repositories a `repos:` line names ("Supa-Media/context, Supa-Media/tex"), as `owner/name`: written on the
+ * Projects folder's own note, they give the team's short form ("context#371", "tex#547") its repository, so each
+ * pull request can be read and opened on GitHub (Dev2, 2026-12-07: "click on the PRs and go to it in github").
+ */
+export function reposOf(properties: Readonly<Record<string, PropertyValue>> | null | undefined): string[] {
+  const value = properties?.repos;
+  const words = Array.isArray(value) ? value.map(String) : typeof value === "string" ? [value] : [];
+  return [...new Set(words.flatMap((each) => each.split(/[\s,;]+/)).map((each) => each.trim()).filter((each) => REPO.test(each)))];
+}
+
+/** Where a pull request opens on GitHub; null where its repository is not known, so nothing guesses one. */
+export function prUrl(ref: PrRef): string | null {
+  return ref.repo === null ? null : `https://github.com/${ref.repo}/pull/${ref.number}`;
+}
+
+/**
+ * The pull requests a `prs:` line names, each with its repository and what the line says of it; repeats dropped.
+ * A short `name#N` is read in the project's `repo:` line where its name matches, else in the folder's `repos:` line (`reposOf`).
+ */
+export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>, repos: readonly string[] = []): PrWritten[] {
   const named = typeof properties.repo === "string" && REPO.test(properties.repo.trim()) ? properties.repo.trim() : null;
+  const known = named === null ? repos : [named, ...repos];
+  const byName = (name: string): string | null => known.find((each) => each.split("/")[1]!.toLowerCase() === name.toLowerCase()) ?? null;
   const seen = new Set<string>();
   const refs: PrWritten[] = [];
   const refOf = (word: string, alone: boolean): PrRef | null => {
@@ -136,7 +169,7 @@ export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): P
     const bare = /^#?(\d+)$/.exec(word);
     if (link !== null) return { repo: link[1]!, number: Number(link[2]) };
     if (full !== null) return { repo: full[1]!, number: Number(full[2]) };
-    if (short !== null) return { repo: named !== null && named.split("/")[1]!.toLowerCase() === short[1]!.toLowerCase() ? named : null, number: Number(short[2]) };
+    if (short !== null) return { repo: byName(short[1]!), number: Number(short[2]) };
     // A bare number is a pull request only where an entry starts ("#1, #2"), never inside the words ("live after 2 runs").
     return bare !== null && alone ? { repo: named, number: Number(bare[1]) } : null;
   };
@@ -174,7 +207,7 @@ export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): P
       const key = `${ref.repo ?? ""}#${ref.number}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      refs.push({ ...ref, ...written });
+      refs.push({ ...ref, ...written, ...(some.length > 1 && written.written !== "" ? { shared: true } : {}) });
     }
   }
   return refs;
@@ -183,7 +216,9 @@ export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): P
 /**
  * What the panel shows for one pull request, so it does not change once GitHub
  * answers (Mock Verifier on #419, 2026-12-07): the note's title where it wrote
- * one, else GitHub's; and the note's mark where GitHub has nothing more
+ * one for this pull request alone, else GitHub's (words written once for
+ * several, "tex#593/#598 (addressee facts)", give way to each one's own title
+ * where GitHub has it: Dev2, 2026-12-07); and the note's mark where GitHub has nothing more
  * telling. "live" and "staging" say more than GitHub's "merged" or "open",
  * and "held" more than "open" or "draft"; a closed or merged pull request the
  * note still calls held is GitHub's to say.
@@ -199,7 +234,7 @@ export function withWritten(read: PrInfo, ref: PrWritten): PrInfo {
     repo: read.repo,
     number: read.number,
     state: markWins ? mark : read.state,
-    title: ref.written !== "" ? ref.written : read.title,
+    title: ref.written !== "" && (ref.shared !== true || read.title === "") ? ref.written : read.title,
   };
 }
 

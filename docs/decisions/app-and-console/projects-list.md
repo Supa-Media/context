@@ -51,6 +51,24 @@ The Mock Verifier scored the live page 54 of 100 against the approved mock
   request shows GitHub's state, or where GitHub will not answer (most project
   repositories are private) the mark its `prs:` line writes; one with neither
   shows no state at all rather than a guess.
+- **The List draws by its own width, not the page's** (Dev2, 2026-12-07: with
+  the panel open in a laptop window the names were squeezed to nothing and
+  "12 PRs" ran past the panel's rule). From 820 it is the mock's full table;
+  from 520 (beside an open panel) a row is rank, ring, name, a health dot only
+  when it needs a look, the owner's face, a short bar, Updated and Links, with
+  the chips on one sideways line and Filter and Group on the caption line;
+  under 520 it is the phone's row.
+- **Pull requests open on GitHub** (Dev2, 2026-12-07). In the panel each line
+  is a link; on the List "1 PR" opens it and "N PRs" asks which in a menu. The
+  team's short form ("context#371", "tex#547") is read in the repository the
+  Projects folder's own `repos:` line names (`repos: Supa-Media/context,
+  Supa-Media/tex`); a name no line knows gets no link rather than a guessed
+  one. "N PRs" counts pull requests as the panel reads them, never the digits
+  of a time or run id. A run id, clock time or commit written beside a pull
+  request is never its title, and words written once for several ("#593/#598
+  (addressee facts)") give way to each one's GitHub title where it answers.
+- **More is a quiet button**, as Filter is, not an underlined link; the panel's
+  scroll ends with room for the corner `+`, so its last line clears it.
 
 What a "simplification" would cost: the page drifts from the look the owner
 approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`

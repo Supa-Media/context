@@ -27,7 +27,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
-import { TextLink } from "../../../../design/components/TextLink";
+import { Button } from "../../../../design/components/Button";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useConsoleNav } from "../../../ConsoleNavContext";
@@ -234,8 +234,11 @@ export function TaskPanel(props: TaskPanelProps) {
             projects={props.projects ?? null}
             part="lead"
           />
-          <ProjectLinks item={item} notes={entry.notes} onOpen={onShow} />
-          <TextLink label={more ? "Less" : "More"} onPress={() => setMore(!more)} style={styles.more} testID="task-panel-more" />
+          <ProjectLinks item={item} notes={entry.notes} onOpen={onShow} {...(props.projects?.repos === undefined ? {} : { repos: props.projects.repos })} />
+          {/* The rest of the project's fields, folded: a quiet button as the List's Filter is, not a link (Dev2, 2026-12-07). */}
+          <View style={styles.more}>
+            <Button label={more ? "Less" : "More"} kind="quiet" size="sm" onPress={() => setMore(!more)} testID="task-panel-more" />
+          </View>
           {more ? (
             <>
               <PanelProperties

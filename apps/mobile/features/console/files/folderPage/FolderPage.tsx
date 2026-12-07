@@ -43,6 +43,7 @@ import { ABOUT_NOTE } from "../paths";
 import type { ListNote } from "../listBlock/model";
 import { FolderBoard } from "./Board";
 import { NARROW_BELOW, RANKED_PANEL_WIDTH, RANKED_WIDTH, RankedList } from "./projects/RankedList";
+import { reposOf } from "./projects/prState";
 import { columnDropFor } from "./projects/dropPlans";
 import { viewerHandle } from "./projects/rankMoves";
 import { useAgentProposals } from "./projects/useAgentProposals";
@@ -368,8 +369,10 @@ export function FolderPage({
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
   // Agents' pending changes on the Projects List, staff first (`projects.agent-proposals`, Steve Jobs, 2026-12-05).
   const agentProposals = useAgentProposals(host?.workspaceId ?? null, folder, drawsRedesign);
+  // The Projects folder's own `repos:` line: where the team's short "context#371" is read and opened (`reposOf`).
+  const folderRepos = useMemo(() => reposOf(summary?.properties), [summary?.properties]);
   const projectWrites = drawsRedesign
-    ? { items: projectItems, viewer, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
+    ? { items: projectItems, viewer, repos: folderRepos, performMany: tasks.controls?.performMany ?? null, ...(areaChoices === undefined ? {} : { area: areaChoices }) }
     : null;
 
   if (host === undefined) {
@@ -702,6 +705,7 @@ export function FolderPage({
                     openPath={panel.path}
                     proposals={agentProposals.view}
                     say={(message) => host.tasks?.say(message)}
+                    repos={folderRepos}
                   />
                   {agentProposals.link}
                   </View>
