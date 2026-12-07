@@ -1,6 +1,6 @@
 /**
  * Agent proposals on the Projects List (`projects/projects-page-redesign/agent-proposals.md`, Steve Jobs's sign-off,
- * 2026-12-05; the gateway half is `apps/mcp/src/http/proposals.js`), behind `projects.agent-proposals`, staff first.
+ * 2026-12-05; the gateway half is `apps/mcp/src/http/proposals.js`), on for everyone since 2026-12-07.
  *
  * An agent's change to a project's rank, owner, status or area is held by the gateway and waits on the project's row:
  * "Hermes proposes rank 3 · Approve · Decline". Pure: no React, no network.

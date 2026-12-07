@@ -22,6 +22,7 @@ import { internalMutation } from "./lib/rowWatch/mutations";
 import type { SignupChannel } from "@context/shared";
 import { dayKey } from "./lib/usage";
 import { exportOnboarding, type OnboardingExport } from "./texOnboarding";
+import { testUserIds } from "./lib/testAccounts";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -116,6 +117,11 @@ export interface UsageExport {
    * at each checkpoint, by account id for the gateway to MAC. Codes only.
    */
   onboarding: OnboardingExport;
+  /**
+   * Every test user's account id (`lib/testAccounts.ts`; Dev, 2026-12-07: "get them out of my dashboards"). Nothing
+   * above names one; the run MACs these and drops every row of theirs a sheet already holds.
+   */
+  testPeople: string[];
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
@@ -132,6 +138,8 @@ export const exportRows = internalQuery({
     // The bug sheet may be newer than the others, so its first run reaches back on its own (receipts keep 30 days).
     const bugsSince = Math.max(args.bugsSince ?? since, now - MAX_EXPORT_DAYS * DAY_MS);
     let cut = false;
+    const test = await testUserIds(ctx);
+    const isTest = (userId: string) => test.has(userId as Id<"users">);
 
     const people = await ctx.db
       .query("usagePeopleDaily")
@@ -155,7 +163,7 @@ export const exportRows = internalQuery({
         owners.set(turn.workspaceId, workspace?.kind === "personal" ? workspace.createdBy : null);
       }
       const userId = owners.get(turn.workspaceId);
-      if (userId) texts.push({ at: turn.at, userId, outcome: turn.outcome });
+      if (userId && !isTest(userId)) texts.push({ at: turn.at, userId, outcome: turn.outcome });
     }
 
     const made = await ctx.db
@@ -170,7 +178,7 @@ export const exportRows = internalQuery({
       .take(MAX_EXPORT_ROWS + 1);
     if (channelRows.length > MAX_EXPORT_ROWS) cut = true;
     const channels = new Map(channelRows.slice(0, MAX_EXPORT_ROWS).map((row) => [row.userId as string, row]));
-    const signups = made.slice(0, MAX_EXPORT_ROWS).map((user) => {
+    const signups = made.slice(0, MAX_EXPORT_ROWS).filter((user) => !isTest(user._id)).map((user) => {
       const row = channels.get(user._id as string);
       return {
         at: Math.round(user._creationTime),
@@ -196,7 +204,7 @@ export const exportRows = internalQuery({
     for (const receipt of [...receipts.slice(0, MAX_EXPORT_ROWS), ...answered.slice(0, MAX_EXPORT_ROWS)]) {
       // A receipt from before channels were kept can't say it was a bug rather than a report about content.
       if (receipt.state !== "sent" || receipt.channel === undefined || receipt.channel === "content") continue;
-      if (seen.has(receipt._id)) continue;
+      if (seen.has(receipt._id) || isTest(receipt.userId as string)) continue;
       seen.add(receipt._id);
       bugs.push({
         at: receipt.createdAt,
@@ -211,6 +219,15 @@ export const exportRows = internalQuery({
     const onboarding = await exportOnboarding(ctx, since, now - RUNG_EXPORT_DAYS * DAY_MS, MAX_EXPORT_ROWS, now);
     if (onboarding.cut) cut = true;
 
-    return { activity, texts, signups, bugs, onboarding, cut };
+    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), cut };
   },
 });
+
+/** Tex onboarding's events and rungs, less every test user's. */
+function withoutTestPeople(onboarding: OnboardingExport, isTest: (userId: string) => boolean): OnboardingExport {
+  return {
+    ...onboarding,
+    events: onboarding.events.filter((event) => !isTest(event.userId)),
+    rungs: onboarding.rungs.filter((rung) => !isTest(rung.userId)),
+  };
+}

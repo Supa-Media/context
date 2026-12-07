@@ -30,9 +30,10 @@ ids, never the row values. Tex reads the rows itself, at its own clearance, and 
 - **A person's own workspace only, in this cut.** The owner is `person:<workspaceId>`. A form in a shared workspace
   wakes nothing (`team_form`) and keeps nothing pending; the follow-up wakes the member who published the form, by
   id only, and nobody once that member has left (`formWakeOwner`).
-- **Behind a flag.** `CONTEXT_FORMS_WAKE = "on"` turns it on, set for staging and previews; production leaves it
-  unset. Off, the object writes nothing for it and the gateway hands nothing over. Tex's own `TEX_FORMS_PLAYBOOK` is
-  off in production too. The wake is `env.TEXTING.formRows({workspaceId, owner, body})`; a gateway without it (a
+- **Behind a flag.** `CONTEXT_FORMS_WAKE = "on"` turns it on, set for staging, previews and production (production
+  since 2026-12-07, Dev: staging's live check showed the gateway send the wake; Tex's receiver answering
+  `unavailable` there is Tex's to fix and does not hold back bot handlers). Off, the object writes nothing for it and the gateway hands nothing over. Tex's own `TEX_FORMS_PLAYBOOK` has
+  been on in production since 2026-12-05. The wake is `env.TEXTING.formRows({workspaceId, owner, body})`; a gateway without it (a
   self-hosted one, or before Tex's side deploys), a refusal or a failure is logged by code and that batch is
   dropped, never retried.
 

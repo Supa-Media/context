@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { isFictionalPhone, markTestAccount } from "./lib/testAccounts";
 import { action, type ActionCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -188,13 +189,17 @@ export async function newPhoneAccount(
   const userId = await ctx.db.insert("users", { phone, phoneVerificationTime: now, isActive: true, createdAt: now });
   // The number the code proved is on the one list from the start (`lib/numberList.ts`): an account is Tex's to text.
   await syncSignInNumber(ctx, userId);
+  // A fictional 555-01XX number is a test user from the start (`lib/testAccounts.ts`): no alert mail, no ad network,
+  // and out of the console's figures.
+  const test = isFictionalPhone(phone);
+  if (test) await markTestAccount(ctx, userId, "fictional_phone");
   // What `onUserCreated` does for an account made by email (`auth.ts`),
   // founding Premium included: scheduled, so nothing in it fails this.
   await scheduleSignupAlert(ctx, { kind: "account", userId });
   // Its sign-up channel: what the caller knows (set up by texting Tex, a guest pass), else the waitlist row's touch.
   await scheduleSignupChannel(ctx, userId, signup);
   // An account made for someone in a Tex chat (`guestPass.ts`) did not sign up from an ad: no ad network hears of it.
-  if (adConversions) {
+  if (adConversions && !test) {
     await scheduleXConversion(ctx, { kind: "account", userId });
     await scheduleMetaConversion(ctx, { kind: "account", userId });
   }

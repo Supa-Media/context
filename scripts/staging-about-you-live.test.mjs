@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SCENARIOS, connectPathsOf, linkKindsOf, scenariosFor, setupVerdict, stepsFor, threadShape } from "./staging-about-you-live.mjs";
+import { SCENARIOS, admitOnPreview, admittedRow, connectPathsOf, linkKindsOf, previewChatTarget, scenariosFor, setupVerdict, stepsFor, targetFor, threadShape } from "./staging-about-you-live.mjs";
 
 const LINK = "https://staging.example/signin/abcdefABCDEF0123";
 const ready = { name: "about_you", outcome: "offered", at: 1 };
@@ -124,4 +124,35 @@ test("the thread's shape says who sent what, in order, and never a word, host or
   ]);
   assert.equal(shape, "you tex code:signin code:picture you tex+connect");
   assert.doesNotMatch(shape, /example|bakery|abcdef/);
+});
+
+test("a preview run texts that preview's Worker, with its own simulator key and deployment", () => {
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev/", CONVEX_DEPLOY_KEY: "preview:key" };
+  const target = targetFor(env);
+  assert.deepEqual(target, { origin: "https://context-agent-pr42.fake-sub.workers.dev", preview: "pr42" });
+  const chat = previewChatTarget(env, target.preview, "+12125550142");
+  assert.deepEqual(chat.dataFlags, ["--preview-name", "pr42"]);
+  assert.match(chat.simulatorKey, /^[0-9a-f]{64}$/);
+  assert.deepEqual(previewChatTarget(env, null, "+12125550142"), {});
+});
+
+test("a preview run refuses another preview's Worker, a non-main ref and a missing key", () => {
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr42", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr42.fake-sub.workers.dev", CONVEX_DEPLOY_KEY: "k" };
+  assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://context-agent-pr43.fake-sub.workers.dev" }), /PREVIEW_AGENT_ORIGIN/);
+  assert.throws(() => targetFor({ ...env, PREVIEW_AGENT_ORIGIN: "https://tex.context.lc" }), /PREVIEW_AGENT_ORIGIN/);
+  assert.throws(() => targetFor({ ...env, PREVIEW_NAME: "staging" }), /PREVIEW_NAME/);
+  assert.throws(() => targetFor({ ...env, CONVEX_DEPLOY_KEY: "" }), /CONVEX_DEPLOY_KEY/);
+  assert.throws(() => targetFor({ ...env, GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/branch" }), /main/);
+});
+
+test("a preview run admits its fictional number on that preview before it texts, and staging admits nothing", () => {
+  const calls = [];
+  admitOnPreview({}, "pr42", "+12125550142", (args) => calls.push(args));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(0, 9), ["import", "--table", "waitlist", "--append", "--yes", "--format", "jsonLines", "--preview-name", "pr42"]);
+  admitOnPreview({}, null, "+12125550142", (args) => calls.push(args));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(Object.keys(admittedRow("+12125550142", 5)).sort(), ["admittedAt", "joinedAt", "phone", "source", "status"]);
+  assert.equal(admittedRow("+12125550142", 5).status, "admitted");
+  assert.throws(() => admittedRow("+14155550000"));
 });

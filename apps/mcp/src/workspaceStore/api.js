@@ -224,7 +224,7 @@ export function workspaceClient(env, workspaceId) {
     botsClose: async ({ bot, path, where = null, reason = null, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.close", { bot, path, ...(where ? { where } : {}), ...(reason ? { reason } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // A reader's comment items, a mention check, Subscribe or Mute, an item answered (`workspaceStore/serveComments.js`).
     comments: async (action, fields) => {
-      if (!["inbox", "check", "follow", "answer", "read", "email"].includes(action)) throw new Error("not a comments call");
+      if (!["inbox", "check", "follow", "answer", "read", "email", "maker"].includes(action)) throw new Error("not a comments call");
       return await ask(`ws.comments.${action}`, fields);
     },
     // A comment email's one-tap link (`workspaceStore/commentEmailLinks.js`), checked by the object: no reader at all.

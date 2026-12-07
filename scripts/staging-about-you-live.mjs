@@ -29,12 +29,73 @@
  * What Tex chose (which steps he marked, and whether his words brought Gmail up) is his judgement, not a rule, so it is
  * reported, never failed.
  *
- * Staging only (`stagingGuard`). Prints scenario names, step codes, counts and timings; never an account id, a key,
- * a link, a code or anybody's words. The accounts it makes stay on staging under their fictional numbers.
+ * Staging (`stagingGuard`), or a pull request's preview with `APP_ENV=preview` (`previewTarget`, from
+ * `.github/workflows/about-you-preview.yml`). Since tex#445 (2026-12-05) staging Tex runs on production Context and
+ * answers only the staff test persona, so a never-seen number can no longer be set up there; a preview has its own
+ * Convex deployment, runs name-first setup by default (`lib/textSetup/nameFirst.ts`) and its own texts simulator.
+ * Prints scenario names, step codes, counts and timings; never an account id, a key, a link, a code or anybody's
+ * words. The accounts it makes stay on that synthetic deployment under their fictional numbers.
  */
+import { createHmac } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { StepError, elapsedMs, simulatedPhone, stagingGuard } from "./staging-browser-use-e2e.mjs";
-import { freshPhone, linkFor, pause, persona, setUpByText, simulatorChat } from "./staging-text-signup-live.mjs";
+import { convex, freshPhone, linkFor, pause, persona, setUpByText, simulatorChat } from "./staging-text-signup-live.mjs";
+
+const PREVIEW_NAME = /^pr[1-9][0-9]{0,6}$/;
+const PREVIEW_AGENT = /^https:\/\/context-agent-(pr[1-9][0-9]{0,6})\.[a-z0-9-]+\.workers\.dev$/;
+
+/**
+ * Where this run texts: staging, or with `APP_ENV=preview` one pull request's preview (`PREVIEW_NAME` pr<N>, its texting
+ * Worker's origin in `PREVIEW_AGENT_ORIGIN`, and the preview deploy key, which reaches only `pr<N>` deployments). On
+ * GitHub Actions it runs only from main, so the deploy key never meets branch code.
+ */
+export function targetFor(env) {
+  if (env.APP_ENV !== "preview") return { origin: stagingGuard(env).origin, preview: null };
+  if (env.GITHUB_ACTIONS === "true" && env.GITHUB_REF !== "refs/heads/main") throw new StepError("On GitHub Actions this runs only from main.");
+  const name = env.PREVIEW_NAME ?? "";
+  if (!PREVIEW_NAME.test(name)) throw new StepError("PREVIEW_NAME must be pr<N>.");
+  const origin = String(env.PREVIEW_AGENT_ORIGIN ?? "").replace(/\/+$/, "");
+  const match = PREVIEW_AGENT.exec(origin);
+  if (match === null || match[1] !== name) throw new StepError("PREVIEW_AGENT_ORIGIN must be that preview's texting Worker on workers.dev.");
+  if (!env.CONVEX_DEPLOY_KEY) throw new StepError("CONVEX_DEPLOY_KEY (the preview deploy key) is required.");
+  return { origin, preview: name };
+}
+
+/**
+ * The waitlist row that lets a never-seen number set up by text on an invite-only deployment (`isPhoneAdmitted`,
+ * `lib/waitlist.ts`): admitted by staff, for the fictional number only. Previews are invite-only like every
+ * deployment, so without it Tex never makes the account.
+ */
+export function admittedRow(phone, now = Date.now()) {
+  return { phone: simulatedPhone(phone), status: "admitted", joinedAt: now, source: "staff", admittedAt: now };
+}
+
+/** Admits the fictional number on the preview before it texts (`convex import --append` into that preview only). */
+export function admitOnPreview(env, preview, phone, run = convex) {
+  if (preview === null) return;
+  const dir = mkdtempSync(join(tmpdir(), "about-you-"));
+  try {
+    const file = join(dir, "waitlist.jsonl");
+    writeFileSync(file, `${JSON.stringify(admittedRow(phone))}\n`);
+    run(["import", "--table", "waitlist", "--append", "--yes", "--format", "jsonLines", "--preview-name", preview, file], env);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * What `simulatorChat` needs for a preview: the key its simulator takes for this number (HMAC-SHA256 of the preview's
+ * name and the number, keyed with the preview deploy key, as `packages/sandbox/src/smoke.mjs` makes it), and the flag
+ * that reads that preview's own deployment. `{}` on staging.
+ */
+export function previewChatTarget(env, preview, phone) {
+  if (preview === null) return {};
+  const simulatorKey = createHmac("sha256", env.CONVEX_DEPLOY_KEY).update(`simulator:${preview}:${simulatedPhone(phone)}`).digest("hex");
+  return { simulatorKey, dataFlags: ["--preview-name", preview] };
+}
 
 /** How long the notes-ready text may take after set-up (the Worker first looks a minute in, `READY_FIRST_MS`). */
 export const READY_TIMEOUT_MS = 6 * 60_000;
@@ -186,10 +247,11 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
   return { problems, marks: steps.map((s) => `${s.name}:${s.outcome}`), links: withLink.length, gmailInWords, otherLinks, linkKinds: linkKindsOf(ownWords(texts)), connectPaths: connectPathsOf(ownWords(texts)) };
 }
 
-async function runScenario(env, origin, name, log) {
+async function runScenario(env, { origin, preview }, name, log) {
   const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
-  const chat = simulatorChat(env, origin, phone);
-  if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError(`${name}: number already linked on staging; run again for a fresh one.`);
+  const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));
+  if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError(`${name}: number already linked; run again for a fresh one.`);
+  admitOnPreview(env, preview, phone);
   const link = await setUpByText(chat, persona(), (line) => log(`${name}: ${line}`));
   const steps = () => stepsFor(chat.table("texOnboardingEvents"), link.userId);
 
@@ -244,13 +306,13 @@ async function runScenario(env, origin, name, log) {
 }
 
 export async function run(env = process.env, { log = console.log } = {}) {
-  const { origin } = stagingGuard(env);
+  const target = targetFor(env);
   const names = scenariosFor(env.SCENARIO);
   if (env.SIMULATED_PHONE && names.length > 1) throw new StepError("phone: one number runs one scenario; pick a scenario.");
   let passed = 0;
   for (const name of names) {
     try {
-      if (await runScenario(env, origin, name, log)) passed += 1;
+      if (await runScenario(env, target, name, log)) passed += 1;
     } catch (error) {
       log(error instanceof StepError ? error.message : `${name}: failed: an unexpected error (details withheld).`);
     }

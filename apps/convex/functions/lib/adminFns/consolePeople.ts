@@ -24,6 +24,7 @@ import { attachedEmailsOf } from "../signInEmails";
 import { dayWindow, featureLabel, newBudget, usageBetween, usd } from "./aiCostsRead";
 import { accountSpendOf, workspaceSpendOf } from "./aiCostsReport";
 import { archivedUserIds, personOf } from "./people";
+import { testUserIds } from "../testAccounts";
 
 /**
  * The most rows one call of each page query reads. Convex allows about 4,096 reads per call; an
@@ -66,6 +67,8 @@ export const accountRowValidator = v.object({
   textingPhones: v.array(v.string()),
   joinedAt: v.number(),
   archived: v.boolean(),
+  /** Marked as a test user (`lib/testAccounts.ts`): the People list leaves it out unless asked. */
+  test: v.boolean(),
   from: fromValidator,
   /** The inviter's handle, when `from` is `friend`. */
   invitedBy: v.union(v.string(), v.null()),
@@ -199,6 +202,7 @@ export async function accountsPageHandler(
 ): Promise<{ page: AccountRow[]; isDone: boolean; continueCursor: string }> {
   // One read of the archive list per page, shared by every row on it.
   const hidden = await archivedUserIds(ctx);
+  const test = await testUserIds(ctx);
   const result = await ctx.db.query("users").order("desc").paginate(capped(paginationOpts, PAGE_MAX.accounts));
   const page: AccountRow[] = [];
   for (const user of result.page) {
@@ -213,6 +217,7 @@ export async function accountsPageHandler(
       textingPhones: person.textingPhones,
       joinedAt: person.joinedAt,
       archived: person.archived,
+      test: test.has(user._id),
       from: came.from,
       invitedBy: came.invitedBy,
       workspaces: person.workspaces.map((workspace) => ({

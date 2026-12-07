@@ -68,8 +68,10 @@ export interface FixtureParams {
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
   /** `screen=projects`: the name of a row or card to open at once, its side panel shown. */
   open?: string | string[];
-  /** `screen=projects`: `1` draws agents' pending changes on the List, as `projects.agent-proposals` does for staff. */
+  /** `screen=projects`: `1` draws agents' pending changes on the List, as the live List does. */
   proposals?: string | string[];
+  /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (`projects.lifecycle`). */
+  lifecycle?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -129,7 +131,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const slow = Number(first(params.slow) ?? "0");
     const view = first(params.view);
     const open = first(params.open);
-    // `proposals=1`: invented agent proposals on the List, answered in memory, as `projects.agent-proposals` does for staff.
+    // `proposals=1`: invented agent proposals on the List, answered in memory, as the live List does.
     // Made once, so a redraw keeps what was answered.
     proposalsLook.fixture = first(params.proposals) === "1" ? (proposalsLook.fixture ?? fixtureProposalsClient()) : null;
     return (
@@ -138,6 +140,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
         comments={first(params.comments) === "1"}
+        lifecycle={first(params.lifecycle) === "1"}
         {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />

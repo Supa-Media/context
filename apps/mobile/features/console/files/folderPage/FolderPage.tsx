@@ -367,7 +367,7 @@ export function FolderPage({
   const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage || drawsRedesign);
   // The folder's projects with the Backlog folder left out: a project's rank is the folder's, and the Board and panel write it.
   const projectItems = items.filter((item) => item.path !== parkedIn?.path);
-  // Agents' pending changes on the Projects List, staff first (`projects.agent-proposals`, Steve Jobs, 2026-12-05).
+  // Agents' pending changes on the Projects List (Steve Jobs, 2026-12-05; on for everyone, 2026-12-07).
   const agentProposals = useAgentProposals(host?.workspaceId ?? null, folder, drawsRedesign);
   // The Projects folder's own `repos:` line: where the team's short "context#371" is read and opened (`reposOf`).
   const folderRepos = useMemo(() => reposOf(summary?.properties), [summary?.properties]);
@@ -532,6 +532,7 @@ export function FolderPage({
             onClose={panel.close}
             {...(host.editing === undefined ? {} : { editing: host.editing })}
             {...(host.comments === undefined ? {} : { comments: host.comments })}
+            {...(host.lifecycle === undefined ? {} : { lifecycle: host.lifecycle })}
           />
         );
 

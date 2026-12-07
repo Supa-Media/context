@@ -71,6 +71,10 @@ export async function runMockPinToolChecks(check, { call, contextStore, storedTe
   const CODEX = "cat_test_comments_codex_00000000000";
   const path = "1-projects/comments/checkout.md";
   const mockPath = "1-projects/comments/checkout.html";
+  // An agent attaches a mock as a `.html` note through write; the retired rule grammar refused every one until 2026-12-07.
+  const attached = await call(CODEX, "write", { path: "1-projects/comments/attached.html", content: MOCK });
+  check("mock pins via MCP: write saves a .html mock", !attached?.isError && (await storedText("1-projects/comments/attached.html")) === MOCK);
+  check("mock pins via MCP: a .html path is still checked for the rule grammar's characters", (await call(CODEX, "write", { path: "1-projects/comments/#bad.html", content: MOCK }))?.isError === true);
   await contextStore.put(mockPath, MOCK);
   await contextStore.put(path, "# Checkout\n\n![[checkout.html]]\n\n```html-preview\n<p>inline</p>\n```\n");
 
@@ -95,6 +99,9 @@ export async function runMockPinToolChecks(check, { call, contextStore, storedTe
   check("mock pins via MCP: an inline mock's stub names how a pin calls it", /^mock: inline #1 \(line 5, pins name it inline:1\).*\n  pin 1 \(thread [a-z0-9]+, open\) at x 0\.1, y 0\.2 by An agent: "Inline one"$/m.test(head));
   check("mock pins via MCP: read_note says which pins were made on Mobile", /^  pin 2 \(thread [a-z0-9]+, open\) at x 0\.5, y 0\.9 on mobile by An agent: "Phone one"$/m.test(head));
 
+  // An agent's pin keeps the names it mentions, tagged into its words as any comment's are (2026-12-05 they were dropped).
+  const tagged = await call(CODEX, "write_note", { path, comment: { action: "add", pin: { embed: "inline:1", x: 0.3, y: 0.3 }, text: "Who made this?", mention: ["nora"] } });
+  check("mock pins via MCP: a pin keeps its mention", !tagged?.isError && parsePins(await storedText(path)).some((one) => one.thread.events[0]?.text === "Who made this? @nora"));
   await contextStore.put(mockPath, MOCK.replace("Team", "Pro"));
   const changed = (await call(CODEX, "read_note", { path }))?.content?.[0]?.text ?? "";
   check("mock pins via MCP: a pin on a mock edited since says so", /^  pin 1 .*by An agent: "Make this the default focus\."; mock changed since$/m.test(changed));
