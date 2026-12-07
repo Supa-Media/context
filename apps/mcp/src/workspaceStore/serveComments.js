@@ -76,7 +76,8 @@ export function serveComments(store, op, fields, judge) {
   const row = path === "" ? null : liveRowByPath(store.sql, path);
   // A note the caller may not open answers as one that is not there.
   if (row === null || row.kind !== "file" || !judge.sees(row)) return { served: true, found: false };
-  const noteId = noteIdOf(row);
+  // A `.html` or `.csv` note is kept at `files/<noteId><ext>`: its id is on its row.
+  const noteId = noteIdOf(row) ?? store.rows.byPath?.(row.path)?.noteId ?? null;
   if (noteId === null) return { served: true, found: false };
   if (op === COMMENT_OPS.MAKER) {
     if (!store.mockMakers) return { served: false };

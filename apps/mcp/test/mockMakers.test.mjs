@@ -192,4 +192,9 @@ test("the workspace object keeps a maker only for a note the caller may open", {
   // Without fences it is a `.html` note's maker, and a Markdown note is not one.
   const notFile = await call("ws.comments.maker", { ...team, path: "projects/plan.md", author: "urkel" });
   assert.equal(notFile.ok, false);
+  // A `.html` note is kept at `files/<noteId>.html`, so its id is read from its row (missed on the first preview run).
+  store.rows.put([{ id: "file-html", path: "projects/board.html", kind: "file", noteId: id(3), storageKey: `files/${id(3)}.html`, at: 7 }]);
+  const html = await call("ws.comments.maker", { ...team, path: "projects/board.html", author: "urkel" });
+  assert.deepEqual(html, { served: true, found: true, ok: true });
+  assert.equal(store.mockMakers.of(id(3), "file"), "urkel");
 });
