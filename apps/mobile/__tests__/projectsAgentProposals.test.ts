@@ -52,9 +52,9 @@ function writes(planned: ReturnType<typeof approvePlans>): [string, [string, unk
 }
 
 describe("the flag", () => {
-  test("projects.agent-proposals is a known flag, staff first", () => {
-    expect(isFlagId("projects.agent-proposals")).toBe(true);
-    expect((FLAGS as Record<string, { staff?: boolean }>)["projects.agent-proposals"]?.staff).toBe(true);
+  test("projects.agent-proposals launched to everyone (Dev2, 2026-12-07): the flag is gone", () => {
+    expect(isFlagId("projects.agent-proposals")).toBe(false);
+    expect(Object.keys(FLAGS)).not.toContain("projects.agent-proposals");
   });
 });
 

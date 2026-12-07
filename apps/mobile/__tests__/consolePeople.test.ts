@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "@jest/globals";
  * Fixtures are fake: every name, address and phone here is invented.
  */
 import { render, props } from "../features/admin/console/pages/people/render";
-import { invitedBy, isoDay, rowsOf, texView, type ConsolePeople, type PeopleData, type TexLine } from "../features/admin/console/pages/people/model";
+import { countOf, invitedBy, isoDay, rowsOf, texView, visibleRows, type ConsolePeople, type PeopleData, type TexLine } from "../features/admin/console/pages/people/model";
 import { S } from "../features/admin/console/state";
 
 const ms = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime();
@@ -119,6 +119,22 @@ describe("model: the artifact's statuses", () => {
     expect(st("w_rm")).toBe("removed");
     expect(st("i_pending")).toBe("invited");
     expect(rows.find((r) => r.id === "w_in")?.told).toBe(false);
+  });
+
+  it("leaves a test user out of Everyone, and shows them under Test users (Dev, 2026-12-07)", () => {
+    const base = people();
+    const withTest = { ...base, accounts: [...base.accounts, { ...base.accounts[0]!, userId: "u_tess", name: "Tess", handle: "signupabcdef", test: true }] } as ConsolePeople;
+    const rows = rowsOf(withTest);
+    expect(rows.find((r) => r.id === "u_tess")?.st).toBe("test");
+    const all = { ...S.f, ps: "all" };
+    expect(visibleRows(rows, all, "").map((r) => r.id)).not.toContain("u_tess");
+    expect(visibleRows(rows, { ...all, ps: "test" }, "").map((r) => r.id)).toEqual(["u_tess"]);
+    expect(countOf(rows, "all")).toBe(countOf(rowsOf(base), "all"));
+    expect(countOf(rows, "test")).toBe(1);
+    // Its panel says so, and does not offer Archive's "hides them" line: it is hidden already.
+    const html = props(data({ people: withTest }), "u_tess") ?? "";
+    expect(html).toContain("· test user");
+    expect(html).not.toContain("Hides them from People and Growth");
   });
 
   it("names came-from as the artifact does and shows a friend's inviter", () => {

@@ -6,7 +6,9 @@ with no secret, and `.github/workflows/deploy-preview.yml` deploys that build
 with main's scripts (P-24). It is a Convex preview
 deployment, the gateway with fresh Durable Objects, and the router with the
 web app, all named `pr<N>`. It is seeded with five
-fictional personas and 41 notes, sends no texts or mail, and is deleted when
+fictional personas and 41 notes (plus one test user, "Signup Test", made with
+a fictional 555-01XX number and marked as one, so the console's "Test users"
+filter has someone to show), sends no texts or mail, and is deleted when
 the pull request closes. Why it is built this way is in
 [preview-environments](./decisions/testing/preview-environments.md); this page
 is the catalog of how it differs from production.

@@ -28,6 +28,11 @@
  *
  *   Ran for real: <a run of this repository's Actions on this branch, or this pull request's preview>
  *
+ * A change only to `.github/` and `scripts/` whose run can only start from main (a harness that needs a key the
+ * branch never meets) may say instead, with a reason of 20 characters or more:
+ *
+ *   Ran for real: main only, <why>
+ *
  * Why: on Dec 5, 24 of 45 follow-ups were opened within an hour of the merge
  * they followed, and 17 fixed a pull request that was itself a follow-up. Their
  * tests passed; the first real run (staging, production, a workflow run) found
@@ -172,10 +177,33 @@ export function ranLink(body) {
   return preview ? { preview: Number(preview[1]) } : null;
 }
 
-/** Null when a follow-up names a run of its own fix (or is none, or a revert), else why not. `repo`, `pr`: this pull request's. */
-export function ranProblem(body, { repo = "", pr = "" } = {}) {
+/**
+ * The paths a "Ran for real: main only, <why>" line may cover: CI workflows and repository scripts, which some runs
+ * reach only from main (a harness that needs a deploy key the branch never meets: context#448, Workhorse, 2026-12-07).
+ * Anything the product ships still needs a run before the merge.
+ */
+const MAIN_ONLY_PATH = /^(\.github\/|scripts\/)/;
+const MAIN_ONLY = /^main only\b[\s,:;.()-]*(.*)$/i;
+
+/** The reason on a "Ran for real: main only, <why>" line, or "" when there is none or it is too short to say why. */
+export function mainOnlyReason(body) {
+  const said = MAIN_ONLY.exec(statedRun(body, [RAN_LINE]));
+  return said && said[1].trim().length >= 20 ? said[1].trim() : "";
+}
+
+/**
+ * Null when a follow-up names a run of its own fix (or is none, or a revert), else why not. `repo`, `pr`: this pull
+ * request's. `paths`: the files it changes, when known; a change only to workflows and scripts may say "main only".
+ */
+export function ranProblem(body, { repo = "", pr = "", paths = null } = {}) {
   const read = readFollows(body);
   if (!read.prs?.length || isRevert(body)) return null;
+  if (mainOnlyReason(body)) {
+    if (!paths?.length) return "a \"main only\" run needs the changed files, and none were read";
+    const product = paths.filter((path) => !MAIN_ONLY_PATH.test(path));
+    if (product.length) return `"main only" covers .github/ and scripts/ alone, and it changes ${product.slice(0, 3).join(", ")}`;
+    return null;
+  }
   const link = ranLink(body);
   if (!link) return `it follows ${read.prs.map((n) => `#${n}`).join(", ")} and has no "${RAN_LINE}" line with a run or preview link`;
   if (link.repo && repo && link.repo.toLowerCase() !== repo.toLowerCase()) return `its run is in ${link.repo}, not ${repo}`;
@@ -300,6 +328,16 @@ function selfTest() {
     ["this pull request's preview passes", ranProblem(`${incomplete}\nRan for real: https://pr42.preview.context.lc/dev-sign-in`, { pr: "42" }) === null],
     ["another pull request's preview fails", typeof ranProblem(`${incomplete}\nRan for real: https://pr41.preview.context.lc/`, { pr: "42" }) === "string"],
     ["words with no link fail", typeof ranProblem(`${incomplete}\nRan for real: yes, it worked on staging`) === "string"],
+    [
+      "main only with a reason passes for scripts and workflows",
+      ranProblem(`${incomplete}\nRan for real: main only, the harness needs the preview deploy key`, { paths: ["scripts/a.mjs", ".github/workflows/b.yml"] }) === null,
+    ],
+    [
+      "main only fails for product code",
+      typeof ranProblem(`${incomplete}\nRan for real: main only, the harness needs the preview deploy key`, { paths: ["scripts/a.mjs", "apps/mcp/src/b.js"] }) === "string",
+    ],
+    ["main only with no reason fails", typeof ranProblem(`${incomplete}\nRan for real: main only`, { paths: ["scripts/a.mjs"] }) === "string"],
+    ["main only with no files read fails", typeof ranProblem(`${incomplete}\nRan for real: main only, the harness needs the preview deploy key`) === "string"],
     ["a run on this branch passes", runProblem({ head_branch: "b", path: ".github/workflows/x.yml" }, { headRef: "b", ownWorkflow: ".github/workflows/fast-guards.yml" }) === null],
     ["a run on another branch fails", typeof runProblem({ head_branch: "main", path: "x" }, { headRef: "b" }) === "string"],
     ["this guard's own run fails", typeof runProblem({ head_branch: "b", path: ".github/workflows/fast-guards.yml" }, { headRef: "b", ownWorkflow: ".github/workflows/fast-guards.yml" }) === "string"],
@@ -379,7 +417,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       );
       process.exit(1);
     }
-    const ran = ranProblem(TEX_PR_BODY, { repo: process.env.GITHUB_REPOSITORY ?? "", pr: process.env.PR ?? "" });
+    const ran = ranProblem(TEX_PR_BODY, { repo: process.env.GITHUB_REPOSITORY ?? "", pr: process.env.PR ?? "", paths: BASE_SHA ? changesSince(BASE_SHA).map(({ path }) => path) : null });
     const link = ran ? null : ranLink(TEX_PR_BODY);
     const runIssue =
       link?.repo && process.env.GITHUB_ACTIONS === "true"

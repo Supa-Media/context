@@ -60,6 +60,11 @@ export async function deletePersonalRows(
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .collect();
   for (const row of archived) await ctx.db.delete(row._id);
+  const testMarks = await ctx.db
+    .query("testAccounts")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .collect();
+  for (const row of testMarks) await ctx.db.delete(row._id);
 
   // The photo they chose to be drawn with, and its object in file storage.
   await deleteAccountPhoto(ctx, userId);

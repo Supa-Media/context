@@ -277,6 +277,17 @@ export async function ownersOnly(client, paths) {
  * already says: a flag once set stays set, and a sign-up's day-1 mark is never taken back when its days age out.
  * Pure but for the MAC.
  */
+/** The person ids of the export's test users; none when it names none. */
+export async function testPersonIds(key, testPeople) {
+  const ids = new Set();
+  for (const userId of Array.isArray(testPeople) ? testPeople : []) {
+    if (typeof userId !== "string" || userId === "") continue;
+    const person = await usagePersonId(key, userId);
+    if (typeof person === "string" && person !== "") ids.add(person);
+  }
+  return ids;
+}
+
 export async function usageRows(exported, { key, held, now }) {
   const macs = new Map();
   const mac = async (userId) => {
@@ -501,7 +512,15 @@ export async function runUsageSource(deps) {
   }
   if (!exported || typeof exported !== "object") return failed(`Context couldn't read usage just now; ${LATER}.`);
 
+  // Test users (Dev, 2026-12-07: "get them out of my dashboards"): every row of theirs is dropped, the sheets' and this
+  // run's alike, by their person id or an id that ends in it (`apps/convex/functions/lib/testAccounts.ts`).
+  const testPeople = await testPersonIds(key, exported.testPeople);
+  const notTest = (row) => !testPeople.has(String(row?.person ?? "")) && !testPeople.has(String(row?.id ?? "").split(":").at(-1));
+  if (testPeople.size > 0) {
+    for (const name of present) read[name] = { ...read[name], sheet: { ...read[name].sheet, rows: read[name].sheet.rows.filter(notTest) } };
+  }
   const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now });
+  if (testPeople.size > 0) for (const name of Object.keys(rows)) rows[name] = rows[name].filter(notTest);
   let total = 0;
   for (const name of present) {
     const spec = USAGE_SHEETS[name];

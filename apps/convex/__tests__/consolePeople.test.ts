@@ -149,6 +149,7 @@ describe("accounts", () => {
       textingPhones: [],
       joinedAt: expect.any(Number),
       archived: false,
+      test: false,
       from: "direct",
       invitedBy: null,
       workspaces: expect.any(Array),

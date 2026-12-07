@@ -64,6 +64,7 @@ function useGrowthData(): GrowthData {
         clients: g?.clients.length ?? 0,
         lastSeenAt: g?.lastSeenAt ?? null,
         archived: a.archived,
+        test: a.test,
       };
     });
   }, [status, accounts.results, peopleUsage]);

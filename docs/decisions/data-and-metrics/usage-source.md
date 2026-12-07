@@ -36,6 +36,9 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   (one row per sampled MCP tool call: tool, ms, ok, the client's product name
   and Analytics Engine's sample weight; **14 days, not the plan's 30**: about
   2,600 calls on a busy day would take 30 days past a sheet's 50,000 rows).
+- **Test users are left out** (Dev, 2026-12-07): the export names them only in `testPeople`, and the run drops every
+  row of theirs from every sheet, older rows included
+  ([test-users](../app-and-console/test-users.md)).
 - **Where each fact comes from, and nothing new where something exists.**
   Texted: a person's own 1:1 texts, already `agentTurnMarks` in their personal
   workspace (a group's turn runs on its sponsor's grant, so it can't say who
