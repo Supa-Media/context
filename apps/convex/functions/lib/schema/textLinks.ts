@@ -101,6 +101,8 @@ export const textLinkTables = {
     codeHash: v.optional(v.string()),
     /** Wrong codes tried against it; five drop the pick. */
     codeTries: v.optional(v.number()),
+    /** When that code stops checking: ten minutes after it was texted. */
+    codeExpiresAt: v.optional(v.number()),
     userId: v.optional(v.id("users")),
     workspaceId: v.optional(v.id("workspaces")),
     at: v.number(),

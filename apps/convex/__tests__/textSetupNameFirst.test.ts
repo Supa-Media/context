@@ -289,6 +289,32 @@ describe("over SMS, whose sender can be faked", () => {
     expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
   });
 
+  test("the texted code lasts ten minutes, however many tries were made (Pass 19 F-8)", async () => {
+    // Each wrong try moved the row's time, and the code lived as long as the row (a day): it never expired on its own.
+    nameFirstOn();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const t = setupTest();
+      await admit(t);
+      await sms(t);
+      await sms(t, { name: "Ada" });
+      const confirm = await sms(t, { yes: true });
+      const wrong = String(confirm.code) === "000000" ? "111111" : "000000";
+      vi.setSystemTime(Date.now() + 9 * 60 * 1000);
+      expect(await sms(t, { code: wrong })).toEqual({ status: "rejected", reason: "wrong_code", handle: "ada" });
+      vi.setSystemTime(Date.now() + 2 * 60 * 1000);
+      // Expired: the pick is dropped as five wrong tries drop it, and the right code makes nothing.
+      expect(await sms(t, { code: String(confirm.code) })).toMatchObject({ status: "rejected", reason: "not_a_handle" });
+      expect(await counts(t)).toEqual({ users: 0, workspaces: 0, links: 0 });
+      // Picking again texts a new code, which works.
+      const again = await sms(t, { yes: true });
+      expect(again).toMatchObject({ status: "confirm", handle: "ada" });
+      expect(await sms(t, { code: String(again.code) })).toMatchObject({ status: "set_up", handle: "ada" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("handle first, an SMS's word waits on the code texted to the number", async () => {
     vi.stubEnv(NAME_FIRST_ENV_VAR, "off");
     const t = setupTest();
