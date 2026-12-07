@@ -1,3 +1,5 @@
+import { radii } from "../../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * Folder lists drawn from their block: a caption, then one hairline row per
  * note. It opens on its comment rather than a newline, since the image slice
@@ -26,7 +28,7 @@ export const listStyles = `/*
   margin: -3px 0 4px -6px;
   padding: 3px 8px 3px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-muted);
   opacity: 0.8;
@@ -132,11 +134,11 @@ export const listStyles = `/*
   margin: 2px 0 16px;
   padding: 14px 16px 10px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   color: var(--lp-content);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
   line-height: 1.4;
 }
 .cm-lp-list-panel:focus {
@@ -178,7 +180,7 @@ export const listStyles = `/*
   box-sizing: border-box;
   padding: 0 10px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-content);
   font: inherit;
@@ -266,9 +268,9 @@ export const listStyles = `/*
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   color: var(--lp-muted);
-  font-size: 16px;
+  font-size: ${typeScale.body}px;
   line-height: 1;
 }
 .cm-lp-list-panel-remove:hover {
@@ -295,13 +297,13 @@ export const listStyles = `/*
   display: inline-block;
   width: 1em;
   margin-right: 4px;
-  font-size: 15px;
+  font-size: ${typeScale.lede}px;
   text-align: center;
 }
 .cm-lp-list-panel .cm-lp-list-panel-flip {
   height: 30px;
   padding: 0 8px;
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   color: var(--lp-muted);
   white-space: nowrap;
 }
@@ -323,7 +325,7 @@ export const listStyles = `/*
   height: 26px;
   padding: 0 11px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 13px;
+  border-radius: ${radii.card}px;
   color: var(--lp-muted);
 }
 .cm-lp-list-panel .cm-lp-list-panel-chip:hover {
@@ -345,7 +347,7 @@ export const listStyles = `/*
 .cm-lp-list-panel-hint,
 .cm-lp-list-panel-problem:not(:empty) {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   color: var(--lp-muted);
 }
 .cm-lp-list-panel-foot {
@@ -360,7 +362,7 @@ export const listStyles = `/*
 .cm-lp-list-panel .cm-lp-list-panel-done {
   height: 28px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   color: var(--lp-content);
   font-weight: 500;
 }
@@ -383,7 +385,7 @@ export const listStyles = `/*
   .cm-lp-list-panel-condition { flex-wrap: wrap; }
   .cm-lp-list-panel-condition > .cm-lp-list-panel-field:first-child { flex: 1 0 100%; }
   .cm-lp-list-panel-condition .cm-lp-list-panel-select { max-width: none; }
-  .cm-lp-list-panel-field { height: 36px; font-size: 16px; }
+  .cm-lp-list-panel-field { height: 36px; font-size: ${typeScale.body}px; }
   .cm-lp-list-value:not(:last-child) { display: none; }
 }
 `;

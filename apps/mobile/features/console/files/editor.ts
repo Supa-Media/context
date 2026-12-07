@@ -384,7 +384,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
 
     case "collaboration":
-      if (state.path === null || state.readOnly) return state;
+      // The room is off while a conflict is open; an update already on its way
+      // when the conflict began is not an answer to it (see `externalWrite`).
+      if (state.path === null || state.readOnly || state.status === "conflict") return state;
       return {
         ...state,
         draft: action.text,

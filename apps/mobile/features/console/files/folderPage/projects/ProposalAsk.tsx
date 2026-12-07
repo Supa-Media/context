@@ -1,8 +1,8 @@
 /**
  * An agent's proposal on a Projects List row (`agentProposals.ts`): "Hermes proposes rank 3", then Approve and
  * Decline, on a line of its own under the row's name so the columns keep their place, drawn as the row's
- * "Lint Bot changed rank · Undo" is (meta words, small quiet buttons). Somebody who may
- * only read sees the words and no buttons. Decline asks for an optional reason in the one Dialog, with the shared
+ * "Lint Bot changed rank · Undo" is (meta words, then the actions as links). Somebody who may
+ * only read sees the words and no links. Decline asks for an optional reason in the one Dialog, with the shared
  * TextField; the agent is told by mail on the note.
  */
 
@@ -12,6 +12,7 @@ import { Button } from "../../../../design/components/Button";
 import { Dialog, DialogActions } from "../../../../design/components/Dialog";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
+import { TextLink } from "../../../../design/components/TextLink";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { densityFor } from "../../../../app/frame";
@@ -44,8 +45,11 @@ export function ProposalAsk({
       </Text>
       {canAnswer ? (
         <View style={styles.buttons}>
-          <Button label="Approve" kind="quiet" size="sm" onPress={onApprove} accessibilityLabel={`Approve ${words}`} testID="projects-proposal-approve" />
-          <Button label="Decline" kind="quiet" size="sm" onPress={() => setAsking(true)} accessibilityLabel={`Decline ${words}`} testID="projects-proposal-decline" />
+          <TextLink label="Approve" onPress={onApprove} accessibilityLabel={`Approve ${words}`} style={styles.link} testID="projects-proposal-approve" />
+          <Text variant="meta" style={styles.words}>
+            ·
+          </Text>
+          <TextLink label="Decline" onPress={() => setAsking(true)} accessibilityLabel={`Decline ${words}`} style={styles.link} testID="projects-proposal-decline" />
         </View>
       ) : null}
       {asking ? (
@@ -96,9 +100,10 @@ function DeclineDialog({ proposal, onCancel, onDecline }: { proposal: AgentPropo
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // The words are never cut (the value is the point): on a phone the buttons wrap under them instead.
-    ask: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x1 },
-    words: { color: colors.muted, marginRight: space.x1 },
-    /** Approve and Decline stay together when they wrap. */
-    buttons: { flexDirection: "row", gap: space.x1 },
+    ask: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.x2 },
+    words: { color: colors.muted },
+    /** Approve and Decline stay together when they wrap: links, as the canvas draws a secondary action, not boxed buttons. */
+    buttons: { flexDirection: "row", alignItems: "baseline", gap: space.x1 },
+    link: { paddingVertical: 2 },
     lede: { marginBottom: space.x2 },
   });

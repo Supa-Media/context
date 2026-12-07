@@ -167,7 +167,8 @@ export function ProjectsFixture({
           page={page}
         />
       </ScrollView>
-      {editing.editor.path === null ? null : (
+      {/* Said only while a save is under way or just landed: a resting "Saved" line sat over the panel's last rows on a phone. */}
+      {editing.editor.path === null || editing.editor.status === "clean" ? null : (
         <Text variant="treeMeta" style={styles.saveMark} testID="fixture-save-mark">
           {`${editing.editor.path.split("/").slice(-2).join("/")} · ${editing.editor.status === "dirty" ? "Saving…" : "Saved"}`}
         </Text>

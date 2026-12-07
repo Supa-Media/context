@@ -397,10 +397,11 @@ function selfTest() {
   const trigrams = (part) => Array.from({ length: Math.max(0, part.length - 2) }, (_, i) => part.slice(i, i + 3));
   const leak = (text) => planted.flatMap((p) => p.parts.flatMap(trigrams)).find((piece) => text.toLowerCase().includes(piece.toLowerCase()));
   const names = (text, where) => planted.every((p) => text.includes(`"${p.rule}" at ${where(planted.indexOf(p))}`));
-  const quiet = (label, { result, text }, where) => [
+  // `noise` is a path the output names on purpose, such as the random temp folder: its own characters are not a leak.
+  const quiet = (label, { result, text }, where, noise = "") => [
     [`${label}: exits 1`, result === 1 || result?.code === 1],
     [`${label}: names each rule and its place`, names(text, where)],
-    [`${label}: prints no three characters of any planted value`, leak(text) === undefined],
+    [`${label}: prints no three characters of any planted value`, leak(noise ? text.split(noise).join("") : text) === undefined],
   ];
   // The canary: the old masked line would have been caught.
   checks.push(["the leak check catches a masked prefix", leak(`${planted[0].value.slice(0, 6)}… (24 chars)`) !== undefined]);
@@ -416,7 +417,7 @@ function selfTest() {
   try {
     const brief = join(dir, "brief.txt");
     writeFileSync(brief, ["Brief", ...plantedLines].join("\n"));
-    checks.push(...quiet("--text", captured(() => textMode(["--text", brief])), (i) => `${brief} line ${i + 2}`));
+    checks.push(...quiet("--text", captured(() => textMode(["--text", brief])), (i) => `${brief} line ${i + 2}`, dir));
     // The file ratchet, check and --update, on a throwaway repository with one tracked file holding them all.
     const repo = join(dir, "repo");
     const git = (...argv) => execFileSync("git", ["-c", "user.name=self-test", "-c", "user.email=self-test@example.test", ...argv], { cwd: repo, stdio: "ignore" });

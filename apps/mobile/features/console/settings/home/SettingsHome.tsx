@@ -16,6 +16,7 @@ import { downloadEverything } from "../downloadEverything";
 import { LiveRowValueSource, type LiveRowValues } from "../liveRowValues";
 import type { SettingsSectionKey, SettingsSectionSpec } from "../sections";
 import { settingsHome, type HomeRow, type HomeSection } from "./homeModel";
+import { radii } from "../../../design/tokens/radii";
 
 /**
  * The settings home's palette: the app's own, so the page reads as the same
@@ -417,16 +418,16 @@ function build(c: HomeColors) {
     menu: {
       borderWidth: 1,
       borderColor: c.buttonLine,
-      borderRadius: 12,
+      borderRadius: radii.card,
       padding: 4,
       marginBottom: 8,
       backgroundColor: c.ground,
     },
-    option: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 8 },
+    option: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: radii.sm },
     row: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12, minHeight: 56 },
     divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hair },
     mark: { width: 20, alignItems: "center" },
-    tile: { width: 26, height: 26, borderRadius: 7, alignItems: "center", justifyContent: "center", marginHorizontal: -3 },
+    tile: { width: 26, height: 26, borderRadius: radii.sm, alignItems: "center", justifyContent: "center", marginHorizontal: -3 },
     tileRound: { width: 34, height: 34, borderRadius: 17, marginHorizontal: -7 },
     tileLetter: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: c.tileInk },
     grow: { flex: 1, minWidth: 0, gap: 2 },
@@ -435,14 +436,14 @@ function build(c: HomeColors) {
     button: {
       borderWidth: 1,
       borderColor: c.buttonLine,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       paddingVertical: 6,
       paddingHorizontal: 12,
     },
     buttonDanger: { borderColor: "transparent", backgroundColor: c.dangerWash },
     buttonLabel: { fontFamily: fonts.body, fontSize: pointerType.ui, lineHeight: 17, fontWeight: "500", color: c.text },
     buttonLabelDanger: { color: c.danger },
-    copy: { minWidth: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 8 },
+    copy: { minWidth: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     byText: { fontFamily: fonts.body, fontSize: pointerType.meta, color: c.muted },
   });
 }

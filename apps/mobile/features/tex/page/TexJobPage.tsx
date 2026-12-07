@@ -16,6 +16,7 @@ import { clock, took } from "./texPageFormat";
 import type { JobDetail, JobStep } from "./texPageTypes";
 import { useTexJob } from "./useTexPage";
 import { TexHistoryLines } from "../history/TexHistoryLines";
+import { radii } from "../../design/tokens/radii";
 
 type LiveFrame = Extract<Frame, { running: true }>;
 
@@ -272,10 +273,10 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 10,
+      borderRadius: radii.card,
       padding: 8,
     },
-    scr: { width: 132, flexShrink: 0, borderRadius: 6, overflow: "hidden", backgroundColor: colors.appSurface },
+    scr: { width: 132, flexShrink: 0, borderRadius: radii.sm, overflow: "hidden", backgroundColor: colors.appSurface },
     url: {
       fontFamily: fonts.mono,
       fontSize: texPageType.miniAddress,
@@ -293,7 +294,7 @@ const makeStyles = (colors: Colors) =>
     box: {
       marginTop: 6,
       backgroundColor: colors.critWash,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       paddingVertical: 9,
       paddingHorizontal: 11,
       gap: 8,
@@ -302,7 +303,7 @@ const makeStyles = (colors: Colors) =>
     input: { flex: 1, minWidth: 0 },
     button: {
       height: 36,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       paddingHorizontal: 12,
       borderWidth: 1,
       borderColor: colors.lineStrong,

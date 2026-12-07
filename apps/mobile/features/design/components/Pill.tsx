@@ -37,6 +37,8 @@ export function Pill({
   leading,
   dot = false,
   dashed = false,
+  flat = false,
+  selected = false,
   onPress,
   accessibilityLabel,
   expanded,
@@ -61,6 +63,18 @@ export function Pill({
    * amber from grey.
    */
   dashed?: boolean;
+  /**
+   * A small flat tag: the tone's wash with no hairline and less padding, for a
+   * value repeated down a dense list (a project's health on every row of the
+   * Projects List, the approved mock of 2026-12-04).
+   */
+  flat?: boolean;
+  /**
+   * A filter chip that is the one picked: drawn in the page's ink with the
+   * page's paper for its words (the Projects List's count chips, the approved
+   * mock). Only with `onPress`.
+   */
+  selected?: boolean;
   /** Makes the pill a button. */
   onPress?: () => void;
   accessibilityLabel?: string;
@@ -80,14 +94,14 @@ export function Pill({
       {leading}
       <Text
         variant="pill"
-        style={[styles.words, styles[`${tone}Text` as const]]}
+        style={[styles.words, styles[`${tone}Text` as const], selected && styles.selectedText]}
         {...(numberOfLines === undefined ? {} : { numberOfLines })}
       >
         {children}
       </Text>
     </>
   );
-  const box = [styles.base, styles[tone], dashed && styles.dashed];
+  const box = [styles.base, styles[tone], dashed && styles.dashed, flat && styles.flat, selected && styles.selected];
   if (onPress === undefined) {
     return (
       <View
@@ -108,7 +122,7 @@ export function Pill({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
-      {...(expanded === undefined ? {} : { accessibilityState: { expanded }, "aria-expanded": expanded })}
+      {...(expanded === undefined ? (selected ? { accessibilityState: { selected: true } } : {}) : { accessibilityState: { expanded }, "aria-expanded": expanded })}
       style={[...box, hovered && styles.hovered, style]}
       testID={testID}
     >
@@ -143,6 +157,9 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     one is not filled in.
   */
   dashed: { borderStyle: "dashed", borderColor: colors.lineStrong, backgroundColor: "transparent" },
+  flat: { borderColor: "transparent", paddingHorizontal: 7, paddingVertical: 1 },
+  selected: { backgroundColor: colors.text, borderColor: colors.text },
+  selectedText: { color: colors.surface },
   /* Under a pointer only the hairline moves, so the tone still reads. */
   hovered: { borderColor: colors.lineStrong },
   okText: { color: colors.okText },

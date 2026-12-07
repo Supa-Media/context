@@ -229,6 +229,8 @@ describe("the board with the Projects redesign", () => {
     await redesignBoard(writes, toasts);
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
     expect(strip(one("task-panel-rank").textContent)).toContain("#2");
+    // Moving a rank waits under the panel's More (the approved mock shows the rank as a word).
+    await press(one("task-panel-more"));
     await press(one("task-panel-rank-remove"));
     expect(priorities(writes)).toEqual([[`${CAFE}/photos.md`, "priority", null]]);
     expect(toasts).toHaveLength(1);
@@ -238,6 +240,7 @@ describe("the board with the Projects redesign", () => {
     const writes: Write[] = [];
     await redesignBoard(writes, []);
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Write the opening-day post"))!);
+    await press(one("task-panel-more"));
     await press(one("task-panel-rank-last"));
     expect(priorities(writes)).toEqual([[`${CAFE}/post.md`, "priority", "3"]]);
   });
@@ -260,6 +263,7 @@ describe("the board with the Projects redesign", () => {
     await mount(host([], { notes: stamped, files: [], toasts: [] }), LISTING);
     await press(one("folder-view-board"));
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    await press(one("task-panel-more"));
     expect(strip(one("task-panel-ranked-by").textContent)).toContain("Lint Bot · 1 day ago");
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Sign the lease"))!);
     expect(all("task-panel-ranked-by")).toHaveLength(0);
@@ -270,6 +274,7 @@ describe("the board with the Projects redesign", () => {
     await mount(host(writes, { notes: REDESIGN_NOTES, files: [], toasts: [], me: ["@ada"] }), LISTING);
     await press(one("folder-view-board"));
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
+    await press(one("task-panel-more"));
     await press(one("task-panel-rank-remove"));
     expect(writes.map((write) => write.slice(1, 3))).toEqual([
       ["priority", null],

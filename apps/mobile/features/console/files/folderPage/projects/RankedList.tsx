@@ -24,8 +24,10 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Menu } from "../../../../design/components/Menu";
+import { Dot } from "../../../../design/components/Dot";
 import { Pill } from "../../../../design/components/Pill";
 import { Text } from "../../../../design/components/Text";
+import { TextLink } from "../../../../design/components/TextLink";
 import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FileEntry } from "../../types";
@@ -232,31 +234,46 @@ export function RankedList(props: RankedListProps) {
     if (kind === "owner" || kind === "status" || kind === "area") toggle(kind, value);
   };
 
+  // The approved mock's quiet count chips: the number in bold, the picked one in ink.
+  const chips = counts.map((each) => (
+    <Pill
+      key={each.quick}
+      selected={each.quick === quick}
+      onPress={() => setQuick(each.quick === quick ? "active" : each.quick)}
+      accessibilityLabel={each.label}
+      testID={`projects-count-${each.quick}`}
+    >
+      <Text variant="pill">{String(each.count)}</Text>
+      <Text variant="meta" style={each.quick === quick ? styles.chipWordsPicked : styles.chipWords}>{` ${each.label.slice(String(each.count).length + 1)}`}</Text>
+    </Pill>
+  ));
+  const tools = (
+    <View style={styles.tools}>
+      <Anchored label="Filter" filtering={filtering} onOpen={(x, y) => setMenu({ kind: "filter", x, y })} testID="projects-filter" />
+      <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(x, y) => setMenu({ kind: "group", x, y })} testID="projects-group" />
+    </View>
+  );
+
   return (
     <View style={styles.list} testID="projects-ranked">
       <View style={styles.toolbar} testID="projects-toolbar">
         <View style={styles.chips} testID="projects-counts">
-          {counts.map((each) => (
-            <Button
-              key={each.quick}
-              label={each.label}
-              kind={each.quick === quick ? "primary" : "quiet"}
-              size="sm"
-              onPress={() => setQuick(each.quick === quick ? "active" : each.quick)}
-              testID={`projects-count-${each.quick}`}
-            />
-          ))}
+          {chips}
         </View>
-        <View style={styles.tools}>
-          <Anchored label="Filter" filtering={filtering} onOpen={(x, y) => setMenu({ kind: "filter", x, y })} testID="projects-filter" />
-          <Anchored label={`Group: ${GROUP_WORDS[by]}`} filtering={false} onOpen={(x, y) => setMenu({ kind: "group", x, y })} testID="projects-group" />
-        </View>
+        {narrow ? null : tools}
       </View>
-      <View style={styles.caption} testID="projects-caption">
-        <Text variant="meta" style={styles.captionText} numberOfLines={1}>
-          {by === "rank" ? "Sorted by rank · health from updated date and status" : `Grouped by ${GROUP_WORDS[by].toLowerCase()} · health from updated date and status`}
+      <View style={[styles.caption, narrow && styles.captionNarrow]} testID="projects-caption">
+        <Text variant="meta" style={[styles.captionText, styles.captionLead]} numberOfLines={1}>
+          {by === "rank"
+            ? narrow
+              ? "Sorted by rank"
+              : "Sorted by rank · health from updated date and status"
+            : `Grouped by ${GROUP_WORDS[by].toLowerCase()}${narrow ? "" : " · health from updated date and status"}`}
         </Text>
-        {narrow ? null : (
+        {/* On a phone Filter and Group sit at the end of this line, so the first row starts where the mock's does. */}
+        {narrow ? (
+          tools
+        ) : (
           <Text variant="meta" style={styles.captionText} numberOfLines={1}>
             Rank · Health · Owner · Done · Updated · Links
           </Text>
@@ -283,7 +300,7 @@ export function RankedList(props: RankedListProps) {
         const groupDrop = canWrite && props.performMany !== null ? (path: string) => drop(path, group, null, true, false) : undefined;
         return (
           <View key={group.key || "none"} style={styles.group} testID="projects-group-block">
-            <GroupHead label={group.label} count={group.count} {...(groupDrop === undefined ? {} : { onDrop: groupDrop })} testID="projects-group-head" />
+            <GroupHead caps label={group.label} count={group.count} {...(groupDrop === undefined ? {} : { onDrop: groupDrop })} testID="projects-group-head" />
             {group.items.length === 0 ? (
               <EmptyGroup
                 canWrite={canWrite && props.performMany !== null}
@@ -298,6 +315,7 @@ export function RankedList(props: RankedListProps) {
                   row={rowOf.get(item.path) ?? fallbackRow(item)}
                   now={now}
                   narrow={narrow}
+                  done={isDone(item.status)}
                   open={props.openPath === item.path}
                   canWrite={canWrite && props.performMany !== null}
                   faceOf={props.faceOf}
@@ -377,6 +395,7 @@ function RankedRow({
   row,
   now,
   narrow,
+  done,
   open,
   canWrite,
   faceOf,
@@ -393,6 +412,8 @@ function RankedRow({
   row: FileEntry;
   now: number;
   narrow: boolean;
+  /** A finished project: it carries no health, since nothing is late about work that is done. */
+  done: boolean;
   open: boolean;
   canWrite: boolean;
   faceOf: ((owner: string) => Face) | undefined;
@@ -419,7 +440,16 @@ function RankedRow({
         onDecline={(reason) => onDecline(proposal, reason)}
       />
     );
-  const trail = <RankedTrail item={item} now={now} narrow={narrow} canWrite={canWrite} faceOf={faceOf} owners={owners} onUndo={onUndo} asking={ask !== null} />;
+  const trail = <RankedTrail item={item} now={now} narrow={narrow} done={done} faceOf={faceOf} owners={owners} />;
+  // A phone row is the mock's rank, name, face, bar and percent: the status ring gives its slot to the attention dot, so the name has the room.
+  const health = healthOf(item, now);
+  const glyph = !narrow ? undefined : done || health.tone === "ok" ? null : (
+    <View accessibilityLabel={health.label} testID="projects-health">
+      <Dot tone={health.tone} />
+    </View>
+  );
+  // A bot's rank change from the last 7 days says so, with an Undo, on the line under the name (an agent's waiting change comes first).
+  const mark = ask === null ? botRankChange(item.properties, now) : null;
   const rank = rankOf(item.properties);
   const lead = (
     <Text variant="meta" style={styles.rank} testID="projects-rank">
@@ -435,96 +465,103 @@ function RankedRow({
           trail={trail}
           title={projectName(item)}
           lead={lead}
-          nameLines={narrow ? 2 : 1}
-          {...(narrow ? {} : { nameWidth: NAME_WIDTH })}
+          {...(narrow ? { glyph } : { nameWidth: NAME_WIDTH })}
         />
       </View>
-      {ask === null ? null : <View style={styles.askLine}>{ask}</View>}
+      {ask !== null ? (
+        <View style={styles.askLine}>{ask}</View>
+      ) : mark !== null ? (
+        <View style={[styles.askLine, styles.markLine]}>
+          <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-rank-mark">
+            {`${mark.name} changed rank`}
+          </Text>
+          {canWrite ? <TextLink label="Undo" onPress={onUndo} style={styles.link} testID="projects-undo-rank" /> : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-/** A row's end, in the mock's columns: health, owner, a bar and its percent, Updated, and Links. */
+/**
+ * A row's end, in the mock's columns: health, owner, a bar and its percent, Updated, and Links.
+ * On a phone, the mock's one line: the owner's face and the bar with its percent, and a health
+ * dot only for a row that needs a look (Steve Jobs's review of the mock, 2026-12-05).
+ */
 function RankedTrail({
   item,
   now,
   narrow,
-  canWrite,
+  done,
   faceOf,
   owners,
-  onUndo,
-  asking,
 }: {
   item: FolderItem;
   now: number;
   narrow: boolean;
-  canWrite: boolean;
+  done: boolean;
   faceOf: ((owner: string) => Face) | undefined;
   owners: OwnerChoice | undefined;
-  onUndo: () => void;
-  /** An agent's change waits on the row, on its own line under it: the rank mark and its Undo give way. */
-  asking: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const health = healthOf(item, now);
-  // A bot's rank change from the last 7 days says so, with an Undo; on a phone the words go and the Undo stays.
-  const mark = botRankChange(item.properties, now);
   const owner = ownersOf(item.properties)[0];
   const percent = percentOf(item.properties);
   const face = faceFor({ ...(faceOf === undefined ? {} : { faceOf }), ...(owners === undefined ? {} : { owners }) }, owner);
-  const stale = item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
+  const stale = !done && item.updatedAt !== null && daysBetween(item.updatedAt, now) >= STALE_DAYS;
   const updated = item.updatedAt === null ? null : shortAgo(item.updatedAt, now);
   const prs = prsOf(item);
+  const meter =
+    percent === null ? (
+      <Text variant="meta" style={done ? styles.muted : styles.warn} accessibilityLabel="No percent">
+        —
+      </Text>
+    ) : (
+      <ProgressMeter done={percent} total={100} label={`${percent}%`} wide={!narrow} short={narrow} testID="projects-meter" />
+    );
+  if (narrow) {
+    return (
+      <View style={[styles.trail, styles.trailNarrow]} testID="projects-trail">
+        <OwnerFace face={face} size={18} />
+        <View style={styles.phoneDone} testID="projects-percent">
+          {meter}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.trail} testID="projects-trail">
-      {mark === null || narrow || asking ? null : (
-        <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-rank-mark">
-          {`${mark.name} changed rank`}
-        </Text>
-      )}
-      {mark === null || !canWrite || asking ? null : <Button label="Undo" kind="quiet" size="sm" onPress={onUndo} testID="projects-undo-rank" />}
-      <View style={narrow ? undefined : styles.healthCell}>
-        <Pill tone={health.tone} testID="projects-health">
-          {health.label}
-        </Pill>
+      <View style={styles.healthCell}>
+        {done ? null : (
+          <Pill tone={health.tone} flat testID="projects-health">
+            {health.label}
+          </Pill>
+        )}
       </View>
-      {narrow ? null : (
-        <View style={styles.ownerCell}>
-          <OwnerFace face={face} size={18} />
-          {owner === undefined ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.ownerName} testID="projects-owner">
-              {ownerLabel(owners, owner)}
-            </Text>
-          )}
-        </View>
-      )}
-      {narrow ? null : (
-        <View style={styles.doneCell} testID="projects-percent">
-          {percent === null ? (
-            <Text variant="meta" style={styles.warn} accessibilityLabel="No percent">
-              —
-            </Text>
-          ) : (
-            <ProgressMeter done={percent} total={100} label={`${percent}%`} wide testID="projects-meter" />
-          )}
-        </View>
-      )}
-      <View style={narrow ? undefined : styles.updatedCell}>
+      <View style={styles.ownerCell}>
+        <OwnerFace face={face} size={18} />
+        {owner === undefined ? null : (
+          <Text variant="meta" numberOfLines={1} style={styles.ownerName} testID="projects-owner">
+            {ownerLabel(owners, owner)}
+          </Text>
+        )}
+      </View>
+      <View style={styles.doneCell} testID="projects-percent">
+        {meter}
+      </View>
+      <View style={styles.updatedCell}>
         {updated === null ? null : (
           <Text variant="meta" style={stale ? styles.warn : styles.muted} accessibilityLabel={`Updated ${daysAgo(item.updatedAt!, now)}`} testID="projects-updated">
             {updated}
           </Text>
         )}
       </View>
-      {narrow ? null : (
-        <View style={styles.linksCell}>
-          {prs.length === 0 ? null : (
-            <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-links">
-              {prs.length === 1 ? "1 PR" : `${prs.length} PRs`}
-            </Text>
-          )}
-        </View>
-      )}
+      <View style={styles.linksCell}>
+        {prs.length === 0 ? null : (
+          <Text variant="meta" numberOfLines={1} style={styles.muted} testID="projects-links">
+            {prs.length === 1 ? "1 PR" : `${prs.length} PRs`}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -551,6 +588,8 @@ const makeStyles = (colors: Colors) =>
     emptyGroup: { paddingVertical: space.x3, paddingHorizontal: space.x3, borderRadius: radii.md, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     lifted: { opacity: 0.4 },
     trail: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, marginLeft: "auto" as never },
+    /** A phone row's end: face, bar and percent, close together so the name keeps the room. */
+    trailNarrow: { gap: space.x2 },
     healthCell: { width: COLUMNS.health },
     ownerCell: { width: COLUMNS.owner, flexDirection: "row", alignItems: "center", gap: space.x2 },
     ownerName: { color: colors.text2, flexShrink: 1 },
@@ -559,4 +598,12 @@ const makeStyles = (colors: Colors) =>
     linksCell: { width: COLUMNS.links },
     muted: { color: colors.text2, fontVariant: ["tabular-nums"] },
     warn: { color: colors.warnText, fontVariant: ["tabular-nums"] },
+    markLine: { flexDirection: "row", alignItems: "baseline", gap: space.x2 },
+    link: { paddingVertical: 2 },
+    /** A phone row's short bar and percent, the mock's 54-wide column. */
+    phoneDone: { width: 56 },
+    chipWords: { color: colors.text2 },
+    chipWordsPicked: { color: colors.surface },
+    captionNarrow: { alignItems: "center", marginBottom: 0 },
+    captionLead: { flexShrink: 1 },
   });

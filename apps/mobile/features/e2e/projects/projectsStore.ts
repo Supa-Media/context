@@ -47,7 +47,7 @@ export const REDESIGN_BOTS = [
 function redesignSeed(): { files: [string, string][]; ages: Record<string, number> } {
   const ranked = (path: string, daysAgo: number, properties: Record<string, Value>, title: string, words: string): [string, string, number] => [path, note(title, properties, words), daysAgo];
   const rows: [string, string, number][] = [
-    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "1", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268", "279", "278"], update: "Kitchen plans signed off; builders start Monday." }, "Harbor refit", "Refit the harbour kitchen before the season."),
+    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "1", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268 (projects redesign behind flag, merged)", "279 (turn the redesign off, merged, live)", "278 (redesign follow-up, held)", "harbor-labs/kitchen-app#12 (menu screens, staging)"], update: "Kitchen plans signed off; builders start Monday.", threads: ["Ada · kitchen plan sign-off (t_ab12)", "Weekly harbour check-in (t_cd34)"] }, "Harbor refit", "Refit the harbour kitchen before the season."),
     ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "2", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
     ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "3", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
     ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "4", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
@@ -55,6 +55,8 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
     ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "6", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
     // A bot moved this rank a day ago from 5: the List's marker and Undo, and the panel's "Set by" (the stamp is fake).
     ranked(`${PROJECTS}/menu-costing.md`, 1, { status: "to do", priority: "7", owner: "@ada", "ranked-by": "Lint Bot", "ranked-at": new Date(Date.now() - DAY).toISOString(), "ranked-from": "5" }, "Menu costing", "Price every dish against this month's supplier invoices."),
+    // A plain note in Harbor's folder: the panel's "Notes in this folder".
+    [`${PROJECTS}/harbor/kitchen-plan.md`, note("Kitchen plan", {}, "Where the ovens go."), 0],
     [`${PROJECTS}/courtyard.md`, note("Courtyard seating", { status: "to do", owner: "@ada", percent: "20" }, "Chairs and tables for the yard."), 1],
     [`${PROJECTS}/rota.md`, note("Staff rota for spring", { status: "finished" }, "Done in the spring."), 6],
     [`${PROJECTS}/training.md`, note("Training for the new till", { status: "to do", owner: "Mail Bot" }, "Walk every shift through the till."), 9],

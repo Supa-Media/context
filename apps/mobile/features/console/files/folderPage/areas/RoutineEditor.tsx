@@ -281,7 +281,7 @@ const makeStyles = (colors: Colors) =>
     chipWord: { color: colors.text2 },
     chipWordOn: { color: colors.surface },
     days: { flexDirection: "row", gap: 3 },
-    day: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: colors.lineStrong },
+    day: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong },
     // The goal's pill.
     time: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 2, paddingLeft: space.x2, paddingRight: 6, borderRadius: radii.pill, backgroundColor: colors.chipFill, borderWidth: 1, borderColor: colors.line },
     timeWord: { color: colors.text, fontWeight: "600" },

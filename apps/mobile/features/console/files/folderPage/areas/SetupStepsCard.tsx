@@ -120,7 +120,7 @@ const makeStyles = (colors: Colors) =>
     stepCenter: { alignItems: "center" },
     numberLine: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
     strut: { width: 0 },
-    number: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
+    number: { width: 18, height: 18, borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
     numberDone: { borderColor: colors.ok, backgroundColor: colors.ok },
     numberWord: { color: colors.text2, fontWeight: "600", fontSize: pointerType.label, lineHeight: 14 },
     stepBody: { flex: 1, minWidth: 0, gap: space.x1 },

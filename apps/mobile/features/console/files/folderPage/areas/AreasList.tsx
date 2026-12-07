@@ -40,6 +40,7 @@ import { ProjectRows, ProjectsButton } from "./AreaProjectCount";
 import type { AreaProjects } from "./areaProjects";
 import { areaTitle, type AreaNode, type Seat } from "./seat";
 import { useFolds, type FoldHome } from "./foldMemory";
+import { radii } from "../../../../design/tokens/radii";
 
 export { shortTarget } from "./shortTarget";
 
@@ -378,11 +379,11 @@ const makeStyles = (colors: Colors) =>
       minHeight: 44,
       paddingVertical: 6,
       paddingRight: 12,
-      borderRadius: 8,
+      borderRadius: radii.sm,
     },
     divided: { borderTopWidth: 1, borderTopColor: colors.line, borderRadius: 0 },
     nameCell: { flexDirection: "row", alignItems: "center", gap: 8, flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 0 },
-    chevron: { alignItems: "center", justifyContent: "center", borderRadius: 6, flexShrink: 0 },
+    chevron: { alignItems: "center", justifyContent: "center", borderRadius: radii.sm, flexShrink: 0 },
     chevronPhone: { marginTop: -8, marginBottom: -8, marginLeft: -6, marginRight: -4 },
     areaName: { flexShrink: 1, minWidth: 0, fontSize: pointerType.ui, lineHeight: 18, fontWeight: "600", color: colors.text },
     rootName: { fontSize: areasType.value },
@@ -390,7 +391,7 @@ const makeStyles = (colors: Colors) =>
     inside: { fontSize: pointerType.meta, lineHeight: 16, color: colors.muted, flexShrink: 0 },
     metricCell: { flexGrow: 3, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     projectsCell: { width: PROJECTS, flexShrink: 0, minWidth: 0 },
-    more: { position: "absolute", right: -28, top: "50%", marginTop: -12, width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 6 },
+    more: { position: "absolute", right: -28, top: "50%", marginTop: -12, width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
 
     phoneHead: {
       flexDirection: "row",

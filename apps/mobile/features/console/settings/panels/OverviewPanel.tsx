@@ -14,6 +14,7 @@ import type { SettingsSectionKey } from "../sections";
 import { useWorkspaceIcons } from "../../useWorkspaceIcons";
 import { WorkspaceIconPicker, WorkspaceMonogram } from "./WorkspaceIconPicker";
 import { densityFor } from "../../../app/frame";
+import { radii } from "../../../design/tokens/radii";
 
 /**
  * Settings › General: this workspace's name and picture, and the few facts
@@ -215,7 +216,7 @@ const makeStyles = () =>
     // The facts' first row had no padding under it, so its second line sat on
     // the divider below; the divided rows under it have 10 above and below.
     firstFact: { paddingBottom: 10 },
-    picture: { width: 56, height: 56, borderRadius: 12 },
+    picture: { width: 56, height: 56, borderRadius: radii.card },
     nameCell: { flex: 1, minWidth: 0 },
     picker: { paddingHorizontal: space.x4, paddingBottom: space.x4 },
     facts: { marginBottom: space.x4 },

@@ -164,7 +164,7 @@ describe("the ranked list", () => {
     setProjectsRedesign(true);
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 1280 }));
     const heads = testIds(container, "projects-group-head");
-    expect(heads.map((head) => head.textContent)).toEqual(["Ranked3", "Needs a rank3"]);
+    expect(heads.map((head) => head.textContent)).toEqual(["Ranked · 3", "Needs a rank · 3"]);
     const names = testIds(container, "folder-row").map((row) => row.textContent?.replace(/\u2066|\u2069/g, ""));
     expect(names.map((text) => text?.match(/alpha|bravo|charlie|echo|delta|foxtrot/i)?.[0])).toEqual(["Alpha", "Bravo", "Charlie", "Echo", "Delta", "Foxtrot"]);
   });
@@ -204,12 +204,26 @@ describe("the ranked list", () => {
     expect(testIds(container, "projects-percent").map((cell) => cell.textContent)).toEqual(["80%", "—", "—", "—", "—", "—"]);
   });
 
-  test("under 880 wide the owner's name and the percent are dropped, the health word kept", async () => {
+  test("under 880 wide a row is the mock's one line: the face, a short bar and its percent, and a dot for a row that needs a look", async () => {
     windowOf(800);
     const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 800 }));
     expect(container.textContent).not.toContain("@ada");
-    expect(container.textContent).not.toContain("80%");
-    expect(container.textContent).toContain("At risk");
+    expect(container.textContent).toContain("80%");
+    expect(testIds(container, "projects-meter").length).toBeGreaterThan(0);
+    expect(container.textContent).not.toContain("On track");
+    expect(container.querySelector('[aria-label="At risk"]')).not.toBeNull();
+  });
+
+  test("on a phone the ring gives its slot to the health dot, so the name has the room (Mock Verifier, 2026-12-07)", async () => {
+    // Sabotage: drop FolderRow's `glyph` and the rings come back here, and this fails.
+    projectsLook.redesign = true;
+    windowOf(390);
+    const container = await mount((items) => createElement(RankedList, { items, by: "rank", filter: { owner: [], status: [], area: [] }, onState: () => undefined, now: NOW, viewer: null, rows: ENTRIES, owners: undefined, canWrite: false, performMany: null, write: null, onOpen: () => undefined, pageWidth: 390 }));
+    expect(container.querySelector('[data-testid^="status-ring-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="status-mark-"]')).toBeNull();
+    const trails = testIds(container, "projects-trail");
+    expect(trails.some((trail) => trail.querySelector('[data-testid="projects-health"]') !== null)).toBe(false);
+    expect(testIds(container, "projects-health").length).toBeGreaterThan(0);
   });
 
   test("wide, the owner and the percent are drawn", async () => {
@@ -300,11 +314,11 @@ describe("the rank marker and its Undo", () => {
     expect(Object.fromEntries(plan.plan.steps[0].changes)).toMatchObject({ priority: "5", "ranked-by": "@ada", "ranked-from": "3" });
   });
 
-  test("on a phone the marker's words are dropped and only Undo is kept, beside the health word", async () => {
+  test("on a phone the marker keeps its words and its Undo, on the line under the name", async () => {
     windowOf(800);
     const performMany = jest.fn<(planned: readonly Planned[], message: (count: number) => string) => Promise<string | null>>(async () => null);
     const container = await mount(() => list(performMany, true, 800));
-    expect(container.textContent).not.toContain("changed rank");
+    expect(testIds(container, "projects-rank-mark")).toHaveLength(1);
     expect(testIds(container, "projects-undo-rank").map((node) => node.textContent)).toEqual(["Undo"]);
   });
 });

@@ -443,7 +443,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
     height: 40,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 12,
+    borderRadius: radii.card,
     backgroundColor: colors.pageSurface,
   },
   face: { minWidth: 40, height: 40, paddingHorizontal: space.x1, alignItems: "center", justifyContent: "center", borderRadius: radii.pill },

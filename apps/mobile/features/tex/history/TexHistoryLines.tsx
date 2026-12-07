@@ -8,6 +8,7 @@ import { HistoryFilters } from "./HistoryFilters";
 import type { HistoryChoice } from "./historyChoice";
 import { useHistoryRead, type HistoryRead } from "./useHistoryRead";
 import { useSeesTurnTiming } from "./useSeesTurnTiming";
+import { radii } from "../../design/tokens/radii";
 
 /** The hub's history box at most as tall as the approved artboard draws it, shorter on a quiet day: it scrolls inside, the page around it stays put. */
 const MINI_HEIGHT = { phone: 320, wide: 360 };
@@ -129,8 +130,8 @@ export function HistoryState({ history, children }: { history: HistoryRead; chil
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    box: { borderWidth: 1, borderColor: colors.line, borderRadius: 12 },
+    box: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card },
     boxContent: { paddingHorizontal: 12, paddingBottom: 8 },
     // A button the width of the box, as the artboard draws it; 44 tall to tap.
-    open: { alignSelf: "stretch", alignItems: "center", justifyContent: "center", minHeight: 44, paddingTop: 0, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: 10 },
+    open: { alignSelf: "stretch", alignItems: "center", justifyContent: "center", minHeight: 44, paddingTop: 0, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.card },
   });

@@ -260,7 +260,7 @@ const makeStyles = (colors: Colors) =>
     replyFaces: { flexDirection: "row" },
     replyFaceBehind: {
       marginLeft: -5,
-      borderRadius: 6,
+      borderRadius: radii.sm,
       borderWidth: 1.5,
       borderColor: colors.pageSurface,
     },

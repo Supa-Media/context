@@ -103,7 +103,8 @@ import { useStatusEdits } from "./useStatusEdits";
 import { rememberView, rememberedView } from "./viewMemory";
 import { PublishWebsite, isWebsiteFolder } from "../../website/PublishWebsite";
 import { PanelBeside } from "./panel/PanelBeside";
-import { AREA_PANEL_WIDTH } from "./panel/panelModel";
+import { AREA_PANEL_WIDTH, peekLayout } from "./panel/panelModel";
+import { noteColumnWidth } from "../../../app/frame";
 import { useOfferPageSide } from "../../aside/pageSide";
 
 import { TaskPanel } from "./panel/TaskPanel";
@@ -554,10 +555,19 @@ export function FolderPage({
       ? null
       : taskPanel;
 
+  // With a row open beside the ranked List, the List moves left to make room (`peekLayout`): the head moves with it, so the title stays over the list.
+  const rankedPeek = rankedWide !== null && beside !== null ? peekLayout(pageWidth > 0 ? pageWidth : screen.width, noteColumnWidth, true, rankedMain, RANKED_PANEL_WIDTH, true) : null;
+  const headShift = rankedPeek === null ? 0 : rankedPeek.marginLeft;
+  // A phone's ranked List with a row open is the row's page alone: the head and the switch give way to it (the mock's "full screen with back").
+  const phonePanelOpen = listPanel !== null;
+
   return (
     <>
+      {phonePanelOpen ? null : (
+      <View style={headShift === 0 ? undefined : { marginLeft: headShift }}>
       <FolderHead
         large={compact}
+        pageTitle={ranked}
         title={summary?.title ?? fallbackTitle}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
@@ -587,7 +597,9 @@ export function FolderPage({
             onChoose={edit === null ? null : (key, value) => void edit(summary.target, key, value, summary.creates)}
           />
         ) : null}
-        <AboutBlock
+        {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way. */}
+        {ranked ? null : (
+          <AboutBlock
           path={about}
           title={summary?.heading ?? fallbackTitle}
           source={host.source}
@@ -597,9 +609,12 @@ export function FolderPage({
           onReadMore={(path) => (panel.fits ? panel.show(path) : setSheet(path))}
           // The device's copy holds the front note's opening paragraph before the bucket answers.
           hint={summary !== null && summary.target === about ? summary.lede : null}
-        />
-        {isProject ? null : rule}
+          />
+        )}
+        {isProject || ranked ? null : rule}
       </FolderHead>
+      </View>
+      )}
       {/* Lines that come and go above the list ease in and out rather than shoving it. */}
       <Reveal open={problem !== null || loaded.saving}>
       {problem !== null ? (
@@ -625,7 +640,7 @@ export function FolderPage({
       {sheet !== null && sheet === about ? (
         <AboutSheet path={sheet} title={summary?.title ?? fallbackTitle} source={host.source} onOpenNote={onSelect} onClose={() => setSheet(null)} />
       ) : null}
-      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} style={styles.contents}>
+      <PanelBeside panel={beside} pageWidth={pageWidth} wide={boardLike || wideAreas !== null || rankedWide !== null} mainWidth={wideBoard ?? wideAreas ?? rankedMain} panelWidth={seats ? AREA_PANEL_WIDTH : rankedWide !== null ? RANKED_PANEL_WIDTH : null} keepMain={rankedMain !== null} flush={rankedWide !== null} style={styles.contents}>
         {seatsWaiting ? (
           <View style={styles.waiting} accessibilityLabel="Loading" testID="areas-waiting" />
         ) : seats ? (

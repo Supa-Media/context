@@ -137,7 +137,7 @@ const makeStyles = (colors: Colors) =>
     time: { width: 36, color: colors.muted },
     timeNow: { color: colors.accentText },
     timeMoved: { color: colors.warnText, fontWeight: "600" },
-    face: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+    face: { width: 24, height: 24, borderRadius: radii.card, alignItems: "center", justifyContent: "center" },
     faded: { opacity: 0.5 },
     initial: { color: "#FFFFFF", fontSize: pointerType.meta, fontWeight: "700" },
     waitFace: { backgroundColor: colors.chipFill },

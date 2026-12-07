@@ -275,7 +275,7 @@ const makeStyles = (c: Colors) =>
     // faces in both themes rather than faces sitting in grey boxes — which is
     // what the chrome's colour drew on a note.
     ring: { borderWidth: 2, borderColor: c.pageSurface },
-    agent: { borderRadius: 7 },
+    agent: { borderRadius: radii.sm },
     stacked: { marginLeft: -3 },
     noColor: { backgroundColor: c.chromeMuted },
     more: { backgroundColor: c.surface3 },

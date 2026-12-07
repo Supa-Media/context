@@ -1,6 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { describeSyncMark, type SyncMark } from "./pendingMarks";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The mark on a row whose note has not reached the bucket.
@@ -59,7 +60,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   mark: {
     width: 11,
     height: 11,
-    borderRadius: 6,
+    borderRadius: radii.sm,
     borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",

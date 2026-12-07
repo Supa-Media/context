@@ -7,6 +7,7 @@ import { Button, ButtonRow, Notice } from "./TexMachineParts";
 import { T, pageStyles } from "./TexPageParts";
 import { TOOL_LABEL, hereOf } from "./texMachineFormat";
 import type { Machine, MachineSignIn, ToolName } from "./texMachineTypes";
+import { radii } from "../../design/tokens/radii";
 
 /** As long as the computer waits for the code (`SIGN_IN_WAIT_MS` in the gateway's `serveMachines.js`). */
 export const SIGN_IN_FRESH_MS = 16 * 60 * 1000;
@@ -202,5 +203,5 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     panel: { gap: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
     step: { gap: 8 },
-    code: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.line },
+    code: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 14, borderRadius: radii.card, backgroundColor: colors.line },
   });
