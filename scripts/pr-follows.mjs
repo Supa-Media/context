@@ -183,6 +183,13 @@ export function ranLink(body) {
  * Anything the product ships still needs a run before the merge.
  */
 const MAIN_ONLY_PATH = /^(\.github\/|scripts\/)/;
+/**
+ * The one thing under `scripts/` that the product ships: `scripts/tex-contract/` is the published
+ * `@supa-media/tex-contract` (`publish-tex-contract.yml` reads its `package.json` and `npm publish`es its files, and
+ * people install it). "Anything the product ships still needs a run before the merge" covers it, so the exemption
+ * above does not.
+ */
+const SHIPPED_UNDER_SCRIPTS = /^scripts\/tex-contract\//;
 const MAIN_ONLY = /^main only\b[\s,:;.()-]*(.*)$/i;
 
 /** The reason on a "Ran for real: main only, <why>" line, or "" when there is none or it is too short to say why. */
@@ -200,8 +207,10 @@ export function ranProblem(body, { repo = "", pr = "", paths = null } = {}) {
   if (!read.prs?.length || isRevert(body)) return null;
   if (mainOnlyReason(body)) {
     if (!paths?.length) return "a \"main only\" run needs the changed files, and none were read";
-    const product = paths.filter((path) => !MAIN_ONLY_PATH.test(path));
-    if (product.length) return `"main only" covers .github/ and scripts/ alone, and it changes ${product.slice(0, 3).join(", ")}`;
+    const product = paths.filter((path) => !MAIN_ONLY_PATH.test(path) || SHIPPED_UNDER_SCRIPTS.test(path));
+    if (product.length) {
+      return `"main only" covers .github/ and scripts/ alone, and not the published scripts/tex-contract/; it changes ${product.slice(0, 3).join(", ")}`;
+    }
     return null;
   }
   const link = ranLink(body);
@@ -331,6 +340,12 @@ function selfTest() {
     [
       "main only with a reason passes for scripts and workflows",
       ranProblem(`${incomplete}\nRan for real: main only, the harness needs the preview deploy key`, { paths: ["scripts/a.mjs", ".github/workflows/b.yml"] }) === null,
+    ],
+    [
+      // `scripts/tex-contract/` is the published `@supa-media/tex-contract` (`publish-tex-contract.yml` reads its
+      // package.json and `npm publish`es it), so it is what the product ships, which this exemption excludes.
+      "main only fails for the published package under scripts/",
+      typeof ranProblem(`${incomplete}\nRan for real: main only, the harness needs the preview deploy key`, { paths: ["scripts/tex-contract/package.json"] }) === "string",
     ],
     [
       "main only fails for product code",

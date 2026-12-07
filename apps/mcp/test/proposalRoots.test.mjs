@@ -24,10 +24,11 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
-import { PROPOSALS_FLAG } from "../src/proposals/gate.js";
 
 const BEFORE = "---\nstatus: to do\npriority: 5\n---\n# Menu costing\n\nPrice every dish.\n";
-const AGENT = { workspaceId: "wA", userId: "uSeyi", clientId: "claude", grantId: "gHermes", clientName: "Claude", flags: [PROPOSALS_FLAG] };
+// Any agent's client but a Tex turn's: proposals are on for every one of them since #449 deleted the flag
+// (`proposals/gate.js` `proposalsOn`).
+const AGENT = { workspaceId: "wA", userId: "uSeyi", clientId: "claude", grantId: "gHermes", clientName: "Claude" };
 
 /**
  * A store whose notes live under `folder`. `jobs` names that folder as the one doing the projects job, as the facts
