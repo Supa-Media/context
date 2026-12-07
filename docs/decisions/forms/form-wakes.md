@@ -36,10 +36,28 @@ ids, never the row values. Tex reads the rows itself, at its own clearance, and 
   self-hosted one, or before Tex's side deploys), a refusal or a failure is logged by code and that batch is
   dropped, never retried.
 
+**Any bot can be a form's handler** (Dev, 2026-12-07: "the playbook and waking part shouldn't just work for Tex, it
+should work for any bot connected to the mcp"). The playbook's front matter names who handles the form's answers:
+`handler: grok-bot`, a comma list, or `handlers: [grok-bot, tex]`, by a bot card's holder name or mail name. Each bot
+named there gets a signed webhook call of type `form` through its saved bot webhook (`functions/botHooks.ts`), with
+the form, sheet and playbook paths and the row ids, never a value; it reads the rows at its own clearance and does
+what the playbook says. Tex is woken then only when the list names `tex`; a playbook naming nobody keeps the default,
+Tex. A bot handler works in a shared workspace too. It hears of **added** rows only, so a bot that writes back to its
+own sheet (a `done` column) never calls itself; the twelve-an-hour cap still bounds the form. A name with no bot card
+here reaches nobody and is logged `handler_unknown`. The control plane holds a form call to the form's own three
+files (`forms/<name>/<name>.md`, `.csv`, `.playbook.md`) and to row ids (`lib/gatewayRoutes/botMail.ts`), so a caller
+holding only the gateway's secret can point a bot at nothing else. `apps/mcp/test/formRowsHandlers.test.mjs` and the
+form case in `apps/convex/__tests__/botHooks.test.ts` fail on each (sabotaged: the added-only rule).
+
 **Where it sees a save.** A sheet's bytes live in the files bucket, not in the workspace object, so the object's own
 save path never sees one: the gateway hands over each sheet a tool call saves. A save made by the control plane
-(the app's sheet editor, a collect link, the console's form submit) does not pass through the gateway and does not
-wake Tex in this cut.
+(the app's sheet editor, a collect link, the console's form submit) does not pass through the gateway, so the file
+operation hands it over itself (`functions/lib/formWakeHandOver.ts`, 2026-12-07): the `form`, `sheetAppend` and
+`write` operations keep each sheet they save in memory for the length of the operation and call `ws.form.saved`
+through the object's door once the write has landed, `own: false`. The text is never a scheduled job's argument, so
+no answer is held in the control plane; every such sheet is handed over whether or not a form names it, so a public
+submission's time does not say whether its form wakes anybody; and a hand-over that fails or takes over two seconds is
+one lost wake, never a failed submission.
 
 **What a "simplification" would cost.** Keying the guard on content lets a playbook that rewrites rows wake itself
 forever; dropping the mark sends Tex its own edits; sending values puts answers in a turn and its logs. Dropping the
