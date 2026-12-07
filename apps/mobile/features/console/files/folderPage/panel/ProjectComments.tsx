@@ -104,7 +104,7 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // The cursor goes back in the box after an @ pick (a click moves it to the row, which then goes) and on Reply.
-  const box = useRef<TextInput>(null);
+  const box = useRef<null | TextInput>(null);
 
   const readNote = useCallback(async (): Promise<NoteState | null> => {
     const read = await io.read(path);
