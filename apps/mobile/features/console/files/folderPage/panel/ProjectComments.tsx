@@ -8,8 +8,8 @@
  * A reader who may not write sees the threads and no composer; with `me` null nothing can be written.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, View, type TextInput } from "react-native";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
 import { pointerType, space, touchType } from "../../../../design/tokens";
@@ -103,6 +103,8 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
   const [pick, setPick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // The cursor goes back in the box after an @ pick (a click moves it to the row, which then goes) and on Reply.
+  const box = useRef<TextInput>(null);
 
   const readNote = useCallback(async (): Promise<NoteState | null> => {
     const read = await io.read(path);
@@ -193,6 +195,7 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
     if (typing === null || row.disabled) return;
     setDraft(insertMention(draft, typing.start, row.pick));
     setPick(0);
+    box.current?.focus();
   };
 
   const onKeyPress = (key: string) => {
@@ -241,7 +244,14 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
             </Text>
           ) : null}
           {writable && thread.status === "open" ? (
-            <TextLink label="Reply" onPress={() => setReplyTo(thread.id)} testID="project-comment-reply" />
+            <TextLink
+              label="Reply"
+              onPress={() => {
+                setReplyTo(thread.id);
+                box.current?.focus();
+              }}
+              testID="project-comment-reply"
+            />
           ) : null}
           {writable && thread.status === "open" ? (
             <TextLink label="Resolve" onPress={() => void settle(thread.id, "resolved")} testID="project-comment-resolve" />
@@ -301,6 +311,7 @@ export function ProjectComments({ path, io, me, people, faceOf, phone, owners }:
             size={phone ? touchType.ui : pointerType.ui}
             inputTestID="project-comment-input"
             sendTestID="project-comment-send"
+            inputRef={box}
           />
           <MentionPicks
             rows={shown}
