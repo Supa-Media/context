@@ -18,11 +18,11 @@ on:
         type: string
         required: true
       scenario:
-        description: "Which new person: all, typed, voice, skip, decline or gmail."
+        description: "Which new person: all, typed, voice, skip, decline, gmail or session (the whole first session)."
         required: false
         default: "all"
         type: choice
-        options: [all, typed, voice, skip, decline, gmail]
+        options: [all, typed, voice, skip, decline, gmail, session]
 
 permissions:
   contents: read

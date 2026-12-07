@@ -56,8 +56,8 @@ test("a link in Tex's own words fails, and so does a link nobody offered or a se
   assert.match(setupVerdict({ texts: [LINK, LINK], steps: [ready, { name: "gmail", outcome: "offered", at: 2 }] }).problems.join(), /2 sign-in links/);
 });
 
-test("scenarios are the five kinds, all by default, and an unknown one is refused", () => {
-  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline", "gmail"]);
+test("scenarios are the six kinds, all by default, and an unknown one is refused", () => {
+  assert.deepEqual(scenariosFor(""), ["typed", "voice", "skip", "decline", "gmail", "session"]);
   assert.deepEqual(scenariosFor("all"), Object.keys(SCENARIOS));
   assert.deepEqual(scenariosFor("skip"), ["skip"]);
   assert.throws(() => scenariosFor("everything"), /scenario/);
@@ -94,6 +94,9 @@ test("the gmail scenario needs the mark, exactly one sign-in link from code and 
   const offered = { name: "gmail", outcome: "offered", at: 2 };
   assert.deepEqual(setupVerdict({ texts: ["Got it. Sending the Gmail link now.", LINK], steps: [ready, offered], expectGmail: true }).problems, []);
   assert.match(setupVerdict({ texts: ["Connect here https://app.example/connect/gmail"], steps: [ready], expectGmail: true }).problems.join(), /never marked.*0 sign-in links.*own texts carried a link/);
+  const curated = { name: "curated_list", outcome: "offered", at: 3 };
+  assert.match(setupVerdict({ texts: ["Sending the Gmail link now.", LINK], steps: [ready, offered], expectGmail: true, expectCurated: true }).problems.join(), /never offered the list/);
+  assert.deepEqual(setupVerdict({ texts: ["Sending the Gmail link now.", LINK], steps: [ready, offered, curated], expectGmail: true, expectCurated: true }).problems, []);
   assert.match(setupVerdict({ texts: ["Also https://app.example/connect/gmail", LINK], steps: [ready, offered], expectGmail: true }).problems.join(), /own texts carried a link/);
   assert.ok(Object.hasOwn(SCENARIOS, "gmail"));
 });
