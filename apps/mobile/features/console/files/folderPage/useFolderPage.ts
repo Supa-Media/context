@@ -29,6 +29,7 @@ import { isProjectsFolder } from "./model";
 import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } from "./pageCache";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
+import type { ProjectCommentsHost } from "./panel/ProjectComments";
 
 /** What a folder page is handed to read and change properties with. */
 export interface FolderPageHost {
@@ -61,6 +62,11 @@ export interface FolderPageHost {
    * with owners, since one person owns every area there (owner, 2026-11-24).
    */
   readonly personal?: boolean;
+  /**
+   * With `projects.comments` on for the viewer: a project's comment threads, read and written in its front note
+   * (`panel/ProjectComments.tsx`). Absent otherwise, and the panel draws no Comments section.
+   */
+  readonly comments?: ProjectCommentsHost;
 }
 
 export interface FolderNotes {

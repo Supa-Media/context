@@ -68,6 +68,29 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
   return { files: rows.map(([path, text]) => [path, text] as [string, string]), ages: Object.fromEntries(rows.map(([path, , days]) => [path, days])) };
 }
 
+/**
+ * The Harbor refit's comments (`comments=1`, the plan, 2026-12-07): two open threads, one answered by a bot and one
+ * waiting on one, and one resolved. Fake names; each time is so many hours before now.
+ */
+export function harborComments(now: number = Date.now()): string {
+  const at = (hours: number) => new Date(now - hours * 60 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return [
+    "",
+    "```comments",
+    'ab12 "Harbor refit"',
+    `- ${at(5)} @ada: @lint-bot can you check the kitchen plan links before Monday?`,
+    `- ${at(4.8)} Lint Bot: Checked: 2 links were broken, both fixed in kitchen-plan.md.`,
+    `- ${at(4.2)} @ada: Thanks!`,
+    'cd34 "Opening week"',
+    `- ${at(2)} @bo: @mail-bot draft the opening-week newsletter?`,
+    'ef56 "Old till"',
+    `- ${at(30)} @bo: Can the till go back to the old register?`,
+    `- ${at(28)} @ada resolved`,
+    "```",
+    "",
+  ].join("\n");
+}
+
 /** The folder as a busy workspace has it: long names, tags, owners, progress, a parked pair and a plain note. */
 function seed(): Map<string, string> {
   const files: [string, string][] = [
@@ -127,9 +150,16 @@ export function projectsStore(options: {
   /** Days ago each note changed, by path; any note not named changed an hour ago or so. */
   ages?: Readonly<Record<string, number>>;
   seed?: "busy" | "redesign";
+  /** Draw the Harbor refit's comments block in its front note (`comments=1`, `harborComments`). */
+  comments?: boolean;
 }): ProjectsStore {
   const seeded = seedFor(options.seed ?? "busy");
   const files = new Map((options.files ?? seeded.files).map(([path, text]) => [path, text] as [string, string]));
+  if (options.comments === true) {
+    const harbor = `${PROJECTS}/harbor/overview.md`;
+    const text = files.get(harbor);
+    if (text !== undefined) files.set(harbor, `${text}${harborComments()}`);
+  }
   const ages = options.files === undefined ? seeded.ages : (options.ages ?? {});
   const times = new Map<string, number>();
   let clock = Date.now() - 60 * 60_000;

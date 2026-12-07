@@ -45,6 +45,8 @@ import { PanelBody } from "./PanelBody";
 import { PanelHead } from "./PanelHead";
 import { PanelProperties } from "./PanelProperties";
 import { ProjectHealthLine, ProjectLinks, type PanelProjectWrites } from "./PanelProjectRows";
+import { ProjectCommentsFor, type ProjectCommentsHost } from "./ProjectComments";
+import { faceFor } from "../taskFace";
 import { projectName } from "../projects/projectFilters";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
@@ -93,6 +95,8 @@ export interface TaskPanelProps {
   projects?: PanelProjectWrites | null;
   /** On a phone, where the panel is drawn in place of the list: back to the list. */
   onBack?: () => void;
+  /** With `projects.comments` on: the project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
+  comments?: ProjectCommentsHost;
 }
 
 export function TaskPanel(props: TaskPanelProps) {
@@ -235,6 +239,15 @@ export function TaskPanel(props: TaskPanelProps) {
             part="lead"
           />
           <ProjectLinks item={item} notes={entry.notes} onOpen={onShow} />
+          {props.comments === undefined || words === null ? null : (
+            <ProjectCommentsFor
+              host={props.comments}
+              path={words}
+              source={props.source}
+              faceOf={(author) => faceFor(actions, author)}
+              phone={props.onBack !== undefined || props.width < PHONE_WIDTH}
+            />
+          )}
           <TextLink label={more ? "Less" : "More"} onPress={() => setMore(!more)} style={styles.more} testID="task-panel-more" />
           {more ? (
             <>
@@ -312,6 +325,9 @@ function newSubtask(task: QuickAddTask, parent: TaskRef, notes: readonly ListNot
   const inside = parent.kind === "folder" ? parent.path : parent.path.replace(/\.md$/i, "");
   return { ...task, status: makeItTaskStatus(folderStatuses(inside, notes).list) };
 }
+
+/** Narrower than this, the panel's comments are drawn with phone-sized rows. */
+const PHONE_WIDTH = 500;
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

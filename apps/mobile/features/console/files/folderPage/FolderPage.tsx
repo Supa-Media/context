@@ -528,6 +528,7 @@ export function FolderPage({
             onNavigate={onSelect}
             onClose={panel.close}
             {...(host.editing === undefined ? {} : { editing: host.editing })}
+            {...(host.comments === undefined ? {} : { comments: host.comments })}
           />
         );
 
