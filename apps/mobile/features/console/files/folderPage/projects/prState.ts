@@ -6,7 +6,18 @@
  * - **Which pull requests**: the project's `prs:` line. An entry is
  *   `owner/repo#N`, or a bare `N` / `#N` read in the repository the project's
  *   `repo:` line names. A bare number with no `repo:` has no state to read,
- *   and says so rather than guessing a repository.
+ *   and says so rather than guessing a repository. `name#N` (Hermes's short
+ *   form, "context#371") is read in the `repo:` line's repository when its
+ *   name matches, else it too has none.
+ * - **What the note already says**: Hermes writes each entry's words in
+ *   brackets, "context#371 (status circles, merged 10:01 AM ET, live 10:07 AM
+ *   ET)". The words that are not a state are the entry's written title
+ *   (its first letter raised); the
+ *   last state word ("live" or "prod", "staging", "merged", "held", "draft",
+ *   "open", "closed") is its written mark. Where GitHub will not answer (a
+ *   private repository, the hourly limit, no repository), the panel falls back
+ *   to them (Steve Jobs, 2026-12-07); the note's title always leads, and its
+ *   mark leads where it says more than GitHub (`withWritten`).
  * - **The state**, read from GitHub's public API without a key: `merged` once
  *   merged, `closed` closed unmerged, `held` open with a label containing
  *   "hold" (the team's "hold" / "held"), `draft` an open draft, else `open`.
@@ -21,12 +32,20 @@
 import { useEffect, useState } from "react";
 import type { PropertyValue } from "../../listBlock/model";
 
-export type PrState = "open" | "draft" | "held" | "merged" | "closed" | "unknown";
+export type PrState = "open" | "draft" | "held" | "merged" | "staging" | "live" | "closed" | "unknown";
 
 export interface PrRef {
   /** `owner/name`, or null where the entry gave none and the project names none. */
   readonly repo: string | null;
   readonly number: number;
+}
+
+/** What the `prs:` line itself says about one pull request: its bracketed words. */
+export interface PrWritten extends PrRef {
+  /** The words that are not a state ("status circles"), "" for none. */
+  readonly written: string;
+  /** The last state the words name ("live 10:07 AM ET" is `live`), null for none. */
+  readonly mark: PrState | null;
 }
 
 export interface PrInfo extends PrRef {
@@ -38,28 +57,114 @@ export interface PrInfo extends PrRef {
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const KEEP_MS = 5 * 60 * 1000;
 
-function words(value: PropertyValue | undefined): string[] {
-  if (Array.isArray(value)) return value.map((each) => String(each));
-  return typeof value === "string" ? value.split(/[,\s]+/) : [];
+/** The entries of a `prs:` line: a list's items, or a line split at commas, semicolons and spaces outside brackets, each bracket kept with the entry before it. */
+function entriesOf(value: PropertyValue | undefined): string[] {
+  const lines = Array.isArray(value) ? value.map((each) => String(each)) : typeof value === "string" ? [value] : [];
+  const out: string[] = [];
+  for (const line of lines) {
+    let depth = 0;
+    let word = "";
+    const flush = () => {
+      const kept = word.trim();
+      word = "";
+      if (kept === "") return;
+      if (kept.startsWith("(") && out.length > 0) out[out.length - 1] = `${out[out.length - 1]} ${kept}`;
+      else out.push(kept);
+    };
+    for (const char of line) {
+      if (char === "(") {
+        if (depth === 0) flush();
+        depth += 1;
+      }
+      if (depth === 0 && /[,;\s]/.test(char)) {
+        flush();
+        continue;
+      }
+      word += char;
+      if (char === ")" && depth > 0) {
+        depth -= 1;
+        if (depth === 0) flush();
+      }
+    }
+    flush();
+  }
+  return out;
 }
 
-/** The pull requests a `prs:` line names, each with its repository; repeats dropped. */
-export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): PrRef[] {
+const MARKS: readonly [RegExp, PrState][] = [
+  [/^(live|prod|production)\b/i, "live"],
+  [/^staging\b/i, "staging"],
+  [/^merged\b/i, "merged"],
+  [/^(held|hold|on hold)\b/i, "held"],
+  [/^draft\b/i, "draft"],
+  [/^open(ed)?\b/i, "open"],
+  [/^closed\b/i, "closed"],
+];
+
+/** Splits an entry's bracketed words into its written title and its last state. */
+function writtenOf(words: string): { written: string; mark: PrState | null } {
+  let mark: PrState | null = null;
+  const kept: string[] = [];
+  for (const part of words.split(",").map((each) => each.trim()).filter((each) => each !== "")) {
+    const hit = MARKS.find(([test]) => test.test(part));
+    if (hit !== undefined) mark = hit[1];
+    else kept.push(part);
+  }
+  const written = kept.join(", ");
+  // A title reads as one: Hermes writes "status circles", the panel says "Status circles".
+  return { written: written.charAt(0).toUpperCase() + written.slice(1), mark };
+}
+
+/** The pull requests a `prs:` line names, each with its repository and what the line says of it; repeats dropped. */
+export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): PrWritten[] {
   const named = typeof properties.repo === "string" && REPO.test(properties.repo.trim()) ? properties.repo.trim() : null;
   const seen = new Set<string>();
-  const refs: PrRef[] = [];
-  for (const raw of words(properties.prs)) {
-    const word = raw.trim();
+  const refs: PrWritten[] = [];
+  for (const entry of entriesOf(properties.prs)) {
+    const bracket = /^(\S+)\s*(?:\((.*)\))?$/.exec(entry);
+    if (bracket === null) continue;
+    const word = bracket[1]!;
     const full = /^([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)#(\d+)$/.exec(word);
+    const short = /^([A-Za-z0-9._-]+)#(\d+)$/.exec(word);
     const bare = /^#?(\d+)$/.exec(word);
-    const ref = full !== null ? { repo: full[1]!, number: Number(full[2]) } : bare !== null ? { repo: named, number: Number(bare[1]) } : null;
+    const ref =
+      full !== null
+        ? { repo: full[1]!, number: Number(full[2]) }
+        : short !== null
+          ? { repo: named !== null && named.split("/")[1]!.toLowerCase() === short[1]!.toLowerCase() ? named : null, number: Number(short[2]) }
+          : bare !== null
+            ? { repo: named, number: Number(bare[1]) }
+            : null;
     if (ref === null) continue;
     const key = `${ref.repo ?? ""}#${ref.number}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    refs.push(ref);
+    refs.push({ ...ref, ...writtenOf(bracket[2] ?? "") });
   }
   return refs;
+}
+
+/**
+ * What the panel shows for one pull request, so it does not change once GitHub
+ * answers (Mock Verifier on #419, 2026-12-07): the note's title where it wrote
+ * one, else GitHub's; and the note's mark where GitHub has nothing more
+ * telling. "live" and "staging" say more than GitHub's "merged" or "open",
+ * and "held" more than "open" or "draft"; a closed or merged pull request the
+ * note still calls held is GitHub's to say.
+ */
+export function withWritten(read: PrInfo, ref: PrWritten): PrInfo {
+  const mark = ref.mark;
+  const markWins =
+    mark !== null &&
+    (read.state === "unknown" ||
+      ((mark === "live" || mark === "staging") && (read.state === "merged" || read.state === "open")) ||
+      (mark === "held" && (read.state === "open" || read.state === "draft")));
+  return {
+    repo: read.repo,
+    number: read.number,
+    state: markWins ? mark : read.state,
+    title: ref.written !== "" ? ref.written : read.title,
+  };
 }
 
 /** What GitHub's answer for one pull request says its state is. */
@@ -99,8 +204,8 @@ export function forgetPrStates(): void {
   kept.clear();
 }
 
-/** The refs with their states, read when `on`; each starts unknown and fills in as GitHub answers. */
-export function usePrStates(refs: readonly PrRef[], on: boolean): PrInfo[] {
+/** The refs with their states, read when `on`; each starts with what the note says and fills in as GitHub answers. */
+export function usePrStates(refs: readonly PrWritten[], on: boolean): PrInfo[] {
   const key = refs.map((ref) => `${ref.repo ?? ""}#${ref.number}`).join(",");
   const [infos, setInfos] = useState<{ key: string; list: PrInfo[] } | null>(null);
   useEffect(() => {
@@ -118,6 +223,6 @@ export function usePrStates(refs: readonly PrRef[], on: boolean): PrInfo[] {
       live = false;
     };
   }, [key, on]);
-  if (infos !== null && infos.key === key) return infos.list;
-  return refs.map((ref) => ({ ...ref, state: "unknown", title: "" }));
+  const read = infos !== null && infos.key === key ? infos.list : refs.map((ref): PrInfo => ({ repo: ref.repo, number: ref.number, state: "unknown", title: "" }));
+  return read.map((each, index) => withWritten(each, refs[index]!));
 }
