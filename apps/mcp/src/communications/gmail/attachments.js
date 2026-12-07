@@ -179,11 +179,28 @@ export function manifestPath(mailboxSlug, folder) {
   return `${base}/attachments/.manifest.json`;
 }
 
-const EMPTY_MANIFEST = Object.freeze({ version: 1, resolved: {}, files: {} });
+/**
+ * The month shard a day's NEW manifest entries go to, beside the original
+ * manifest: `attachments/.manifest-<yyyy-mm>.json`.
+ *
+ * One manifest for a whole mailbox grew to megabytes and was rewritten whole
+ * every time one attachment was resolved, which made it nearly all of the
+ * control plane's outbound bytes (`docs/decisions/app-and-console/convex-cost.md`).
+ * A pass now writes only the shard of the day it rendered: a month of
+ * entries, not the mailbox's history. The original file is read, never
+ * rewritten by a pass; it stays as the oldest shard.
+ */
+export function manifestShardPath(mailboxSlug, date, folder) {
+  if (!isCalendarDate(date)) throw new TypeError(`not a calendar date: ${date}`);
+  const base = channelDestinationFolder("email", mailboxSlug, folder);
+  if (base === null) throw new TypeError(`not an email destination folder: ${folder}`);
+  return `${base}/attachments/.manifest-${date.slice(0, 7)}.json`;
+}
 
-/** Read the manifest, or an empty one — a missing manifest is a mailbox with nothing fetched yet, not an error. */
-export async function readManifest(store, mailboxSlug, folder) {
-  const object = await store.get(manifestPath(mailboxSlug, folder));
+const SHARD_KEY = /\/attachments\/\.manifest-\d{4}-\d{2}\.json$/;
+
+async function readManifestAt(store, key) {
+  const object = await store.get(key);
   if (!object) return { version: 1, resolved: {}, files: {} };
   try {
     const parsed = JSON.parse(await object.text());
@@ -200,8 +217,69 @@ export async function readManifest(store, mailboxSlug, folder) {
   }
 }
 
+/** Every manifest of one mailbox: the original first, then each month shard, oldest first. */
+async function manifestKeys(store, mailboxSlug, folder) {
+  const keys = [manifestPath(mailboxSlug, folder)];
+  if (typeof store.list !== "function") return keys;
+  const prefix = keys[0].replace(/\.manifest\.json$/, ".manifest-");
+  const shards = [];
+  let cursor;
+  for (let page = 0; page < 20; page += 1) {
+    const listed = await store.list({ prefix, ...(cursor ? { cursor } : {}) });
+    for (const object of listed?.objects ?? []) if (SHARD_KEY.test(object.key)) shards.push(object.key);
+    if (!listed?.truncated || !listed.cursor) break;
+    cursor = listed.cursor;
+  }
+  return [...keys, ...shards.sort()];
+}
+
+/**
+ * The whole manifest — the original and every month shard merged, a later
+ * shard's entry winning — or an empty one: a missing manifest is a mailbox
+ * with nothing fetched yet, not an error.
+ */
+export async function readManifest(store, mailboxSlug, folder) {
+  const merged = { version: 1, resolved: {}, files: {} };
+  for (const key of await manifestKeys(store, mailboxSlug, folder)) {
+    const part = await readManifestAt(store, key);
+    Object.assign(merged.resolved, part.resolved);
+    Object.assign(merged.files, part.files);
+  }
+  return merged;
+}
+
+/** Write the ORIGINAL manifest file whole. Passes never call this; see `openDayManifest`. */
 export async function writeManifest(store, mailboxSlug, manifest, folder) {
   await store.put(manifestPath(mailboxSlug, folder), JSON.stringify(manifest));
+}
+
+/**
+ * The manifest one day's render resolves against: the original plus that
+ * day's month shard. `save` writes the month shard alone, holding what the
+ * original does not, so a pass writes a month of entries at most.
+ *
+ * Other months' shards are not read: an attachment whose bytes were first
+ * stored in another month is stored again for this one, once. That costs
+ * one file per month for a repeated logo, and saves reading every shard on
+ * every pass.
+ */
+export async function openDayManifest(store, mailboxSlug, date, folder) {
+  const original = await readManifestAt(store, manifestPath(mailboxSlug, folder));
+  const shardKey = manifestShardPath(mailboxSlug, date, folder);
+  const shard = await readManifestAt(store, shardKey);
+  const manifest = {
+    version: 1,
+    resolved: { ...original.resolved, ...shard.resolved },
+    files: { ...original.files, ...shard.files },
+  };
+  return {
+    manifest,
+    async save() {
+      for (const [key, entry] of Object.entries(manifest.resolved)) if (original.resolved[key] !== entry) shard.resolved[key] = entry;
+      for (const [hash, file] of Object.entries(manifest.files)) if (original.files[hash] !== file) shard.files[hash] = file;
+      await store.put(shardKey, JSON.stringify(shard));
+    },
+  };
 }
 
 /**
@@ -381,7 +459,6 @@ export async function resolveDayAttachments(options) {
  * @returns {Promise<{expiredHashes: string[], affectedDates: string[]}>}
  */
 export async function sweepExpiredAttachments(options) {
-  const manifest = await readManifest(options.store, options.mailboxSlug, options.folder);
   const nowMs = Date.parse(options.now);
   const expiredHashes = [];
   const dates = new Set();
@@ -397,19 +474,26 @@ export async function sweepExpiredAttachments(options) {
   if (folder === null) throw new TypeError(`not an email destination folder: ${options.folder}`);
   const ownPrefix = `${folder}/attachments/`;
 
-  for (const [hash, file] of Object.entries(manifest.files)) {
-    if (file.expired) continue;
-    if (file.expiresAt === null || file.expiresAt === undefined) continue; // "forever"
-    if (Date.parse(file.expiresAt) > nowMs) continue;
-    if (typeof file.path !== "string" || !file.path.startsWith(ownPrefix)) continue;
-    await options.store.delete(file.path);
-    file.expired = true;
-    expiredHashes.push(hash);
-    const date = attachmentDateOf(file.path);
-    if (date !== null) dates.add(date);
+  // Each manifest (the original and every month shard) is swept and written
+  // back on its own, and only when something in it expired.
+  for (const key of await manifestKeys(options.store, options.mailboxSlug, options.folder)) {
+    const manifest = await readManifestAt(options.store, key);
+    let changed = false;
+    for (const [hash, file] of Object.entries(manifest.files)) {
+      if (file.expired) continue;
+      if (file.expiresAt === null || file.expiresAt === undefined) continue; // "forever"
+      if (Date.parse(file.expiresAt) > nowMs) continue;
+      if (typeof file.path !== "string" || !file.path.startsWith(ownPrefix)) continue;
+      await options.store.delete(file.path);
+      file.expired = true;
+      changed = true;
+      expiredHashes.push(hash);
+      const date = attachmentDateOf(file.path);
+      if (date !== null) dates.add(date);
+    }
+    if (changed) await options.store.put(key, JSON.stringify(manifest));
   }
 
-  if (expiredHashes.length > 0) await writeManifest(options.store, options.mailboxSlug, manifest, options.folder);
   return { expiredHashes, affectedDates: [...dates] };
 }
 

@@ -474,7 +474,7 @@ const makeStyles = (colors: Colors) =>
       gap: 4,
       paddingHorizontal: space.x3,
       paddingVertical: space.x2,
-      borderRadius: 14,
+      borderRadius: radii.tile,
       borderBottomLeftRadius: 4,
       borderWidth: 1,
       borderColor: colors.line,

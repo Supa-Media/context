@@ -16,6 +16,7 @@ import {
 import { settingsSectionLabel } from "../console/settings/sections";
 import { openFeedback } from "./request";
 import { useTexSharing } from "./texSharing";
+import { radii } from "../design/tokens/radii";
 
 /**
  * Settings → Feedback: the same sentences as the early-beta notice,
@@ -172,7 +173,7 @@ const makeStyles = (colors: Colors) =>
       marginTop: space.x3,
       paddingVertical: 10,
       paddingHorizontal: 12,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       backgroundColor: colors.surface3,
     },
     action: { marginTop: space.x3, alignItems: "flex-start" },

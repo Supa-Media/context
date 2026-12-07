@@ -8,6 +8,7 @@
 import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
+import { TextField } from "../../../../design/components/Input";
 import { Switch } from "../../../../design/components/Switch";
 import { Text } from "../../../../design/components/Text";
 import { useFieldFont } from "../../../../design/fieldFont";
@@ -188,7 +189,11 @@ export function RoutineEditor({
                 </View>
               ))}
               {typing !== null ? (
-                <TextInput
+                <TextField
+                  label="New time"
+                  labelHidden
+                  size="sm"
+                  containerStyle={styles.timeInput}
                   value={typing}
                   onChangeText={setTyping}
                   onBlur={addTime}
@@ -196,8 +201,6 @@ export function RoutineEditor({
                   autoFocus
                   accessibilityLabel="New time"
                   placeholder="2 pm"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.input, styles.timeInput, fieldFont]}
                   testID="area-panel-routine-time-new"
                 />
               ) : draft.times.length < MAX_ROUTINE_TIMES ? (
@@ -278,12 +281,12 @@ const makeStyles = (colors: Colors) =>
     chipWord: { color: colors.text2 },
     chipWordOn: { color: colors.surface },
     days: { flexDirection: "row", gap: 3 },
-    day: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: colors.lineStrong },
+    day: { width: 24, height: 24, alignItems: "center", justifyContent: "center", borderRadius: radii.card, borderWidth: 1, borderColor: colors.lineStrong },
     // The goal's pill.
     time: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 2, paddingLeft: space.x2, paddingRight: 6, borderRadius: radii.pill, backgroundColor: colors.chipFill, borderWidth: 1, borderColor: colors.line },
     timeWord: { color: colors.text, fontWeight: "600" },
     timeAdd: { width: 24, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.lineStrong, borderStyle: "dashed" },
-    timeInput: { width: 72, height: 24 },
+    timeInput: { width: 72 },
     step: { width: 24, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.pill, borderWidth: 1, borderColor: colors.lineStrong },
     foot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space.x1 },
     // "Open area"'s button.

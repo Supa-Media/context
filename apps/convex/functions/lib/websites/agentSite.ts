@@ -28,6 +28,7 @@ import { scanWebsiteRoutes } from "./routes";
 import { siteCheckFor, type SiteCheck } from "./siteCheck";
 import { siteHistoryFor, type SiteHistory } from "./siteHistory";
 import { agentDomainValidator, type AgentDomain } from "./agentDomain";
+import { turnSiteOnForForm, type SiteOnAnswer } from "./agentSiteOn";
 
 type Snapshot = Awaited<ReturnType<typeof scanWebsiteRoutes>>;
 
@@ -301,6 +302,7 @@ export type GatewaySiteAnswer =
   | (SiteCheck & { action: "check" })
   | (SiteHistory & { action: "history" })
   | (AgentDomain & { action: "domain"; settingsUrl: string | null })
+  | SiteOnAnswer
   | { action: "screenshot"; url: string | null; address: string | null; revision: number | null; message?: string }
   | {
       action: "publish";
@@ -330,13 +332,15 @@ export async function gatewaySiteHandler(
     hostname?: string;
   },
 ): Promise<GatewaySiteAnswer> {
-  if (!["status", "publish", "check", "screenshot", "history", "domain"].includes(args.action)) return null;
+  if (!["status", "publish", "check", "screenshot", "history", "domain", "on"].includes(args.action)) return null;
   const cleared = await ctx.runQuery(internal.functions.controlPlane.editorClearanceForGateway, {
     hashedAccessToken: args.hashedAccessToken,
     expectedWorkspaceId: args.expectedWorkspaceId,
   });
   if (cleared === null) return null;
 
+  // Forms cut B2: an owner's or editor's agent turns the site on for one form (`agentSiteOn.ts`).
+  if (args.action === "on") return await turnSiteOnForForm(ctx, cleared, args.path);
   if (args.action === "domain") {
     const domain = await ctx.runMutation(internal.functions.customDomains.forAgent, {
       workspaceId: cleared.workspaceId,
@@ -472,6 +476,14 @@ export const gatewaySiteValidator = v.union(
   }),
   siteCheckAnswerValidator,
   siteHistoryAnswerValidator,
+  v.object({
+    action: v.literal("on"),
+    turnedOn: v.boolean(),
+    already: v.optional(v.literal(true)),
+    addresses: v.array(v.string()),
+    settingsUrl: nullableString,
+    message: v.optional(v.string()),
+  }),
   v.object({
     action: v.literal("screenshot"),
     url: nullableString,

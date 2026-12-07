@@ -1,7 +1,7 @@
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { useColors, type Colors } from "../theme";
 
-export type DotTone = "ok" | "warn" | "crit" | "neutral";
+export type DotTone = "ok" | "warn" | "crit" | "neutral" | "accent";
 
 /**
  * Tone → token, as a function of the palette.
@@ -16,6 +16,7 @@ const tonesFor = (colors: Colors): Record<DotTone, string> => ({
   warn: colors.warn,
   crit: colors.crit,
   neutral: colors.muted,
+  accent: colors.accent,
 });
 
 /** `.dot` — the 7px status pip used in the rail, pills, and client rows. */

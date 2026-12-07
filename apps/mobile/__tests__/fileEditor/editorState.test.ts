@@ -137,6 +137,13 @@ describe("a conflict never silently clobbers, in either direction", () => {
     expect(state.conflictEtag).toBe("e9");
   });
 
+  test("a collaboration save that arrives behind it does not clear the conflict", () => {
+    const state = editorReducer(conflicted(), { type: "collaboration", text: "# Room\n", etag: "c2.doc.r2", status: "saved", pending: 0 });
+    expect(state.status).toBe("conflict");
+    expect(state.draft).toBe("# Mine\n");
+    expect(state.conflictEtag).toBe("e9");
+  });
+
   test("the save button says plainly what pressing it would do", () => {
     expect(saveButton(conflicted())).toEqual({ label: "Overwrite theirs", disabled: false });
   });

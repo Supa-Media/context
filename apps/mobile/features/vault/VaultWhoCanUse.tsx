@@ -204,7 +204,7 @@ const makeStyles = (colors: Colors) =>
       width: 18,
       height: 18,
       marginTop: 2,
-      borderRadius: 9,
+      borderRadius: radii.card,
       borderWidth: 1.5,
       borderColor: colors.lineStrong,
       alignItems: "center",

@@ -13,6 +13,7 @@ import { LiveDot } from "./controls";
 import { scopeLabel, trailAfterScope, workspaceMenuItems, workspacePick } from "./mapControls";
 import type { Anchor } from "./RangePicker";
 import { ReplayBar } from "./ReplayBar";
+import { radii } from "../../../../design/tokens/radii";
 
 type Measurable = { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
 
@@ -245,7 +246,7 @@ const makeStyles = (colors: Colors) =>
     scope: {
       height: 32,
       maxWidth: 260,
-      borderRadius: 12,
+      borderRadius: radii.card,
       paddingLeft: 12,
       paddingRight: 10,
       flexDirection: "row",
@@ -256,16 +257,16 @@ const makeStyles = (colors: Colors) =>
     scopeText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text, flexShrink: 1 },
     crumbItem: { flexDirection: "row", alignItems: "center", minWidth: 0, flexShrink: 1 },
     crumbSep: { color: colors.chromeMuted, marginHorizontal: 6, fontSize: pointerType.ui },
-    crumb: { height: 28, borderRadius: 8, paddingHorizontal: 6, justifyContent: "center", minWidth: 0 },
+    crumb: { height: 28, borderRadius: radii.sm, paddingHorizontal: 6, justifyContent: "center", minWidth: 0 },
     crumbText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text2 },
     crumbHere: { color: colors.text },
-    gear: { width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+    gear: { width: 34, height: 34, borderRadius: radii.card, alignItems: "center", justifyContent: "center" },
     dock: {
       position: "absolute",
       bottom: 16,
       alignSelf: "center",
       maxWidth: "94%",
-      borderRadius: 14,
+      borderRadius: radii.tile,
       padding: 6,
       gap: space.x2,
     },
@@ -274,7 +275,7 @@ const makeStyles = (colors: Colors) =>
     row: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: 4 },
     group: { flexDirection: "row", alignItems: "center", gap: 2 },
     rule: { width: StyleSheet.hairlineWidth, height: 22, backgroundColor: colors.lineStrong, marginHorizontal: 6 },
-    button: { height: 32, borderRadius: 9, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 0 },
+    button: { height: 32, borderRadius: radii.card, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 0 },
     iconButton: { width: 32, paddingHorizontal: 0, justifyContent: "center" },
     buttonOn: { backgroundColor: colors.text },
     buttonText: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text2 },

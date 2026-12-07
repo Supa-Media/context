@@ -12,6 +12,7 @@ import { Text, fonts, space, useColors, useThemedStyles, type Colors } from "../
 import { pointerType } from "../design/tokens";
 import { useFieldFont } from "../design/fieldFont";
 import { ChipLine, LinkButton, Row, Section, useAct } from "./FeatureKit";
+import { radii } from "../design/tokens/radii";
 
 type Group = { groupId: string; name: string; people: { userId: string; name: string }[] };
 
@@ -115,7 +116,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 10,
       borderWidth: 1,
       borderColor: colors.accent,
-      borderRadius: 7,
+      borderRadius: radii.sm,
       fontFamily: fonts.body,
       fontSize: pointerType.ui,
       color: colors.text,

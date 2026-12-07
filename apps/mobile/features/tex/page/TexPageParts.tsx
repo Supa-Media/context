@@ -4,6 +4,7 @@ import { Tex } from "../../chaos/Tex";
 import { fonts, texPageType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import type { Mood } from "./texPageTypes";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The pieces every part of the Tex page is built from, each one the mock's
@@ -284,21 +285,21 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderColor: colors.lineStrong,
       backgroundColor: colors.surface,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       paddingVertical: 4,
       paddingHorizontal: 10,
     },
     think: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
-    hint: { backgroundColor: colors.accentDim, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12 },
+    hint: { backgroundColor: colors.accentDim, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12 },
   });
 
 /** The styles the page's own sections share, for the screens. */
 export const pageStyles = (colors: Colors) =>
   StyleSheet.create({
-    card: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, backgroundColor: colors.surface },
+    card: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.surface },
     input: {
       height: 36,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: 1,
       borderColor: colors.lineStrong,
       backgroundColor: colors.surface2,

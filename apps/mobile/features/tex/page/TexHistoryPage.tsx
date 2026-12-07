@@ -7,6 +7,7 @@ import { HistoryFileLines } from "../history/HistoryFileLines";
 import type { ViewProps } from "./TexPageBody";
 import type { Read } from "./texPageSource";
 import type { LedgerSees } from "./texPageTypes";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The chat's history file: its one ledger, everything said and done in the
@@ -100,5 +101,5 @@ function WhatTexSees({ source, chat }: Pick<ViewProps, "source" | "chat">) {
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    raw: { backgroundColor: colors.surface2, borderRadius: 8, padding: 10, marginBottom: 8 },
+    raw: { backgroundColor: colors.surface2, borderRadius: radii.sm, padding: 10, marginBottom: 8 },
   });

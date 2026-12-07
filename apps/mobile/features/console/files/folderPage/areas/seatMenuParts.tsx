@@ -263,7 +263,7 @@ const makeStyles = (colors: Colors) =>
     lineIcon: { width: 18, height: 17, alignItems: "center", justifyContent: "center" },
     lineText: { flex: 1, minWidth: 0, lineHeight: 17 },
     // The Tex mark: a "#" in a 16px ring.
-    texRing: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
+    texRing: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center" },
     texMark: { fontWeight: "700", lineHeight: 14 },
     // `.mi`: 32 high, padding 0 8, gap 10, radius 6; 48 and 16px on a phone.
     row: { flexDirection: "row", alignItems: "center", gap: 10, height: 32, paddingHorizontal: space.x2, borderRadius: radii.sm },

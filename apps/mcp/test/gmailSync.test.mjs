@@ -42,6 +42,7 @@ import { runGmailContactChecks } from "./gmailSync/contacts.test.mjs";
 import { runGmailRecentImportChecks } from "./gmailSync/recentImport.test.mjs";
 import { runGmailMessageCacheChecks } from "./gmailSync/messageCache.test.mjs";
 import { runGmailDaysReportedChecks } from "./gmailSync/daysReported.test.mjs";
+import { runGmailManifestShardChecks } from "./gmailSync/manifestShards.test.mjs";
 import { gmailRetry } from "../src/communications/gmail/api.js";
 
 // The fake Gmail answers at once, so every wait the sync asks for (a rate
@@ -72,4 +73,5 @@ async function runAll(check) {
   await runGmailRecentImportChecks(check);
   await runGmailMessageCacheChecks(check);
   await runGmailDaysReportedChecks(check);
+  await runGmailManifestShardChecks(check);
 }

@@ -32,8 +32,8 @@
  *
  * ## Agents
  *
- * An agent owner is a name from the workspace's agent list (Claude and Codex
- * until somebody adds one; `folderPage/agents.ts`), optionally somebody's:
+ * An agent owner is a name from the workspace's agent list (its bots until
+ * somebody writes one; `folderPage/agents.ts`), optionally somebody's:
  * `@shay's Claude`. Pressing an agent opens "Whose Claude?", whose first
  * choice is just `Claude`. Typing a name the list lacks offers to add it, to
  * somebody who may change the list.

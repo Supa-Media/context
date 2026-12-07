@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { radii } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { Icon } from "../../design/components/Icon";
+import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
 import { meetingBadge, meetingSubtitle } from "../format";
 import type { MeetingSession } from "../protocol";
@@ -66,11 +67,9 @@ export function MeetingRow({
       {badge === null ? (
         <Icon name="chevronRight" size={16} color={colors.heroDim} />
       ) : (
-        <View style={[styles.badge, badgeStyle(styles, badge.tone)]}>
-          <Text variant="pill" style={badgeTextStyle(styles, badge.tone)} numberOfLines={1}>
-            {badge.label}
-          </Text>
-        </View>
+        <Pill tone={badge.tone} numberOfLines={1} style={styles.badge}>
+          {badge.label}
+        </Pill>
       )}
     </Pressable>
   );
@@ -102,41 +101,12 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   },
   grow: { flex: 1, minWidth: 0, gap: 3 },
   badge: {
-    height: 24,
-    paddingHorizontal: 9,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    // Shrinks rather than pushing the row wider, and truncates with `Text`'s
-    // own `numberOfLines={1}` — a "Failed — <reason>" badge carries a reason a
+    // Shrinks rather than pushing the row wider, and truncates with `Pill`'s own
+    // `numberOfLines={1}` — a "Failed — <reason>" badge carries a reason a
     // client chose the words for, and this row is not the place to wrap it.
     flexShrink: 1,
     minWidth: 0,
     maxWidth: 168,
   },
-  badgeWarn: { backgroundColor: colors.warnWash, borderColor: colors.warnBorder },
-  badgeWarnText: { color: colors.warnText },
-  badgeCrit: { backgroundColor: colors.critWash, borderColor: colors.critBorder },
-  badgeCritText: { color: colors.critText },
-  // A session that captured nothing is not an error — no `warn`, no `crit`,
-  // the same neutral chip `Pill`'s own `neutral` tone uses.
-  badgeNeutral: { backgroundColor: colors.surface3, borderColor: colors.line },
-  badgeNeutralText: { color: colors.text2 },
   divider: { height: 1, backgroundColor: colors.line, marginLeft: 67 },
 });
-
-type Tone = "warn" | "crit" | "neutral";
-type RowStyles = ReturnType<typeof makeStyles>;
-
-function badgeStyle(styles: RowStyles, tone: Tone) {
-  if (tone === "crit") return styles.badgeCrit;
-  if (tone === "neutral") return styles.badgeNeutral;
-  return styles.badgeWarn;
-}
-
-function badgeTextStyle(styles: RowStyles, tone: Tone) {
-  if (tone === "crit") return styles.badgeCritText;
-  if (tone === "neutral") return styles.badgeNeutralText;
-  return styles.badgeWarnText;
-}

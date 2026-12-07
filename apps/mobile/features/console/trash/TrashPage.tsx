@@ -23,6 +23,7 @@ import {
   trashName,
   type TrashItem,
 } from "./trashCopy";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The Trash page (design A, Dev2 2026-10-17, project file `trash-page/`):
@@ -234,7 +235,7 @@ const makeStyles = (colors: Colors) =>
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
     lede: { color: colors.chromeMuted },
     bold: { color: colors.critText, fontWeight: "700" },
-    close: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 8 },
+    close: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: radii.sm },
     failure: { color: colors.critText },
     group: { gap: space.x1 },
     eyebrow: { color: colors.chromeMuted, marginTop: space.x2 },

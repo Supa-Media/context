@@ -12,11 +12,43 @@
  * Counts only: no URL, key, path, header or body is kept or logged.
  */
 
+import { isNotePath } from "@context/shared/src/fileKinds.cjs";
+
 export interface EgressMeter {
   /** `fetchImpl` with every request counted. */
   wrap: (fetchImpl: typeof fetch) => typeof fetch;
   /** Requests sent, bytes in bodies whose size is known, and bodies whose size is not (a stream). */
   readonly totals: { requests: number; bytes: number; unsized: number };
+  /** Store writes by what they wrote (`putCategory`): count and value bytes. */
+  readonly puts: Record<string, { n: number; bytes: number }>;
+}
+
+/**
+ * What a store key is, as one of a few fixed words, so a log line can say which writes carry the bytes without
+ * naming a note, a folder or a mailbox.
+ */
+export function putCategory(key: string): string {
+  if (key.startsWith(".context/communications/gmail/messages/")) return "gmail_cache";
+  if (key.startsWith(".context/communications/")) return "communications";
+  if (key.startsWith(".context/collaboration/")) return "collaboration";
+  if (key.startsWith(".context/search/")) return "search";
+  if (key.startsWith(".context/")) return "context_other";
+  if (/\/attachments\/\.manifest(-\d{4}-\d{2})?\.json$/.test(key)) return "mail_attachment_manifest";
+  if (key.includes("/attachments/")) return "mail_attachment";
+  if (isNotePath(key)) return "note";
+  return "file";
+}
+
+/** Count every `put` on `store`, in place, so the store keeps its identity and the seams attached to it. */
+export function meterPuts<S extends { put: (key: string, value: never, options?: never) => unknown }>(store: S, meter: EgressMeter): S {
+  const put = store.put.bind(store) as (key: string, value: unknown, options?: unknown) => unknown;
+  (store as { put: unknown }).put = (key: string, value: unknown, options?: unknown) => {
+    const row = (meter.puts[putCategory(String(key))] ??= { n: 0, bytes: 0 });
+    row.n += 1;
+    row.bytes += bodyBytes(value) ?? 0;
+    return put(key, value, options);
+  };
+  return store;
 }
 
 /** The byte length of a request body, or null for a body read as a stream. */
@@ -34,6 +66,7 @@ export function createEgressMeter(): EgressMeter {
   const totals = { requests: 0, bytes: 0, unsized: 0 };
   return {
     totals,
+    puts: {},
     wrap: (fetchImpl) =>
       ((input: URL | RequestInfo, init?: RequestInit) => {
         totals.requests += 1;
@@ -49,7 +82,8 @@ export function createEgressMeter(): EgressMeter {
 export function logOperationEgress(kind: string, meter: EgressMeter): void {
   const { requests, bytes, unsized } = meter.totals;
   if (requests === 0) return;
-  console.log(JSON.stringify({ event: "file_op_egress", kind, requests, bytes, unsized }));
+  const puts = Object.keys(meter.puts).length > 0 ? { puts: meter.puts } : {};
+  console.log(JSON.stringify({ event: "file_op_egress", kind, requests, bytes, unsized, ...puts }));
 }
 
 /** Run one operation with a fresh meter, and log what it sent whether it succeeded or threw. */

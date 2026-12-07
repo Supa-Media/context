@@ -128,7 +128,7 @@ const makeStyles = (colors: Colors) =>
       right: space.x2,
       bottom: space.x2,
       maxWidth: "100%",
-      borderRadius: 18,
+      borderRadius: radii.tile,
       paddingTop: space.x2,
       paddingHorizontal: space.x2,
       paddingBottom: space.x6,

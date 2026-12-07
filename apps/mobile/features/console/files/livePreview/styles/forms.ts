@@ -1,3 +1,4 @@
+import { radii } from "../../../../design/tokens/radii";
 /**
  * Forms drawn from their declaration: the fields, the submit row, and the
  * responses table.
@@ -56,7 +57,7 @@ export const formStyles = `
     12 / 9 / 11, three radii no two of which agreed, which is what made a small
     card read as three unrelated objects stacked up.
   */
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   /* The padding belongs to the three bands inside, so their rules can run edge
      to edge. */
   overflow: hidden;
@@ -154,7 +155,7 @@ export const formStyles = `
     width.
   */
   border: 1px solid var(--lp-line-strong);
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   padding: 8px 10px;
   /* Safari draws its own rounded fill over the one above without this. */
   -webkit-appearance: none;
@@ -208,7 +209,7 @@ textarea.cm-lp-form-input { resize: vertical; min-height: 5em; }
   color: #ffffff;
   background: var(--lp-link);
   border: none;
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   padding: 7px 16px;
   cursor: pointer;
   -webkit-appearance: none;
@@ -395,7 +396,7 @@ textarea.cm-lp-form-input { resize: vertical; min-height: 5em; }
   font-size: 0.86em;
   line-height: 1.35;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   padding: 4px 9px;
   color: var(--lp-link);
   background: transparent;

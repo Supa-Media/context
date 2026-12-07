@@ -4,12 +4,14 @@ import {
   StyleSheet,
   TextInput,
   View,
+  useWindowDimensions,
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
 import { fonts, pointerType as t, radii } from "../tokens";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { useFieldFont } from "../fieldFont";
+import { densityFor } from "../../app/frame";
 import { FocusRing } from "./FocusRing";
 import { Text } from "./Text";
 
@@ -44,7 +46,24 @@ export interface TextFieldProps extends TextInputProps {
   containerStyle?: ViewStyle;
   /** Reaches the `TextInput` (React 19 passes `ref` as a prop), to focus it. */
   ref?: Ref<TextInput>;
+  /**
+   * The box's height, the same three as `Button` so a field and the button
+   * beside it line up: `sm` 28 in a toolbar or a row, `md` 36 in a dialog or a
+   * panel, `lg` 44 for a form and a phone (the default). The corner follows
+   * Button's: the inner 6 at 28 and 36, the container 10 at 44. A multiline
+   * field takes the height as its least and grows. On a phone `md` is drawn
+   * at 44, as a dialog's buttons are on a sheet, so a field is never shorter
+   * than the button under it.
+   */
+  size?: InputSize;
+  /** A glyph inside the box, before the words: a search field's magnifier. */
+  leading?: ReactNode;
 }
+
+export type InputSize = "sm" | "md" | "lg";
+
+/** Button's heights, so a field never sits a point off the button beside it. */
+export const INPUT_HEIGHT: Record<InputSize, number> = { sm: 28, md: 36, lg: 44 };
 
 export function TextField({
   label,
@@ -54,16 +73,20 @@ export function TextField({
   labelHidden = false,
   testID,
   containerStyle,
+  size: asked = "lg",
+  leading,
   ...props
 }: TextFieldProps) {
+  const compact = densityFor(useWindowDimensions().width) === "compact";
+  const size: InputSize = asked === "md" && compact ? "lg" : asked;
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const labelId = testID ? `${testID}-label` : undefined;
   const describedBy = testID && (hint || error) ? `${testID}-note` : undefined;
   // 16px on a phone, whatever size the caller set, so focusing it never zooms.
-  const own = StyleSheet.flatten([styles.input, props.style]).fontSize;
-  const fieldFont = useFieldFont(typeof own === "number" ? own : t.lede);
+  const own = (StyleSheet.flatten([styles[size], props.style]) as { fontSize?: number }).fontSize;
+  const fieldFont = useFieldFont(typeof own === "number" ? own : size === "lg" ? t.lede : t.ui);
 
   return (
     <View style={containerStyle}>
@@ -91,6 +114,12 @@ export function TextField({
           ) : null}
         </View>
       )}
+      <View style={styles.box}>
+      {leading ? (
+        <View style={[styles.leading, { height: INPUT_HEIGHT[size] }]} aria-hidden pointerEvents="none">
+          {leading}
+        </View>
+      ) : null}
       <TextInput
         {...props}
         testID={testID}
@@ -114,12 +143,16 @@ export function TextField({
         }}
         style={[
           styles.input,
+          styles[size],
+          props.multiline ? styles[`${size}Multi` as const] : styles[`${size}One` as const],
+          leading ? styles.withLeading : null,
           focused && styles.inputFocused,
           error !== undefined && styles.inputError,
           props.style,
           fieldFont,
         ]}
       />
+      </View>
       {error !== undefined ? (
         <Text variant="error" role="alert" nativeID={describedBy} style={styles.note}>
           {error}
@@ -444,17 +477,46 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     marginBottom: 6,
   },
   optional: { color: colors.heroDim, textTransform: "lowercase" },
+  box: { position: "relative" },
   input: {
     borderWidth: 1,
     borderColor: colors.lineStrong,
-    borderRadius: radii.xl,
     backgroundColor: colors.well,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontSize: t.lede,
+    paddingVertical: 0,
     fontFamily: fonts.body,
     color: colors.text,
+    /*
+      The accent hairline is the focus mark. The browser's own ring would be a
+      second frame inside it, which the owner ruled out for every field
+      (2026-10-14, "not needed ever"); only `outlineStyle: "none"` stops
+      Safari's as well as Chrome's.
+    */
+    outlineStyle: "none",
+  } as never,
+  /*
+    One line is a fixed height with the words centred by the browser; several
+    lines take that height as their least and pad the first line down to
+    where a single line's words sit.
+  */
+  sm: { borderRadius: radii.md, paddingHorizontal: 8, fontSize: t.ui },
+  md: { borderRadius: radii.md, paddingHorizontal: 10, fontSize: t.ui },
+  lg: { borderRadius: radii.control, paddingHorizontal: 14, fontSize: t.lede },
+  smOne: { height: INPUT_HEIGHT.sm },
+  mdOne: { height: INPUT_HEIGHT.md },
+  lgOne: { height: INPUT_HEIGHT.lg },
+  smMulti: { minHeight: INPUT_HEIGHT.sm, paddingVertical: 5, textAlignVertical: "top" },
+  mdMulti: { minHeight: INPUT_HEIGHT.md, paddingVertical: 8, textAlignVertical: "top" },
+  lgMulti: { minHeight: INPUT_HEIGHT.lg, paddingVertical: 11, textAlignVertical: "top" },
+  leading: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1,
   },
+  withLeading: { paddingLeft: 30 },
   inputFocused: { borderColor: colors.accent },
   inputError: { borderColor: colors.critBorder },
   note: { marginTop: 6 },

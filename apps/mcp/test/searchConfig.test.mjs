@@ -21,6 +21,7 @@ import { DEFAULT_RANKING, FUSE_RANKING, rankingOf } from "../src/search/ranking.
 import { DEFAULT_SEARCH_SETTINGS } from "../src/search/settings.js";
 import { findNotes } from "../src/tools/search.js";
 import { SEARCH_NODES } from "../src/search/config/nodes.js";
+import { forgetRerankScores } from "../src/search/rerank.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 
@@ -261,6 +262,31 @@ test("the word hits are reranked beside meaning, and Rerank uses those scores wi
   assert.equal(calls.length, 2, "one call per workspace's word hits, as each answers, and none from Rerank");
   assert.equal(runs.filter((r) => r.node === "rerankWords").length, 2);
   assert.ok(runs.some((r) => r.node === "rerank"));
+  assert.equal(found.hits[0].key, "projects/renewal.md");
+});
+
+test("with leadChars, Rerank reads each row's title and opening across workspaces, and the search still answers", async () => {
+  forgetRerankScores(); // an earlier test's scores for the same query would spare the calls counted here
+  const calls = [];
+  const ai = {
+    async run(model, input) {
+      calls.push(input.contexts.map((c) => c.text));
+      return { response: input.contexts.map((c, id) => ({ id, score: /renewal plan/i.test(c.text) ? 0.9 : 0.1 })) };
+    },
+  };
+  const store = setup();
+  store.ai = ai;
+  const config = structuredClone(SEARCH_CONFIG);
+  const rerank = config.nodes.find((n) => n.id === "rerank");
+  rerank.on = true;
+  rerank.settings = { ...rerank.settings, readLate: 1, rerankTop: 16, rerankChars: 520, leadChars: 400 };
+  const runs = [];
+  const found = await findNotes(store, "private", [], new Map(), "renewal", "", { config, log: (row) => runs.push(row) });
+  assert.ok(runs.every((r) => r.ok !== false), JSON.stringify(runs.filter((r) => r.ok === false)));
+  // Rerank word hits read the snippets early (one call per workspace); Rerank reads the rows again by their leads.
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].some((text) => text.startsWith("Renewal\nThe renewal plan.")), "read as its title and opening, then its matched snippet");
+  assert.ok(found.hits.length > 0);
   assert.equal(found.hits[0].key, "projects/renewal.md");
 });
 

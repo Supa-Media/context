@@ -7,11 +7,11 @@
  * and `answered`), because the list on screen is only the newest page.
  */
 
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text, leading, radii, space, useColors, useThemedStyles, type Colors } from "../design";
 import { Icon } from "../design/components/Icon";
-import { useFieldFont } from "../design/fieldFont";
-import { fonts, pointerType } from "../design/tokens";
+import { TextField } from "../design/components/Input";
+import { pointerType } from "../design/tokens";
 import { useCompact } from "./AdminKit";
 import { filterSentence } from "./waitlist";
 
@@ -35,35 +35,38 @@ export function WaitlistFilter({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const compact = useCompact();
-  const fieldFont = useFieldFont(pointerType.ui);
   const sentence = result === null ? null : filterSentence(search, answered, result, total);
   return (
     <View style={[styles.bar, compact && styles.barCompact]} testID="admin-waitlist-filter-bar">
       <View style={[styles.field, compact && styles.fieldCompact]}>
-        <Icon name="search" size={14} color={colors.muted} />
-        <TextInput
+        <TextField
+          label="Search answers"
+          labelHidden
+          size={compact ? "lg" : "md"}
+          leading={<Icon name="search" size={14} color={colors.muted} />}
           value={search}
           onChangeText={onSearch}
           placeholder="Search answers"
-          placeholderTextColor={colors.muted}
           accessibilityLabel="Search answers"
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={100}
-          style={[styles.input, fieldFont]}
+          style={search.length > 0 ? styles.inputWithClear : undefined}
           testID="admin-waitlist-search"
         />
         {search.length > 0 ? (
-          <Pressable
-            onPress={() => onSearch("")}
-            accessibilityLabel="Clear search"
-            role="button"
-            hitSlop={compact ? 12 : 8}
-            style={styles.clear}
-            testID="admin-waitlist-search-clear"
-          >
-            <Icon name="close" size={10} color={colors.text2} />
-          </Pressable>
+          <View style={styles.clearSlot}>
+            <Pressable
+              onPress={() => onSearch("")}
+              accessibilityLabel="Clear search"
+              role="button"
+              hitSlop={compact ? 12 : 8}
+              style={styles.clear}
+              testID="admin-waitlist-search-clear"
+            >
+              <Icon name="close" size={10} color={colors.text2} />
+            </Pressable>
+          </View>
         ) : null}
       </View>
       <Pressable
@@ -92,28 +95,11 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     bar: { flexDirection: "row", alignItems: "center", gap: space.x2, flexWrap: "wrap" },
     barCompact: { alignItems: "stretch" },
-    field: {
-      width: 360,
-      maxWidth: "100%",
-      height: 36,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: space.x2,
-      paddingHorizontal: 12,
-      borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: radii.xl,
-      backgroundColor: colors.well,
-    },
-    fieldCompact: { width: "100%", height: 48 },
-    input: {
-      flex: 1,
-      minWidth: 0,
-      height: "100%",
-      fontFamily: fonts.body,
-      color: colors.text,
-      outlineStyle: "none",
-    } as never,
+    field: { width: 360, maxWidth: "100%" },
+    fieldCompact: { width: "100%" },
+    // Room on the right for the clear button, which sits over the field's own box.
+    inputWithClear: { paddingRight: 34 },
+    clearSlot: { position: "absolute", right: 8, top: 0, bottom: 0, width: 20, justifyContent: "center" },
     clear: {
       width: 20,
       height: 20,

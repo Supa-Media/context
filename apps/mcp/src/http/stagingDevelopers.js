@@ -58,14 +58,36 @@ const DEVELOPER_WRITES = Object.freeze(new Set(["write_note", "remember", "save_
  */
 const DEVELOPER_REFUSED_ACTIONS = Object.freeze(new Set(["tex_chat_home", "tex_forward_tools", "tex_control", "tex_review"]));
 
+/**
+ * The only arguments a developer's `write_note` may carry: a plain save of their own note, whole, by section, by insert
+ * or by edits, or an earlier version put back (Bug Basher's check, 2026-12-05). Any other key is refused, so a mail, a
+ * site publish, an upload, a comment, a row change, a redaction, a visibility change or a share never runs, and a key
+ * added to `write_note` later is refused until it is named here.
+ */
+const PLAIN_SAVE_KEYS = Object.freeze(new Set(["path", "content", "expected_etag", "section", "insert", "edits", "replace", "restore", "summary"]));
+
+function isPlainSave(args) {
+  if (args === null || typeof args !== "object" || Array.isArray(args)) return false;
+  return typeof args.path === "string" && Object.keys(args).every((key) => PLAIN_SAVE_KEYS.has(key));
+}
+
+/** The v2 write actions a developer's turn may make: a plain save and a remembered fact. */
+const DEVELOPER_V2_WRITES = Object.freeze(new Set(["write:save", "write:remember"]));
+
 const REFUSED = "Not run: on Tex's staging, a developer's turn may not share, send or delete. Use production for that.";
 
 /** The refusal for a developer's staging tool call, or null. `legacy` keeps the pre-v2 names, as the call does. */
 export function stagingDeveloperRefusal(params, store, session, { legacy = false } = {}) {
   if (session?.stagingDeveloper !== true) return null;
-  const { error, params: call } = legacy ? { params } : translateV2Params(params, store);
+  const { error, params: call, v2 } = legacy ? { params } : translateV2Params(params, store);
+  // A v2 write's action is checked too, so `write { action: "upload" }` or `manage { action: "website" }` never passes
+  // as a save whatever its arguments translate to.
+  if (v2 !== undefined && typeof call?.name === "string" && toolIsWriting(call.name) && !DEVELOPER_V2_WRITES.has(`${v2.tool}:${v2.action}`)) return toolError(REFUSED);
   const name = error ? params?.name : call?.name;
-  if (typeof name === "string" && (!toolIsWriting(name) || DEVELOPER_WRITES.has(name))) return null;
+  if (typeof name !== "string") return toolError(REFUSED);
+  if (!toolIsWriting(name)) return null;
+  if (name === "write_note") return isPlainSave(call?.arguments ?? params?.arguments) ? null : toolError(REFUSED);
+  if (DEVELOPER_WRITES.has(name)) return null;
   return toolError(REFUSED);
 }
 

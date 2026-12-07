@@ -91,6 +91,8 @@ export interface PropertyValueProps {
    * role; its name still says what it does.
    */
   glyph?: boolean;
+  /** What a screen reader hears for the value instead of its word, e.g. a project's status with its percent. */
+  spokenAs?: string;
   /** The colour of a set value; unset and hovered have their own. */
   style?: StyleProp<TextStyle>;
   testID?: string;
@@ -114,6 +116,7 @@ export function PropertyValue({
   lead,
   quiet = false,
   glyph = false,
+  spokenAs,
   style,
   testID,
 }: PropertyValueProps) {
@@ -132,7 +135,7 @@ export function PropertyValue({
   const shown = value === "" ? value : named !== undefined ? named(value) : owners?.label === undefined ? value : owners.label(value);
   // An agent's thread note (`Claude (faster CI/CD thread)`) is left out of the column and kept for hovering.
   const noted = value !== "" && shown !== value && owners?.isAgent?.(value) === true;
-  const spoken = noted ? value : shown;
+  const spoken = spokenAs ?? (noted ? value : shown);
   useHoverTitle(trigger, noted ? value : null);
   // The model mark, so an agent reads as one in a column of people without a word for it.
   const agent =

@@ -63,7 +63,7 @@ import {
 import { runGoogleForwardSync } from "./forwardSync";
 import { failForwardSync, releaseForwardSync } from "./forwardSyncRecord";
 import { runGoogleGmailBackfill } from "./gmailBackfillRefusal";
-import { meteredOperation, type EgressMeter } from "./egressMeter";
+import { meteredOperation, meterPuts, type EgressMeter } from "./egressMeter";
 import { type ForwardSyncJob, timeoutFetch } from "./forwardSyncSupport";
 import { type FileOperation, IDLE_INDEX_PASS, IDLE_PROJECTION, IDLE_PRUNE, type OperationResult } from "./operationTypes";
 import { operationValidator } from "./operationValidators";
@@ -475,7 +475,7 @@ export async function runFileOperationHandler(
   // A row's tier set by the operation itself (a copy narrowed, a move's destination tightened) goes through `setAccess`.
   store = withPrivacyAuthority(store as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
-  attachSmallData(ctx, args.workspaceId, store);
+  attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
 
   if (isNodesOperation(args.operation)) return await runNodesOperation(ctx, { ...args, operation: args.operation }, store);
   const move = isMoveOperation(args.operation) ? { ...args, operation: args.operation } : null;

@@ -1,3 +1,5 @@
+import { radii } from "../../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * Folder lists of projects: group headings, sub-projects under a twisty, the
  * progress bar, the menu a status or an owner opens, and the board. Split
@@ -172,7 +174,7 @@ export const listProjectStyles = `/*
   border: 0;
   margin: -2px -6px;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-muted);
   font: inherit;
@@ -210,13 +212,13 @@ export const listProjectStyles = `/*
   box-sizing: border-box;
   padding: 6px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   isolation: isolate;
   box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.08);
   color: var(--lp-content);
   font-family: var(--lp-body);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
   line-height: 1.4;
 }
 /*
@@ -246,7 +248,7 @@ export const listProjectStyles = `/*
   box-sizing: border-box;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -269,7 +271,7 @@ export const listProjectStyles = `/*
   flex: none;
   width: 12px;
   color: var(--lp-link);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   text-align: center;
 }
 .cm-lp-list-menu-on {
@@ -301,7 +303,7 @@ export const listProjectStyles = `/*
 .cm-lp-list-menu-head {
   padding: 6px 10px 2px;
   color: var(--lp-muted);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
 }
 .cm-lp-list-menu-new,
 .cm-lp-list-menu-search {
@@ -312,7 +314,7 @@ export const listProjectStyles = `/*
   margin-top: 4px;
   padding: 0 10px 0 30px;
   border: 1px solid var(--lp-line);
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: transparent;
   color: var(--lp-content);
   font: inherit;
@@ -362,7 +364,7 @@ export const listProjectStyles = `/*
   min-height: 96px;
   margin: 0 -6px;
   padding: 0 6px 6px;
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   transition: background 0.12s ease;
 }
 .cm-lp-board-over {
@@ -388,7 +390,7 @@ export const listProjectStyles = `/*
   gap: 6px 12px;
   padding: 10px 12px 11px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   line-height: 1.35;
@@ -439,7 +441,7 @@ export const listProjectStyles = `/*
 .cm-lp-board-empty {
   padding: 16px 12px;
   border: 1px dashed var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   color: var(--lp-muted);
   opacity: 0.7;
   font-size: 0.8em;
@@ -460,8 +462,8 @@ export const listProjectStyles = `/*
   .cm-lp-list-row.cm-lp-board-card { padding: 12px 14px; }
   .cm-lp-board-card .cm-lp-list-value:not(:last-child) { display: inline; }
   .cm-lp-list-menu { max-width: calc(100vw - 32px); }
-  .cm-lp-list-menu-item { height: 44px; font-size: 16px; }
-  .cm-lp-list-menu-search { height: 40px; font-size: 16px; }
-  .cm-lp-list-menu-new { height: 40px; font-size: 16px; }
+  .cm-lp-list-menu-item { height: 44px; font-size: ${typeScale.body}px; }
+  .cm-lp-list-menu-search { height: 40px; font-size: ${typeScale.body}px; }
+  .cm-lp-list-menu-new { height: 40px; font-size: ${typeScale.body}px; }
 }
 `;

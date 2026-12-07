@@ -28,6 +28,7 @@ import type { AiView } from "./AiFiles";
 import { mergeFeatures } from "./aiCosts";
 import { useAiCostsData } from "./aiCostsData";
 import { relativeTime } from "./report";
+import { radii } from "../design/tokens/radii";
 
 /** A long list draws this many rows; the search box finds the rest. */
 const SHOWN = 200;
@@ -428,7 +429,7 @@ export function ResultsTable({ rows, query, onQuery, onOpen }: { rows: readonly 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    primary: { backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 8, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+    primary: { backgroundColor: colors.accent, borderRadius: radii.sm, paddingVertical: 8, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
     primaryOff: { opacity: 0.4 },
     primaryLabel: { color: colors.ink, fontWeight: "700" },
     findRow: { flexDirection: "row", alignItems: "center", gap: space.x3 },
@@ -440,7 +441,7 @@ const makeStyles = (colors: Colors) =>
       gap: 2,
       paddingVertical: space.x3,
       paddingHorizontal: space.x4,
-      borderRadius: 10,
+      borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,

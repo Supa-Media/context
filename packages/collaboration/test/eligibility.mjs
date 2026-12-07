@@ -11,6 +11,8 @@ test("the dependency-free predicate backs the public collaboration export", () =
     ["folder//note.md", "text", false],
     [".context/note.md", "text", false],
     ["privacy.md", "text", false],
+    ["activity.md", "text", false],
+    ["notes/activity.md", "text", true],
     ["drawing.excalidraw.md", "text", false],
     ["drawing.excalidraw.json", "text", false],
     ["encrypted.md", "---\ncontext_encryption: v1\n---\nbody", false],
@@ -23,4 +25,5 @@ test("the dependency-free predicate backs the public collaboration export", () =
   }
   assert.equal(pureEligible("privacy.md", "manifest"), false);
   assert.equal(eligibleForStorageStamp("privacy.md", "manifest"), true);
+  assert.equal(eligibleForStorageStamp("activity.md", "# Activity"), true);
 });

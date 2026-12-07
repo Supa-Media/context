@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Icon } from "../../../../design/components/Icon";
 import { Switch } from "../../../../design/components/Switch";
+import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
-import { useFieldFont } from "../../../../design/fieldFont";
 import { fonts, pointerType, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MapMode, MapPageState } from "../hooks/useMapPage";
@@ -11,6 +11,7 @@ import { LOOK_RANGES, type MapLook } from "../look";
 import { LiveDot } from "./controls";
 import { LookSlider } from "./LookSlider";
 import { RangePicker, type Anchor } from "./RangePicker";
+import { radii } from "../../../../design/tokens/radii";
 
 /**
  * The map's settings (Dev2, 2026-11-04: "Obsidian has a setting button to the
@@ -186,8 +187,6 @@ export const FIND_MAX = 6;
 /** Find a note on the map by its name, and go to it. */
 function Find({ page, onFind }: { page: MapPageState; onFind: (note: { workspaceId: string; path: string }) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const colors = useColors();
-  const fieldFont = useFieldFont(pointerType.ui);
   const [query, setQuery] = useState("");
   const graphs = page.data.graphs;
   const scope = page.data.scope;
@@ -209,13 +208,14 @@ function Find({ page, onFind }: { page: MapPageState; onFind: (note: { workspace
   }, [query, graphs, scope]);
   return (
     <View style={styles.find}>
-      <TextInput
+      <TextField
+        label="Find a note on the map"
+        labelHidden
+        size="md"
         value={query}
         onChangeText={setQuery}
         placeholder="Find a note"
-        placeholderTextColor={colors.muted}
         accessibilityLabel="Find a note on the map"
-        style={[styles.findInput, fieldFont]}
         autoCorrect={false}
         autoCapitalize="none"
         testID="map-settings-find"
@@ -358,12 +358,12 @@ const makeStyles = (colors: Colors) =>
       borderLeftWidth: 0,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.lineStrong,
-      borderTopLeftRadius: 14,
-      borderTopRightRadius: 14,
+      borderTopLeftRadius: radii.tile,
+      borderTopRightRadius: radii.tile,
     },
     top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4, paddingTop: space.x4, paddingBottom: space.x2 },
     title: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "700", color: colors.text },
-    close: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+    close: { width: 28, height: 28, borderRadius: radii.sm, alignItems: "center", justifyContent: "center" },
     scroll: { flex: 1 },
     body: { paddingBottom: space.x6 },
     section: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.lineStrong, paddingHorizontal: space.x4, paddingVertical: space.x2 },
@@ -375,7 +375,7 @@ const makeStyles = (colors: Colors) =>
     pill: {
       height: 28,
       paddingHorizontal: 10,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
       flexDirection: "row",
@@ -387,17 +387,7 @@ const makeStyles = (colors: Colors) =>
     pillText: { fontFamily: fonts.body, fontSize: pointerType.meta, fontWeight: "600", color: colors.text },
     pillTextOn: { color: colors.pageSurface },
     find: { paddingHorizontal: space.x4, paddingBottom: space.x3, gap: 4 },
-    findInput: {
-      height: 34,
-      borderRadius: 8,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.lineStrong,
-      paddingHorizontal: 10,
-      fontFamily: fonts.body,
-      fontSize: pointerType.ui,
-      color: colors.text,
-    },
-    hit: { paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8, gap: 2 },
+    hit: { paddingVertical: 6, paddingHorizontal: 8, borderRadius: radii.sm, gap: 2 },
     hitTitle: { fontFamily: fonts.body, fontSize: pointerType.ui, fontWeight: "600", color: colors.text },
     switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 6 },
     switchLabel: { fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text, flexShrink: 1 },

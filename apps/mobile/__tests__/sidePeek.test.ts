@@ -183,9 +183,13 @@ describe("a project on the projects folder's page", () => {
     const { selected } = await mount(host([]), PROJECTS);
     await open("Café opening");
     expect(selected).toEqual([]);
-    expect(strip(one("task-panel-title").textContent)).toBe("Café opening");
+    // A project in the redesign is titled by its short name, its folder's name in words (the approved mock, 2026-12-06).
+    expect(strip(one("task-panel-title").textContent)).toBe("Cafe");
     expect(strip(one("task-panel-status").textContent)).toContain("in progress");
     expect(strip(body().textContent)).toBe("Open a café on the corner by spring.\n");
+    // Its tasks wait under More; the mock's sections come first (the approved mock, Urkel, 2026-12-07).
+    expect(all("task-panel-subtask")).toHaveLength(0);
+    await press(one("task-panel-more"));
     expect(all("task-panel-subtask").length).toBeGreaterThan(0);
   });
 });

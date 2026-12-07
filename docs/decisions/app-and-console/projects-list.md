@@ -1,0 +1,58 @@
+# App and console — the Projects List is drawn as the approved mock
+
+## The Projects List is the approved mock's table (2026-12-06)
+
+Dev2, 2026-12-06, of the live Projects page beside the mock they approved:
+"the project page looks nothing like the mock, I was promised, fix this".
+
+The ranked List of a projects folder (`folderPage/projects/RankedList.tsx`) is
+drawn as that mock:
+
+- **Count chips** over the list: active, in progress, to do, need attention,
+  not ranked. Each one filters the list; the chosen one is filled.
+- **One compact row per project**, 36 high with a hairline under it: its rank
+  ("#3", a dash with none), its status mark, its **short name**, then the
+  columns Health, Owner, Done (a bar and its percent), Updated ("today",
+  "3d") and Links (the pull requests its `prs:` line names).
+- **The short name** is the project's `name:` line, else its folder's name in
+  words ("tex-context-usage" is "Tex context usage"). This replaces "the List
+  shows the note heading" (Steve Jobs, 2026-12-05): headings ran to a line
+  each. The panel's title is the short name too, its words below.
+- **Health is on every row, On track included**: Stalled (status), At risk (a
+  `risk:` line), "No update Nd" after 3 days without a change, else On track.
+  This replaces the 14-day "Quiet" word and the rule that an on-track project
+  shows no pill.
+- **The panel** beside it is the mock's narrow column (380): the health pill
+  under the title, "Done" for the percent, an "Updated" row with the date, the
+  latest update (`update:`, else `next:`) and the pull requests named.
+
+## Closing the Mock Verifier's gaps (2026-12-07)
+
+The Mock Verifier scored the live page 54 of 100 against the approved mock
+(85 ships), so the page follows the mock where it had drifted:
+
+- **Phone rows are one line**, the mock's rank, name, face, bar and percent:
+  the status ring gives its slot to a health dot, drawn only for a row that
+  needs a look (Steve Jobs's review of the mock, 2026-12-05), so a name of
+  about 22 characters fits at 390. A finished project carries no health.
+- **Group heads** are the mock's small capitals ("RANKED · 7"); count chips
+  and health are the shared `Pill` (`selected` for the picked chip, `flat` for
+  a row's tag).
+- **The panel** reads in the mock's order: Rank, Owner, Status, Done, Updated,
+  the latest update, "Pull requests · live state" with each title and state,
+  "Mail and chat" (a `threads:` line) and "Notes in this folder". Moving the
+  rank, Area, Estimate, Tags, Due and subtasks wait under More. On a phone the
+  panel is the whole page with one way back.
+- **The desktop panel is a column of the page** beside the ranked List: no
+  card, one hairline rule at its left (`PanelBeside` `flush`). Lying over the
+  list on a narrow window it is still a card, lifted off the list.
+- **PR state stays staff-first** behind `projects.pr-state`: most project
+  repositories are private, where GitHub's state reads "unknown", so it waits
+  for a private-repository fallback and a clean two-hour read (Steve Jobs,
+  2026-12-07). Without the flag the section is "Pull requests" with numbers
+  and titles only.
+
+What a "simplification" would cost: the page drifts from the look the owner
+approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`
+("every row has its health pill", "the count chips") and
+`__tests__/projectsRedesign.test.ts` ("projectName") fail if it is reversed.

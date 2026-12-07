@@ -9,6 +9,7 @@ import type { SlotPlace } from "./texMachineTypes";
 import { at12, freeRange } from "./texMachineFormat";
 import { busyLine } from "./texPageFormat";
 import { DotLine, Glyph, RowLink } from "./TexMachineParts";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The Tex home's minion pool (design screen 6, `06-minion-pool`): every slot
@@ -244,7 +245,7 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderStyle: "dashed",
       borderColor: colors.line,
-      borderRadius: 12,
+      borderRadius: radii.card,
       minWidth: 0,
     },
     freeText: { gap: 2, minWidth: 0, flexShrink: 1 },

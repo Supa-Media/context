@@ -15,6 +15,7 @@ import { FileTreeDetail } from "./FileTreeDetail";
 import { whenLabel } from "./agent";
 import { canRestartMeaning } from "./meaningIndexes";
 import { INDEXES, healthTone, tierLabel, type IndexCell, type WorkspaceIndexes } from "./searchIndexes";
+import { radii } from "../design/tokens/radii";
 
 export type IndexActions = {
   busy: string | null;
@@ -286,7 +287,7 @@ const makeStyles = (colors: Colors) =>
       flexBasis: 240,
       gap: space.x2,
       padding: space.x3,
-      borderRadius: 10,
+      borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,
@@ -302,5 +303,6 @@ const makeStyles = (colors: Colors) =>
     warn: { backgroundColor: colors.warn },
     crit: { backgroundColor: colors.crit },
     neutral: { backgroundColor: colors.muted },
+    accent: { backgroundColor: colors.accent },
     num: { fontVariant: ["tabular-nums"] },
   });

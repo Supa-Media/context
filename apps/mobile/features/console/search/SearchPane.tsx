@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, PressRow } from "../../design/components/Button";
 import { Icon } from "../../design/components/Icon";
+import { TextField } from "../../design/components/Input";
 import { Pill } from "../../design/components/Pill";
 import { Text } from "../../design/components/Text";
 import { radii, space } from "../../design/tokens";
@@ -21,7 +22,6 @@ import {
 } from "./results";
 import { MEANING_ONLY_LABEL } from "../files/palette";
 import { useBlendedSearch, type BlendedDeviceSearch } from "./useBlendedSearch";
-import { useFieldFont } from "../../design/fieldFont";
 
 /**
  * One context that answered the slow way, said in a line. Not a control:
@@ -122,7 +122,6 @@ export function SearchPane({
   device?: BlendedDeviceSearch | null;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const fieldFont = useFieldFont();
   const search = useBlendedSearch({ query, slugs, device });
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -177,11 +176,13 @@ export function SearchPane({
         trailing={count ? <Pill>{count}</Pill> : undefined}
       />
 
-      <TextInput
+      <TextField
+        label="Search every context"
+        labelHidden
+        size="md"
         value={query}
         onChangeText={onQuery}
         placeholder="Search every context"
-        style={[styles.field, fieldFont]}
         accessibilityLabel="Search every context"
         autoCapitalize="none"
         autoCorrect={false}
@@ -364,19 +365,6 @@ export function SearchPane({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     pane: { flex: 1, gap: space.x3 },
-    field: {
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radii.sm,
-      paddingHorizontal: space.x3,
-      paddingVertical: space.x2,
-      color: colors.text,
-      backgroundColor: colors.surface,
-      // Its own border is the field; no browser focus ring on top of it.
-      outlineWidth: 0,
-      // Safari draws its focus ring whatever the width; only `none` stops it.
-      outlineStyle: "none" as never,
-    },
     scope: { flexDirection: "row", alignItems: "center", gap: space.x3 },
     scopeButton: {
       borderWidth: 1,

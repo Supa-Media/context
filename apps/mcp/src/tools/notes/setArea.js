@@ -96,7 +96,11 @@ export async function change(store, scope, rules, overrides, path, changes, { cr
     const written = await toolWriteNote(store, scope, rules, overrides, { path, content: text, ...(opened.etag ? { expected_etag: opened.etag } : {}), ...(images ? { images } : {}) });
     if (written.isError && textOf(written).startsWith("conflict") && attempt === 0) continue;
     if (written.isError) return { error: `${path}: ${textOf(written)}. Read the note, then try again.` };
-    return { wrote: true, created: opened.missing === true };
+    // A project's rank, owner, status or area changed by an agent is held for a person (`proposals/gate.js`): say so.
+    const said = textOf(written);
+    if (said.startsWith("proposed:")) return { proposed: said };
+    const held = said.split("\n").filter((line) => line.startsWith("proposed, ") || line.startsWith("not proposed: "));
+    return { wrote: true, created: opened.missing === true, ...(held.length > 0 ? { proposed: held.join("\n") } : {}) };
   }
   return { error: `${path} kept changing, so nothing more was written. Wait a moment, then try again.` };
 }

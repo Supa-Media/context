@@ -245,11 +245,11 @@ const makeStyles = (colors: Colors) =>
     item: { height: 30, justifyContent: "center", paddingHorizontal: space.x2, borderRadius: radii.sm },
     itemText: { color: colors.text },
     toggleRow: { flexDirection: "row", alignItems: "center" },
-    group: { borderRadius: 14, backgroundColor: colors.ground, borderWidth: 1, borderColor: colors.line, marginVertical: space.x1, overflow: "hidden" },
+    group: { borderRadius: radii.tile, backgroundColor: colors.ground, borderWidth: 1, borderColor: colors.line, marginVertical: space.x1, overflow: "hidden" },
     groupRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4 },
     groupRule: { borderBottomWidth: 1, borderColor: colors.line },
     widthValue: { color: colors.muted, fontVariant: ["tabular-nums"] },
     stepper: { marginLeft: "auto", flexDirection: "row", gap: space.x2 },
-    step: { minWidth: 44, height: 34, paddingHorizontal: space.x3, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface3 },
+    step: { minWidth: 44, height: 34, paddingHorizontal: space.x3, borderRadius: radii.card, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface3 },
     danger: { color: colors.crit },
   });

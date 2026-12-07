@@ -686,7 +686,7 @@ describe("the Projects List with the redesign on (step 7)", () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
     expect(strip(one("folder-view-switch").textContent)).toBe("ListBoardLanes");
     expect(one("projects-ranked")).toBeTruthy();
-    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["Needs a rank4"]);
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["Needs a rank · 4"]);
     expect(all("projects-toolbar")).toHaveLength(1);
   });
 
@@ -696,15 +696,16 @@ describe("the Projects List with the redesign on (step 7)", () => {
     // The menu is placed where the button is measured, which answers a tick later.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await press(one("menu-item-by:status"));
-    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused1", "No status2", "active1", "backlog0", "to do0", "in progress0", "finished0"]);
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused · 1", "No status · 2", "active · 1", "backlog · 0", "to do · 0", "in progress · 0", "finished · 0"]);
     roots.pop()!();
     await mount(entry("folder", "projects"), PROJECTS, host([]));
-    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused1", "No status2", "active1", "backlog0", "to do0", "in progress0", "finished0"]);
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused · 1", "No status · 2", "active · 1", "backlog · 0", "to do · 0", "in progress · 0", "finished · 0"]);
   });
 
   test("a row opens beside the List in the side panel, where the window has room for one", async () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
-    await press(rowNamed("web"));
+    // The List calls a project by its folder's name in words (the approved mock, Dev2 2026-12-06); its heading is the panel's.
+    await press(rowNamed("Web"));
     expect(all("task-panel-peek")).toHaveLength(1);
   });
 

@@ -15,6 +15,7 @@ import { hashToken } from "../crypto";
 import { GATEWAY_SETTLE } from "../rowWatch/drain";
 import { objectFirst } from "../rowWatch/objectFirst";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
+import { isStagingSimulatedGroup } from "../stagingPersona";
 import { ENGAGEMENT_STYLES, groupKeyOf, MAX_GROUP_PARTICIPANTS, TEXTS_GROUP_GRANT_TTL_MS, type Engagement, type GroupAnswer } from "../../textGroups";
 
 /** Sendblue's group ids are uuids; anything much longer is not one. */
@@ -96,6 +97,8 @@ export async function agentTextsGroupHandler(ctx: ActionCtx, body: Record<string
     // The hash of a value nobody was given: this grant has no refresh token.
     hashedRefreshToken: await hashToken(`unissued_${randomOpaqueToken(32)}`),
     expiresAt: Date.now() + TEXTS_GROUP_GRANT_TTL_MS,
+    // Set only by the staging door on the simulator's group (`STAGING_SIMULATED_GROUP`); a body cannot set it.
+    ...(isStagingSimulatedGroup(body) ? { staging: true as const } : {}),
   });
   const run = marked.reduceRight<() => Promise<GroupAnswer>>((inner, workspaceId) => () => objectFirst(ctx, workspaceId, inner, { settle: GATEWAY_SETTLE }), turn);
   const answer = await run();

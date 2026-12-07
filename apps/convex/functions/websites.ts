@@ -36,6 +36,7 @@ import {
 import { websiteLinkCatalogHandler } from "./lib/websites/linkCatalog";
 import { siteRoot } from "./lib/websites/siteRoot";
 import { siteShotTargetHandler } from "./lib/websites/siteShots";
+import { formSiteStartHandler } from "./lib/websites/agentSiteOn";
 import { forgetKeptPagesHandler, keptVersionsHandler } from "./lib/websites/history";
 import { siteIconHandler, siteIconPlanHandler } from "./lib/websites/siteIcon";
 import {
@@ -351,6 +352,13 @@ export const siteFacts = internalQuery({
   handler: siteFactsHandler,
 });
 
+/** What the website folder holds beside a form's page, for an agent turning the site on for it (`lib/websites/agentSiteOn.ts`). INTERNAL. */
+export const formSiteStart = internalQuery({
+  args: { workspaceId: v.id("workspaces"), form: v.string() },
+  returns: v.object({ formFound: v.boolean(), others: v.number() }),
+  handler: formSiteStartHandler,
+});
+
 /** The one public page an agent may have photographed, counted against the hour's budget. INTERNAL. */
 export const siteShotTarget = internalMutation({
   args: { workspaceId: v.id("workspaces"), page: v.string() },
@@ -361,7 +369,7 @@ export const siteShotTarget = internalMutation({
   handler: siteShotTargetHandler,
 });
 
-/** `/gateway/site`: status, check, publish, screenshot, history and domain for an owner's or editor's agent. INTERNAL. */
+/** `/gateway/site`: status, check, publish, screenshot, history, domain and on for an owner's or editor's agent. INTERNAL. */
 export const gatewaySite = internalAction({
   args: {
     hashedAccessToken: v.string(),

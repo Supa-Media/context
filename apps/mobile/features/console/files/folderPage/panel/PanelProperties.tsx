@@ -49,6 +49,7 @@ export function PanelProperties({
   tagSuggestions,
   now,
   projects = null,
+  part = "all",
 }: {
   item: FolderItem;
   /** Where its values are written, for the owner picker's suggestion; null when that note is not there yet. */
@@ -60,6 +61,8 @@ export function PanelProperties({
   now: number;
   /** With the Projects redesign on, a project's rank, percent and area rows (`PanelProjectRows.tsx`); null otherwise. */
   projects?: PanelProjectWrites | null;
+  /** For a project in the redesign: the mock's rows ("lead"), the rest under More ("more"), or every row ("all"). */
+  part?: "all" | "lead" | "more";
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
@@ -75,8 +78,8 @@ export function PanelProperties({
   const open = (kind: MenuKind) => (anchor: Anchor) => setMenu({ kind, anchor });
   const suggest = actions.owners === undefined ? undefined : ownerChoiceFor(actions.owners, target).suggest;
   const today = new Date(now);
-  return (
-    <View style={styles.grid}>
+  const project = projectsLook.redesign && projects !== null;
+  const statusRow = (
       <Row label="Status" testID="task-panel-status">
         <PropertyValue
           property="status"
@@ -92,24 +95,8 @@ export function PanelProperties({
           {...(write === null ? {} : { testID: "task-panel-status-button" })}
         />
       </Row>
-      {/* With the redesign on, a project's priority is its rank, and its rank, percent and area are their own rows below. */}
-      {projectsLook.redesign && projects !== null ? (
-        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} />
-      ) : (
-        <Row label="Priority" testID="task-panel-priority">
-          <Value
-            editable={write !== null}
-            onOpen={open("priority")}
-            label={`Change priority, ${priorityWord(item.priority)}`}
-            testID="task-panel-priority-button"
-          >
-            <PriorityGlyph priority={item.priority} />
-            <Text variant="tree" style={styles.value}>
-              {priorityWord(item.priority)}
-            </Text>
-          </Value>
-        </Row>
-      )}
+  );
+  const estimateRow = (
       <Row label="Estimate" testID="task-panel-estimate">
         <Value
           editable={write !== null}
@@ -122,6 +109,8 @@ export function PanelProperties({
           </Text>
         </Value>
       </Row>
+  );
+  const ownersRow = (
       <Row label="Owners" testID="task-panel-owners">
         <View style={styles.wrap}>
           {owners.length === 0 ? (
@@ -155,6 +144,9 @@ export function PanelProperties({
           )}
         </View>
       </Row>
+  );
+  const tagsRows = (
+    <>
       <Row label="Tags" testID="task-panel-tags">
         <View style={styles.wrap}>
           {tags.length === 0 && written.length === 0 && write === null ? (
@@ -199,6 +191,10 @@ export function PanelProperties({
           />
         </View>
       ) : null}
+    </>
+  );
+  const dueRows = (
+    <>
       <Row label="Due" testID="task-panel-due">
         <Value editable={write !== null} onOpen={open("due")} label={due === null ? "Set a due date" : `Change due date, ${dueLong(due, now)}`} testID="task-panel-due-button">
           <Text variant="tree" style={due === null ? styles.muted : styles.value}>
@@ -218,6 +214,10 @@ export function PanelProperties({
           />
         </View>
       ) : null}
+    </>
+  );
+  const menus = (
+    <>
       {menu === null || write === null ? null : menu.kind === "owner" ? (
         actions.owners === undefined ? null : (
           <OwnerPicker
@@ -261,6 +261,58 @@ export function PanelProperties({
           }}
         />
       )}
+    </>
+  );
+  // A project in the redesign reads as the approved mock: Rank, Owner, Status, Done and Updated first (`part` "lead"),
+  // and what the mock leaves out (moving the rank, Area, Estimate, Tags, Due) under the panel's More (`part` "more").
+  if (project && projects !== null && part === "lead") {
+    return (
+      <View style={styles.grid}>
+        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="rank" />
+        {ownersRow}
+        {statusRow}
+        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="done" />
+        {menus}
+      </View>
+    );
+  }
+  if (project && projects !== null && part === "more") {
+    return (
+      <View style={styles.grid}>
+        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="more" />
+        {estimateRow}
+        {tagsRows}
+        {dueRows}
+        {menus}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.grid}>
+      {statusRow}
+      {/* With the redesign on, a project's priority is its rank, and its rank, percent and area are their own rows below. */}
+      {projectsLook.redesign && projects !== null ? (
+        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="all" />
+      ) : (
+        <Row label="Priority" testID="task-panel-priority">
+          <Value
+            editable={write !== null}
+            onOpen={open("priority")}
+            label={`Change priority, ${priorityWord(item.priority)}`}
+            testID="task-panel-priority-button"
+          >
+            <PriorityGlyph priority={item.priority} />
+            <Text variant="tree" style={styles.value}>
+              {priorityWord(item.priority)}
+            </Text>
+          </Value>
+        </Row>
+      )}
+      {estimateRow}
+      {ownersRow}
+      {tagsRows}
+      {dueRows}
+      {menus}
     </View>
   );
 }

@@ -7,6 +7,7 @@ import { JobRow, LinkWord, ListBox, More, SubPage, T, ThinkBlock, useNow } from 
 import { actionPieces, clock, draftReason, endedLine, turnHead, turnTail, VERDICT_LABEL } from "./texPageFormat";
 import type { AdvisorAsk, ListItems, ListKind, ListPage, MailCheck, Turn, TurnAction, Verdict } from "./texPageTypes";
 import { useTexList } from "./useTexPage";
+import { radii } from "../../design/tokens/radii";
 
 /** Where a turn's action link leads: the advisor's or email check's view, or the job's page. */
 function openAction(action: TurnAction, go: ViewProps["go"]): void {
@@ -91,7 +92,7 @@ function MailCheckBlock({ check }: { check: MailCheck }) {
   const tag = TAGS[check.verdict];
   return (
     <ThinkBlock testID={`tex-mailcheck-${check.id}`}>
-      <View style={{ alignSelf: "flex-start", paddingVertical: 2, paddingHorizontal: 7, borderRadius: 6, backgroundColor: colors[tag.wash] }}>
+      <View style={{ alignSelf: "flex-start", paddingVertical: 2, paddingHorizontal: 7, borderRadius: radii.sm, backgroundColor: colors[tag.wash] }}>
         <T size={11} weight="600" tone={tag.tone} style={{ letterSpacing: 0.33 }}>
           {VERDICT_LABEL[check.verdict]}
         </T>

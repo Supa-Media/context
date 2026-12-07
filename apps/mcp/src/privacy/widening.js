@@ -161,6 +161,11 @@ async function classify(name, args, { into, privacy }) {
         if (a.site?.action === "publish") {
           facets.push({ audience: "anyone", summary: elsewhere ? `publish the ${into} website` : "publish the website" });
         }
+        // Forms cut B2: turning the site on publishes the form's page to anyone (`tools/notes/siteOn.js`).
+        if (a.site?.action === "on") {
+          const form = typeof a.site.form === "string" ? ` with the page ${a.site.form}` : "";
+          facets.push({ audience: "anyone", summary: `turn on the ${elsewhere ? `${into} ` : ""}website and publish it${form}` });
+        }
         if (SHARE_VALUES.has(a.share)) {
           facets.push(
             a.share === "members"

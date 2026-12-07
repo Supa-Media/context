@@ -22,6 +22,7 @@ import { PanelHead } from "./PanelHead";
 import { PickMenu } from "./PickMenu";
 import { densityFor } from "../../../app/frame";
 import { SketchBox } from "../../../design/components/sketch/SketchBox";
+import { radii } from "../../../design/tokens/radii";
 
 /** The menu's key for no filter; not a name anybody can have, being empty. */
 const ANYONE = "";
@@ -298,7 +299,7 @@ const makeStyles = (colors: Colors) =>
     card: {
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 14,
+      borderRadius: radii.tile,
       backgroundColor: colors.surface2,
     },
     row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },

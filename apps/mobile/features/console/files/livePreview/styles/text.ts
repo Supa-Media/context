@@ -1,3 +1,5 @@
+import { radii } from "../../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * Frontmatter, inline marks, code and its highlighting, html
  * previews, quotes and callouts, links, bullets and checkboxes.
@@ -31,7 +33,7 @@ export const textStyles = `
   align-items: baseline;
   gap: 0.45em;
   padding: 0.35em 0.6em;
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: var(--lp-code-bg);
   color: var(--lp-muted);
   font-size: 0.9em;
@@ -148,7 +150,7 @@ export const textStyles = `
 .cm-lp-preview {
   overflow: hidden;
   border: 1px solid var(--lp-code-bg);
-  border-radius: 8px;
+  border-radius: ${radii.sm}px;
   background: var(--lp-code-bg);
 }
 .cm-lp-preview-frame {
@@ -198,7 +200,7 @@ export const textStyles = `
 .cm-lp-mock {
   overflow: hidden;
   border: 1px solid var(--lp-line);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-raised);
 }
 .cm-lp-mock-head {
@@ -209,11 +211,11 @@ export const textStyles = `
   padding: 0 10px;
   border-bottom: 1px solid var(--lp-line);
   font-family: var(--lp-body);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   color: var(--lp-muted);
   cursor: text;
 }
-.cm-lp-mock-name { font-family: var(--lp-mono); font-size: 11.5px; color: var(--lp-muted); }
+.cm-lp-mock-name { font-family: var(--lp-mono); font-size: ${typeScale.label}px; color: var(--lp-muted); }
 .cm-lp-mock-state { display: inline-flex; align-items: center; gap: 5px; }
 .cm-lp-mock-state::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--lp-ok); }
 .cm-lp-mock-state[data-state="still"]::before { background: var(--lp-warn); }
@@ -228,14 +230,14 @@ export const textStyles = `
   background: var(--lp-raised);
   color: var(--lp-content);
   font-family: var(--lp-body);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
 }
 .cm-lp-mock-stopped-card {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 10px 10px 16px;
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   background: var(--lp-bg);
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
 }
@@ -247,19 +249,19 @@ export const textStyles = `
   gap: 6px;
   padding: 4px 10px;
   border: 1px solid var(--lp-line-strong);
-  border-radius: 6px;
+  border-radius: ${radii.sm}px;
   background: var(--lp-bg);
   color: var(--lp-heading);
   cursor: pointer;
 }
-.cm-lp-mock-loading { padding: 12px; color: var(--lp-muted); font-family: var(--lp-body); font-size: 12px; }
+.cm-lp-mock-loading { padding: 12px; color: var(--lp-muted); font-family: var(--lp-body); font-size: ${typeScale.meta}px; }
 .cm-lp-mock-gap {
   padding: 10px 12px;
   border: 1px dashed var(--lp-line-strong);
-  border-radius: 10px;
+  border-radius: ${radii.card}px;
   color: var(--lp-muted);
   font-family: var(--lp-body);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
 }
 .cm-lp-mock-gap-name { font-family: var(--lp-mono); }
 .cm-lp-quote { color: var(--lp-muted); font-style: italic; }
@@ -304,13 +306,13 @@ export const textStyles = `
 .cm-lp-callout .cm-lp-quote { color: inherit; font-style: inherit; }
 .cm-lp-callout-head {
   border-top: 1px solid var(--lp-line-strong);
-  border-top-left-radius: 12px;
-  border-top-right-radius: 12px;
+  border-top-left-radius: ${radii.card}px;
+  border-top-right-radius: ${radii.card}px;
 }
 .cm-lp-callout-tail {
   border-bottom: 1px solid var(--lp-line-strong);
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
+  border-bottom-left-radius: ${radii.card}px;
+  border-bottom-right-radius: ${radii.card}px;
 }
 .cm-lp-callout.cm-lp-callout-editing { border-color: var(--lp-link); }
 /* The title carries the weight; the type rides in front of it, quietly. */

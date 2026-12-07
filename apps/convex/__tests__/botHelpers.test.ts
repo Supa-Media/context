@@ -6,11 +6,12 @@
  * ## Sabotage record
  *
  * Reading the parent as active whatever its status in `resolveHelperGrant` failed "revoking the bot's grant ends its
- * helpers".
+ * helpers". Counting every bot on the connection together (the old per-grant cap) failed "the cap is per bot".
  */
 
 import { describe, expect, test } from "vitest";
 import { internal } from "../_generated/api";
+import { BOT_HELPERS_PER_BOT, BOT_HELPERS_PER_GRANT } from "../functions/botHelpers";
 import { hashToken } from "../functions/lib/crypto";
 import { createUser, createWorkspace, gatewayPost, seedGrant, setupTest, addMember, type TestConvex } from "./fixtures.helpers";
 
@@ -114,6 +115,32 @@ describe("a bot's helpers", () => {
     const byBot = await json(await gatewayPost(t, "/gateway/bots/helper/end", { accessToken: BOT_TOKEN, helperId: "hlp_2222222222222222" }));
     expect(byBot).toMatchObject({ ended: true });
     expect(await sessionFor(t, second.accessToken as string)).toBeNull();
+  });
+
+  test("the cap is per bot: bots sharing one connection each get their own 20", async () => {
+    const { t, supa } = await aBot();
+    expect(BOT_HELPERS_PER_BOT).toBe(20);
+    let n = 0;
+    const id = () => `hlp_${(n++).toString(16).padStart(16, "0")}`;
+    const grok = { bot: "grok-bot", botName: "Grok Bot", note: "bots/grok-bot/helpers/x.md" };
+    const steve = { bot: "steve-jobs", botName: "Steve Jobs", note: "bots/steve-jobs/helpers/x.md" };
+    for (let i = 0; i < BOT_HELPERS_PER_BOT; i += 1) expect(await start(t, supa, { ...grok, helperId: id() })).toMatchObject({ ticket: expect.any(String) });
+    expect(await start(t, supa, { ...grok, helperId: id() })).toMatchObject({ error: "This bot already has 20 helpers running. End one with end_helper first." });
+    for (let i = 0; i < BOT_HELPERS_PER_BOT; i += 1) expect(await start(t, supa, { ...steve, helperId: id() })).toMatchObject({ ticket: expect.any(String) });
+    expect(await start(t, supa, { ...steve, helperId: id() })).toMatchObject({ error: expect.stringMatching(/already has 20 helpers/) });
+    expect(await t.run((ctx) => ctx.db.query("botHelpers").collect())).toHaveLength(2 * BOT_HELPERS_PER_BOT);
+  });
+
+  test("a connection holds at most its backstop across all its bots", async () => {
+    const { t, supa, grantId } = await aBot();
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < BOT_HELPERS_PER_GRANT; i += 1) {
+        const bot = `bot-${Math.floor(i / BOT_HELPERS_PER_BOT)}`;
+        await ctx.db.insert("botHelpers", { helperId: `hlp_${i.toString(16).padStart(16, "f")}`, parentGrantId: grantId, workspaceId: supa as never, bot, botName: bot, name: "Claude", mail: `claude-via-${bot}`, note: `bots/${bot}/helpers/x.md`, ticketExpiresAt: now + HOUR, expiresAt: now + HOUR, createdAt: now });
+      }
+    });
+    expect(await start(t, supa)).toMatchObject({ error: expect.stringMatching(/connection already has 100 helpers/) });
   });
 
   test("a helper's time runs out, and the hourly sweep takes its row", async () => {

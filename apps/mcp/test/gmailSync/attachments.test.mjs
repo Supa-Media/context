@@ -151,7 +151,7 @@ export async function runGmailAttachmentChecks(check) {
   );
   check(
     "...and moves the attachment manifest beside that mailbox destination",
-    (await customFolderStore.get("2-areas/communications/supa-mail/attachments/.manifest.json")) !== null,
+    (await customFolderStore.get("2-areas/communications/supa-mail/attachments/.manifest-2026-09.json")) !== null,
   );
 
   const attachmentCallCountAfterFirstFetch = attachmentGmail.calls.filter((call) => call.includes("/attachments/")).length;

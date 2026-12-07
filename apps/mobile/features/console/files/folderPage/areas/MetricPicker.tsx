@@ -13,14 +13,14 @@
  */
 
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Button } from "../../../../design/components/Button";
 import { Dialog, DialogActions } from "../../../../design/components/Dialog";
+import { TextField } from "../../../../design/components/Input";
 import { Icon } from "../../../../design/components/Icon";
 import { Text } from "../../../../design/components/Text";
-import { fonts, pointerType, radii, touchType } from "../../../../design/tokens";
+import { pointerType, radii } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
-import { useFieldFont } from "../../../../design/fieldFont";
 import { OwnerFace, type Face } from "../Glyphs";
 import { optionMatches, splitTarget, targetHint, type MetricOption, type TargetMode } from "./areaMetric";
 import { EmptyPicker, NewMetricRow, OptionRow, Segment } from "./MetricPickerParts";
@@ -55,13 +55,11 @@ export function MetricPicker(props: MetricPickerProps) {
   const { area, face, owner, aboutPath, options, known, current, sheet, onNewMetric, onConnect, onSave, onClose } = props;
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const fieldFont = useFieldFont();
   const start = splitTarget(props.target);
   const [picked, setPicked] = useState<string | null>(current);
   const [mode, setMode] = useState<TargetMode>(start.mode);
   const [value, setValue] = useState(start.value);
   const [query, setQuery] = useState("");
-  const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const shown = useMemo(() => options.filter((option) => optionMatches(option, query)), [options, query]);
@@ -83,13 +81,15 @@ export function MetricPicker(props: MetricPickerProps) {
       <Text style={styles.label}>Target</Text>
       <View style={styles.targetRow}>
         <Segment mode={mode} phone={sheet} onChange={setMode} />
-        <TextInput
+        <TextField
+          label="Target value"
+          labelHidden
+          size="md"
+          containerStyle={sheet ? styles.valueFieldPhone : styles.valueField}
           value={value}
           onChangeText={setValue}
           placeholder="$5"
-          placeholderTextColor={colors.chromeMuted}
           accessibilityLabel="Target value"
-          style={[styles.input, styles.valueInput, sheet && styles.valueInputPhone, fieldFont]}
           onSubmitEditing={() => void save()}
           testID="metric-target-value"
         />
@@ -119,20 +119,17 @@ export function MetricPicker(props: MetricPickerProps) {
           <EmptyPicker phone={sheet} {...(onConnect === undefined ? {} : { onConnect })} />
         ) : (
           <>
-            <View style={[styles.input, styles.search, sheet && styles.searchPhone, focused && styles.focus]}>
-              <Icon name="search" size={13} color={colors.text2} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search the workspace's metrics"
-                placeholderTextColor={colors.chromeMuted}
-                accessibilityLabel="Search the workspace's metrics"
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                style={[styles.searchField, sheet && styles.searchFieldPhone, fieldFont]}
-                testID="metric-picker-search"
-              />
-            </View>
+            <TextField
+              label="Search the workspace's metrics"
+              labelHidden
+              size="md"
+              leading={<Icon name="search" size={13} color={colors.text2} />}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search the workspace's metrics"
+              accessibilityLabel="Search the workspace's metrics"
+              testID="metric-picker-search"
+            />
             <View style={styles.list} role="radiogroup" accessibilityLabel="Workspace metrics">
               {!known ? <Text style={styles.waiting}>Reading the workspace's metrics…</Text> : null}
               {known && shown.length === 0 ? <Text style={styles.waiting}>No metric has those words.</Text> : null}
@@ -185,20 +182,14 @@ const makeStyles = (colors: Colors) =>
     scroll: { flexGrow: 0, flexShrink: 1 },
     body: { gap: 14 },
 
-    input: { height: 34, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radii.sm, backgroundColor: colors.cardSurface },
-    search: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10 },
-    searchPhone: { height: 40 },
-    focus: { borderColor: colors.accent, boxShadow: `0 0 0 3px ${colors.accentDim}` },
-    searchField: { flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text, outlineStyle: "none" } as never,
-    searchFieldPhone: { fontSize: touchType.ui },
     list: { borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, backgroundColor: colors.cardSurface, overflow: "hidden" },
     waiting: { fontSize: pointerType.meta, color: colors.muted, padding: 12 },
 
     targetBlock: { gap: 6 },
     label: { fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600", color: colors.text2 },
     targetRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-    valueInput: { width: 112, paddingHorizontal: 10, fontFamily: fonts.body, fontSize: pointerType.ui, color: colors.text },
-    valueInputPhone: { width: undefined, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 44, fontSize: touchType.ui },
+    valueField: { width: 112 },
+    valueFieldPhone: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     hint: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, color: colors.muted },
     hintPhone: { fontSize: pointerType.ui, lineHeight: 18 },
 
