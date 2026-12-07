@@ -13,6 +13,7 @@ import { ago } from "./ago";
 import { confirmBox, esc, ic, panel } from "../kit";
 import { S, go, render, toast } from "../state";
 import type { ConsolePage } from "../types";
+import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 type Secrets = FunctionReturnType<typeof api.functions.admin.listSecrets>;
 type SignIn = FunctionReturnType<typeof api.functions.admin.signInTexts>;
@@ -57,7 +58,7 @@ function notSetPanel(secrets: Secrets | undefined) {
       ? missing
           .map(
             (s) =>
-              `<div class="row" style="padding:8px 0"><div style="flex:1;min-width:0"><div class="mono">${esc(s.name)}</div><div class="sub">${esc(s.description)}</div><div style="color:var(--warn);font-size:12.5px">${esc(s.unsetMeans)}</div></div><button class="primary" data-act="sel" data-id="${esc(`set-${s.name}`)}">Set</button></div>`,
+              `<div class="row" style="padding:8px 0"><div style="flex:1;min-width:0"><div class="mono">${esc(s.name)}</div><div class="sub">${esc(s.description)}</div><div style="color:var(--warn);font-size:${typeScale.meta}px">${esc(s.unsetMeans)}</div></div><button class="primary" data-act="sel" data-id="${esc(`set-${s.name}`)}">Set</button></div>`,
           )
           .join("")
       : '<div class="sub">Everything the code expects is set.</div>',
@@ -122,7 +123,7 @@ export const credentialsPage: ConsolePage<CredentialsData> = {
     const isNew = name === "new";
     const row = d?.secrets?.find((s) => s.name === name);
     const known = KNOWN_SECRETS.find((s) => s.name === name);
-    const title = isNew ? "Add a credential" : (row ? "Replace " : "Set ") + `<span class="mono" style="font-size:14px">${esc(name)}</span>`;
+    const title = isNew ? "Add a credential" : (row ? "Replace " : "Set ") + `<span class="mono" style="font-size:${typeScale.ui}px">${esc(name)}</span>`;
     // The value field is never filled from anywhere: it starts empty and is only read by `savesecret`.
     return `<div class="pph"><h3 tabindex="-1">${title}</h3><button class="ib sm" data-act="close" aria-label="Close">${ic("x")}</button></div>
  ${isNew ? `<label class="field">Name<input id="sn" class="mono" placeholder="SEARCH_D1_API_TOKEN"></label>` : ""}

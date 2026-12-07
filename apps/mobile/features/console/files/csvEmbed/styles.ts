@@ -1,4 +1,5 @@
 import { radii } from "../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 /**
  * An embedded CSV (`./widget.ts`) and the long-table tip (`./tip.ts`), as the
  * doc-collaboration ui-spec draws them (section 3, "CSV embeds") from the
@@ -51,7 +52,7 @@ export const csvEmbedStyles = `
 .cm-lp-csv-wait {
   padding: 9px 12px;
   color: var(--lp-soft);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
 }
 .cm-lp-csv-grid {
   min-width: 0;
@@ -70,7 +71,7 @@ export const csvEmbedStyles = `
 .cm-lp-csv-table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
   line-height: 18px;
   color: var(--lp-heading);
   font-variant-numeric: tabular-nums;
@@ -101,7 +102,7 @@ export const csvEmbedStyles = `
 }
 .cm-lp-csv-glyph {
   font-family: var(--lp-mono);
-  font-size: 11px;
+  font-size: ${typeScale.label}px;
   color: var(--lp-soft);
   margin-right: 6px;
 }
@@ -129,7 +130,7 @@ export const csvEmbedStyles = `
   align-items: center;
   gap: 8px;
   padding: 7px 2px 0;
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   color: var(--lp-soft);
   white-space: nowrap;
   min-width: 0;
@@ -142,7 +143,7 @@ export const csvEmbedStyles = `
 }
 .cm-lp-csv-path {
   font-family: var(--lp-mono);
-  font-size: 11.5px;
+  font-size: ${typeScale.label}px;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
@@ -152,10 +153,10 @@ export const csvEmbedStyles = `
 @media (max-width: 480px) {
   .cm-lp-csv-wide { display: none; }
   .cm-lp-csv-narrow { display: inline; }
-  .cm-lp-csv-cap { font-size: 13px; }
+  .cm-lp-csv-cap { font-size: ${typeScale.ui}px; }
   .cm-lp-csv-cap .cm-lp-csv-icon-table { display: none; }
   .cm-lp-csv-table { line-height: 20px; }
-  .cm-lp-csv-table th, .cm-lp-csv-table td { min-width: 112px; font-size: 14px; padding-top: 7px; padding-bottom: 7px; }
+  .cm-lp-csv-table th, .cm-lp-csv-table td { min-width: 112px; font-size: ${typeScale.ui}px; padding-top: 7px; padding-bottom: 7px; }
   .cm-lp-csv-table th { padding-top: 6px; padding-bottom: 6px; }
   .cm-lp-csv-table th:first-child, .cm-lp-csv-table td:first-child { min-width: 120px; }
   /*
@@ -188,7 +189,7 @@ export const csvEmbedStyles = `
   min-width: 0;
   overflow-x: auto;
   font-family: var(--lp-mono);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   color: var(--lp-muted);
 }
 .cm-lp-csv-gap {
@@ -199,13 +200,13 @@ export const csvEmbedStyles = `
   padding: 12px 14px;
   border: 1px dashed var(--lp-line-strong);
   border-radius: ${radii.card}px;
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
   color: var(--lp-soft);
 }
 .cm-lp-csv-gap .cm-lp-csv-icon { width: 16px; height: 16px; color: var(--lp-chrome-muted); }
 .cm-lp-csv-mono {
   font-family: var(--lp-mono);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   color: var(--lp-muted);
 }
 .cm-lp-table-tip {
@@ -221,7 +222,7 @@ export const csvEmbedStyles = `
   background: var(--lp-hint-wash);
   color: var(--lp-hint-text);
   border-radius: ${radii.sm}px;
-  font-size: 12.5px;
+  font-size: ${typeScale.meta}px;
   line-height: 1.4;
 }
 .cm-lp-table-tip-line .cm-lp-csv-icon { width: 14px; height: 14px; }
@@ -251,7 +252,7 @@ export const csvEmbedStyles = `
   border-radius: ${radii.card}px;
   background: var(--lp-bg);
 }
-.cm-lp-grid-csv .cm-lp-grid-table { font-size: 13px; }
+.cm-lp-grid-csv .cm-lp-grid-table { font-size: ${typeScale.ui}px; }
 .cm-lp-grid-csv .cm-lp-grid-table th,
 .cm-lp-grid-csv .cm-lp-grid-table td {
   height: 34px;

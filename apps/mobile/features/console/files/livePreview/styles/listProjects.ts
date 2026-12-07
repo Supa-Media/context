@@ -1,4 +1,5 @@
 import { radii } from "../../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
  * Folder lists of projects: group headings, sub-projects under a twisty, the
  * progress bar, the menu a status or an owner opens, and the board. Split
@@ -217,7 +218,7 @@ export const listProjectStyles = `/*
   box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.08);
   color: var(--lp-content);
   font-family: var(--lp-body);
-  font-size: 13px;
+  font-size: ${typeScale.ui}px;
   line-height: 1.4;
 }
 /*
@@ -270,7 +271,7 @@ export const listProjectStyles = `/*
   flex: none;
   width: 12px;
   color: var(--lp-link);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
   text-align: center;
 }
 .cm-lp-list-menu-on {
@@ -302,7 +303,7 @@ export const listProjectStyles = `/*
 .cm-lp-list-menu-head {
   padding: 6px 10px 2px;
   color: var(--lp-muted);
-  font-size: 12px;
+  font-size: ${typeScale.meta}px;
 }
 .cm-lp-list-menu-new,
 .cm-lp-list-menu-search {
@@ -461,8 +462,8 @@ export const listProjectStyles = `/*
   .cm-lp-list-row.cm-lp-board-card { padding: 12px 14px; }
   .cm-lp-board-card .cm-lp-list-value:not(:last-child) { display: inline; }
   .cm-lp-list-menu { max-width: calc(100vw - 32px); }
-  .cm-lp-list-menu-item { height: 44px; font-size: 16px; }
-  .cm-lp-list-menu-search { height: 40px; font-size: 16px; }
-  .cm-lp-list-menu-new { height: 40px; font-size: 16px; }
+  .cm-lp-list-menu-item { height: 44px; font-size: ${typeScale.body}px; }
+  .cm-lp-list-menu-search { height: 40px; font-size: ${typeScale.body}px; }
+  .cm-lp-list-menu-new { height: 40px; font-size: ${typeScale.body}px; }
 }
 `;
