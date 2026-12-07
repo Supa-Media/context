@@ -20,8 +20,8 @@ import { MAC_APP_URL, browserName } from "../capture";
  * user activation, and this button is one; the original Record press is spent
  * on opening this card.
  *
- * "Nobody on a call? Record the room" starts this one meeting without the
- * picker. It is not a setting: the next meeting asks again, and the call's
+ * "Record the room" (the quiet button, for nobody on a call) starts this one
+ * meeting without the picker. It is not a setting: the next meeting asks again, and the call's
  * audio stays on by default (Dev2, 2026-10-01; kept as an option on board m2).
  *
  * It is the shared `Dialog` (Urkel's dialog sweep, Dec 6, 2026): centred on a
@@ -66,7 +66,22 @@ export function CallAudioPrimer({
       <Text variant="rowSub" style={styles.muted}>
         Only the sound is used. Your screen is never recorded.
       </Text>
+      <Text variant="foot" style={styles.muted}>
+        {"No prompt at all in the "}
+        <TextLink
+          label="Mac app"
+          onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})}
+          testID="meeting-call-audio-primer-mac-app"
+        />
+        .
+      </Text>
       <DialogActions>
+        <Button
+          label="Record the room"
+          variant="dialog"
+          onPress={onRoom}
+          testID="meeting-call-audio-primer-room"
+        />
         <Button
           label="Continue"
           variant="dialogPrimary"
@@ -74,22 +89,6 @@ export function CallAudioPrimer({
           testID="meeting-call-audio-primer-continue"
         />
       </DialogActions>
-      <View style={styles.foot}>
-        <TextLink
-          label="Nobody on a call? Record the room"
-          onPress={onRoom}
-          testID="meeting-call-audio-primer-room"
-        />
-        <Text variant="foot" style={styles.muted}>
-          {"No prompt at all in the "}
-          <TextLink
-            label="Mac app"
-            onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})}
-            testID="meeting-call-audio-primer-mac-app"
-          />
-          .
-        </Text>
-      </View>
     </Dialog>
   );
 }
@@ -105,5 +104,4 @@ const makeStyles = (colors: Colors) =>
       paddingVertical: 10,
     },
     muted: { color: colors.muted },
-    foot: { gap: 6 },
   });
