@@ -83,6 +83,10 @@ describe("the staging texting secret", () => {
     // A body that names the persona in some other key is refused now, because the route would not have read it.
     expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
     expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/end", { userId: persona, job: "heartbeat" }, STAGING_SECRET));
+    // Tex's form wake asks for a grant by the persona's personal workspace id, which the route reads as its owner.
+    expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/grant", { userId: "ws_persona", job: "heartbeat" }, STAGING_SECRET));
+    // Another workspace's id is still refused.
+    expect(await postOn(t, "/agent-texts/jobs/grant", { userId: "ws_someone", job: "heartbeat" }, STAGING_SECRET)).toBe(403);
   });
 });
 
