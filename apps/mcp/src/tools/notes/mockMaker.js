@@ -18,6 +18,8 @@ import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 import { isEncryptedNote } from "../../encryption.js";
 
 const { mailName } = mail;
+/** The save's own mock rule, kept beside this so `write.js` takes its mock helpers from one place. */
+export const { inlineMockRefusal } = htmlMocks;
 const PERSON = /^@[a-z0-9][a-z0-9_.-]{0,63}$/i;
 
 const closedFences = (text) => htmlMocks.htmlFences(text).filter((fence) => fence.closed);
