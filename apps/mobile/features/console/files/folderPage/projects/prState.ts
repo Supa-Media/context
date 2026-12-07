@@ -101,7 +101,7 @@ function piecesOf(value: PropertyValue | undefined): Piece[] {
 }
 
 const MARKS: readonly [RegExp, PrState][] = [
-  [/^(live|prod|production)\b/i, "live"],
+  [/^(in\s+)?(live|prod|production)\b/i, "live"],
   [/^staging\b/i, "staging"],
   [/^merged\b/i, "merged"],
   [/^(held|hold|on hold)\b/i, "held"],
@@ -130,21 +130,35 @@ export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): P
   const seen = new Set<string>();
   const refs: PrWritten[] = [];
   const refOf = (word: string, alone: boolean): PrRef | null => {
+    const link = /^https?:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)\/?$/.exec(word);
     const full = /^([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)#(\d+)$/.exec(word);
     const short = /^([A-Za-z0-9._-]+)#(\d+)$/.exec(word);
     const bare = /^#?(\d+)$/.exec(word);
+    if (link !== null) return { repo: link[1]!, number: Number(link[2]) };
     if (full !== null) return { repo: full[1]!, number: Number(full[2]) };
     if (short !== null) return { repo: named !== null && named.split("/")[1]!.toLowerCase() === short[1]!.toLowerCase() ? named : null, number: Number(short[2]) };
     // A bare number is a pull request only where an entry starts ("#1, #2"), never inside the words ("live after 2 runs").
     return bare !== null && alone ? { repo: named, number: Number(bare[1]) } : null;
   };
-  // Each pull request takes the words after it, bracketed or not ("context#371 merged 10:01 AM ET"), up to the next one or a semicolon.
-  const entries: { ref: PrRef; parts: string[] }[] = [];
-  let open = null as { ref: PrRef; parts: string[] } | null;
+  /** Several at once in the team's shorthand, "context#378/#380/#382": each in the first one's repository. */
+  const refsOf = (word: string, alone: boolean): PrRef[] => {
+    const many = /^((?:[A-Za-z0-9-]+\/)?[A-Za-z0-9._-]+)?#(\d+)((?:\/#?\d+)+)$/.exec(word);
+    if (many === null) {
+      const one = refOf(word, alone);
+      return one === null ? [] : [one];
+    }
+    const first = refOf(`${many[1] ?? ""}#${many[2]}`, true);
+    if (first === null) return [];
+    const rest = many[3]!.split("/").filter((each) => each !== "").map((each) => ({ repo: first.repo, number: Number(each.replace("#", "")) }));
+    return [first, ...rest];
+  };
+  // Each pull request takes the words after it, bracketed or not ("context#371 merged 10:01 AM ET"), up to the next one or a semicolon; several written at once share them.
+  const entries: { refs: PrRef[]; parts: string[] }[] = [];
+  let open = null as { refs: PrRef[]; parts: string[] } | null;
   for (const piece of piecesOf(properties.prs)) {
-    const ref: PrRef | null = piece.bracket ? null : refOf(piece.text, open === null || piece.cut !== null);
-    if (ref !== null) {
-      open = { ref, parts: [] };
+    const found: PrRef[] = piece.bracket ? [] : refsOf(piece.text, open === null || piece.cut !== null);
+    if (found.length > 0) {
+      open = { refs: found, parts: [] };
       entries.push(open);
       continue;
     }
@@ -154,11 +168,14 @@ export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): P
     else if (piece.cut === "," || open.parts.length === 0) open.parts.push(piece.text);
     else open.parts[open.parts.length - 1] = `${open.parts[open.parts.length - 1]} ${piece.text}`;
   }
-  for (const { ref, parts } of entries) {
-    const key = `${ref.repo ?? ""}#${ref.number}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    refs.push({ ...ref, ...writtenOf(parts) });
+  for (const { refs: some, parts } of entries) {
+    const written = writtenOf(parts);
+    for (const ref of some) {
+      const key = `${ref.repo ?? ""}#${ref.number}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push({ ...ref, ...written });
+    }
   }
   return refs;
 }

@@ -54,6 +54,18 @@ describe("prRefsOf", () => {
     // A number inside the words is not a pull request.
     expect(prRefsOf({ repo: "acme/shop", prs: "#9 live after 2 runs" }).map((ref) => ref.number)).toEqual([9]);
   });
+
+  test("the team's shorthand: several at once, a GitHub link, and \"in prod\" (the clean read's real lines, 2026-12-07)", () => {
+    // Sabotage: drop the shorthand and "#380" and "#382" go missing.
+    expect(prRefsOf({ repo: "acme/shop", prs: "shop#378/#380/#382 (403 fix, live 2:57 AM ET); other/site#5 (merged, in prod 5:40 AM ET)" })).toEqual([
+      { repo: "acme/shop", number: 378, written: "403 fix", mark: "live" },
+      { repo: "acme/shop", number: 380, written: "403 fix", mark: "live" },
+      { repo: "acme/shop", number: 382, written: "403 fix", mark: "live" },
+      { repo: "other/site", number: 5, written: "", mark: "live" },
+    ]);
+    expect(prRefsOf({ prs: ["https://github.com/acme/shop/pull/281"] })).toEqual([{ repo: "acme/shop", number: 281, written: "", mark: null }]);
+    expect(prRefsOf({ repo: "acme/shop", prs: "#9 live after 2 runs" }).map((ref) => ref.number)).toEqual([9]);
+  });
 });
 
 describe("stateOf", () => {
