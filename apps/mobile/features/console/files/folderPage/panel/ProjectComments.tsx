@@ -56,6 +56,11 @@ export interface ProjectCommentsProps {
   faceOf: (author: string) => Face;
   /** A phone: touch-sized rows and words. */
   phone: boolean;
+  /**
+   * The project's owners (its `owner:` line). A comment that tags nobody reaches them (the gateway's
+   * `commentRecipients.js`); with none, it reaches nobody, and the box says so (Seyi, 2026-12-07).
+   */
+  owners: readonly string[];
 }
 
 /** What a project's panel is handed to read and write its comments (`FolderPageHost.comments`). */
@@ -75,19 +80,21 @@ export function ProjectCommentsFor({
   source,
   faceOf,
   phone,
+  owners,
 }: {
   host: ProjectCommentsHost;
   path: string;
   source: FolderListSource | undefined;
   faceOf: (author: string) => Face;
   phone: boolean;
+  owners: readonly string[];
 }) {
   const found = useMentionables(host.members, source);
   const people = useMemo(() => (host.bots === undefined ? found : [...found, ...host.bots]), [found, host.bots]);
-  return <ProjectComments path={path} io={host.io} me={host.me} people={people} faceOf={faceOf} phone={phone} />;
+  return <ProjectComments path={path} io={host.io} me={host.me} people={people} faceOf={faceOf} phone={phone} owners={owners} />;
 }
 
-export function ProjectComments({ path, io, me, people, faceOf, phone }: ProjectCommentsProps) {
+export function ProjectComments({ path, io, me, people, faceOf, phone, owners }: ProjectCommentsProps) {
   const styles = useThemedStyles(makeStyles);
   const [note, setNote] = useState<NoteState | null>(null);
   const [showResolved, setShowResolved] = useState(false);
@@ -306,6 +313,11 @@ export function ProjectComments({ path, io, me, people, faceOf, phone }: Project
           />
         </View>
       ) : null}
+      {writable && owners.length === 0 && !/(^|\s)@[A-Za-z0-9]/.test(draft) ? (
+        <Text variant="treeMeta" style={styles.warn} testID="project-comment-no-owner">
+          No owner: a comment here reaches nobody unless you @mention someone
+        </Text>
+      ) : null}
       {problem === null ? null : (
         <Text variant="treeMeta" style={styles.problem} testID="project-comment-problem">
           {problem}
@@ -327,5 +339,6 @@ const makeStyles = (colors: Colors) =>
     resolvedBlock: { gap: space.x2, paddingTop: space.x2 },
     composer: { gap: space.x2, paddingTop: space.x3 },
     replyLine: { flexDirection: "row", alignItems: "center", gap: space.x3 },
+    warn: { color: colors.warnText, paddingTop: space.x2 },
     problem: { color: colors.critText },
   });

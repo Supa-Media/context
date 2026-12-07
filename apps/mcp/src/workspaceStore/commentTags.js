@@ -62,7 +62,7 @@ export const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
  * its `owner:` names, found with the `botOf` it is handed) and a person's delegate; without it no person is told, only bots.
  *
  * @param {any} sql
- * @param {{rows: any, objects: any, bots: () => any, pings: any, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string, botOf: (tag: string) => string | null) => string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
+ * @param {{rows: any, objects: any, bots: () => any, pings: any, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string, botOf: (tag: string) => string | null) => string[] | string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
 export function commentTagWatch(sql, { rows, objects, bots, pings, reach = null, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);

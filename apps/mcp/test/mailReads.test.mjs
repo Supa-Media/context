@@ -151,7 +151,7 @@ test("a bound bot's login reads as the bot, not as the app it connects through",
   assert.equal(kept[0].bot, "grok-bot");
 });
 
-// Dev, 2026-12-07: "Read by @seyi (unbound), @seyi (unbound) and @seyi (unbound)" for bots sharing one connection, which
+// Dev, 2026-12-07: "Read by @ada (unbound), @ada (unbound) and @ada (unbound)" for bots sharing one connection, which
 // passed their mailbox on every read, in mail outside their own folders. A send already speaks as the mailbox's bot.
 // Sabotage: dropping `named` from `botFor` in `countAiMailRead` fails this; dropping the bot from the key fails the last line.
 test("a connection bound as several bots reads as the bot its mailbox joined as, one receipt per bot", async () => {
@@ -161,7 +161,7 @@ test("a connection bound as several bots reads as the bot its mailbox joined as,
   store.actor.grantId = "g1";
   const mailboxes = { mb_w: { name: "workhorse" }, mb_s: { name: "steve-jobs" }, mb_x: { name: "someone-else" } };
   store.mail = { get: async (mailboxId) => mailboxes[mailboxId] ?? null };
-  const mail = answer("# Mail\n\n```mail\n- 2026-12-07T00:00:00.000Z @seyi to everyone: yo\n```\n");
+  const mail = answer("# Mail\n\n```mail\n- 2026-12-07T00:00:00.000Z @ada to everyone: yo\n```\n");
   countAiMailRead("fetch", { id: "areas/devops/Workhorse/mail/steve-jobs.md", mailbox: "mb_w" }, store, mail);
   countAiMailRead("fetch", { id: "areas/devops/Workhorse/mail/steve-jobs.md", mailbox: "mb_s" }, store, mail);
   // A mailbox joined as none of this connection's bots, or none at all, outside their folders: still unbound.
