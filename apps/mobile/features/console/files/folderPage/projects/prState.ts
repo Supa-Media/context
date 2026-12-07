@@ -9,9 +9,10 @@
  *   and says so rather than guessing a repository. `name#N` (Hermes's short
  *   form, "context#371") is read in the `repo:` line's repository when its
  *   name matches, else it too has none.
- * - **What the note already says**: Hermes writes each entry's words in
- *   brackets, "context#371 (status circles, merged 10:01 AM ET, live 10:07 AM
- *   ET)". The words that are not a state are the entry's written title
+ * - **What the note already says**: each entry's words after it, in
+ *   brackets ("context#371 (status circles, merged 10:01 AM ET, live 10:07 AM
+ *   ET)") or bare, as `projects/about.md` documents the line ("context#371
+ *   merged 10:01 AM ET; tex#621 live"). The words that are not a state are the entry's written title
  *   (its first letter raised); the
  *   last state word ("live" or "prod", "staging", "merged", "held", "draft",
  *   "open", "closed") is its written mark. Where GitHub will not answer (a
@@ -57,36 +58,44 @@ export interface PrInfo extends PrRef {
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const KEEP_MS = 5 * 60 * 1000;
 
-/** The entries of a `prs:` line: a list's items, or a line split at commas, semicolons and spaces outside brackets, each bracket kept with the entry before it. */
-function entriesOf(value: PropertyValue | undefined): string[] {
+/** One piece of a `prs:` line: a word, or a bracket's inside; `cut` says a comma or semicolon came before it. */
+interface Piece {
+  readonly text: string;
+  readonly bracket: boolean;
+  readonly cut: "," | ";" | null;
+}
+
+/** A `prs:` line in pieces: a list's items each end at a semicolon; a line splits at commas, semicolons and spaces outside brackets. */
+function piecesOf(value: PropertyValue | undefined): Piece[] {
   const lines = Array.isArray(value) ? value.map((each) => String(each)) : typeof value === "string" ? [value] : [];
-  const out: string[] = [];
+  const out: Piece[] = [];
   for (const line of lines) {
     let depth = 0;
     let word = "";
-    const flush = () => {
+    let cut: "," | ";" | null = ";";
+    const flush = (bracket: boolean) => {
       const kept = word.trim();
       word = "";
       if (kept === "") return;
-      if (kept.startsWith("(") && out.length > 0) out[out.length - 1] = `${out[out.length - 1]} ${kept}`;
-      else out.push(kept);
+      out.push({ text: bracket ? kept.replace(/^\(|\)$/g, "") : kept, bracket, cut });
+      cut = null;
     };
     for (const char of line) {
-      if (char === "(") {
-        if (depth === 0) flush();
-        depth += 1;
-      }
+      if (char === "(" && depth === 0) flush(false);
+      if (char === "(") depth += 1;
       if (depth === 0 && /[,;\s]/.test(char)) {
-        flush();
+        flush(false);
+        if (char === ";") cut = ";";
+        else if (char === "," && cut !== ";") cut = ",";
         continue;
       }
       word += char;
       if (char === ")" && depth > 0) {
         depth -= 1;
-        if (depth === 0) flush();
+        if (depth === 0) flush(true);
       }
     }
-    flush();
+    flush(depth > 0);
   }
   return out;
 }
@@ -101,11 +110,11 @@ const MARKS: readonly [RegExp, PrState][] = [
   [/^closed\b/i, "closed"],
 ];
 
-/** Splits an entry's bracketed words into its written title and its last state. */
-function writtenOf(words: string): { written: string; mark: PrState | null } {
+/** Splits an entry's words, in their comma-cut parts, into its written title and its last state. */
+function writtenOf(parts: readonly string[]): { written: string; mark: PrState | null } {
   let mark: PrState | null = null;
   const kept: string[] = [];
-  for (const part of words.split(",").map((each) => each.trim()).filter((each) => each !== "")) {
+  for (const part of parts.map((each) => each.trim()).filter((each) => each !== "")) {
     const hit = MARKS.find(([test]) => test.test(part));
     if (hit !== undefined) mark = hit[1];
     else kept.push(part);
@@ -120,26 +129,36 @@ export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): P
   const named = typeof properties.repo === "string" && REPO.test(properties.repo.trim()) ? properties.repo.trim() : null;
   const seen = new Set<string>();
   const refs: PrWritten[] = [];
-  for (const entry of entriesOf(properties.prs)) {
-    const bracket = /^(\S+)\s*(?:\((.*)\))?$/.exec(entry);
-    if (bracket === null) continue;
-    const word = bracket[1]!;
+  const refOf = (word: string, alone: boolean): PrRef | null => {
     const full = /^([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)#(\d+)$/.exec(word);
     const short = /^([A-Za-z0-9._-]+)#(\d+)$/.exec(word);
     const bare = /^#?(\d+)$/.exec(word);
-    const ref =
-      full !== null
-        ? { repo: full[1]!, number: Number(full[2]) }
-        : short !== null
-          ? { repo: named !== null && named.split("/")[1]!.toLowerCase() === short[1]!.toLowerCase() ? named : null, number: Number(short[2]) }
-          : bare !== null
-            ? { repo: named, number: Number(bare[1]) }
-            : null;
-    if (ref === null) continue;
+    if (full !== null) return { repo: full[1]!, number: Number(full[2]) };
+    if (short !== null) return { repo: named !== null && named.split("/")[1]!.toLowerCase() === short[1]!.toLowerCase() ? named : null, number: Number(short[2]) };
+    // A bare number is a pull request only where an entry starts ("#1, #2"), never inside the words ("live after 2 runs").
+    return bare !== null && alone ? { repo: named, number: Number(bare[1]) } : null;
+  };
+  // Each pull request takes the words after it, bracketed or not ("context#371 merged 10:01 AM ET"), up to the next one or a semicolon.
+  const entries: { ref: PrRef; parts: string[] }[] = [];
+  let open = null as { ref: PrRef; parts: string[] } | null;
+  for (const piece of piecesOf(properties.prs)) {
+    const ref: PrRef | null = piece.bracket ? null : refOf(piece.text, open === null || piece.cut !== null);
+    if (ref !== null) {
+      open = { ref, parts: [] };
+      entries.push(open);
+      continue;
+    }
+    if (piece.cut === ";") open = null;
+    if (open === null) continue;
+    if (piece.bracket) open.parts.push(...piece.text.split(","));
+    else if (piece.cut === "," || open.parts.length === 0) open.parts.push(piece.text);
+    else open.parts[open.parts.length - 1] = `${open.parts[open.parts.length - 1]} ${piece.text}`;
+  }
+  for (const { ref, parts } of entries) {
     const key = `${ref.repo ?? ""}#${ref.number}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    refs.push({ ...ref, ...writtenOf(bracket[2] ?? "") });
+    refs.push({ ...ref, ...writtenOf(parts) });
   }
   return refs;
 }
