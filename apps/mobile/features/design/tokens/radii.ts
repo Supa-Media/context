@@ -1,4 +1,6 @@
-export const radii = {
+import { direction } from "./direction";
+
+const base = {
   /* ------------------------------------------------------------------ *
    * Three corners, and a pill.
    *
@@ -49,3 +51,6 @@ export const radii = {
   /** A square control on a phone (a circular button is `pill`): the container 10. */
   control: 10,
 } as const;
+
+/** In a fixture build drawing a style direction (`direction.ts`), its corners; otherwise today's. */
+export const radii = (direction.radii ? { ...base, ...direction.radii } : base) as typeof base;

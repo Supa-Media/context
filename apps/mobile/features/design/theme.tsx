@@ -21,6 +21,7 @@ import {
 import { darkPhoneColors, lightPhoneColors } from "./tokens/phoneColors";
 import { currentAppearance, subscribeAppearance, type Appearance as AppearanceChoice } from "./appearance";
 import { densityFor } from "../app/frame";
+import { directPalette, directShadows } from "./tokens/direction";
 
 /**
  * Which of the two palettes a subtree draws in, and how a screen gets hold of
@@ -75,14 +76,14 @@ export interface Theme {
 const THEMES: Record<Scheme, Theme> = {
   dark: {
     scheme: "dark",
-    colors: darkColors,
-    shadows: darkShadows,
+    colors: directPalette(darkColors, "dark"),
+    shadows: directShadows(darkShadows, "dark"),
     graphColors: darkGraphColors,
   },
   light: {
     scheme: "light",
-    colors: lightColors,
-    shadows: lightShadows,
+    colors: directPalette(lightColors, "light"),
+    shadows: directShadows(lightShadows, "light"),
     graphColors: lightGraphColors,
   },
 };
@@ -100,8 +101,8 @@ export type Palette = Scheme | "darkPhone" | "lightPhone";
 
 const PALETTES: Record<Palette, Theme> = {
   ...THEMES,
-  darkPhone: { ...THEMES.dark, colors: darkPhoneColors },
-  lightPhone: { ...THEMES.light, colors: lightPhoneColors },
+  darkPhone: { ...THEMES.dark, colors: directPalette(darkPhoneColors, "dark") },
+  lightPhone: { ...THEMES.light, colors: directPalette(lightPhoneColors, "light") },
 };
 
 export function paletteFor(scheme: Scheme, width: number): Palette {

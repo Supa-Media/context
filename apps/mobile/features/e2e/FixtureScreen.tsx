@@ -38,6 +38,7 @@ import { MembersFixture } from "./MembersFixture";
 import { TexPageFixture } from "./TexPageFixture";
 import { TexChatFixture } from "./TexChatFixture";
 import { HistoryFileFixture } from "./HistoryFileFixture";
+import { StylePageFixture } from "./StylePageFixture";
 
 /**
  * Which fixture `/e2e-fixture` is showing, decided off the query.
@@ -121,6 +122,8 @@ function first(value: string | string[] | undefined): string | undefined {
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
   if (first(params.screen) === "vault-import") return <VaultImportFixture />;
+  // A .page.md drawn by the app's own components (#394's PageApp), for the style directions (`tokens/direction.ts`).
+  if (first(params.screen) === "style-page") return <StylePageFixture />;
   if (first(params.screen) === "ai") return <AiLibraryFixture at={first(params.at)} />;
   // The staff console's Features tab on invented flags and groups; `at=empty` draws it with no groups.
   if (first(params.screen) === "features") return <FeaturesFixture empty={first(params.at) === "empty"} />;
