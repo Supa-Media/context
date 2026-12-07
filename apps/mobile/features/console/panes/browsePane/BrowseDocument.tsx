@@ -24,8 +24,7 @@ import { notFoundOnScreen } from "../../files/notFound";
 import { DocumentPage } from "./DocumentPage";
 import { NoteLoading } from "./NoteLoading";
 import { preloadFronts } from "../../files/folderPage/pageCache";
-import { useFlag } from "../../../flags/useFlag";
-import { useProjectNoteIO } from "../../files/folderPage/projects/useProjectNoteIO";
+import { useProjectCommentsHost } from "../../files/folderPage/projects/useProjectCommentsHost";
 import { noteNameEdit } from "./nameEdit";
 import { opensAsDocument, parentPath } from "../../files/paths";
 import type { BrowsePaneProps } from "./props";
@@ -162,21 +161,7 @@ export function BrowseDocument({
   // A folder row's arrow opens it in place from the tree's own listings (`files/NestedRows.tsx`).
   const { listings, ensureListing } = files;
   const folderNesting = useMemo(() => ({ listingOf: (path: string) => listings[path], loadListing: (path: string) => ensureListing(path) }), [listings, ensureListing]);
-  // Comments on a project, behind `projects.comments` (staff off): the front note's threads, written as the viewer.
-  const commentsOn = useFlag("projects.comments");
-  const projectNoteIO = useProjectNoteIO(current?.id ?? "");
-  const commentsHost = useMemo(
-    () =>
-      !commentsOn || current?.id == null
-        ? undefined
-        : {
-            io: projectNoteIO,
-            // Signed as the viewer's handle; a visitor and a name without one write nothing.
-            me: data.visitor === undefined && data.viewer.name.startsWith("@") ? data.viewer.name : null,
-            members: people ?? [],
-          },
-    [commentsOn, current?.id, projectNoteIO, data.visitor, data.viewer.name, people],
-  );
+  const commentsHost = useProjectCommentsHost(current?.id, data.viewer, data.visitor !== undefined, people); // `projects.comments`, off
   const folderPage = useMemo(
     () =>
       folderLists === undefined || current?.id == null
@@ -191,8 +176,7 @@ export function BrowseDocument({
               .flatMap((member) => [member.name ?? "", member.email ?? ""])
               .filter((word) => word !== ""),
             ...(tasks === undefined ? {} : { tasks }),
-            ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal",
-            ...(commentsHost === undefined ? {} : { comments: commentsHost }),
+            ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }),
           },
     [folderLists, current?.id, current?.kind, people, memberNames, tasks, editing, commentsHost],
   );
