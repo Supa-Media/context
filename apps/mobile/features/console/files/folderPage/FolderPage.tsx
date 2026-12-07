@@ -532,6 +532,7 @@ export function FolderPage({
             onClose={panel.close}
             {...(host.editing === undefined ? {} : { editing: host.editing })}
             {...(host.comments === undefined ? {} : { comments: host.comments })}
+            {...(host.lifecycle === undefined ? {} : { lifecycle: host.lifecycle })}
           />
         );
 

@@ -26,3 +26,6 @@ export function useProjectCommentsHost(
     [on, workspaceId, io, visitor, viewerName, members],
   );
 }
+
+/** The lifecycle host beside it, so the note browser takes both from one place (`useProjectLifecycleHost.ts`). */
+export { useProjectLifecycleHost } from "./useProjectLifecycleHost";

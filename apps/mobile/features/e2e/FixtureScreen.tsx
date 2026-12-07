@@ -70,6 +70,8 @@ export interface FixtureParams {
   open?: string | string[];
   /** `screen=projects`: `1` draws agents' pending changes on the List, as `projects.agent-proposals` does for staff. */
   proposals?: string | string[];
+  /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (`projects.lifecycle`). */
+  lifecycle?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -138,6 +140,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
         comments={first(params.comments) === "1"}
+        lifecycle={first(params.lifecycle) === "1"}
         {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />
