@@ -494,7 +494,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   pick: {
     width: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: radii.card,
     borderWidth: 1.5,
     borderColor: colors.muted,
     alignItems: "center",

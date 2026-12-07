@@ -19,6 +19,7 @@ import { areasType, pointerType } from "../../../../design/tokens";
 import { OwnerFace, StatusDot, type Face } from "../Glyphs";
 import { restLine, servesWhere, type AreaProjects } from "./areaProjects";
 import type { Verdict } from "./verdict";
+import { radii } from "../../../../design/tokens/radii";
 
 /** The pointer state a web Pressable reports, which react-native-web adds to RN's. */
 interface HoverState {
@@ -129,14 +130,14 @@ export function ProjectRows({ area, projects, inset, phone, faceOf, onOpen }: { 
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    count: { flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 8, borderRadius: 6, alignSelf: "flex-start", maxWidth: "100%" },
-    countPhone: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, height: 28, minWidth: 44, paddingHorizontal: 8, borderRadius: 999, flexShrink: 0 },
+    count: { flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 8, borderRadius: radii.sm, alignSelf: "flex-start", maxWidth: "100%" },
+    countPhone: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, height: 28, minWidth: 44, paddingHorizontal: 8, borderRadius: radii.pill, flexShrink: 0 },
     countOn: { backgroundColor: colors.chipFill },
     countWord: { fontSize: pointerType.meta, lineHeight: 16, fontWeight: "600", flexShrink: 1, minWidth: 0 },
     countWordPhone: { fontSize: pointerType.ui - 1, lineHeight: 18, fontWeight: "600" },
-    circle: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, overflow: "hidden", flexShrink: 0, flexDirection: "row" },
+    circle: { width: 12, height: 12, borderRadius: radii.sm, borderWidth: 1.5, overflow: "hidden", flexShrink: 0, flexDirection: "row" },
     half: { width: "50%", height: "100%" },
-    row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28, paddingRight: 12, borderRadius: 8 },
+    row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28, paddingRight: 12, borderRadius: radii.sm },
     rowPhone: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
     hover: { backgroundColor: colors.chipFill },
     glyph: { width: 16, alignItems: "center", flexShrink: 0 },

@@ -57,6 +57,7 @@ import { NEW_FRONT_NOTE, type FolderPageView, type FolderSummary } from "./model
 import type { StatusMenuSection } from "./statuses";
 import { PropertyValue } from "./PropertyValue";
 import type { OwnerChoice } from "./items";
+import { radii } from "../../../design/tokens/radii";
 
 const VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
   { view: "list", label: "List" },
@@ -358,9 +359,9 @@ const makeStyles = (colors: Colors) =>
     titlePage: { fontSize: pointerType.h2, lineHeight: leading(pointerType.h2, 1.25), letterSpacing: tracking(pointerType.h2, -0.01) },
     titleHover: { textDecorationLine: "underline" },
     // The pill toggle from the Areas board (the owner, 2026-11-24): a tinted track, the chosen view raised on the page's own ground.
-    switch: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 4, padding: 3, borderRadius: 8, backgroundColor: colors.chipFill },
+    switch: { flexDirection: "row", alignItems: "center", flexShrink: 0, gap: 4, padding: 3, borderRadius: radii.sm, backgroundColor: colors.chipFill },
     switchCompact: { gap: 2 },
-    segment: { paddingVertical: 4, paddingHorizontal: 12, borderRadius: 6 },
+    segment: { paddingVertical: 4, paddingHorizontal: 12, borderRadius: radii.sm },
     segmentCompact: { paddingHorizontal: 10 },
     segmentOn: { backgroundColor: colors.pageSurface, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" },
     word: { color: colors.muted, fontSize: areasType.value, lineHeight: 20 },

@@ -8,6 +8,7 @@ import { darkMapColors, lightMapColors } from "../../../../design/tokens/colors"
 import type { MapPageState } from "../hooks/useMapPage";
 import { REPLAY_LENGTHS, clockText, dayText, fractionOf, lengthLabel, lengthSpoken, placeMoments, replayTicks, type ReplayState } from "../replayClock";
 import { RoundButton } from "./controls";
+import { radii } from "../../../../design/tokens/radii";
 
 /** How far apart two moment labels in one row sit, as a share of the bar: about one label's width. */
 const MOMENT_GAP = 0.3;
@@ -218,7 +219,7 @@ const makeStyles = (colors: Colors) =>
     controls: { alignItems: "center", gap: space.x2 },
     takes: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     takesLabel: { fontFamily: fonts.body, fontSize: pointerType.label, color: colors.chromeMuted },
-    speeds: { flexDirection: "row", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, borderRadius: 8, overflow: "hidden" },
+    speeds: { flexDirection: "row", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong, borderRadius: radii.sm, overflow: "hidden" },
     speed: { paddingHorizontal: 7, paddingVertical: 3 },
     speedOn: { backgroundColor: colors.text },
     speedText: { fontFamily: fonts.body, fontSize: pointerType.label, fontWeight: "600", color: colors.text2 },
@@ -246,7 +247,7 @@ const makeStyles = (colors: Colors) =>
       top: -6,
       width: 12,
       height: 12,
-      borderRadius: 6,
+      borderRadius: radii.sm,
       backgroundColor: colors.text,
       borderWidth: 3,
       borderColor: colors.pageSurface,

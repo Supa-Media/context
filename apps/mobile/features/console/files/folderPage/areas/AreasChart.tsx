@@ -45,6 +45,7 @@ import { useHoverTitle } from "../../../../design/useHoverTitle";
 import { areaTitle, type AreaNode, type Seat } from "./seat";
 import type { AreaProjects } from "./areaProjects";
 import { useFolds, type FoldHome } from "./foldMemory";
+import { radii } from "../../../../design/tokens/radii";
 
 export interface AreasChartProps {
   /** Rooted at the open folder. */
@@ -600,15 +601,15 @@ const makeStyles = (colors: Colors) =>
     spineOn: { bottom: 0 },
     elbow: { position: "absolute", left: -10, top: 25, width: 10, height: LINE, backgroundColor: colors.lineStrong },
 
-    rootBox: { borderRadius: 10, backgroundColor: colors.rootSurface, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
-    rootBoxPhone: { borderRadius: 18, padding: 16 },
+    rootBox: { borderRadius: radii.card, backgroundColor: colors.rootSurface, paddingVertical: 10, paddingHorizontal: 12, gap: 6, minWidth: 240 },
+    rootBoxPhone: { borderRadius: radii.tile, padding: 16 },
     rootTop: { flexDirection: "row", alignItems: "center", gap: 8 },
     rootName: { flexGrow: 1, flexShrink: 1, fontSize: areasType.value, lineHeight: 20, color: colors.text },
     rootOwner: { flexShrink: 1, fontSize: pointerType.meta, lineHeight: 16, color: colors.text2 },
     ownerRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
 
-    box: { position: "relative", backgroundColor: colors.cardSurface, borderWidth: 1, borderColor: colors.line, borderRadius: 10, minWidth: 0 },
-    boxPhone: { borderRadius: 18 },
+    box: { position: "relative", backgroundColor: colors.cardSurface, borderWidth: 1, borderColor: colors.line, borderRadius: radii.card, minWidth: 0 },
+    boxPhone: { borderRadius: radii.tile },
     boxHover: { borderColor: colors.lineStrong },
     body: { paddingVertical: 10, paddingHorizontal: 12, gap: 8 },
     bodyPhone: { padding: 16 },
@@ -638,7 +639,7 @@ const makeStyles = (colors: Colors) =>
     },
     foldText: { flexShrink: 1 },
     more: { position: "absolute", top: 9, right: 9, padding: 0 },
-    addSub: { position: "absolute", bottom: 8, right: 8, padding: 4, borderRadius: 6, backgroundColor: colors.chipFill },
+    addSub: { position: "absolute", bottom: 8, right: 8, padding: 4, borderRadius: radii.sm, backgroundColor: colors.chipFill },
 
     subBody: { paddingVertical: 8, paddingHorizontal: 10, gap: 3 },
     subNameRow: { paddingRight: 18 },
@@ -649,11 +650,11 @@ const makeStyles = (colors: Colors) =>
     subFold: { paddingVertical: 7, paddingLeft: 34, paddingRight: 12 },
     subMore: { position: "absolute", top: 7, right: 8 },
 
-    empty: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, gap: 8 },
+    empty: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, borderRadius: radii.card, paddingVertical: 10, paddingHorizontal: 12, gap: 8 },
     emptyName: { flexDirection: "row", alignItems: "center", gap: 8 },
-    ring: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
+    ring: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     emptyTitle: { color: colors.muted },
-    assign: { alignSelf: "flex-start", marginLeft: 24, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, backgroundColor: colors.chipFill },
+    assign: { alignSelf: "flex-start", marginLeft: 24, paddingVertical: 4, paddingHorizontal: 10, borderRadius: radii.sm, backgroundColor: colors.chipFill },
     assignText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text, fontWeight: "600" },
 
     ghost: {
@@ -665,9 +666,9 @@ const makeStyles = (colors: Colors) =>
       borderWidth: 1,
       borderStyle: "dashed",
       borderColor: colors.lineStrong,
-      borderRadius: 12,
+      borderRadius: radii.card,
     },
-    ghostPhone: { marginTop: 12, borderRadius: 18 },
+    ghostPhone: { marginTop: 12, borderRadius: radii.tile },
     ghostText: { fontSize: pointerType.ui, lineHeight: 18, color: colors.muted },
     addLine: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 4 },
   });

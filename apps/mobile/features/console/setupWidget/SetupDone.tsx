@@ -5,6 +5,7 @@ import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { leading, pointerType as t } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * A-09 — "You're set up.", in the console, the moment the fourth row turns.
@@ -209,7 +210,7 @@ const makeStyles = (colors: Colors) =>
       maxWidth: 460,
       borderWidth: 1,
       borderColor: colors.lineStrong,
-      borderRadius: 14,
+      borderRadius: radii.tile,
       backgroundColor: colors.ground,
       overflow: "hidden",
       boxShadow: "0 20px 48px rgba(26,23,20,.16)",
@@ -222,7 +223,7 @@ const makeStyles = (colors: Colors) =>
       right: 10,
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: radii.tile,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -230,7 +231,7 @@ const makeStyles = (colors: Colors) =>
     badge: {
       width: 32,
       height: 32,
-      borderRadius: 16,
+      borderRadius: radii.tile,
       backgroundColor: colors.hintWash,
       alignItems: "center",
       justifyContent: "center",

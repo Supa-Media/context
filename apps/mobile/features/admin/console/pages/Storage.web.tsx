@@ -12,6 +12,7 @@ import { LOAD_FAILED, failureLine, type RolloutStatus } from "../../encryption";
 import { confirmBox, esc, kpi, legend, panel, pill } from "../kit";
 import { S, render, setF, toast } from "../state";
 import type { ConsolePage } from "../types";
+import { radii } from "../../../design/tokens/radii";
 
 type Home = "bucket" | "dual" | "object";
 /** A workspace's newest move. `stale`: running, and its last heartbeat is older than fifteen minutes, longer than any one copy page can run (the run was stopped). */
@@ -179,7 +180,7 @@ function encryptionPanel(d: StorageData | undefined) {
     .filter((w) => w.state === "failed")
     .map(
       (w) =>
-        `<div class="row" style="margin-top:10px;padding:8px;border-radius:8px;background:var(--bad-wash)"><span style="flex:1">@${esc(w.slug)}: ${esc(failureLine(w.errorCode))}</span><button class="ghost" data-act="retry" data-id="${esc(w.workspaceId)}">Retry</button></div>`,
+        `<div class="row" style="margin-top:10px;padding:8px;border-radius:${radii.sm}px;background:var(--bad-wash)"><span style="flex:1">@${esc(w.slug)}: ${esc(failureLine(w.errorCode))}</span><button class="ghost" data-act="retry" data-id="${esc(w.workspaceId)}">Retry</button></div>`,
     )
     .join("");
   const paused = r.state === "paused";

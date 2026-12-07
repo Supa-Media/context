@@ -15,6 +15,7 @@ import {
   type KeyExportFailure,
 } from "../../advanced/advanced";
 import { pointerType as t } from "../../../design/tokens";
+import { radii } from "../../../design/tokens/radii";
 
 /**
  * The key export of the old "Advanced" block, which belongs with storage: it
@@ -199,7 +200,7 @@ const makeStyles = (colors: Colors) =>
       maxHeight: 220,
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 10,
+      borderRadius: radii.card,
       backgroundColor: colors.well,
       padding: 12,
     },

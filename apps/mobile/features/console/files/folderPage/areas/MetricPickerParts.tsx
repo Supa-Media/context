@@ -121,7 +121,7 @@ const makeStyles = (colors: Colors) =>
     rowRule: { borderTopWidth: 1, borderTopColor: colors.line },
     rowOn: { backgroundColor: colors.hintWash },
     rowHover: { backgroundColor: colors.chipFill },
-    radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    radio: { width: 16, height: 16, borderRadius: radii.sm, borderWidth: 1.5, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     radioOn: { borderColor: colors.accent },
     radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
     words: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },

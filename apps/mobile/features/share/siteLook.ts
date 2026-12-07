@@ -15,6 +15,7 @@ import { StyleSheet } from "react-native";
 import { fonts, leading, siteType } from "../design/tokens";
 import type { Colors } from "../design/theme";
 import { siteSerif } from "../site/siteFonts";
+import { radii } from "../design/tokens/radii";
 
 const BODY = siteType.body;
 // `textWrap` is web-only and not in React Native's types; it balances a
@@ -77,7 +78,7 @@ export const makeSiteStyles = (colors: Colors) => {
     quote: { borderLeftWidth: 2, borderLeftColor: colors.muted, paddingLeft: 18, paddingVertical: 2 },
     quoteText: { ...run, color: colors.muted, fontStyle: "italic" },
     code: {
-      borderRadius: 6,
+      borderRadius: radii.sm,
       backgroundColor: colors.chromeSurface,
       paddingVertical: 14,
       paddingHorizontal: 16,

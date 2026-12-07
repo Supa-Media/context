@@ -23,6 +23,7 @@ import { FILE_PARTS } from "./aiPlace";
 import { Segments } from "./Segments";
 import { useScores } from "./useAiNote";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { radii } from "../design/tokens/radii";
 
 export type AiView = (typeof FILE_PARTS)[number];
 
@@ -211,7 +212,7 @@ const makeStyles = (colors: Colors) =>
     frameCompact: { flexDirection: "column", gap: space.x3, alignItems: "stretch" },
     tree: { width: 220, flexShrink: 0, gap: 2, paddingTop: space.x1 },
     treeHead: { marginTop: space.x3, marginBottom: space.x1, paddingHorizontal: space.x3 },
-    treeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.x3, borderRadius: 8 },
+    treeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 7, paddingHorizontal: space.x3, borderRadius: radii.sm },
     treeIndent: { paddingLeft: space.x4 },
     treeOn: { backgroundColor: colors.rowSelected },
     alert: { color: colors.crit, fontWeight: "700" },
@@ -224,7 +225,7 @@ const makeStyles = (colors: Colors) =>
       gap: space.x3,
       paddingVertical: space.x2,
       paddingHorizontal: space.x4,
-      borderRadius: 10,
+      borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,

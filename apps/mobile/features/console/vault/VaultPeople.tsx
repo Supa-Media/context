@@ -333,7 +333,7 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.lineStrong,
     },
     levelOn: { borderColor: colors.text, borderWidth: 1 },
-    face: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.chipFill, alignItems: "center", justifyContent: "center" },
+    face: { width: 36, height: 36, borderRadius: radii.tile, backgroundColor: colors.chipFill, alignItems: "center", justifyContent: "center" },
     faceSquare: { borderRadius: radii.md, backgroundColor: colors.text },
     faceText: { color: colors.muted, fontWeight: "700" },
     faceSquareText: { color: colors.surface },

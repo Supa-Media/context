@@ -24,6 +24,7 @@ import { SourceCards, type SourceCard } from "./SourceCards";
 import type { DataWorkspace } from "./useDataWorkspace";
 import { metricView, type MetricView } from "./views";
 import { sourceStatus, type SyncState } from "./words";
+import { radii } from "../../../design/tokens/radii";
 
 export const DATA_LEDE = "Sources sync into datasets. Metrics are worked out from them, and any area can use one.";
 
@@ -132,7 +133,7 @@ const makeStyles = (colors: Colors) =>
     waiting: { minHeight: 240 },
     none: { fontSize: pointerType.ui, lineHeight: 20, color: colors.muted, marginBottom: 26 },
     empty: { alignItems: "center", gap: 8, paddingTop: 18, paddingBottom: 8, paddingHorizontal: 10 },
-    emptyIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surface3, alignItems: "center", justifyContent: "center" },
+    emptyIcon: { width: 44, height: 44, borderRadius: radii.card, backgroundColor: colors.surface3, alignItems: "center", justifyContent: "center" },
     emptyTitle: { fontSize: pointerType.lede, lineHeight: 20, fontWeight: "600", color: colors.text, textAlign: "center" },
     emptyText: { fontSize: pointerType.ui, lineHeight: 19, color: colors.muted, textAlign: "center", maxWidth: 360 },
   });

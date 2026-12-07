@@ -124,7 +124,7 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       gap: space.x2,
       backgroundColor: colors.hintWash,
-      borderRadius: 6,
+      borderRadius: radii.sm,
       paddingVertical: 6,
       paddingHorizontal: space.x2,
       alignSelf: "flex-start",

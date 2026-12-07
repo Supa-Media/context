@@ -580,7 +580,7 @@ const makeStyles = (colors: Colors) =>
     faces: { flexDirection: "row", alignItems: "flex-end" },
     faceBehind: {
       marginLeft: -10,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       borderWidth: 2,
       borderColor: colors.pageSurface,
     },
@@ -617,7 +617,7 @@ const makeStyles = (colors: Colors) =>
     receiptFaces: { flexDirection: "row" },
     receiptFaceBehind: {
       marginLeft: -5,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       borderWidth: 1.5,
       borderColor: colors.pageSurface,
     },

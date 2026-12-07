@@ -8,6 +8,7 @@ import { day, isWhenField, whenField } from "./texPageFormat";
 import type { ViewProps } from "./TexPageBody";
 import { useTexList } from "./useTexPage";
 import type { AboutLine, CheckIn, Routine, TexSwitches } from "./texPageTypes";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The three pages a person edits from the Tex page: Routines, Check-ins and
@@ -481,10 +482,10 @@ function FactEditor({ text, onSave, onRemove, testID }: { text: string; onSave: 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     actions: { flexDirection: "row", alignItems: "center", gap: 12 },
-    tog: { width: 38, height: 22, borderRadius: 11, flexShrink: 0 },
+    tog: { width: 38, height: 22, borderRadius: radii.card, flexShrink: 0 },
     togOn: { backgroundColor: colors.accent },
     togOff: { backgroundColor: colors.lineStrong },
-    knob: { position: "absolute", top: 3, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.surface },
+    knob: { position: "absolute", top: 3, width: 16, height: 16, borderRadius: radii.sm, backgroundColor: colors.surface },
     knobOn: { right: 3 },
     knobOff: { left: 3 },
     rm: { paddingLeft: 4 },

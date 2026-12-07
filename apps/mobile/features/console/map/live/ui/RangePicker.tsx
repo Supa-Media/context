@@ -24,6 +24,7 @@ import {
   stripFor,
   type Selection,
 } from "./rangeModel";
+import { radii } from "../../../../design/tokens/radii";
 
 /** Where the Custom chip sits in the window, so the popover can hang under it. */
 export type Anchor = { x: number; y: number; width: number; height: number };
@@ -307,7 +308,7 @@ const makeStyles = (colors: Colors) =>
     panel: {
       gap: space.x3,
       padding: space.x4,
-      borderRadius: 14,
+      borderRadius: radii.tile,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.lineStrong,
       backgroundColor: colors.pageSurface,
@@ -320,7 +321,7 @@ const makeStyles = (colors: Colors) =>
     strip: { height: 96, position: "relative", overflow: "hidden", cursor: "pointer" } as object,
     bars: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, flexDirection: "row", alignItems: "flex-end", gap: 1 },
     bar: { flex: 1, borderTopLeftRadius: 2, borderTopRightRadius: 2 },
-    box: { position: "absolute", top: 0, bottom: 0, borderWidth: 2, borderRadius: 6 },
+    box: { position: "absolute", top: 0, bottom: 0, borderWidth: 2, borderRadius: radii.sm },
     handle: {
       position: "absolute",
       top: "50%",
@@ -328,7 +329,7 @@ const makeStyles = (colors: Colors) =>
       height: 16,
       marginLeft: -8,
       marginTop: -8,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: 2,
     },
     dates: { flexDirection: "row", justifyContent: "space-between" },

@@ -13,6 +13,7 @@
  */
 
 import type { Colors } from "../../../design/theme";
+import { radii } from "../../../design/tokens/radii";
 
 /** The colours comments are drawn in. */
 export type CommentPalette = Pick<
@@ -55,8 +56,8 @@ function marginStyles(colors: CommentPalette): string {
   font-size: 10.5px; font-weight: 700;
   background: ${colors.accentDim}; color: ${colors.accent};
 }
-.cm-cmt-av-agent { border-radius: 6px; background: ${colors.chipFill}; color: ${colors.markTeam}; }
-.cm-cmt-av-bot { border-radius: 6px; background: ${colors.chipFill}; color: ${colors.text2}; }
+.cm-cmt-av-agent { border-radius: ${radii.sm}px; background: ${colors.chipFill}; color: ${colors.markTeam}; }
+.cm-cmt-av-bot { border-radius: ${radii.sm}px; background: ${colors.chipFill}; color: ${colors.text2}; }
 .cm-cmt-who { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; line-height: 1.3; }
 .cm-cmt-who b { font-weight: 600; }
 .cm-cmt-tag { font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: ${colors.markTeam}; }
@@ -77,7 +78,7 @@ function marginStyles(colors: CommentPalette): string {
   box-sizing: border-box; width: 100%; resize: none; overflow: hidden;
   min-height: 32px; padding: 6px 9px;
   font: inherit; color: ${colors.text};
-  background: ${colors.surface}; border: 1px solid ${colors.lineStrong}; border-radius: 7px;
+  background: ${colors.surface}; border: 1px solid ${colors.lineStrong}; border-radius: ${radii.sm}px;
 }
 .cm-cmt-input:focus { outline: none; border-color: ${colors.accent}; box-shadow: 0 0 0 3px ${colors.accentDim}; }
 /* A tablet's field, typed into with a finger: 16px, or iOS zooms on focus. */
@@ -109,7 +110,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
   box-sizing: border-box;
   padding: 6px 16px calc(16px + env(safe-area-inset-bottom, 0px));
   background: ${colors.surface};
-  border-radius: 16px 16px 0 0;
+  border-radius: ${radii.tile}px ${radii.tile}px 0 0;
   box-shadow: 0 -8px 30px rgba(0,0,0,0.18);
 }
 .cm-cmt-sheet-inline { position: absolute; z-index: 4; }
@@ -118,7 +119,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
   padding: 10px 12px 12px;
   background: ${colors.surface};
   border: 1px solid ${colors.lineStrong};
-  border-radius: 12px;
+  border-radius: ${radii.card}px;
   box-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.12);
 }
 .cm-cmt-sheet-body { display: flex; flex-direction: column; gap: 12px; }
@@ -137,7 +138,7 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet .cm-cmt-resolved, .cm-cmt-sheet .cm-cmt-detached, .cm-cmt-sheet .cm-cmt-problem { font-size: 14px; }
 .cm-cmt-sheet button {
   font: inherit; font-size: 15px; cursor: pointer;
-  min-height: 40px; padding: 8px 14px; border-radius: 10px;
+  min-height: 40px; padding: 8px 14px; border-radius: ${radii.card}px;
   border: 1px solid transparent; background: transparent; color: ${colors.text2};
 }
 .cm-cmt-sheet button:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 1px; }
@@ -152,14 +153,14 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
   min-height: 44px; padding: 10px 12px;
   font: inherit; font-size: 16px; text-align: left;
   color: ${colors.text}; background: ${colors.surface};
-  border: 1px solid ${colors.lineStrong}; border-radius: 10px;
+  border: 1px solid ${colors.lineStrong}; border-radius: ${radii.card}px;
 }
 .cm-cmt-sheet .cm-cmt-signin { color: ${colors.muted}; }
 .cm-cmt-float {
   position: absolute; z-index: 5;
   font-family: ${font}; font-size: 15px; font-weight: 600;
   min-height: 40px; padding: 8px 16px;
-  border: none; border-radius: 10px;
+  border: none; border-radius: ${radii.card}px;
   background: ${colors.text}; color: ${colors.surface};
   box-shadow: 0 3px 10px rgba(0,0,0,0.2);
   cursor: pointer;

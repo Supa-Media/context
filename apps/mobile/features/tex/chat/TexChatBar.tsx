@@ -179,7 +179,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     button: {
       width: 28,
       height: 28,
-      borderRadius: 14,
+      borderRadius: radii.tile,
       alignItems: "center",
       justifyContent: "center",
     },
