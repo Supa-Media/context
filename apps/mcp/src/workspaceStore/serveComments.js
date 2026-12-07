@@ -18,6 +18,9 @@
  *   in the app; the email digest never mails what was read (`commentEmail.js`). It does not answer the item.
  * - `ws.comments.email` `{reader, enabled?, timeZone?}` → `{served, ok, enabled, timeZone}`: the reader's own email
  *   digest, turned on or off, or (with neither) as it is. Off for everyone until they turn it on.
+ * - `ws.comments.maker` `{path, author, fences?}` → `{served, found, ok}`: the gateway's record of who made a note's
+ *   mocks (`mockMakers.js`), sent after its own save with the save's signer, never a caller's field: `fences` (each
+ *   `{from}`) renumbers the note's inline mocks; with none, a `.html` note was created by `author`.
  * - `ws.comments.link` `{token}` → `{served, ok, action}`: a one-tap link from a digest's footer
  *   (`commentEmailLinks.js`), checked here: `off`, or `mute` on one thread. Judged by its signature, not a reader.
  */
@@ -33,7 +36,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 const { cardMailName } = botFolders;
 const { MAX_TAGS } = commentTagsModule;
 
-export const COMMENT_OPS = Object.freeze({ INBOX: "ws.comments.inbox", CHECK: "ws.comments.check", FOLLOW: "ws.comments.follow", ANSWER: "ws.comments.answer", READ: "ws.comments.read", EMAIL: "ws.comments.email" });
+export const COMMENT_OPS = Object.freeze({ INBOX: "ws.comments.inbox", CHECK: "ws.comments.check", FOLLOW: "ws.comments.follow", ANSWER: "ws.comments.answer", READ: "ws.comments.read", EMAIL: "ws.comments.email", MAKER: "ws.comments.maker" });
 /** A digest's one-tap link: no reader, so not judged as a read is (`serve.js` answers it before the judge). */
 export const COMMENT_LINK_OP = "ws.comments.link";
 const OPS = new Set(Object.values(COMMENT_OPS));
@@ -75,6 +78,13 @@ export function serveComments(store, op, fields, judge) {
   if (row === null || row.kind !== "file" || !judge.sees(row)) return { served: true, found: false };
   const noteId = noteIdOf(row);
   if (noteId === null) return { served: true, found: false };
+  if (op === COMMENT_OPS.MAKER) {
+    if (!store.mockMakers) return { served: false };
+    const fences = Array.isArray(fields.fences) ? fields.fences : null;
+    if (fences === null && !/\.html$/i.test(row.path)) return { served: true, found: true, ok: false };
+    const ok = fences === null ? store.mockMakers.file(noteId, fields.author) : store.mockMakers.remap(noteId, fences, fields.author);
+    return { served: true, found: true, ok };
+  }
   if (op === COMMENT_OPS.CHECK) {
     for (const each of Array.isArray(fields.resolved) ? fields.resolved.slice(0, MAX_TAGS) : []) {
       if (typeof each?.handle === "string" && typeof each?.userId === "string" && USER_ID.test(each.userId)) pings.learn(each.handle, each.userId);

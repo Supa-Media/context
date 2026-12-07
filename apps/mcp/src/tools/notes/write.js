@@ -29,6 +29,7 @@ import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
 import { isSheetPath, parseSheet } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal } from "../../../../../packages/shared/src/htmlMocks.cjs";
+import { recordMockMaker } from "./mockMaker.js";
 import { datedForWrite, stampInputsAhead } from "../../notes/dateStamp.js";
 import {
   effectiveVisibility,
@@ -624,6 +625,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       ...(options.record?.details ?? {}),
     }, { as: options.as ?? null }),
   );
+  // Who made a mock this save added, so a comment pinned on it reaches them (`mockMaker.js`).
+  await phase(store, "write_mock_maker", () => recordMockMaker(store, { path, before: storedBody, after: body, created: !existing, as: options.as ?? args?.as ?? null }));
   await projectWrittenNoteAfterResponse(store, {
     path,
     content: body,
