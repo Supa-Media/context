@@ -160,6 +160,16 @@ test("holder is read from about.md at send time", { skip }, () => {
   assert.equal(asks[0].path, "bots/desk/hermes/mail/bug-routing.md");
 });
 
+test("a stuck sync's holder is the bug area's, or the nearest above it; nothing with the flag off", { skip }, () => {
+  const w = world();
+  w.setAbout(AREA, { owner: "Hermes" });
+  assert.deepEqual(w.route.holder({ area: AREA }), { served: true, holder: { holder: "Hermes", path: "bots/desk/hermes/mail/bug-routing.md", to: "hermes" } });
+  w.setAbout(AREA, { owner: "" });
+  w.setAbout(PARENT, { owner: "Parent Bot" });
+  assert.equal(w.route.holder({ area: AREA }).holder.to, "parent-bot");
+  assert.deepEqual(world({ flag: "off" }).route.holder({ area: AREA }), { served: false });
+});
+
 test("a blank holder falls back to the parent area's holder", { skip }, () => {
   const w = world();
   w.setAbout(AREA, { owner: "" });
