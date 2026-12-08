@@ -100,7 +100,10 @@ export const USAGE_SHEETS = Object.freeze({
     file: "calls.csv",
     key: "id",
     date: "at",
-    keepDays: 14,
+    // 8 days: its metrics read the last 7 (Request errors), and a day more covers a reading taken between runs. At 14
+    // it passed the 50,000-row cap a sheet may hold on 2026-12-04, and every sheet after it stopped with it (Tex
+    // Worker, 2026-12-08). The cap holds a sheet back whole rather than cut short, so its window is what keeps it under.
+    keepDays: 8,
     columns: [
       { name: "id", type: "text" },
       { name: "at", type: "date" },
@@ -522,11 +525,17 @@ export async function runUsageSource(deps) {
   const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now });
   if (testPeople.size > 0) for (const name of Object.keys(rows)) rows[name] = rows[name].filter(notTest);
   let total = 0;
+  // A sheet that would pass the cap is held back and named; the others are still written, so one sheet's size never
+  // stops bug-reports.csv and the routing that reads it (2026-12-04 to 12-08: calls.csv held every sheet back).
+  const refused = [];
   for (const name of present) {
     const spec = USAGE_SHEETS[name];
     const { sheet, text, current } = read[name];
     const merged = mergeSynced({ path: pathOf[name], sheet: sheet.columns.length > 0 ? sheet : null, columns: spec.columns, incoming: rows[name], key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays, handColumns: spec.hand ?? [], addedColumns: spec.added ?? [], fillColumns: spec.fill ?? [] });
-    if (!merged.ok) return failed(`Nothing more was written: ${merged.refused}.`);
+    if (!merged.ok) {
+      refused.push(merged.refused);
+      continue;
+    }
     total += merged.rows;
     if (merged.text === text) continue;
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
@@ -540,6 +549,7 @@ export async function runUsageSource(deps) {
       // routeBugReports does not throw; this keeps the sync's own answer whatever it does.
     }
   }
+  if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
   if (exported.cut === true) return failed("Some rows were written, but there were more than one read holds; the next run reads the rest.");
   // Sentences for what this run could not do, each once: a sheet not made yet, and a timing list not read.
   const said = [];
