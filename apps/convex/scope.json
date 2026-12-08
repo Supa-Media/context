@@ -211,7 +211,7 @@
     "workspaceObjectPushFailures": ["by_workspace"],
     "workspaceObjectPushLeases": ["by_workspace"],
     "workspaceObjectUnmarked": ["by_at"],
-    "workspacePlans": ["by_managed_provisioning","by_managed_provisioning_error","by_subscription","by_workspace"],
+    "workspacePlans": ["by_managed_provisioning","by_subscription","by_workspace"],
     "workspaces": ["by_created_by","by_slug"]
   },
   "functions": {
