@@ -1,5 +1,8 @@
 /**
- * THE SIMULATOR'S GROUP ON TEX'S STAGING GATEWAY DOOR (Sayo's yes via Billy, 6:07 PM ET 2026-12-06, on six conditions).
+ * THE SIMULATOR'S GROUP ON TEX'S STAGING DOORS (Sayo's yes via Billy, 6:07 PM ET 2026-12-06, on six conditions).
+ *
+ * The same check guards `TexMcpStaging` (`texMcpDoor.js`), the door Tex's group turn calls since it runs in Tex's own
+ * Worker; `GatewayStaging` is kept for the gateway's own routes.
  *
  * `GatewayStaging` admits the persona's own session (`stagingPersona.js`) and, here, one more: the grant a staging-only
  * group chat's turn is minted (`context_texts_group`), so a simulated group's model turn can reach the gateway's
@@ -59,7 +62,10 @@ export function stagingGroupCheckFailed(session, env) {
   }
 }
 
-/** Logs one group grant's outcome on the staging door: counts only, never a number, id or check word. */
-export function logStagingGroup(admitted) {
-  console.log(JSON.stringify({ event: "staging_gateway_group", outcome: admitted ? "admitted" : "refused" }));
+/**
+ * Logs one group grant's outcome on a staging door (`gateway`, or `tex_mcp`, the door Tex's in-Worker group turn calls):
+ * counts only, never a number, id or check word.
+ */
+export function logStagingGroup(admitted, door = "gateway") {
+  console.log(JSON.stringify({ event: "staging_gateway_group", door: door === "tex_mcp" ? "tex_mcp" : "gateway", outcome: admitted ? "admitted" : "refused" }));
 }
