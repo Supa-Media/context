@@ -49,6 +49,19 @@
  * and that line labels the pull request `follow-up:other`, so it still counts
  * in the rate.
  *
+ * A planned next piece of a project is not a follow-up (Steve Jobs, 2026-12-08,
+ * t_yg16: about 35 of 101 `incomplete` follow-ups from Dec 5 to 8 were the next
+ * part of a series). It says "Follows: none" and names the piece it continues:
+ *
+ *   Part of: #N
+ *
+ * and is labelled `follow-up:part-of`, which the reclassified rate leaves out
+ * and the raw rate keeps. It counts only when this pull request and #N name the
+ * same project id on their "Project:" lines; CI reads #N's description and
+ * refuses the line otherwise. That the piece is in the project's timeline is
+ * read at the metric read, since CI cannot read the workspace. A "Not a
+ * follow-up because:" line (after a refusal) wins: it stays `follow-up:other`.
+ *
  * A revert (a "Reverts #N" line) needs none of these: it removes the change rather
  * than finishing it. Why: from 05:34Z to 16:00Z on Dec 5, 26 of 57 merged pull
  * requests in Context and Tex were follow-ups, 23 of them `incomplete`, most
@@ -60,6 +73,7 @@
  *                                               # a follow-up with no run of its own (Ran for real),
  *                                               # or an `incomplete` one with no test and no stated run
  *                                               # (locally, an empty description passes: precheck before the PR exists)
+ *                                               # a "Part of: #N" whose #N names no project id this one does
  *   node scripts/pr-follows.mjs --label         # on main: PR_BODY, PR (number); prints the label to set
  *   node scripts/pr-follows.mjs --self-test
  */
@@ -68,6 +82,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
 import { addedLines } from "./check-workflow-step-tests.mjs";
+import { readProject } from "./pr-project.mjs";
 
 /** What kind of hidden link the earlier change did not see. */
 export const KINDS = Object.freeze({
@@ -263,10 +278,53 @@ export function refusalMessages({ repo, workflow, branch }) {
   }
 }
 
+/** The line naming the earlier piece of the same project this pull request continues; it labels the PR `follow-up:part-of`. */
+export const PART_LINE = "Part of:";
+
+/** The "Part of:" line's verdict: `null` when there is none, `{ prs }`, or `{ problem }`. */
+export function readPartOf(body) {
+  const line = String(body ?? "")
+    .split(/\r?\n/)
+    .map((text) => text.trim().replace(/^[-*]\s+/, "").replace(/\*\*/g, ""))
+    .find((text) => text.toLowerCase().startsWith(PART_LINE.toLowerCase()));
+  if (line === undefined) return null;
+  const text = line.slice(PART_LINE.length);
+  const prs = [...text.matchAll(/#(\d{1,7})\b/g)].map((match) => Number(match[1]));
+  return prs.length === 1 ? { prs } : { problem: `"${PART_LINE}" names ${prs.length ? "more than one" : "no"} pull request; name the one piece it continues (#N)` };
+}
+
+/**
+ * Why a "Part of: #N" line does not count, or null. It needs "Follows: none", and a project id on this
+ * pull request's "Project:" line that #N's also names (`parentBody`, null when #N could not be read).
+ */
+export function partProblem(body, parentBody, { pr = "" } = {}) {
+  const part = readPartOf(body);
+  if (!part) return null;
+  if (part.problem) return part.problem;
+  if (String(part.prs[0]) === String(pr)) return `"${PART_LINE}" names this pull request itself`;
+  if (readFollows(body).kind !== "none") return `"${PART_LINE}" goes with "${LINE} none"; a pull request that follows #N up is a follow-up`;
+  if (parentBody == null) return `#${part.prs[0]}'s description could not be read`;
+  const own = readProject(body);
+  const parent = readProject(parentBody);
+  if (own.kind !== "ids") return `this pull request names no project id on its "Project:" line`;
+  if (parent.kind !== "ids") return `#${part.prs[0]} names no project id on its "Project:" line`;
+  if (!own.ids.some((id) => parent.ids.includes(id))) return `this pull request (${own.ids.join(", ")}) and #${part.prs[0]} (${parent.ids.join(", ")}) name no project id in common`;
+  return null;
+}
+
+function readPullBody({ repo, number }) {
+  try {
+    return JSON.parse(execFileSync("gh", ["api", `repos/${repo}/pulls/${number}`], { encoding: "utf8" })).body ?? "";
+  } catch {
+    return null;
+  }
+}
+
 /** The label for a description: `follow-up:none`, `follow-up:<kind>`, or `follow-up:unstated` when the line is missing or bad. */
 export function labelFor(body) {
   const read = readFollows(body);
   if (read.kind === "none" && statedRun(body, [NOT_LINE])) return `${LABEL_PREFIX}other`;
+  if (read.kind === "none" && readPartOf(body)?.prs) return `${LABEL_PREFIX}part-of`;
   return `${LABEL_PREFIX}${read.problem ? "unstated" : read.kind}`;
 }
 
@@ -350,6 +408,17 @@ function selfTest() {
     ["a bare reason does not count", typeof dodgeProblem("Follows: none\nNot a follow-up because: new", true) === "string"],
     ["none with no refusal passes", dodgeProblem("Follows: none", false) === null],
     ["a follow-up line after a refusal is the other guards' job", dodgeProblem("Follows: #3 (incomplete)", true) === null],
+    ["part of labels it part-of", labelFor("Follows: none\nProject: SUPA-1\nPart of: #9") === "follow-up:part-of"],
+    ["a refusal reason wins over part of", labelFor("Follows: none\nNot a follow-up because: the need came from a new decision\nPart of: #9") === "follow-up:other"],
+    ["part of on a follow-up keeps the kind", labelFor("Follows: #9 (incomplete)\nPart of: #9") === "follow-up:incomplete"],
+    ["no part of line passes", partProblem("Follows: none", null) === null],
+    ["part of the same project passes", partProblem("Follows: none\nProject: SUPA-1\nPart of: #9", "Project: SUPA-1, SUPA-2") === null],
+    ["part of another project fails", typeof partProblem("Follows: none\nProject: SUPA-1\nPart of: #9", "Project: SUPA-2") === "string"],
+    ["part of with no project id fails", typeof partProblem("Follows: none\nProject: none (a repo-wide guard)\nPart of: #9", "Project: none (a repo-wide guard)") === "string"],
+    ["part of an unreadable parent fails", typeof partProblem("Follows: none\nProject: SUPA-1\nPart of: #9", null) === "string"],
+    ["part of with a follow-up line fails", typeof partProblem("Follows: #9 (incomplete)\nProject: SUPA-1\nPart of: #9", "Project: SUPA-1") === "string"],
+    ["part of naming itself fails", typeof partProblem("Follows: none\nProject: SUPA-1\nPart of: #9", "Project: SUPA-1", { pr: "9" }) === "string"],
+    ["part of naming no pull request fails", typeof partProblem("Follows: none\nProject: SUPA-1\nPart of: the series", "Project: SUPA-1") === "string"],
     ["the reason labels it other, so it counts", labelFor("Follows: none\nNot a follow-up because: the need came from a new decision") === "follow-up:other"],
   ];
   let failed = 0;
@@ -413,6 +482,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           "A refusal is answered by the run or test it asked for, not by calling the change new.",
           `If it really follows nothing, add one line: "${NOT_LINE} <why>". It is labelled follow-up:other, so it still counts.`,
           "Why: docs/decisions/observability/follow-up-rate.md (context#348 dodged and rooted 9 follow-ups).",
+        ].join("\n"),
+      );
+      process.exit(1);
+    }
+    const part = readPartOf(TEX_PR_BODY);
+    const partIssue = part?.prs
+      ? partProblem(TEX_PR_BODY, process.env.GITHUB_ACTIONS === "true" ? readPullBody({ repo: process.env.GITHUB_REPOSITORY ?? "", number: part.prs[0] }) : "", { pr: process.env.PR ?? "" })
+      : partProblem(TEX_PR_BODY, null);
+    if (partIssue && (process.env.GITHUB_ACTIONS === "true" || !part?.prs)) {
+      console.error(`::error::This pull request's "${PART_LINE}" line does not count: ${partIssue}.`);
+      console.error(
+        [
+          `"${PART_LINE} #N" marks the next planned piece of a project, not a follow-up. It needs "${LINE} none", and a`,
+          `"Project:" id that #N's description also names. If this fixes something #N missed, say "${LINE} #N (kind)" instead.`,
+          "Why: docs/decisions/observability/follow-up-rate.md (part of a project, Steve Jobs 2026-12-08).",
         ].join("\n"),
       );
       process.exit(1);

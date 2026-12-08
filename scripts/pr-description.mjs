@@ -20,7 +20,7 @@
 import { execFileSync } from "node:child_process";
 
 import { mergeGroupPr } from "./merge-group.mjs";
-import { CASE_LINE, LINE as FOLLOWS_LINE, NOT_LINE, RAN_LINE } from "./pr-follows.mjs";
+import { CASE_LINE, LINE as FOLLOWS_LINE, NOT_LINE, PART_LINE, RAN_LINE } from "./pr-follows.mjs";
 import { PROJECT_LINE } from "./pr-project.mjs";
 export const WORKFLOWS = ["fast-guards.yml"];
 const RUNNING = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
@@ -35,9 +35,9 @@ export function followsLine(body, start = FOLLOWS_LINE) {
   );
 }
 
-/** The workflows a description edit re-runs: the guards, when the "Follows:", "Missed case tested:", "Ran for real:", "Not a follow-up because:" or "Project:" line changed. */
+/** The workflows a description edit re-runs: the guards, when the "Follows:", "Missed case tested:", "Ran for real:", "Not a follow-up because:", "Part of:" or "Project:" line changed. */
 export function workflowsToRerun(before, after) {
-  const changed = [FOLLOWS_LINE, CASE_LINE, RAN_LINE, NOT_LINE, PROJECT_LINE].some((start) => followsLine(before, start) !== followsLine(after, start));
+  const changed = [FOLLOWS_LINE, CASE_LINE, RAN_LINE, NOT_LINE, PART_LINE, PROJECT_LINE].some((start) => followsLine(before, start) !== followsLine(after, start));
   return changed ? WORKFLOWS : [];
 }
 
