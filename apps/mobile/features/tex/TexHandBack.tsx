@@ -113,6 +113,6 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.accent,
       backgroundColor: colors.surface2,
     },
-    mark: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+    mark: { width: 30, height: 30, borderRadius: radii.tile, alignItems: "center", justifyContent: "center" },
     toastWords: { flex: 1, gap: 2 },
   });

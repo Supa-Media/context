@@ -14,6 +14,7 @@ import { PLATFORM_ORIGIN } from "../host";
 import { ensureSiteSerifLoaded, siteSerif } from "../siteFonts";
 import { SiteFrame, useSiteSize } from "./SiteFrame";
 import { DesignedSite, designedSiteAvailable } from "./DesignedSite";
+import { DesignedSiteWithForms, hasSiteForm } from "./DesignedSiteWithForms";
 
 /**
  * What a visitor sees at a website address, for every answer the server can
@@ -65,6 +66,10 @@ export function WebsitePage({
   // A site with its own design draws its own frame (`DesignedSite`); on
   // native, where there is no document to draw it in, it has the default look.
   if (view.kind === "page" && view.design !== undefined && designedSiteAvailable) {
+    // A page with a Context form on it is handed the collect link's one write; any other never reaches Convex here.
+    if (hasSiteForm(view.design)) {
+      return <DesignedSiteWithForms view={view} design={view.design} navigate={navigate} hrefFor={hrefFor} prefetch={prefetch} />;
+    }
     return <DesignedSite view={view} design={view.design} navigate={navigate} hrefFor={hrefFor} prefetch={prefetch} />;
   }
 

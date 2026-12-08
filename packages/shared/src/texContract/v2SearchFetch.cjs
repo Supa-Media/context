@@ -171,8 +171,6 @@ const KEYWORDS = {
   "changes:": { name: "list_changes", action: "changes", copy: ["limit", "reads"] },
   // The comments for this connection's person (`apps/mcp/src/tools/commentsList.js`): args { filter, limit }.
   "comments:": { name: "list_comments", action: "comments", copy: ["filter", "limit"] },
-  // An agent's own proposals, held for a person (`apps/mcp/src/proposals/tool.js`).
-  "proposals:": { name: "agent_proposals", action: "proposals", copy: [] },
   "links:": { name: "list_links", action: "links", copy: [] },
   "vault:": { name: "vault_list", action: "vault", copy: [] },
   "plugins:": { name: "list_plugins", action: "plugins", copy: [] },
@@ -194,6 +192,8 @@ const APP_PREFIX = "apps:";
  * folder listing and answered "no visible notes" (Dev, 2026-11-03: agents should be able to read the history files).
  */
 // Its conversations file beside it is read the same way (`texStore/historyView.js`).
+/** A project id as people write it: `SUPA-12`, `OLD-NAME-7` (`docs/decisions/app-and-console/project-ids.md`). */
+const PROJECT_ID = /^[A-Z][A-Z0-9-]{0,63}-\d{1,9}$/;
 const HISTORY_FILE_ID = /(?:^|\/)(?:history|conversations)\.ledger\.json$/i;
 
 /** Ids that name something other than a note, which only the table below can route. */
@@ -270,6 +270,14 @@ function translateFetch(call, app = {}) {
   // a group chat's history and every `lines` past them was refused (2026-12-01).
   if (HISTORY_FILE_ID.test(id)) {
     return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["before", "job", "lines", "section", "outline", "full"] });
+  }
+
+  // A project's stable id (`SUPA-12`) reads that project's note: `read_note` finds it in the workspace's object
+  // (apps/mcp `projects/projectIds.js`). Only a capital label, a dash and a number with no folder, so a folder
+  // named like `q4-2026` still lists; without this every id fell through to a listing and answered "no visible
+  // notes" (Dev, 2026-12-07).
+  if (PROJECT_ID.test(id)) {
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["mail", "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
   }
 
   // A message anchor from search (`<note>.md#<anchor>`) reads that one message; `<note>.md#Plan#Risks` reads one

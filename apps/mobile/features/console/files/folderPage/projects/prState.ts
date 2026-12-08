@@ -6,7 +6,19 @@
  * - **Which pull requests**: the project's `prs:` line. An entry is
  *   `owner/repo#N`, or a bare `N` / `#N` read in the repository the project's
  *   `repo:` line names. A bare number with no `repo:` has no state to read,
- *   and says so rather than guessing a repository.
+ *   and says so rather than guessing a repository. `name#N` (Hermes's short
+ *   form, "context#371") is read in the `repo:` line's repository when its
+ *   name matches, else it too has none.
+ * - **What the note already says**: each entry's words after it, in
+ *   brackets ("context#371 (status circles, merged 10:01 AM ET, live 10:07 AM
+ *   ET)") or bare, as `projects/about.md` documents the line ("context#371
+ *   merged 10:01 AM ET; tex#621 live"). The words that are not a state are the entry's written title
+ *   (its first letter raised); the
+ *   last state word ("live" or "prod", "staging", "merged", "held", "draft",
+ *   "open", "closed") is its written mark. Where GitHub will not answer (a
+ *   private repository, the hourly limit, no repository), the panel falls back
+ *   to them (Steve Jobs, 2026-12-07); the note's title always leads, and its
+ *   mark leads where it says more than GitHub (`withWritten`).
  * - **The state**, read from GitHub's public API without a key: `merged` once
  *   merged, `closed` closed unmerged, `held` open with a label containing
  *   "hold" (the team's "hold" / "held"), `draft` an open draft, else `open`.
@@ -21,12 +33,22 @@
 import { useEffect, useState } from "react";
 import type { PropertyValue } from "../../listBlock/model";
 
-export type PrState = "open" | "draft" | "held" | "merged" | "closed" | "unknown";
+export type PrState = "open" | "draft" | "held" | "merged" | "staging" | "live" | "closed" | "unknown";
 
 export interface PrRef {
   /** `owner/name`, or null where the entry gave none and the project names none. */
   readonly repo: string | null;
   readonly number: number;
+}
+
+/** What the `prs:` line itself says about one pull request: its bracketed words. */
+export interface PrWritten extends PrRef {
+  /** The words that are not a state ("status circles"), "" for none. */
+  readonly written: string;
+  /** The words were written once for several pull requests ("tex#593/#598 (addressee facts)"), so they name none of them alone. */
+  readonly shared?: boolean;
+  /** The last state the words name ("live 10:07 AM ET" is `live`), null for none. */
+  readonly mark: PrState | null;
 }
 
 export interface PrInfo extends PrRef {
@@ -38,28 +60,182 @@ export interface PrInfo extends PrRef {
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 const KEEP_MS = 5 * 60 * 1000;
 
-function words(value: PropertyValue | undefined): string[] {
-  if (Array.isArray(value)) return value.map((each) => String(each));
-  return typeof value === "string" ? value.split(/[,\s]+/) : [];
+/** One piece of a `prs:` line: a word, or a bracket's inside; `cut` says a comma or semicolon came before it. */
+interface Piece {
+  readonly text: string;
+  readonly bracket: boolean;
+  readonly cut: "," | ";" | null;
 }
 
-/** The pull requests a `prs:` line names, each with its repository; repeats dropped. */
-export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>): PrRef[] {
+/** A `prs:` line in pieces: a list's items each end at a semicolon; a line splits at commas, semicolons and spaces outside brackets. */
+function piecesOf(value: PropertyValue | undefined): Piece[] {
+  const lines = Array.isArray(value) ? value.map((each) => String(each)) : typeof value === "string" ? [value] : [];
+  const out: Piece[] = [];
+  for (const line of lines) {
+    let depth = 0;
+    let word = "";
+    let cut: "," | ";" | null = ";";
+    const flush = (bracket: boolean) => {
+      const kept = word.trim();
+      word = "";
+      if (kept === "") return;
+      out.push({ text: bracket ? kept.replace(/^\(|\)$/g, "") : kept, bracket, cut });
+      cut = null;
+    };
+    for (const char of line) {
+      if (char === "(" && depth === 0) flush(false);
+      if (char === "(") depth += 1;
+      if (depth === 0 && /[,;\s]/.test(char)) {
+        flush(false);
+        if (char === ";") cut = ";";
+        else if (char === "," && cut !== ";") cut = ",";
+        continue;
+      }
+      word += char;
+      if (char === ")" && depth > 0) {
+        depth -= 1;
+        if (depth === 0) flush(true);
+      }
+    }
+    flush(depth > 0);
+  }
+  return out;
+}
+
+const MARKS: readonly [RegExp, PrState][] = [
+  [/^(in\s+)?(live|prod|production)\b/i, "live"],
+  [/^staging\b/i, "staging"],
+  [/^merged\b/i, "merged"],
+  [/^(held|hold|on hold)\b/i, "held"],
+  [/^draft\b/i, "draft"],
+  [/^open(ed)?\b/i, "open"],
+  [/^closed\b/i, "closed"],
+];
+
+/**
+ * Words in an entry that are bookkeeping, never a title (Dev2, 2026-12-07: the panel said "Run 47660175113"):
+ * a workflow run ("run 47660175113", "Deploy run 4766…"), a clock time ("5:40 AM ET"), a commit ("sha 1a971ac", "1a971ac").
+ */
+const NOT_A_TITLE: readonly RegExp[] = [
+  /^(deploy(\s+to\s+production)?\s+)?run\s+#?\d+$/i,
+  /^(at\s+)?\d{1,2}(:\d{2})?\s*(am|pm)(\s+et)?$/i,
+  /^((sha|commit)\s+)?[0-9a-f]{7,40}$/i,
+];
+
+/** Splits an entry's words, in their comma-cut parts, into its written title and its last state. */
+function writtenOf(parts: readonly string[]): { written: string; mark: PrState | null } {
+  let mark: PrState | null = null;
+  const kept: string[] = [];
+  for (const part of parts.map((each) => each.trim()).filter((each) => each !== "")) {
+    const hit = MARKS.find(([test]) => test.test(part));
+    if (hit !== undefined) mark = hit[1];
+    else if (!NOT_A_TITLE.some((test) => test.test(part))) kept.push(part);
+  }
+  const written = kept.join(", ");
+  // A title reads as one: Hermes writes "status circles", the panel says "Status circles".
+  return { written: written.charAt(0).toUpperCase() + written.slice(1), mark };
+}
+
+/**
+ * The repositories a `repos:` line names ("Supa-Media/context, Supa-Media/tex"), as `owner/name`: written on the
+ * Projects folder's own note, they give the team's short form ("context#371", "tex#547") its repository, so each
+ * pull request can be read and opened on GitHub (Dev2, 2026-12-07: "click on the PRs and go to it in github").
+ */
+export function reposOf(properties: Readonly<Record<string, PropertyValue>> | null | undefined): string[] {
+  const value = properties?.repos;
+  const words = Array.isArray(value) ? value.map(String) : typeof value === "string" ? [value] : [];
+  return [...new Set(words.flatMap((each) => each.split(/[\s,;]+/)).map((each) => each.trim()).filter((each) => REPO.test(each)))];
+}
+
+/** Where a pull request opens on GitHub; null where its repository is not known, so nothing guesses one. */
+export function prUrl(ref: PrRef): string | null {
+  return ref.repo === null ? null : `https://github.com/${ref.repo}/pull/${ref.number}`;
+}
+
+/**
+ * The pull requests a `prs:` line names, each with its repository and what the line says of it; repeats dropped.
+ * A short `name#N` is read in the project's `repo:` line where its name matches, else in the folder's `repos:` line (`reposOf`).
+ */
+export function prRefsOf(properties: Readonly<Record<string, PropertyValue>>, repos: readonly string[] = []): PrWritten[] {
   const named = typeof properties.repo === "string" && REPO.test(properties.repo.trim()) ? properties.repo.trim() : null;
+  const known = named === null ? repos : [named, ...repos];
+  const byName = (name: string): string | null => known.find((each) => each.split("/")[1]!.toLowerCase() === name.toLowerCase()) ?? null;
   const seen = new Set<string>();
-  const refs: PrRef[] = [];
-  for (const raw of words(properties.prs)) {
-    const word = raw.trim();
+  const refs: PrWritten[] = [];
+  const refOf = (word: string, alone: boolean): PrRef | null => {
+    const link = /^https?:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)\/?$/.exec(word);
     const full = /^([A-Za-z0-9-]+\/[A-Za-z0-9._-]+)#(\d+)$/.exec(word);
+    const short = /^([A-Za-z0-9._-]+)#(\d+)$/.exec(word);
     const bare = /^#?(\d+)$/.exec(word);
-    const ref = full !== null ? { repo: full[1]!, number: Number(full[2]) } : bare !== null ? { repo: named, number: Number(bare[1]) } : null;
-    if (ref === null) continue;
-    const key = `${ref.repo ?? ""}#${ref.number}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    refs.push(ref);
+    if (link !== null) return { repo: link[1]!, number: Number(link[2]) };
+    if (full !== null) return { repo: full[1]!, number: Number(full[2]) };
+    if (short !== null) return { repo: byName(short[1]!), number: Number(short[2]) };
+    // A bare number is a pull request only where an entry starts ("#1, #2"), never inside the words ("live after 2 runs").
+    return bare !== null && alone ? { repo: named, number: Number(bare[1]) } : null;
+  };
+  /** Several at once in the team's shorthand, "context#378/#380/#382": each in the first one's repository. */
+  const refsOf = (word: string, alone: boolean): PrRef[] => {
+    const many = /^((?:[A-Za-z0-9-]+\/)?[A-Za-z0-9._-]+)?#(\d+)((?:\/#?\d+)+)$/.exec(word);
+    if (many === null) {
+      const one = refOf(word, alone);
+      return one === null ? [] : [one];
+    }
+    const first = refOf(`${many[1] ?? ""}#${many[2]}`, true);
+    if (first === null) return [];
+    const rest = many[3]!.split("/").filter((each) => each !== "").map((each) => ({ repo: first.repo, number: Number(each.replace("#", "")) }));
+    return [first, ...rest];
+  };
+  // Each pull request takes the words after it, bracketed or not ("context#371 merged 10:01 AM ET"), up to the next one or a semicolon; several written at once share them.
+  const entries: { refs: PrRef[]; parts: string[] }[] = [];
+  let open = null as { refs: PrRef[]; parts: string[] } | null;
+  for (const piece of piecesOf(properties.prs)) {
+    const found: PrRef[] = piece.bracket ? [] : refsOf(piece.text, open === null || piece.cut !== null);
+    if (found.length > 0) {
+      open = { refs: found, parts: [] };
+      entries.push(open);
+      continue;
+    }
+    if (piece.cut === ";") open = null;
+    if (open === null) continue;
+    if (piece.bracket) open.parts.push(...piece.text.split(","));
+    else if (piece.cut === "," || open.parts.length === 0) open.parts.push(piece.text);
+    else open.parts[open.parts.length - 1] = `${open.parts[open.parts.length - 1]} ${piece.text}`;
+  }
+  for (const { refs: some, parts } of entries) {
+    const written = writtenOf(parts);
+    for (const ref of some) {
+      const key = `${ref.repo ?? ""}#${ref.number}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push({ ...ref, ...written, ...(some.length > 1 && written.written !== "" ? { shared: true } : {}) });
+    }
   }
   return refs;
+}
+
+/**
+ * What the panel shows for one pull request, so it does not change once GitHub
+ * answers (Mock Verifier on #419, 2026-12-07): the note's title where it wrote
+ * one for this pull request alone, else GitHub's (words written once for
+ * several, "tex#593/#598 (addressee facts)", give way to each one's own title
+ * where GitHub has it: Dev2, 2026-12-07); and the note's mark where GitHub has nothing more
+ * telling. "live" and "staging" say more than GitHub's "merged" or "open",
+ * and "held" more than "open" or "draft"; a closed or merged pull request the
+ * note still calls held is GitHub's to say.
+ */
+export function withWritten(read: PrInfo, ref: PrWritten): PrInfo {
+  const mark = ref.mark;
+  const markWins =
+    mark !== null &&
+    (read.state === "unknown" ||
+      ((mark === "live" || mark === "staging") && (read.state === "merged" || read.state === "open")) ||
+      (mark === "held" && (read.state === "open" || read.state === "draft")));
+  return {
+    repo: read.repo,
+    number: read.number,
+    state: markWins ? mark : read.state,
+    title: ref.written !== "" && (ref.shared !== true || read.title === "") ? ref.written : read.title,
+  };
 }
 
 /** What GitHub's answer for one pull request says its state is. */
@@ -99,8 +275,8 @@ export function forgetPrStates(): void {
   kept.clear();
 }
 
-/** The refs with their states, read when `on`; each starts unknown and fills in as GitHub answers. */
-export function usePrStates(refs: readonly PrRef[], on: boolean): PrInfo[] {
+/** The refs with their states, read when `on`; each starts with what the note says and fills in as GitHub answers. */
+export function usePrStates(refs: readonly PrWritten[], on: boolean): PrInfo[] {
   const key = refs.map((ref) => `${ref.repo ?? ""}#${ref.number}`).join(",");
   const [infos, setInfos] = useState<{ key: string; list: PrInfo[] } | null>(null);
   useEffect(() => {
@@ -118,6 +294,6 @@ export function usePrStates(refs: readonly PrRef[], on: boolean): PrInfo[] {
       live = false;
     };
   }, [key, on]);
-  if (infos !== null && infos.key === key) return infos.list;
-  return refs.map((ref) => ({ ...ref, state: "unknown", title: "" }));
+  const read = infos !== null && infos.key === key ? infos.list : refs.map((ref): PrInfo => ({ repo: ref.repo, number: ref.number, state: "unknown", title: "" }));
+  return read.map((each, index) => withWritten(each, refs[index]!));
 }

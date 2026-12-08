@@ -33,7 +33,7 @@ export async function gatewaySessionHandler(
   const accessToken = stringField(body, "accessToken");
   if (accessToken === null) return json({ session: null });
 
-  const { session, touchDue, flags, remember } = await ctx.runQuery(
+  const { session, touchDue, flags, remember, stagingChat } = await ctx.runQuery(
     internal.functions.controlPlane.resolveGatewaySession,
     { hashedAccessToken: await hashToken(accessToken) },
   );
@@ -75,6 +75,9 @@ export async function gatewaySessionHandler(
   // is the staging test account (`TEX_LIVE_EMAIL`). Asked only for the persona's own grants, so no one else's resolve
   // reads a row; a failed read is `false`, which closes staging and nothing else.
   const texLivePersona = await personaIsTexLive(ctx, session.actorUserId).catch(() => false);
+  // And, for that account's group chat grant only, the chat's home when the chat is staging-only, read in the same query
+  // (`lib/stagingChat.ts`): `GatewayStaging` admits a group grant reaching that one home alone. Null closes that door alone.
+  const texStagingChat = texLivePersona ? stagingChat : null;
 
   return json({
     session: {
@@ -108,6 +111,7 @@ export async function gatewaySessionHandler(
       // The acting person's feature flags (`lib/featureFlags.ts`): ids only.
       flags,
       ...(texLivePersona ? { texLivePersona: true } : {}),
+      ...(texStagingChat !== null ? { texStagingChat } : {}),
     },
   });
 }

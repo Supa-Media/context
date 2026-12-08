@@ -3,8 +3,12 @@
 # label as the `follow_up` column of pull-requests.csv, so the follow-up fix rate is a metric in Context
 # (docs/decisions/observability/follow-up-rate.md, Dev2 2026-11-27). The source reads labels, never a body.
 #
+# It also labels the project the pull request serves (`project:SUPA-12`, one per id, `project:none` or
+# `project:unstated`), read from its "Project:" line (scripts/pr-project.mjs); the source keeps those as the `project`
+# column (docs/decisions/app-and-console/project-ids.md, Dev 2026-12-07).
+#
 # On a push to main, after the merge: the line was already required by Fast repository guards, and a label set
-# here is the one the merged pull request keeps. It reads one description and writes one label; nothing else.
+# here is the one the merged pull request keeps. It reads one description and writes its labels; nothing else.
 
 name: Label what a pull request follows up
 
@@ -49,3 +53,13 @@ jobs:
           done
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=$label" > /dev/null
           echo "#$pr: $label"
+          # The project labels: replace this pull request's old project: labels with the ones its line names now.
+          want=$(PR_BODY="$PR_BODY" node scripts/pr-project.mjs --labels)
+          for old in $(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/labels" --jq '.[].name | select(startswith("project:"))'); do
+            printf '%s\n' "$want" | grep -qxF "$old" || gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$pr/labels/$old" > /dev/null
+          done
+          for name in $want; do
+            gh label create "$name" --repo "$GITHUB_REPOSITORY" --color ededed --description "The project this pull request serves (scripts/pr-project.mjs)" 2>/dev/null || true
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f "labels[]=$name" > /dev/null
+          done
+          echo "#$pr: $(echo $want)"

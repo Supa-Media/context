@@ -24,6 +24,11 @@
  *     save's rows are dropped, never woken. A form answer Tex enters for a person (`submit_form`) is a respondent's
  *     answer and is not marked. The twelve-an-hour cap bounds any loop that gets past this.
  *   - **Whose Tex.** A person's own workspace only, in this cut (`formWakeOwner`).
+ *   - **Or any bot.** A playbook whose front matter names handlers (`handler: grok-bot`, or a list) sends its rows to
+ *     each bot named there, through the bot's own webhook (`type: "form"`, ids only), in a shared workspace too; Tex
+ *     is woken then only when the list names `tex` (Dev, 2026-12-07: "it should work for any bot connected to the
+ *     mcp"). A bot hears of added rows only, so its own write-back never calls it. A name that is no bot card here
+ *     reaches nobody and is logged `handler_unknown`.
  *
  * Only ids, hashes, times and etags are kept, and a log line is a code and two numbers: never a value, path or name.
  * Behind `CONTEXT_FORMS_WAKE = "on"` (staging and previews); anything else and nothing here writes or sends.
@@ -117,6 +122,20 @@ export function formWakeOwner({ workspaceKind, workspaceId }) {
   return workspaceKind === "personal" ? `person:${workspaceId}` : null;
 }
 
+/** Handlers one playbook may name; past this the rest are ignored. */
+export const FORM_MAX_HANDLERS = 5;
+
+/**
+ * The names a playbook's front matter gives as its handlers (`handler:` or `handlers:`, a name, a comma list or a
+ * list), trimmed, at most `FORM_MAX_HANDLERS`; null when it names none, so the form keeps its default (Tex).
+ */
+export function handlerNames(properties) {
+  const raw = properties?.handlers ?? properties?.handler;
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+  const names = [...new Set(list.filter((name) => typeof name === "string").map((name) => name.trim().replace(/^@/, "")).filter((name) => name !== ""))];
+  return names.length === 0 ? null : names.slice(0, FORM_MAX_HANDLERS);
+}
+
 /** The sheet paths a note's form blocks name for their answers. */
 function sheetsNamed(text) {
   const found = new Set();
@@ -136,9 +155,12 @@ function rowHash(columns, row) {
  * `{noted, drain, saved, own, wake, runDue}` over the object's SQL.
  *
  * @param {any} sql
- * @param {{rows: {byNoteId: (id: string) => {path: string}|null, workspaceId: () => string|null}, objects: {get: (key: string) => any}, env: any, arm?: () => void, defer?: (work: () => void) => void, now?: () => number, log?: (line: string) => void}} deps
+ * `facts` reads a playbook's front matter, `bots()` is the object's bot directory (`botDirectory.js`) and `tell` the
+ * control plane's bot call (`workspaceStore.js` `tellBot`): without them a form wakes Tex only, as before.
+ *
+ * @param {{rows: {byNoteId: (id: string) => {path: string}|null, workspaceId: () => string|null}, objects: {get: (key: string) => any}, env: any, facts?: any, bots?: () => any, tell?: ((message: object) => Promise<any>|null)|null, arm?: () => void, defer?: (work: () => void) => void, now?: () => number, log?: (line: string) => void}} deps
  */
-export function formRowsWatch(sql, { rows, objects, env, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = (line) => console.log(line) }) {
+export function formRowsWatch(sql, { rows, objects, env, facts = null, bots = () => null, tell = null, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = (line) => console.log(line) }) {
   const enabled = () => env?.CONTEXT_FORMS_WAKE === "on";
   let made = false;
   const ready = () => {
@@ -151,7 +173,8 @@ export function formRowsWatch(sql, { rows, objects, env, arm = () => {}, defer =
   // A held form's `capped` line is said once per hold, not on every alarm.
   const cappedSaid = new Set();
 
-  const say = (outcome, count, batched = false) => log(JSON.stringify({ event: "form_rows_wake", outcome, rows: count, batched }));
+  // A line about a bot handler says so; Tex's lines keep their shape.
+  const say = (outcome, count, batched = false, handler = "tex") => log(JSON.stringify({ event: "form_rows_wake", outcome, rows: count, batched, ...(handler === "tex" ? {} : { handler }) }));
   const meta = (key) => all(sql.exec("SELECT v FROM ws_form_meta WHERE k = ?", key))[0]?.v ?? null;
 
   /** Read a saved note's form blocks again, and keep the sheets they name. */
@@ -204,6 +227,42 @@ export function formRowsWatch(sql, { rows, objects, env, arm = () => {}, defer =
   }
 
   const owner = () => formWakeOwner({ workspaceKind: meta("kind"), workspaceId: rows.workspaceId() });
+
+  /**
+   * Who a form's rows go to: `{tex, bots, unknown}`. The playbook's `handler:` names them; with none, Tex alone.
+   * `bots` are mail names with a card here, so a call is signed for a bot this workspace knows.
+   */
+  function handlersOf(form) {
+    const name = formName(form);
+    if (name === null || facts === null || typeof facts?.props !== "function") return { tex: true, bots: [], unknown: 0 };
+    let properties = null;
+    try {
+      const found = facts.props({ paths: [`forms/${name}/${name}.playbook.md`] }, () => true).props?.[0];
+      if (found && !found.sealed) properties = JSON.parse(found.props ?? "null")?.properties ?? null;
+    } catch {
+      properties = null;
+    }
+    const names = handlerNames(properties);
+    if (names === null) return { tex: true, bots: [], unknown: 0 };
+    const directory = bots();
+    const out = { tex: false, bots: [], unknown: 0 };
+    for (const each of names) {
+      if (each.toLowerCase() === "tex") {
+        out.tex = true;
+        continue;
+      }
+      // A holder-style name (`Grok Bot`, `Muse (@shyoh)`) or the mail name itself (`grok-bot`).
+      const mail = directory?.cardOf?.(each) ? directory.mailOf(each) : directory?.cardOfMail?.(each.toLowerCase()) ? each.toLowerCase() : null;
+      if (typeof mail === "string" && mail !== "" && !out.bots.includes(mail)) out.bots.push(mail);
+      else out.unknown += 1;
+    }
+    return out;
+  }
+  /** Whether anybody can take this form's rows: Tex in a person's own workspace, or a bot the playbook names. */
+  const anyHandler = (form) => {
+    const handlers = handlersOf(form);
+    return (handlers.tex && owner() !== null) || (handlers.bots.length > 0 && typeof tell === "function");
+  };
 
   function pruneMarks() {
     sql.exec("DELETE FROM ws_form_own WHERE at < ?", now() - MARK_KEPT_MS);
@@ -277,12 +336,26 @@ export function formRowsWatch(sql, { rows, objects, env, arm = () => {}, defer =
     const found = formOf(csv);
     if (found === null) return;
     if (found.mismatch) return say("path_mismatch", taken.length, batched);
-    const to = owner();
-    if (to === null) return say("team_form", taken.length, batched);
     const body = formWakeBody({ form: found.form, csv, rows: taken.map((row) => ({ id: row.row_id, kind: row.kind })), batched });
     if (body === null) return say("path_mismatch", taken.length, batched);
+    const handlers = handlersOf(found.form);
+    if (handlers.unknown > 0) say("handler_unknown", taken.length, batched, "bot");
+    let sent = false;
+    if (handlers.tex) sent = (await wakeTex(body, taken.length, batched)) || sent;
+    // A bot hears of new answers only: a row changed (by a person, or by the bot marking it done) never calls it, so a
+    // bot that writes back to its own sheet cannot wake itself, the loop guard Tex gets from the gateway's mark.
+    const added = body.rows.filter((_, index) => body.kinds[index] === "added");
+    const botBody = { ...body, rows: added, kinds: added.map(() => "added") };
+    if (added.length > 0) for (const bot of handlers.bots) sent = (await wakeBot(bot, botBody, added.length, batched)) || sent;
+    if (sent) sql.exec("INSERT INTO ws_form_sent (csv, at) VALUES (?, ?)", csv, at);
+  }
+
+  /** The owner's Tex, woken with the form's turn. → whether it took it. */
+  async function wakeTex(body, count, batched) {
+    const to = owner();
+    if (to === null) return (say("team_form", count, batched), false);
     const texting = env?.TEXTING;
-    if (typeof texting?.formRows !== "function") return say("absent", taken.length, batched);
+    if (typeof texting?.formRows !== "function") return (say("absent", count, batched), false);
     let outcome;
     try {
       const answer = await texting.formRows({ workspaceId: rows.workspaceId(), owner: to, body });
@@ -290,8 +363,22 @@ export function formRowsWatch(sql, { rows, objects, env, arm = () => {}, defer =
     } catch {
       outcome = "failed";
     }
-    if (outcome === "sent") sql.exec("INSERT INTO ws_form_sent (csv, at) VALUES (?, ?)", csv, at);
-    say(outcome, taken.length, batched);
+    say(outcome, count, batched);
+    return outcome === "sent";
+  }
+
+  /** One bot the playbook names, called through its webhook with the same ids. → whether it answered 2xx. */
+  async function wakeBot(bot, body, count, batched) {
+    if (typeof tell !== "function") return (say("absent", count, batched, "bot"), false);
+    let outcome;
+    try {
+      const answer = await tell({ type: "form", bot, area: "", note: body.playbook, from: "form", form: body.form, csv: body.csv, rows: body.rows, kinds: body.kinds, batched: body.batched });
+      outcome = answer?.ok === true ? "sent" : answer?.hook === false ? "no_hook" : "not_taken";
+    } catch {
+      outcome = "failed";
+    }
+    say(outcome, count, batched, "bot");
+    return outcome === "sent";
   }
 
   return {
@@ -332,7 +419,7 @@ export function formRowsWatch(sql, { rows, objects, env, arm = () => {}, defer =
       if (mine && tag !== "") mark(csv, tag);
       if (changes.length === 0) return { served: true, watched: true, changes: 0 };
       if (found.mismatch) return (say("path_mismatch", changes.length), { served: true, watched: false, changes: changes.length });
-      if (owner() === null) return (say("team_form", changes.length), { served: true, watched: false, changes: changes.length });
+      if (!anyHandler(found.form)) return (say("team_form", changes.length), { served: true, watched: false, changes: changes.length });
       if (mine) {
         // Tex's own edit is the newest change to these rows: whatever waited for them is dropped, not woken.
         for (const { id } of changes) sql.exec("DELETE FROM ws_form_pending WHERE csv = ? AND row_id = ?", csv, id);

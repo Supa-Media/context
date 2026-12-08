@@ -12,6 +12,8 @@ import { LOAD_FAILED, failureLine, type RolloutStatus } from "../../encryption";
 import { confirmBox, esc, kpi, legend, panel, pill } from "../kit";
 import { S, render, setF, toast } from "../state";
 import type { ConsolePage } from "../types";
+import { radii } from "../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 type Home = "bucket" | "dual" | "object";
 /** A workspace's newest move. `stale`: running, and its last heartbeat is older than fifteen minutes, longer than any one copy page can run (the run was stopped). */
@@ -97,7 +99,7 @@ const REFUSED: Record<string, string> = {
 function refusedLine(move: LastMove) {
   if (move === null || (move.state !== "refused" && move.state !== "failed")) return "";
   const why = move.state === "failed" ? "the move failed" : (REFUSED[move.reason ?? ""] ?? move.reason ?? "refused");
-  return `<div class="sub" style="color:var(--warn);font-size:12.5px">Last try: ${esc(why)}</div>`;
+  return `<div class="sub" style="color:var(--warn);font-size:${typeScale.meta}px">Last try: ${esc(why)}</div>`;
 }
 
 const LOADING = '<div class="empty">Loading…</div>';
@@ -133,9 +135,9 @@ function movingPanel(d: StorageData | undefined) {
               : move?.state === "running"
                 ? `<span class="sub">${move.to === "dual" ? "Copying…" : "Switching…"}</span>`
                 : move?.state === "stale"
-                  ? `<div class="sub" style="color:var(--warn);font-size:12.5px">Stopped, try again</div><button class="ghost" data-act="again" data-id="${id}" data-to="${move.to}">Try again</button>`
+                  ? `<div class="sub" style="color:var(--warn);font-size:${typeScale.meta}px">Stopped, try again</div><button class="ghost" data-act="again" data-id="${id}" data-to="${move.to}">Try again</button>`
                   : move?.state === "incomplete"
-                    ? `<div class="sub" style="color:var(--warn);font-size:12.5px">Copied with gaps</div><button class="ghost" data-act="again" data-id="${id}" data-to="dual">Copy again</button>`
+                    ? `<div class="sub" style="color:var(--warn);font-size:${typeScale.meta}px">Copied with gaps</div><button class="ghost" data-act="again" data-id="${id}" data-to="dual">Copy again</button>`
                     : w.home === "dual" && move?.to === "dual" && (move.state === "failed" || move.state === "refused")
                       ? `${refusedLine(move)}<button class="ghost" data-act="again" data-id="${id}" data-to="dual">Copy again</button>`
                     : S.confirm === "mv" + w.workspaceId
@@ -179,7 +181,7 @@ function encryptionPanel(d: StorageData | undefined) {
     .filter((w) => w.state === "failed")
     .map(
       (w) =>
-        `<div class="row" style="margin-top:10px;padding:8px;border-radius:8px;background:var(--bad-wash)"><span style="flex:1">@${esc(w.slug)}: ${esc(failureLine(w.errorCode))}</span><button class="ghost" data-act="retry" data-id="${esc(w.workspaceId)}">Retry</button></div>`,
+        `<div class="row" style="margin-top:10px;padding:8px;border-radius:${radii.sm}px;background:var(--bad-wash)"><span style="flex:1">@${esc(w.slug)}: ${esc(failureLine(w.errorCode))}</span><button class="ghost" data-act="retry" data-id="${esc(w.workspaceId)}">Retry</button></div>`,
     )
     .join("");
   const paused = r.state === "paused";

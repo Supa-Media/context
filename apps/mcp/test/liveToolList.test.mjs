@@ -124,7 +124,9 @@ test("the full list stays compact", () => {
   // mail-threading plan's last step): the list stood at 19,126.
   // Raised to 19,900 on 2026-12-06 for `manage_members` (manage members: an owner lists a shared workspace's members,
   // changes a role, removes someone or takes an invitation back, Agent parity): the list stood at 19,617.
-  assert.ok(liveToolListSection(toolDefinitions()).length < 19_900);
+  // Raised to 20,300 on 2026-12-07 for `project_ids` (manage project_ids: the owner numbers every project with a stable
+  // id, asked for by Dev): the list stood at 20,015.
+  assert.ok(liveToolListSection(toolDefinitions()).length < 20_300);
 });
 
 /* -------------------------------------------------------------------------- */

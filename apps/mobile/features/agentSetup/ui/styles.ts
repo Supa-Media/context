@@ -85,7 +85,7 @@ const build = (colors: Colors, t: TypeScale) =>
     dot: {
       width: 20,
       height: 20,
-      borderRadius: 10,
+      borderRadius: radii.card,
       alignItems: "center",
       justifyContent: "center",
       marginTop: 1,

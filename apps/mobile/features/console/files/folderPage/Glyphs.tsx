@@ -2,9 +2,9 @@
  * The small marks a project row is read by: its priority, whose it is, and —
  * on a subtask — how far along it is.
  *
- * - **Priority** leads the row. Urgent is a small solid square in the ink
- *   colour with "!"; High, Medium and Low are three signal bars with three,
- *   two and one lit; no priority is a faint dash. No hue at all: red means
+ * - **Priority** leads the row. P0 is a small solid square in the ink
+ *   colour with "!"; P1 to P4 are three signal bars with three, two, one and
+ *   none lit; no priority is a faint dash. No hue at all: red means
  *   failure in this palette, and a list of red squares reads as a list of
  *   errors. Each carries its word for a screen reader.
  * - **A face** is a person's round face (`PersonFace`: their photo or
@@ -193,8 +193,8 @@ const makeStyles = (colors: Colors) =>
     barLit: { backgroundColor: colors.text2 },
     face: { alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" },
     person: { borderRadius: radii.pill, backgroundColor: colors.surface3 },
-    agent: { borderRadius: 7, backgroundColor: colors.chipFill, borderWidth: 1, borderColor: colors.line },
-    logo: { borderRadius: 7 },
+    agent: { borderRadius: radii.sm, backgroundColor: colors.chipFill, borderWidth: 1, borderColor: colors.line },
+    logo: { borderRadius: radii.sm },
     nobody: { borderRadius: radii.pill, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong },
     nobodyMark: { color: colors.chromeMuted },
     dot: { width: 15, height: 15, borderRadius: radii.pill, borderWidth: 1.5, overflow: "hidden", flexShrink: 0 },

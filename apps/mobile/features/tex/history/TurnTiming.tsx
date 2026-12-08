@@ -4,6 +4,7 @@ import { Pill } from "../../design/components/Pill";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { seconds, turnTimingView, type TimingRow, type TurnTimingSource, type TurnTimingView } from "./turnTiming";
+import { radii } from "../../design/tokens/radii";
 
 type Look = "page" | "file" | "phone";
 
@@ -146,5 +147,5 @@ const makeStyles = (colors: Colors) =>
     axis: { flex: 1, height: 16 },
     tick: { position: "absolute", top: 0, width: 40 },
     rawToggle: { alignSelf: "flex-start", paddingTop: 8 },
-    raw: { backgroundColor: colors.surface2, borderRadius: 8, padding: 10, marginTop: 4 },
+    raw: { backgroundColor: colors.surface2, borderRadius: radii.sm, padding: 10, marginTop: 4 },
   });

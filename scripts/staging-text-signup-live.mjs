@@ -104,11 +104,15 @@ export function convex(args, env) {
 
 /**
  * One simulated 1:1 on staging, for this check and the setup-steps check (`staging-about-you-live.mjs`): send a text,
- * read the thread, wait for Tex's answer, read a staging table, and wait for the number's account.
+ * read the thread, wait for Tex's answer, read a staging table, and wait for the number's account. `target` points it at
+ * a pull request's preview instead (`previewTarget` in `staging-about-you-live.mjs`): the simulator key that preview
+ * accepts, and the `convex data` flags that read its own deployment.
  */
-export function simulatorChat(env, origin, phone) {
-  const headers = { "content-type": "application/json", "x-simulator-key": simulatorKeyFor({ deployKey: env.CONVEX_DEPLOY_KEY, phone }) };
-  const table = (name) => convex(["data", name, "--limit", "200", "--order", "desc", "--format", "jsonLines"], env);
+export function simulatorChat(env, origin, phone, target = {}) {
+  const key = target.simulatorKey ?? simulatorKeyFor({ deployKey: env.CONVEX_DEPLOY_KEY, phone });
+  const dataFlags = target.dataFlags ?? [];
+  const headers = { "content-type": "application/json", "x-simulator-key": key };
+  const table = (name) => convex(["data", name, "--limit", "200", "--order", "desc", "--format", "jsonLines", ...dataFlags], env);
   const send = async (step, text) => {
     const response = await fetch(simulatorSendUrl(origin), { method: "POST", headers, body: JSON.stringify({ phone, text }) }).catch(() => {
       throw new StepError(`${step}: the simulator did not answer.`);

@@ -6,7 +6,9 @@ with no secret, and `.github/workflows/deploy-preview.yml` deploys that build
 with main's scripts (P-24). It is a Convex preview
 deployment, the gateway with fresh Durable Objects, and the router with the
 web app, all named `pr<N>`. It is seeded with five
-fictional personas and 41 notes, sends no texts or mail, and is deleted when
+fictional personas and 41 notes (plus one test user, "Signup Test", made with
+a fictional 555-01XX number and marked as one, so the console's "Test users"
+filter has someone to show), sends no texts or mail, and is deleted when
 the pull request closes. Why it is built this way is in
 [preview-environments](./decisions/testing/preview-environments.md); this page
 is the catalog of how it differs from production.
@@ -106,6 +108,12 @@ A preview is the quick way to iterate on a code change: open the pull request as
      session already asked for (`functions/emailProof:previewReissue`).
    It is a workflow, not a tool on the Context MCP, so production never holds
    the preview deploy key (`packages/sandbox/src/agent-sign-in.mjs`).
+6. Run the new-number setup check on a preview. Actions → About-you setup
+   live (preview), with the pull request's number and a scenario, takes fresh
+   fictional 555-01XX numbers through name-first sign-up, the about-you and
+   the Gmail step on that preview (`scripts/staging-about-you-live.mjs`). It
+   replaces the staging run for new numbers: since tex#445 staging Tex answers
+   only the staff test persona.
 
 ## Real, as in production
 

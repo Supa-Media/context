@@ -10,9 +10,9 @@
  *     estimate: M
  *
  * - **Priority** is a fixed scale, like the three status groups: `p0` to
- *   `p3`, said as Urgent, High, Medium and Low. Anything else is no priority
- *   rather than a guess. The words are the only thing the page ever shows;
- *   `p0` is how the file says it.
+ *   `p4`, shown as P0 to P4 (Dev, 2026-12-08, replacing both the Urgent to
+ *   Low words and a project's numeric rank). Anything else, a bare number
+ *   included, is no priority rather than a guess.
  * - **Owner** may name several. One is still the usual case and still one
  *   line; a list is read in order, and the first is the one a row shows.
  * - **Tags** are free words; kinds of work (bug, feature) are tags.
@@ -30,9 +30,9 @@
 import type { PropertyValue } from "../listBlock/model";
 import { mergeTags } from "../../../../../mcp/src/lists/inlineTags.js";
 
-export type Priority = 0 | 1 | 2 | 3;
+export type Priority = 0 | 1 | 2 | 3 | 4;
 
-const PRIORITY_WORDS: Readonly<Record<Priority, string>> = { 0: "Urgent", 1: "High", 2: "Medium", 3: "Low" };
+const PRIORITY_WORDS: Readonly<Record<Priority, string>> = { 0: "P0", 1: "P1", 2: "P2", 3: "P3", 4: "P4" };
 export const NO_PRIORITY = "No priority";
 
 type Properties = Readonly<Record<string, PropertyValue>>;
@@ -55,19 +55,10 @@ function words(value: PropertyValue | undefined, split: boolean): string[] {
   return out;
 }
 
-/** `p0`…`p3` in any case; null for none or anything else. */
+/** `p0`…`p4` in any case; null for none or anything else. */
 export function priorityOf(properties: Properties): Priority | null {
-  const match = /^p([0-3])$/i.exec(firstText(properties.priority));
+  const match = /^p([0-4])$/i.exec(firstText(properties.priority));
   return match === null ? null : (Number(match[1]) as Priority);
-}
-
-/**
- * A project's rank across all active projects, written `priority: 3` (1 is
- * the top; Seyi, 2026-12-04). Null for `p0`…`p3`, blank, or anything else.
- */
-export function rankOf(properties: Properties): number | null {
-  const match = /^#?([1-9]\d{0,3})$/.exec(firstText(properties.priority));
-  return match === null ? null : Number(match[1]);
 }
 
 /**
@@ -82,14 +73,14 @@ export function percentOf(properties: Properties): number | null {
   return value > 100 ? null : value;
 }
 
-/** Urgent, High, Medium, Low, or No priority. */
+/** P0 to P4, or No priority. */
 export function priorityWord(priority: Priority | null): string {
   return priority === null ? NO_PRIORITY : PRIORITY_WORDS[priority];
 }
 
-/** Urgent first, no priority last. */
+/** P0 first, no priority last. */
 export function comparePriority(a: Priority | null, b: Priority | null): number {
-  return (a ?? 4) - (b ?? 4);
+  return (a ?? 5) - (b ?? 5);
 }
 
 /**

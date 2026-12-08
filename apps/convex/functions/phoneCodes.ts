@@ -76,16 +76,14 @@ export async function smsKeys(ctx: ActionCtx) {
 export async function textCode(ctx: ActionCtx, phone: string): Promise<TwilioSendResult> {
   if (texCodesReady() && (await ctx.runQuery(internal.functions.phoneCodes.textsTex, { phone }))) {
     const code = newCode();
-    await ctx.runMutation(internal.functions.phoneCodes.issue, {
-      phone,
-      codeHash: await hashCode(phone, code),
-      expiresAt: Date.now() + CODE_LIFETIME_MS,
-    });
+    const codeHash = await hashCode(phone, code);
+    await ctx.runMutation(internal.functions.phoneCodes.issue, { phone, codeHash, expiresAt: Date.now() + CODE_LIFETIME_MS });
     const outcome = await textCodeFromTex(phone, code);
     console.log(JSON.stringify({ event: "sign_in_code_tex", outcome }));
     if (outcome === "sent") return { ok: true };
-    // Not sent from Tex's line: this code is withdrawn, so a code Verify sends instead is the one that checks.
-    await ctx.runMutation(internal.functions.phoneCodes.withdraw, { phone });
+    // Not sent from Tex's line: this code is withdrawn, so a code Verify sends instead is the one that checks. Only this
+    // attempt's code: a second sign-in that issued its own code meanwhile keeps it (Pass 19 F-9).
+    await ctx.runMutation(internal.functions.phoneCodes.withdraw, { phone, codeHash });
   }
   const sms = await smsKeys(ctx);
   if (sms === null) {
@@ -130,16 +128,16 @@ export const textsTex = internalQuery({
       .first()) !== null,
 });
 
-/** Drop the code kept for `phone`: Tex's line did not send it. */
+/** Drop the code `codeHash` kept for `phone`, and no other: Tex's line did not send it. */
 export const withdraw = internalMutation({
-  args: { phone: v.string() },
+  args: { phone: v.string(), codeHash: v.string() },
   returns: v.null(),
-  handler: async (ctx, { phone }) => {
+  handler: async (ctx, { phone, codeHash }) => {
     for (const row of await ctx.db
       .query("phoneCodes")
       .withIndex("by_phone", (q) => q.eq("phone", phone))
       .take(10)) {
-      await ctx.db.delete(row._id);
+      if (row.codeHash === codeHash) await ctx.db.delete(row._id);
     }
     return null;
   },

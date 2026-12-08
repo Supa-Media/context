@@ -20,16 +20,22 @@
  * Bounded, because a stranger can trigger the waitlist half: at most
  * `SIGNUP_ALERTS_PER_HOUR` alerts across the deployment. Past that the signup
  * still lands and is in the console; only the mail is skipped.
+ *
+ * Never for a test user (Dev, 2026-12-07: "get them out of my dashboards, and out of my emails";
+ * `lib/testAccounts.ts`): an account marked as one, or a waitlist row or account whose number is a fictional
+ * 555-01XX one, is mailed about to nobody. Asked when the alert is queued, and again when it is sent, so an account
+ * marked in between is not mailed about either.
  */
 
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { internalAction, internalQuery, type MutationCtx } from "../_generated/server";
+import { internalAction, internalQuery, type DatabaseReader, type MutationCtx } from "../_generated/server";
 import { isAdminEmail } from "./lib/admin";
 import { ownedPersonalWorkspace } from "./lib/accountSetup";
 import { validAppOrigin } from "./lib/invitationEmail";
 import { tryConsumeRateLimit } from "./lib/rateLimit";
+import { isFictionalPhone, isTestAccount } from "./lib/testAccounts";
 import { renderSignupAlert, type SignupAlertFacts } from "./lib/signupAlertEmail";
 
 export const SIGNUP_ALERTS_PER_HOUR = 60;
@@ -53,6 +59,13 @@ type Alert =
   | { kind: "waitlist"; waitlistId: Id<"waitlist"> }
   | { kind: "account" | "handle"; userId: Id<"users"> };
 
+/** Whether an alert is about a test user: a marked account, or a fictional number on the account or waitlist row. */
+async function aboutTestUser(db: DatabaseReader, alert: Alert): Promise<boolean> {
+  if (alert.kind === "waitlist") return isFictionalPhone((await db.get(alert.waitlistId))?.phone);
+  if (await isTestAccount(db, alert.userId)) return true;
+  return isFictionalPhone((await db.get(alert.userId))?.phone);
+}
+
 /**
  * Queue one alert, from inside the mutation that made the signup, so it is
  * sent only if the signup commits. Nobody subscribed means nothing scheduled
@@ -61,6 +74,10 @@ type Alert =
 export async function scheduleSignupAlert(ctx: MutationCtx, alert: Alert): Promise<void> {
   const anyone = await ctx.db.query("signupAlertSubscribers").first();
   if (anyone === null) return;
+  if (await aboutTestUser(ctx.db, alert)) {
+    console.log(JSON.stringify({ event: "signup_alert_skipped", kind: alert.kind, reason: "test_user" }));
+    return;
+  }
   const room = await tryConsumeRateLimit(ctx, {
     key: "signupAlerts",
     limit: SIGNUP_ALERTS_PER_HOUR,
@@ -92,6 +109,7 @@ export const facts = internalQuery({
     }),
   ),
   handler: async (ctx, { alert }) => {
+    if (await aboutTestUser(ctx.db, alert)) return null;
     let about: SignupAlertFacts;
     if (alert.kind === "waitlist") {
       const row = await ctx.db.get(alert.waitlistId);

@@ -4,22 +4,35 @@
  *
  * - `pull-requests.csv`: one row per pull request, keyed `<repo>#<number>`, with when it was opened, merged and
  *   deployed, the commit its merge made on the default branch, the lines it added and removed, and the kind from its
- *   `follow-up:<kind>` label (`follow_up`, for the follow-up fix rate; a label, never the body), and the branch it was
+ *   `follow-up:<kind>` label (`follow_up`, for the follow-up fix rate; a label, never the body), its `project:<id>`
+ *   labels (`project`, the projects it serves), and the branch it was
  *   opened from (`branch`, its head ref's name, clipped to 120 characters). Kept 400 days. A run reads the ones updated in the last three
  *   days, then carries the history back toward 90 days, a slice a run, by when they were opened. Kept rows opened before that window that still lack a merge commit are asked for it by number, the oldest 50 a run, until each has one.
  * - `deploys.csv`: one row per production deployment (an environment named production or prod), with its commit,
- *   when it started and finished, and how it ended. Kept 90 days.
+ *   when it started and finished, how it ended, and `run`: the Actions run that made it, from its status's log link,
+ *   or "none" when no Actions run did (another app's deploy), its `task`, and for a release deployment (task
+ *   "release", one a release run makes to say what it shipped) its `picks`: the main commits a cherry-picked tree
+ *   carries, from its payload. Kept 90 days.
  * - `workflow-runs.csv`: one row per finished Actions run, with its commit, on the repository's default branch, and every run of its
  *   production deploy workflows on any branch, since a deploy may run on a `prod-deploy/<sha>` branch of its own. Which
  *   workflows deploy to production is read from each repository's own workflow list by name (`githubDeploys.js`), so it
  *   works for any repository; their rows say `deploy` "yes", with the run's `attempt`, and each earlier attempt of a
  *   re-run deploy is a row of its own keyed `<run id>/<attempt>`, so a failed attempt counts even when the re-run passed.
- *   `count(github/workflow-runs.started where deploy = yes and conclusion = failure)` is the failed production deploys
- *   of every repository read. Kept 30 days: a busy repository runs thousands a week.
+ *   `count(github/workflow-runs.started where deploy = yes and conclusion = failure)` counts every failed production
+ *   deploy of every repository read. A failed deploy refused at its gate job (`GATE_JOBS`: Tex's "What this deploy
+ *   includes") says `refused` "yes", read once from the run's jobs; every other failed deploy says "no". Failed deploys
+ *   are that count `and refused != yes`, and refused ones a count of their own `where refused = yes`. Kept 30 days: a busy repository runs thousands a week.
  *
  * `deployed` is when the first production release that ships the pull request's merge finished successfully, so
- * "open to live" is `deployed - opened`. A release is a successful run of the production deploy workflow, or a
- * deployment GitHub still says succeeded; it ships the commit it deployed and every commit before it on the default
+ * "open to live" is `deployed - opened`. A release is a successful run of the top-level release workflow
+ * (`RELEASE_WORKFLOW_NAMES`), or a deployment GitHub still says succeeded that one of its runs made, or that no
+ * Actions run made. Any job that names an environment makes a deployment there, so a replay, nightly or benchmark
+ * workflow that borrows the production environment's secrets is no release (Tex Worker, 2026-12-08: Tex pull requests
+ * read live about 10 minutes after merge); a deployment kept before `run` was read is none either, since its deploy
+ * run, kept beside it, already counts. A release run's head and its job deployments are only main's head when it
+ * was dispatched, which may be ahead of what it shipped, so a run that made a release deployment is read from that
+ * deployment alone: it ships its ref (the target) and every commit before it, or for a fast-lane tree cherry-picked
+ * onto production (Tex, tex#678) exactly its picks and nothing merged before them. It ships the commit it deployed and every commit before it on the default
  * branch. Pull requests are squash-merged, so a release's commit is some pull request's merge commit, and the release
  * ships every pull request merged at or before that one. A release is matched by its commit, never by when it
  * started: a deploy that starts after a merge may still be shipping an older commit (2026-11-26: 104 of 573 pull
@@ -41,7 +54,7 @@
 import { cellText } from "../../sheets/csv.js";
 import { appJson } from "./appFetch.js";
 import { GITHUB_API, REACH_AGAIN, githubAppOf, githubHeaders, installationRepos, installationToken, withinReach } from "./githubApp.js";
-import { deployWorkflows, earlierAttempts } from "./githubDeploys.js";
+import { deployWorkflows, earlierAttempts, markRefused } from "./githubDeploys.js";
 
 const NAME = "GitHub";
 const DAY_MS = 86_400_000;
@@ -53,8 +66,16 @@ export const MAX_REPOS = 10;
 export const MERGE_BACKFILL_PER_RUN = 50;
 const MAX_PAGES = 10;
 const PRODUCTION = ["production", "Production", "prod", "Prod"];
-/** The release workflow by the name a run row keeps, so its successful run fills a pull request's `deployed`. */
-const DEPLOY_WORKFLOW_NAMES = new Set(["Deploy to Production"]);
+/**
+ * The top-level release workflow, by the name a run row keeps: its successful run, or a deployment one of its jobs
+ * made, fills a pull request's `deployed`. The row keeps the run's name, which a workflow's `run-name` may extend, so
+ * the name is matched as a prefix: Tex's fast lane runs as "Deploy to Production (fast lane)" (Bug Basher, 2026-12-08). Other production deploy workflows (`deploy` "yes") are counted as deploys
+ * but release nothing alone: Tex's "Deploy Tex Lab Runner (production)" is dispatched from main to update its runner
+ * only and ships no Worker (Tex Worker, 2026-12-08). A component deploy Deploy to Production calls runs inside the
+ * caller's run, so its deployment names the caller's run id and counts.
+ */
+const RELEASE_WORKFLOW_NAMES = Object.freeze(["Deploy to Production"]);
+const isRelease = (workflow) => RELEASE_WORKFLOW_NAMES.some((name) => workflow === name || String(workflow ?? "").startsWith(`${name} `));
 /** The branch a deploy runs on names its commit, so a run kept before `sha` was read still says what it shipped. */
 const DEPLOY_BRANCH = "prod-deploy/";
 
@@ -68,23 +89,24 @@ export const GITHUB_SETS = Object.freeze([
     key: "id",
     date: "opened",
     keepDays: 400,
-    columns: Object.freeze([text("id"), text("repo"), number("number"), text("title"), text("author"), date("opened"), date("merged"), date("deployed"), number("lines_added"), number("lines_removed"), text("merge_commit"), text("follow_up"), text("branch")]),
-    added: Object.freeze(["merge_commit", "follow_up", "branch"]),
+    columns: Object.freeze([text("id"), text("repo"), number("number"), text("title"), text("author"), date("opened"), date("merged"), date("deployed"), number("lines_added"), number("lines_removed"), text("merge_commit"), text("follow_up"), text("branch"), text("project")]),
+    added: Object.freeze(["merge_commit", "follow_up", "branch", "project"]),
   }),
   Object.freeze({
     dataset: "deploys",
     key: "id",
     date: "started",
     keepDays: 90,
-    columns: Object.freeze([text("id"), text("repo"), text("sha"), text("environment"), date("started"), date("finished"), text("status")]),
+    columns: Object.freeze([text("id"), text("repo"), text("sha"), text("environment"), date("started"), date("finished"), text("status"), text("run"), text("task"), text("picks")]),
+    added: Object.freeze(["run", "task", "picks"]),
   }),
   Object.freeze({
     dataset: "workflow-runs",
     key: "id",
     date: "started",
     keepDays: 30,
-    columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha"), number("attempt"), text("deploy")]),
-    added: Object.freeze(["sha", "attempt", "deploy"]),
+    columns: Object.freeze([text("id"), text("repo"), text("workflow"), text("branch"), date("started"), date("finished"), text("conclusion"), text("sha"), number("attempt"), text("deploy"), text("refused")]),
+    added: Object.freeze(["sha", "attempt", "deploy", "refused"]),
   }),
 ]);
 
@@ -109,6 +131,19 @@ export function followUpOf(pr) {
   return label === undefined ? "" : clip(label.slice(FOLLOW_UP.length).trim().toLowerCase(), 40);
 }
 
+/** A label `project:<id>` names a project the pull request serves (Context's is `scripts/pr-project.mjs`). */
+const PROJECT = "project:";
+
+/**
+ * The projects a pull request's `project:` labels name, comma-separated (`SUPA-12, SUPA-40`, `none`, `unstated`), or ""
+ * when it has none. A label is metadata: no body is read.
+ */
+export function projectOf(pr) {
+  const names = Array.isArray(pr?.labels?.nodes) ? pr.labels.nodes.map((node) => String(node?.name ?? "")) : [];
+  const ids = names.filter((name) => name.toLowerCase().startsWith(PROJECT)).map((name) => name.slice(PROJECT.length).trim()).filter(Boolean);
+  return clip([...new Set(ids)].join(", "), 200);
+}
+
 /**
  * `mergeSha` is the pull request's REST `merge_commit_sha`: a string, `null` when GitHub names none, or `undefined`
  * when this run did not reach it, which leaves a merged row's `merge_commit` empty so a later run reads it again.
@@ -131,6 +166,7 @@ export function pullRequestRow(repo, pr, mergeSha = undefined) {
     merge_commit: iso(pr.mergedAt) === "" ? "" : mergeCommitOf(mergeSha),
     follow_up: followUpOf(pr),
     branch: clip(pr.headRefName, 120),
+    project: projectOf(pr),
   };
 }
 
@@ -138,6 +174,32 @@ export function pullRequestRow(repo, pr, mergeSha = undefined) {
 function mergeCommitOf(mergeSha) {
   if (mergeSha === undefined) return "";
   return clip(mergeSha, 40) || "none";
+}
+
+/** The Actions run a deployment status's log link names (`…/actions/runs/<id>/job/<job>`), or "none". */
+const ACTIONS_RUN = /\/actions\/runs\/(\d+)(?:[/?#]|$)/;
+const runOfStatus = (status) => ACTIONS_RUN.exec(String(status?.logUrl ?? ""))?.[1] ?? "none";
+/** A release deployment's task: one the release run makes itself to say what it shipped (its ref is the target). */
+export const RELEASE_TASK = "release";
+/** The most picks a release deployment's row keeps. */
+export const MAX_PICKS = 20;
+const FULL_SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * The main commits a release deployment's payload says it cherry-picked (`{"picks": [sha, ...]}`), space-separated, or
+ * "" for one that shipped its target in order. Only full lowercase shas are kept; anything else in the payload is not.
+ */
+export function picksOf(payload) {
+  let parsed = payload;
+  if (typeof payload === "string") {
+    try {
+      parsed = JSON.parse(payload);
+    } catch {
+      return "";
+    }
+  }
+  const picks = Array.isArray(parsed?.picks) ? parsed.picks : [];
+  return [...new Set(picks.map((sha) => String(sha).trim().toLowerCase()).filter((sha) => FULL_SHA.test(sha)))].slice(0, MAX_PICKS).join(" ");
 }
 
 export function deployRow(repo, node) {
@@ -154,6 +216,9 @@ export function deployRow(repo, node) {
     started,
     finished: ended ? iso(node.latestStatus?.createdAt) : "",
     status: clip(state, 20),
+    run: runOfStatus(node.latestStatus),
+    task: clip(node.task, 40),
+    picks: String(node.task ?? "") === RELEASE_TASK ? picksOf(node.payload) : "",
   };
 }
 
@@ -173,6 +238,7 @@ export function workflowRunRow(repo, run, deploy = false) {
     sha: clip(run.head_sha, 40),
     attempt: Number.isInteger(run.run_attempt) ? String(run.run_attempt) : "",
     deploy: deploy ? "yes" : "",
+    refused: "",
   };
 }
 
@@ -297,7 +363,7 @@ export async function mergeShas({ fetcher, token, repo, numbers }) {
 
 /** Production deployments created since `sinceMs`, newest first. */
 async function deployments({ fetcher, token, repo, sinceMs }) {
-  const query = `query($owner:String!,$name:String!,$envs:[String!],$after:String){repository(owner:$owner,name:$name){deployments(first:100,after:$after,environments:$envs,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId commitOid environment createdAt latestStatus{state createdAt}} pageInfo{hasNextPage endCursor}}}}`;
+  const query = `query($owner:String!,$name:String!,$envs:[String!],$after:String){repository(owner:$owner,name:$name){deployments(first:100,after:$after,environments:$envs,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId commitOid environment createdAt task payload latestStatus{state createdAt logUrl}} pageInfo{hasNextPage endCursor}}}}`;
   const rows = [];
   let after = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -347,9 +413,10 @@ const runSha = (run) => run.sha || (String(run.branch ?? "").startsWith(DEPLOY_B
  * `deployed` for each merged pull request: when the first production release of its repository that ships its merge
  * finished. A release ships a pull request when its commit is the merge commit of one merged at or after it (`known`
  * holds every pull request whose merge commit places a release; by default `pulls`). A release is a successful run of
- * the deploy workflow, or a deployment still marked success. A row that already has a time is checked again once the
- * releases read reach back to its merge, so a time filled wrong is corrected; one merged before them keeps what it
- * had. Answers the rows it filled or changed.
+ * the release workflow (`RELEASE_WORKFLOW_NAMES`), or a deployment still marked success that such a run made, or that
+ * no Actions run made (`run` "none"). A row that already has a time is checked again once the releases read reach
+ * back to its merge, so a time filled wrong is corrected, and emptied when no release ships its known merge commit;
+ * one merged before them keeps what it had. Answers the rows it filled or changed.
  */
 export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
   const mergedAt = new Map();
@@ -359,16 +426,30 @@ export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
     if (sha.length === 12 && Number.isFinite(at)) mergedAt.set(`${pull.repo} ${sha}`, at);
   }
   const byRepo = new Map();
-  const add = (repo, sha, started, finished) => {
+  const add = (repo, sha, started, finished, picks = "") => {
     const at = Date.parse(started);
     const done = Date.parse(finished);
     if (!Number.isFinite(at) || !Number.isFinite(done)) return;
     const list = byRepo.get(repo) ?? [];
-    list.push({ started: at, done, finished, ships: mergedAt.get(`${repo} ${short(sha)}`) ?? Number.NaN });
+    const picked = picks === "" ? null : new Set(picks.split(" ").map(short));
+    list.push({ started: at, done, finished, picked, ships: mergedAt.get(`${repo} ${short(sha)}`) ?? Number.NaN });
     byRepo.set(repo, list);
   };
-  for (const deploy of deploys) if (deploy.status === "success") add(deploy.repo, deploy.sha, deploy.started, deploy.finished);
-  for (const run of runs) if (run.conclusion === "success" && DEPLOY_WORKFLOW_NAMES.has(run.workflow)) add(run.repo, runSha(run), run.started, run.finished);
+  // A run id is its repository's own: a deployment names a run of the repository it was made in.
+  const runKey = (repo, id) => `${repo} ${String(id).split("/")[0]}`;
+  const releaseRuns = new Set(runs.filter((run) => isRelease(run.workflow)).map((run) => runKey(run.repo, run.id)));
+  const released = (deploy) => deploy.run === "none" || releaseRuns.has(runKey(deploy.repo, deploy.run));
+  // A release run that made a release deployment said what it shipped: its ref (the target) or, for a tree, its picks.
+  // Its head commit and its other deployments are only main's head when it was dispatched, so they ship nothing. A
+  // release deployment counts when GitHub has since marked it inactive too, from when it was made (once its deploys
+  // were done): a later deployment to the environment supersedes it, which takes nothing back.
+  const isReleaseDeploy = (deploy) => deploy.task === RELEASE_TASK && deploy.run !== "none" && releaseRuns.has(runKey(deploy.repo, deploy.run)) && ["success", "inactive"].includes(deploy.status);
+  const said = new Set(deploys.filter(isReleaseDeploy).map((deploy) => runKey(deploy.repo, deploy.run)));
+  for (const deploy of deploys) {
+    if (isReleaseDeploy(deploy)) add(deploy.repo, deploy.sha, deploy.started, deploy.started, deploy.picks ?? "");
+    else if (deploy.status === "success" && released(deploy) && !said.has(runKey(deploy.repo, deploy.run))) add(deploy.repo, deploy.sha, deploy.started, deploy.finished);
+  }
+  for (const run of runs) if (run.conclusion === "success" && isRelease(run.workflow) && !said.has(runKey(run.repo, run.id))) add(run.repo, runSha(run), run.started, run.finished);
   for (const list of byRepo.values()) list.sort((a, b) => a.started - b.started);
   const filled = [];
   for (const pull of pulls) {
@@ -377,8 +458,11 @@ export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
     const releases = byRepo.get(pull.repo) ?? [];
     if (pull.deployed !== "" && !(releases.length > 0 && merged >= releases[0].started)) continue;
     let first = null;
-    for (const release of releases) if (release.ships >= merged && (first === null || release.done < first.done)) first = release;
+    const ships = (release) => (release.picked === null ? release.ships >= merged : release.picked.has(short(pull.merge_commit)));
+    for (const release of releases) if (ships(release) && (first === null || release.done < first.done)) first = release;
     if (first && first.finished !== pull.deployed) filled.push({ ...pull, deployed: first.finished });
+    // A time no release read accounts for came from one that was none (a replay's deployment): the pull request is not live yet.
+    else if (!first && pull.deployed !== "" && short(pull.merge_commit).length === 12) filled.push({ ...pull, deployed: "" });
   }
   return filled;
 }
@@ -526,6 +610,17 @@ export async function readGithub({ kept, spans = {}, sheets = {}, now, fetcher, 
       if (cellOf(row.deploy) !== "" || !deployNames.has(cellOf(row.workflow)) || readIds.has(cellOf(row.id))) continue;
       out["workflow-runs"].rows.push({ ...runOfSheet(row), deploy: "yes" });
     }
+    // A failed deploy refused at its gate says `refused` "yes", read once from its jobs: a row read again keeps what
+    // was found, and a kept failed deploy not yet looked at is read now (`markRefused`).
+    // A run re-run since is a new attempt, and is read again.
+    const keptRefused = new Map(keptRuns.map((row) => [`${cellOf(row.id)} ${cellOf(row.attempt)} ${cellOf(row.conclusion)}`, cellOf(row.refused)]));
+    const repoRows = out["workflow-runs"].rows.filter((row) => row.repo === repo);
+    for (const row of repoRows) if (!row.refused) row.refused = keptRefused.get(`${row.id} ${row.attempt} ${row.conclusion}`) ?? "";
+    const inRun = new Set(repoRows.map((row) => row.id));
+    const unread = keptRuns.filter((row) => !inRun.has(cellOf(row.id)) && cellOf(row.refused) === "" && cellOf(row.deploy) === "yes" && cellOf(row.conclusion) === "failure").map(runOfSheet);
+    const refused = await markRefused({ fetcher, token: minted.token, repo, rows: [...repoRows, ...unread], said: NAME });
+    if (!refused.ok) return failedOf(refused);
+    out["workflow-runs"].rows.push(...unread.filter((row) => row.refused !== ""));
   }
   // A pull request read now, or kept from before, gets `deployed` from any release read now or kept.
   // A pull request read again keeps the `deployed` it already had unless the releases kept reach back to its merge.

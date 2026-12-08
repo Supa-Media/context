@@ -5,6 +5,7 @@ import { fonts, texChatType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { chatBlocks, type ChatBlock, type ChatInline } from "./appChatMarkdown";
 import { textPieces } from "./appChatText";
+import { radii } from "../../design/tokens/radii";
 
 /** Opens an `https:` link in a new tab. Nothing else in the chat is tappable. */
 function openLink(href: string): void {
@@ -228,7 +229,7 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 10,
       borderWidth: 1,
       borderColor: colors.line,
-      borderRadius: 10,
+      borderRadius: radii.card,
       backgroundColor: colors.surface2,
     },
     cardText: { flex: 1, minWidth: 0 },

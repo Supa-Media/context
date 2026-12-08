@@ -6,6 +6,7 @@ import type { TexPageState } from "./useTexPage";
 import type { MachineAsk } from "./texMachineTypes";
 import { askFacts } from "./texMachineFormat";
 import { Button, ButtonRow } from "./TexMachineParts";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * The owner's approval card (design screen 5, `05-approval`): someone else's
@@ -106,7 +107,7 @@ const makeStyles = (colors: Colors) =>
       marginBottom: 16,
       borderWidth: 1,
       borderColor: colors.warnBorder,
-      borderRadius: 12,
+      borderRadius: radii.card,
       backgroundColor: colors.surface,
     },
     text: { flex: 1, minWidth: 0, gap: 8 },

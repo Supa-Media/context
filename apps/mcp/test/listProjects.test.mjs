@@ -1,9 +1,10 @@
 /**
  * Folder lists of projects: `rows: projects`, `group`, `as: board`.
  *
- * A project is anything with a `status`: a note, or a folder whose front note
- * has one. Its sub-projects are found the same way one level down, and never
- * deeper. See `src/lists/projects.js` and `docs/decisions/folder-lists.md`.
+ * A project is anything with a project id (`id: SUPA-12`; Dev, 2026-12-07,
+ * part 4 of SUPA-182): a note, or a folder whose front note has one. Its
+ * sub-projects are the notes and folders with a status one level down, and
+ * never deeper. See `src/lists/projects.js` and `docs/decisions/folder-lists.md`.
  *
  * ## Sabotage record
  *
@@ -18,6 +19,8 @@
  *    progress check.
  * 4. **`compareGroups` dropping the lifecycle order** — 2 failed, both group
  *    orders.
+ * 5. **Top-level projects found by status again** — 4 failed: a status with
+ *    no id became a project, the count, a group and the limit.
  */
 
 import {
@@ -33,7 +36,7 @@ const note = (path, updatedAt, properties = {}, heading) => ({ path, updatedAt, 
 
 const NOTES = [
   // A folder project with sub-projects: two notes and a folder.
-  note("1-projects/web/overview.md", 100, { status: "active", owner: "Nora" }, "Website folder"),
+  note("1-projects/web/overview.md", 100, { id: "SUPA-1", status: "active", owner: "Nora" }, "Website folder"),
   note("1-projects/web/renderer.md", 400, { status: "done", owner: "Nora" }, "Public renderer"),
   note("1-projects/web/members.md", 200, { status: "active", owner: "Nora's Codex" }),
   note("1-projects/web/list-block/overview.md", 150, { status: "planned", owner: "any agent" }),
@@ -42,14 +45,16 @@ const NOTES = [
   note("1-projects/web/.context/cache.md", 5000, { status: "active" }),
   // Front note order: overview beats README.
   note("1-projects/domains/README.md", 50, { status: "done" }),
-  note("1-projects/domains/overview.md", 60, { status: "paused", owner: "Tess", title: "Custom domains" }),
+  note("1-projects/domains/overview.md", 60, { id: "SUPA-2", status: "paused", owner: "Tess", title: "Custom domains" }),
   // A one-note project.
-  note("1-projects/incident.md", 700, { status: "done", owner: "Nora" }),
+  note("1-projects/incident.md", 700, { id: "SUPA-3", status: "done", owner: "Nora" }),
   // Not projects: a folder with no front note, a note with no status, plumbing.
   note("1-projects/backlog/thing.md", 800, { status: "active" }),
   note("1-projects/idea.md", 300, {}),
   note("1-projects/.context/hidden/overview.md", 999, { status: "active" }),
-  note("1-projects/untitled/overview.md", 10, { status: "Active" }),
+  note("1-projects/untitled/overview.md", 10, { id: "SUPA-4", status: "Active" }),
+  // A status with no id: not a project until it gets one.
+  note("1-projects/stray.md", 20, { status: "active" }),
   note("1-projects/README.md", 5, {}),
   note("elsewhere/x/overview.md", 1000, { status: "active" }),
 ];
@@ -76,10 +81,11 @@ export async function runProjectListChecks(check) {
   {
     const { rows, total } = selectListRows(cfg("show: owner, updated"), NOTES, { selfPath: "1-projects/README.md" });
     const titles = rows.map((row) => row.title);
-    check("a folder whose front note has a status is a project", titles.includes("Website folder"));
-    check("a note with a status is a project", titles.includes("incident"));
+    check("a folder whose front note has an id is a project", titles.includes("Website folder"));
+    check("a note with an id is a project", titles.includes("incident"));
     check("a folder with no front note is not a project", !titles.includes("backlog") && !titles.includes("thing"));
     check("a note with no status is not a project", !titles.includes("idea"));
+    check("a status with no id is not a project", !titles.includes("stray"));
     check("plumbing is never a project", !rows.some((row) => row.path.includes(".context")));
     check("another folder's projects are not listed", !rows.some((row) => row.path.startsWith("elsewhere/")));
     check("exactly the four projects are counted", total === 4 && rows.length === 4);

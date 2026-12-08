@@ -173,7 +173,7 @@ const makeStyles = (colors: Colors) =>
     chipBody: { flexDirection: "row", alignItems: "center", gap: space.x1, height: 24, paddingLeft: space.x2, paddingRight: 2 },
     chipText: { color: colors.accentText },
     value: { color: colors.accentText, fontWeight: "600" },
-    x: { width: 20, height: 20, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+    x: { width: 20, height: 20, alignItems: "center", justifyContent: "center", borderRadius: radii.card },
     add: {
       height: 26,
       justifyContent: "center",

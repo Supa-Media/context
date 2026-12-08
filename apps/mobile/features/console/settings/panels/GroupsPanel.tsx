@@ -365,7 +365,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     gap: 2,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: radii.sm,
     borderWidth: 1,
     backgroundColor: colors.sharedWash,
     borderColor: colors.sharedText,

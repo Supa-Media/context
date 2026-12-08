@@ -189,7 +189,7 @@ function pillToneOf(tone: Tone): PillTone {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     dots: { flexDirection: "row", gap: 6, marginLeft: "auto" },
-    dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5, borderColor: colors.accent },
+    dot: { width: 12, height: 12, borderRadius: radii.sm, borderWidth: 1.5, borderColor: colors.accent },
     dotUsed: { backgroundColor: colors.accent },
     dotLocked: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
     field: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

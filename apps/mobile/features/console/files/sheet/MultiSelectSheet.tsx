@@ -115,7 +115,7 @@ const makeStyles = (colors: Colors) =>
     titles: { flex: 1, gap: 2 },
     title: { color: colors.text, fontWeight: "600" },
     muted: { color: colors.muted },
-    done: { height: 34, paddingHorizontal: space.x3, borderRadius: 10, justifyContent: "center" },
+    done: { height: 34, paddingHorizontal: space.x3, borderRadius: radii.card, justifyContent: "center" },
     doneText: { fontWeight: "600" },
     field: {
       height: 44,
@@ -127,7 +127,7 @@ const makeStyles = (colors: Colors) =>
       backgroundColor: colors.ground,
       marginBottom: space.x3,
     } as object,
-    group: { borderRadius: 14, backgroundColor: colors.ground, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
+    group: { borderRadius: radii.tile, backgroundColor: colors.ground, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
     row: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4 },
     rule: { borderTopWidth: 1, borderColor: colors.line },
     check: { marginLeft: "auto", color: colors.accentText, fontWeight: "600" },

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { useColors, useThemedStyles, type Colors, type Shadows } from "../../../design/theme";
+import { radii } from "../../../design/tokens/radii";
 
 export interface PickOption<K extends string> {
   key: K;
@@ -100,7 +101,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       gap: 6,
       paddingHorizontal: 12,
       paddingVertical: 6,
-      borderRadius: 999,
+      borderRadius: radii.pill,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,
@@ -115,7 +116,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       marginTop: 4,
       minWidth: 170,
       paddingVertical: 4,
-      borderRadius: 10,
+      borderRadius: radii.card,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,

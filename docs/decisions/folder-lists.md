@@ -61,15 +61,19 @@ the note.
 
 ## A project is anything with a status
 
+**Now an id makes a project** (Dev, 2026-12-07, SUPA-182 part 4; the heading
+keeps its words for links): `id: SUPA-12` in its front matter, wherever it
+sits ([project-ids](./app-and-console/project-ids.md)).
+
 `rows: projects` turns a list's rows into projects, and there is no project
 type behind it. A note directly in the listed folder is a project when its
-frontmatter has a `status`; a folder is one when its front note does, the
-first of `about.md`, `overview.md`, `index.md` and `README.md` that exists. A folder
+frontmatter has an id; a folder is one when its front note does, the first of
+`about.md`, `overview.md`, `index.md` and `README.md` that exists. A folder
 project's name is its front note's `title`, then its first heading, then the
 folder name, and its `updated` is the newest save anywhere inside it.
 
-Sub-projects are found the same way one level down, and nowhere deeper, so a
-list is at most two levels. A team with many projects needs one level of
+Sub-projects are the notes and folders with a `status` one level down, and
+nowhere deeper, so a list is at most two levels. A team with many projects needs one level of
 breakdown to stay legible; an unbounded tree turns a list back into the file
 tree it was meant to summarise. A filter keeps a parent when it or any child
 matches and carries only the matching children, so "owner is me" shows my
@@ -89,8 +93,8 @@ does not reach (`apps/mobile/__tests__/listBoard.test.ts`).
 
 A "simplification" to a project type, a projects database, or a tag would
 cost the thing this rests on: a project stays a note or folder any other tool
-can read and move. `apps/mcp/test/listProjects.test.mjs` fails if a folder
-with no front note becomes a project, if plumbing bumps a project's
+can read and move. `apps/mcp/test/listProjects.test.mjs` fails if a status
+with no id becomes a project, if a folder with no front note becomes a project, if plumbing bumps a project's
 `updated`, or if progress counts only the shown sub-projects.
 
 ## A list changes one line of a note, the same way any save does
@@ -403,15 +407,18 @@ Decided by the owner on 2026-09-28, with the same rule as statuses: each is a
 frontmatter line anybody can write by hand, and the page draws what the line
 says rather than keeping a second copy.
 
-- **Priority is a fixed scale**, `priority: p0` to `p3`, said as Urgent, High,
-  Medium and Low (and "No priority"), like the three status groups: the product's
-  opinion, not a folder's list. The UI never says `p0`. It leads each row as a
-  glyph with no hue — an ink square with "!" for Urgent, three signal bars
-  with three, two or one lit, a faint dash for none — because red means
+- **Priority is a fixed scale**, `priority: p0` to `p4`, shown as P0 to P4
+  (and "No priority"), like the three status groups: the product's opinion,
+  not a folder's list. It was `p0` to `p3` said as Urgent, High, Medium and
+  Low until Dev, 2026-12-08 ("we should probably just have priorities,
+  P0-P4"), which also replaced a project's numeric rank
+  ([projects-list](./app-and-console/projects-list.md)). It leads each row as
+  a glyph with no hue — an ink square with "!" for P0, three signal bars with
+  three, two, one or none lit, a faint dash for none — because red means
   failure in this palette. Rows run by priority, then newest, inside each
-  group. Anything that is not `p0`–`p3` is no priority, never a guess.
+  group. Anything that is not `p0`–`p4` is no priority, never a guess.
   **For a writer the glyph is a button** (the owner, 2026-09-28: "I also cant
-  inline edit the priority anymore?"): it opens the five choices, each with
+  inline edit the priority anymore?"): it opens the six choices, each with
   its glyph, and the choice is the row's own write (`choose`), said with an
   Undo. A member sees the glyph alone. Status and owner stay one-press values
   on the row too.

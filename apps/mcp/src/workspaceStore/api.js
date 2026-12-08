@@ -165,7 +165,11 @@ export function workspaceClient(env, workspaceId) {
       list: async ({ scope, groups = [], audience = "member", userId = null }) => await ask("ws.trash.list", { scope, groups, audience, ...(userId ? { userId } : {}) }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
-    bugs: { route: async (body) => await ask("ws.bugs.route", body), failed: async (body) => await ask("ws.bugs.failed", body) },
+    bugs: {
+      route: async (body) => await ask("ws.bugs.route", body),
+      failed: async (body) => await ask("ws.bugs.failed", body),
+      holder: async (body) => await ask("ws.bugs.holder", body),
+    },
     // A sheet's save handed over for form wakes, and a Tex session's mark on one (`formRows.js`, `forms/wakeFeed.js`).
     form: {
       saved: async ({ path, etag = null, text, own = false, workspaceKind = null }) => await ask("ws.form.saved", { path, etag, text, own: own === true, ...(workspaceKind ? { workspaceKind } : {}) }),
@@ -224,7 +228,7 @@ export function workspaceClient(env, workspaceId) {
     botsClose: async ({ bot, path, where = null, reason = null, scope, groups = [], audience = "member", userId = null }) => await ask("ws.bots.close", { bot, path, ...(where ? { where } : {}), ...(reason ? { reason } : {}), scope, groups, audience, ...(userId ? { userId } : {}) }),
     // A reader's comment items, a mention check, Subscribe or Mute, an item answered (`workspaceStore/serveComments.js`).
     comments: async (action, fields) => {
-      if (!["inbox", "check", "follow", "answer", "read", "email"].includes(action)) throw new Error("not a comments call");
+      if (!["inbox", "check", "follow", "answer", "read", "email", "maker"].includes(action)) throw new Error("not a comments call");
       return await ask(`ws.comments.${action}`, fields);
     },
     // A comment email's one-tap link (`workspaceStore/commentEmailLinks.js`), checked by the object: no reader at all.

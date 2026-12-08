@@ -44,14 +44,19 @@ export function PanelHead({
   const colors = useColors();
   return (
     <View style={styles.crumb} testID="task-panel-crumb">
-      {onBack === undefined ? null : (
-        <Pressable onPress={onBack} role="button" accessibilityLabel="Back to the list" hitSlop={6} testID="task-panel-back">
-          <Icon name="chevronLeft" size={13} color={colors.chromeMuted} />
+      {/* On a phone the panel is the whole page: one way back, "‹ Projects" (the approved mock), and no ✕ beside it. */}
+      {onBack === undefined ? (
+        <Text variant="treeMeta" numberOfLines={1} style={[styles.muted, styles.shrink]}>
+          {where}
+        </Text>
+      ) : (
+        <Pressable onPress={onBack} role="button" accessibilityLabel="Back to the list" hitSlop={8} style={styles.back} testID="task-panel-back">
+          <Icon name="chevronLeft" size={13} color={colors.accent} />
+          <Text variant="treeMeta" numberOfLines={1} style={styles.backWords}>
+            {where}
+          </Text>
         </Pressable>
       )}
-      <Text variant="treeMeta" numberOfLines={1} style={[styles.muted, styles.shrink]}>
-        {where}
-      </Text>
       {parent === null ? null : (
         <>
           <Text variant="treeMeta" style={styles.muted}>
@@ -68,7 +73,7 @@ export function PanelHead({
       {/* In place of the list on a phone, the panel already is the whole page: Back, not Expand. */}
       {onBack === undefined ? <HeadButton icon="expand" label="Expand" word="Expand" onPress={onExpand} testID="task-panel-expand" /> : null}
       {onNewTab === null ? null : <HeadButton icon="openTab" label="Open in new tab" word="New tab" onPress={onNewTab} testID="task-panel-new-tab" />}
-      <HeadButton icon="close" label="Close" onPress={onClose} testID="task-panel-close" />
+      {onBack === undefined ? <HeadButton icon="close" label="Close" onPress={onClose} testID="task-panel-close" /> : null}
     </View>
   );
 }
@@ -118,6 +123,8 @@ const makeStyles = (colors: Colors) =>
     push: { flexGrow: 1 },
     shrink: { flexShrink: 1, minWidth: 0 },
     muted: { color: colors.chromeMuted },
+    back: { flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 1, minWidth: 0 },
+    backWords: { color: colors.accent, flexShrink: 1 },
     link: { color: colors.chromeMuted, textDecorationLine: "underline" },
     button: {
       flexDirection: "row",

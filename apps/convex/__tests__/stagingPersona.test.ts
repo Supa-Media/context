@@ -83,6 +83,10 @@ describe("the staging texting secret", () => {
     // A body that names the persona in some other key is refused now, because the route would not have read it.
     expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
     expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/end", { userId: persona, job: "heartbeat" }, STAGING_SECRET));
+    // Tex's form wake asks for a grant by the persona's personal workspace id, which the route reads as its owner.
+    expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/grant", { userId: "ws_persona", job: "heartbeat" }, STAGING_SECRET));
+    // Another workspace's id is still refused.
+    expect(await postOn(t, "/agent-texts/jobs/grant", { userId: "ws_someone", job: "heartbeat" }, STAGING_SECRET)).toBe(403);
   });
 });
 
@@ -152,6 +156,18 @@ describe("staging reaches only the staging test account", () => {
     expect(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123", userId: "someone_else" }, STAGING_SECRET)).toBe(403);
     // The test account's own fictional phone still passes the door.
     expect([401, 403]).not.toContain(await postOn(t, "/agent-texts/jobs/person", { phone: "+12025550123" }, STAGING_SECRET));
+  });
+
+  // Sabotage (2026-12-07): `/agent-texts/setup` given back its "phone" subject makes this fail with the account made.
+  test("staging Tex can't set up a new number on production, even a fictional one (Dev, 2026-12-07)", async () => {
+    const t = setupTest();
+    const account = await user(t, TEST_ACCOUNT);
+    vi.stubEnv("STAGING_AGENT_WORKER_SECRET", STAGING_SECRET);
+    vi.stubEnv("TEX_LIVE_EMAIL", TEST_ACCOUNT);
+    vi.stubEnv("TEX_STAGING_PERSONA", `${account} ws_persona`);
+    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188" }, STAGING_SECRET)).toBe(403);
+    expect(await postOn(t, "/agent-texts/setup", { phone: "+12125550188", flow: "name", said: { name: "Ada" } }, STAGING_SECRET)).toBe(403);
+    expect(await t.run(async (ctx) => await ctx.db.query("textSetups").collect())).toEqual([]);
   });
 
   test("the gateway's session says texLivePersona for the test account's grant alone", async () => {

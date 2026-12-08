@@ -9,6 +9,7 @@ import {
   FIELD_KEYS,
   FIELD_NAME_RE,
   RESERVED_FIELD_NAMES,
+  isSecretFieldName,
   FIELD_TYPES,
   MAX_LINE_CAP,
   MAX_TEXT_CAP,
@@ -107,6 +108,9 @@ function normalizeField(map) {
   }
   if (RESERVED_FIELD_NAMES.has(name)) {
     return { error: `"${name}" is a column this gateway writes; choose another name` };
+  }
+  if (isSecretFieldName(name)) {
+    return { error: `"${name}": a form may not ask for a password, card number, PIN or social security number` };
   }
 
   const type = map.get("type");

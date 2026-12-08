@@ -33,6 +33,7 @@ import {
   type Row,
   type TexView,
 } from "./model";
+import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 
 const STATUS_OPTS: Array<[string, string]> = [
   ["all", "Everyone"],
@@ -42,6 +43,7 @@ const STATUS_OPTS: Array<[string, string]> = [
   ["invited", "Invited"],
   ["removed", "Removed"],
   ["archived", "Archived"],
+  ["test", "Test users"],
 ];
 const BY_OPTS: Array<[string, string]> = [
   ["new", "Newest first"],
@@ -192,7 +194,7 @@ function activityBlock(p: Person): string {
   const tokens = a.tokensIn === null || a.tokensOut === null ? "—" : a.tokensIn + a.tokensOut === 0 ? "none" : `${compact(a.tokensIn)} in · ${compact(a.tokensOut)} out`;
   const cell = (s: Split | null, k: keyof Split) => `<span class="v r">${s === null ? "—" : esc(num(s[k]))}</span>`;
   const line = (label: string, s: Split | null) => `<span class="k">${label}</span>${cell(s, "app")}${cell(s, "ai")}`;
-  return `<div class="ppb">${head}<div class="kv"><span class="k">Active days</span><span class="v">${esc(a.activeDays)} of 30</span><span class="k">Texts to Tex</span><span class="v">${esc(num(a.texts))}</span><span class="k">AI client calls</span><span class="v">${esc(num(a.calls))}</span><span class="k">MCP tokens</span><span class="v">${esc(tokens)}</span></div><div class="kv kv3"><span></span><span class="k r">By them</span><span class="k r">By AI</span>${line("Notes created", a.created)}${line("Notes edited", a.edited)}${line("Notes read", a.read)}</div><div class="sub" style="font-size:12px">Texts and notes by day</div>${dayBars(a.daily)}</div>`;
+  return `<div class="ppb">${head}<div class="kv"><span class="k">Active days</span><span class="v">${esc(a.activeDays)} of 30</span><span class="k">Texts to Tex</span><span class="v">${esc(num(a.texts))}</span><span class="k">AI client calls</span><span class="v">${esc(num(a.calls))}</span><span class="k">MCP tokens</span><span class="v">${esc(tokens)}</span></div><div class="kv kv3"><span></span><span class="k r">By them</span><span class="k r">By AI</span>${line("Notes created", a.created)}${line("Notes edited", a.edited)}${line("Notes read", a.read)}</div><div class="sub" style="font-size:${typeScale.meta}px">Texts and notes by day</div>${dayBars(a.daily)}</div>`;
 }
 
 function rowHtml(people: ConsolePeople, r: Row, tv: TexView, now: number): string {
@@ -314,7 +316,7 @@ export function render(d: PeopleData | undefined, now = Date.now()): string {
       ? `<div class="banner"><span class="tx"><b>${plural(untold, "person was", "people were")}</b> let in by phone but never got the text.</span><button class="ghost" data-act="toldf" data-v="no">Show them</button></div>`
       : "";
   const bulk = S.sel.size ? `<div class="bulk"><b>${S.sel.size} selected</b>${bulkActions(nLet, nTell, nRm)}</div>` : "";
-  const head = `<tr><th style="width:36px">${selectable.length ? `<input type="checkbox" data-act="selall" aria-label="Select all you can act on" ${selectable.every((r) => S.sel.has(r.id)) ? "checked" : ""}>` : ""}</th><th>Person</th><th class="hp">Status</th><th class="hp">Since</th><th class="hp">From</th><th class="r hp hw" title="Days they used Context in the last 30">Days<div class="sub" style="font-size:11px;font-weight:400">30 days</div></th><th class="r hp hw" title="Texts they sent Tex in the last 30 days">Texts<div class="sub" style="font-size:11px;font-weight:400">30 days</div></th><th class="r hp hw" title="Notes they created in the last 30 days">Notes<div class="sub" style="font-size:11px;font-weight:400">30 days</div></th><th class="r hp">Workspaces</th><th class="r hp">AI clients</th><th class="r hp">AI cost</th><th></th></tr>`;
+  const head = `<tr><th style="width:36px">${selectable.length ? `<input type="checkbox" data-act="selall" aria-label="Select all you can act on" ${selectable.every((r) => S.sel.has(r.id)) ? "checked" : ""}>` : ""}</th><th>Person</th><th class="hp">Status</th><th class="hp">Since</th><th class="hp">From</th><th class="r hp hw" title="Days they used Context in the last 30">Days<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp hw" title="Texts they sent Tex in the last 30 days">Texts<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp hw" title="Notes they created in the last 30 days">Notes<div class="sub" style="font-size:${typeScale.label}px;font-weight:400">30 days</div></th><th class="r hp">Workspaces</th><th class="r hp">AI clients</th><th class="r hp">AI cost</th><th></th></tr>`;
   const body = rows.map((r) => rowHtml(people, r, tv, now)).join("") || `<tr><td colspan="12" class="empty">Nobody matches</td></tr>`;
   const texOnCount = all.filter((r) => r.p !== null && texOn(r.p, tv)).length;
   const line = ps === "all" || ps === "acct" ? linePanel(tv, texOnCount) : "";
@@ -349,7 +351,7 @@ export function lineBlock(d: PeopleData, p: Person): string {
       : d.groups.groups.length === 0
         ? `<div class="sub">No group chats with Tex.</div>`
         : d.groups.groups.map((g) => lineRow(g.name ?? "A group chat with no name", groups.has(g.groupKey), `data-key="${esc(g.groupKey)}"`)).join("");
-  return `<div class="ppb">${head}${one}${theirs}<div class="sub" style="font-size:12px">${esc(LINE_NOTE)}</div></div>`;
+  return `<div class="ppb">${head}${one}${theirs}<div class="sub" style="font-size:${typeScale.meta}px">${esc(LINE_NOTE)}</div></div>`;
 }
 
 function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): string {
@@ -358,7 +360,7 @@ function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): strin
   const mailOpen = d.mailOpen.has(p.userId)
     ? `<div class="ppb"><div class="row"><span style="flex:1">Their mail inbox takes mail from anyone</span><button class="ghost" data-act="mailclose" data-id="${esc(p.userId)}">Known senders only</button></div></div>`
     : "";
-  const sub = `${p.handle ? esc("@" + p.handle) + " · " : ""}joined ${esc(isoDay(p.joinedAt))}`;
+  const sub = `${p.handle ? esc("@" + p.handle) + " · " : ""}joined ${esc(isoDay(p.joinedAt))}${p.test ? " · test user" : ""}`;
   return `<div class="pph"><span class="av">${esc((name || "?")[0])}</span><h3 tabindex="-1">${esc(name)}<div class="sub">${sub}</div></h3><button class="ib sm" data-act="close" aria-label="Close">${ic("x")}</button></div>
  <div class="ppb"><div class="h">Email</div>${p.emails.map((e, i) => `<div class="row"><span style="flex:1;overflow-wrap:anywhere">${esc(e)}</span>${i ? "" : pill("mail goes here")}</div>`).join("")}</div>
  <div class="ppb"><div class="row"><span class="h" style="flex:1">Phone</span>${editing ? "" : `<button class="link" data-act="phone">${p.phone ? "Change" : "Add"}</button>`}</div>${
@@ -371,7 +373,7 @@ function accountProps(d: PeopleData, p: Person, tv: TexView, now: number): strin
  <div class="ppb"><div class="h">Today against today's limits</div>${limitsHtml(d.acct)}</div>
  ${codesHtml(p, d.codes)}
  <div class="kv"><span class="k">Last seen</span><span class="v">${p.usageKnown === false ? "—" : p.lastSeenAt === null ? "never" : esc(ago(p.lastSeenAt, now))}</span><span class="k">AI cost</span><span class="v"><button class="link" data-act="gocost" data-id="${esc(p.userId)}">${p.usageKnown === false ? "Open AI costs" : `${money(p.aiUsd)} in 30 days`}</button></span><span class="k">Their turns</span><span class="v"><button class="link" data-act="theirturns" data-id="${esc(p.handle ?? name)}">See in Turns</button></span><span class="k">Came from</span><span class="v">${camePill(d.people!, p)}</span></div>
- <div class="row"><button class="ghost${p.archived ? "" : " danger"}" data-act="archive" data-id="${esc(p.userId)}">${p.archived ? "Unarchive" : "Archive"}</button><span class="sub">${p.archived ? "" : "Hides them from People and Growth; deletes nothing"}</span></div>`;
+ <div class="row"><button class="ghost${p.archived ? "" : " danger"}" data-act="archive" data-id="${esc(p.userId)}">${p.archived ? "Unarchive" : "Archive"}</button><span class="sub">${p.archived || p.test ? "" : "Hides them from People and Growth; deletes nothing"}</span></div>`;
 }
 
 function inviteProps(people: ConsolePeople, i: InviteRow): string {

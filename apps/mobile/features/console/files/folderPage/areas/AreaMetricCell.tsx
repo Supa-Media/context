@@ -19,6 +19,7 @@ import { useHoverTitle } from "../../../../design/useHoverTitle";
 import { areasType, pointerType } from "../../../../design/tokens";
 import type { Headline } from "./headline";
 import type { Verdict } from "./verdict";
+import { radii } from "../../../../design/tokens/radii";
 
 /** The words a hover tip says about a metric: its verdict, name, time range, sources, target and date. */
 export function metricTip(headline: Headline): string {
@@ -115,7 +116,7 @@ const makeStyles = (colors: Colors) =>
     quietValue: { fontWeight: "500" },
     verdict: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
     dot: { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
-    ringDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, flexShrink: 0, marginHorizontal: -2 },
+    ringDot: { width: 12, height: 12, borderRadius: radii.sm, borderWidth: 2, flexShrink: 0, marginHorizontal: -2 },
     bar: { width: 9, height: 3, borderRadius: 2, flexShrink: 0 },
     verdictWords: { fontWeight: "600", flexShrink: 1, minWidth: 0 },
   });

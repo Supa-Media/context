@@ -27,6 +27,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../../../design/components/Text";
+import { Button } from "../../../../design/components/Button";
 import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useConsoleNav } from "../../../ConsoleNavContext";
@@ -44,9 +45,14 @@ import { PanelBody } from "./PanelBody";
 import { PanelHead } from "./PanelHead";
 import { PanelProperties } from "./PanelProperties";
 import { ProjectHealthLine, ProjectLinks, type PanelProjectWrites } from "./PanelProjectRows";
+import { ProjectCommentsFor, type ProjectCommentsHost } from "./ProjectComments";
+import { faceFor } from "../taskFace";
+import { ownersOf } from "../taskProps";
 import { projectName } from "../projects/projectFilters";
 import { projectsLook } from "../projectsLook";
 import { Add, NoteLine, Subtask, subtaskHead } from "./PanelRows";
+import { ProjectLifecycle, type ProjectLifecycleHost } from "../projects/LifecycleStatus";
+import { DenseRows } from "./PanelRow";
 import { bodyPath, panelEntry, taskRefOf, type PanelEntry } from "./panelModel";
 import type { PeekEditing } from "./peekEditing";
 import { useFoldTree } from "./useFoldTree";
@@ -91,14 +97,19 @@ export interface TaskPanelProps {
   projects?: PanelProjectWrites | null;
   /** On a phone, where the panel is drawn in place of the list: back to the list. */
   onBack?: () => void;
+  /** The project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
+  comments?: ProjectCommentsHost;
+  /** The project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
+  lifecycle?: ProjectLifecycleHost;
 }
 
 export function TaskPanel(props: TaskPanelProps) {
   const { path, folder, notes, actions, chooseMany, perform, now, onShow, onNavigate, onClose } = props;
   const styles = useThemedStyles(makeStyles);
   const nav = useConsoleNav();
-  // Notion's side peek: the file tree gives the panel its width while it is on screen.
-  useFoldTree();
+  // Notion's side peek: the file tree gives the panel its width while it is on screen. Drawn in place of the
+  // list (`onBack`), it needs none, and folding the tree there widens the page past the line that put it there.
+  useFoldTree(props.onBack === undefined);
   // What was last shown stays while the device's copy catches up with a move (a task that just became a folder).
   const last = useRef<PanelEntry | null>(null);
   // A one-note task that just became a folder is drawn as that folder at once (the List's pending
@@ -110,6 +121,8 @@ export function TaskPanel(props: TaskPanelProps) {
   // A composer belongs to the task it was opened on, and stays open as that task becomes a folder.
   const adding = opened !== null && (opened.path === path || opened.path.replace(/\.md$/i, "") === path) ? opened.kind : null;
   const setAdding = (kind: "subtask" | "note" | null) => setOpened(kind === null ? null : { path, kind });
+  // A project's More: what the approved mock leaves out of its panel, folded until asked for.
+  const [more, setMore] = useState(false);
   // A task that went while it was open (archived, moved out of the project) closes the panel.
   const gone = entry === null;
   useEffect(() => {
@@ -147,6 +160,140 @@ export function TaskPanel(props: TaskPanelProps) {
   const inside = isTask ? entry.notes : [...(entry.subtasks ?? []), ...entry.notes];
   // A writer types in the note itself here (`PanelBody`); a member reads it.
   const editing = chooseMany === null ? undefined : props.editing;
+  const done = actions.toneOf(item.status) === "done";
+  const subtasks =
+    !isTask || entry.subtasks === null ? null : (
+      <View style={styles.section}>
+        <Text variant="tree" style={styles.head} testID="task-panel-subtasks-head">
+          {subtaskHead(entry.subtasks, notes)}
+        </Text>
+        {entry.subtasks.map((sub) => (
+          <Subtask key={sub.path} item={sub} notes={notes} actions={actions} chooseMany={chooseMany} onShow={onShow} />
+        ))}
+        {canAdd ? (
+          adding === "subtask" ? (
+            <QuickAddComposer
+              compact
+              onAdd={(task) => run(planAddSubtask(ref, newSubtask(task, ref, notes), snapshot))}
+              onCancel={() => setAdding(null)}
+            />
+          ) : (
+            <Add label="+ Add subtask" onPress={() => setAdding("subtask")} testID="task-panel-add-subtask" />
+          )
+        ) : null}
+      </View>
+    );
+  const addNote =
+    isTask && canAdd ? (
+      adding === "note" ? (
+        <QuickAddComposer
+          compact
+          placeholder="Name the note…"
+          fieldLabel="New note"
+          onAdd={(task) => run(planAddNote(ref, task.title, snapshot))}
+          onCancel={() => setAdding(null)}
+        />
+      ) : (
+        <Add label="+ Add a note" onPress={() => setAdding("note")} testID="task-panel-add-note" />
+      )
+    ) : null;
+  const body = (
+    <View style={isTask ? styles.words : undefined}>
+      <PanelBody
+        source={props.source}
+        path={words}
+        title={item.label}
+        width={props.width}
+        onOpenNote={(to, mode) => (mode === "background" && nav !== null ? nav.follow(to, "background") : onNavigate(to))}
+        {...(editing === undefined ? {} : { editing })}
+        onExpand={() => onNavigate(ref.path)}
+      />
+    </View>
+  );
+  // A project in the redesign is drawn as the approved mock's panel: its name and health, Rank, Owner, Status, Done and
+  // Updated, the latest update, its pull requests, mail and chat, and the notes in its folder, in compact rows. What the
+  // mock leaves out (moving the rank, Area, Estimate, Tags, Due, subtasks) waits under More, and the note's words come last.
+  if (project) {
+    return (
+      <DenseRows.Provider value>
+        <View style={[styles.panel, styles.projectPanel]} role="complementary" aria-label="Project details" testID="task-panel">
+          <PanelHead
+            where={props.projectTitle}
+            parent={parent}
+            onShow={onShow}
+            onExpand={() => onNavigate(ref.path)}
+            onNewTab={onNewTab}
+            onClose={onClose}
+            {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+          />
+          <View style={styles.title}>
+            <Text variant="paneTitle" testID="task-panel-title">
+              {projectName(item)}
+            </Text>
+            <ProjectHealthLine item={item} now={now} done={done} />
+          </View>
+          <ProjectLifecycle
+            host={props.lifecycle}
+            source={props.source}
+            project={item.path}
+            kind={item.kind}
+            onOpen={(file) => (nav === null ? onNavigate(file) : nav.follow(file, "background"))}
+            onEdit={onNavigate}
+            phone={props.onBack !== undefined}
+          />
+          <PanelProperties
+            item={item}
+            target={item.creates ? null : ref.target}
+            actions={actions}
+            write={write}
+            tagSuggestions={tagsInUse(notes, folder)}
+            now={now}
+            projects={props.projects ?? null}
+            part="lead"
+          />
+          <ProjectLinks
+            item={item}
+            notes={entry.notes}
+            onOpen={onShow}
+            {...(props.projects?.repos === undefined ? {} : { repos: props.projects.repos })}
+            {...(props.source?.readBody === undefined ? {} : { readSheet: props.source.readBody })}
+          />
+          {props.comments === undefined || words === null ? null : (
+            <ProjectCommentsFor
+              host={props.comments}
+              path={words}
+              source={props.source}
+              faceOf={(author) => faceFor(actions, author)}
+              phone={props.onBack !== undefined || props.width < PHONE_WIDTH}
+              owners={ownersOf(item.properties)}
+            />
+          )}
+          {/* The rest of the project's fields, folded: a quiet button as the List's Filter is, not a link (Dev2, 2026-12-07). */}
+          <View style={styles.more}>
+            <Button label={more ? "Less" : "More"} kind="quiet" size="sm" onPress={() => setMore(!more)} testID="task-panel-more" />
+          </View>
+          {more ? (
+            <>
+              <PanelProperties
+                item={item}
+                target={item.creates ? null : ref.target}
+                actions={actions}
+                write={write}
+                tagSuggestions={tagsInUse(notes, folder)}
+                now={now}
+                projects={props.projects ?? null}
+                part="more"
+              />
+              {subtasks}
+              {addNote}
+            </>
+          ) : null}
+          {/* The project's own words stay in reach below the mock's sections, where a writer types them. */}
+          {body}
+        </View>
+      </DenseRows.Provider>
+    );
+  }
   return (
     <View style={styles.panel} role="complementary" aria-label={isTask ? "Task details" : "Note"} testID="task-panel">
       <PanelHead
@@ -158,12 +305,10 @@ export function TaskPanel(props: TaskPanelProps) {
         onClose={onClose}
         {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       />
-      {/* A project in the redesign is called by its short name, its health under it (the approved mock). */}
       <View style={styles.title}>
         <Text variant="paneTitle" testID="task-panel-title">
-          {project ? projectName(item) : item.label}
+          {item.label}
         </Text>
-        {project ? <ProjectHealthLine item={item} now={now} /> : null}
       </View>
       {isTask ? (
         <PanelProperties
@@ -176,28 +321,7 @@ export function TaskPanel(props: TaskPanelProps) {
           projects={props.projects ?? null}
         />
       ) : null}
-      {project ? <ProjectLinks item={item} /> : null}
-      {!isTask || entry.subtasks === null ? null : (
-        <View style={styles.section}>
-          <Text variant="tree" style={styles.head} testID="task-panel-subtasks-head">
-            {subtaskHead(entry.subtasks, notes)}
-          </Text>
-          {entry.subtasks.map((sub) => (
-            <Subtask key={sub.path} item={sub} notes={notes} actions={actions} chooseMany={chooseMany} onShow={onShow} />
-          ))}
-          {canAdd ? (
-            adding === "subtask" ? (
-              <QuickAddComposer
-                compact
-                onAdd={(task) => run(planAddSubtask(ref, newSubtask(task, ref, notes), snapshot))}
-                onCancel={() => setAdding(null)}
-              />
-            ) : (
-              <Add label="+ Add subtask" onPress={() => setAdding("subtask")} testID="task-panel-add-subtask" />
-            )
-          ) : null}
-        </View>
-      )}
+      {subtasks}
       {inside.length === 0 && !(isTask && canAdd) ? null : (
         <View style={styles.section}>
           <Text variant="tree" style={styles.head} testID="task-panel-notes-head">
@@ -206,32 +330,10 @@ export function TaskPanel(props: TaskPanelProps) {
           {inside.map((each) => (
             <NoteLine key={each.path} item={each} onShow={onShow} />
           ))}
-          {isTask && canAdd ? (
-            adding === "note" ? (
-              <QuickAddComposer
-                compact
-                placeholder="Name the note…"
-                fieldLabel="New note"
-                onAdd={(task) => run(planAddNote(ref, task.title, snapshot))}
-                onCancel={() => setAdding(null)}
-              />
-            ) : (
-              <Add label="+ Add a note" onPress={() => setAdding("note")} testID="task-panel-add-note" />
-            )
-          ) : null}
+          {addNote}
         </View>
       )}
-      <View style={isTask ? styles.words : undefined}>
-        <PanelBody
-          source={props.source}
-          path={words}
-          title={item.label}
-          width={props.width}
-          onOpenNote={(to, mode) => (mode === "background" && nav !== null ? nav.follow(to, "background") : onNavigate(to))}
-          {...(editing === undefined ? {} : { editing })}
-          onExpand={() => onNavigate(ref.path)}
-        />
-      </View>
+      {body}
     </View>
   );
 }
@@ -247,10 +349,15 @@ function newSubtask(task: QuickAddTask, parent: TaskRef, notes: readonly ListNot
   return { ...task, status: makeItTaskStatus(folderStatuses(inside, notes).list) };
 }
 
+/** Narrower than this, the panel's comments are drawn with phone-sized rows. */
+const PHONE_WIDTH = 500;
+
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // The frame, the width and the scrolling are the peek's (`PanelBeside`).
     panel: { gap: space.x5 },
+    projectPanel: { gap: space.x4 },
+    more: { alignSelf: "flex-start", paddingVertical: 0 },
     title: { gap: space.x2 },
     section: { gap: 2 },
     head: { color: colors.muted, fontWeight: "600", paddingBottom: space.x1 },

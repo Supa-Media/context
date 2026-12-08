@@ -65,12 +65,14 @@ test("kept pull requests opened before the read window gain their merge commit, 
   assert.equal(last.outcome, "ok", JSON.stringify(last));
   const after = new Map((await sheet(w.alice, ids.pulls)).rows.map((row) => [row.id, row]));
   assert.equal(after.get("supa/app#3").merge_commit, "c".repeat(40));
-  // `branch` arrived after these rows were kept: the sheet gains the column, empty, and the backfill never fills it.
+  // `branch` and `project` arrived after these rows were kept: the sheet gains the columns, empty, and the backfill
+  // never fills them.
   assert.equal(after.get("supa/app#3").branch, "", "the merge commit backfill filled a branch");
-  const rest = ({ merge_commit, branch, ...row }) => row;
+  assert.equal(after.get("supa/app#3").project, "", "the merge commit backfill filled a project");
+  const rest = ({ merge_commit, branch, project, ...row }) => row;
   assert.deepEqual(rest(after.get("supa/app#3")), rest(before.get("supa/app#3")), "a backfilled row changed beyond its merge commit");
   assert.equal(after.get("supa/app#4").merge_commit, "x".repeat(40), "a merge commit already kept was overwritten");
-  assert.deepEqual({ ...after.get("supa/app#4"), branch: undefined }, { ...before.get("supa/app#4"), branch: undefined });
+  assert.deepEqual({ ...after.get("supa/app#4"), branch: undefined, project: undefined }, { ...before.get("supa/app#4"), branch: undefined, project: undefined });
   assert.equal(after.get("supa/app#4").branch, "");
   assert.equal(after.get("supa/app#27").merge_commit, NONE);
   assert.equal(after.get("supa/app#5").merge_commit, "", "an unmerged row was asked for a merge commit");

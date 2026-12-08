@@ -11,6 +11,7 @@
  * `docs/decisions/folder-lists.md`.
  */
 
+import { stripBlocks } from "@context/shared/src/comments.cjs";
 import { FRONT_NOTES } from "../../../../../../mcp/src/lists/grammar.js";
 import { splitNote } from "../../frontmatter";
 import type { ListNote } from "../../listBlock/model";
@@ -177,7 +178,8 @@ export function bodyPath(item: Pick<FolderItem, "kind" | "path" | "target" | "cr
  * title drawn above them again.
  */
 export function panelText(text: string, title: string): string {
-  const { body } = splitNote(text);
+  // A project's comments are drawn in their own section (`ProjectComments.tsx`), never as the note's words.
+  const { body } = splitNote(stripBlocks(text, "comments"));
   const heading = /^(?:[ \t]*\r?\n)*[ \t]*#[ \t]+(.+?)[ \t#]*(?:\r?\n|$)/.exec(body);
   if (heading === null || plain(heading[1]!) !== plain(title)) return body;
   return body.slice(heading[0].length).replace(/^(?:[ \t]*\r?\n)+/, "");

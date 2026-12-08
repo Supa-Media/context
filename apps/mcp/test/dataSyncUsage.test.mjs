@@ -17,6 +17,7 @@
  *    "a sign-ups sheet made before the ref column gains it ..." fails.
  * 10. `mergeSynced` filling a fill column over a typed cell: "a bug's answered fills itself ..." fails; dropping
  *     `fillColumns` from the merge fails the same test on `b`.
+ * 11. The run not dropping the sheets' rows of `testPeople`: "a test user's rows leave every sheet" fails.
  */
 
 import assert from "node:assert/strict";
@@ -26,7 +27,7 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
 import { forgetSentMarks, markPersonActive } from "../src/usage/mark.js";
@@ -182,6 +183,35 @@ test("an owner of the named workspace arms it, and its nine sheets fill, by pers
   assert.equal(again.rows.length, activity.rows.length);
   // The bug sheet has rows now, so it reads back two days too.
   assert.equal(w.bugReads.at(-1), NOW + 3_600_000 - 2 * DAY);
+});
+
+test("a test user's rows leave every sheet, the ones written before they were marked included (Dev, 2026-12-07)", { skip }, async () => {
+  let exported = EXPORT;
+  const w = await usageWorld();
+  w.env.DATA_SYNC = w.data = dataNamespace({ env: w.env }, {
+    now: () => w.clock.now,
+    personKey: KEY,
+    usageExport: async () => structuredClone(exported),
+    openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
+  });
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  const bea = await usagePersonId(KEY, "uBea");
+  assert.ok((await w.usage.sheet("signups")).rows.some((row) => row.person === bea));
+  // Bea is marked a test user: the next export names her only in testPeople, and her rows already written go.
+  exported = { ...EXPORT, texts: [], signups: [], bugs: [], onboarding: { events: [], rungs: [], cut: false }, testPeople: ["uBea"] };
+  w.clock.now = NOW + 3_600_000;
+  await dataObject(w, "pAlice").instance.alarm();
+  for (const name of Object.keys(USAGE_SHEETS)) {
+    const sheet = await w.usage.sheet(name);
+    for (const row of sheet.rows) {
+      assert.notEqual(row.person, bea, name);
+      assert.equal(String(row.id ?? "").endsWith(bea), false, name);
+    }
+  }
+  // Everyone else stays.
+  assert.ok((await w.usage.sheet("activity")).rows.some((row) => row.person === "aaaaaaaaaaaaaaaa"));
+  assert.equal((await w.usage.sheet("calls")).rows.length, 1);
 });
 
 test("a bug's status and answer are the team's: a run adds it as open and unanswered and never writes over them", { skip }, async () => {
@@ -583,4 +613,86 @@ test("missing onboarding sheets are skipped and said so; the others still fill",
   assert.match(armed.body.last.said, /onboarding\.csv is missing, so onboarding events weren't written\./);
   assert.match(armed.body.last.said, /rungs\.csv is missing, so rungs weren't written\./);
   assert.equal((await w.usage.sheet("calls")).rows.length, 1);
+});
+
+/** A calls.csv text of `count` rows, each `ageDays` old. */
+function callsSheet(count, ageDays) {
+  const at = new Date(NOW - ageDays * DAY).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const lines = ["id,at,tool,ms,ok,client,weight"];
+  for (let i = 0; i < count; i += 1) lines.push(`${NOW - ageDays * DAY}:orient:${i},${at},orient,${i},1,Claude,1`);
+  return `${lines.join("\n")}\n`;
+}
+
+test("a calls sheet past the 50,000-row cap is held back and named; bug-reports.csv still fills and its routing runs", { skip }, async () => {
+  // 2026-12-04 to 12-08: calls.csv passed the cap, and the run stopped at it, so bug-reports.csv (after it) and the
+  // routing of its asks wrote nothing for four days.
+  const w = await usageWorld();
+  w.env.CONTEXT_BUG_ROUTING = "on";
+  // The workspace object's plan, recorded: what reaches it is what the routing read from bug-reports.csv.
+  const planned = [];
+  for (const { store } of w.ns.objects.values()) {
+    store.bugRoutes = {
+      plan: (fields) => (planned.push(fields), { served: true, lines: [], answered: [] }),
+      failed: () => ({ ok: true }),
+    };
+  }
+  await w.alice.bucket.put(`files/${w.usage.ids.calls}.csv`, callsSheet(50_000, 1));
+  const logged = [];
+  const log = console.log;
+  console.log = (line, ...rest) => {
+    logged.push(String(line));
+    log(line, ...rest);
+  };
+  let armed;
+  try {
+    armed = await arm(w, w.alice, "data/usage/about.md");
+  } finally {
+    console.log = log;
+  }
+  assert.equal(armed.body.last.outcome, "failed", JSON.stringify(armed.body.last));
+  assert.match(armed.body.last.said, /The other sheets were written, but data\/usage\/calls\.csv would pass 50,000 rows, so nothing was written\./);
+  assert.equal((await w.usage.sheet("calls")).rows.length, 50_000, "the held-back sheet is left as it was, never cut short");
+  assert.deepEqual((await w.usage.sheet("bugs")).rows.map((row) => row.reference), ["a".repeat(32), "b".repeat(32)]);
+  assert.equal((await w.usage.sheet("rungs")).rows.length, 1, "a sheet after it is written too");
+  assert.deepEqual(planned.flatMap((fields) => fields.reports.map((report) => report.ref)), ["a".repeat(32), "b".repeat(32)], "the bug reports' routing still ran");
+  assert.ok(logged.some((line) => /"event":"bug_routing_done"/.test(line)), logged.join("\n"));
+});
+
+test("calls.csv keeps 8 days, so a sheet the old 14 days filled past the cap fits again", { skip }, async () => {
+  assert.equal(USAGE_SHEETS.calls.keepDays, 8);
+  const w = await usageWorld();
+  await w.alice.bucket.put(`files/${w.usage.ids.calls}.csv`, callsSheet(50_000, 10));
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body.last));
+  assert.deepEqual((await w.usage.sheet("calls")).rows.map((row) => row.tool), ["orient"], "rows older than 8 days age out; this run's row is kept");
+});
+
+/** An activity.csv text with one row on each of `days` (ISO dates). */
+const activitySheet = (days, names = USAGE_SHEETS.activity.columns.map((column) => column.name)) =>
+  [names.join(","), ...days.map((day) => names.map((name) => ({ id: `${day}:p`, day, person: "p" })[name] ?? "0").join(","))].join("\n") + "\n";
+
+test("a run reads back past two days when the sync missed some: from the last good sync, the newest row or a gap", () => {
+  const now = Date.parse("2026-12-08T15:00:00Z");
+  const [at, days] = [(iso) => Date.parse(iso), (...list) => list];
+  // Every day present: the plain two days.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08") }), now - 2 * DAY);
+  // The newest row 4 days old: from that day.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-03", "2026-12-04") }), at("2026-12-04T00:00:00Z"));
+  // A good run wrote past a gap (12-05 missing): from the day before it, so a part-written 12-04 is read whole.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-03", "2026-12-04", "2026-12-06", "2026-12-07", "2026-12-08") }), at("2026-12-04T00:00:00Z"));
+  // A sheet that starts later is not a gap.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-06", "2026-12-07", "2026-12-08") }), now - 2 * DAY);
+  // The last good sync, an hour's overlap.
+  assert.equal(usageReadsSince({ now, syncedAt: at("2026-12-04T23:37:00Z"), activityDays: days("2026-12-07", "2026-12-08") }), at("2026-12-04T22:37:00Z"));
+  // Never more than 30 days, nor a gap older than that.
+  assert.equal(usageReadsSince({ now, syncedAt: now - 90 * DAY }), now - 30 * DAY);
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-09-01", "2026-12-08") }), now - 2 * DAY);
+});
+
+test("a sheet whose newest row is 4 days old reads back to it, so the gap fills", { skip }, async () => {
+  const w = await usageWorld();
+  const day = (n) => new Date(NOW - n * DAY).toISOString().slice(0, 10);
+  await w.alice.bucket.put(`files/${w.usage.ids.activity}.csv`, activitySheet([day(5), day(4)]));
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  assert.equal(w.reads.at(-1), Date.parse(`${day(4)}T00:00:00Z`), "the read reaches the newest row's day, not two days");
 });

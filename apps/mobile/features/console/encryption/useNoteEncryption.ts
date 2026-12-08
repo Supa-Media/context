@@ -203,7 +203,7 @@ export function useNoteEncryption(
   const workspaceIdRef = useRef(workspaceId);
   workspaceIdRef.current = workspaceId;
 
-  // Through the gateway with `files.app-saves-in-objects` (`useWriteNote`). The gateway hands an envelope back
+  // Through the gateway (`useWriteNote`). The gateway hands an envelope back
   // (`noteWriteRoute.js`: `envelope`, `encrypted`), so a locked note's save still lands through the control plane,
   // which keeps the rule that plaintext never lands over an envelope.
   const writeNoteAction = useWriteNote();

@@ -10,18 +10,17 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text as Span, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text as Span, View } from "react-native";
 import { Text } from "../../design/components/Text";
 import { Icon } from "../../design/components/Icon";
 import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
-import { useFieldFont } from "../../design/fieldFont";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { follow, markRead, type CommentsAsk } from "../files/comments/commentsRoute";
 import { delegateLabel } from "../files/comments/mentions";
 import { commentKey, docTitle, overdueLine, personName, viaSubscription, type CommentInboxItem } from "./commentInbox";
 import { itemThread, withThreadEvent, type ItemThread } from "./commentThread";
-import { MentionWords } from "./CommentRow";
+import { CommentBox, CommentMessage } from "./CommentParts";
 import { MAIL_BAR, type MailNoteIO } from "./MailThread";
 import { clockLabel } from "./model";
 import type { FaceOf } from "./useBotFaces";
@@ -56,7 +55,6 @@ export function CommentItem({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
-  const fieldFont = useFieldFont(wide ? pointerType.ui : 16);
   const [read, setRead] = useState<Read>({ status: "reading" });
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -223,23 +221,14 @@ export function CommentItem({
         read.thread.messages.map((event) => {
           const signed = delegateLabel(event.author);
           return (
-            <View key={`${event.at}|${event.author}`} style={styles.message}>
-              <OwnerFace face={faceOf(signed.forWhom === null ? event.author : signed.name)} size={32} />
-              <View style={styles.grow}>
-                <View style={styles.who}>
-                  <Text variant="tree" style={styles.whoName}>
-                    {personName(signed.name)}
-                  </Text>
-                  {signed.forWhom !== null ? <Text variant="treeMeta" style={styles.muted}>{`for ${signed.forWhom}`}</Text> : null}
-                  <Text variant="treeMeta" style={styles.muted}>
-                    {clockLabel(event.at)}
-                  </Text>
-                </View>
-                <Text style={styles.words}>
-                  <MentionWords text={event.text} style={styles.mention} />
-                </Text>
-              </View>
-            </View>
+            <CommentMessage
+              key={`${event.at}|${event.author}`}
+              face={faceOf(signed.forWhom === null ? event.author : signed.name)}
+              name={personName(signed.name)}
+              forWhom={signed.forWhom}
+              when={clockLabel(event.at)}
+              text={event.text}
+            />
           );
         })
       )}
@@ -255,21 +244,17 @@ export function CommentItem({
   const composer = writable ? (
     <View style={[styles.composer, !wide && styles.composerPhone]} testID="comment-composer">
       {resolved ? null : (
-        <View style={styles.box}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={`Reply to ${name}…`}
-            placeholderTextColor={colors.muted}
-            accessibilityLabel={`Reply to ${name}`}
-            style={[styles.input, fieldFont]}
-            onSubmitEditing={() => canSend && void write("comment", draft.trim())}
-            testID="comment-reply"
-          />
-          <Pressable onPress={() => canSend && void write("comment", draft.trim())} disabled={!canSend} accessibilityRole="button" accessibilityLabel="Send" style={[styles.send, !canSend && styles.sendOff]} testID="comment-send">
-            <Icon name="arrowUp" size={16} color={colors.surface} />
-          </Pressable>
-        </View>
+        <CommentBox
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={`Reply to ${name}…`}
+          label={`Reply to ${name}`}
+          canSend={canSend}
+          onSend={() => void write("comment", draft.trim())}
+          size={wide ? pointerType.ui : 16}
+          inputTestID="comment-reply"
+          sendTestID="comment-send"
+        />
       )}
       <Pressable
         onPress={() => void write(resolved ? "reopened" : "resolved")}
@@ -323,19 +308,10 @@ const makeStyles = (colors: Colors) =>
     quote: { fontFamily: fonts.reading, fontSize: pointerType.body, lineHeight: 26, color: colors.text2 },
     quotePhone: { fontSize: touchType.ui },
     quoteWords: { backgroundColor: colors.commentWash },
-    message: { flexDirection: "row", gap: space.x3, alignItems: "flex-start" },
-    who: { flexDirection: "row", alignItems: "baseline", gap: space.x2, flexWrap: "wrap" },
-    whoName: { fontWeight: "700" },
-    words: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
-    mention: { color: colors.accentText, fontWeight: "600" },
     problem: { color: colors.critText },
     composer: { flexDirection: "row", alignItems: "center", gap: space.x2, padding: space.x4, paddingTop: space.x2 },
     composerPhone: { paddingBottom: space.x4 },
-    box: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 42, paddingLeft: space.x3, paddingRight: 4, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
-    input: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text },
-    send: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
-    sendOff: { opacity: 0.35 },
-    resolve: { height: 42, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+    resolve: { height: 42, flexDirection: "row", alignItems: "center", gap: space.x2, paddingHorizontal: space.x4, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
     resolvePhone: { height: 44 },
     reopen: { marginLeft: "auto" },
     resolveWord: { fontWeight: "600", color: colors.text, fontSize: pointerType.ui },

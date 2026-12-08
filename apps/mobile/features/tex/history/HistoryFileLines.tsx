@@ -9,6 +9,7 @@ import { HistoryState } from "./TexHistoryLines";
 import type { HistoryChoice } from "./historyChoice";
 import { useHistoryRead } from "./useHistoryRead";
 import { useSeesTurnTiming } from "./useSeesTurnTiming";
+import { radii } from "../../design/tokens/radii";
 
 /** How near the end still counts as at the newest line, in points. */
 const AT_END = 48;
@@ -167,7 +168,7 @@ const makeStyles = (colors: Colors) =>
       position: "absolute",
       height: 40,
       paddingHorizontal: 16,
-      borderRadius: 20,
+      borderRadius: radii.tile,
       justifyContent: "center",
       backgroundColor: colors.surface,
       borderWidth: StyleSheet.hairlineWidth,

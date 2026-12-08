@@ -192,6 +192,21 @@ jobs:
           node scripts/check-hand-set-styles.mjs --self-test
           node scripts/check-hand-set-styles.mjs
 
+      # Convex keeps sign-in and auth only (Dev, 2026-11-26; Dev, 2026-12-08: "fix this" on new pull requests still
+      # adding Convex tables). apps/convex/scope.json lists every Convex table, index, function and route; anything new
+      # outside sign-in fails, the list only shrinks, and raising it needs the description to quote Dev.
+      - name: Nothing new lands in Convex outside sign-in
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          TEX_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -f "$RUNNER_TEMP/pr-body" ]; then TEX_PR_BODY="$(cat "$RUNNER_TEMP/pr-body")"; export TEX_PR_BODY; fi
+          if [ -n "${BASE_SHA:-}" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          node scripts/check-convex-scope.mjs --self-test
+          node scripts/check-convex-scope.mjs
+
       # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
       #
       # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does
@@ -259,6 +274,7 @@ jobs:
       # and an `incomplete` follow-up changes a test or says how its missed case ran (2026-12-05): it diffs against $BASE_SHA.
       # Every follow-up links a run of its fix on this branch ("Ran for real:", 2026-12-05), read with the token, and a
       # "Follows: none" after a refusal on this branch says why ("Not a follow-up because:", 2026-12-06).
+      # It also names the project it serves ("Project: SUPA-12" or "Project: none (<why>)", scripts/pr-project.mjs, 2026-12-07).
       - name: A pull request says what it follows up
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
@@ -273,6 +289,8 @@ jobs:
           fi
           node scripts/pr-follows.mjs --self-test
           node scripts/pr-follows.mjs
+          node scripts/pr-project.mjs --self-test
+          node scripts/pr-project.mjs
 
       # A pull request that adds shell logic to a workflow's run steps changes a test that runs that step, or says how
       # the step ran before the merge: workflow steps are otherwise first run on main, which made them twice as likely

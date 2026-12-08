@@ -43,7 +43,6 @@ afterEach(() => {
 });
 
 const column = (label: string) => all("folder-board-column").find((node) => node.getAttribute("aria-label")?.startsWith(`${label},`));
-const DAY = 24 * 60 * 60 * 1000;
 const card = (name: string) => all("folder-card-drag").find((node) => strip(node.textContent).includes(name))!;
 
 async function board(writes: Write[] | null, notes = NOTES, listing = LISTING) {
@@ -116,10 +115,10 @@ describe("the board", () => {
     expect(writes).toEqual([[`${CAFE}/photos.md`, "status", "in progress", undefined]]);
   });
 
-  test("a card reads priority and first tag, name, progress, due and whose it is — never p0", async () => {
+  test("a card reads priority and first tag, name, progress, due and whose it is — never the file's p0", async () => {
     const { container } = await board([]);
     const lease = card("Sign the lease");
-    expect(one("priority-urgent", lease).getAttribute("aria-label")).toBe("Urgent");
+    expect(one("priority-urgent", lease).getAttribute("aria-label")).toBe("P0");
     expect(strip(one("folder-card-tag", lease).textContent)).toBe("Setup");
     expect(strip(one("folder-card-due", lease).textContent)).toBe("Due Oct 2, 2020");
     expect(one("owner-face-person", lease)).toBeDefined();
@@ -132,7 +131,7 @@ describe("the board", () => {
     expect(one("owner-face-agent", card("opening-day post"))).toBeDefined();
     expect(one("owner-face-nobody", card("Take photos"))).toBeDefined();
     expect(all("folder-card-progress", card("Take photos"))).toHaveLength(0);
-    expect(strip(container.textContent)).not.toMatch(/\bp[0-3]\b/i);
+    expect(strip(container.textContent)).not.toMatch(/\bp[0-4]\b/);
   });
 
   test("a long Finished column shows its first few and says how many more", async () => {
@@ -167,12 +166,16 @@ describe("the board", () => {
 
 /**
  * The Board with the Projects redesign on: a front note with no status, so the folder is a projects folder, and
- * three of the to-do tasks ranked (lease 1, photos 2), post not.
+ * two of the to-do tasks with a priority (lease P0, photos P2), post with none.
  */
 const REDESIGN_NOTES = NOTES.map((each) => {
   if (each.path === `${CAFE}/overview.md`) return note("overview.md", {}, 1, "Café opening");
-  if (each.path === `${CAFE}/lease.md`) return note("lease.md", { status: "to do", priority: "1" }, 5, "Sign the lease");
-  if (each.path === `${CAFE}/photos.md`) return note("photos.md", { status: "to do", priority: "2", percent: "30" }, 9, "Take photos for the menu");
+  if (each.path === `${CAFE}/lease.md`) return note("lease.md", { status: "to do", priority: "p0" }, 5, "Sign the lease");
+  if (each.path === `${CAFE}/photos.md`) return note("photos.md", { status: "to do", priority: "p2", percent: "30" }, 9, "Take photos for the menu");
+  if (each.path === `${CAFE}/post.md`) {
+    const { priority: _none, ...rest } = each.properties;
+    return { ...each, properties: rest };
+  }
   return each;
 });
 
@@ -189,7 +192,7 @@ describe("the board with the Projects redesign", () => {
     await press(one("folder-view-board"));
     return mounted;
   }
-  /** The priority writes of a change, as `[path, key, value]`: a rank write also stamps the note (`ranked-by`, `ranked-at`, `ranked-from`). */
+  /** The priority writes of a change, as `[path, key, value]`. */
   const priorities = (writes: Write[]) => writes.filter(([, key]) => key === "priority").map((write) => write.slice(0, 3));
   const part = (node: HTMLElement | undefined, testID: string) => node!.querySelector<HTMLElement>(`[data-testid="${testID}"]`)!;
 
@@ -211,35 +214,36 @@ describe("the board with the Projects redesign", () => {
     expect(toasts.map((toast) => toast.message)).toEqual(["Drop it on the column's header to move it"]);
   });
 
-  test("a card dropped among its own column's cards only re-ranks", async () => {
+  // There is no order inside a column to keep (Dev, 2026-12-08: priorities, not ranks). Sabotage: re-rank again and this fails.
+  test("a card dropped among its own column's cards changes nothing", async () => {
     const writes: Write[] = [];
     const toasts: Toast[] = [];
     await redesignBoard(writes, toasts);
     await dragOnto("Take photos", part(column("To do"), "folder-board-column-cards"));
-    // Photos is ranked 2 and lands before the column's first card, Sign the lease (ranked 1).
-    expect(priorities(writes)).toEqual([
-      [`${CAFE}/photos.md`, "priority", "1"],
-      [`${CAFE}/lease.md`, "priority", "2"],
-    ]);
+    expect(writes).toEqual([]);
+    expect(toasts).toEqual([]);
   });
 
-  test("a ranked task's panel says its rank, and Remove rank writes it away as one change", async () => {
+  test("a project's card says its priority in a flat pill, and one with none has no priority line", async () => {
+    await redesignBoard([], []);
+    expect(strip(one("folder-card-priority", card("Sign the lease")).textContent)).toBe("P0");
+    expect(all("folder-card-priority", card("Write the opening-day post"))).toHaveLength(0);
+  });
+
+  test("a project's panel offers P0 to P4: a press writes that priority, the filled one clears it, each with its Undo", async () => {
     const writes: Write[] = [];
     const toasts: Toast[] = [];
     await redesignBoard(writes, toasts);
     await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
-    expect(strip(one("task-panel-rank").textContent)).toContain("#2");
-    await press(one("task-panel-rank-remove"));
-    expect(priorities(writes)).toEqual([[`${CAFE}/photos.md`, "priority", null]]);
-    expect(toasts).toHaveLength(1);
-  });
-
-  test("an unranked task is ranked last from its panel", async () => {
-    const writes: Write[] = [];
-    await redesignBoard(writes, []);
-    await press(all("folder-card").find((node) => strip(node.textContent).includes("Write the opening-day post"))!);
-    await press(one("task-panel-rank-last"));
-    expect(priorities(writes)).toEqual([[`${CAFE}/post.md`, "priority", "3"]]);
+    await press(one("task-panel-priority-p2"));
+    await press(one("task-panel-priority-p1"));
+    expect(priorities(writes)).toEqual([
+      [`${CAFE}/photos.md`, "priority", null],
+      [`${CAFE}/photos.md`, "priority", "p1"],
+    ]);
+    expect(toasts.map((toast) => toast.message)).toEqual([`Wrote priority: none to ${CAFE}/photos.md`, `Wrote priority: p1 to ${CAFE}/photos.md`]);
+    // No rank stamp rides along any more.
+    expect(writes.some(([, key]) => String(key).startsWith("ranked-"))).toBe(false);
   });
 
   test("a percent is picked from the 0 to 100 menu in tens and written", async () => {
@@ -250,33 +254,6 @@ describe("the board with the Projects redesign", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await press(one("menu-item-40"));
     expect(writes.map((write) => write.slice(0, 3))).toEqual([[`${CAFE}/lease.md`, "percent", "40"]]);
-  });
-
-  test("a rank's panel says who set it and how long ago, a bot by its own name; a note never ranked says nothing", async () => {
-    setBots([{ name: "Lint Bot", keys: ["Lint Bot"], src: null }]);
-    const stamped = REDESIGN_NOTES.map((each) =>
-      each.path === `${CAFE}/photos.md` ? note("photos.md", { status: "to do", priority: "2", "ranked-by": "Lint Bot", "ranked-at": new Date(Date.now() - DAY).toISOString(), "ranked-from": "5" }, 9, "Take photos for the menu") : each,
-    );
-    await mount(host([], { notes: stamped, files: [], toasts: [] }), LISTING);
-    await press(one("folder-view-board"));
-    await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
-    expect(strip(one("task-panel-ranked-by").textContent)).toContain("Lint Bot · 1 day ago");
-    await press(all("folder-card").find((node) => strip(node.textContent).includes("Sign the lease"))!);
-    expect(all("task-panel-ranked-by")).toHaveLength(0);
-  });
-
-  test("Remove rank stamps the viewer as who ranked it, and ranked-from as the rank it had", async () => {
-    const writes: Write[] = [];
-    await mount(host(writes, { notes: REDESIGN_NOTES, files: [], toasts: [], me: ["@ada"] }), LISTING);
-    await press(one("folder-view-board"));
-    await press(all("folder-card").find((node) => strip(node.textContent).includes("Take photos"))!);
-    await press(one("task-panel-rank-remove"));
-    expect(writes.map((write) => write.slice(1, 3))).toEqual([
-      ["priority", null],
-      ["ranked-by", "@ada"],
-      ["ranked-at", expect.any(String)],
-      ["ranked-from", "2"],
-    ]);
   });
 });
 
@@ -295,7 +272,7 @@ describe("a narrow project List with the redesign on", () => {
     await press(row);
     expect(all("projects-phone-panel")).toHaveLength(1);
     expect(strip(one("task-panel-title").textContent)).toBe("Photos");
-    expect(strip(one("task-panel-rank").textContent)).toContain("#2");
+    expect(strip(one("task-panel-project-priority").textContent)).toContain("P2");
     // In place of the list the panel already is the page: Back, and no Expand.
     expect(all("task-panel-expand")).toHaveLength(0);
     await press(one("task-panel-back"));

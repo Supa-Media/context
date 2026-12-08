@@ -158,8 +158,9 @@ wider (`apps/mcp/src/tools/notes/siteOn.js`,
 `apps/convex/functions/lib/websites/agentSiteOn.ts`):
 
 - **Off unless the deployment sets `CONTEXT_FORMS_SITE_SWITCH = "on"`.**
-  Staging and previews set it; production leaves it unset until cut B's flag
-  turns on.
+  On in staging and previews since 2026-12-06 and in production since
+  2026-12-07, once its last cut B condition (no field named for a password,
+  card, PIN or SSN, #454) landed.
 - **Owner or editor, checked in code.** The grant is cleared as an editor's,
   the file access is asked again at `editor`, and the lifecycle row is written
   at `editor` only when a form is named. The Settings switch stays owner-only.

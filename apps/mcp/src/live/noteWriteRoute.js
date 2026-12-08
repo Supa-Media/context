@@ -15,7 +15,7 @@
  *  - a new note takes its folder's access, and a team reader creates only in a folder open to them.
  *
  * What this route does not settle answers 409 `not_object`, and the app makes the control plane's call as before: a
- * person without the flag, a workspace whose notes are not in its object, a note the reader may not see (the same
+ * workspace whose notes are not in its object, a note the reader may not see (the same
  * answer whether or not it exists), an encrypted note or an envelope, a note that is not collaborative Markdown, a
  * form, Tex's folder, a group's folder, a name twinned by case. Each logs a reason, never a path.
  *
@@ -30,7 +30,6 @@ import { MAX_COLLABORATION_NOTE_BYTES } from "./collaborationHttp.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { canSee, effectiveVisibility, isPlumbing, isTexKey, PRIVACY_KEY, visibilityOf } from "../privacy/engine.js";
 import { isEncryptedNote } from "../encryption/format.js";
-import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { byteSize } from "../notes/format.js";
@@ -44,14 +43,12 @@ import { projectWrittenNoteAfterResponse } from "../search/writeProjection.js";
 import { frontMatterChanged } from "../activity/changes.js";
 import { recordChange } from "../activity/record.js";
 import { stampAfterQuiet } from "../notes/dateStamp.js";
+import { stampProjectIdAfterSave } from "../projects/projectIds.js";
 import { memoGate, memoWho } from "../mail/memo.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal } from "../../../../packages/shared/src/htmlMocks.cjs";
 
 export const NOTE_WRITE_PATH = "/files/write";
-
-/** The flag that turns this route on for a person (`packages/shared/src/flags.cjs`). */
-export const APP_SAVES_FLAG = "files.app-saves-in-objects";
 
 /** The console's client (`CONSOLE_CLIENT_ID` in `apps/convex/functions/agentGrant.ts`). */
 const CONSOLE_CLIENT_ID = "context_console";
@@ -140,7 +137,6 @@ export async function handleNoteWrite(request, store, session) {
   // The same refusal `write_note` gives, in the same words, before anything is read (`htmlMocks.cjs`).
   const mockRefusal = isNotePath(path) ? inlineMockRefusal(text) : null;
   if (mockRefusal) return json({ error: "invalid_request", code: "MOCK_TOO_LARGE", message: mockRefusal }, 422);
-  if (!flagOn(session, APP_SAVES_FLAG)) return notServed(store, "flag_off");
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) return notServed(store, "not_object");
   // Markdown only: pictures, sheets and the old access file stay with the control plane's save.
@@ -201,6 +197,8 @@ export async function handleNoteWrite(request, store, session) {
   }
   await announceCommittedToPresence(store, path, result);
   if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
+  // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
+  stampProjectIdAfterSave(store, path, result, storedText);
   return written(path, result.etag, result.text);
 }
 
@@ -242,5 +240,6 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
   });
   await projectWrittenNoteAfterResponse(store, { path, content: text, version: put.etag, visibility });
   await announceWriteToPresence(store, { path, content: text, etag: put.etag, actor: await presenceActor(store.actor) });
+  stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null);
   return written(path, put.etag, text);
 }

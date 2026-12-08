@@ -15,6 +15,8 @@ import { entriesIn } from "../../console/files/folderPage/model";
 import type { FileEntry, FolderListing } from "../../console/files/types";
 import { baseName } from "../../console/files/paths";
 import { projectsFolderNow } from "../../console/files/jobIcons/jobFoldersNow";
+import { isProjectId } from "../../console/files/folderPage/projects/projectIds";
+import { FRONT_NOTES } from "../../../../mcp/src/lists/grammar.js";
 
 /** The Projects folder the app looks for (`projectsFolderNow`): `1-projects` no longer is it, so the page lost its List and Board. */
 export const PROJECTS = projectsFolderNow();
@@ -35,7 +37,7 @@ function note(title: string, properties: Record<string, Value>, words: string): 
 const DAY = 24 * 60 * 60_000;
 
 /**
- * The Projects redesign's folder (`redesign=1`, the plan, step 12): seven ranked projects, four unranked ones with
+ * The Projects redesign's folder (`redesign=1`, the plan, step 12): seven projects with a priority (P0 to P4), four with none,
  * different days since they changed, a risk, a stalled one, a long name, percents, areas, and owners that are two
  * people and two bots, one of them with no picture. Fake names only.
  */
@@ -44,26 +46,90 @@ export const REDESIGN_BOTS = [
   { name: "Mail Bot", keys: ["mail bot"], src: null },
 ] as const;
 
+const LIFECYCLE_HEAD = "id,step,type,owner,approvers,template,done when,prompt,state,by,at,link,approved";
+
+/** Harbor, owned by Ada, waits on Ada (the fixture's viewer) and Grace to approve the brief; Bo already approved. */
+export const HARBOR_LIFECYCLE = [
+  LIFECYCLE_HEAD,
+  '"brief","Write the brief",blocking,Ada,"Bo; Ada; Grace",projects/_templates/brief.md,the brief exists from the template and every approver approved,"Two pages at most. Decision first. Getting the approvals is the owner\'s job.",active,,,projects/harbor/kitchen-plan.md,Bo',
+  'fields,Estimate and fields,blocking,Ada,,,"estimate, priority and builder set",,waiting,,,,',
+  "assign,Work assigned,blocking,Ada,Lin,,a builder is named and Lin approved,,waiting,,,,",
+  "code,Code complete,blocking,Ada,,,every PR on the prs line is merged,Build behind an off flag.,waiting,,,,",
+  "ux,UX review,verification,Ada,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,,waiting,,,,",
+  "qa,QA,verification,Ada,Grace,,basic checks pass on the preview and Grace approved,,waiting,,,,",
+  "live,Live,blocking,Ada,,,deployed and a 1-hour read is clean,,waiting,,,,",
+].join("\n");
+
+/** The newsletter has UX review and QA side by side, its estimate skipped. */
+const NEWSLETTER_LIFECYCLE = [
+  LIFECYCLE_HEAD,
+  '"brief","Write the brief",blocking,Mail Bot,"Ada; Bo",,the brief exists and every approver approved,,done,"approved by Ada and Bo",2026-11-21 2:15 PM ET,projects/newsletter/overview.md,"Ada; Bo"',
+  "fields,Estimate and fields,blocking,Mail Bot,,,estimate set,,skipped,Ada,2026-11-21 2:20 PM ET,a monthly letter needs no estimate,",
+  "code,Code complete,blocking,Mail Bot,,,every PR merged,,done,Mail Bot,2026-12-04 6:40 PM ET,,",
+  "ux,UX review,verification,Mail Bot,Lint Bot,,the mock check scores 85 or more and Lint Bot approved,,active,,,,",
+  "qa,QA,verification,Mail Bot,Grace,,basic checks pass and Grace approved,,active,,,,",
+  "live,Live,blocking,Mail Bot,,,deployed,,waiting,,,,",
+].join("\n");
+
+/** The GitHub source's pull requests sheet, two of them labelled with Harbor's id. Fake titles only. */
+const PR_SHEET = [
+  "id,repo,number,title,author,opened,merged,deployed,lines_added,lines_removed,merge_commit,follow_up,branch,project",
+  "r1,harbor-labs/kitchen-app,14,Oven placement on the floor plan,ada,2026-12-05T14:00:00Z,2026-12-06T10:00:00Z,2026-12-06T10:20:00Z,40,2,a1,,ovens,DEMO-30",
+  "r2,harbor-labs/kitchen-app,15,Supplier list for the refit,bo,2026-12-06T09:00:00Z,2026-12-07T11:00:00Z,,12,0,b2,,suppliers,DEMO-30",
+  "r3,harbor-labs/kitchen-app,16,Newsletter footer,mail-bot,2026-12-06T09:00:00Z,,,3,1,,,footer,DEMO-31",
+].join("\n");
+
 function redesignSeed(): { files: [string, string][]; ages: Record<string, number> } {
   const ranked = (path: string, daysAgo: number, properties: Record<string, Value>, title: string, words: string): [string, string, number] => [path, note(title, properties, words), daysAgo];
   const rows: [string, string, number][] = [
-    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "1", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268", "279", "278"], update: "Kitchen plans signed off; builders start Monday." }, "Harbor refit", "Refit the harbour kitchen before the season."),
-    ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "2", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
-    ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "3", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
-    ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "4", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
-    ranked(`${PROJECTS}/website-refresh/overview.md`, 20, { status: "to do", priority: "5", owner: ["@ada", "@bo"], percent: "0", area: "Marketing" }, "Website refresh", "New photos and a new menu page."),
-    ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "6", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
-    // A bot moved this rank a day ago from 5: the List's marker and Undo, and the panel's "Set by" (the stamp is fake).
-    ranked(`${PROJECTS}/menu-costing.md`, 1, { status: "to do", priority: "7", owner: "@ada", "ranked-by": "Lint Bot", "ranked-at": new Date(Date.now() - DAY).toISOString(), "ranked-from": "5" }, "Menu costing", "Price every dish against this month's supplier invoices."),
+    ranked(`${PROJECTS}/harbor/overview.md`, 0, { id: "DEMO-30", status: "in progress", priority: "p0", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268 (projects redesign behind flag, merged)", "279 (turn the redesign off, merged, live)", "278 (redesign follow-up, held)", "harbor-labs/kitchen-app#12 (menu screens, staging)"], update: "Kitchen plans signed off; builders start Monday.", threads: ["Ada · kitchen plan sign-off (t_ab12)", "Weekly harbour check-in (t_cd34)"] }, "Harbor refit", "Refit the harbour kitchen before the season."),
+    ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "p0", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
+    ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "p1", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
+    ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "p2", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
+    ranked(`${PROJECTS}/website-refresh/overview.md`, 20, { status: "to do", priority: "p3", owner: ["@ada", "@bo"], percent: "0", area: "Marketing" }, "Website refresh", "New photos and a new menu page."),
+    ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "p1", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
+    ranked(`${PROJECTS}/menu-costing.md`, 1, { status: "to do", priority: "p4", owner: "@ada" }, "Menu costing", "Price every dish against this month's supplier invoices."),
+    // Lifecycles (doc projects/project-lifecycle): Harbor waits on one approver; the newsletter has UX review and QA side by side.
+    [`${PROJECTS}/harbor/lifecycle.csv`, HARBOR_LIFECYCLE, 0],
+    [`${PROJECTS}/newsletter/lifecycle.csv`, NEWSLETTER_LIFECYCLE, 2],
+    // A plain note in Harbor's folder: the panel's "Notes in this folder".
+    [`${PROJECTS}/harbor/kitchen-plan.md`, note("Kitchen plan", {}, "Where the ovens go."), 0],
     [`${PROJECTS}/courtyard.md`, note("Courtyard seating", { status: "to do", owner: "@ada", percent: "20" }, "Chairs and tables for the yard."), 1],
     [`${PROJECTS}/rota.md`, note("Staff rota for spring", { status: "finished" }, "Done in the spring."), 6],
     [`${PROJECTS}/training.md`, note("Training for the new till", { status: "to do", owner: "Mail Bot" }, "Walk every shift through the till."), 9],
     [`${PROJECTS}/old-pilot.md`, note("Old pilot scheme", { status: "Stalled" }, "Waiting on the council."), 30],
     // A paused word and a project with no status yet: the ring's pause mark and its dotted "no status" ring.
     [`${PROJECTS}/terrace-permit.md`, note("Terrace permit", { status: "blocked", owner: "@ada", percent: "50" }, "Waiting on the planning office."), 4],
-    [`${PROJECTS}/tasting-menu.md`, note("Tasting menu", { owner: "@ada" }, "An idea for the winter."), 5],
+    [`${PROJECTS}/tasting-menu.md`, note("Tasting menu", { id: "DEMO-40", owner: "@ada" }, "An idea for the winter."), 5],
+    // The GitHub source's sheet: Harbor's pull requests by its id, read by the panel before its prs: line.
+    ["data/github/pull-requests.csv", PR_SHEET, 0],
+    // A project kept in an area: its id puts it on the List (Dev, 2026-12-07, part 4 of SUPA-182).
+    ["areas/operations/supplier-audit/overview.md", note("Supplier audit", { id: "DEMO-41", status: "in progress", priority: "p2", owner: "@bo", percent: "30", area: "Operations" }, "Check every supplier's paperwork."), 2],
   ];
   return { files: rows.map(([path, text]) => [path, text] as [string, string]), ages: Object.fromEntries(rows.map(([path, , days]) => [path, days])) };
+}
+
+/**
+ * The Harbor refit's comments (`comments=1`, the plan, 2026-12-07): two open threads, one answered by a bot and one
+ * waiting on one, and one resolved. Fake names; each time is so many hours before now.
+ */
+export function harborComments(now: number = Date.now()): string {
+  const at = (hours: number) => new Date(now - hours * 60 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return [
+    "",
+    "```comments",
+    'ab12 "Harbor refit"',
+    `- ${at(5)} @ada: @lint-bot can you check the kitchen plan links before Monday?`,
+    `- ${at(4.8)} Lint Bot: Checked: 2 links were broken, both fixed in kitchen-plan.md.`,
+    `- ${at(4.2)} @ada: Thanks!`,
+    'cd34 "Opening week"',
+    `- ${at(2)} @bo: @mail-bot draft the opening-week newsletter?`,
+    'ef56 "Old till"',
+    `- ${at(30)} @bo: Can the till go back to the old register?`,
+    `- ${at(28)} @ada resolved`,
+    "```",
+    "",
+  ].join("\n");
 }
 
 /** The folder as a busy workspace has it: long names, tags, owners, progress, a parked pair and a plain note. */
@@ -106,6 +172,27 @@ export function seedFor(kind: "busy" | "redesign"): { files: readonly (readonly 
   return { files: [...seed()], ages: {} };
 }
 
+/**
+ * Each project in the Projects folder's shape gets an id, as the backfill gave every workspace's (`project_ids`): the
+ * id is what puts a project on the List. A folder's front note directly in it (or in its Backlog), or a note there
+ * with a status; a note that has one keeps it.
+ */
+function numberProjects(files: Map<string, string>): void {
+  let n = 0;
+  for (const [path, text] of files) {
+    if (!path.startsWith(`${PROJECTS}/`) || !path.endsWith(".md")) continue;
+    const parts = path.slice(PROJECTS.length + 1).split("/");
+    if (parts[0] === "backlog" && parts.length > 1) parts.shift();
+    const props = noteFromText(path, text, 0).properties;
+    const front = parts.length === 2 && FRONT_NOTES.includes(parts[1]!);
+    const single = parts.length === 1 && !FRONT_NOTES.includes(parts[0]!) && typeof props.status === "string" && props.status !== "";
+    if ((!front && !single) || props.id !== undefined) continue;
+    n += 1;
+    const next = setNoteProperty(text, "id", `DEMO-${n}`) as { text: string } | { error: string };
+    if ("text" in next) files.set(path, next.text);
+  }
+}
+
 export interface ProjectsStore {
   readonly source: FolderListSource;
   listing(folder: string): FolderListing;
@@ -125,9 +212,17 @@ export function projectsStore(options: {
   /** Days ago each note changed, by path; any note not named changed an hour ago or so. */
   ages?: Readonly<Record<string, number>>;
   seed?: "busy" | "redesign";
+  /** Draw the Harbor refit's comments block in its front note (`comments=1`, `harborComments`). */
+  comments?: boolean;
 }): ProjectsStore {
   const seeded = seedFor(options.seed ?? "busy");
   const files = new Map((options.files ?? seeded.files).map(([path, text]) => [path, text] as [string, string]));
+  if (options.comments === true) {
+    const harbor = `${PROJECTS}/harbor/overview.md`;
+    const text = files.get(harbor);
+    if (text !== undefined) files.set(harbor, `${text}${harborComments()}`);
+  }
+  numberProjects(files);
   const ages = options.files === undefined ? seeded.ages : (options.ages ?? {});
   const times = new Map<string, number>();
   let clock = Date.now() - 60 * 60_000;
@@ -158,6 +253,8 @@ export function projectsStore(options: {
   };
   const source: FolderListSource = {
     load: async (folder) => ({ notes: notes().filter((each) => folder === "" || each.path.startsWith(`${folder}/`)), complete: true }),
+    // The projects kept outside the Projects folder, as the gateway's `/files/projects` names them.
+    loadProjects: async () => notes().filter((each) => !each.path.startsWith(`${PROJECTS}/`) && isProjectId(each.properties.id)),
     subscribe,
     readBody: async (path) => {
       if ((options.slowBodies ?? 0) > 0) await new Promise((resolve) => setTimeout(resolve, options.slowBodies));

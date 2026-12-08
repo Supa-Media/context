@@ -59,7 +59,7 @@ export function FolderRow({
   nameLines = 1,
   title,
   lead,
-  sub,
+  glyph,
 }: {
   row: FileEntry;
   /**
@@ -110,10 +110,10 @@ export function FolderRow({
   nameLines?: 1 | 2;
   /** What to call the row in place of its file name: a ranked project's short name. Absent, the file name. */
   title?: string;
-  /** What leads the row in the chevron's place: a ranked project's "#3" (the approved mock, 2026-12-06). */
+  /** What leads the row in the chevron's place: a project's priority, "P1" (Dev, 2026-12-08). */
   lead?: ReactNode;
-  /** A second line under the name: a ranked project's owner, percent and date on a phone. Absent, the name stands alone. */
-  sub?: ReactNode;
+  /** What stands in the icon's slot in place of the List's status mark: a phone's ranked project draws only its attention dot there (Mock Verifier, 2026-12-07). */
+  glyph?: ReactNode;
 }) {
   const colors = useColors();
   const styles = useThemedStyles(makeStyles);
@@ -179,7 +179,7 @@ export function FolderRow({
     <PressRow
       onPress={() => onSelect(row.path)}
       onIntent={intent !== undefined && row.kind === "file" && picked === undefined ? () => intent(row.path) : undefined}
-      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, (nameLines === 2 || sub !== undefined) && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
+      style={[styles.row, roomy && styles.rowRoomy, roomy && lead !== undefined && styles.rowDense, nameLines === 2 && styles.rowTwoLines, card && styles.rowCard, home !== null && styles.rowHome, depth > 0 && { paddingLeft: depth * NEST_INDENT }, opening && styles.rowHover]}
       hoverStyle={styles.rowHover}
       radius={card ? 0 : radii.md}
       hitSlop={{ top: ROW_SLOP, bottom: ROW_SLOP }}
@@ -268,7 +268,9 @@ export function FolderRow({
       */}
       {card || picked !== undefined ? null : (
         <View style={styles.glyph}>
-          {task ? (
+          {glyph !== undefined ? (
+            glyph
+          ) : task ? (
             // In the List a task's status dot is its icon: the two side by side were one mark too many (the owner, 2026-10-14).
             <RowExtraLead extra={extra ?? null} />
           ) : row.kind === "folder" || isNote(row) ? (
@@ -276,14 +278,7 @@ export function FolderRow({
           ) : null}
         </View>
       )}
-      {home === null && sub !== undefined ? (
-        <View style={styles.subText}>
-          <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, done && styles.rowNameDone]} numberOfLines={1}>
-            {label}
-          </Text>
-          {sub}
-        </View>
-      ) : home === null ? (
+      {home === null ? (
         <Text variant={roomy ? "tree" : "treeTouch"} style={[styles.rowName, roomy && styles.rowNameRoomy, roomy && lead !== undefined && styles.rowNameDense, nameWidth !== undefined && { maxWidth: nameWidth }, done && styles.rowNameDone]} numberOfLines={nameLines}>
           {label}
         </Text>
@@ -491,7 +486,6 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     draws them, from the Home artboards the owner approved on 2026-09-30.
   */
   rowHome: { height: undefined, minHeight: 52, gap: space.x3, paddingVertical: space.x2 },
-  subText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeText: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 },
   homeTop: { flexDirection: "row", alignItems: "center", gap: space.x1 },
   homeName: { flexShrink: 1, fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text },
@@ -500,7 +494,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   pick: {
     width: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: radii.card,
     borderWidth: 1.5,
     borderColor: colors.muted,
     alignItems: "center",
@@ -509,7 +503,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   picked: { backgroundColor: colors.accent, borderColor: colors.accent },
   /** The chevron gutter, so a file's name lines up with a folder's. */
   chevron: { width: 18, alignItems: "center", justifyContent: "center" },
-  lead: { width: 36, alignItems: "flex-start" },
+  lead: { width: 28, alignItems: "flex-start" },
   /** The arrow as a button: the gutter's own box, so pressing it moves nothing. */
   toggle: { width: 18, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.sm, cursor: "pointer" as never },
   toggleHover: { backgroundColor: colors.lineStrong },

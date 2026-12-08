@@ -24,6 +24,11 @@ import { PANEL_GAP, peekLayout } from "./panelModel";
 
 /** What the chrome above the page takes from the window's height: the top bar and the status line. */
 const CHROME = frame.topBarHeight + frame.statusBarHeight;
+/**
+ * Room at the end of the panel's scroll for the console's corner `+` (`CreateButton`: 56 round, 24 from the
+ * window's edge), so the panel's last line scrolls clear of it rather than ending under it (Dev2, 2026-12-07).
+ */
+export const CORNER_CLEAR = 56 + 24 + space.x4;
 
 export function PanelBeside({
   panel,
@@ -32,6 +37,7 @@ export function PanelBeside({
   mainWidth = null,
   panelWidth = null,
   keepMain = false,
+  flush = false,
   style,
   children,
 }: {
@@ -47,6 +53,8 @@ export function PanelBeside({
   panelWidth?: number | null;
   /** The list keeps its place and width (`mainWidth`), and the panel takes the room at its right (`peekLayout`). */
   keepMain?: boolean;
+  /** Beside the list, a column of the page split from it by a rule rather than a card (the ranked Projects List's approved mock, 2026-12-07). Over the list it is still a card. */
+  flush?: boolean;
   style: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
@@ -69,6 +77,7 @@ export function PanelBeside({
           styles.peek,
           Platform.OS === "web" && styles.sticky,
           over && styles.over,
+          flush && !over && styles.flush,
           { width: peek.panel, maxHeight: Math.max(space.x6 * 10, screen.height - CHROME - 2 * space.x4) },
           // Back over the list by the overlap and the gap the row puts between them.
           over && { marginLeft: -(peek.overlap + PANEL_GAP) },
@@ -76,7 +85,7 @@ export function PanelBeside({
         {...peekData(peek.mode)}
         testID="task-panel-peek"
       >
-        <ScrollView contentContainerStyle={styles.content}>{panel(peek.panel - 2 * space.x6)}</ScrollView>
+        <ScrollView contentContainerStyle={[styles.content, flush && !over && styles.contentFlush, Platform.OS === "web" && styles.cornerClear]}>{panel(peek.panel - 2 * space.x6)}</ScrollView>
       </View>
     </View>
   );
@@ -108,4 +117,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
     // Lying over the list: lifted off it, and drawn above it.
     over: { zIndex: 2, boxShadow: shadows.floating } as never,
     content: { paddingVertical: space.x6, paddingHorizontal: space.x6 },
+    /** A column of the page: no card, one hairline rule down its left side. */
+    flush: { borderRadius: 0, borderWidth: 0, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line, backgroundColor: "transparent" },
+    /** The card's top padding goes, so the column's title lines up with the list's first line. */
+    contentFlush: { paddingTop: space.x1 },
+    cornerClear: { paddingBottom: CORNER_CLEAR },
   });

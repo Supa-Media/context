@@ -19,7 +19,7 @@ import noteAppLink from "../../../../packages/shared/src/noteAppLink.cjs";
 
 export const { appOriginOf, noteLinkUrl } = noteAppLink;
 
-const WRITTEN = /^(?:written: (.+?) \(etag |proposed: (.+?) \(nothing written)/;
+const WRITTEN = /^written: (.+?) \(etag /;
 const READ = /^(etag: [^\n]*\npath: ([^\n]+))/;
 
 /** What an MCP client is told beside the link, so it passes the link on rather than writing its own. */
@@ -39,7 +39,7 @@ export function withAppLink(name, args, result, { origin, slug }) {
   let text = null;
   if (name === "write_note") {
     const match = WRITTEN.exec(first.text);
-    if (match) text = `${first.text}\nlink: ${noteLinkUrl(origin, slug, match[1] ?? match[2])} ${APP_LINK_HINT}`;
+    if (match) text = `${first.text}\nlink: ${noteLinkUrl(origin, slug, match[1])} ${APP_LINK_HINT}`;
   } else {
     const match = READ.exec(first.text);
     if (match) text = `${match[1]}\nlink: ${noteLinkUrl(origin, slug, match[2])}${first.text.slice(match[1].length)}`;

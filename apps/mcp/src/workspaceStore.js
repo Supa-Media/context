@@ -55,9 +55,10 @@ import { indexBuilder } from "./workspaceStore/indexBuild.js";
 import { botMailWatch } from "./workspaceStore/botMail.js";
 import { botWake } from "./workspaceStore/botWake.js";
 import { commentTagWatch, moveBotCommentItems } from "./workspaceStore/commentTags.js";
+import { mockMakers } from "./workspaceStore/mockMakers.js";
 import { docAsksWatch } from "./workspaceStore/docAsks.js";
 import { commentPings } from "./workspaceStore/commentPings.js";
-import { delegateOf, handleSees, noteOwner, propsOf } from "./workspaceStore/commentReach.js";
+import { delegateOf, handleSees, noteOwners, propsOf } from "./workspaceStore/commentReach.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
@@ -274,7 +275,8 @@ export class WorkspaceStore {
     store.botMail = botMail;
     // Bug report routing's ledger and plan, beside the mail watch it writes into (`workspaceStore/bugRoutes.js`).
     store.bugRoutes = bugRoutes(sql, { env: this.env, facts: store.facts, bots: routines.bots, rows, objects, areasRoot: () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null });
-    formRows = formRowsWatch(sql, { rows, objects, env: this.env, arm: () => this.tex().arm() });
+    // A playbook's `handler:` may name bots: they are called through their webhooks the way mail calls them.
+    formRows = formRowsWatch(sql, { rows, objects, env: this.env, facts: store.facts, bots: () => routines.bots, tell: tellBot, arm: () => this.tex().arm() });
     store.formRows = formRows;
     // Who each comment is for, one item per person and thread (`workspaceStore/commentPings.js`); the bots' items that
     // waited in their mail queue before comments had their own are moved here once.
@@ -283,14 +285,17 @@ export class WorkspaceStore {
     store.commentPings = pings;
     store.commentEmail = commentEmailFor(store, this.env, { arm: () => this.tex().arm(), waitUntil: (promise) => this.state.waitUntil?.(promise) });
     moveBotCommentItems(sql, pings);
+    // Who made each mock, recorded by the gateway from a save's signer (`workspaceStore/mockMakers.js`).
+    store.mockMakers = mockMakers(sql);
     commentTags = commentTagWatch(sql, {
       rows,
       objects,
       bots: () => routines.bots,
       pings,
+      makers: store.mockMakers,
       reach: {
         sees: (who, path) => handleSees(store, pings, who, path),
-        owner: (path, botOf) => noteOwner(store, propsOf(store.facts, path), botOf),
+        owner: (path, botOf) => noteOwners(store, propsOf(store.facts, path), botOf),
         delegateOf: (who) => delegateOf(routines.bots, store.facts, () => store.facts.jobs({}, null, () => true)?.jobs?.areas ?? null, who),
       },
       tell: (message) => void tellBot(message),

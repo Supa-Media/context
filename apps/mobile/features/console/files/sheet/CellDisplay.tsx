@@ -201,7 +201,7 @@ const makeStyles = (colors: Colors) =>
     avatar: {
       width: 18,
       height: 18,
-      borderRadius: 9,
+      borderRadius: radii.card,
       backgroundColor: colors.accentDim,
       alignItems: "center",
       justifyContent: "center",

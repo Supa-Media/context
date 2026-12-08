@@ -6,9 +6,11 @@
  * - A filter narrows by owner, status and area. Inside one kind any value
  *   matches (or), across kinds all must (and). A project with no owner matches
  *   the owner value "" ("nobody").
- * - Grouping by rank puts the ranked projects first, by rank, then the ones
- *   that need a rank, newest first. The other groupings follow the order the
- *   rows came in, except owner, which is `groupByOwner`'s (nobody last).
+ * - Grouping by priority (Dev, 2026-12-08: P0 to P4, replacing the rank) puts
+ *   P0 first through P4, then the projects with no priority, then the finished
+ *   ones, each group most recently updated first. The other groupings follow
+ *   the order the rows came in, except owner, which is `groupByOwner`'s
+ *   (nobody last).
  * - Health is read from the row, as the approved mock draws it (Dev2,
  *   2026-12-06): a status of "Stalled" is critical, a `risk:` line is a
  *   warning, 3 days or more without an update is "No update Nd", and
@@ -22,7 +24,8 @@ import type { PropertyValue } from "../../listBlock/model";
 import { projectAreaTag } from "../areas/areaProjects";
 import type { FolderItem } from "../model";
 import { groupByOwner } from "../ownerGroups";
-import { ownersOf, rankOf } from "../taskProps";
+import { ownersOf, priorityOf, priorityWord, type Priority } from "../taskProps";
+import { prRefsOf } from "./prState";
 
 /** What the List reads of a project row. */
 export type ProjectRow = Pick<FolderItem, "path" | "label" | "status" | "properties" | "updatedAt">;
@@ -70,7 +73,13 @@ export function filterProjects<T extends ProjectRow>(items: readonly T[], filter
   });
 }
 
-export type ProjectGroupBy = "rank" | "status" | "owner" | "area";
+export type ProjectGroupBy = "priority" | "status" | "owner" | "area";
+
+/** The five priorities, P0 first: the groups "Group: Priority" draws, each a drop place even when empty. */
+export const PRIORITY_GROUPS: readonly Priority[] = [0, 1, 2, 3, 4];
+/** The group of projects with no priority, and the group of finished ones. */
+export const NO_PRIORITY_GROUP = "none";
+export const FINISHED_GROUP = "finished";
 
 export interface ProjectGroup<T> {
   readonly key: string;
@@ -89,30 +98,34 @@ function bucket<T>(items: readonly T[], keyOf: (item: T) => string, labelOf: (ke
   return [...groups].map(([key, rows]) => ({ key, label: labelOf(key), count: rows.length, items: rows }));
 }
 
-/** The List's groups for `by`. Ranked projects first by rank, then the others newest first. */
+/** Most recently updated first, a project never updated last. */
+function byUpdated(a: ProjectRow, b: ProjectRow): number {
+  if (a.updatedAt === b.updatedAt) return 0;
+  if (a.updatedAt === null) return 1;
+  if (b.updatedAt === null) return -1;
+  return b.updatedAt - a.updatedAt;
+}
+
+/** A priority group's key: "p0" to "p4". */
+export function priorityKey(priority: Priority): string {
+  return `p${priority}`;
+}
+
+/** The List's groups for `by`. By priority: P0 to P4, then no priority, then finished, each newest first. */
 export function groupProjects<T extends ProjectRow>(items: readonly T[], by: ProjectGroupBy, isDone: (status: string) => boolean = () => false): ProjectGroup<T>[] {
-  if (by === "rank") {
-    const ranked = items.filter((item) => rankOf(item.properties) !== null).sort((a, b) => (rankOf(a.properties) ?? 0) - (rankOf(b.properties) ?? 0));
-    // Every active project gets a rank, so only an active one waits in "Needs a rank"; a finished one with none sits last.
-    const byUpdated = (a: T, b: T) => {
-      if (a.updatedAt === b.updatedAt) return 0;
-      if (a.updatedAt === null) return 1;
-      if (b.updatedAt === null) return -1;
-      return b.updatedAt - a.updatedAt;
-    };
-    const finished = items.filter((item) => rankOf(item.properties) === null && isDone(item.status)).sort(byUpdated);
-    const unranked = items
-      .filter((item) => rankOf(item.properties) === null && !isDone(item.status))
-      .sort((a, b) => {
-        if (a.updatedAt === b.updatedAt) return 0;
-        if (a.updatedAt === null) return 1;
-        if (b.updatedAt === null) return -1;
-        return b.updatedAt - a.updatedAt;
-      });
+  if (by === "priority") {
+    // A finished project sits under Finished whatever its priority: nothing is urgent about work that is done.
+    const finished = items.filter((item) => isDone(item.status)).sort(byUpdated);
+    const open = items.filter((item) => !isDone(item.status));
+    const groups: ProjectGroup<T>[] = PRIORITY_GROUPS.map((priority) => {
+      const rows = open.filter((item) => priorityOf(item.properties) === priority).sort(byUpdated);
+      return { key: priorityKey(priority), label: priorityWord(priority), count: rows.length, items: rows };
+    }).filter((group) => group.count > 0);
+    const none = open.filter((item) => priorityOf(item.properties) === null).sort(byUpdated);
     return [
-      ...(ranked.length > 0 ? [{ key: "ranked", label: "Ranked", count: ranked.length, items: ranked }] : []),
-      ...(unranked.length > 0 ? [{ key: "unranked", label: "Needs a rank", count: unranked.length, items: unranked }] : []),
-      ...(finished.length > 0 ? [{ key: "finished", label: "Finished", count: finished.length, items: finished }] : []),
+      ...groups,
+      ...(none.length > 0 ? [{ key: NO_PRIORITY_GROUP, label: "No priority", count: none.length, items: none }] : []),
+      ...(finished.length > 0 ? [{ key: FINISHED_GROUP, label: "Finished", count: finished.length, items: finished }] : []),
     ];
   }
   if (by === "owner") {
@@ -132,8 +145,12 @@ export interface ProjectHealth {
   readonly label: string;
 }
 
-/** A project's health word: stalled, then at risk, then "No update Nd", else on track. */
+/**
+ * A project's health word: no status, then stalled, then at risk, then "No update Nd", else on track. A project is
+ * made by its id, not its status, so one that has none (or lost it) is on the List saying so, for its owner to fix.
+ */
 export function healthOf(item: Pick<ProjectRow, "status" | "properties" | "updatedAt">, now: number): ProjectHealth {
+  if (item.status.trim() === "") return { tone: "warn", label: "No status" };
   if (lower(item.status) === "stalled") return { tone: "crit", label: "Stalled" };
   if (said(item.properties.risk) !== "") return { tone: "warn", label: "At risk" };
   const days = item.updatedAt === null ? 0 : daysBetween(item.updatedAt, now);
@@ -177,24 +194,47 @@ export function projectName(item: Pick<ProjectRow, "path" | "properties">): stri
   return words.join(" ");
 }
 
-/** The pull requests a project names in a `prs:` line ("#268, #279" or a list); [] for none. */
+/**
+ * The pull requests a project names in a `prs:` line ("#268, #279" or a list); [] for none. Read as the panel reads
+ * it (`prRefsOf`), so the List's "N PRs" counts pull requests, never the digits of a time or a run id written beside them.
+ */
 export function prsOf(item: Pick<ProjectRow, "properties">): number[] {
-  const value = item.properties.prs;
-  const text = Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : "";
-  return [...new Set((text.match(/\d+/g) ?? []).map(Number))];
+  return [...new Set(prRefsOf(item.properties).map((ref) => ref.number))];
+}
+
+/**
+ * The mail and chat threads a project names on its `threads:` line, the approved mock's "Mail and chat":
+ * each entry as written ("Urkel · mock asked (t_1wie)", "t_1wie", or a mail note's path), with the
+ * thread id it carries and the note it opens, where it names one.
+ */
+export interface ProjectThread {
+  readonly words: string;
+  readonly id: string | null;
+  readonly path: string | null;
+}
+
+export function threadsOf(item: Pick<ProjectRow, "properties">): ProjectThread[] {
+  const value = item.properties.threads;
+  const entries = (Array.isArray(value) ? value.map(String) : typeof value === "string" ? value.split(",") : []).map((each) => each.trim()).filter((each) => each !== "");
+  return entries.map((entry) => {
+    const id = /\bt_[a-z0-9]{3,}\b/i.exec(entry)?.[0] ?? null;
+    const path = /[^\s()]+\.md\b/.exec(entry)?.[0] ?? null;
+    const words = entry.replace(/\s*\(t_[a-z0-9]+\)\s*$/i, "").trim();
+    return { words: words === "" ? entry : words, id, path };
+  });
 }
 
 /** The quick filters over the List, the mock's count chips. */
-export type ProjectQuick = "active" | "progress" | "todo" | "attention" | "unranked";
+export type ProjectQuick = "active" | "progress" | "todo" | "attention" | "nopriority";
 
-export const QUICKS: readonly ProjectQuick[] = ["active", "progress", "todo", "attention", "unranked"];
+export const QUICKS: readonly ProjectQuick[] = ["active", "progress", "todo", "attention", "nopriority"];
 
 const QUICK_WORDS: Record<ProjectQuick, string> = {
   active: "active",
   progress: "in progress",
   todo: "to do",
   attention: "need attention",
-  unranked: "not ranked",
+  nopriority: "no priority",
 };
 
 /** Whether a project falls under a quick filter. `isDone` says a finished status word. */
@@ -204,7 +244,7 @@ export function inQuick(item: ProjectRow, quick: ProjectQuick, now: number, isDo
   if (quick === "progress") return lower(item.status) === "in progress";
   if (quick === "todo") return ["to do", "todo", "not started"].includes(lower(item.status));
   if (quick === "attention") return healthOf(item, now).tone !== "ok";
-  return rankOf(item.properties) === null;
+  return priorityOf(item.properties) === null;
 }
 
 /** Each chip's count and words ("21 active"), in the mock's order. */
@@ -228,7 +268,7 @@ export function daysAgo(ms: number, now: number): string {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-/** Projects in rank order: ranked by rank, then the ones that need a rank, newest first, then finished ones. */
-export function inRankOrder<T extends ProjectRow>(items: readonly T[], isDone?: (status: string) => boolean): T[] {
-  return groupProjects(items, "rank", isDone).flatMap((group) => group.items);
+/** Projects in priority order: P0 to P4, then no priority, then finished ones, each newest first. */
+export function inPriorityOrder<T extends ProjectRow>(items: readonly T[], isDone?: (status: string) => boolean): T[] {
+  return groupProjects(items, "priority", isDone).flatMap((group) => group.items);
 }

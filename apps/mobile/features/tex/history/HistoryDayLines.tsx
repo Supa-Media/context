@@ -5,6 +5,7 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { T } from "../page/TexPageParts";
 import { jobCount, type HistoryDay, type HistoryLine } from "./historyLines";
 import { TimingPill, TurnTiming, timingFor } from "./TurnTiming";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * One day of a chat's history, its turns one line a message: time, who,
@@ -235,5 +236,5 @@ const makeStyles = (colors: Colors) =>
     stepsFile: { marginLeft: 72 + 12 + 128 + 12 },
     stepsPage: { marginLeft: 64 + 12 + 104 + 12 },
     stepLine: { paddingVertical: 3 },
-    raw: { backgroundColor: colors.surface2, borderRadius: 8, padding: 10, marginBottom: 8 },
+    raw: { backgroundColor: colors.surface2, borderRadius: radii.sm, padding: 10, marginBottom: 8 },
   });

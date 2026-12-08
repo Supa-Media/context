@@ -9,6 +9,8 @@
 
 import type { CommentPalette } from "./styles";
 import { MARGIN_CARD_PX as CARD, MARGIN_PX as MARGIN } from "./model";
+import { radii } from "../../../design/tokens/radii";
+import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
 export function popoverStyles(colors: CommentPalette, font: string | undefined): string {
   return `
@@ -17,8 +19,8 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
   position: absolute; z-index: 21; box-sizing: border-box;
   width: min(420px, calc(100% - 8px));
   display: flex; flex-direction: column;
-  font-size: 13px; line-height: 1.4; color: ${colors.text};
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: 14px;
+  font-size: ${typeScale.ui}px; line-height: 1.4; color: ${colors.text};
+  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.tile}px;
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
   animation: cm-pop 160ms ease-out;
 }
@@ -29,23 +31,23 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cti { width: 22px; height: 22px; display: grid; place-items: center; color: ${colors.muted}; flex-shrink: 0; }
 .cm-cti svg { width: 14px; height: 14px; }
 .cm-cwt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
-.cm-cwt b { font-size: 13px; }
-.cm-ctsub { font-size: 11px; color: ${colors.muted}; }
+.cm-cwt b { font-size: ${typeScale.ui}px; }
+.cm-ctsub { font-size: ${typeScale.label}px; color: ${colors.muted}; }
 .cm-ctsub:empty { display: none; }
-.cm-cwx { width: 26px; height: 26px; border-radius: 50%; color: ${colors.muted}; font-size: 14px; }
+.cm-cwx { width: 26px; height: 26px; border-radius: 50%; color: ${colors.muted}; font-size: ${typeScale.ui}px; }
 .cm-cwx:hover { background: ${colors.chipFill}; }
-.cm-btn { padding: 4px 10px; border-radius: 7px; font-weight: 600; font-size: 12px; }
+.cm-btn { padding: 4px 10px; border-radius: ${radii.sm}px; font-weight: 600; font-size: ${typeScale.meta}px; }
 .cm-btn-pri { background: ${colors.accent}; color: ${colors.surface}; }
 .cm-btn-sec { background: ${colors.chipFill}; color: ${colors.text}; }
 .cm-btn-danger { background: ${colors.critText}; color: ${colors.surface}; }
 .cm-cwlog { max-height: 200px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .cm-cwlog:empty { display: none; }
-.cm-cmsg { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 13px; flex-shrink: 0; }
+.cm-cmsg { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; font-size: ${typeScale.ui}px; flex-shrink: 0; }
 .cm-cmsg > .cm-cmt-av { margin-top: 1px; }
 .cm-cmsg-main { min-width: 0; }
 .cm-cwho { display: flex; align-items: baseline; gap: 6px; line-height: 1.3; }
-.cm-cwho b { font-size: 12.5px; font-weight: 600; }
-.cm-cdel { margin-left: auto; padding: 0 4px; font-size: 11.5px; color: ${colors.muted}; }
+.cm-cwho b { font-size: ${typeScale.meta}px; font-weight: 600; }
+.cm-cdel { margin-left: auto; padding: 0 4px; font-size: ${typeScale.label}px; color: ${colors.muted}; }
 .cm-cdel:hover { color: ${colors.critText}; }
 @media (hover: hover) {
   .cm-cdel { opacity: 0; }
@@ -53,15 +55,15 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 }
 .cm-cbody { color: ${colors.text2}; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cm-at { color: ${colors.accent}; font-weight: 600; }
-.cm-cav { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+.cm-cav { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: ${typeScale.label}px; font-weight: 600; flex-shrink: 0; }
 .cm-cav-tex { background: transparent; }
-.cm-cconfirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; font-size: 12.5px; color: ${colors.text2}; }
+.cm-cconfirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; font-size: ${typeScale.meta}px; color: ${colors.text2}; }
 .cm-cconfirm > button { margin-left: 6px; }
 .cm-cacts { display: flex; gap: 6px; margin-top: 6px; }
-.cm-cdone { font-size: 11.5px; color: ${colors.okText}; margin-top: 4px; font-weight: 600; }
-.cm-cwresolved { font-size: 12px; color: ${colors.okText}; }
+.cm-cdone { font-size: ${typeScale.label}px; color: ${colors.okText}; margin-top: 4px; font-weight: 600; }
+.cm-cwresolved { font-size: ${typeScale.meta}px; color: ${colors.okText}; }
 .cm-cwerr { color: ${colors.critText}; }
-.cm-cwstep { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.cm-cwstep { display: flex; align-items: center; gap: 6px; font-size: ${typeScale.meta}px; }
 .cm-spin { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid ${colors.line}; border-top-color: ${colors.accent}; animation: cm-spin 0.7s linear infinite; }
 .cm-shimmer {
   background: linear-gradient(90deg, ${colors.muted} 0%, ${colors.text} 40%, ${colors.muted} 80%);
@@ -71,17 +73,17 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cw .cm-cmt-problem { padding: 0 10px 6px; }
 .cm-mention {
   display: flex; flex-direction: column; margin: 8px 8px 0; padding: 4px; max-height: 220px; overflow: auto;
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: 10px;
+  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.card}px;
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
 }
 .cm-mention[hidden] { display: none; }
 .cm-mopt {
-  display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 7px;
-  font-size: 12.5px; color: ${colors.text}; text-align: left;
+  display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: ${radii.sm}px;
+  font-size: ${typeScale.meta}px; color: ${colors.text}; text-align: left;
 }
 .cm-mopt:hover:not(.cm-mopt-no), .cm-mopt.cm-mopt-act { background: ${colors.chipFill}; }
 .cm-mname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cm-mhint { margin-left: auto; display: flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 11.5px; color: ${colors.muted}; }
+.cm-mhint { margin-left: auto; display: flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: ${typeScale.label}px; color: ${colors.muted}; }
 .cm-mhint svg { width: 12px; height: 12px; }
 .cm-mhint-no { color: ${colors.critText}; }
 .cm-mopt-no { cursor: default; }
@@ -90,31 +92,31 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-mention .cm-cav { width: 18px; height: 18px; font-size: 10px; }
 .cm-mention .cm-cmt-av { width: 18px; height: 18px; font-size: 9px; }
 @media (pointer: coarse) {
-  .cm-mopt { min-height: 44px; font-size: 15px; gap: 12px; }
-  .cm-mhint { font-size: 13px; }
-  .cm-mention .cm-cav, .cm-mention .cm-cmt-av { width: 28px; height: 28px; font-size: 12px; }
+  .cm-mopt { min-height: 44px; font-size: ${typeScale.lede}px; gap: 12px; }
+  .cm-mhint { font-size: ${typeScale.ui}px; }
+  .cm-mention .cm-cav, .cm-mention .cm-cmt-av { width: 28px; height: 28px; font-size: ${typeScale.meta}px; }
 }
 .cm-cwfield { position: relative; flex: 1; min-width: 0; overflow: hidden; display: flex; }
 .cm-cwmirror {
   position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; white-space: pre;
-  pointer-events: none; color: transparent; font: inherit; font-size: 14px;
+  pointer-events: none; color: transparent; font: inherit; font-size: ${typeScale.ui}px;
 }
-@media (pointer: coarse) { .cm-cwmirror { font-size: 16px; } }
+@media (pointer: coarse) { .cm-cwmirror { font-size: ${typeScale.body}px; } }
 .cm-refused { text-decoration: underline wavy ${colors.critText}; text-underline-offset: 3px; }
 .cm-cw .cm-refusal { margin: -2px 10px 10px; padding: 0; line-height: 1.35; }
 .cm-refusal-hint { color: ${colors.muted}; }
 .cm-cwbox {
   display: flex; align-items: center; gap: 6px; box-sizing: border-box;
   margin: 8px; padding: 4px 4px 4px 10px;
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: 12px;
+  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.card}px;
 }
 .cm-cwbox:focus-within { border-color: ${colors.accent}; }
 .cm-cwin {
   flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
-  font: inherit; font-size: 14px; color: ${colors.text}; padding: 5px 0;
+  font: inherit; font-size: ${typeScale.ui}px; color: ${colors.text}; padding: 5px 0;
 }
 .cm-cwin::placeholder { color: ${colors.muted}; }
-@media (pointer: coarse) { .cm-cwin { font-size: 16px; } }
+@media (pointer: coarse) { .cm-cwin { font-size: ${typeScale.body}px; } }
 .cm-send {
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
   display: grid; place-items: center;
@@ -135,18 +137,18 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cmargin-head {
   position: absolute; top: 8px; width: ${CARD}px; box-sizing: border-box;
   display: flex; align-items: center; justify-content: space-between;
-  font-size: 12px; color: ${colors.muted};
+  font-size: ${typeScale.meta}px; color: ${colors.muted};
 }
 .cm-cmargin-head b { color: ${colors.text}; font-weight: 600; }
 .cm-cmargin-toggle {
-  font: inherit; font-size: 11.5px; cursor: pointer; color: ${colors.text2};
-  border: 1px solid ${colors.line}; border-radius: 999px; padding: 2px 8px; background: ${colors.surface};
+  font: inherit; font-size: ${typeScale.label}px; cursor: pointer; color: ${colors.text2};
+  border: 1px solid ${colors.line}; border-radius: ${radii.pill}px; padding: 2px 8px; background: ${colors.surface};
 }
 .cm-cmargin-toggle[aria-pressed="true"] { background: ${colors.chipFill}; }
 .cm-cmini {
   position: absolute; width: ${CARD}px; box-sizing: border-box; text-align: left; cursor: pointer;
-  font: inherit; font-size: 12.5px; line-height: 1.35; color: ${colors.text2};
-  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: 10px; padding: 8px 10px;
+  font: inherit; font-size: ${typeScale.meta}px; line-height: 1.35; color: ${colors.text2};
+  background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.card}px; padding: 8px 10px;
   transition: top 200ms ease;
 }
 .cm-cmini:hover { border-color: ${colors.lineStrong}; }
@@ -155,7 +157,7 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
 .cm-cmini-who { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
 .cm-cmini-who b { color: ${colors.text}; font-weight: 600; }
 .cm-cmini-who .cm-cmt-av { width: 18px; height: 18px; font-size: 9px; }
-.cm-cmini-more { margin-left: auto; font-size: 11px; color: ${colors.muted}; }
+.cm-cmini-more { margin-left: auto; font-size: ${typeScale.label}px; color: ${colors.muted}; }
 .cm-cmini-more + .cm-cmini-more { margin-left: 6px; }
 .cm-cmini-res { color: ${colors.okText}; font-weight: 600; }
 .cm-cmini-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -172,18 +174,18 @@ export function popoverStyles(colors: CommentPalette, font: string | undefined):
   position: absolute; z-index: 20; box-sizing: border-box;
   display: flex; gap: 2px; padding: 3px;
   background: ${colors.text}; color: ${colors.surface};
-  border-radius: 9px; box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
-  font-size: 12.5px; animation: cm-pop 140ms ease-out;
+  border-radius: ${radii.card}px; box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
+  font-size: ${typeScale.meta}px; animation: cm-pop 140ms ease-out;
 }
 .cm-seltool[hidden] { display: none; }
 .cm-seltool-btn {
-  height: 30px; padding: 0 8px; border: 0; border-radius: 6px; cursor: pointer;
+  height: 30px; padding: 0 8px; border: 0; border-radius: ${radii.sm}px; cursor: pointer;
   display: flex; align-items: center; gap: 6px;
   background: transparent; color: inherit; font: inherit;
 }
 .cm-seltool-btn:hover { background: ${colors.muted}; }
 .cm-seltool-btn svg { width: 16px; height: 16px; }
-.cm-seltool kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; opacity: 0.6; }
+.cm-seltool kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: ${typeScale.label}px; opacity: 0.6; }
 .cm-texbtn { display: inline-flex; }
 @keyframes cm-spin { to { transform: rotate(360deg); } }
 @keyframes cm-sh { to { background-position: -200% 0; } }

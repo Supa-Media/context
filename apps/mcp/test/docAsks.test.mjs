@@ -176,3 +176,10 @@ test("an untagged comment reaches the note's owner, in a reply too; a tagged rep
   assert.equal(recipientsFor({ ...base, first: false, tags: ["bo"] }).to.has("@kim"), false);
   assert.equal(recipientsFor({ ...base, first: false, tags: [], follows: { ...base.follows, muted: new Set(["@kim|k7f2"]) } }).to.has("@kim"), false, "a muted thread stays quiet");
 });
+
+test("a project's several owners each hear an untagged comment", () => {
+  const base = { author: "@ada", earlier: [], holders: [], owner: ["@kim", "grok-bot"], follows: { subscribed: new Set(), unsubscribed: new Set(), muted: new Set() }, thread: "k7f2", botOf: (tag) => (tag === "grok-bot" ? "grok-bot" : null), sees: () => true, delegateOf: () => null };
+  const to = recipientsFor({ ...base, first: true, tags: [] }).to;
+  assert.equal(to.get("@kim")?.reason, "owner");
+  assert.equal(to.get("grok-bot")?.reason, "owner");
+});

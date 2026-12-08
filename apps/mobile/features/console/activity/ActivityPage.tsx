@@ -14,6 +14,7 @@ import {
   strayRows,
   type ActivityView,
 } from "./activity";
+import { radii } from "../../design/tokens/radii";
 
 /**
  * `activity.md`, opened.
@@ -195,7 +196,7 @@ const sheet = (colors: Colors) =>
     repair: {
       marginTop: space.x5,
       padding: space.x3,
-      borderRadius: 8,
+      borderRadius: radii.sm,
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.chipFill,
