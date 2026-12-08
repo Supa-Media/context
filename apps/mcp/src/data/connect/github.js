@@ -4,7 +4,8 @@
  *
  * - `pull-requests.csv`: one row per pull request, keyed `<repo>#<number>`, with when it was opened, merged and
  *   deployed, the commit its merge made on the default branch, the lines it added and removed, and the kind from its
- *   `follow-up:<kind>` label (`follow_up`, for the follow-up fix rate; a label, never the body), and the branch it was
+ *   `follow-up:<kind>` label (`follow_up`, for the follow-up fix rate; a label, never the body), its `project:<id>`
+ *   labels (`project`, the projects it serves), and the branch it was
  *   opened from (`branch`, its head ref's name, clipped to 120 characters). Kept 400 days. A run reads the ones updated in the last three
  *   days, then carries the history back toward 90 days, a slice a run, by when they were opened. Kept rows opened before that window that still lack a merge commit are asked for it by number, the oldest 50 a run, until each has one.
  * - `deploys.csv`: one row per production deployment (an environment named production or prod), with its commit,
@@ -70,8 +71,8 @@ export const GITHUB_SETS = Object.freeze([
     key: "id",
     date: "opened",
     keepDays: 400,
-    columns: Object.freeze([text("id"), text("repo"), number("number"), text("title"), text("author"), date("opened"), date("merged"), date("deployed"), number("lines_added"), number("lines_removed"), text("merge_commit"), text("follow_up"), text("branch")]),
-    added: Object.freeze(["merge_commit", "follow_up", "branch"]),
+    columns: Object.freeze([text("id"), text("repo"), number("number"), text("title"), text("author"), date("opened"), date("merged"), date("deployed"), number("lines_added"), number("lines_removed"), text("merge_commit"), text("follow_up"), text("branch"), text("project")]),
+    added: Object.freeze(["merge_commit", "follow_up", "branch", "project"]),
   }),
   Object.freeze({
     dataset: "deploys",
@@ -111,6 +112,19 @@ export function followUpOf(pr) {
   return label === undefined ? "" : clip(label.slice(FOLLOW_UP.length).trim().toLowerCase(), 40);
 }
 
+/** A label `project:<id>` names a project the pull request serves (Context's is `scripts/pr-project.mjs`). */
+const PROJECT = "project:";
+
+/**
+ * The projects a pull request's `project:` labels name, comma-separated (`SUPA-12, SUPA-40`, `none`, `unstated`), or ""
+ * when it has none. A label is metadata: no body is read.
+ */
+export function projectOf(pr) {
+  const names = Array.isArray(pr?.labels?.nodes) ? pr.labels.nodes.map((node) => String(node?.name ?? "")) : [];
+  const ids = names.filter((name) => name.toLowerCase().startsWith(PROJECT)).map((name) => name.slice(PROJECT.length).trim()).filter(Boolean);
+  return clip([...new Set(ids)].join(", "), 200);
+}
+
 /**
  * `mergeSha` is the pull request's REST `merge_commit_sha`: a string, `null` when GitHub names none, or `undefined`
  * when this run did not reach it, which leaves a merged row's `merge_commit` empty so a later run reads it again.
@@ -133,6 +147,7 @@ export function pullRequestRow(repo, pr, mergeSha = undefined) {
     merge_commit: iso(pr.mergedAt) === "" ? "" : mergeCommitOf(mergeSha),
     follow_up: followUpOf(pr),
     branch: clip(pr.headRefName, 120),
+    project: projectOf(pr),
   };
 }
 

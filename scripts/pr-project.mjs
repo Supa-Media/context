@@ -11,6 +11,7 @@
  * description yet, it passes, as `pr-follows.mjs` does.
  *
  *   TEX_PR_BODY=... node scripts/pr-project.mjs
+ *   PR_BODY=... node scripts/pr-project.mjs --labels   # on main: the labels the merged pull request keeps, a line each
  *   node scripts/pr-project.mjs --self-test
  */
 
@@ -43,6 +44,16 @@ export function readProject(body) {
   return { kind: "ids", ids };
 }
 
+/** The label a merged pull request carries, read by the GitHub data source as its `project` column. */
+export const LABEL_PREFIX = "project:";
+
+/** The labels for a description: one `project:<id>` per id, `project:none`, or `project:unstated` (at most 10). */
+export function labelsFor(body) {
+  const read = readProject(body);
+  if (read.kind === "ids") return [...new Set(read.ids)].slice(0, 10).map((id) => `${LABEL_PREFIX}${id}`);
+  return [`${LABEL_PREFIX}${read.kind === "none" ? "none" : "unstated"}`];
+}
+
 function selfTest() {
   const cases = [
     ["one id", readProject("Why\n\nProject: SUPA-12\n").ids?.join() === "SUPA-12"],
@@ -59,6 +70,9 @@ function selfTest() {
     ["lower case", typeof readProject("Project: supa-12").problem === "string"],
     ["a number alone", typeof readProject("Project: 12").problem === "string"],
     ["an empty line", typeof readProject("Project:").problem === "string"],
+    ["labels for ids", labelsFor("Project: SUPA-1, SUPA-2, SUPA-1").join() === "project:SUPA-1,project:SUPA-2"],
+    ["label for none", labelsFor("Project: none (CI plumbing only)").join() === "project:none"],
+    ["label for a missing line", labelsFor("").join() === "project:unstated"],
   ];
   const failed = cases.filter(([, ok]) => !ok).map(([name]) => name);
   if (failed.length > 0) {
@@ -71,6 +85,8 @@ function selfTest() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv.includes("--self-test")) {
     selfTest();
+  } else if (process.argv.includes("--labels")) {
+    process.stdout.write(`${labelsFor(process.env.PR_BODY ?? "").join("\n")}\n`);
   } else {
     const body = process.env.TEX_PR_BODY ?? "";
     if (body.trim() === "" && process.env.GITHUB_ACTIONS !== "true") {
