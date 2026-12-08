@@ -43,6 +43,12 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   failed naming the sheet it held back. Before, the first refusal stopped the
   run, and from 2026-12-04 to 12-08 `calls.csv` kept every sheet after it,
   `bug-reports.csv` and its routing included, from being written.
+- **A run reads back over what the sync missed** (2026-12-08): two days
+  once the sheets have rows, or further, from the earliest of the last good
+  sync, `activity.csv`'s newest day, and the day before the latest run of
+  days it has no rows for (so a gap is still found after a good run has
+  written past it), never more than 30 days. Reading two days alone left the
+  rows of 2026-12-04 to 12-06 unwritten for good.
 - **Test users are left out** (Dev, 2026-12-07): the export names them only in `testPeople`, and the run drops every
   row of theirs from every sheet, older rows included
   ([test-users](../app-and-console/test-users.md)).

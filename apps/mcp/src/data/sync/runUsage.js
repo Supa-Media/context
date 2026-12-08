@@ -40,6 +40,40 @@ const DAY_MS = 86_400_000;
 /** A run reads back this far once its sheets have rows, and this far the first time (the export keeps 30 days of texts). */
 const SINCE_MS = 2 * DAY_MS;
 const FIRST_SINCE_MS = 30 * DAY_MS;
+
+/**
+ * Where a run whose sheets have rows reads back from: two days, or further when the sync missed some, so rows a run
+ * never wrote come back (2026-12-04 to 12-08 a held-back sheet stopped every run, and a later run reading two days
+ * left the rest lost). Further means the earliest of: the last good sync (`syncedAt`), activity.csv's newest day
+ * (`activityDays`, its `day` values), and the day before the latest run of days it has no rows for between days it
+ * has, which still finds a gap once a good run has written past it. Never more than 30 days (what the export
+ * keeps); `cut` splits a long read.
+ */
+export function usageReadsSince({ now, syncedAt = null, activityDays = [] }) {
+  const floor = now - FIRST_SINCE_MS;
+  let since = now - SINCE_MS;
+  if (Number.isFinite(syncedAt)) since = Math.min(since, syncedAt - 60 * 60 * 1000);
+  const days = new Set(activityDays.map((day) => String(day ?? "").slice(0, 10)).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)));
+  if (days.size > 0) {
+    const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
+    const sorted = [...days].sort();
+    // From its newest day: a run that wrote nothing since then left the days after it.
+    since = Math.min(since, Date.parse(`${sorted.at(-1)}T00:00:00Z`));
+    const first = Math.max(Date.parse(`${sorted[0]}T00:00:00Z`), Date.parse(`${dayOf(floor)}T00:00:00Z`));
+    // The latest day with no rows, from the first the plain read reaches backwards, then back to the first day of its run.
+    // Only a gap with rows on both sides counts: a sheet that simply starts later has none.
+    let missing = null;
+    for (let at = Date.parse(`${dayOf(now - SINCE_MS)}T00:00:00Z`); at >= first; at -= DAY_MS) {
+      if (!days.has(dayOf(at))) missing = at;
+      else if (missing !== null) {
+        // From the day before it too: the last run before the gap may have written only part of that day.
+        since = Math.min(since, missing - DAY_MS);
+        break;
+      }
+    }
+  }
+  return Math.max(since, floor);
+}
 /** What "returning" looks back over: active today and active on another day in the 7 before. */
 const RETURNING_DAYS = 7;
 /** The capability catalog's entries, as `CAPABILITIES` in `apps/convex/functions/lib/texOnboarding.ts` says them (a test holds the two equal). */
@@ -507,8 +541,9 @@ export async function runUsageSource(deps) {
 
   let exported;
   try {
-    const since = now - (first ? FIRST_SINCE_MS : SINCE_MS);
-    const bugsSince = now - (firstBugs ? FIRST_SINCE_MS : SINCE_MS);
+    const reach = usageReadsSince({ now, syncedAt: source.synced?.at ?? null, activityDays: read.activity.sheet.rows.map((row) => row?.day) });
+    const since = first ? now - FIRST_SINCE_MS : reach;
+    const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
     exported = typeof deps.usageExport === "function" ? await deps.usageExport(since, bugsSince) : await createControlPlane(env).usageExport(since, bugsSince);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
