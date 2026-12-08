@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { ConvexError } from "convex/values";
 import { createRoot } from "react-dom/client";
@@ -42,22 +42,9 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
-import {
-  NOT_FOUND_BODY,
-  NOT_FOUND_TITLE,
-  nearestFolder,
-  notFoundOnScreen,
-  searchWords,
-  similarNotes,
-  standingAt,
-  stemOf,
-} from "../features/console/files/notFound";
+import { notFoundOnScreen } from "../features/console/files/notFound";
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
-const { NotFoundNote } =
-  require("../features/console/panes/browsePane/NotFoundNote") as typeof import("../features/console/panes/browsePane/NotFoundNote");
 
-const GROUP = "tex/groups/kite-willow-rocket";
-const ASKED = `${GROUP}/last-7-days.page.md`;
 
 function entry(path: string, kind: "file" | "folder" = "file", updatedAt?: number): FileEntry {
   return {
@@ -75,19 +62,6 @@ function listing(path: string, entries: FileEntry[]): FolderListing {
   return { path, folderDefault: "team", truncated: false, manifestUsable: true, entries };
 }
 
-const LISTINGS: Record<string, FolderListing> = {
-  "": listing("", [entry("tex", "folder")]),
-  tex: listing("tex", [entry("tex/groups", "folder")]),
-  "tex/groups": listing("tex/groups", [entry(GROUP, "folder"), entry("tex/groups/weekly-recap.md")]),
-  [GROUP]: listing(GROUP, [
-    entry(`${GROUP}/last-30-days-october.page.md`, "file", 3),
-    entry(`${GROUP}/last-7-days-oct-20-to-26.page.md`, "file", 1),
-    entry(`${GROUP}/last-7-days-oct-27-to-nov-2.page.md`, "file", 2),
-    entry(`${GROUP}/trail-shortlist.md`, "file", 9),
-    entry(`${GROUP}/gear-swap.md`, "file", 9),
-    entry(`${GROUP}/map.png`, "file", 9),
-  ]),
-};
 
 
 
