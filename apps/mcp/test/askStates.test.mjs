@@ -201,7 +201,17 @@ test("an ack marks it seen and closes its unseen escalation; past due with no an
   // Past its due time with no answer or close it escalates again, as past due (Steve, t_yhi3), once; never dead-lettered.
   assert.ok(w.routines.wake() <= due, "its due time is on the alarm");
   w.at(due + 1000);
-  w.routines.run();
+  // The run counts the overdue escalation it pushed to the delegate (Bug Basher on #483: dropping that push passed).
+  const logged = [];
+  const log = console.log;
+  console.log = (line) => logged.push(String(line));
+  try {
+    w.routines.run();
+  } finally {
+    console.log = log;
+  }
+  const runs = logged.map((line) => JSON.parse(line)).filter((line) => line.event === "ask_states_run");
+  assert.deepEqual(runs.map(({ escalated }) => escalated), [1], "one overdue escalation, pushed to the delegate");
   assert.equal(w.row("worker").escalated_to, "ops-bot");
   assert.deepEqual(w.states().heldBy("ops-bot", () => true).map(({ kind, overdue }) => ({ kind, overdue })), [{ kind: "escalation", overdue: true }]);
   assert.deepEqual(w.states().sentBy("@ada", () => true).map(({ state, escalatedTo, overdue }) => ({ state, escalatedTo, overdue })), [{ state: "accepted", escalatedTo: "ops-bot", overdue: true }]);
