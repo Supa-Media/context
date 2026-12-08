@@ -24,7 +24,7 @@ import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 /** The front-matter key a project's id is kept under. */
 export const PROJECT_ID_KEY = "id";
-/** The usual names of a projects folder, beside the one doing the job (`proposals/gate.js` `DEFAULT_PROJECTS`). */
+/** The usual names of a projects folder, beside the one doing the job. */
 export const DEFAULT_PROJECT_ROOTS = Object.freeze(["projects", "1-projects"]);
 /** Where archived projects keep their old path (`tools/moves/archive.js`). */
 const ARCHIVE = "archive";

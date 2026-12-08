@@ -4,7 +4,6 @@
  * of every tool the gateway dispatches, so keep each one a string literal.
  */
 
-import { toolAgentProposals } from "../proposals/tool.js";
 import { toolWriteSheetRows } from "./notes/sheetRows.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { historyWriteRefusal } from "../../../../packages/shared/src/texContract/chatHistoryPath.cjs";
@@ -325,8 +324,6 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolReadActivity(store, scope, rules, overrides, args);
     case "list_comments":
       return toolListComments(store, args);
-    case "agent_proposals":
-      return toolAgentProposals(store, args);
     case "migrate_storage_layout":
       if (toolExistenceMasked(name, scope)) return toolError(`unknown tool: ${name}`);
       return toolMigrateStorageLayout(store, scope, args);

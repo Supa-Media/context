@@ -54,9 +54,7 @@ import { aboutMeTooLong } from "../../../../../packages/shared/src/texContract/a
 import { isAboutNotePath, stampAboutLines } from "../../../../../packages/shared/src/texContract/aboutLines.cjs";
 import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
-import { holdProjectFields, sameAsStored } from "../../proposals/gate.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
-import { heldEtagCurrent, proposedOnly, recordHeld } from "../../proposals/held.js";
 
 /** The `share` values that mint a link; anything else publishes nothing. */
 const SHARE_REQUESTS = new Set(["members", "anyone", "collect"]);
@@ -418,12 +416,6 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     const stampedTooLong = aboutMeTooLong(path, content);
     if (stampedTooLong) return toolError(stampedTooLong);
   }
-  // An agent's change to a project's rank, owner, status or area waits for a person: those fields are put back before
-  // the dates are stamped, so a save that changed nothing else stores nothing (`proposals/gate.js`).
-  const holding = storedBody === null || sheet ? { content, held: [] } : await phase(store, "write_proposals", () => holdProjectFields(store, path, storedBody, content));
-  if (holding.refusal) return toolError(holding.refusal);
-  content = holding.content;
-  const heldFrom = { mailbox: args?.mailbox ?? null, as: options.as ?? null };
   // Date properties the note asked for (`date created:`, `date modified:`) are filled in this same save, so the etag
   // handed back covers them and the change log gets one entry (`notes/dateStamp.js`).
   if (!sheet && !(storedBody !== null && isEncryptedNote(storedBody))) {
@@ -431,11 +423,6 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   }
   // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
   if (!sheet) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
-  // The etag is checked as every tool checks one (`notes/version.js`): a note with editing history hands out its
-  // document's `c2.` version, never the stored object's, so a raw comparison sent every held edit on to be written.
-  if (holding.held.length > 0 && sameAsStored(storedBody, content) && (await heldEtagCurrent(store, path, existing, storedBody, expectedEtag))) {
-    return toolText(proposedOnly(path, await recordHeld(store, path, holding.held, heldFrom)));
-  }
   // A link anyone can open is never minted over an encrypted note
   // (`docs/decisions/encryption.md`, "Sharing"). Refused here, before the
   // implied publish above widens the note for a link that would then be
@@ -651,8 +638,6 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const statusLine = isDrawingPath(path)
     ? null
     : await phase(store, "write_status", () => statusAdvice(store, scope, rules, overrides, path, body, statusList).catch(() => null));
-  // Kept once the rest of the save is stored, so a refused save leaves no proposal behind.
-  const heldLines = await recordHeld(store, path, holding.held, heldFrom);
   // Whether this created the note, for the live map's "pops in" (`live/activityHint.js`).
   return withActivityHint(toolText(
     `written: ${path} (etag ${put.etag})\nvisibility: ${desiredVisibility}` +
@@ -676,7 +661,6 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       (formLines.length ? `\n${formLines.join("\n")}` : "") +
       (shareLines.length ? `\n${shareLines.join("\n")}` : "") +
       (statusLine === null ? "" : `\n${statusLine}`) +
-      (heldLines.length ? `\n${heldLines.join("\n")}` : "") +
       repairedLine(repaired.fixed)
   ), { created: !existing });
 }

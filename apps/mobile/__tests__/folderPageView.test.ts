@@ -682,11 +682,11 @@ describe("the Projects List with the redesign on (step 7)", () => {
     projectsLook.redesign = false;
   });
 
-  test("the switch offers List, Board and Lanes, and the List is the ranked one", async () => {
+  test("the switch offers List, Board and Lanes, and the List is grouped P0 to P4", async () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
     expect(strip(one("folder-view-switch").textContent)).toBe("ListBoardLanes");
     expect(one("projects-ranked")).toBeTruthy();
-    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["Needs a rank · 4"]);
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["P0 · 0", "P1 · 0", "P2 · 0", "P3 · 0", "P4 · 0", "No priority · 4"]);
     expect(all("projects-toolbar")).toHaveLength(1);
   });
 

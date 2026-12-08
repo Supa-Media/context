@@ -57,7 +57,6 @@
     "vote_form",
     "create_form",
     "save_context",
-    "withdraw_proposal",
     "report_problem",
     "move_note",
     "move_notes",
@@ -209,12 +208,6 @@
       "capability": "write.report_problem",
       "tools": [
         "report_problem"
-      ]
-    },
-    {
-      "capability": "write.withdraw",
-      "tools": [
-        "withdraw_proposal"
       ]
     },
     {

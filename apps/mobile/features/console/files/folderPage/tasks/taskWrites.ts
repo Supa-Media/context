@@ -166,7 +166,7 @@ export function newTaskText(task: NewTask): { text: string } | { problem: string
   if (title === "") return { problem: "Give the task a name." };
   const status = task.status.trim();
   if (status === "") return { problem: "A task needs a status." };
-  if (task.priority != null && !PRIORITIES.includes(task.priority)) return { problem: "That priority isn’t one of Urgent, High, Medium or Low." };
+  if (task.priority != null && !PRIORITIES.includes(task.priority)) return { problem: "That priority isn’t one of P0, P1, P2, P3 or P4." };
   if (task.due != null && parseIsoDay(task.due) === null) return { problem: "That due date isn’t a day." };
   const owners = dedupe(task.owners ?? []);
   const tags = dedupe(task.tags ?? []);

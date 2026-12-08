@@ -1,7 +1,7 @@
 /**
  * A task's values in the side panel, each one press from changing: Status,
- * Priority, Estimate, Owners, Tags and Due, in the owner's words — Urgent to Low, never
- * `p0`; "Saturday, Oct 3", never `2026-10-03`.
+ * Priority, Estimate, Owners, Tags and Due, in the owner's words — P0 to P4; "Saturday,
+ * Oct 3", never `2026-10-03`.
  *
  * Every change is one frontmatter line of the task's own note, the write the
  * rows make (`write`). Owners are several, each with its face and a way to
@@ -24,7 +24,7 @@ import { NEW_FRONT_NOTE, type FolderItem } from "../model";
 import { OwnerPicker } from "../OwnerPicker";
 import { PropertyValue } from "../PropertyValue";
 import { faceFor } from "../taskFace";
-import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, priorityWord, tagsOf, allTagsOf } from "../taskProps";
+import { dueOf, estimateOf, ESTIMATE_HINTS, NO_ESTIMATE, ownersOf, priorityWord, tagsOf, allTagsOf, type Priority } from "../taskProps";
 import { projectsLook } from "../projectsLook";
 import { estimateChoices } from "../EstimateCell";
 import { DuePanel, TagPanel, type Anchor } from "../tasks/QuickAddParts";
@@ -59,7 +59,7 @@ export function PanelProperties({
   write: PanelWrite | null;
   tagSuggestions: readonly string[];
   now: number;
-  /** With the Projects redesign on, a project's rank, percent and area rows (`PanelProjectRows.tsx`); null otherwise. */
+  /** With the Projects redesign on, a project's priority, percent and area rows (`PanelProjectRows.tsx`); null otherwise. */
   projects?: PanelProjectWrites | null;
   /** For a project in the redesign: the mock's rows ("lead"), the rest under More ("more"), or every row ("all"). */
   part?: "all" | "lead" | "more";
@@ -239,7 +239,7 @@ export function PanelProperties({
               ? estimateChoices(estimate)
               : menu.kind === "priority"
               ? [
-                  ...PRIORITIES.map((id, at) => ({ id, label: priorityWord(at as 0 | 1 | 2 | 3), checked: item.priority === at })),
+                  ...PRIORITIES.map((id, at) => ({ id, label: priorityWord(at as Priority), checked: item.priority === at })),
                   { id: "none", label: priorityWord(null), checked: item.priority === null },
                 ]
               : [
@@ -263,15 +263,15 @@ export function PanelProperties({
       )}
     </>
   );
-  // A project in the redesign reads as the approved mock: Rank, Owner, Status, Done and Updated first (`part` "lead"),
-  // and what the mock leaves out (moving the rank, Area, Estimate, Tags, Due) under the panel's More (`part` "more").
+  // A project in the redesign reads as the approved mock: Priority, Owner, Status, Done and Updated first (`part` "lead"),
+  // and what the mock leaves out (Area, Estimate, Tags, Due) under the panel's More (`part` "more").
   if (project && projects !== null && part === "lead") {
     return (
       <View style={styles.grid}>
-        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="rank" />
+        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="priority" />
         {ownersRow}
         {statusRow}
-        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="done" />
+        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="done" />
         {menus}
       </View>
     );
@@ -279,7 +279,7 @@ export function PanelProperties({
   if (project && projects !== null && part === "more") {
     return (
       <View style={styles.grid}>
-        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="more" />
+        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="more" />
         {estimateRow}
         {tagsRows}
         {dueRows}
@@ -290,9 +290,9 @@ export function PanelProperties({
   return (
     <View style={styles.grid}>
       {statusRow}
-      {/* With the redesign on, a project's priority is its rank, and its rank, percent and area are their own rows below. */}
+      {/* With the redesign on, a project's priority, percent and area are its own rows (`PanelProjectRows`). */}
       {projectsLook.redesign && projects !== null ? (
-        <PanelProjectRows item={item} write={write} projects={projects} actions={actions} now={now} show="all" />
+        <PanelProjectRows item={item} write={write} projects={projects} now={now} show="all" />
       ) : (
         <Row label="Priority" testID="task-panel-priority">
           <Value

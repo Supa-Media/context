@@ -42,7 +42,7 @@ import { ownerChoiceFor, textOf, type OwnerChoice } from "./items";
 import { NEW_FRONT_NOTE, type FolderItem } from "./model";
 import { PropertyValue } from "./PropertyValue";
 import type { StatusMenuSection } from "./statuses";
-import { ownersOf, percentOf, rankOf } from "./taskProps";
+import { ownersOf, percentOf, priorityOf, priorityWord } from "./taskProps";
 import { projectsLook } from "./projectsLook";
 import { Pill } from "../../../design/components/Pill";
 import { ProjectStatusMark, spokenStatus } from "./projects/StatusMark";
@@ -251,9 +251,9 @@ export function RowExtraTrail({ extra }: { extra: RowExtra | null }) {
         </Text>
       )}
       {faces}
-      {projectsLook.redesign && item !== undefined && isItem(extra) && rankOf(item.properties) !== null ? (
-        // A ranked project (`priority: 3`, 1 = top) says its rank in the app's own Pill.
-        <Pill testID="folder-row-rank">{`#${rankOf(item.properties)}`}</Pill>
+      {projectsLook.redesign && item !== undefined && isItem(extra) && priorityOf(item.properties) !== null ? (
+        // A project with a priority says it in a flat Pill, "P1" (Dev, 2026-12-08).
+        <Pill flat testID="folder-row-priority">{priorityWord(priorityOf(item.properties))}</Pill>
       ) : null}
     </View>
   );
