@@ -257,6 +257,29 @@ export async function stagingBodyIsSimulatedGroupRow(ctx: ActionCtx, body: Recor
   }
 }
 
+/**
+ * Whether a staging body asks for a simulated group's home sign-in (`/agent-texts/group/home-session` alone opts in,
+ * `agentWorkerRoute`'s `simulatedGroupHome` in `http.ts`; Sayo via Billy, 2026-12-08, the same six conditions as the
+ * group's turn): exactly `{ line, groupId }`, a `sim-group-` id on the simulator's fictional line, whose `textGroups` row
+ * is staging-only for the persona (marked `staging`, the persona its sponsor and only account, every other number
+ * fictional), while the persona is the staging test account. A real chat's sign-in is never minted here. Fails closed.
+ */
+export async function stagingBodyIsSimulatedGroupHome(ctx: ActionCtx, body: Record<string, unknown>, env: Record<string, string | undefined>): Promise<boolean> {
+  try {
+    const persona = stagingPersonaOf(env);
+    if (persona === null) return false;
+    const keys = Object.keys(body);
+    if (keys.length !== 2 || !keys.includes("line") || !keys.includes("groupId")) return false;
+    if (typeof body.groupId !== "string" || !SIM_GROUP_ID.test(body.groupId)) return false;
+    if (!isFictionalPhone(body.line)) return false;
+    const groupKey = await hashToken(`${body.line}:${body.groupId}`);
+    if (!(await ctx.runQuery(internal.functions.textGroupsStaging.isStagingGroup, { groupKey, heldBy: persona.userId }))) return false;
+    return await personaIsTexLive(ctx, persona.userId);
+  } catch {
+    return false;
+  }
+}
+
 /** Bodies the staging door let through as the simulator's group: an object nothing in a request body can name. */
 const STAGING_SIMULATED_GROUP = new WeakSet<object>();
 
@@ -276,7 +299,7 @@ export async function agentWorkerBody(
   request: Request,
   door: "production" | "staging",
   subject: StagingSubject | null = null,
-  { developerPhone = false, simulatedGroup = false, simulatedGroupRow = false }: { developerPhone?: boolean; simulatedGroup?: boolean; simulatedGroupRow?: boolean } = {},
+  { developerPhone = false, simulatedGroup = false, simulatedGroupRow = false, simulatedGroupHome = false }: { developerPhone?: boolean; simulatedGroup?: boolean; simulatedGroupRow?: boolean; simulatedGroupHome?: boolean } = {},
 ): Promise<Record<string, unknown> | Response> {
   const body = await readJsonBody(request);
   if (body === null) return badRequest();
@@ -294,7 +317,9 @@ export async function agentWorkerBody(
     if (asSimulatedGroup) STAGING_SIMULATED_GROUP.add(body);
     const asSimulatedGroupRow = simulatedGroupRow && !asPersona && (await stagingBodyIsSimulatedGroupRow(ctx, body, process.env));
     if (simulatedGroupRow) console.log(JSON.stringify({ event: "staging_simulated_group_meter", outcome: asSimulatedGroupRow ? "allowed" : "refused" }));
-    if (!asPersona && !asSimulatedGroup && !asSimulatedGroupRow && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
+    const asSimulatedGroupHome = simulatedGroupHome && !asPersona && (await stagingBodyIsSimulatedGroupHome(ctx, body, process.env));
+    if (simulatedGroupHome) console.log(JSON.stringify({ event: "staging_simulated_group_home", outcome: asSimulatedGroupHome ? "allowed" : "refused" }));
+    if (!asPersona && !asSimulatedGroup && !asSimulatedGroupRow && !asSimulatedGroupHome && !(await stagingBodyIsDeveloperOnly(ctx, body, subject, process.env, { developerPhone }))) return json({ error: "forbidden" }, 403);
   }
   return body;
 }

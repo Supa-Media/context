@@ -14,12 +14,20 @@
  *    on a grant reaching another chat's home is refused" fails.
  * 6. The setup row checked as any home rather than the word's (gap 2): "a refusal names the check…" fails at "a setup
  *    row on another chat's home".
+ *
+ * Tex's group turn runs in Tex's own Worker since late 2026-12 and calls `TexMcpStaging`, never `GatewayStaging`, so the
+ * same check guards that door (`src/http/texMcpDoor.js`; byname run of 2026-12-07 11:52 PM ET: zero `GatewayStaging`
+ * calls). Sabotage record (2026-12-08):
+ * 7. `serveTexMcp` not admitting a group grant on staging: "the simulator's group grant reaches staging's Tex door…" fails.
+ * 8. `serveTexMcp` admitting every group grant on staging (check skipped): "…and no other group grant does" fails.
  */
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { GatewayStaging } from "../src/index.js";
+import { GatewayStaging, TexMcpStaging } from "../src/index.js";
+import { serveTexMcp, TEX_MCP_ACTION_PATH } from "../src/http/texMcpDoor.js";
+import { TEX_STAGING_DEPLOYMENT } from "../src/context/identity.js";
 import { stagingGroupCheckFailed } from "../src/http/stagingGroup.js";
 import { normalizeSession } from "../src/sessionPayload.js";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
@@ -133,7 +141,7 @@ test("the door logs each group grant as one word, never an id", async () => {
     await GatewayStaging.fetch(agent(REAL_GROUP_TOKEN), env(), ctx);
   });
   const events = lines.filter((line) => line.includes("staging_gateway_group"));
-  assert.deepEqual(events.map((line) => JSON.parse(line)), [{ event: "staging_gateway_group", outcome: "admitted" }, { event: "staging_gateway_group", outcome: "refused" }]);
+  assert.deepEqual(events.map((line) => JSON.parse(line)), [{ event: "staging_gateway_group", door: "gateway", outcome: "admitted" }, { event: "staging_gateway_group", door: "gateway", outcome: "refused" }]);
   for (const line of lines) for (const id of ["user_staging", "ws_staging", CHAT_KEY, HOME]) assert.ok(!line.includes(id), `logged ${id}`);
 });
 
@@ -167,4 +175,47 @@ test("a refusal names the check that failed, and anything unreadable refuses", (
   assert.equal(stagingGroupCheckFailed({ ...ok, workspaces: "ws" }, e), "reaches_other_workspaces");
   const trap = new Proxy(ok, { get: (target, key) => { if (key === "workspaces") throw new Error("boom"); return target[key]; } });
   assert.equal(stagingGroupCheckFailed(trap, e), "unreadable");
+});
+
+const texCall = (token) =>
+  new Request(`https://context-mcp.binding${TEX_MCP_ACTION_PATH}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "tex_state", arguments: {} } }),
+  });
+const texTools = (ran) => ({ call: async () => ({ content: [] }), action: async (_params, store) => (ran.push(store.actor), { content: [] }), list: async () => [] });
+
+test("the simulator's group grant reaches staging's Tex door, its calls stamped staging", async () => {
+  const ran = [];
+  const response = await serveTexMcp(texCall(SIM_GROUP_TOKEN), env(), ctx, { tools: texTools(ran), deployment: TEX_STAGING_DEPLOYMENT });
+  assert.equal(response.status, 200);
+  assert.equal(ran.length, 1);
+  assert.equal(ran[0].deployment, TEX_STAGING_DEPLOYMENT);
+  assert.notEqual((await TexMcpStaging.fetch(texCall(SIM_GROUP_TOKEN), env(), ctx)).status, 403);
+});
+
+test("...and no other group grant does: real, another person's, wide, the pin, another chat's home, persona unset, list too long", async () => {
+  const ran = [];
+  const refused = async (token, e = env()) => assert.equal((await serveTexMcp(texCall(token), e, ctx, { tools: texTools(ran), deployment: TEX_STAGING_DEPLOYMENT })).status, 403, token);
+  for (const token of [REAL_GROUP_TOKEN, OTHER_GROUP_TOKEN, WIDE_GROUP_TOKEN, PIN_GROUP_TOKEN, OTHER_HOME_TOKEN]) await refused(token);
+  const unset = env();
+  delete unset.TEX_STAGING_PERSONA;
+  await refused(SIM_GROUP_TOKEN, unset);
+  await refused(SIM_GROUP_TOKEN, env({ TEX_STAGING_DEVELOPERS: "user_a ws_a, user_b ws_b, user_c ws_c" }));
+  assert.equal(ran.length, 0, "no refused call reached a tool");
+});
+
+test("staging's Tex door logs each group grant as one word with its door, never an id", async () => {
+  const { lines } = await logged(async () => {
+    await serveTexMcp(texCall(SIM_GROUP_TOKEN), env(), ctx, { tools: texTools([]), deployment: TEX_STAGING_DEPLOYMENT });
+    await serveTexMcp(texCall(REAL_GROUP_TOKEN), env(), ctx, { tools: texTools([]), deployment: TEX_STAGING_DEPLOYMENT });
+  });
+  const events = lines.filter((line) => line.includes("staging_gateway_group")).map((line) => JSON.parse(line));
+  assert.deepEqual(events, [{ event: "staging_gateway_group", door: "tex_mcp", outcome: "admitted" }, { event: "staging_gateway_group", door: "tex_mcp", outcome: "refused" }]);
+  for (const line of lines.filter((l) => l.includes("staging_gateway_group"))) for (const id of ["user_staging", "ws_staging", CHAT_KEY, HOME]) assert.ok(!line.includes(id), `logged ${id}`);
+});
+
+test("production's Tex door is unchanged: no staging check runs there", async () => {
+  const { lines } = await logged(async () => await serveTexMcp(texCall(REAL_GROUP_TOKEN), env(), ctx, { tools: texTools([]) }));
+  assert.ok(!lines.some((line) => line.includes("staging_gateway_group")));
 });
