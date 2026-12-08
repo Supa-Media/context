@@ -428,6 +428,12 @@ legacy at the v2 launch never escalate or dead-letter. Timers ride the
 workspace object's one alarm. The sender's check-in lists its own asks that
 escalated, dead-lettered or went past their due time.
 
+An `[ack]` from the asked bot marks the ask seen, and an escalation it was under
+for being unseen closes: it leaves the delegate's list and the sender's (Hermes'
+t_98e0 was acked three times and still read "unseen, escalated", 2026-12-08).
+A seen ask never escalates for being unseen; past its due time with no answer or
+close it is listed as overdue, as any seen ask is.
+
 What a "simplification" costs: escalating to the workspace's or the sender's
 delegate crosses principals; counting a webhook's 503 as delivered makes "seen"
 a lie. Tests: `apps/mcp/test/askStates.test.mjs`,

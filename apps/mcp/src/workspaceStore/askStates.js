@@ -139,11 +139,19 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       sql.exec(`UPDATE ws_ask_states SET seen_at = ?, seen_by = ? WHERE bot = ? AND note_key = ? AND done_at IS NULL AND seen_at IS NULL AND sent_at <= ?${threadClause}`, at, by, name, key, at, ...(thread === null ? [] : [threadKeyOf(thread)]));
       if (by === "webhook") sql.exec(`DELETE FROM ws_ask_retry WHERE bot = ? AND note_key = ?${threadClause}`, name, key, ...(thread === null ? [] : [threadKeyOf(thread)]));
     },
-    /** `bot` acked the ask in its thread (`[ack]`): accepted, and plainly seen. */
+    /**
+     * `bot` acked the ask in its thread (`[ack]`): accepted, and plainly seen. An escalation it was under for being
+     * unseen is closed, so it leaves the delegate's list and the sender's (Hermes' t_98e0 was acked three times and
+     * still read "unseen, escalated", 2026-12-08). Seen, it never escalates for being unseen again; past its due time
+     * with no answer or close it is overdue, as any seen ask is.
+     */
     accepted(bot, { noteId = null, note = "" }, thread, at = now()) {
       const name = mailJoinName(bot ?? "");
       if (name === "" || !Number.isFinite(at)) return;
-      sql.exec("UPDATE ws_ask_states SET accepted_at = COALESCE(accepted_at, ?), seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, 'ack') WHERE bot = ? AND note_key = ? AND thread_key = ? AND done_at IS NULL AND sent_at <= ?", at, at, name, keyOf(noteId, note), threadKeyOf(thread), at);
+      sql.exec(
+        "UPDATE ws_ask_states SET accepted_at = COALESCE(accepted_at, ?), seen_at = COALESCE(seen_at, ?), seen_by = COALESCE(seen_by, 'ack'), escalation_closed_at = CASE WHEN escalated_at IS NOT NULL THEN COALESCE(escalation_closed_at, ?) ELSE escalation_closed_at END WHERE bot = ? AND note_key = ? AND thread_key = ? AND done_at IS NULL AND sent_at <= ?",
+        at, at, at, name, keyOf(noteId, note), threadKeyOf(thread), at,
+      );
     },
     /**
      * The webhook's answer to a mail wake (`controlPlane/botMail.js`): a 2xx delivered it (seen); anything else, or no
@@ -324,10 +332,12 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       for (const row of all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND legacy = 0 ORDER BY sent_at"))) {
         if (mailJoinName(row.sender ?? "") !== who) continue;
         const overdue = row.due_at != null && at > Number(row.due_at);
-        if (row.escalated_at == null && row.dead_at == null && !overdue) continue;
+        // Escalated only while it is still unseen: one its bot has since seen or acked is where that left it.
+        const escalated = row.escalated_at != null && row.seen_at == null;
+        if (!escalated && row.dead_at == null && !overdue) continue;
         const path = pathOf(row);
         if (path === null || !sees(path)) continue;
-        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
+        out.push({ bot: row.bot, note: path, thread: row.thread_key === "" ? null : row.thread_key, state: stateOf(row), ...(escalated && row.escalated_to ? { escalatedTo: row.escalated_to } : {}), ...(row.dead_at != null ? { dead: true } : {}), ...(row.due_at != null ? { dueAt: Number(row.due_at) } : {}), ...(overdue ? { overdue: true } : {}) });
       }
       return out;
     },

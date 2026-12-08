@@ -4,7 +4,8 @@
 //
 // Sabotage: in `askStates.js` `run`, escalate to `delegateOfPrincipal(where(), "@nora")` for every bot → "never across
 // principals" fails; drop `states.seen(...)` from `withAskStates` `check` → "a check-in delivers it" fails; treat a
-// non-2xx as delivered in `delivered` → "a webhook's non-2xx is retried" fails.
+// non-2xx as delivered in `delivered` → "a webhook's non-2xx is retried" fails; count an escalated row as escalated in
+// `sentBy` once seen → "an ack from the asked bot marks it seen" fails on the sender's list.
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -175,6 +176,39 @@ test("unseen past 20 minutes escalates to the bot's principal's delegate, then d
   const closed = w.routines.inbox.close("keeper", { noteId: "m1", note: TO_WORKER });
   assert.equal(closed.closed, 1);
   assert.deepEqual(w.states().heldBy("keeper", () => true), []);
+});
+
+test("an ack from the asked bot marks it seen: an escalated ask leaves the delegate's and the sender's lists", { skip }, () => {
+  const w = world();
+  const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything by 6 PM?", topic: "check" });
+  w.at(Date.parse(START) + LOOP_LIMIT_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot");
+  assert.deepEqual(w.states().sentBy("@ada", () => true).map(({ escalatedTo }) => escalatedTo), ["ops-bot"]);
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + 60_000);
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "worker", mailKind: "ack", text: "On it.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  assert.equal(w.row("worker").seen_by, "ack");
+  assert.equal(w.row("worker").escalation_closed_at, w.now());
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true), [], "off the delegate's list");
+  assert.deepEqual(w.states().sentBy("@ada", () => true), [], "off the sender's list: not unseen, not escalated");
+  // Past its due time with no answer it is overdue, as accepted, never "unseen, escalated"; and never dead-lettered.
+  const due = w.row("worker").due_at;
+  w.at(due + DEAD_AFTER_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").dead_at, null);
+  assert.deepEqual(w.states().sentBy("@ada", () => true).map(({ state, escalatedTo, overdue }) => ({ state, escalatedTo, overdue })), [{ state: "accepted", escalatedTo: undefined, overdue: true }]);
+});
+
+test("an ask acked before its limit never escalates for being unseen", { skip }, () => {
+  const w = world();
+  const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
+  w.at(Date.parse(START) + 60_000);
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "worker", mailKind: "ack", text: "On it.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  w.at(Date.parse(START) + LOOP_LIMIT_MS + DEAD_AFTER_MS);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_at, null);
+  assert.equal(w.row("worker").dead_at, null);
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
 });
 
 test("never across principals: Kim's bot escalates and dead-letters inside Kim's own bots", { skip }, () => {
