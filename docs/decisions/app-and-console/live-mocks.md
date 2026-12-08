@@ -283,6 +283,18 @@ no longer resizes itself to what its page measures; the shell still sends the
 size, and it counts only as a heartbeat. The phone's editor and pull-request
 previews keep the still preview.
 
+**On a phone a Desktop mock opens on Mobile** (Urkel, 2026-12-08, Design/UI
+defect N-B1, SUPA-187). A window no wider than a phone with its bezel and
+margin (`PHONE_READER_MAX`, 446px) would draw the 1440-wide Desktop at about a
+quarter of its size, its words some 3px tall: Sayo opened the design notes on
+his phone and could read none of their mocks. So there the mock opens on its
+own phone layout, and Desktop stays one tap away in the same switch; a reader's
+switch is kept as before. Pins made on Desktop show once the reader switches
+to Desktop (pins are the device's, below). On a phone the header's controls
+keep each word on one line and wrap to a second row when the column cannot
+hold them all. Reversing this puts the quarter-size Desktop back on every
+phone; `mockFrame.test.ts` ("on a phone a Desktop mock opens on Mobile") fails.
+
 ### Full screen covers the window
 
 Full screen lays the same box over the whole window (`100vw` by `100dvh`, no

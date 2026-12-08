@@ -49,7 +49,7 @@
 
 import { EditorView, WidgetType } from "@codemirror/view";
 import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, themeMessage } from "./bridge";
-import type { MockDevice } from "./device";
+import { initialMode, type MockDevice } from "./device";
 import { mockTheme, onMockTheme, type MockHost } from "./host";
 import { pageHash, pinsKey, type PinView } from "./pinModel";
 import { FullScreen } from "./fullscreen";
@@ -131,7 +131,7 @@ export class MockFrameWidget extends WidgetType {
   }
 
   get estimatedHeight(): number {
-    return (this.plain ? reservedHeight(this.height) : reservedDeviceHeight(this.device ?? "desktop")) + 36;
+    return (this.plain ? reservedHeight(this.height) : reservedDeviceHeight(initialMode(this.device, undefined, typeof window === "undefined" ? undefined : window.innerWidth))) + 36;
   }
 
   toDOM(): HTMLElement {

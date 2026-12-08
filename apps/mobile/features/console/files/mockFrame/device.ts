@@ -43,10 +43,21 @@ export function deviceWord(words: string): MockDevice | null {
   return null;
 }
 
-/** How a mock is first drawn: its own word, else `plain` for a fixed `height=`, else Desktop. */
-export function initialMode(device: MockDevice | null | undefined, height: number | undefined): MockMode {
-  if (device === "desktop" || device === "mobile") return device;
-  return height === undefined ? "desktop" : "plain";
+/**
+ * The widest window that reads a mock on its phone: one too narrow to hold the phone, its bezel and its margin
+ * (446px). There a 1440-wide Desktop would be drawn at about a quarter of its size, its words some 3px tall
+ * (Design/UI defect N-B1, Dec 8 2026), so the reader gets the mock's own phone layout and Desktop is one tap away.
+ */
+export const PHONE_READER_MAX = DEVICES.mobile.width + BEZEL * 2 + PHONE_MARGIN * 2;
+
+/**
+ * How a mock is first drawn: its own word, else `plain` for a fixed `height=`, else Desktop; and on a phone
+ * (`readerWidth`, the window's width, at most `PHONE_READER_MAX`) a Desktop mock opens on Mobile.
+ */
+export function initialMode(device: MockDevice | null | undefined, height: number | undefined, readerWidth?: number): MockMode {
+  const own: MockMode = device === "desktop" || device === "mobile" ? device : height === undefined ? "desktop" : "plain";
+  if (own === "desktop" && readerWidth !== undefined && readerWidth > 0 && readerWidth <= PHONE_READER_MAX) return "mobile";
+  return own;
 }
 
 export interface DeviceLayout {

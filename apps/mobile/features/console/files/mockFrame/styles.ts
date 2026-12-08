@@ -143,7 +143,9 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-stopped, .cm-lp-mock-loading, .cm-lp-moc
 .cm-lp-pin-help { color: ${colors.muted}; font-size: ${pointerType.meta}px; }
 .cm-lp-pin-draft { cursor: default; }
 ${PHONE} {
-  .cm-lp-mock-head { height: 42px; }
+  /* Each control keeps its words on one line; when a phone's column cannot hold them all, they wrap to a second row (N-H1). */
+  .cm-lp-mock-head { height: auto; min-height: 42px; flex-wrap: wrap; row-gap: 6px; padding-top: 4px; padding-bottom: 4px; box-sizing: border-box; }
+  .cm-lp-mock-head > * { flex-shrink: 0; white-space: nowrap; }
   .cm-lp-mock-toggle, .cm-lp-mock-expand, .cm-lp-mock-close { height: 34px; padding: 0 12px; font-size: ${pointerType.ui}px; }
   .cm-lp-mock-expand { width: 34px; padding: 0; }
   .cm-lp-mock.is-fullscreen, .cm-lp-mock.is-fullscreen.is-commenting {

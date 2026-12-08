@@ -220,10 +220,21 @@ export function csvGrid(preview: CsvPreview): HTMLElement {
   });
   table.append(thead, tbody);
   scroll.append(table);
-  // The pinned column casts its shadow only once something has passed under it.
-  scroll.addEventListener("scroll", () => frame.classList.toggle("cm-lp-csv-scrolled", scroll.scrollLeft > 0), { passive: true });
+  // The pinned column casts its shadow only once something has passed under it; the right edge casts the same
+  // shadow while columns are still out of sight past it, so a phone reader can tell the table goes on (N-H2).
+  const edges = () => {
+    frame.classList.toggle("cm-lp-csv-scrolled", scroll.scrollLeft > 0);
+    frame.classList.toggle("cm-lp-csv-more", hiddenPastRight(scroll.scrollLeft, scroll.clientWidth, scroll.scrollWidth));
+  };
+  scroll.addEventListener("scroll", edges, { passive: true });
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(edges).observe(scroll);
   frame.append(scroll);
   return frame;
+}
+
+/** Whether columns are still out of sight past a sideways scroller's right edge (a pixel of rounding is not a column). */
+export function hiddenPastRight(scrollLeft: number, clientWidth: number, scrollWidth: number): boolean {
+  return clientWidth > 0 && scrollLeft + clientWidth < scrollWidth - 1;
 }
 
 /** A cell as the sheet grid shows it: figures formatted for their type (`$12`), a checkbox as a box, ticked or not. */
