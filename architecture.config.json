@@ -7,11 +7,6 @@
   "exclude": [],
   "generated": [
     {
-      "path": "apps/convex/scope.json",
-      "reason": "The Convex scope list, written by scripts/check-convex-scope.mjs --write from the code; it only shrinks.",
-      "command": "node scripts/check-convex-scope.mjs --write"
-    },
-    {
       "path": "pnpm-lock.yaml",
       "reason": "Package manager lockfile; machine-generated.",
       "command": "pnpm install"
