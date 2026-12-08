@@ -27,7 +27,7 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
 import { forgetSentMarks, markPersonActive } from "../src/usage/mark.js";
@@ -665,4 +665,34 @@ test("calls.csv keeps 8 days, so a sheet the old 14 days filled past the cap fit
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body.last));
   assert.deepEqual((await w.usage.sheet("calls")).rows.map((row) => row.tool), ["orient"], "rows older than 8 days age out; this run's row is kept");
+});
+
+/** An activity.csv text with one row on each of `days` (ISO dates). */
+const activitySheet = (days, names = USAGE_SHEETS.activity.columns.map((column) => column.name)) =>
+  [names.join(","), ...days.map((day) => names.map((name) => ({ id: `${day}:p`, day, person: "p" })[name] ?? "0").join(","))].join("\n") + "\n";
+
+test("a run reads back past two days when the sync missed some: from the last good sync, the newest row or a gap", () => {
+  const now = Date.parse("2026-12-08T15:00:00Z");
+  const [at, days] = [(iso) => Date.parse(iso), (...list) => list];
+  // Every day present: the plain two days.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08") }), now - 2 * DAY);
+  // The newest row 4 days old: from that day.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-03", "2026-12-04") }), at("2026-12-04T00:00:00Z"));
+  // A good run wrote past a gap (12-05 missing): from the day before it, so a part-written 12-04 is read whole.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-03", "2026-12-04", "2026-12-06", "2026-12-07", "2026-12-08") }), at("2026-12-04T00:00:00Z"));
+  // A sheet that starts later is not a gap.
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-12-06", "2026-12-07", "2026-12-08") }), now - 2 * DAY);
+  // The last good sync, an hour's overlap.
+  assert.equal(usageReadsSince({ now, syncedAt: at("2026-12-04T23:37:00Z"), activityDays: days("2026-12-07", "2026-12-08") }), at("2026-12-04T22:37:00Z"));
+  // Never more than 30 days, nor a gap older than that.
+  assert.equal(usageReadsSince({ now, syncedAt: now - 90 * DAY }), now - 30 * DAY);
+  assert.equal(usageReadsSince({ now, activityDays: days("2026-09-01", "2026-12-08") }), now - 2 * DAY);
+});
+
+test("a sheet whose newest row is 4 days old reads back to it, so the gap fills", { skip }, async () => {
+  const w = await usageWorld();
+  const day = (n) => new Date(NOW - n * DAY).toISOString().slice(0, 10);
+  await w.alice.bucket.put(`files/${w.usage.ids.activity}.csv`, activitySheet([day(5), day(4)]));
+  assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
+  assert.equal(w.reads.at(-1), Date.parse(`${day(4)}T00:00:00Z`), "the read reaches the newest row's day, not two days");
 });
