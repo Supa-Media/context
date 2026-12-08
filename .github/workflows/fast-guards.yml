@@ -274,6 +274,7 @@ jobs:
       # and an `incomplete` follow-up changes a test or says how its missed case ran (2026-12-05): it diffs against $BASE_SHA.
       # Every follow-up links a run of its fix on this branch ("Ran for real:", 2026-12-05), read with the token, and a
       # "Follows: none" after a refusal on this branch says why ("Not a follow-up because:", 2026-12-06).
+      # It also names the project it serves ("Project: SUPA-12" or "Project: none (<why>)", scripts/pr-project.mjs, 2026-12-07).
       - name: A pull request says what it follows up
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
@@ -288,6 +289,8 @@ jobs:
           fi
           node scripts/pr-follows.mjs --self-test
           node scripts/pr-follows.mjs
+          node scripts/pr-project.mjs --self-test
+          node scripts/pr-project.mjs
 
       # A pull request that adds shell logic to a workflow's run steps changes a test that runs that step, or says how
       # the step ran before the merge: workflow steps are otherwise first run on main, which made them twice as likely
