@@ -192,6 +192,21 @@ jobs:
           node scripts/check-hand-set-styles.mjs --self-test
           node scripts/check-hand-set-styles.mjs
 
+      # Convex keeps sign-in and auth only (Dev, 2026-11-26; Dev, 2026-12-08: "fix this" on new pull requests still
+      # adding Convex tables). apps/convex/scope.json lists every Convex table, index, function and route; anything new
+      # outside sign-in fails, the list only shrinks, and raising it needs the description to quote Dev.
+      - name: Nothing new lands in Convex outside sign-in
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          TEX_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -f "$RUNNER_TEMP/pr-body" ]; then TEX_PR_BODY="$(cat "$RUNNER_TEMP/pr-body")"; export TEX_PR_BODY; fi
+          if [ -n "${BASE_SHA:-}" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          node scripts/check-convex-scope.mjs --self-test
+          node scripts/check-convex-scope.mjs
+
       # ── AND THE JOBS THIS REPOSITORY NEVER TURNED ON ─────────────────────
       #
       # `ci / Test Shared Package` is gated upstream on an input `ci.yml` does

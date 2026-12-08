@@ -48,6 +48,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [The control plane's tree reads come from the workspace object](./storage-and-credentials/object-tree-reads.md) (2026-11-03)
 - [A busy workspace object says busy; nothing about a note falls back to Convex](./storage-and-credentials/no-convex-for-notes.md) (2026-11-06)
 - [The forwarding ledger is read from the workspace object](./storage-and-credentials/forwarding-in-objects.md) (2026-11-06)
+- [Convex keeps sign-in and auth only, and CI refuses anything new](./storage-and-credentials/convex-auth-only.md) (2026-12-08)
 - [The app saves a note through the gateway, as an AI client does](./storage-and-credentials/app-saves-through-gateway.md) (2026-11-24)
 - [The app's note reads go through the gateway, for everyone](./storage-and-credentials/app-reads-through-gateway.md) (2026-12-02)
 - [One list of keys, by use, and a run may pick whose goes first](./storage-and-credentials/ai-keys.md) (2026-11-26)
