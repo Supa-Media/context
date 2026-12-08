@@ -90,7 +90,7 @@ export function useFolderTasks({
         const owned = value === null ? [] : [value];
         return void controls.perform(said(ownersPlan(item, owned, owners), [["owner", wordsValue(owned)]]));
       }
-      // The row's priority mark: said in the owner's words ("… is Urgent now"), with an Undo.
+      // The row's priority mark: said in the owner's words ("… is P0 now"), with an Undo.
       if (key === "priority" && (value === null || (PRIORITIES as readonly string[]).includes(value))) {
         return void controls.perform(said(priorityPlan(item, value as Priority | null), [["priority", value]]));
       }

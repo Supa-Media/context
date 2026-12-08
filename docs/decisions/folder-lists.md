@@ -403,15 +403,18 @@ Decided by the owner on 2026-09-28, with the same rule as statuses: each is a
 frontmatter line anybody can write by hand, and the page draws what the line
 says rather than keeping a second copy.
 
-- **Priority is a fixed scale**, `priority: p0` to `p3`, said as Urgent, High,
-  Medium and Low (and "No priority"), like the three status groups: the product's
-  opinion, not a folder's list. The UI never says `p0`. It leads each row as a
-  glyph with no hue — an ink square with "!" for Urgent, three signal bars
-  with three, two or one lit, a faint dash for none — because red means
+- **Priority is a fixed scale**, `priority: p0` to `p4`, shown as P0 to P4
+  (and "No priority"), like the three status groups: the product's opinion,
+  not a folder's list. It was `p0` to `p3` said as Urgent, High, Medium and
+  Low until Dev, 2026-12-08 ("we should probably just have priorities,
+  P0-P4"), which also replaced a project's numeric rank
+  ([projects-list](./app-and-console/projects-list.md)). It leads each row as
+  a glyph with no hue — an ink square with "!" for P0, three signal bars with
+  three, two, one or none lit, a faint dash for none — because red means
   failure in this palette. Rows run by priority, then newest, inside each
-  group. Anything that is not `p0`–`p3` is no priority, never a guess.
+  group. Anything that is not `p0`–`p4` is no priority, never a guess.
   **For a writer the glyph is a button** (the owner, 2026-09-28: "I also cant
-  inline edit the priority anymore?"): it opens the five choices, each with
+  inline edit the priority anymore?"): it opens the six choices, each with
   its glyph, and the choice is the row's own write (`choose`), said with an
   Undo. A member sees the glyph alone. Status and owner stay one-press values
   on the row too.

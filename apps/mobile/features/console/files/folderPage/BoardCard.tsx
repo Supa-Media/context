@@ -30,7 +30,7 @@ import { progressPercent } from "./ProgressMeter";
 import { projectAreaTag } from "./areas/areaProjects";
 import { PropertyValue } from "./PropertyValue";
 import { faceFor } from "./taskFace";
-import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf, rankOf } from "./taskProps";
+import { allTagsOf, dueOf, dueWord, estimateOf, ownersOf, percentOf, priorityWord } from "./taskProps";
 import { projectsLook } from "./projectsLook";
 import { Pill } from "../../../design/components/Pill";
 import { estimateLabel } from "./EstimateCell";
@@ -68,7 +68,6 @@ export function BoardCard({
   const estimate = estimateOf(item.properties);
   const owners = ownersOf(item.properties);
   const redesign = projectsLook.redesign;
-  const rank = redesign ? rankOf(item.properties) : null;
   // With the redesign on, a project's own `percent:` draws the bar when it has no subtasks to count.
   const percent = redesign && item.progress === null ? percentOf(item.properties) : null;
   const progress = item.progress ?? (percent === null ? null : { done: percent, total: 100 });
@@ -92,11 +91,15 @@ export function BoardCard({
         style={[styles.card, hovered && styles.cardHover, selected && styles.cardSelected, edit !== null && !compact && styles.grab]}
         testID="folder-card"
       >
-        {rank !== null ? (
-          // A ranked project (`priority: 3`, 1 = top) says its rank in the app's own Pill.
-          <View style={styles.line}>
-            <Pill testID="folder-card-rank">{`#${rank}`}</Pill>
-          </View>
+        {redesign ? (
+          // With the redesign on, a project says its priority in a flat Pill, "P1" (Dev, 2026-12-08); with none, no line.
+          item.priority === null ? null : (
+            <View style={styles.line}>
+              <Pill flat testID="folder-card-priority">
+                {priorityWord(item.priority)}
+              </Pill>
+            </View>
+          )
         ) : item.priority === null && tag === undefined ? null : (
           <View style={styles.line}>
             <PriorityGlyph priority={item.priority} />

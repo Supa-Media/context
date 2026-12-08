@@ -327,10 +327,10 @@ describe("the right-click menu", () => {
       "Copy link",
       "Archive",
     ]);
-    expect(labels(items[1]!.items!)).toEqual(["Urgent", "High", "Medium", "Low", "No priority"]);
-    expect(items[1]!.items!.find((each) => each.checked)?.label).toBe("High");
+    expect(labels(items[1]!.items!)).toEqual(["P0", "P1", "P2", "P3", "P4", "No priority"]);
+    expect(items[1]!.items!.find((each) => each.checked)?.label).toBe("P1");
     expect(labels(items[0]!.items!)).toEqual(["Backlog", "To do", "In progress", "Finished"]);
-    expect(JSON.stringify(items)).not.toMatch(/"label":"[^"]*\bp[0-3]\b/i);
+    expect(JSON.stringify(items)).not.toMatch(/"label":"[^"]*\bp[0-4]\b/);
     expect(labels(items[2]!.items!)).toEqual(["XS", "S", "M", "L", "XL", "XXL", "No estimate"]);
     expect(items[2]!.items!.find((each) => each.checked)?.label).toBe("M");
     expect(items[2]!.items![0]!.detail).toBe("An hour or so");
