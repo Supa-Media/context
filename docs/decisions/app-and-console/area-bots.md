@@ -432,7 +432,9 @@ An `[ack]` from the asked bot marks the ask seen, and an escalation it was under
 for being unseen closes: it leaves the delegate's list and the sender's (Hermes'
 t_98e0 was acked three times and still read "unseen, escalated", 2026-12-08).
 A seen ask never escalates for being unseen; past its due time with no answer or
-close it is listed as overdue, as any seen ask is.
+close it escalates to the same delegate once, as past due (Steve, t_yhi3), and
+stays on the delegate's list until it is answered, closed or the delegate closes
+it. It is never dead-lettered for being unseen.
 
 What a "simplification" costs: escalating to the workspace's or the sender's
 delegate crosses principals; counting a webhook's 503 as delivered makes "seen"

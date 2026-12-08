@@ -5,7 +5,8 @@
 // Sabotage: in `askStates.js` `run`, escalate to `delegateOfPrincipal(where(), "@nora")` for every bot → "never across
 // principals" fails; drop `states.seen(...)` from `withAskStates` `check` → "a check-in delivers it" fails; treat a
 // non-2xx as delivered in `delivered` → "a webhook's non-2xx is retried" fails; count an escalated row as escalated in
-// `sentBy` once seen → "an ack from the asked bot marks it seen" fails on the sender's list.
+// `sentBy` once seen → "an ack marks it seen and closes its unseen escalation" fails on the sender's list; drop the overdue
+// loop in `run` → the same test fails past its due time.
 import test from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -178,7 +179,7 @@ test("unseen past 20 minutes escalates to the bot's principal's delegate, then d
   assert.deepEqual(w.states().heldBy("keeper", () => true), []);
 });
 
-test("an ack from the asked bot marks it seen: an escalated ask leaves the delegate's and the sender's lists", { skip }, () => {
+test("an ack marks it seen and closes its unseen escalation; past due with no answer it escalates again", { skip }, () => {
   const w = world();
   const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything by 6 PM?", topic: "check" });
   w.at(Date.parse(START) + LOOP_LIMIT_MS);
@@ -191,15 +192,29 @@ test("an ack from the asked bot marks it seen: an escalated ask leaves the deleg
   assert.equal(w.row("worker").escalation_closed_at, w.now());
   assert.deepEqual(w.states().heldBy("ops-bot", () => true), [], "off the delegate's list");
   assert.deepEqual(w.states().sentBy("@ada", () => true), [], "off the sender's list: not unseen, not escalated");
-  // Past its due time with no answer it is overdue, as accepted, never "unseen, escalated"; and never dead-lettered.
+  // Before its due time an acked ask stays put.
   const due = w.row("worker").due_at;
+  w.at(due - 1000);
+  w.routines.run();
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true), []);
+  // Past its due time with no answer or close it escalates again, as past due (Steve, t_yhi3), once; never dead-lettered.
+  assert.ok(w.routines.wake() <= due, "its due time is on the alarm");
+  w.at(due + 1000);
+  w.routines.run();
+  assert.equal(w.row("worker").escalated_to, "ops-bot");
+  assert.deepEqual(w.states().heldBy("ops-bot", () => true).map(({ kind, overdue }) => ({ kind, overdue })), [{ kind: "escalation", overdue: true }]);
+  assert.deepEqual(w.states().sentBy("@ada", () => true).map(({ state, escalatedTo, overdue }) => ({ state, escalatedTo, overdue })), [{ state: "accepted", escalatedTo: "ops-bot", overdue: true }]);
+  const escalatedAt = w.row("worker").escalated_at;
   w.at(due + DEAD_AFTER_MS);
   w.routines.run();
+  assert.equal(w.row("worker").escalated_at, escalatedAt, "escalated once");
   assert.equal(w.row("worker").dead_at, null);
-  assert.deepEqual(w.states().sentBy("@ada", () => true).map(({ state, escalatedTo, overdue }) => ({ state, escalatedTo, overdue })), [{ state: "accepted", escalatedTo: undefined, overdue: true }]);
+  // An answer in its thread ends it.
+  w.save("m1", TO_WORKER, withMail(w.notes.get("m1").text, { from: "worker", text: "Done.", at: new Date(w.now()).toISOString(), replyTo: asked }));
+  assert.deepEqual(w.states().sentBy("@ada", () => true), []);
 });
 
-test("an ask acked before its limit never escalates for being unseen", { skip }, () => {
+test("an ask acked before its limit never escalates for being unseen, nor before its due time", { skip }, () => {
   const w = world();
   const asked = w.ask("m1", TO_WORKER, { from: "@ada", to: "worker", text: "Anything?", topic: "check" });
   w.at(Date.parse(START) + 60_000);

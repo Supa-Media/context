@@ -86,13 +86,14 @@ function heldLine(item) {
     const why = item.reason === "dropped" ? "dropped from its queue unanswered" : "still unseen after escalating";
     return `- dead letter: ${item.bot} never saw an ask${sender}${at ? `, ${at}` : ""} (${why}): ${item.note}${thread}`;
   }
-  return `- escalated to you: ${item.bot} hasn't seen an ask${sender}${at ? `, ${at}` : ""}: ${item.note}${thread}`;
+  const what = item.overdue === true ? "hasn't answered an ask past its due time" : "hasn't seen an ask";
+  return `- escalated to you: ${item.bot} ${what}${sender}${at ? `, ${at}` : ""}: ${item.note}${thread}`;
 }
 
-/** An ask this bot sent that needs its eye (`askStates.js` `sentBy`): unseen and escalated, dead-lettered, or overdue. */
+/** An ask this bot sent that needs its eye (`askStates.js` `sentBy`): escalated (unseen, or past due), dead-lettered, or overdue. */
 function sentLine(item) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? ` (thread ${item.thread})` : "";
-  const where = item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `unseen, escalated to ${item.escalatedTo}` : item.state;
+  const where = item.dead === true ? "on its owner's dead-letter list" : typeof item.escalatedTo === "string" ? `${item.state === "sent" ? "unseen" : `${item.state}, past due`}, escalated to ${item.escalatedTo}` : item.state;
   const overdue = item.overdue === true && typeof item.dueAt === "number" ? `, overdue since ${easternLabel(item.dueAt)}` : "";
   return `- your ask to ${item.bot}: ${where}${overdue}: ${item.note}${thread}`;
 }
