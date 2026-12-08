@@ -5,9 +5,10 @@
  * note's own page, where they are edited. A close button as well as the
  * scrim, since a swipe alone is out of reach of a screen reader.
  *
- * It is the shared `Dialog`, forced to its sheet (Urkel's dialog sweep, Dec 6,
- * 2026): the sheet's own corners, title and × rather than a hand-built copy
- * with a grabber nothing could drag.
+ * It is the shared `Dialog` (Urkel's dialog sweep, Dec 6, 2026): a sheet on a
+ * phone and a centred card in a narrow desktop window, with the shared
+ * corners, title and × rather than a hand-built sheet with a grabber nothing
+ * could drag.
  */
 
 import { useState } from "react";
@@ -33,7 +34,7 @@ export function AboutSheet({
 }) {
   const [width, setWidth] = useState(0);
   return (
-    <Dialog title={`About ${title}`} onClose={onClose} sheet closable testID="about-sheet">
+    <Dialog title={`About ${title}`} onClose={onClose} closable testID="about-sheet">
       <ScrollView style={styles.scroll} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
         <PanelBody
           source={source}
