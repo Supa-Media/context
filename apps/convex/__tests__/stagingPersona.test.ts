@@ -612,6 +612,7 @@ describe("decide's gate and usage for the simulator's group on the staging door"
 // Sabotage record (2026-12-08; each applied, the named test seen failing, reverted):
 // 3. `/agent-texts/group/home-session` not opting in (`simulatedGroupHome`): "the home sign-in…" fails at its first pass.
 // 4. `isStagingGroup` ignoring `heldBy`: the same test fails at "a staging row another account is in".
+// 5. `stagingBodyIsSimulatedGroupHome` not checking the line is fictional: the same test fails at `REAL_LINE`.
 describe("the home sign-in for the simulator's group on the staging door (Sayo via Billy, 2026-12-08)", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -625,6 +626,7 @@ describe("the home sign-in for the simulator's group on the staging door (Sayo v
     const UNSEEN = `sim-group-${"e".repeat(32)}`;
     const REAL = `sim-group-${"9".repeat(32)}`;
     const SHARED = `sim-group-${"8".repeat(32)}`;
+    const REAL_LINE = "+12025551234";
     const { hashToken } = await import("../functions/lib/crypto");
     const persona = await t.run(async (ctx) => {
       const id = await ctx.db.insert("users", { email: TEST_ACCOUNT });
@@ -633,6 +635,8 @@ describe("the home sign-in for the simulator's group on the staging door (Sayo v
       // A real chat's row (no staging mark), and a staging row another account is in.
       await ctx.db.insert("textGroups", { groupKey: await hashToken(`${LINE}:${REAL}`), lastSeenAt: 1 });
       await ctx.db.insert("textGroups", { groupKey: await hashToken(`${LINE}:${SHARED}`), lastSeenAt: 1, staging: true, reachPeople: [id, other] });
+      // A staging row the persona alone is in, on a real-looking line (Bug Basher's gap, 2026-12-08): the line decides.
+      await ctx.db.insert("textGroups", { groupKey: await hashToken(`${REAL_LINE}:${SIM}`), lastSeenAt: 1, staging: true, reachPeople: [id] });
       return id;
     });
     const status = async (body: unknown) => await postOn(t, "/agent-texts/group/home-session", body, STAGING_SECRET);
@@ -645,7 +649,7 @@ describe("the home sign-in for the simulator's group on the staging door (Sayo v
     expect(await status({ line: LINE, groupId: REAL })).toBe(403);
     expect(await status({ line: LINE, groupId: UNSEEN })).toBe(403);
     expect(await status({ line: LINE, groupId: SHARED })).toBe(403);
-    expect(await status({ line: "+12025551234", groupId: SIM })).toBe(403);
+    expect(await status({ line: REAL_LINE, groupId: SIM })).toBe(403);
     expect(await status({ line: LINE, groupId: SIM, workspaceId: "ws_persona" })).toBe(403);
     expect(await status({ groupId: SIM })).toBe(403);
     // The persona no longer the test account: refused.
