@@ -249,7 +249,8 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   the production environment's secrets reads there as a failed deploy. `deployed` is when the
   first production release that started at or after the merge finished: a
   successful run of the top-level release workflow (Deploy to Production,
-  `RELEASE_WORKFLOW_NAMES`), or a deployment still marked success that such
+  `RELEASE_WORKFLOW_NAMES`, matched as a name prefix since a `run-name` such
+  as Tex's "Deploy to Production (fast lane)" extends it), or a deployment still marked success that such
   a run made (a component it calls runs inside its run), or that no Actions
   run made (`deploys.csv`'s `run`, read from the
   deployment status's log link, says which run or `none`), filled in by a

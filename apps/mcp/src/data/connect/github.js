@@ -63,12 +63,14 @@ const MAX_PAGES = 10;
 const PRODUCTION = ["production", "Production", "prod", "Prod"];
 /**
  * The top-level release workflow, by the name a run row keeps: its successful run, or a deployment one of its jobs
- * made, fills a pull request's `deployed`. Other production deploy workflows (`deploy` "yes") are counted as deploys
+ * made, fills a pull request's `deployed`. The row keeps the run's name, which a workflow's `run-name` may extend, so
+ * the name is matched as a prefix: Tex's fast lane runs as "Deploy to Production (fast lane)" (Bug Basher, 2026-12-08). Other production deploy workflows (`deploy` "yes") are counted as deploys
  * but release nothing alone: Tex's "Deploy Tex Lab Runner (production)" is dispatched from main to update its runner
  * only and ships no Worker (Tex Worker, 2026-12-08). A component deploy Deploy to Production calls runs inside the
  * caller's run, so its deployment names the caller's run id and counts.
  */
-const RELEASE_WORKFLOW_NAMES = new Set(["Deploy to Production"]);
+const RELEASE_WORKFLOW_NAMES = Object.freeze(["Deploy to Production"]);
+const isRelease = (workflow) => RELEASE_WORKFLOW_NAMES.some((name) => workflow === name || String(workflow ?? "").startsWith(`${name} `));
 /** The branch a deploy runs on names its commit, so a run kept before `sha` was read still says what it shipped. */
 const DEPLOY_BRANCH = "prod-deploy/";
 
@@ -404,10 +406,10 @@ export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
     byRepo.set(repo, list);
   };
   // A run id is its repository's own: a deployment names a run of the repository it was made in.
-  const releaseRuns = new Set(runs.filter((run) => RELEASE_WORKFLOW_NAMES.has(run.workflow)).map((run) => `${run.repo} ${String(run.id).split("/")[0]}`));
+  const releaseRuns = new Set(runs.filter((run) => isRelease(run.workflow)).map((run) => `${run.repo} ${String(run.id).split("/")[0]}`));
   const released = (deploy) => deploy.run === "none" || releaseRuns.has(`${deploy.repo} ${deploy.run}`);
   for (const deploy of deploys) if (deploy.status === "success" && released(deploy)) add(deploy.repo, deploy.sha, deploy.started, deploy.finished);
-  for (const run of runs) if (run.conclusion === "success" && RELEASE_WORKFLOW_NAMES.has(run.workflow)) add(run.repo, runSha(run), run.started, run.finished);
+  for (const run of runs) if (run.conclusion === "success" && isRelease(run.workflow)) add(run.repo, runSha(run), run.started, run.finished);
   for (const list of byRepo.values()) list.sort((a, b) => a.started - b.started);
   const filled = [];
   for (const pull of pulls) {

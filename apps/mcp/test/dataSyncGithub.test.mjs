@@ -35,6 +35,7 @@
  *    deployment on main does not make a pull request live ..." fails.
  * 16. `fillDeployed` counting every `deploy` "yes" run (or its deployment) as a release, not only Deploy to
  *    Production's, or no longer emptying a time no release accounts for: the same test fails.
+ * 18. `isRelease` matching the release name exactly again: the same test fails (Tex's fast lane).
  * 17. `deployRow` reading the whole log link, not its run id: the same test fails.
  * 12. `withinReach` returning `repos` unfiltered: "a person who reaches one repository of an installation ..." fails,
  *    and "a binding kept before its reach was named ..." fails.
@@ -168,6 +169,11 @@ test("a replay run's production deployment on main does not make a pull request 
   // is a release, though the run still counts as a deploy (`deploy` "yes").
   const runner = { ...deployRun, id: "8003", workflow: "Deploy Tex Lab Runner (production)", finished: "2026-12-07T13:05:00Z" };
   assert.deepEqual(fillDeployed([pull], [deployment("9003", "8003", "2026-12-07T13:04:00Z")], [runner]), [], "a runner-only dispatch stamps nothing");
+  // A run-name may extend the release workflow's name: Tex's fast lane is still a release.
+  const fastLane = { ...deployRun, id: "8004", workflow: "Deploy to Production (fast lane)", finished: "2026-12-07T13:10:00Z" };
+  assert.deepEqual(fillDeployed([pull], [deployment("9004", "8004", "2026-12-07T13:08:00Z")], [fastLane]).map((row) => row.deployed), ["2026-12-07T13:08:00Z"], "a fast-lane release's deployment counts");
+  assert.deepEqual(fillDeployed([pull], [], [fastLane]).map((row) => row.deployed), ["2026-12-07T13:10:00Z"], "a fast-lane release's run counts");
+  assert.deepEqual(fillDeployed([pull], [], [{ ...fastLane, workflow: "Deploy to Productions" }]), [], "only the name itself or the name and a space");
   // A component deploy Deploy to Production calls runs inside the caller's run, so its deployment names the caller.
   assert.deepEqual(fillDeployed([pull], [{ ...release, environment: "production-router" }], [{ ...deployRun, conclusion: "in_progress" }]).map((row) => row.deployed), ["2026-12-07T13:15:00Z"], "a called component's deployment counts under its caller's run");
   // A pull request the replay already stamped is emptied until the real release ships it.
