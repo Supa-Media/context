@@ -43,7 +43,6 @@ afterEach(() => {
 });
 
 const column = (label: string) => all("folder-board-column").find((node) => node.getAttribute("aria-label")?.startsWith(`${label},`));
-const DAY = 24 * 60 * 60 * 1000;
 const card = (name: string) => all("folder-card-drag").find((node) => strip(node.textContent).includes(name))!;
 
 async function board(writes: Write[] | null, notes = NOTES, listing = LISTING) {

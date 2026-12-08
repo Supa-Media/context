@@ -36,7 +36,6 @@ import type { FileEntry } from "../types";
 import { inProjectsNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { compareStatus, folderStatuses, GROUPS, type StatusList } from "./statuses";
 import { comparePriority, priorityOf, type Priority } from "./taskProps";
-import { projectsLook } from "./projectsLook";
 
 /**
  * A projects folder's two views: its rows (List, which every other folder
