@@ -35,14 +35,15 @@ describe("groupByOwner", () => {
   });
 });
 
-describe("the List's rank order", () => {
+describe("the List's priority order", () => {
   const rows = ["alpha", "beta", "gamma", "delta", "epsilon"].map((name) => ({ path: `projects/${name}` }));
 
-  test("ranked rows first, rank 1 first, the rest in the tree's order", () => {
+  test("rows with a priority first, P0 first, the rest in the tree's order", () => {
     const ranks = ranksOf([
-      { path: "projects/delta", properties: { priority: "1" } },
-      { path: "projects/beta", properties: { priority: "#2" } },
-      { path: "projects/alpha", properties: { priority: "p0" } },
+      { path: "projects/delta", properties: { priority: "p0" } },
+      { path: "projects/beta", properties: { priority: "p2" } },
+      { path: "projects/alpha", properties: { priority: "p4" } },
+      { path: "projects/gamma", properties: { priority: "1" } },
     ]);
     expect(orderByRank(rows, ranks).map((row) => row.path.slice(9))).toEqual(["delta", "beta", "alpha", "gamma", "epsilon"]);
   });
