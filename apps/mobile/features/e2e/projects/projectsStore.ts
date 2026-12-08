@@ -35,7 +35,7 @@ function note(title: string, properties: Record<string, Value>, words: string): 
 const DAY = 24 * 60 * 60_000;
 
 /**
- * The Projects redesign's folder (`redesign=1`, the plan, step 12): seven ranked projects, four unranked ones with
+ * The Projects redesign's folder (`redesign=1`, the plan, step 12): seven projects with a priority (P0 to P4), four with none,
  * different days since they changed, a risk, a stalled one, a long name, percents, areas, and owners that are two
  * people and two bots, one of them with no picture. Fake names only.
  */
@@ -72,14 +72,13 @@ const NEWSLETTER_LIFECYCLE = [
 function redesignSeed(): { files: [string, string][]; ages: Record<string, number> } {
   const ranked = (path: string, daysAgo: number, properties: Record<string, Value>, title: string, words: string): [string, string, number] => [path, note(title, properties, words), daysAgo];
   const rows: [string, string, number][] = [
-    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "1", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268 (projects redesign behind flag, merged)", "279 (turn the redesign off, merged, live)", "278 (redesign follow-up, held)", "harbor-labs/kitchen-app#12 (menu screens, staging)"], update: "Kitchen plans signed off; builders start Monday.", threads: ["Ada · kitchen plan sign-off (t_ab12)", "Weekly harbour check-in (t_cd34)"] }, "Harbor refit", "Refit the harbour kitchen before the season."),
-    ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "2", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
-    ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "3", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
-    ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "4", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
-    ranked(`${PROJECTS}/website-refresh/overview.md`, 20, { status: "to do", priority: "5", owner: ["@ada", "@bo"], percent: "0", area: "Marketing" }, "Website refresh", "New photos and a new menu page."),
-    ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "6", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
-    // A bot moved this rank a day ago from 5: the List's marker and Undo, and the panel's "Set by" (the stamp is fake).
-    ranked(`${PROJECTS}/menu-costing.md`, 1, { status: "to do", priority: "7", owner: "@ada", "ranked-by": "Lint Bot", "ranked-at": new Date(Date.now() - DAY).toISOString(), "ranked-from": "5" }, "Menu costing", "Price every dish against this month's supplier invoices."),
+    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "p0", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268 (projects redesign behind flag, merged)", "279 (turn the redesign off, merged, live)", "278 (redesign follow-up, held)", "harbor-labs/kitchen-app#12 (menu screens, staging)"], update: "Kitchen plans signed off; builders start Monday.", threads: ["Ada · kitchen plan sign-off (t_ab12)", "Weekly harbour check-in (t_cd34)"] }, "Harbor refit", "Refit the harbour kitchen before the season."),
+    ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "p0", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
+    ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "p1", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
+    ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "p2", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
+    ranked(`${PROJECTS}/website-refresh/overview.md`, 20, { status: "to do", priority: "p3", owner: ["@ada", "@bo"], percent: "0", area: "Marketing" }, "Website refresh", "New photos and a new menu page."),
+    ranked(`${PROJECTS}/renew-the-supplier-contracts-for-every-site-and-every-seasonal-menu-before-the-autumn-review/overview.md`, 0, { status: "in progress", priority: "p1", owner: "@bo", percent: "90", area: "Finance" }, "Renew the supplier contracts for every site and every seasonal menu before the autumn review", "Four suppliers left."),
+    ranked(`${PROJECTS}/menu-costing.md`, 1, { status: "to do", priority: "p4", owner: "@ada" }, "Menu costing", "Price every dish against this month's supplier invoices."),
     // Lifecycles (doc projects/project-lifecycle): Harbor waits on one approver; the newsletter has UX review and QA side by side.
     [`${PROJECTS}/harbor/lifecycle.csv`, HARBOR_LIFECYCLE, 0],
     [`${PROJECTS}/newsletter/lifecycle.csv`, NEWSLETTER_LIFECYCLE, 2],

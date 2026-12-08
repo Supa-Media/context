@@ -12,14 +12,14 @@
 import type { StatusBand } from "../statuses";
 import type { FolderGroup, FolderItem } from "../model";
 import { groupByOwner } from "../ownerGroups";
-import { inRankOrder } from "./projectFilters";
+import { inPriorityOrder } from "./projectFilters";
 
 /** The label of a lane nobody owns. */
 export const NO_OWNER_LANE = "No owner";
 
 /**
  * One band of lanes: a lane per first owner, biggest first and nobody's last (`groupByOwner`), each with its
- * cards in rank order. Nothing in, no lanes.
+ * cards in priority order. Nothing in, no lanes.
  */
 export function laneBands(items: readonly FolderItem[], labelOf: (owner: string) => string, isDone?: (status: string) => boolean): StatusBand[] {
   const lanes = groupByOwner(items);
@@ -27,8 +27,8 @@ export function laneBands(items: readonly FolderItem[], labelOf: (owner: string)
   const columns: FolderGroup[] = lanes.map((lane) => ({
     value: lane.owner ?? "",
     label: lane.owner === null ? NO_OWNER_LANE : labelOf(lane.owner),
-    // Within a lane, cards go in rank order: ranked first, then the ones that need a rank.
-    items: inRankOrder(lane.items, isDone),
+    // Within a lane, cards go in priority order: P0 first, then no priority, then finished.
+    items: inPriorityOrder(lane.items, isDone),
   }));
   // The band's group is "not started", so its lanes are drawn in the page's neutral tint, with no "choose a group" end.
   return [{ group: "not-started", label: "Lanes", columns }];

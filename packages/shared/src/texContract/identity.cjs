@@ -44,9 +44,8 @@ function actorFor(session) {
     // to. Both are already on the session `actorFor` is built from, and both
     // are ids and slugs — never a credential.
     role: session.role,
-    // The acting person's feature flags, for a gate the gateway decides on the actor alone, below the session: an
-    // agent's change to a project field is held as a proposal only with `projects.agent-proposals` on
-    // (`apps/mcp/src/proposals/gate.js`). Flag ids only.
+    // The acting person's feature flags, for a gate the gateway decides on the actor alone, below the session.
+    // Flag ids only.
     flags: Array.isArray(session.flags) ? session.flags.filter((flag) => typeof flag === "string") : [],
     // A bot's helper: its name, its bot and its note (`sessionPayload.js`), so its mail, its caret and its activity say
     // "Claude via Grok Bot" (`tools/notes/botHelpers.js`). Display and signing only; it decides no access.

@@ -20,9 +20,10 @@ export const WEBSITE_GUIDE = [
   "- A small base sheet comes first (a `--width: 44rem` text column, heading margins, link colour); yours overrides it, and `base: off` in a stylesheet's frontmatter drops it. The page scrolls by itself: no full-height scroll boxes, no `overflow: hidden` on `body`.",
   "- A code note holds exactly one fenced block in the language its name says (```html, ```css); prose around the block is notes for people and agents, never published.",
   "- Layout fields: `{ content }`, `{ site.name }`, `{ page.title }`, `{ page.description }`, `{ page.intro }`, and loops `{ each item in site.nav }…{ item.link } { item.title } { item.current }…{ end }`, `{ each s in page.sections }…{ s.heading } { s.text } { s.link } { s.content }…{ end }` (one section per `##`).",
-  "- HTML and CSS are cleaned before they are drawn: no scripts, event handlers, forms, iframes or SVG; pictures only from this workspace: attach them in the same write, as its `images` argument, and `src=\"logo.png\"` or `url(logo.png)` is pointed at the stored copy; no remote `url()`.",
+  "- **Forms**: in HTML, `<form data-context-form=\"@handle/link\">` (the form's collect link) with fields named as in its block, plus a `data-context-done` thank-you. Answers go to its CSV and wake its playbook.",
+  "- HTML and CSS are cleaned before they are drawn: no scripts, event handlers, iframes or SVG; pictures only from this workspace: attach them in the same write, as its `images` argument, and `src=\"logo.png\"` or `url(logo.png)` is pointed at the stored copy; no remote `url()`.",
   "- Published at `context.lc/@<handle>`, `<handle>.ctxlc.site`, and the owner's domain (site `domain`).",
-  "- **Scripts run sealed, or not at all.** Site scripts are not available yet, and when they are, each one runs sealed in its own box on the page: fine for a calculator, quiz or chart, never touching the rest of the page. Tell the person this when they ask for a site: no analytics or tracking snippets, chat bubbles, cookie banners or third-party scripts, nothing that changes the whole page. Do sticky headers, scroll effects, menus and dark mode in CSS instead.",
+  "- **No site scripts yet**; later each runs sealed in its own box (a calculator, quiz or chart). Tell the person when asked: no analytics, chat bubbles, cookie banners or third-party scripts. Do sticky headers, menus and dark mode in CSS.",
 ].join("\n");
 
 /** Whether this connection can see a website folder in the survey, wherever it is nested (`survey.jobs`). */

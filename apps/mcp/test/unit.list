@@ -343,6 +343,8 @@ test/dateProperties.test.mjs
 test/objectDateFacts.test.mjs
 test/datePropertiesWrite.test.mjs
 test/dateStamp.test.mjs
+test/objectProjectIds.test.mjs
+test/projectIds.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
 test/mailNotesRoute.test.mjs
@@ -531,6 +533,7 @@ test/bugRouting.test.mjs
 test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
+test/stagingGroup.test.mjs
 test/stagingPersona.test.mjs
 test/stagingDevelopers.test.mjs
 test/texContractDownloads.test.mjs
@@ -545,5 +548,4 @@ test/mailRoles.test.mjs
 test/mailRoleTo.test.mjs
 test/botHandover.test.mjs
 test/siteOn.test.mjs
-test/agentProposals.test.mjs
 test/mockMakers.test.mjs

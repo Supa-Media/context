@@ -98,20 +98,6 @@ const FLAGS = Object.freeze({
     added: "2026-11-29",
     expires: "2027-02-26",
   },
-  "projects.agent-proposals": {
-    label: "Agent proposals on Projects",
-    description: "An agent's change to a project's rank, owner, status or area waits on the project's row for a person to approve or decline, instead of landing at once.",
-    added: "2026-12-06",
-    expires: "2027-01-05",
-    staff: true,
-  },
-  "projects.lifecycle": {
-    label: "Lifecycle on Projects",
-    description: "A project's side panel opens on a Status section read from the lifecycle.csv in its folder: what holds it up, every step, Approve for a waiting approver, and Edit lifecycle.",
-    added: "2026-12-07",
-    expires: "2027-01-06",
-    staff: true,
-  },
   "pages.context-style": {
     label: "Pages in Context's look",
     description: "Pages are drawn in the app's own tokens and components, and a page's own CSS, theme and accent are left out.",

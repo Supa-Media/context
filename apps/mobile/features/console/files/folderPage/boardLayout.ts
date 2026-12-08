@@ -46,6 +46,19 @@ export function boardLayout(bands: readonly StatusBand[]): BoardLayout {
 }
 
 /**
+ * The one width every column takes when the Board has more columns than its
+ * room holds at their narrowest (`min`), so the room ends at a column's edge
+ * and the rest scroll in sideways, as the List fits beside the panel (#431):
+ * never a column cut mid-card (A-H21, Steve Jobs's scope yes, 2026-12-07).
+ * Null when every column fits, and the columns share the room as before.
+ */
+export function cutColumnWidth(room: number, count: number, min: number, gap: number): number | null {
+  if (room <= 0 || count <= 0 || count * min + (count - 1) * gap <= room) return null;
+  const shown = Math.max(1, Math.floor((room + gap) / (min + gap)));
+  return Math.floor((room - (shown - 1) * gap) / shown);
+}
+
+/**
  * The rail where Backlog is a folder (`tasks/backlogFolder.ts`): what the
  * folder holds, and — for somebody who may write — the move into it (a card
  * dropped on the rail) and out of it (a parked card dropped on a column,

@@ -47,24 +47,14 @@ async function plansToRead(ctx: QueryCtx, now: number, retryableOnly: boolean) {
     .query("workspacePlans")
     .withIndex("by_managed_provisioning", (q) => q.eq("managedProvisioning", "running").gte("managedProvisioningAt", since))
     .take(500);
-  // The retry reads each fixable reason by itself, so failures it cannot fix never fill its page (Pass 19 F-14).
-  const failed = retryableOnly
-    ? (
-        await Promise.all(
-          [...RETRYABLE].map((reason) =>
-            ctx.db
-              .query("workspacePlans")
-              .withIndex("by_managed_provisioning_error", (q) =>
-                q.eq("managedProvisioning", "failed").eq("managedProvisioningError", reason).gte("managedProvisioningAt", since),
-              )
-              .take(500),
-          ),
-        )
-      ).flat()
-    : await ctx.db
-        .query("workspacePlans")
-        .withIndex("by_managed_provisioning", (q) => q.eq("managedProvisioning", "failed").gte("managedProvisioningAt", since))
-        .take(500);
+  // The retry keeps only fixable reasons before it takes a page, so failures it cannot fix never fill its page (Pass
+  // 19 F-14). A filter on the state index, not an index of its own: the billing table is leaving Convex, and nothing
+  // new is added to it (docs/decisions/storage-and-credentials/convex-auth-only.md).
+  const failed = await ctx.db
+    .query("workspacePlans")
+    .withIndex("by_managed_provisioning", (q) => q.eq("managedProvisioning", "failed").gte("managedProvisioningAt", since))
+    .filter((q) => (retryableOnly ? q.or(...[...RETRYABLE].map((reason) => q.eq(q.field("managedProvisioningError"), reason))) : true))
+    .take(500);
   return [...failed, ...running];
 }
 

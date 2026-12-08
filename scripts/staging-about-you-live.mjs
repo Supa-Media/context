@@ -37,9 +37,12 @@
  * words. The accounts it makes stay on that synthetic deployment under their fictional numbers.
  */
 import { createHmac } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { StepError, elapsedMs, simulatedPhone, stagingGuard } from "./staging-browser-use-e2e.mjs";
-import { freshPhone, linkFor, pause, persona, setUpByText, simulatorChat } from "./staging-text-signup-live.mjs";
+import { convex, freshPhone, linkFor, pause, persona, setUpByText, simulatorChat } from "./staging-text-signup-live.mjs";
 
 const PREVIEW_NAME = /^pr[1-9][0-9]{0,6}$/;
 const PREVIEW_AGENT = /^https:\/\/context-agent-(pr[1-9][0-9]{0,6})\.[a-z0-9-]+\.workers\.dev$/;
@@ -59,6 +62,28 @@ export function targetFor(env) {
   if (match === null || match[1] !== name) throw new StepError("PREVIEW_AGENT_ORIGIN must be that preview's texting Worker on workers.dev.");
   if (!env.CONVEX_DEPLOY_KEY) throw new StepError("CONVEX_DEPLOY_KEY (the preview deploy key) is required.");
   return { origin, preview: name };
+}
+
+/**
+ * The waitlist row that lets a never-seen number set up by text on an invite-only deployment (`isPhoneAdmitted`,
+ * `lib/waitlist.ts`): admitted by staff, for the fictional number only. Previews are invite-only like every
+ * deployment, so without it Tex never makes the account.
+ */
+export function admittedRow(phone, now = Date.now()) {
+  return { phone: simulatedPhone(phone), status: "admitted", joinedAt: now, source: "staff", admittedAt: now };
+}
+
+/** Admits the fictional number on the preview before it texts (`convex import --append` into that preview only). */
+export function admitOnPreview(env, preview, phone, run = convex) {
+  if (preview === null) return;
+  const dir = mkdtempSync(join(tmpdir(), "about-you-"));
+  try {
+    const file = join(dir, "waitlist.jsonl");
+    writeFileSync(file, `${JSON.stringify(admittedRow(phone))}\n`);
+    run(["import", "--table", "waitlist", "--append", "--yes", "--format", "jsonLines", "--preview-name", preview, file], env);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -88,10 +113,21 @@ export const SCENARIOS = Object.freeze({
     "One thing: I don't sell to cafes anymore, so please don't keep that.",
   ],
   gmail: ["I run a small bakery, and this week I want help chasing two unpaid invoices.", "Yes, let's connect my Gmail."],
+  // The whole first session: the about-you, a typed yes to Gmail, then on past it, to where Tex offers the list of
+  // things to try (`curated_list`). A preview has no real Google, so Gmail stays offered; the list must still come.
+  session: [
+    "I run a small bakery, and this week I want help chasing two unpaid invoices.",
+    "Yes, let's connect my Gmail.",
+    "I'll connect it tonight. What else can you do for me?",
+    "Sounds good. What should I try first?",
+  ],
 });
 
 /** The scenarios that must end with Gmail connected by code's one link (`setupVerdict` `expectGmail`). */
-export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail"]));
+export const EXPECTS_GMAIL = Object.freeze(new Set(["gmail", "session"]));
+
+/** The scenarios that must reach the list of things to try (`setupVerdict` `expectCurated`). */
+export const EXPECTS_CURATED = Object.freeze(new Set(["session"]));
 
 /** What a person texts when Tex asked about Gmail in words and no link came. Fiction, nobody's words. */
 export const GMAIL_YES = "Yes, let's connect my Gmail.";
@@ -196,7 +232,7 @@ export function connectPathsOf(texts) {
  * The verdict on one scenario: `{ problems, marks, links }`. `texts`: Tex's texts in the thread (strings). `steps`:
  * `stepsFor`. Problems are what code got wrong; marks are what Tex chose, reported only.
  */
-export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false }) {
+export function setupVerdict({ texts, steps, saidYes = false, expectGmail = false, expectCurated = false }) {
   const problems = [];
   if (!steps.some((s) => s.name === "about_you" && s.outcome === "offered")) {
     problems.push("ready: the notes-ready turn did not start the about-you (is TEX_NAME_FIRST_SETUP on and the change deployed?)");
@@ -215,6 +251,9 @@ export function setupVerdict({ texts, steps, saidYes = false, expectGmail = fals
     const own = ownWords(texts).filter((text) => /https?:\/\//.test(text)).length;
     if (own > 0) problems.push(`gmail: ${own} of Tex's own texts carried a link (expected none)`);
   }
+  if (expectCurated && !steps.some((s) => s.name === "curated_list" && s.outcome === "offered")) {
+    problems.push("curated: Tex never offered the list of things to try (no curated_list offered mark)");
+  }
   if (saidYes && withLink.length === 0) problems.push("link: they said yes to Gmail and no sign-in link went (Tex asked without marking gmail offered)");
   // Other links in Tex's own words (a connect page Tex fetched himself, say), counted, never printed: a Gmail link that
   // did not come from the setup step's mark shows here and not in `links`.
@@ -226,6 +265,7 @@ async function runScenario(env, { origin, preview }, name, log) {
   const phone = env.SIMULATED_PHONE ? simulatedPhone(env.SIMULATED_PHONE) : freshPhone();
   const chat = simulatorChat(env, origin, phone, previewChatTarget(env, preview, phone));
   if (linkFor(chat.table("phoneLinks"), phone) !== null) throw new StepError(`${name}: number already linked; run again for a fresh one.`);
+  admitOnPreview(env, preview, phone);
   const link = await setUpByText(chat, persona(), (line) => log(`${name}: ${line}`));
   const steps = () => stepsFor(chat.table("texOnboardingEvents"), link.userId);
 
@@ -270,7 +310,7 @@ async function runScenario(env, { origin, preview }, name, log) {
     await idle();
     saidYes = true;
   }
-  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name) });
+  const verdict = setupVerdict({ texts: await texRead(), steps: steps(), saidYes, expectGmail: EXPECTS_GMAIL.has(name), expectCurated: EXPECTS_CURATED.has(name) });
   log(`${name}: Tex marked ${verdict.marks.join(", ") || "nothing"}; sign-in links sent: ${verdict.links}; Gmail in Tex's words: ${verdict.gmailInWords ? "yes" : "no"}; other links in his words: ${verdict.otherLinks} (${verdict.linkKinds.join(", ") || "none"}${verdict.connectPaths.length ? `; connect paths ${verdict.connectPaths.join(", ")}` : ""}); said yes to Gmail: ${saidYes ? "yes" : "no"}`);
   const read = await chat.thread();
   const shape = read === null ? "unread" : threadShape(read.messages);

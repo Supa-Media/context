@@ -3,9 +3,9 @@
  * tags, and an `@name` typed into its title.
  *
  * On disk these are frontmatter lines (`priority: p1`, `due: 2026-10-03`,
- * `tags: [bug, kitchen]`); on screen they are never that. A priority is
- * Urgent, High, Medium or Low — nobody is shown "P0" — and a due date is
- * "Today", "Fri" or "Oct 3". Pure: no React, no storage.
+ * `tags: [bug, kitchen]`); on screen a priority is P0 to P4 (Dev,
+ * 2026-12-08: "we should probably just have priorities, P0-P4"), and a due
+ * date is "Today", "Fri" or "Oct 3". Pure: no React, no storage.
  */
 
 import { knownAgent } from "../../agentOwners";
@@ -13,15 +13,16 @@ import type { ListNote, PropertyValue } from "../../listBlock/model";
 import type { OwnerResults } from "../../owners";
 
 /** `priority:` values, most urgent first: a fixed scale, like the three status groups. */
-export const PRIORITIES = ["p0", "p1", "p2", "p3"] as const;
+export const PRIORITIES = ["p0", "p1", "p2", "p3", "p4"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 
 /** What each priority is called on screen. */
 export const PRIORITY_LABELS: Readonly<Record<Priority, string>> = {
-  p0: "Urgent",
-  p1: "High",
-  p2: "Medium",
-  p3: "Low",
+  p0: "P0",
+  p1: "P1",
+  p2: "P2",
+  p3: "P3",
+  p4: "P4",
 };
 export const NO_PRIORITY_LABEL = "No priority";
 

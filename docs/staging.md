@@ -243,6 +243,13 @@ Cloudflare token on the log step alone.
 
 ## A new number texting Tex, live
 
+**Not on staging since 2026-12-07.** Staging Tex runs on production Context, so
+these runs set their fictional numbers up as real production accounts (six were
+left there). `/agent-texts/setup` is now closed to Tex's staging Worker, so both
+runs below fail at sign-up until they move to a pull request's preview; any
+account made with a 555-01XX number is marked a test user
+([test-users](./decisions/app-and-console/test-users.md)).
+
 **Actions → Text sign-up live (staging)** runs
 `scripts/staging-text-signup-live.mjs` from `main` only. A fresh fictional
 number (+1, a random area code, 555-01XX) texts Tex through

@@ -1,5 +1,5 @@
 /**
- * A task's words: priority as Urgent…Low (never "P0" on screen), a due date
+ * A task's words: priority as P0 to P4 (Dev, 2026-12-08), a due date
  * as Today or "Oct 3", tags from what the project uses, and `@name` in a
  * title resolved to one owner or to nobody — never a guess.
  */
@@ -23,9 +23,9 @@ import type { OwnerResults } from "../features/console/files/owners";
 const NOW = new Date(2026, 8, 28, 15, 30);
 
 describe("priority", () => {
-  test("p0…p3 read as Urgent, High, Medium, Low; anything else is no priority", () => {
-    expect(["p0", "P1", " p2 ", "p3"].map((value) => priorityLabel(priorityOf(value)))).toEqual(["Urgent", "High", "Medium", "Low"]);
-    expect(priorityOf("p4")).toBeNull();
+  test("p0…p4 read as P0 to P4; anything else is no priority", () => {
+    expect(["p0", "P1", " p2 ", "p3", "p4"].map((value) => priorityLabel(priorityOf(value)))).toEqual(["P0", "P1", "P2", "P3", "P4"]);
+    expect(priorityOf("p5")).toBeNull();
     expect(priorityOf(undefined)).toBeNull();
     expect(priorityLabel(null)).toBe("No priority");
   });

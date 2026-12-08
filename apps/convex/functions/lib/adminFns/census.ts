@@ -42,6 +42,7 @@ import {
   type GrowthFacts,
 } from "./censusGrowth";
 import { archivedUserIds } from "./people";
+import { testUserIds, workspacesMadeBy } from "../testAccounts";
 import { normalizeEmail } from "@context/shared";
 
 /**
@@ -90,19 +91,6 @@ function without<T>(page: Page<T>, drop: (row: T) => boolean): Page<T> {
   return { rows: page.rows.filter((row) => !drop(row)), isFloor: page.isFloor };
 }
 
-/** The workspaces an archived account made, by index rather than from a page. */
-async function createdBy(ctx: QueryCtx, userId: Id<"users">): Promise<Id<"workspaces">[]> {
-  const memberships = await ctx.db
-    .query("workspaceMembers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .take(100);
-  const made: Id<"workspaces">[] = [];
-  for (const membership of memberships) {
-    const workspace = await ctx.db.get(membership.workspaceId);
-    if (workspace?.createdBy === userId) made.push(workspace._id);
-  }
-  return made;
-}
 
 /**
  * The platform census: who is here, what they built, and what we run for them.
@@ -146,9 +134,10 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number }
 
   // Newest first, for the reason the doc comment gives: a page that fills
   // should drop the oldest rows, not the ones being asked about.
-  // Archived accounts (People tab) and the workspaces they made are left out
-  // of every figure here, so test accounts stop cluttering the console.
-  const hidden = await archivedUserIds(ctx);
+  // Archived accounts (People tab), test users (`lib/testAccounts.ts`) and
+  // the workspaces they made are left out of every figure here, so test
+  // accounts stop cluttering the console.
+  const hidden = new Set([...(await archivedUserIds(ctx)), ...(await testUserIds(ctx))]);
   const accountsPage = without(
     pageOf(await ctx.db.query("users").order("desc").take(take)),
     (row) => hidden.has(row._id),
@@ -157,9 +146,7 @@ export async function censusReportHandler(ctx: QueryCtx, args: { days?: number }
     pageOf(await ctx.db.query("workspaces").order("desc").take(take)),
     (row) => hidden.has(row.createdBy),
   );
-  const hiddenContexts = new Set(
-    (await Promise.all([...hidden].map((userId) => createdBy(ctx, userId)))).flat(),
-  );
+  const hiddenContexts = await workspacesMadeBy(ctx, hidden);
   const membersPage = without(
     pageOf(await ctx.db.query("workspaceMembers").take(take)),
     (row) => hidden.has(row.userId) || hiddenContexts.has(row.workspaceId),
