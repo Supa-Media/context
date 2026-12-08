@@ -280,14 +280,31 @@ export type HeadingSource = "frontmatter" | "heading" | "filename";
  */
 export function noteHeadingSource(source: string, path?: string | null): HeadingSource {
   const { frontmatter, body } = splitNote(source);
-  if (statedTitle(frontmatter) !== null) return "frontmatter";
-  if (typeof path === "string" && isDrawingPath(path)) return "filename";
+  const stated = statedTitle(frontmatter);
+  const drawn = typeof path === "string" && isDrawingPath(path);
+  if (stated !== null) {
+    /*
+      A stated title that says exactly what the body's own `# H1` says is the
+      same name twice on the first screen (N-P3, phone audit 2026-12-08:
+      a project's `name:` above its `# Name`). The title steps aside for the
+      heading, as it does for an untitled note; the words differ, it stays.
+    */
+    const heading = drawn ? null : firstHeading(body);
+    if (heading !== null && sameWords(heading, stated)) return "heading";
+    return "frontmatter";
+  }
+  if (drawn) return "filename";
   if (firstHeading(body) !== null) return "heading";
   // A new note's empty title (`# `, `seedFor`): the editor draws the grey
   // "Title" in it (`untitledTitle.ts`), so the file's made-up name is not
   // drawn above it as well.
   if (/^#\s*$/.test(body.split(/\r?\n/).find((line) => line.trim() !== "")?.trim() ?? "")) return "heading";
   return "filename";
+}
+
+function sameWords(a: string, b: string): boolean {
+  const words = (text: string) => withoutAnchors(text).trim().replace(/\s+/g, " ");
+  return words(a) === words(b);
 }
 
 /**

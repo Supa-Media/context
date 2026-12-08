@@ -27,7 +27,7 @@ import {
 } from "../features/console/files/sheet/sheetEdits";
 import { chipsThatFit, columnWidths, DRAG_MIN, dragWidth, FIT_MAX, FIT_MIN, fitWidth } from "../features/console/files/sheet/columnLayout";
 import { optionFor, pickerList, sheetList, toggleOption } from "../features/console/files/sheet/multiSelect";
-import {
+import { gutterWidth, GUTTER_MIN_WIDTH,
   calcFor,
   calcsFor,
   calcValue,
@@ -344,5 +344,16 @@ describe("multi-select, wrap and width (2026-11-26)", () => {
     expect(chipsThatFit(["Family", "Shared", "Annual"], 1000)).toBe(3);
     expect(chipsThatFit(["Family", "Shared", "Annual"], 150)).toBe(1);
     expect(chipsThatFit(["A very long option name indeed"], 40)).toBe(1);
+  });
+});
+
+describe("the row-number gutter (N-H3)", () => {
+  test("holds the footer's count whole, however many rows, and never goes under three digits' width", () => {
+    // 13px mono: a digit is 7.8px, so five digits need 39px plus 8px each side and the border.
+    expect(gutterWidth(207, 13)).toBe(GUTTER_MIN_WIDTH);
+    expect(gutterWidth(10146, 13)).toBe(56);
+    expect(gutterWidth(10146, 13)).toBeGreaterThanOrEqual(Math.ceil(5 * 13 * 0.6) + 17);
+    expect(gutterWidth(1_000_000, 13)).toBeGreaterThan(gutterWidth(10146, 13));
+    expect(gutterWidth(0, 13)).toBe(GUTTER_MIN_WIDTH);
   });
 });
