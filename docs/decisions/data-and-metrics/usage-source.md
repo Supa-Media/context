@@ -71,6 +71,13 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
 - **Test users are left out** (Dev, 2026-12-07): the export names them only in `testPeople`, and the run drops every
   row of theirs from every sheet, older rows included
   ([test-users](../app-and-console/test-users.md)).
+- **Staff are marked, not dropped** (Sayo through Billy, 2026-12-08, SUPA-188: Active humans counted our own team
+  and test accounts). The export names every staff, test and synthetic account in `staffPeople`
+  (`apps/convex/functions/lib/staffAccounts.ts`): a verified `ADMIN_EMAILS` address (Tex's developers are among
+  them), a fictional 555-01XX sign-in or texting number, or the staging sign-up check's `signup<letters>` handle. The
+  run sets `staff` to 1 on every `activity.csv` row of theirs, older rows included, and 0 on the rest, every run, so
+  Active humans keeps counting everyone and Active humans (non-staff) reads `active = 1 and staff = 0`. Test users
+  are still dropped as above; the mark covers who is left.
 - **Where each fact comes from, and nothing new where something exists.**
   Texted: a person's own 1:1 texts, already `agentTurnMarks` in their personal
   workspace (a group's turn runs on its sponsor's grant, so it can't say who

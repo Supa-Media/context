@@ -24,6 +24,7 @@ import { dayKey } from "./lib/usage";
 import { exportOnboarding, type OnboardingExport } from "./texOnboarding";
 import { testUserIds } from "./lib/testAccounts";
 import { toolCallRowsSince, type ToolCallRow } from "./lib/adminFns/texToolCallRows";
+import { staffUserIds } from "./lib/staffAccounts";
 
 /** How long a person-day is kept: Returning users reads 8 days, a sheet reads 90. */
 export const PEOPLE_RETENTION_DAYS = 90;
@@ -128,6 +129,12 @@ export interface UsageExport {
    * failures area's live reading. Only when the run asked with `toolsSince`; names and numbers, nobody's id.
    */
   toolCalls?: ToolCallRow[];
+  /**
+   * Every staff, test and synthetic account's id (`lib/staffAccounts.ts`; Sayo through Billy, 2026-12-08, SUPA-188).
+   * Their rows stay: the run MACs these and marks every `activity.csv` row of theirs `staff`, so Active humans
+   * (non-staff) can leave them out.
+   */
+  staffPeople: string[];
   /** True when a list stopped at `MAX_EXPORT_ROWS`: the run says so rather than writing a short week as whole. */
   cut: boolean;
 }
@@ -147,6 +154,7 @@ export const exportRows = internalQuery({
     const bugsSince = Math.max(args.bugsSince ?? since, now - MAX_EXPORT_DAYS * DAY_MS);
     let cut = false;
     const test = await testUserIds(ctx);
+    const staff = await staffUserIds(ctx);
     const isTest = (userId: string) => test.has(userId as Id<"users">);
 
     const people = await ctx.db
@@ -235,7 +243,7 @@ export const exportRows = internalQuery({
       if (tools.cut) cut = true;
     }
 
-    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
+    return { activity, texts, signups, bugs, onboarding: withoutTestPeople(onboarding, isTest), testPeople: [...test].map(String), staffPeople: [...staff].map(String), ...(toolCalls === undefined ? {} : { toolCalls }), cut };
   },
 });
 

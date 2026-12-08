@@ -101,7 +101,11 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "called", type: "number" },
       { name: "active", type: "number" },
       { name: "returning", type: "number" },
+      // 1 for a staff, test or synthetic account (`apps/convex/functions/lib/staffAccounts.ts`; Sayo through Billy,
+      // 2026-12-08, SUPA-188), worked out again every run for every row, so Active humans (non-staff) leaves them out.
+      { name: "staff", type: "number" },
     ],
+    added: ["staff"],
   },
   signups: {
     file: "sign-ups.csv",
@@ -318,7 +322,7 @@ export async function ownersOnly(client, paths) {
  * already says: a flag once set stays set, and a sign-up's day-1 mark is never taken back when its days age out.
  * Pure but for the MAC.
  */
-/** The person ids of the export's test users; none when it names none. */
+/** The person ids of the export's test users (or its staff, `staffPeople`); none when it names none. */
 export async function testPersonIds(key, testPeople) {
   const ids = new Set();
   for (const userId of Array.isArray(testPeople) ? testPeople : []) {
@@ -329,7 +333,7 @@ export async function testPersonIds(key, testPeople) {
   return ids;
 }
 
-export async function usageRows(exported, { key, held, now }) {
+export async function usageRows(exported, { key, held, now, staff = new Set() }) {
   const macs = new Map();
   const mac = async (userId) => {
     if (!macs.has(userId)) macs.set(userId, await usagePersonId(key, userId));
@@ -376,6 +380,7 @@ export async function usageRows(exported, { key, held, now }) {
     const at = Date.parse(`${entry.day}T00:00:00Z`);
     const before = entry.active === "1" ? activeDays.get(entry.person) : [];
     entry.returning = before.some((other) => other < at && other >= at - RETURNING_DAYS * DAY_MS) ? "1" : "0";
+    entry.staff = staff.has(entry.person) ? "1" : "0";
   }
 
   // Sign-ups: one row per person, active on their sign-up day or the day after.
@@ -567,7 +572,9 @@ async function runUsageOnce(deps) {
   if (testPeople.size > 0) {
     for (const name of present) read[name] = { ...read[name], sheet: { ...read[name].sheet, rows: read[name].sheet.rows.filter(notTest) } };
   }
-  const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now });
+  // Staff (SUPA-188): kept, but every activity row of theirs is marked, so a count can leave them out.
+  const staff = await testPersonIds(key, exported.staffPeople);
+  const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now, staff });
   rows.toolCalls = toolCallRows(exported.toolCalls);
   rows.toolDays = present.includes("toolCalls") ? toolDayRows(read.toolCalls.sheet.rows, rows.toolCalls, now) : [];
   if (testPeople.size > 0) for (const name of Object.keys(rows)) rows[name] = rows[name].filter(notTest);
