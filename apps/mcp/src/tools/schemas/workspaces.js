@@ -109,6 +109,25 @@ export function workspaceToolDefinitions() {
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     {
+      name: "manage_username",
+      title: "Change their username",
+      description:
+        "Change the person's own username, from their own chat with Tex only (never a group chat). new is the name they " +
+        "want, without the @. It waits for their yes first: the ask names the old name, the new one and the changes left. " +
+        "Twice in a lifetime; the old name stays theirs and keeps working. dry_run: true checks it and changes nothing. " +
+        "A taken or reserved name, or a third change, is refused in words.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          new: { type: "string", maxLength: 80, description: "The username they want, e.g. ada-l." },
+          dry_run: { type: "boolean", description: "Check the name and say what would change, changing nothing." },
+        },
+        required: ["new"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    {
       name: "invite_member",
       title: "Invite people",
       description:

@@ -114,7 +114,7 @@ function readByBody(path, body) {
   if (path === "/gateway/tex-review") return body?.mode === "tier";
   if (path === "/gateway/tex/dev") return ["page", "list", "get"].includes(body?.action);
   if (path === "/gateway/vault/text") return body?.op === "list";
-  if (path === "/gateway/account/name") return body?.name === undefined;
+  if (path === "/gateway/account/name") return body?.name === undefined && body?.username === undefined;
   return false;
 }
 
@@ -194,6 +194,12 @@ export function controlPlaneAnswer(path, body, gate) {
   if (route === "/gateway/account/name" && body?.name !== undefined) {
     gate.record({ kind: "Setting", summary: "set their name on the account (not sent: test chat)" });
     return { answer: { status: "done", name: typeof body.name === "string" ? body.name.trim() : "" } };
+  }
+  // Their username, changed from a test chat: answered as done and kept in the test's writes, never the real account's.
+  if (route === "/gateway/account/name" && body?.username !== undefined) {
+    const wanted = typeof body.username === "string" ? body.username.trim() : "";
+    gate.record({ kind: "Setting", summary: `changed their username to @${wanted} (not sent: test chat)` });
+    return { answer: { status: "done", username: { username: wanted, formerNames: [], changesLeft: 1 } } };
   }
   // An email the real gate let go: kept in the test chat whole, answered as sent, never sent. Its check (the sender and
   // the limits) is answered here too: a test turn's token is the Lab's own, which the control plane refuses to send as

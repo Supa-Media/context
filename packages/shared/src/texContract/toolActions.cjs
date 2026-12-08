@@ -163,6 +163,11 @@ const ACTIONS = {
       summary: "A shared workspace's members, for its owner: op list (emails: true only when asked), set_role (who, role editor or member), remove (who; read back, then confirm after the owner's yes) or cancel_invite (who); co-owners stay in the app.",
       take: plain,
     },
+    username: {
+      tool: "manage_username",
+      summary: "Change the person's own username (new), from their own chat with Tex only; it waits for their yes, twice in a lifetime, and the old name stays theirs. dry_run checks it.",
+      take: plain,
+    },
     join: {
       tool: "join_workspace",
       summary: "List the workspaces the person was invited to, or join or decline one (workspace, answer) on their own yes or no.",

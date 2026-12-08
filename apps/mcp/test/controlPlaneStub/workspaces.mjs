@@ -18,6 +18,8 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
   const calls = [];
   /** userId → [{ slug, name, role }]: the invitations each person can still answer (`/gateway/workspaces/invitations`). */
   const invitations = new Map();
+  /** userId → { username, formerNames, changes }: a username changed by text (`/gateway/account/name`). */
+  const usernames = new Map();
 
   async function clear(body) {
     const grant = await grantForAccessToken(body.accessToken);
@@ -127,11 +129,42 @@ export function createWorkspaceRoutes({ grantForAccessToken, coveredContexts, wo
         }
         return { google: { ok: true, url: `https://app.context.test/console/@${cleared.entry.slug}?settings=integrations` } };
       }
+      case "/gateway/account/name": {
+        // As `gatewayAccountNameHandler`: a person's own texting grant only; `check` previews, `username` changes.
+        const grant = await grantForAccessToken(body.accessToken);
+        if (!grant || grant.clientId !== "context_texts" || grant.texGroup !== undefined) return { status: "refused" };
+        const home = workspaces.get(grant.workspaceId);
+        const state = usernames.get(grant.userId) ?? { username: home?.slug, formerNames: [], changes: 0 };
+        const refusal = (wanted) => {
+          if (wanted === state.username) return { code: "USERNAME_UNCHANGED", message: "That is already your username." };
+          if (state.changes >= 2) return { code: "USERNAME_CHANGES_USED", message: "A username can be changed 2 times, and yours has been." };
+          if (state.formerNames.includes(wanted)) return null;
+          const problem = nameProblem(wanted);
+          return problem ? { code: "NAME_UNAVAILABLE", message: problem } : null;
+        };
+        const shown = () => ({ username: state.username, formerNames: state.formerNames, changesLeft: 2 - state.changes });
+        if (typeof body.username === "string") {
+          calls.push({ path, userId: grant.userId, username: body.username });
+          const refused = refusal(body.username);
+          if (refused) return { status: "not_changed", refusal: refused };
+          state.formerNames = [...state.formerNames.filter((name) => name !== body.username), state.username];
+          state.username = body.username;
+          state.changes += 1;
+          usernames.set(grant.userId, state);
+          return { status: "done", username: shown() };
+        }
+        const refused = typeof body.check === "string" ? refusal(body.check) : null;
+        return {
+          status: "done",
+          name: null,
+          ...(typeof body.check === "string" ? { username: { state: shown(), wanted: refused ? null : body.check, refusal: refused } } : {}),
+        };
+      }
       default:
         return undefined;
     }
   }
 
   const invite = (userId, row) => invitations.set(userId, [...(invitations.get(userId) ?? []), row]);
-  return { handle, calls, invite };
+  return { handle, calls, invite, usernames };
 }

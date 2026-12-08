@@ -7,6 +7,11 @@
  *  - in the app: Settings › Profile › Name (`setMyName`);
  *  - by text: their own chat with Tex (`gatewayRoutes/accountName.ts`, the person taken off the turn's own texting
  *    grant, never from a group chat, where someone else's words could rename them).
+ *
+ * Their username rides the same door (Sayo, 2026-12-08, through Billy: "Username change by text: yes of course"):
+ * `textedOwner` with `check` previews a change, and `writeName` with `username` makes it through the app's own
+ * `changeUsername` (twice in a lifetime, the old name stays theirs, the reserved list holds). The gateway holds that
+ * call for the person's yes first, as it holds a handle claim (`apps/mcp/src/tools/irreversible.js`).
  */
 
 import { ConvexError, v } from "convex/values";
@@ -16,6 +21,10 @@ import { getAuthUserId, requireAuthId } from "./lib/signedIn";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
 import { MAX_DISPLAY_NAME_LENGTH } from "./lib/workspaces/constants";
 import { TEXTS_CLIENT_ID } from "./textLinks";
+import { changeUsername, previewUsernameChange } from "./lib/usernameChange";
+
+const usernameStateValidator = v.object({ username: v.string(), formerNames: v.array(v.string()), changesLeft: v.number() });
+const refusalValidator = v.record(v.string(), v.string());
 
 /** A name as saved: trimmed, inner runs of space made one, 1 to 80 characters; null when it isn't one. */
 export function cleanName(raw: unknown): string | null {
@@ -50,23 +59,42 @@ export const setMyName = mutation({
   },
 });
 
-/** The person a token's own chat with Tex belongs to: a person's texting grant, never a group chat's; else null. */
+/**
+ * The person a token's own chat with Tex belongs to: a person's texting grant, never a group chat's; else null. With
+ * `check`, also what changing their username to it would do, changing nothing.
+ */
 export const textedOwner = internalQuery({
-  args: { hashedAccessToken: v.string() },
-  returns: v.union(v.null(), v.object({ userId: v.id("users"), name: v.union(v.string(), v.null()) })),
+  args: { hashedAccessToken: v.string(), check: v.optional(v.string()) },
+  returns: v.union(
+    v.null(),
+    v.object({
+      userId: v.id("users"),
+      name: v.union(v.string(), v.null()),
+      username: v.optional(
+        v.object({ state: v.union(v.null(), usernameStateValidator), wanted: v.union(v.string(), v.null()), refusal: v.union(v.null(), refusalValidator) }),
+      ),
+    }),
+  ),
   handler: async (ctx, args) => {
     const live = await resolveLiveGrant(ctx, args.hashedAccessToken);
     if (live === null || live.grant.clientId !== TEXTS_CLIENT_ID || live.grant.texGroup !== undefined) return null;
     const user = await ctx.db.get(live.grant.userId);
     if (user === null) return null;
-    return { userId: user._id, name: user.name?.trim() ? user.name.trim() : null };
+    const name = user.name?.trim() ? user.name.trim() : null;
+    if (args.check === undefined) return { userId: user._id, name };
+    return { userId: user._id, name, username: await previewUsernameChange(ctx, user._id, args.check) };
   },
 });
 
+/**
+ * Their name (`name`), or their username (`username`, through `changeUsername`, which throws a refusal in words).
+ * Answers the username state after a username change, else null.
+ */
 export const writeName = internalMutation({
-  args: { userId: v.id("users"), name: v.string() },
-  returns: v.null(),
+  args: { userId: v.id("users"), name: v.optional(v.string()), username: v.optional(v.string()), actorClientId: v.optional(v.string()) },
+  returns: v.union(v.null(), usernameStateValidator),
   handler: async (ctx, args) => {
+    if (args.username !== undefined) return await changeUsername(ctx, args.userId, args.username, args.actorClientId);
     const name = cleanName(args.name);
     if (name === null) return null;
     await ctx.db.patch(args.userId, { name });

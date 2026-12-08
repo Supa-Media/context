@@ -183,6 +183,7 @@ const MANAGE = [
   ["create_workspace", "create_workspace", { slug: "acme", name: "Acme", dry_run: true }],
   ["invite", "invite_member", { people: [{ who: "ada@example.com" }] }],
   ["members", "manage_members", { op: "set_role", who: "@bart", role: "member" }],
+  ["username", "manage_username", { new: "bart-s", dry_run: true }],
   ["join", "join_workspace", { workspace: "@acme", answer: "join" }],
   ["layout", "apply_layout", { template: "business" }],
   ["folder_job", "apply_layout", { job: "tex", path: "Life/Assistant" }],

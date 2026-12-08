@@ -58,6 +58,7 @@ import { recordRead } from "../privacy/egress.js";
 import { createPending, findPending, ALREADY_ASKED, shownBefore, takeDone } from "./approvals.js";
 import { HELD_GATES } from "./heldGates.js";
 import { irreversibleOf } from "./irreversible.js";
+import { usernameHoldFacts } from "./username.js";
 import { slackPlace } from "./connectors.js";
 import { likedPreviewAllows } from "./likedPreview.js";
 import { wordsOfTurn } from "../../../../packages/shared/src/texContract/turnWords.cjs";
@@ -148,7 +149,9 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
   if (session.egress?.approved === true) return null;
   // A Slack post is asked about by the name Slack gives its channel or person, never an id.
   const slack = name === "slack_api" ? await slackPlace(targetStore ?? store, args) : null;
-  const held = irreversibleOf(name, args, { into: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : null, slack });
+  // A username change is asked about by the old name, the new one and the changes left (`username.js`).
+  const username = name === "manage_username" ? await usernameHoldFacts(targetStore ?? store, args, target) : null;
+  const held = irreversibleOf(name, args, { into: typeof target.workspaceSlug === "string" ? `@${target.workspaceSlug}` : null, slack, username });
   if (held === null) return null;
   // `detail` is what the person reads in full before a yes, when the summary cannot hold it (an answer's reply).
   const { because, detail, ...claim } = held;
@@ -684,7 +687,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for this one tool (`tools/dispatch.js`).
-  const dispatchOptions = params?.name === "data_sync" || params?.name === "manage_members" ? { ...options, session: target } : options;
+  const dispatchOptions = ["data_sync", "manage_members", "manage_username"].includes(params?.name) ? { ...options, session: target } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   let result;
   try {
