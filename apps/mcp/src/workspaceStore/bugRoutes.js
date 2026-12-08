@@ -378,5 +378,15 @@ export function bugRoutes(sql, deps) {
     return query("SELECT ref, holder, at FROM ws_bug_misses ORDER BY at, rowid").map((row) => ({ ref: row.ref, holder: row.holder, at: row.at }));
   }
 
-  return { plan, failed, misses };
+  /**
+   * Who a stuck usage sync is told about: the holder of `area` (the sync's `bug_area`) or the nearest area above it,
+   * as its routed lines' mailbox. `{served: false}` with the flag off; `holder: null` when nobody holds one.
+   */
+  function holder({ area = null } = {}) {
+    if (!on()) return { served: false };
+    const r = resolve(typeof area === "string" && area.trim() !== "" ? area.trim() : null);
+    return { served: true, holder: r === null ? null : { holder: r.holder, path: r.note, to: r.mail } };
+  }
+
+  return { plan, failed, misses, holder };
 }

@@ -350,9 +350,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       return Response.json(op === "ws.form.saved" ? store.formRows.saved(fields) : store.formRows.own(fields));
     }
     // Bug report routing's plan and hand-back (`workspaceStore/bugRoutes.js`): only on a workspace whose notes live here.
-    if (op === "ws.bugs.route" || op === "ws.bugs.failed") {
+    if (op === "ws.bugs.route" || op === "ws.bugs.failed" || op === "ws.bugs.holder") {
       if (store.bugRoutes === undefined || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-      return Response.json(op === "ws.bugs.route" ? store.bugRoutes.plan(fields) : store.bugRoutes.failed(fields));
+      const bugs = store.bugRoutes;
+      return Response.json(op === "ws.bugs.route" ? bugs.plan(fields) : op === "ws.bugs.failed" ? bugs.failed(fields) : bugs.holder(fields));
     }
     switch (op) {
       case "ws.read": {
