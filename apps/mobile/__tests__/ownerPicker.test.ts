@@ -89,9 +89,9 @@ const PROJECTS: FolderListing = {
 };
 
 const NOTES: ListNote[] = [
-  { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Nora" }, heading: "Website" },
-  { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Tess" }, heading: "App" },
-  { path: "projects/loose.md", updatedAt: 20, properties: { status: "active" } },
+  { path: "projects/web/overview.md", updatedAt: 50, properties: { id: "WS-1", status: "active", owner: "Nora" }, heading: "Website" },
+  { path: "projects/app/overview.md", updatedAt: 40, properties: { id: "WS-2", status: "active", owner: "Tess" }, heading: "App" },
+  { path: "projects/loose.md", updatedAt: 20, properties: { id: "WS-3", status: "active" } },
 ];
 
 const MEMBERS = ["Tess", "Nora Okafor", "John Adé"];
@@ -330,8 +330,8 @@ describe("an agent owner", () => {
 
   test("is marked as an agent on its List row and its card, a person is not", async () => {
     const notes: ListNote[] = [
-      { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "@shay's Ledger" }, heading: "Website" },
-      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Tess" }, heading: "App" },
+      { path: "projects/web/overview.md", updatedAt: 50, properties: { id: "WS-4", status: "active", owner: "@shay's Ledger" }, heading: "Website" },
+      { path: "projects/app/overview.md", updatedAt: 40, properties: { id: "WS-5", status: "active", owner: "Tess" }, heading: "App" },
     ];
     const page = host([], []);
     page.source.load = async () => ({ notes, complete: true });
@@ -348,8 +348,8 @@ describe("an agent owner", () => {
 
   test("that noted its thread is still the robot, and shown by name", async () => {
     const notes: ListNote[] = [
-      { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Ledger (faster CI/CD project thread)" }, heading: "Website" },
-      { path: "projects/app/overview.md", updatedAt: 40, properties: { status: "active", owner: "Nora's Scout (release thread)" }, heading: "App" },
+      { path: "projects/web/overview.md", updatedAt: 50, properties: { id: "WS-6", status: "active", owner: "Ledger (faster CI/CD project thread)" }, heading: "Website" },
+      { path: "projects/app/overview.md", updatedAt: 40, properties: { id: "WS-7", status: "active", owner: "Nora's Scout (release thread)" }, heading: "App" },
     ];
     const page = host([], []);
     page.source.load = async () => ({ notes, complete: true });

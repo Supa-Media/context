@@ -15,6 +15,8 @@ import { entriesIn } from "../../console/files/folderPage/model";
 import type { FileEntry, FolderListing } from "../../console/files/types";
 import { baseName } from "../../console/files/paths";
 import { projectsFolderNow } from "../../console/files/jobIcons/jobFoldersNow";
+import { isProjectId } from "../../console/files/folderPage/projects/projectIds";
+import { FRONT_NOTES } from "../../../../mcp/src/lists/grammar.js";
 
 /** The Projects folder the app looks for (`projectsFolderNow`): `1-projects` no longer is it, so the page lost its List and Board. */
 export const PROJECTS = projectsFolderNow();
@@ -90,7 +92,9 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
     [`${PROJECTS}/old-pilot.md`, note("Old pilot scheme", { status: "Stalled" }, "Waiting on the council."), 30],
     // A paused word and a project with no status yet: the ring's pause mark and its dotted "no status" ring.
     [`${PROJECTS}/terrace-permit.md`, note("Terrace permit", { status: "blocked", owner: "@ada", percent: "50" }, "Waiting on the planning office."), 4],
-    [`${PROJECTS}/tasting-menu.md`, note("Tasting menu", { owner: "@ada" }, "An idea for the winter."), 5],
+    [`${PROJECTS}/tasting-menu.md`, note("Tasting menu", { id: "DEMO-40", owner: "@ada" }, "An idea for the winter."), 5],
+    // A project kept in an area: its id puts it on the List (Dev, 2026-12-07, part 4 of SUPA-182).
+    ["areas/operations/supplier-audit/overview.md", note("Supplier audit", { id: "DEMO-41", status: "in progress", priority: "p2", owner: "@bo", percent: "30", area: "Operations" }, "Check every supplier's paperwork."), 2],
   ];
   return { files: rows.map(([path, text]) => [path, text] as [string, string]), ages: Object.fromEntries(rows.map(([path, , days]) => [path, days])) };
 }
@@ -158,6 +162,27 @@ export function seedFor(kind: "busy" | "redesign"): { files: readonly (readonly 
   return { files: [...seed()], ages: {} };
 }
 
+/**
+ * Each project in the Projects folder's shape gets an id, as the backfill gave every workspace's (`project_ids`): the
+ * id is what puts a project on the List. A folder's front note directly in it (or in its Backlog), or a note there
+ * with a status; a note that has one keeps it.
+ */
+function numberProjects(files: Map<string, string>): void {
+  let n = 0;
+  for (const [path, text] of files) {
+    if (!path.startsWith(`${PROJECTS}/`) || !path.endsWith(".md")) continue;
+    const parts = path.slice(PROJECTS.length + 1).split("/");
+    if (parts[0] === "backlog" && parts.length > 1) parts.shift();
+    const props = noteFromText(path, text, 0).properties;
+    const front = parts.length === 2 && FRONT_NOTES.includes(parts[1]!);
+    const single = parts.length === 1 && !FRONT_NOTES.includes(parts[0]!) && typeof props.status === "string" && props.status !== "";
+    if ((!front && !single) || props.id !== undefined) continue;
+    n += 1;
+    const next = setNoteProperty(text, "id", `DEMO-${n}`) as { text: string } | { error: string };
+    if ("text" in next) files.set(path, next.text);
+  }
+}
+
 export interface ProjectsStore {
   readonly source: FolderListSource;
   listing(folder: string): FolderListing;
@@ -187,6 +212,7 @@ export function projectsStore(options: {
     const text = files.get(harbor);
     if (text !== undefined) files.set(harbor, `${text}${harborComments()}`);
   }
+  numberProjects(files);
   const ages = options.files === undefined ? seeded.ages : (options.ages ?? {});
   const times = new Map<string, number>();
   let clock = Date.now() - 60 * 60_000;
@@ -217,6 +243,8 @@ export function projectsStore(options: {
   };
   const source: FolderListSource = {
     load: async (folder) => ({ notes: notes().filter((each) => folder === "" || each.path.startsWith(`${folder}/`)), complete: true }),
+    // The projects kept outside the Projects folder, as the gateway's `/files/projects` names them.
+    loadProjects: async () => notes().filter((each) => !each.path.startsWith(`${PROJECTS}/`) && isProjectId(each.properties.id)),
     subscribe,
     readBody: async (path) => {
       if ((options.slowBodies ?? 0) > 0) await new Promise((resolve) => setTimeout(resolve, options.slowBodies));

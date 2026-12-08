@@ -73,6 +73,11 @@ export interface NewTask {
   readonly tags?: readonly string[];
   /** `YYYY-MM-DD`. */
   readonly due?: string | null;
+  /**
+   * A project, added where the rows are projects: written with an `id:` line left blank, which the save fills from
+   * the workspace's counter. The id is what makes it a project (`projectIds.ts`).
+   */
+  readonly project?: boolean;
 }
 
 type Changes = readonly (readonly [string, PropertyWriteValue])[];
@@ -182,6 +187,8 @@ export function newTaskText(task: NewTask): { text: string } | { problem: string
     if ("error" in changed) return { problem: `That can’t be saved: ${changed.error}.` };
     text = changed.text;
   }
+  // The blank line asks the save for the next id; `setNoteProperty` takes no empty value, so it goes in by hand.
+  if (task.project === true) text = text.replace(/^---\n/, "---\nid:\n");
   return { text };
 }
 

@@ -128,7 +128,7 @@ export async function runStatusChecks(check) {
   }
   {
     const notes = [
-      note("q/one/overview.md", 1, { status: "in progress" }),
+      note("q/one/overview.md", 1, { id: "Q-1", status: "in progress" }),
       note("q/one/a.md", 1, { status: "finished" }),
       note("q/one/b.md", 1, { status: "active" }),
     ];

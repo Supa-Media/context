@@ -251,7 +251,13 @@ export function TaskPanel(props: TaskPanelProps) {
             projects={props.projects ?? null}
             part="lead"
           />
-          <ProjectLinks item={item} notes={entry.notes} onOpen={onShow} {...(props.projects?.repos === undefined ? {} : { repos: props.projects.repos })} />
+          <ProjectLinks
+            item={item}
+            notes={entry.notes}
+            onOpen={onShow}
+            {...(props.projects?.repos === undefined ? {} : { repos: props.projects.repos })}
+            {...(props.source?.readBody === undefined ? {} : { readSheet: props.source.readBody })}
+          />
           {props.comments === undefined || words === null ? null : (
             <ProjectCommentsFor
               host={props.comments}

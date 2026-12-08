@@ -61,15 +61,22 @@ the note.
 
 ## A project is anything with a status
 
+**Now: a project is anything with an id** (Dev, 2026-12-07, part 4 of
+SUPA-182). The heading keeps its old words so links to it still land. The
+`id:` in a note's front matter (`SUPA-12`) is what makes it a project,
+wherever it sits; the shape below only decides which notes get one on save
+and in the backfill ([project-ids](./app-and-console/project-ids.md)).
+
 `rows: projects` turns a list's rows into projects, and there is no project
 type behind it. A note directly in the listed folder is a project when its
-frontmatter has a `status`; a folder is one when its front note does, the
-first of `about.md`, `overview.md`, `index.md` and `README.md` that exists. A folder
+frontmatter has an id; a folder is one when its front note does, the first of
+`about.md`, `overview.md`, `index.md` and `README.md` that exists. A folder
 project's name is its front note's `title`, then its first heading, then the
 folder name, and its `updated` is the newest save anywhere inside it.
 
-Sub-projects are found the same way one level down, and nowhere deeper, so a
-list is at most two levels. A team with many projects needs one level of
+Sub-projects are a project folder's own work one level down, the notes and
+folders there with a `status` (an id or none), and nowhere deeper, so a list
+is at most two levels. A team with many projects needs one level of
 breakdown to stay legible; an unbounded tree turns a list back into the file
 tree it was meant to summarise. A filter keeps a parent when it or any child
 matches and carries only the matching children, so "owner is me" shows my
@@ -89,8 +96,8 @@ does not reach (`apps/mobile/__tests__/listBoard.test.ts`).
 
 A "simplification" to a project type, a projects database, or a tag would
 cost the thing this rests on: a project stays a note or folder any other tool
-can read and move. `apps/mcp/test/listProjects.test.mjs` fails if a folder
-with no front note becomes a project, if plumbing bumps a project's
+can read and move. `apps/mcp/test/listProjects.test.mjs` fails if a status
+with no id becomes a project, if a folder with no front note becomes a project, if plumbing bumps a project's
 `updated`, or if progress counts only the shown sub-projects.
 
 ## A list changes one line of a note, the same way any save does

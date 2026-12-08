@@ -2,23 +2,27 @@ import { FRONT_NOTES } from "./grammar.js";
 import { groupOf, orderByGroup } from "./group.js";
 import { compareRows, groupComparer, holds } from "./select.js";
 import { isDoneStatus, resolveStatusList } from "./statuses.js";
+import { isProjectId } from "../projects/projectPaths.js";
 
 /**
  * `rows: projects`: a list whose rows are projects rather than notes.
  *
  * ## What a project is
  *
- * Anything with a `status`, and nothing else. There is no project type:
+ * Anything with a project id (`id: SUPA-12`), and nothing else (Dev,
+ * 2026-12-07, part 4 of SUPA-182; `projects/projectPaths.js` `isProjectId`).
+ * There is no project type:
  *
  * - **A note** directly in the listed folder is a project when its own
- *   frontmatter has a `status`.
+ *   frontmatter has an id.
  * - **A folder** directly in the listed folder is a project when its front
- *   note (`FRONT_NOTES`, first one present) has a `status`. The row opens that
+ *   note (`FRONT_NOTES`, first one present) has one. The row opens that
  *   note, and its `updated` is the newest save anywhere inside the folder.
  *
- * A project's **sub-projects** are found the same way one level further down:
- * a note or folder directly inside a project folder, with a `status`. Nothing
- * deeper is ever a project, so a list is at most two levels.
+ * A project's **sub-projects** are a project folder's own work, one level
+ * further down: a note or folder directly inside it with a `status`, id or
+ * none, since they are what its progress counts. Nothing deeper is listed, so
+ * a list is at most two levels.
  *
  * ## Filtering keeps parents with their children
  *
@@ -44,12 +48,12 @@ export function selectProjectRows(config, notes, { selfPath } = {}) {
   }
 
   const { list } = resolveStatusList(config.from || "", notes);
-  const topLevel = projectsIn("", byPath);
+  const topLevel = projectsIn("", byPath, isProject);
   const matches = (project, within = list) =>
     config.where.every((condition) => holds(condition, project.note.properties || {}, within));
   const kept = [];
   for (const project of topLevel) {
-    const children = project.kind === "folder" ? projectsIn(`${project.folder}/`, byPath) : [];
+    const children = project.kind === "folder" ? projectsIn(`${project.folder}/`, byPath, hasStatus) : [];
     // A project folder's own list, when it declares one, is what its sub-projects mean.
     const inner = project.kind === "folder" ? resolveStatusList(`${base}${project.folder}`, notes).list : list;
     const shown = children.filter((child) => matches(child, inner));
@@ -77,9 +81,9 @@ export function selectProjectRows(config, notes, { selfPath } = {}) {
 
 /**
  * The projects directly inside `prefix` (relative to the listed folder):
- * notes with a status, and folders whose front note has one.
+ * notes that `counts`, and folders whose front note does.
  */
-function projectsIn(prefix, byPath) {
+function projectsIn(prefix, byPath, counts) {
   const projects = [];
   const folders = new Map();
   for (const [rest, note] of byPath) {
@@ -88,7 +92,7 @@ function projectsIn(prefix, byPath) {
     const slash = inside.indexOf("/");
     if (slash === -1) {
       if (FRONT_NOTES.includes(inside) && prefix !== "") continue; // the parent's own front note
-      if (hasStatus(note)) projects.push({ kind: "note", note, rest, folder: null, updatedAt: note.updatedAt ?? null });
+      if (counts(note)) projects.push({ kind: "note", note, rest, folder: null, updatedAt: note.updatedAt ?? null });
       continue;
     }
     const name = inside.slice(0, slash);
@@ -105,10 +109,15 @@ function projectsIn(prefix, byPath) {
     folders.set(folder, seen);
   }
   for (const [folder, seen] of folders) {
-    if (seen.front === null || !hasStatus(seen.front.note)) continue;
+    if (seen.front === null || !counts(seen.front.note)) continue;
     projects.push({ kind: "folder", note: seen.front.note, rest: seen.front.rest, folder, updatedAt: seen.newest });
   }
   return projects;
+}
+
+/** A listed project: its front matter holds a project id. */
+function isProject(note) {
+  return isProjectId(note.properties?.id);
 }
 
 function hasStatus(note) {

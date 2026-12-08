@@ -48,6 +48,8 @@ import { columnDropFor } from "./projects/dropPlans";
 import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
+import { projectListItems } from "./projects/projectIds";
+import { useOutsideProjects } from "./projects/useOutsideProjects";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
 import { boardWidth } from "./pageMeasures";
@@ -60,7 +62,7 @@ import { estimateOf } from "./taskProps";
 import { AREA_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasView } from "./areas/AreasView";
 import { areaTree } from "./areas/seat";
-import { areasFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
+import { archiveFolderNow, areasFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";
 import { useAreaChoices } from "./areas/useAreaChoices";
 import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
@@ -215,7 +217,18 @@ export function FolderPage({
     () => (described === null || folder === "" ? null : summarizeFolder(folder, described)),
     [described, folder],
   );
-  const { items, skipped } = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
+  // The id is what makes a project: the Projects List's rows are the folder's id'd projects and those kept anywhere else.
+  const projectsList = redesign && projectsRoot !== "" && folder === projectsRoot;
+  const outsideProjects = useOutsideProjects(host?.source, projectsList);
+  const listed = useMemo(() => folderItems(folder, pending.rows, notes ?? []), [folder, pending.rows, notes]);
+  const skipped = listed.skipped;
+  const items = useMemo(
+    () =>
+      projectsList
+        ? projectListItems(folder, listed.items, backlogFolderOf(listed.items, folder)?.path ?? null, outsideProjects, archiveFolderNow())
+        : listed.items,
+    [projectsList, folder, listed.items, outsideProjects],
+  );
   // The List draws the listing in the tree's order: with the redesign on, it is told the priorities to put first.
   const ranks = useMemo(() => (drawsRedesign ? ranksOf(items) : null), [drawsRedesign, items]);
   const ranksSaid = ranks === null ? null : ranksKey(ranks);

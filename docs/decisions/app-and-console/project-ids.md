@@ -11,15 +11,29 @@ lookup matches the number under any prefix the workspace has had. Area codes
 were ruled out: they would change the id when a project moves.
 
 **Where it lives.** One `id:` line in the front matter of the project's own
-note, so it moves with the project and leaves with an export. A project is
-what the Projects List calls one ([folder-lists](../folder-lists.md#a-project-is-anything-with-a-status)),
-in a projects folder (`projects/`, `1-projects/`, or the folder doing the
-projects job) or in that folder kept under `archive/`, with a `backlog/` folder
-seen through: a folder directly in it (its first front note: `about.md`,
+note, so it moves with the project and leaves with an export.
+
+**The id is what makes a project** (Dev, 2026-12-07, part 4 of SUPA-182). A
+note whose front matter holds an id (a label, a dash and a number: `SUPA-12`;
+a bare `42` is somebody else's field) is a project wherever it sits, and a
+folder is one when its front note holds it. Lookup, the Projects List and the
+gateway's `/files/projects` read only that. A project that loses its `status:`
+still counts, and the List says "No status" on it so its owner fixes it;
+moving it to the archive is what takes it off the active List. Code:
+`isProjectId` in `apps/mcp/src/projects/projectPaths.js`, and
+`apps/mobile/features/console/files/folderPage/projects/projectIds.ts`.
+
+**The shape only hands out ids.** Where a save or the backfill gives a note
+its number is the projects folder's shape
+([folder-lists](../folder-lists.md#a-project-is-anything-with-a-status)): in a
+projects folder (`projects/`, `1-projects/`, or the folder doing the projects
+job) or in that folder kept under `archive/`, with a `backlog/` folder seen
+through: a folder directly in it (its first front note: `about.md`,
 `overview.md`, `index.md`, `README.md`), a sub-project folder one level down
 whose front note has a `status`, or a note directly in it with a `status`. A
-folder named `_…` (`_templates/`) is never one. Code:
-`apps/mcp/src/projects/projectPaths.js`.
+folder named `_…` (`_templates/`) is never one. The shape no longer decides
+membership: a projects-folder note without an id is not on the List until it
+gets one.
 
 **Who hands out numbers: the workspace object.** Its counter is a row in the
 object's own SQLite (`workspaceStore/projectIdFacts.js`, the `projectIdNext`
@@ -51,8 +65,16 @@ the counter) from being handed out again. Each workspace has its own counter.
   only counts.
 
 **Lookup.** `fetch` with `SUPA-12` (or the same number under an old prefix)
-reads that project's note. The object names only projects the caller may see,
-so a hidden project reads as missing.
+reads that project's note, wherever it sits. The object names only projects
+the caller may see, so a hidden project reads as missing.
+
+**The panel's pull requests come from the sheet** (part 4 of SUPA-182). A
+project's panel lists every row of the GitHub source's
+`<data>/github/pull-requests.csv` whose `project` column names its id, titled
+and marked from the row ("live" once deployed, "merged" once merged) where
+GitHub will not answer. The hand-kept `prs:` line stays only as the fallback for
+pull requests from before the labels: its entries the sheet does not name are
+drawn after. Code: `folderPage/projects/sheetPrs.ts`.
 
 **Out of scope**, as asked: renumbering after a move or merge, and issue or
 ticket ids.
@@ -68,7 +90,11 @@ GitHub data source keeps those labels as the `project` column of
 `pull-requests.csv`: a label, never the body. CI cannot read the workspace, so
 an id that names no project is caught from that column, not at merge.
 
-What a "simplification" would cost: a counter outside the object gives two
+What a "simplification" would cost: deciding membership by the shape again
+loses every project kept outside a projects folder (`objectProjectIds.test.mjs`,
+"the id is what makes a project", and `apps/mobile/__tests__/projectIdsList.test.ts`);
+a save that keeps a typed id lets copied front matter duplicate one
+(`projectIds.test.mjs`, "an id: line left blank asks for one…"). A counter outside the object gives two
 creates one number (`objectProjectIds.test.mjs`, "concurrent asks never share
 a number", and "twenty projects created at once … get twenty different ids");
 a save that keeps the writer's text loses a project's identity on a rewrite
