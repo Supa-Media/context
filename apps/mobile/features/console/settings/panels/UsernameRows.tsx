@@ -20,8 +20,14 @@ import { nameFeedback, nameStatus, normalizedName, shouldCheckAvailability } fro
 export function UsernameRows({
   username,
   onRenamed,
+  startEditing = false,
 }: {
   username: string;
+  /**
+   * Open on the new-username box: the person came by a link that asked to change it (`?change=username`, which Tex
+   * texts; Dev2, 2026-12-08). The server still decides, and nothing is saved until they press Save.
+   */
+  startEditing?: boolean;
   /**
    * Moves the page to the new handle, since its address names the workspace by
    * it. Handed down from the route rather than read from `expo-router` here, so
@@ -34,7 +40,7 @@ export function UsernameRows({
   const { isAuthenticated } = useConvexAuth();
   const state = useQuery(api.functions.names.myUsername, isAuthenticated ? {} : "skip");
   const changeUsername = useMutation(api.functions.names.changeMyUsername);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
