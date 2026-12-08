@@ -10,6 +10,13 @@ import { addMember, asUser, createUser, createWorkspace, gatewayPost, setupTest 
  * Sabotage record (each broken by hand, the named tests failed, then restored):
  *  - `textedOwner` with both its client check and its `texGroup` check removed → "a group chat's token can never
  *    rename anyone" (either one alone still refuses a group chat's token; they are two guards on purpose).
+ *
+ * Their username by text (Sayo, 2026-12-08, through Billy), on the same door. Sabotage record (each broken by hand,
+ * the named tests failed, then restored):
+ *  - the two-change limit dropped from `checkChange` → "a third change by text is refused"
+ *  - `checkAvailability` skipped in `checkChange` → "a taken or reserved name is refused, and nothing changes"
+ *  - the client and group checks dropped from `textedOwner` → "a group chat's token can never change a username"
+ *    (and the name test above)
  */
 
 const AGENT_SECRET = "test-agent-worker-secret-not-a-real-one";
@@ -80,5 +87,73 @@ describe("the name on a person's account", () => {
     await texter(t, "ada", ADA);
     expect(await named(t, "not-a-real-token", { name: "Ada Lovelace" })).toEqual({ status: "refused" });
     expect((await (await gatewayPost(t, "/gateway/account/name", {})).json())).toEqual({ status: "bad_request" });
+  });
+});
+
+const usernameOf = async (t: T, userId: string) =>
+  await t.run(async (ctx) => {
+    const rows = await ctx.db.query("workspaces").collect();
+    return rows.find((row) => row.createdBy === userId && row.kind === "personal")?.slug;
+  });
+
+describe("their username, by text", () => {
+  test("a check previews and changes nothing", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada", ADA);
+    const token = (await agentPost(t, "/agent-texts/session", { phone: ADA })).accessToken as string;
+    expect(await named(t, token, { check: "ada-l" })).toEqual({
+      status: "done",
+      name: null,
+      username: { state: { username: "ada", formerNames: [], changesLeft: 2 }, wanted: "ada-l", refusal: null },
+    });
+    expect(await usernameOf(t, ada)).toBe("ada");
+  });
+
+  test("their own chat changes it, the old name stays theirs, and a third change by text is refused", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada", ADA);
+    const token = (await agentPost(t, "/agent-texts/session", { phone: ADA })).accessToken as string;
+    expect(await named(t, token, { username: "ada-l" })).toEqual({ status: "done", username: { username: "ada-l", formerNames: ["ada"], changesLeft: 1 } });
+    expect(await named(t, token, { username: "ada-love" })).toEqual({ status: "done", username: { username: "ada-love", formerNames: ["ada", "ada-l"], changesLeft: 0 } });
+    const third = await named(t, token, { check: "ada-x" });
+    expect((third.username as { refusal: { code: string } }).refusal.code).toBe("USERNAME_CHANGES_USED");
+    const refused = await named(t, token, { username: "ada-x" });
+    expect(refused.status).toBe("not_changed");
+    expect((refused.refusal as { code: string }).code).toBe("USERNAME_CHANGES_USED");
+    expect(await usernameOf(t, ada)).toBe("ada-love");
+    await t.run(async (ctx) => {
+      const audit = await ctx.db.query("auditEvents").collect();
+      expect(audit.filter((row) => row.action === "username.changed" && row.actorClientId === "context_texts")).toHaveLength(2);
+    });
+  });
+
+  test("a taken or reserved name is refused, and nothing changes", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada", ADA);
+    await texter(t, "bo", BO);
+    const token = (await agentPost(t, "/agent-texts/session", { phone: ADA })).accessToken as string;
+    for (const wanted of ["bo", "workspace", "brain"]) {
+      const preview = await named(t, token, { check: wanted });
+      expect((preview.username as { refusal: { code: string } | null }).refusal?.code).toBe("NAME_UNAVAILABLE");
+      const answer = await named(t, token, { username: wanted });
+      expect(answer.status).toBe("not_changed");
+      expect((answer.refusal as { code: string }).code).toBe("NAME_UNAVAILABLE");
+    }
+    expect(await usernameOf(t, ada)).toBe("ada");
+    expect((await named(t, token, { username: "" })).status).toBe("invalid");
+    expect((await named(t, token, { username: "x".repeat(81) })).status).toBe("invalid");
+  });
+
+  test("a group chat's token can never change a username", async () => {
+    const t = setupTest();
+    const ada = await texter(t, "ada", ADA);
+    const bo = await texter(t, "bo", BO);
+    const studio = await createWorkspace(t, ada, "studio", { kind: "shared" });
+    await addMember(t, studio, bo, "editor");
+    const tagged = await agentPost(t, "/agent-texts/group", { line: LINE, groupId: GROUP, sender: ADA, participants: [ADA, BO, LINE], mint: true });
+    expect(await named(t, tagged.accessToken as string, { username: "ada-l" })).toEqual({ status: "refused" });
+    expect(await named(t, tagged.accessToken as string, { check: "ada-l" })).toEqual({ status: "refused" });
+    expect(await named(t, "not-a-real-token", { username: "ada-l" })).toEqual({ status: "refused" });
+    expect(await usernameOf(t, ada)).toBe("ada");
   });
 });
