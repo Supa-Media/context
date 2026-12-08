@@ -14,14 +14,36 @@ were ruled out: they would change the id when a project moves.
 note, so it moves with the project and leaves with an export.
 
 **The id is what makes a project** (Dev, 2026-12-07, part 4 of SUPA-182). A
-note whose front matter holds an id (a label, a dash and a number: `SUPA-12`;
-a bare `42` is somebody else's field) is a project wherever it sits, and a
+note whose front matter holds one of this workspace's own ids (a label
+starting with a letter, a dash and a number: `SUPA-12`; a bare `42` or
+`2024-7` is somebody else's field) is a project wherever it sits, and a
 folder is one when its front note holds it. Lookup, the Projects List and the
 gateway's `/files/projects` read only that. A project that loses its `status:`
 still counts, and the List says "No status" on it so its owner fixes it;
 moving it to the archive is what takes it off the active List. Code:
 `isProjectId` in `apps/mcp/src/projects/projectPaths.js`, and
 `apps/mobile/features/console/files/folderPage/projects/projectIds.ts`.
+
+**Only the workspace's own labels count** (Bug Basher's review of context#474,
+2026-12-08). An id is the workspace's own when its label is the workspace's
+name now, or one its counter has handed numbers out under (the object keeps
+each label beside the counter, so a renamed workspace's older ids still
+count). `id: ENG-42` from a Linear or Jira import, a ticket template or an
+agent filing an issue is that tracker's field: a save leaves it as written
+outside a projects folder, and the List and lookup never read it as a
+project. A workspace named from a digit gets a `P` before its label (`3m` →
+`P3M`), so every label starts with a letter, the one shape the gateway, the
+List and the tex contract share.
+
+**A List never goes empty for want of a backfill** (same review). Only an id
+makes a project, so a workspace whose projects were never numbered would
+open an empty List. The first open of the List by someone who may write runs
+one pass of the backfill before it answers (`live/projectListRoute.js`), at
+most once every ten minutes per workspace in an isolate, and only over the
+projects that reader may see. A reader who may only read writes nothing; their
+List fills once a writer has opened it. The pass's floor counts every own id,
+in a projects folder or not, so a number asked for in an area is never
+handed out again.
 
 **The shape only hands out ids.** Where a save or the backfill gives a note
 its number is the projects folder's shape
@@ -48,9 +70,11 @@ the counter) from being handed out again. Each workspace has its own counter.
 
 - `write_note`: a project note saved with no id gets the next one in the same
   save. A rewrite that drops or changes the id of a note that had one gets the
-  stored id back. Context alone hands out numbers: an id typed into a new or
-  unnumbered project is replaced, so a copied template or project brings no
-  duplicate. A save looks for a renamed projects folder only when the path names
+  stored id back. Context alone hands out numbers: an id under this
+  workspace's label typed into a note that had none, anywhere, or any id typed
+  into a projects folder's new or unnumbered note, is replaced, so a copied
+  template or project brings no duplicate; another tracker's id elsewhere is
+  left as written. A save looks for a renamed projects folder only when the path names
   projects (`Work/Projects/`): asking the folder jobs on every save would cost
   nearly every save a round trip, and the backfill, which does ask, numbers
   the rest.
@@ -100,4 +124,9 @@ a number", and "twenty projects created at once … get twenty different ids");
 a save that keeps the writer's text loses a project's identity on a rewrite
 (`projectIds.test.mjs`, "a rewrite that drops or changes the id gets the stored
 one back"); a backfill that rewrites more than the line fails "only an id line
-is added".
+is added". Numbering any typed id anywhere rewrites other trackers' fields
+(`projectIds.test.mjs`, "another tracker's id outside a projects folder is
+left as written"); listing any label puts them on the List
+(`objectProjectIds.test.mjs`, "only the workspace's own labels make a
+project"); a List that never numbers goes empty for every workspace not
+backfilled (`projectListRoute.test.mjs`, "a workspace never numbered").

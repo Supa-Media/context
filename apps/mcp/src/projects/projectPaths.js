@@ -23,7 +23,7 @@
 
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { noteProperties } from "../lists/properties.js";
-import { isProjectId } from "../lists/projectId.js";
+import { isProjectId, projectIdLabel } from "../lists/projectId.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 /** The front-matter key a project's id is kept under. */
@@ -36,9 +36,12 @@ const BACKLOG = "backlog";
 const FRONT_ORDER = FRONT_NOTES.map((name) => name.toLowerCase());
 const FRONT = new Set(FRONT_ORDER);
 /** `SUPA-12`, `CONTEXT-LC-3`: a label, a dash, the number. */
-const ID = /^([A-Za-z0-9][A-Za-z0-9-]{0,63})-(\d{1,9})$/;
+const ID = /^([A-Za-z][A-Za-z0-9-]{0,63})-(\d{1,9})$/;
 
-/** The workspace's name as an id's label: `supa` → `SUPA`, `context-lc` → `CONTEXT-LC`; `P` with no name. */
+/**
+ * The workspace's name as an id's label: `supa` → `SUPA`, `context-lc` → `CONTEXT-LC`; `P` with no name, and `P` before
+ * a name that starts with a digit (`3m` → `P3M`), since an id's label starts with a letter (`lists/projectId.js`).
+ */
 export function projectIdPrefix(slug) {
   const label = String(slug ?? "")
     .toUpperCase()
@@ -46,7 +49,7 @@ export function projectIdPrefix(slug) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
     .replace(/-+$/, "");
-  return label === "" ? "P" : label;
+  return label === "" ? "P" : /^[0-9]/.test(label) ? `P${label}` : label;
 }
 
 export const formatProjectId = (prefix, n) => `${prefix}-${n}`;
@@ -125,7 +128,7 @@ export function placeIsProject(place, properties) {
 }
 
 /** Whether a front-matter value is a project id, `SUPA-12`: what makes its note a project (`lists/projectId.js`). */
-export { isProjectId };
+export { isProjectId, projectIdLabel };
 
 /** Whether a note's properties ask for an id: an `id:` line left blank, which the save fills. */
 export function asksForProjectId(properties) {

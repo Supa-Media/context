@@ -455,7 +455,11 @@ export async function route(request, env, ctx) {
       if (noteReadRoute) return handleNoteRead(request, store, session);
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);
       if (folderNotesRoute) return handleFolderNotes(request, store, session);
-      if (projectListRoute) return handleProjectList(request, store, session);
+      if (projectListRoute) {
+        // A writer's open may number projects that have no id yet: recorded as this person's, from the app.
+        store.actor = actorFor(session);
+        return handleProjectList(request, store, session);
+      }
       if (trashListRoute) return handleTrashList(request, store, session);
       if (mailNotesRoute) return handleMailNotes(request, store, session);
       if (metricsRoute) return handleMetrics(request, store, session);

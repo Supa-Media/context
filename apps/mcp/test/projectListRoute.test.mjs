@@ -3,6 +3,11 @@
 //
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. `canSee` dropped from `handleProjectList` → "the gateway judges the reader itself…" fails.
+//  2. `own(id)` dropped from `projectList` (`workspaceStore/projectIdFacts.js`) → "an id'd note in an area…" lists
+//     `areas/ticket.md` and fails.
+//  3. `numberUnnumbered` not called → "a workspace never numbered…" fails; `SCOPE_WRITE` check dropped → its read-only
+//     half fails.
+//  4. The backfill's floor without `top` → "a workspace never numbered…" hands out CARA-1 a second time.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -20,7 +25,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { PROJECT_LIST_PATH, handleProjectList } from "../src/live/projectListRoute.js";
+import { PROJECT_LIST_PATH, forgetProjectListFills, handleProjectList } from "../src/live/projectListRoute.js";
 import { PRE_PARSED_RULES, PrivacyOverrides } from "../src/privacy/engine.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
@@ -114,7 +119,7 @@ function answerFor(workspaceId, notesHome) {
 const id = (n) => `0199a000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 
 /** One person's own workspace on its object: their session, access, sealed binding and notes, all there. */
-async function workspace(ns, env, { pwid, user, slug, notes, notesHome = "object" }) {
+async function workspace(ns, env, { pwid, user, slug, notes, notesHome = "object", extraFolders = [] }) {
   const token = objectToken("access", pwid, "a".repeat(43));
   const access = workspaceClient(env, pwid).access;
   await access.pin(user);
@@ -129,7 +134,7 @@ async function workspace(ns, env, { pwid, user, slug, notes, notesHome = "object
   await client.rules.put(RULES, "member");
   const object = ns.get(ns.idFromName(`workspace:${pwid}`));
   object.store.rows.pinWorkspace(pwid);
-  const rows = [{ id: `d-areas-${pwid}`, path: "areas", kind: "folder", at: 1 }];
+  const rows = [{ id: `d-areas-${pwid}`, path: "areas", kind: "folder", at: 1 }, ...extraFolders.map((path) => ({ id: `d-${path.replace(/\//g, "-")}-${pwid}`, path, kind: "folder", at: 1 }))];
   let n = 0;
   for (const [path, text] of Object.entries(notes)) {
     n += 1;
@@ -147,14 +152,16 @@ async function workspace(ns, env, { pwid, user, slug, notes, notesHome = "object
 }
 
 const ALICE_NOTES = {
-  "areas/budget.md": "---\nid: SUPA-9\nowner: ada\n---\n# Budget\n",
-  "areas/secret.md": "---\nid: SUPA-10\nstatus: to do\n---\n# Secret\n",
+  "areas/budget.md": "---\nid: ALICE-9\nowner: ada\n---\n# Budget\n",
+  "areas/secret.md": "---\nid: ALICE-10\nstatus: to do\n---\n# Secret\n",
+  "areas/ticket.md": "---\nid: ENG-42\n---\n# Another tracker's id is no project here\n",
   "areas/plain.md": "---\nstatus: active\n---\n# Not a project: no id\n",
   "areas/row.md": "---\nid: 42\n---\n# A bare number is no project id\n",
   "areas/sealed.md": "# placeholder\n",
 };
 
 async function world() {
+  forgetProjectListFills();
   const ns = namespace();
   const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
   const alice = await workspace(ns, env, { pwid: "pAlice", user: "uAlice", slug: "alice", notes: ALICE_NOTES });
@@ -185,8 +192,31 @@ test("an id'd note in an area is on the list, with its front matter; no id, a ba
   assert.equal(body.kind, "projectNotes");
   assert.deepEqual(paths(body), ["areas/budget.md", "areas/secret.md"]);
   const budget = body.notes.find((note) => note.path === "areas/budget.md");
-  assert.equal(JSON.parse(budget.props).properties.id, "SUPA-9");
+  assert.equal(JSON.parse(budget.props).properties.id, "ALICE-9");
   assert.ok(Number.isFinite(budget.updatedAt));
+});
+
+test("a workspace never numbered: the first writer to open the List numbers its projects; a reader who may only read writes nothing", { skip }, async () => {
+  forgetProjectListFills();
+  const ns = namespace();
+  const env = { WORKSPACE_STORE: ns, GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40) };
+  const notes = { "projects/kitchen/about.md": "---\nstatus: active\n---\n# Kitchen\n", "areas/budget.md": "---\nid: CARA-1\n---\n# Budget\n" };
+  const cara = await workspace(ns, env, { pwid: "pCara", user: "uCara", slug: "cara", notes, extraFolders: ["projects", "projects/kitchen"] });
+  // Read-only first: nothing is written, and the List holds only what already had an id.
+  const access = workspaceClient(env, cara.pwid).access;
+  const grant = async (scopes) =>
+    access.connections.put([{ grantId: `g-${cara.pwid}`, clientId: "context-console", clientName: "Context", workspaceId: cara.pwid, scopes, tokenHash: await sha256Hex(cara.token), refreshHash: await sha256Hex(`${cara.token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 2 }]);
+  await grant(["context:read", "context:private"]);
+  const read = await ask({ env }, cara);
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.deepEqual(paths(read.body), ["areas/budget.md"]);
+  // The owner, who may write: the projects-folder project gets the next number, and is on the List in the same answer.
+  await grant(["context:read", "context:write", "context:private"]);
+  const wrote = await ask({ env }, cara);
+  assert.equal(wrote.status, 200, JSON.stringify(wrote.body));
+  assert.deepEqual(paths(wrote.body), ["areas/budget.md", "projects/kitchen/about.md"]);
+  const kitchen = wrote.body.notes.find((note) => note.path === "projects/kitchen/about.md");
+  assert.equal(JSON.parse(kitchen.props).properties.id, "CARA-2");
 });
 
 test("a member is never told of a private project", { skip }, async () => {

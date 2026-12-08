@@ -11,23 +11,33 @@
  * A project is a note whose front matter holds an id (`isProjectId`), wherever it sits (Dev, 2026-12-07). Lookup and the
  * list read only that; the projects-folder shape (`projectPlace`) decides only which notes the backfill numbers.
  *
+ * Only this workspace's own ids count: those under a label its counter has handed numbers out under, or the label the
+ * gateway names now (the workspace's name in capitals), so a note holding `id: ENG-42` from somebody else's tracker is
+ * no project here (Bug Basher's review of context#474). The labels are kept beside the counter, so a renamed workspace's
+ * older ids still count.
+ *
  * Four asks, through `ws.facts` like every facts ask (`serve.js` `answerFacts`):
- *  - `{ask: "projectIdNext", floor?}` → `{n}`: the next number, never one handed out before, and above `floor` (the
- *    highest the caller saw in use, so ids written by hand or before the counter are never handed out again).
- *  - `{ask: "projectIds", roots}` → `{projects: [{path, created, id}], last}`: every project the reader may see, oldest
- *    first, with the id its note holds (null when none), for the backfill (`projects/projectIds.js`).
- *  - `{ask: "projectIdFind", n}` → `{paths}`: the notes whose id names `n`, under any prefix, wherever they sit.
- *  - `{ask: "projectList"}` → `{projects: [{path, id, updatedAt}]}`: every note the reader may see whose front matter holds an id,
- *    wherever it sits: the Projects List's rows from outside its folder (`live/projectListRoute.js`).
+ *  - `{ask: "projectIdNext", floor?, label?}` → `{n}`: the next number, never one handed out before, and above `floor`
+ *    (the highest the caller saw in use, so ids written by hand or before the counter are never handed out again);
+ *    `label` is kept as one of the workspace's own.
+ *  - `{ask: "projectIds", roots, label?}` → `{projects: [{path, created, id}], last, top}`: every project the reader may
+ *    see, oldest first, with the id its note holds (null when none), for the backfill (`projects/projectIds.js`); `top`
+ *    is the highest number any own id names, anywhere and whoever may see it, so the backfill hands none out twice.
+ *  - `{ask: "projectIdFind", n, label?}` → `{paths}`: the notes whose own id names `n`, wherever they sit.
+ *  - `{ask: "projectList", label?}` → `{projects: [{path, id, updatedAt}]}`: every note the reader may see whose front
+ *    matter holds an own id, wherever it sits: the Projects List's rows from outside its folder (`live/projectListRoute.js`).
  */
 
-import { frontNoteOf, isProjectId, placeIsProject, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
+import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
 /** Notes one id scan reads again before it answers from the facts it has (`workspaceStore/facts.js` `READ_BUDGET`). */
 const SCAN_READS = 2_000;
 
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_project_ids (k TEXT PRIMARY KEY, v INTEGER NOT NULL)";
 const MAX_ROOTS = 8;
+/** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
+const MAX_LABELS = 32;
+const LABEL_KEY = "label:";
 const PATH_LENGTH = 4096;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const finite = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -115,17 +125,34 @@ export function projectIdAsks({ sql, notes, parsed, stale, read }) {
     return finite(row?.created) ?? finite(row?.at);
   }
 
+  /** The label an ask names, in capitals, or null when it names none or no label an id could carry. */
+  const labelOf = (value) => (typeof value === "string" ? projectIdLabel(`${value}-1`) : null);
+
+  /** This workspace's own labels: every one its counter handed numbers out under, and `asked`. */
+  function ownLabels(asked) {
+    const own = new Set(all(sql.exec("SELECT k FROM ws_project_ids WHERE k LIKE 'label:%'")).map((row) => String(row.k).slice(LABEL_KEY.length)));
+    const now = labelOf(asked);
+    if (now !== null) own.add(now);
+    return own;
+  }
+
+  /** Whether `id` is one of the workspace's own. */
+  const isOwn = (own) => (id) => own.has(projectIdLabel(id));
+
   const last = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'last'"))[0]?.v) ?? 0;
 
   return {
-    projectIdNext({ floor = 0 }) {
+    projectIdNext({ floor = 0, label }) {
       const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
+      const own = labelOf(label);
+      const kept = all(sql.exec("SELECT count(*) AS c FROM ws_project_ids WHERE k LIKE 'label:%'"))[0]?.c ?? 0;
+      if (own !== null && kept < MAX_LABELS) sql.exec("INSERT OR IGNORE INTO ws_project_ids (k, v) VALUES (?, 1)", LABEL_KEY + own);
       // Two statements, no await between them: atomic in the object (see the module note).
       sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('last', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?) + 1", least + 1, least);
       return { served: true, n: last() };
     },
 
-    projectIds({ roots }, sees) {
+    projectIds({ roots, label }, sees) {
       const listed = [];
       for (const { path, properties } of projects(rootsOf(roots))) {
         if (!sees(path)) continue;
@@ -133,19 +160,23 @@ export function projectIdAsks({ sql, notes, parsed, stale, read }) {
         listed.push({ path, created: created(path), id: projectIdNumber(value) === null ? null : String(value).trim() });
       }
       listed.sort((a, b) => (a.created ?? Infinity) - (b.created ?? Infinity) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-      return { served: true, projects: listed, last: last() };
+      const own = isOwn(ownLabels(label));
+      const top = idHolders().reduce((high, { id }) => (own(id) ? Math.max(high, projectIdNumber(id) ?? 0) : high), 0);
+      return { served: true, projects: listed, last: last(), top };
     },
 
-    projectIdFind({ n }, sees) {
+    projectIdFind({ n, label }, sees) {
       if (!Number.isSafeInteger(n) || n < 1) return { served: true, paths: [] };
+      const own = isOwn(ownLabels(label));
       const paths = idHolders()
-        .filter(({ path, id }) => sees(path) && projectIdNumber(id) === n)
+        .filter(({ path, id }) => sees(path) && own(id) && projectIdNumber(id) === n)
         .map(({ path }) => path);
       return { served: true, paths };
     },
 
-    projectList(_ask, sees) {
-      return { served: true, projects: idHolders().filter(({ path }) => sees(path)) };
+    projectList({ label }, sees) {
+      const own = isOwn(ownLabels(label));
+      return { served: true, projects: idHolders().filter(({ path, id }) => sees(path) && own(id)) };
     },
   };
 }

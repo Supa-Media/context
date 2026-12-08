@@ -9,13 +9,24 @@
  * then draws its own folder alone: a workspace whose notes are not in its object yet, one behind on a change, a reader
  * the object cannot judge.
  *
+ * Only the workspace's own ids are listed (its label, `workspaceStore/projectIdFacts.js`): `id: ENG-42` copied from
+ * somebody else's tracker makes no project here.
+ *
+ * A workspace whose projects were never numbered would see an empty List, since only an id makes a project (Bug
+ * Basher's review of context#474). So a reader who may write first runs one pass of the backfill
+ * (`fillProjectIdsPage`, the `manage` action `project_ids`), at most once per workspace per `FILL_EVERY_MS` in this
+ * isolate: it numbers only the projects-folder notes that reader may see, writing one `id:` line in each, as a save of
+ * theirs would. A reader who may only read never writes; their List fills once a writer has opened it.
+ *
  * Who may see each note is judged twice, as the folder notes route judges it: by the object, which names only what the
  * reader may see (`workspaceStore/projectIdFacts.js`), and here again with `canSee` over the rules the session reads.
  */
 
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { json } from "../http/responses.js";
-import { hasScope, SCOPE_READ } from "../session.js";
+import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
+import { fillProjectIdsPage } from "../projects/projectIds.js";
+import { projectIdPrefix } from "../projects/projectPaths.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { onceMore } from "./mailNotesRoute.js";
@@ -30,8 +41,33 @@ const PROPS_PER_ASK = 100;
 
 const notServed = () => json({ error: "not_object" }, 409);
 
+/** How long a List's backfill pass runs before it answers; the rest is numbered on a later open. */
+export const FILL_BUDGET_MS = 6_000;
+/** How often one isolate runs the pass for one workspace. */
+export const FILL_EVERY_MS = 10 * 60_000;
+const filledAt = new Map();
+
+/** One backfill pass before the List is read, for a reader who may write, at most every `FILL_EVERY_MS`. Never fails the List. */
+async function numberUnnumbered(store, session, now) {
+  const workspace = store?.actor?.workspaceId;
+  if (!hasScope(session, SCOPE_WRITE) || typeof workspace !== "string") return;
+  const at = filledAt.get(workspace);
+  if (at !== undefined && now - at < FILL_EVERY_MS) return;
+  filledAt.set(workspace, now);
+  try {
+    const page = await fillProjectIdsPage(store, { budgetMs: FILL_BUDGET_MS });
+    // Out of time with some left: the next open goes on. A skipped note (sealed, being saved) waits for the next pass.
+    if (page.served && page.left > 0) filledAt.delete(workspace);
+  } catch {
+    filledAt.delete(workspace);
+  }
+}
+
+/** For tests: forget which workspaces had a pass. */
+export const forgetProjectListFills = () => filledAt.clear();
+
 /** Serves the List's projects for `session` on `store`, the request's own store (`objectReading` names its object). */
-export async function handleProjectList(request, store, session) {
+export async function handleProjectList(request, store, session, now = Date.now()) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
 
@@ -39,7 +75,9 @@ export async function handleProjectList(request, store, session) {
   if (reader === null || typeof reader.client.facts !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
 
-  const [privacy, listed] = await Promise.all([loadPrivacyState(store), onceMore(() => client.facts({ ask: "projectList", ...judged })).catch(() => null)]);
+  await numberUnnumbered(store, session, now);
+  const label = projectIdPrefix(store?.actor?.workspaceSlug ?? session?.workspaceSlug);
+  const [privacy, listed] = await Promise.all([loadPrivacyState(store), onceMore(() => client.facts({ ask: "projectList", label, ...judged })).catch(() => null)]);
   if (privacy.error || listed === null) return json({ error: "unavailable" }, 503);
   if (settledBehind(listed) || listed.served !== true || !Array.isArray(listed.projects)) return notServed();
   const { rules, overrides } = privacy;

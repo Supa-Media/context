@@ -4,9 +4,10 @@
  *
  *  - **A save** (`projectIdForWrite`, from `write_note`): a project's note saved with no id gets the next one in the
  *    same save; a save that drops or changes the id of a note that had one gets the stored id back, since the number is
- *    the project's identity. Context alone hands out numbers: an id a writer typed into a note that had none, anywhere,
- *    is replaced by the next one, so a copied template or project, or front matter copied from another note, brings
- *    no duplicate. An `id:` line left blank asks for one, in any note: the save fills it (Dev, 2026-12-07).
+ *    the project's identity. Context alone hands out numbers: an id under this workspace's label typed into a note that
+ *    had none, anywhere, or any id typed into a projects folder's note, is replaced by the next one, so a copied
+ *    template or project brings no duplicate; another label elsewhere (`id: ENG-42`) is left as written. An `id:` line
+ *    left blank asks for one, in any note: the save fills it (Dev, 2026-12-07).
  *  - **An app save** (`stampProjectIdAfterSave`, from `/files/write`): the same, written just behind the save as its
  *    own merge, so the editor's next save keeps it (as `notes/dateStamp.js` stamps dates).
  *  - **The backfill** (`fillProjectIdsPage`, `manage` action `project_ids`): every project with no id, oldest first,
@@ -29,6 +30,7 @@ import {
   asksForProjectId,
   isProjectId,
   placeIsProject,
+  projectIdLabel,
   projectIdIn,
   projectIdNumber,
   projectIdPrefix,
@@ -75,21 +77,19 @@ const prefixOf = (store) => projectIdPrefix(store?.actor?.workspaceSlug);
 /** The next number from the workspace's object, or null where the object does not answer (no id this save). */
 export async function nextProjectNumber(store, floor = 0) {
   if (typeof store?.objectFacts !== "function") return null;
-  const answer = await store.objectFacts({ ask: "projectIdNext", floor }).catch(() => null);
+  const answer = await store.objectFacts({ ask: "projectIdNext", floor, label: prefixOf(store) }).catch(() => null);
   return Number.isSafeInteger(answer?.n) && answer.n > 0 ? answer.n : null;
 }
 
-/** `SUPA-12` and the like: a label, a dash and a number, with no folder and no extension. */
-const LOOKS_LIKE_ID = /^[A-Za-z][A-Za-z0-9-]{0,63}-\d{1,9}$/;
-
 /**
- * The note of the project whose id names the same number as `asked`, under any prefix, or null: when `asked` is no id,
+ * The note of the project whose id names the same number as `asked`, asked under any prefix, among this workspace's own
+ * ids (its labels, `workspaceStore/projectIdFacts.js`), or null: when `asked` is no id,
  * the object does not answer, or no project (or more than one) the caller may see holds it.
  */
 export async function projectPathForId(store, asked) {
-  if (typeof asked !== "string" || !LOOKS_LIKE_ID.test(asked) || typeof store?.objectFacts !== "function") return null;
+  if (!isProjectId(asked) || typeof store?.objectFacts !== "function") return null;
   try {
-    const answer = await store.objectFacts({ ask: "projectIdFind", n: projectIdNumber(asked) });
+    const answer = await store.objectFacts({ ask: "projectIdFind", n: projectIdNumber(asked), label: prefixOf(store) });
     return Array.isArray(answer?.paths) && answer.paths.length === 1 ? answer.paths[0] : null;
   } catch {
     return null;
@@ -121,13 +121,17 @@ async function holdsProjectId(store, path, text) {
 }
 
 /**
- * Whether `text` brings an id the note did not have: an `id:` line left blank (asking for one), or a typed or copied
- * id. Either way Context gives the next number, wherever the note sits: a blank line is the ask, and a typed one
- * could be another project's.
+ * Whether `text`, saved at `path` on a note that had no id, brings one for Context to number: an `id:` line left
+ * blank, anywhere (the ask), or a typed or copied id that could be one of this workspace's own, which is replaced with
+ * the next number so no duplicate lands: one under this workspace's label, wherever it sits, or any in a projects
+ * folder. Another label outside one (`id: ENG-42` from a ticket import, a template, an agent's issue) is somebody
+ * else's field, and is left as written (Bug Basher's review of context#474).
  */
-function bringsId(text) {
+function bringsId(store, path, text) {
   const properties = noteProperties(text);
-  return asksForProjectId(properties) || isProjectId(properties[PROJECT_ID_KEY]);
+  if (asksForProjectId(properties)) return true;
+  const label = projectIdLabel(properties[PROJECT_ID_KEY]);
+  return label !== null && (label === prefixOf(store) || mayBeProjectNote(path));
 }
 
 /** `text` with its id line set to `id`, or null where the front matter cannot take it safely. */
@@ -148,7 +152,7 @@ export async function projectIdForWrite(store, path, content, storedBody) {
       // The number is the project's identity: a rewrite that dropped or changed it gets it back.
       return projectIdIn(content) === kept ? content : (withId(content, kept) ?? content);
     }
-    if (!bringsId(content) && !(await holdsProjectId(store, path, content))) return content;
+    if (!bringsId(store, path, content) && !(await holdsProjectId(store, path, content))) return content;
     const n = await nextProjectNumber(store);
     if (n === null) return content;
     const next = withId(content, formatProjectId(prefixOf(store), n));
@@ -171,8 +175,8 @@ export function stampProjectIdAfterSave(store, path, committed, before) {
   const kept = typeof before === "string" && !isEncryptedNote(before) ? projectIdIn(before) : null;
   const now = projectIdIn(committed.text);
   if (kept !== null && now === kept) return null;
-  // A note that had none: an id line it brings (blank, typed or copied) is given the next number, anywhere.
-  const brought = kept === null && bringsId(committed.text);
+  // A note that had none: an id line it brings (blank, or typed or copied under this workspace's label) is numbered.
+  const brought = kept === null && bringsId(store, path, committed.text);
   if (kept === null && !brought && (now !== null || !mayBeProjectNote(path))) return null;
   const work = (async () => {
     try {
@@ -215,7 +219,7 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
   const empty = { served: false, total: 0, had: 0, numbered: 0, skipped: 0, left: 0, duplicates: 0, first: null, last: null };
   if (typeof store?.objectFacts !== "function") return empty;
   const roots = await projectRootsOf(store);
-  const answer = await store.objectFacts({ ask: "projectIds", roots });
+  const answer = await store.objectFacts({ ask: "projectIds", roots, label: prefixOf(store) });
   if (!answer || !Array.isArray(answer.projects)) return empty;
   const numbers = answer.projects.map((project) => projectIdNumber(project.id)).filter((n) => n !== null);
   const counts = new Map();
@@ -225,7 +229,8 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
   const result = { served: true, total: answer.projects.length, had: numbers.length, numbered: 0, skipped: 0, left: missing.length, duplicates, first: null, last: null };
   if (dryRun) return result;
   // Above every number already written, by hand or by an earlier counter, so none is handed out twice.
-  const floor = numbers.reduce((top, n) => Math.max(top, n), 0);
+  // `top` counts the ids outside the projects folders too (one a person asked for, in an area).
+  const floor = numbers.reduce((top, n) => Math.max(top, n), Number.isSafeInteger(answer.top) ? answer.top : 0);
   const prefix = prefixOf(store);
   const started = now();
   for (const project of missing) {
