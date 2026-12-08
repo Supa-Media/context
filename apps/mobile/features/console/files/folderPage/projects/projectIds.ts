@@ -15,16 +15,14 @@
  */
 
 import { FRONT_NOTES } from "../../../../../../mcp/src/lists/grammar.js";
+import { isProjectId as isListedProjectId } from "../../../../../../mcp/src/lists/projectId.js";
 import type { ListNote, PropertyValue } from "../../listBlock/model";
 import { baseName, parentPath } from "../../paths";
 import { folderItems, type FolderItem, type ItemEntry } from "../model";
 
-/** `SUPA-12`, `CONTEXT-LC-3`: a label, a dash, the number (the gateway's `isProjectId`). A bare number is none. */
-const ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}-([1-9]\d{0,8})$/;
-
-/** Whether a front-matter value is a project id. */
+/** Whether a front-matter value is a project id, `SUPA-12` (the gateway's own reader). A bare number is none. */
 export function isProjectId(value: PropertyValue | undefined): boolean {
-  return typeof value === "string" && ID.test(value.trim());
+  return isListedProjectId(value);
 }
 
 /** Whether a note's properties hold an `id:` line left blank: it asks the save for one. */

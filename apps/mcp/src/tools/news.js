@@ -642,7 +642,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "42005559";
+export const TOOL_SHAPE = "08b5c5b0";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

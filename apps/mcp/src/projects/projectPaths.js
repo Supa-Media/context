@@ -23,6 +23,7 @@
 
 import { FRONT_NOTES } from "../lists/grammar.js";
 import { noteProperties } from "../lists/properties.js";
+import { isProjectId } from "../lists/projectId.js";
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
 
 /** The front-matter key a project's id is kept under. */
@@ -123,10 +124,8 @@ export function placeIsProject(place, properties) {
   return place !== null && (place.kind === "folder" || hasStatus(properties));
 }
 
-/** Whether a front-matter value is a project id, `SUPA-12`: what makes its note a project. A bare number is not one. */
-export function isProjectId(value) {
-  return typeof value === "string" && ID.test(value.trim()) && projectIdNumber(value) !== null;
-}
+/** Whether a front-matter value is a project id, `SUPA-12`: what makes its note a project (`lists/projectId.js`). */
+export { isProjectId };
 
 /** Whether a note's properties ask for an id: an `id:` line left blank, which the save fills. */
 export function asksForProjectId(properties) {

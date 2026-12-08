@@ -61,11 +61,9 @@ the note.
 
 ## A project is anything with a status
 
-**Now: a project is anything with an id** (Dev, 2026-12-07, part 4 of
-SUPA-182). The heading keeps its old words so links to it still land. The
-`id:` in a note's front matter (`SUPA-12`) is what makes it a project,
-wherever it sits; the shape below only decides which notes get one on save
-and in the backfill ([project-ids](./app-and-console/project-ids.md)).
+**Now an id makes a project** (Dev, 2026-12-07, SUPA-182 part 4; the heading
+keeps its words for links): `id: SUPA-12` in its front matter, wherever it
+sits ([project-ids](./app-and-console/project-ids.md)).
 
 `rows: projects` turns a list's rows into projects, and there is no project
 type behind it. A note directly in the listed folder is a project when its
@@ -74,9 +72,8 @@ frontmatter has an id; a folder is one when its front note does, the first of
 project's name is its front note's `title`, then its first heading, then the
 folder name, and its `updated` is the newest save anywhere inside it.
 
-Sub-projects are a project folder's own work one level down, the notes and
-folders there with a `status` (an id or none), and nowhere deeper, so a list
-is at most two levels. A team with many projects needs one level of
+Sub-projects are the notes and folders with a `status` one level down, and
+nowhere deeper, so a list is at most two levels. A team with many projects needs one level of
 breakdown to stay legible; an unbounded tree turns a list back into the file
 tree it was meant to summarise. A filter keeps a parent when it or any child
 matches and carries only the matching children, so "owner is me" shows my

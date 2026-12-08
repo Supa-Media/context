@@ -2,7 +2,7 @@ import { FRONT_NOTES } from "./grammar.js";
 import { groupOf, orderByGroup } from "./group.js";
 import { compareRows, groupComparer, holds } from "./select.js";
 import { isDoneStatus, resolveStatusList } from "./statuses.js";
-import { isProjectId } from "../projects/projectPaths.js";
+import { isProjectId } from "./projectId.js";
 
 /**
  * `rows: projects`: a list whose rows are projects rather than notes.
