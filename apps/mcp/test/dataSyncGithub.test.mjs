@@ -36,6 +36,9 @@
  * 16. `fillDeployed` counting every `deploy` "yes" run (or its deployment) as a release, not only Deploy to
  *    Production's, or no longer emptying a time no release accounts for: the same test fails.
  * 18. `isRelease` matching the release name exactly again: the same test fails (Tex's fast lane).
+ * 19. `fillDeployed` shipping a tree release's prefix instead of its picks, still counting the head of a run that made
+ *    a release deployment, or dropping an inactive release deployment: "a release deployment says what its run
+ *    shipped ..." fails.
  * 17. `deployRow` reading the whole log link, not its run id: the same test fails.
  * 12. `withinReach` returning `repos` unfiltered: "a person who reaches one repository of an installation ..." fails,
  *    and "a binding kept before its reach was named ..." fails.
@@ -47,7 +50,7 @@ import assert from "node:assert/strict";
 import { SYNC_EVERY_MS } from "../src/data/sync/object.js";
 import { READ_ONLY, installState, readInstallState } from "../src/data/connect/githubApp.js";
 import { sealConnection } from "../src/data/connect/seal.js";
-import { deployRow, fillDeployed, mergeShas, pullRequestRow } from "../src/data/connect/github.js";
+import { deployRow, fillDeployed, mergeShas, picksOf, pullRequestRow } from "../src/data/connect/github.js";
 import { skip, NOW, SECRET, world, send, dataObject, roleOf } from "./dataSyncWorld.mjs";
 import { CLIENT_ID, CLIENT_SECRET, CALLBACK, USER_TOKEN, INSTALL_TOKEN, INSTALLATION, CODE, ABOUT, CI_RUN, DEPLOY_RUN, withGithubApp, withSource, pr, github, start, finish, sheet, stateOf, logsOf, installed, firstRun } from "./dataSyncGithubWorld.mjs";
 
@@ -187,6 +190,33 @@ test("a replay run's production deployment on main does not make a pull request 
   assert.equal(deployRow("supa/app", node("https://github.com/supa/app/actions/runs/8001/job/123")).run, "8001");
   assert.equal(deployRow("supa/app", node("https://vercel.com/supa/app/abc")).run, "none");
   assert.equal(deployRow("supa/app", node(null)).run, "none");
+});
+
+test("a release deployment says what its run shipped: its target in order, or a tree's picks and nothing else", () => {
+  // 2026-12-08 (Tex Worker, t_kinm): a Tex release run and its job deployments carry main's head when it was
+  // dispatched, not what it shipped, and a fast-lane tree (tex#678) is cherry-picked onto production, so its commit is
+  // no pull request's merge. The release run makes a deployment of its own (task "release", ref = target, payload picks).
+  const [a, b, c, d] = [11, 12, 13, 14].map((n, i) => merged(n, "2026-12-07T08:00:00Z", `2026-12-07T1${i}:00:00Z`));
+  const known = [a, b, c, d];
+  const run = { id: "8100", repo: "supa/app", workflow: "Deploy to Production (fast lane)", deploy: "yes", branch: "main", conclusion: "success", sha: sha(14), started: "2026-12-07T15:00:00Z", finished: "2026-12-07T15:30:00Z" };
+  const jobDeploy = { id: "9100", repo: "supa/app", sha: sha(14), environment: "production", status: "success", started: "2026-12-07T15:05:00Z", finished: "2026-12-07T15:20:00Z", run: "8100", task: "deploy", picks: "" };
+  const tree = { ...jobDeploy, id: "9101", sha: "e".repeat(40), started: "2026-12-07T15:25:00Z", finished: "2026-12-07T15:25:01Z", task: "release", picks: `${sha(12)} ${sha(14)}` };
+  const live = (deploys, runs = [run]) => Object.fromEntries(fillDeployed(known, deploys, runs, known).map((row) => [row.number, row.deployed]));
+  assert.deepEqual(live([jobDeploy, tree]), { 12: "2026-12-07T15:25:00Z", 14: "2026-12-07T15:25:00Z" }, "a tree release stamps exactly its picks, not #11 or #13 merged before them");
+  assert.deepEqual(live([jobDeploy]), { 11: "2026-12-07T15:20:00Z", 12: "2026-12-07T15:20:00Z", 13: "2026-12-07T15:20:00Z", 14: "2026-12-07T15:20:00Z" }, "without one, today's rule: the run's head");
+  assert.deepEqual(live([jobDeploy, { ...tree, status: "inactive", finished: "2026-12-08T01:00:00Z" }]), { 12: "2026-12-07T15:25:00Z", 14: "2026-12-07T15:25:00Z" }, "superseded later, it still shipped then");
+  // An in-order release that shipped an older target than its head (#13 shipped, #14 still on staging).
+  const inOrder = { ...tree, id: "9102", sha: sha(13), picks: "" };
+  assert.deepEqual(live([jobDeploy, inOrder]), { 11: "2026-12-07T15:25:00Z", 12: "2026-12-07T15:25:00Z", 13: "2026-12-07T15:25:00Z" }, "an in-order release ships its target and what came before, never its head");
+  // A release deployment counts only from a release run: a replay can't say it shipped anything.
+  assert.deepEqual(live([{ ...tree, run: "8101" }], [run, { ...run, id: "8101", workflow: "Tex replay", deploy: "" }]), { 11: "2026-12-07T15:30:00Z", 12: "2026-12-07T15:30:00Z", 13: "2026-12-07T15:30:00Z", 14: "2026-12-07T15:30:00Z" });
+  // The payload is read for full shas only.
+  assert.equal(picksOf(JSON.stringify({ picks: [sha(12), "nope", sha(12).toUpperCase(), sha(14)] })), `${sha(12)} ${sha(14)}`);
+  assert.equal(picksOf("{not json"), "");
+  assert.equal(picksOf(""), "");
+  const node = (task, payload) => ({ databaseId: 9200, commitOid: "e".repeat(40), environment: "production", createdAt: "2026-12-07T15:25:00Z", task, payload, latestStatus: { state: "SUCCESS", createdAt: "2026-12-07T15:25:01Z", logUrl: "https://github.com/supa/app/actions/runs/8100" } });
+  assert.deepEqual([deployRow("supa/app", node("release", JSON.stringify({ picks: [sha(12)] }))).picks, deployRow("supa/app", node("release", JSON.stringify({ picks: [sha(12)] }))).task], [sha(12), "release"]);
+  assert.equal(deployRow("supa/app", node("deploy", JSON.stringify({ picks: [sha(12)] }))).picks, "", "only a release deployment's picks are read");
 });
 
 /** GitHub's closed pull request list for `count` pull requests (#count down to #1), and every page it was asked for. */
