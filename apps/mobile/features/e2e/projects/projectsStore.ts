@@ -71,10 +71,18 @@ const NEWSLETTER_LIFECYCLE = [
   "live,Live,blocking,Mail Bot,,,deployed,,waiting,,,,",
 ].join("\n");
 
+/** The GitHub source's pull requests sheet, two of them labelled with Harbor's id. Fake titles only. */
+const PR_SHEET = [
+  "id,repo,number,title,author,opened,merged,deployed,lines_added,lines_removed,merge_commit,follow_up,branch,project",
+  "r1,harbor-labs/kitchen-app,14,Oven placement on the floor plan,ada,2026-12-05T14:00:00Z,2026-12-06T10:00:00Z,2026-12-06T10:20:00Z,40,2,a1,,ovens,DEMO-30",
+  "r2,harbor-labs/kitchen-app,15,Supplier list for the refit,bo,2026-12-06T09:00:00Z,2026-12-07T11:00:00Z,,12,0,b2,,suppliers,DEMO-30",
+  "r3,harbor-labs/kitchen-app,16,Newsletter footer,mail-bot,2026-12-06T09:00:00Z,,,3,1,,,footer,DEMO-31",
+].join("\n");
+
 function redesignSeed(): { files: [string, string][]; ages: Record<string, number> } {
   const ranked = (path: string, daysAgo: number, properties: Record<string, Value>, title: string, words: string): [string, string, number] => [path, note(title, properties, words), daysAgo];
   const rows: [string, string, number][] = [
-    ranked(`${PROJECTS}/harbor/overview.md`, 0, { status: "in progress", priority: "p0", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268 (projects redesign behind flag, merged)", "279 (turn the redesign off, merged, live)", "278 (redesign follow-up, held)", "harbor-labs/kitchen-app#12 (menu screens, staging)"], update: "Kitchen plans signed off; builders start Monday.", threads: ["Ada · kitchen plan sign-off (t_ab12)", "Weekly harbour check-in (t_cd34)"] }, "Harbor refit", "Refit the harbour kitchen before the season."),
+    ranked(`${PROJECTS}/harbor/overview.md`, 0, { id: "DEMO-30", status: "in progress", priority: "p0", owner: "@ada", percent: "80", area: "Operations", repo: "Supa-Media/context", prs: ["268 (projects redesign behind flag, merged)", "279 (turn the redesign off, merged, live)", "278 (redesign follow-up, held)", "harbor-labs/kitchen-app#12 (menu screens, staging)"], update: "Kitchen plans signed off; builders start Monday.", threads: ["Ada · kitchen plan sign-off (t_ab12)", "Weekly harbour check-in (t_cd34)"] }, "Harbor refit", "Refit the harbour kitchen before the season."),
     ranked(`${PROJECTS}/ledger-cleanup.md`, 1, { status: "in progress", priority: "p0", owner: "@bo", percent: "40", area: "Finance", risk: "Vendor invoices are late" }, "Ledger clean-up", "Match every invoice to a payment."),
     ranked(`${PROJECTS}/lint-pass.md`, 3, { status: "to do", priority: "p1", owner: "Lint Bot", percent: "10", area: "Operations" }, "Lint pass on the site", "Check every page for broken links."),
     ranked(`${PROJECTS}/newsletter/overview.md`, 2, { status: "in progress", priority: "p2", owner: "Mail Bot", percent: "60", area: "Marketing" }, "Newsletter, monthly", "One letter a month to the list."),
@@ -93,6 +101,8 @@ function redesignSeed(): { files: [string, string][]; ages: Record<string, numbe
     // A paused word and a project with no status yet: the ring's pause mark and its dotted "no status" ring.
     [`${PROJECTS}/terrace-permit.md`, note("Terrace permit", { status: "blocked", owner: "@ada", percent: "50" }, "Waiting on the planning office."), 4],
     [`${PROJECTS}/tasting-menu.md`, note("Tasting menu", { id: "DEMO-40", owner: "@ada" }, "An idea for the winter."), 5],
+    // The GitHub source's sheet: Harbor's pull requests by its id, read by the panel before its prs: line.
+    ["data/github/pull-requests.csv", PR_SHEET, 0],
     // A project kept in an area: its id puts it on the List (Dev, 2026-12-07, part 4 of SUPA-182).
     ["areas/operations/supplier-audit/overview.md", note("Supplier audit", { id: "DEMO-41", status: "in progress", priority: "p2", owner: "@bo", percent: "30", area: "Operations" }, "Check every supplier's paperwork."), 2],
   ];
