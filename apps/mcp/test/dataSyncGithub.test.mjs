@@ -31,6 +31,11 @@
  *    follow-up: label ..." fails.
  * 14. `pullRequestRow` leaving `branch` out, or `PR_FIELDS` not asking for `headRefName`: "a pull request's branch is
  *    its head ref's name ..." and "an owner installs GitHub: ..." fail.
+ * 15. `fillDeployed` counting every successful deployment again (no `run` check): "a replay run's production
+ *    deployment on main does not make a pull request live ..." fails.
+ * 16. `fillDeployed` counting a run by its workflow's name, not `deploy` "yes", or no longer emptying a time no
+ *    release accounts for: the same test fails.
+ * 17. `deployRow` reading the whole log link, not its run id: the same test fails.
  * 12. `withinReach` returning `repos` unfiltered: "a person who reaches one repository of an installation ..." fails,
  *    and "a binding kept before its reach was named ..." fails.
  */
@@ -41,7 +46,7 @@ import assert from "node:assert/strict";
 import { SYNC_EVERY_MS } from "../src/data/sync/object.js";
 import { READ_ONLY, installState, readInstallState } from "../src/data/connect/githubApp.js";
 import { sealConnection } from "../src/data/connect/seal.js";
-import { fillDeployed, mergeShas, pullRequestRow } from "../src/data/connect/github.js";
+import { deployRow, fillDeployed, mergeShas, pullRequestRow } from "../src/data/connect/github.js";
 import { skip, NOW, SECRET, world, send, dataObject, roleOf } from "./dataSyncWorld.mjs";
 import { CLIENT_ID, CLIENT_SECRET, CALLBACK, USER_TOKEN, INSTALL_TOKEN, INSTALLATION, CODE, ABOUT, CI_RUN, DEPLOY_RUN, withGithubApp, withSource, pr, github, start, finish, sheet, stateOf, logsOf, installed, firstRun } from "./dataSyncGithubWorld.mjs";
 
@@ -55,10 +60,10 @@ test("a pull request's deployed is the first production deployment that ships it
   assert.equal(pull.merge_commit, sha(3));
   const before = merged(2, "2026-11-20T08:00:00Z", "2026-11-24T09:00:00Z");
   const deploys = [
-    { repo: "supa/app", sha: sha(2), status: "success", started: "2026-11-24T09:30:00Z", finished: "2026-11-24T09:40:00Z" },
-    { repo: "supa/app", sha: sha(3), status: "failure", started: "2026-11-24T10:30:00Z", finished: "2026-11-24T10:35:00Z" },
-    { repo: "supa/app", sha: sha(3), status: "success", started: "2026-11-24T11:00:00Z", finished: "2026-11-24T11:20:00Z" },
-    { repo: "supa/site", sha: sha(3), status: "success", started: "2026-11-24T10:10:00Z", finished: "2026-11-24T10:12:00Z" },
+    { repo: "supa/app", sha: sha(2), status: "success", started: "2026-11-24T09:30:00Z", finished: "2026-11-24T09:40:00Z", run: "none" },
+    { repo: "supa/app", sha: sha(3), status: "failure", started: "2026-11-24T10:30:00Z", finished: "2026-11-24T10:35:00Z", run: "none" },
+    { repo: "supa/app", sha: sha(3), status: "success", started: "2026-11-24T11:00:00Z", finished: "2026-11-24T11:20:00Z", run: "none" },
+    { repo: "supa/site", sha: sha(3), status: "success", started: "2026-11-24T10:10:00Z", finished: "2026-11-24T10:12:00Z", run: "none" },
   ];
   assert.deepEqual(fillDeployed([pull], deploys, [], [pull, before]).map((row) => row.deployed), ["2026-11-24T11:20:00Z"]);
   assert.deepEqual(fillDeployed([{ ...pull, merged: "" }], deploys, [], [pull, before]), []);
@@ -101,15 +106,15 @@ test("a deploy that starts after a merge but ships an older commit does not make
   const first = merged(4375, "2026-11-26T21:46:52Z", "2026-11-26T21:50:24Z");
   const second = merged(4373, "2026-11-26T21:42:02Z", "2026-11-26T21:53:27Z");
   const runs = [
-    { repo: "supa/app", workflow: "Deploy to Production", conclusion: "success", branch: `prod-deploy/${sha(4375).slice(0, 12)}`, sha: sha(4375), started: "2026-11-26T21:54:33Z", finished: "2026-11-26T21:59:44Z" },
+    { repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", branch: `prod-deploy/${sha(4375).slice(0, 12)}`, sha: sha(4375), started: "2026-11-26T21:54:33Z", finished: "2026-11-26T21:59:44Z" },
     // A run kept before `sha` was read: its branch names the commit.
-    { repo: "supa/app", workflow: "Deploy to Production", conclusion: "success", branch: `prod-deploy/${sha(4373).slice(0, 12)}`, started: "2026-11-26T21:57:37Z", finished: "2026-11-26T22:03:00Z" },
+    { repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", branch: `prod-deploy/${sha(4373).slice(0, 12)}`, started: "2026-11-26T21:57:37Z", finished: "2026-11-26T22:03:00Z" },
   ];
   const known = [first, second];
   assert.deepEqual(fillDeployed(known, [], runs, known).map((row) => [row.number, row.deployed]), [["4375", "2026-11-26T21:59:44Z"], ["4373", "2026-11-26T22:03:00Z"]]);
   // A later commit's release ships every earlier merge too, and a release whose commit is no known merge ships none.
   const later = merged(4376, "2026-11-26T21:55:00Z", "2026-11-26T21:56:00Z");
-  const both = [{ repo: "supa/app", workflow: "Deploy to Production", conclusion: "success", sha: sha(4376), started: "2026-11-26T21:57:00Z", finished: "2026-11-26T22:01:00Z" }, { repo: "supa/app", workflow: "Deploy to Production", conclusion: "success", sha: "f".repeat(40), started: "2026-11-26T21:55:00Z", finished: "2026-11-26T21:58:00Z" }];
+  const both = [{ repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", sha: sha(4376), started: "2026-11-26T21:57:00Z", finished: "2026-11-26T22:01:00Z" }, { repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", sha: "f".repeat(40), started: "2026-11-26T21:55:00Z", finished: "2026-11-26T21:58:00Z" }];
   assert.deepEqual(fillDeployed([second], [], both, [first, second, later]).map((row) => row.deployed), ["2026-11-26T22:01:00Z"]);
 });
 
@@ -119,22 +124,22 @@ test("a superseded deploy still ships: deployed comes from the first successful 
   // live deployment, so open to live read days (2026-11-25).
   const pull = merged(3, "2026-11-24T09:58:00Z", "2026-11-24T10:00:00Z");
   const deploys = [
-    { repo: "supa/app", sha: sha(3), status: "inactive", started: "2026-11-24T10:05:00Z", finished: "2026-11-25T06:00:00Z" },
-    { repo: "supa/app", sha: sha(3), status: "success", started: "2026-11-25T05:50:00Z", finished: "2026-11-25T06:00:00Z" },
+    { repo: "supa/app", sha: sha(3), status: "inactive", started: "2026-11-24T10:05:00Z", finished: "2026-11-25T06:00:00Z", run: "none" },
+    { repo: "supa/app", sha: sha(3), status: "success", started: "2026-11-25T05:50:00Z", finished: "2026-11-25T06:00:00Z", run: "none" },
   ];
   const runs = [
-    { repo: "supa/app", workflow: "Deploy to Production", conclusion: "failure", sha: sha(3), started: "2026-11-24T10:02:00Z", finished: "2026-11-24T10:06:00Z" },
+    { repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "failure", sha: sha(3), started: "2026-11-24T10:02:00Z", finished: "2026-11-24T10:06:00Z" },
     { repo: "supa/app", workflow: "CI", conclusion: "success", sha: sha(3), started: "2026-11-24T10:01:00Z", finished: "2026-11-24T10:04:00Z" },
-    { repo: "supa/app", workflow: "Deploy to Production", conclusion: "success", sha: sha(3), started: "2026-11-24T10:08:00Z", finished: "2026-11-24T10:12:00Z" },
-    { repo: "supa/site", workflow: "Deploy to Production", conclusion: "success", sha: sha(3), started: "2026-11-24T10:03:00Z", finished: "2026-11-24T10:04:00Z" },
+    { repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", sha: sha(3), started: "2026-11-24T10:08:00Z", finished: "2026-11-24T10:12:00Z" },
+    { repo: "supa/site", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", sha: sha(3), started: "2026-11-24T10:03:00Z", finished: "2026-11-24T10:04:00Z" },
   ];
   assert.deepEqual(fillDeployed([pull], deploys, runs).map((row) => row.deployed), ["2026-11-24T10:12:00Z"]);
 });
 
 test("a deployed time filled wrong is corrected once the runs cover its merge, and kept when they don't", () => {
   const runs = [
-    { repo: "supa/app", workflow: "Deploy to Production", conclusion: "success", sha: sha(1), started: "2026-11-20T09:00:00Z", finished: "2026-11-20T09:04:00Z" },
-    { repo: "supa/app", workflow: "Deploy to Production", conclusion: "success", sha: sha(3), started: "2026-11-20T10:08:00Z", finished: "2026-11-20T10:12:00Z" },
+    { repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", sha: sha(1), started: "2026-11-20T09:00:00Z", finished: "2026-11-20T09:04:00Z" },
+    { repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", conclusion: "success", sha: sha(3), started: "2026-11-20T10:08:00Z", finished: "2026-11-20T10:12:00Z" },
   ];
   const wrong = { ...merged(3, "2026-11-20T09:58:00Z", "2026-11-20T10:00:00Z"), deployed: "2026-11-25T06:00:00Z" };
   assert.deepEqual(fillDeployed([wrong], [], runs).map((row) => row.deployed), ["2026-11-20T10:12:00Z"]);
@@ -142,6 +147,36 @@ test("a deployed time filled wrong is corrected once the runs cover its merge, a
   assert.deepEqual(fillDeployed([right], [], runs), [], "a row already right is not rewritten");
   const older = { ...merged(2, "2026-11-01T09:00:00Z", "2026-11-01T10:00:00Z"), deployed: "2026-11-01T10:20:00Z" };
   assert.deepEqual(fillDeployed([older], [], runs, [older, wrong]), [], "a merge before the kept runs keeps the time it had");
+});
+
+test("a replay run's production deployment on main does not make a pull request live; Deploy to Production's does", () => {
+  // 2026-12-08 (Tex Worker): about 29 Tex workflows (replay, nightly, AI gates, benchmarks, Lab) run in the production
+  // environment for its secrets, and every job that names an environment makes a deployment there, so Tex pull
+  // requests read live about 10 minutes after merge.
+  const pull = merged(7, "2026-12-07T09:00:00Z", "2026-12-07T10:00:00Z");
+  const replayRun = { id: "8001", repo: "supa/app", workflow: "Tex replay", deploy: "", branch: "main", conclusion: "success", sha: sha(7), started: "2026-12-07T10:01:00Z", finished: "2026-12-07T10:11:00Z" };
+  const deployRun = { id: "8002", repo: "supa/app", workflow: "Deploy to Production", deploy: "yes", branch: "main", conclusion: "success", sha: sha(7), started: "2026-12-07T13:00:00Z", finished: "2026-12-07T13:20:00Z" };
+  const deployment = (id, run, finished) => ({ id, repo: "supa/app", sha: sha(7), environment: "production", status: "success", started: "2026-12-07T10:01:00Z", finished, run });
+  const replay = deployment("9001", "8001", "2026-12-07T10:10:00Z");
+  assert.deepEqual(fillDeployed([pull], [replay], [replayRun]), [], "the replay's deployment is no release");
+  assert.deepEqual(fillDeployed([pull], [{ ...replay, run: "" }], [replayRun]), [], "a deployment kept before run was read is none");
+  const release = { ...deployment("9002", "8002", "2026-12-07T13:15:00Z"), started: "2026-12-07T13:01:00Z" };
+  assert.deepEqual(fillDeployed([pull], [replay, release], [replayRun, deployRun]).map((row) => row.deployed), ["2026-12-07T13:15:00Z"], "Deploy to Production's own deployment is the release");
+  assert.deepEqual(fillDeployed([pull], [replay], [replayRun, deployRun]).map((row) => row.deployed), ["2026-12-07T13:20:00Z"], "its run alone is too");
+  assert.deepEqual(fillDeployed([pull], [{ ...replay, run: "none" }], []).map((row) => row.deployed), ["2026-12-07T10:10:00Z"], "a deployment no Actions run made is still a release");
+  const router = { ...deployRun, id: "8003", workflow: "Deploy Router (production)", finished: "2026-12-07T13:05:00Z" };
+  assert.deepEqual(fillDeployed([pull], [], [router]).map((row) => row.deployed), ["2026-12-07T13:05:00Z"], "any of the repository's production deploy workflows releases");
+  // A pull request the replay already stamped is emptied until the real release ships it.
+  const stamped = { ...pull, deployed: "2026-12-07T10:10:00Z" };
+  const earlier = { ...deployRun, id: "8000", sha: sha(6), started: "2026-12-07T09:30:00Z", finished: "2026-12-07T09:40:00Z" };
+  const known = [stamped, merged(6, "2026-12-07T08:00:00Z", "2026-12-07T09:20:00Z")];
+  assert.deepEqual(fillDeployed([stamped], [replay], [earlier, replayRun], known).map((row) => row.deployed), [""]);
+  assert.deepEqual(fillDeployed([stamped], [replay, release], [earlier, replayRun, deployRun], known).map((row) => row.deployed), ["2026-12-07T13:15:00Z"]);
+  // The run that made a deployment is read from its latest status's log link.
+  const node = (logUrl) => ({ databaseId: 9003, commitOid: sha(7), environment: "production", createdAt: "2026-12-07T10:01:00Z", latestStatus: { state: "SUCCESS", createdAt: "2026-12-07T10:10:00Z", logUrl } });
+  assert.equal(deployRow("supa/app", node("https://github.com/supa/app/actions/runs/8001/job/123")).run, "8001");
+  assert.equal(deployRow("supa/app", node("https://vercel.com/supa/app/abc")).run, "none");
+  assert.equal(deployRow("supa/app", node(null)).run, "none");
 });
 
 /** GitHub's closed pull request list for `count` pull requests (#count down to #1), and every page it was asked for. */

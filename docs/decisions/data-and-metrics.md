@@ -248,8 +248,16 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   every job that names an environment, so a nightly benchmark that borrows
   the production environment's secrets reads there as a failed deploy. `deployed` is when the
   first production release that started at or after the merge finished: a
-  successful run of the deploy workflow, or a deployment still marked
-  success, filled in by a later run when the deploy comes after. A
+  successful run of one of the repository's production deploy workflows
+  (`deploy` `yes`), or a deployment still marked success that such a run
+  made, or that no Actions run made (`deploys.csv`'s `run`, read from the
+  deployment status's log link, says which run or `none`), filled in by a
+  later run when the deploy comes after. A deployment made by any other
+  run is no release: about 29 Tex workflows (replay, nightly, AI gates,
+  benchmarks, Lab) run in the production environment for its secrets, and
+  Tex pull requests read live about 10 minutes after merge (Tex Worker,
+  2026-12-08). A time no release read accounts for is emptied once the
+  releases reach back to its merge. A
   deployment alone is not enough: GitHub marks every older production
   deployment `inactive`, stamped when it was superseded, so matching only
   `success` gave every pull request the one live deployment and open to live
