@@ -8,7 +8,7 @@ import { decorationsFor, markdownLanguage } from "../../features/console/files/l
 import { HtmlPreviewWidget, htmlPreviews } from "../../features/console/files/livePreview/htmlPreview";
 import { imageRows } from "../../features/console/files/imageBlock";
 import { HEARTBEAT_TIMEOUT_MS, MAX_HEIGHT, MIN_HEIGHT, readFrameMessage, renderMessage, sandboxOrigin, themeMessage } from "../../features/console/files/mockFrame/bridge";
-import { BEZEL, INLINE_PHONE_MAX, PHONE_MARGIN, deviceWord, fullLayout, initialMode, inlineLayout, inlinePhoneWidth, pinShows } from "../../features/console/files/mockFrame/device";
+import { BEZEL, INLINE_PHONE_MAX, PHONE_MARGIN, PHONE_READER_MAX, deviceWord, fullLayout, initialMode, inlineLayout, inlinePhoneWidth, pinShows } from "../../features/console/files/mockFrame/device";
 import { mockEmbedDevice } from "../../features/console/files/mockFrame/embedName";
 import { htmlPreviewDevice } from "../../features/console/files/livePreview/htmlPreview";
 import { forgetDeviceChoices } from "../../features/console/files/mockFrame/stage";
@@ -160,6 +160,22 @@ describe("devices", () => {
     expect(initialMode("mobile", 300)).toBe("mobile");
     expect(initialMode(null, undefined)).toBe("desktop");
     expect(initialMode(null, 202)).toBe("plain");
+  });
+
+  test("on a phone a Desktop mock opens on Mobile, so it is never a 1440 page drawn at a quarter size (N-B1)", () => {
+    // 390 wide: the fence's own Desktop, and a fence with no word, both open on the phone.
+    expect(initialMode("desktop", undefined, 390)).toBe("mobile");
+    expect(initialMode(null, undefined, 390)).toBe("mobile");
+    // The edge is a phone with its bezel and margin (446): one pixel wider keeps Desktop, as a tablet or laptop does.
+    expect(PHONE_READER_MAX).toBe(390 + BEZEL * 2 + PHONE_MARGIN * 2);
+    expect(initialMode("desktop", undefined, PHONE_READER_MAX)).toBe("mobile");
+    expect(initialMode("desktop", undefined, PHONE_READER_MAX + 1)).toBe("desktop");
+    expect(initialMode("desktop", undefined, 1440)).toBe("desktop");
+    // Nothing else moves: a Mobile mock stays Mobile, a fixed-height chart stays plain, an unknown width changes nothing.
+    expect(initialMode("mobile", undefined, 1440)).toBe("mobile");
+    expect(initialMode(null, 202, 390)).toBe("plain");
+    expect(initialMode("desktop", undefined, undefined)).toBe("desktop");
+    expect(initialMode("desktop", undefined, 0)).toBe("desktop");
   });
 
   test("inline, Desktop is 1440 by 900 scaled to the column at 16:10, and Mobile a 390 by 844 phone centred", () => {
