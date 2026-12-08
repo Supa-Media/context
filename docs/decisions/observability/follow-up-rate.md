@@ -144,3 +144,29 @@ no `Ran for real:` line, switched to `Follows: none`, and merged. It then rooted
 What a simplification would cost: dropping the branch read lets a refused follow-up pass as new work, and dropping the
 label lets the reason line hide it from the rate. `node scripts/pr-follows.mjs --self-test` fails when the refusal
 messages, the reason line or the label stop being read.
+
+## The next planned piece of a project is not a follow-up: `Part of: #N` (2026-12-08)
+
+Steve Jobs, t_yg16 (Option A, low priority), on Bug Basher's read of Dec 5 to 8: 354 merged pull requests, 124
+follow-ups, 101 of them `incomplete`, and about 35 of those 101 were the planned next part of a series, not a fix of
+something missed. The rate counted planned work as misses.
+
+- **`Part of: #N`** goes with `Follows: none` and names the one earlier piece this pull request continues. It labels
+  the pull request `follow-up:part-of`.
+- **The guard against gaming (Steve's condition):** it counts only when this pull request's `Project:` line and #N's
+  name a project id in common. Fast repository guards reads #N's description through the API
+  (`pull-requests: read`) and refuses the line otherwise, or when #N cannot be read: unlike the refusal read
+  above, it fails closed, because the line is an exemption. A `Part of:` line beside `Follows: #N (kind)` is refused.
+- **The timeline half** ("the piece is in that project's timeline") cannot be checked in CI, which cannot read the
+  workspace. It is checked at the metric read: a `part-of` pull request whose project's timeline does not list the
+  piece is counted back as a follow-up.
+- **A refusal still wins.** After a follow-up refusal on the branch, `Follows: none` still needs `Not a follow-up
+  because:`, and that line keeps the label `follow-up:other`, so a refused follow-up cannot become `part-of`.
+- **Two rates, side by side.** The raw rate is the one above, with `part-of` counted as a follow-up, so it stays
+  comparable with every week before this line. The reclassified rate leaves `part-of` out of the numerator:
+  `count(follow_up not in (none, unstated, part-of)) ÷ count(follow_up != unstated)`. Both are reported, never the
+  reclassified one alone.
+
+What a simplification would cost: dropping the project check lets any follow-up call itself the next piece; reporting
+only the reclassified rate hides the change in the definition. `node scripts/pr-follows.mjs --self-test` fails when
+the line, the shared-id check or the label stop being read.
