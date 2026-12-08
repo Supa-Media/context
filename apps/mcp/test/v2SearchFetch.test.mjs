@@ -333,6 +333,22 @@ describe("translateFetch: a chat's history file", () => {
   });
 });
 
+describe("translateFetch: project ids", () => {
+  // `fetch "SUPA-12"` reads that project (`projects/projectIds.js`, docs/decisions/app-and-console/project-ids.md).
+  // Without this it fell through to a folder listing and answered "no visible notes" (Dev, 2026-12-07).
+  it("reads a project id as a note, so read_note can find the project", () => {
+    assert.deepEqual(translateFetch({ id: "SUPA-182" }, CLAUDE).name, "read_note");
+    assert.deepEqual(translateFetch({ id: "SUPA-182" }, CLAUDE).arguments, { path: "SUPA-182" });
+    assert.equal(translateFetch({ id: "OLD-NAME-7" }, CLAUDE).name, "read_note");
+  });
+
+  it("leaves a lower-case or foldered name to the folder listing, as before", () => {
+    assert.equal(translateFetch({ id: "q4-2026" }, CLAUDE).name, "list_notes");
+    assert.equal(translateFetch({ id: "projects/SUPA-3" }, CLAUDE).name, "list_notes");
+    assert.equal(translateFetch({ id: "SUPA-3/" }, CLAUDE).name, "list_notes");
+  });
+});
+
 describe("translateFetch: folders", () => {
   it("lists a folder named with a trailing slash, without the slash", () => {
     assert.deepEqual(translateFetch({ id: "1-projects/" }, CLAUDE), {
