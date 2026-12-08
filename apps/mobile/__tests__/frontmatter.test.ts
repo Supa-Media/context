@@ -229,11 +229,19 @@ group("noteHeadingSource — which rung named the note", () => {
   // The inline title is drawn from `noteHeading`; when that came from the
   // body's own `# H1`, drawing it would show the same string twice on the
   // first screen. These pin which case is which.
-  test("frontmatter title wins, and the body keeps its heading", () => {
-    const note = '---\ntitle: "Run of show"\n---\n\n# Run of show\n\nBody.\n';
+  test("frontmatter title wins when the body's heading says something else", () => {
+    const note = '---\ntitle: "Run of show"\n---\n\n# Friday plan\n\nBody.\n';
     expect(noteHeadingSource(note)).toBe("frontmatter");
+    expect(noteHeading(note, "notes/x.md")).toBe("Run of show");
+  });
+
+  test("a stated title equal to the body's heading steps aside (N-P3)", () => {
+    // Was drawn twice on a phone: `name:` above the same `# Name` (audit 2026-12-08).
+    const note = "---\nname: Reading notes on a phone\nstatus: active\n---\n\n# Reading notes on a phone\n\nBody.\n";
+    expect(noteHeadingSource(note)).toBe("heading");
+    expect(noteHeadingSource('---\ntitle: "Run  of show"\n---\n# Run of show\n')).toBe("heading");
     // The body is untouched — the H1 is still there to render.
-    expect(splitNote(note).body).toContain("# Run of show");
+    expect(splitNote(note).body).toContain("# Reading notes on a phone");
   });
 
   test("a body heading names the note, so the title steps aside", () => {

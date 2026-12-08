@@ -44,6 +44,8 @@ import { measureNode, type Anchor } from "./Popover";
 import {
   calcFor,
   calcValue,
+  GUTTER_MIN_WIDTH,
+  gutterWidth,
   isNumeric,
   TYPE_GLYPH,
   type SheetColumn,
@@ -52,7 +54,6 @@ import {
 } from "./sheetModel";
 
 export { COLUMN_WIDTH, ROW_HEIGHT };
-const GUTTER_WIDTH = 44;
 const ADD_WIDTH = 44;
 /** The body's height where nothing gives it more room: a phone, whose page scrolls, and a test. */
 const MAX_BODY_HEIGHT = 480;
@@ -183,13 +184,16 @@ export function SheetGrid({
   // A column with a width keeps it; the rest share the width the grid has, as a table does, and never go narrower
   // than COLUMN_WIDTH: past that the grid scrolls.
   const [frameWidth, setFrameWidth] = useState(0);
-  const chrome = GUTTER_WIDTH + (readOnly ? 0 : ADD_WIDTH) + 2;
+  // The gutter widens with the row count so the footer's count is never cut (N-H3).
+  const gutterW = gutterWidth(sheet.rows.length, pointerType.ui);
+  const gutterSize = { width: gutterW };
+  const chrome = gutterW + (readOnly ? 0 : ADD_WIDTH) + 2;
   // A phone's screen takes narrower columns, as the approved phone design draws them.
   const minWidth = frameWidth > 0 && frameWidth < 600 ? NARROW_COLUMN_WIDTH : COLUMN_WIDTH;
   const widths = columnWidths(columns, frameWidth - chrome, minWidth, drag ? { name: drag.name, width: drag.width } : null);
   const widthOf: Record<string, { width: number }> = Object.fromEntries(columns.map((c, i) => [c.name, { width: widths[i] }]));
   if (widthsOut) widthsOut.current = Object.fromEntries(columns.map((c, i) => [c.name, widths[i]]));
-  const bodyWidth = GUTTER_WIDTH + widths.reduce((sum, w) => sum + w, 0) + (readOnly ? 0 : ADD_WIDTH);
+  const bodyWidth = gutterW + widths.reduce((sum, w) => sum + w, 0) + (readOnly ? 0 : ADD_WIDTH);
   // Rows grow to their wrapped cells, so the list measures them; without wrapping every row is one height.
   const wrapping = columns.some(wraps);
   const bodyCap = maxBodyHeight === undefined ? MAX_BODY_HEIGHT : Math.max(MIN_BODY_ROWS * ROW_HEIGHT, maxBodyHeight);
@@ -197,7 +201,7 @@ export function SheetGrid({
     ? Math.min(bodyCap, Math.max(ROW_HEIGHT, order.slice(0, 60).reduce((sum, row) => sum + estimateRowHeight(sheet, row, columns, widths), 0)))
     : Math.min(bodyCap, Math.max(1, order.length) * ROW_HEIGHT);
   // The rule the drag draws down the grid, at the dragged column's right edge.
-  const dragAt = drag ? GUTTER_WIDTH + widths.slice(0, columns.findIndex((c) => c.name === drag.name) + 1).reduce((sum, w) => sum + w, 0) : 0;
+  const dragAt = drag ? gutterW + widths.slice(0, columns.findIndex((c) => c.name === drag.name) + 1).reduce((sum, w) => sum + w, 0) : 0;
   const shownCount = order.length;
 
   const renderRow = ({ item: row, index }: ListRenderItemInfo<number>) => {
@@ -223,7 +227,7 @@ export function SheetGrid({
           // A pointer presses the ⋯; a phone, where a tap on the number is easy to make by mistake, holds it.
           onPress={Platform.OS === "web" ? openRow : undefined}
           onLongPress={openRow}
-          style={[styles.gutter, wrapping && styles.tall, wrapping && styles.tallTop, hover && styles.gutterHover, mark === "armed" && styles.gutterArmed]}
+          style={[styles.gutter, gutterSize, wrapping && styles.tall, wrapping && styles.tallTop, hover && styles.gutterHover, mark === "armed" && styles.gutterArmed]}
           testID="sheet-row-handle"
         >
           {handle ? (
@@ -331,7 +335,7 @@ export function SheetGrid({
     <ScrollView horizontal style={styles.scroll} onLayout={(event) => setFrameWidth(event.nativeEvent.layout.width)}>
       <View style={[styles.table, { width: bodyWidth }]} testID="sheet-grid">
         <View style={styles.header}>
-          <View style={[styles.gutterHead, styles.gutterHeadMark]}>
+          <View style={[styles.gutterHead, gutterSize, styles.gutterHeadMark]}>
             <Text variant="mono" style={styles.gutterText}>
               #
             </Text>
@@ -414,7 +418,7 @@ export function SheetGrid({
           }
         />
         <View style={styles.footer}>
-          <View style={[styles.gutterHead, styles.gutterHeadMark]}>
+          <View style={[styles.gutterHead, gutterSize, styles.gutterHeadMark]}>
             <Text
               variant="mono"
               style={[styles.footCount, shownCount !== sheet.rows.length && styles.countNarrowed]}
@@ -487,7 +491,7 @@ const makeStyles = (colors: Colors) =>
     tall: { height: "auto" as unknown as number, minHeight: ROW_HEIGHT },
     tallTop: { justifyContent: "flex-start", paddingVertical: WRAP_PAD },
     header: { flexDirection: "row", height: 32, backgroundColor: colors.surface2, borderBottomWidth: 1, borderColor: colors.line },
-    gutterHead: { width: GUTTER_WIDTH, borderRightWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
+    gutterHead: { width: GUTTER_MIN_WIDTH, borderRightWidth: 1, borderColor: colors.line, backgroundColor: colors.surface2 },
     gutterHeadMark: { alignItems: "flex-end", justifyContent: "center", paddingHorizontal: space.x2 },
     headCell: {
       width: COLUMN_WIDTH,
@@ -518,7 +522,7 @@ const makeStyles = (colors: Colors) =>
     handleTextOn: { color: colors.ground },
     countNarrowed: { color: colors.accentText },
     gutter: {
-      width: GUTTER_WIDTH,
+      width: GUTTER_MIN_WIDTH,
       height: ROW_HEIGHT,
       paddingHorizontal: space.x2,
       alignItems: "flex-end",

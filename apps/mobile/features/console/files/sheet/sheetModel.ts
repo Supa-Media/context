@@ -189,6 +189,20 @@ export function visibleRows(sheet: SheetData, view: SheetViewState): number[] {
 }
 
 /** "1 row", "3 rows", or "2 of 5 rows" once a filter is on. */
+/** The gutter's narrowest width, which holds three digits. */
+export const GUTTER_MIN_WIDTH = 44;
+
+/**
+ * The row-number gutter's width for a sheet of `rows` rows: wide enough for the largest number it shows (the
+ * footer's count) in the mono face at `fontSize`, a digit being 0.6em, inside 8px of padding each side and its
+ * border, and never narrower than three digits need. A 10,146-row sheet showed "l0146" on a phone (Design/UI
+ * defect N-H3, Dec 8 2026).
+ */
+export function gutterWidth(rows: number, fontSize: number): number {
+  const digits = String(Math.max(0, Math.floor(rows))).length;
+  return Math.max(GUTTER_MIN_WIDTH, Math.ceil(digits * fontSize * 0.6) + 8 * 2 + 1);
+}
+
 export function rowCountLabel(shown: number, total: number): string {
   if (shown === total) return `${total} ${total === 1 ? "row" : "rows"}`;
   return `${shown} of ${total} rows`;
