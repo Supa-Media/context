@@ -211,7 +211,7 @@
     "workspaceObjectPushFailures": ["by_workspace"],
     "workspaceObjectPushLeases": ["by_workspace"],
     "workspaceObjectUnmarked": ["by_at"],
-    "workspacePlans": ["by_managed_provisioning","by_managed_provisioning_error","by_subscription","by_workspace"],
+    "workspacePlans": ["by_managed_provisioning","by_subscription","by_workspace"],
     "workspaces": ["by_created_by","by_slug"]
   },
   "functions": {
@@ -447,7 +447,6 @@
     "functions/storage.ts": ["applyBinding","applyBotHookRekey","applyConnectionRekey","applyDataKeyRekey","applyGoogleConnectionRekey","applyManagedMigrationRekey","applyOAuthClientRekey","applyPlatformSecretRekey","applyProviderCredentialRekey","applyRekey","bindStorage","disconnectStorage","getBindingForGateway","getBindingRow","getStorageBinding","listConnectorRekeyCandidates","listDataKeyRekeyCandidates","listGoogleConnectionRekeyCandidates","listManagedMigrationRekeyCandidates","listPlatformSecretRekeyCandidates","listProviderCredentialRekeyCandidates","listRekeyCandidates","observeStorageLayout","recordNoteCount","recordStorageLayoutState","recordVerification","rekeyStorageBindings","reverifyStorage","startManagedStorageHandoff","startStorageMove","sweepUnprobedCapabilities"],
     "functions/storageMover.ts": ["claimPage","dropPage","mintPage"],
     "functions/telemetry.ts": ["betaNoticeSeen","markBetaNoticeSeen","myTelemetryPreferences","setMyTelemetryPreferences"],
-    "functions/testAccounts.ts": ["backfill"],
     "functions/texChatHomeCensus.ts": ["census"],
     "functions/texChatHomeGrants.ts": ["homeGrants"],
     "functions/texChatHomeManifest.ts": ["clearances","manifests"],
