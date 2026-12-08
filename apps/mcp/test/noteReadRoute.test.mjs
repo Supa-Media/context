@@ -217,6 +217,48 @@ test("a peek for a folder page's description reads the words and starts nothing"
   assert.equal(odd.status, 400);
 });
 
+// SUPA-182 part 4: the Projects panel reads its pull requests from a sheet, and every app read of a sheet went to the
+// control plane, whose failure the panel showed as "None linked". A peek at a sheet is served here, as stored.
+// Sabotage, confirmed: `sheetPeek` forced false fails here (the peek answers 409); `peek &&` dropped from it fails
+// here too (an open of a sheet is answered).
+test("a peek at a sheet reads its text in the object; an open of one, or a held-back one, is the control plane's", { skip }, async () => {
+  const w = await world();
+  const sheetId = "0199a000-0000-7000-8000-000000000004";
+  const heldId = "0199a000-0000-7000-8000-000000000005";
+  w.object.store.rows.put([
+    { id: "f-prs", path: "areas/prs.csv", kind: "file", at: 5, storageKey: `notes/${sheetId}.md`, noteId: sheetId, etag: "e-prs" },
+    { id: "f-held", path: "areas/held.csv", kind: "file", at: 6, storageKey: `notes/${heldId}.md`, noteId: heldId, etag: "e-held" },
+  ]);
+  await w.object.store.objects.put(`notes/${sheetId}.md`, "repo,number,project\nacme/shop,7,SUPA-182\n");
+  await w.object.store.objects.put(`notes/${heldId}.md`, "repo,number,project\nacme/shop,9,SUPA-9\n");
+  w.ns.ops.length = 0;
+  const peeked = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/prs.csv", peek: true });
+  const body = await peeked.json();
+  assert.equal(peeked.status, 200, JSON.stringify(body));
+  assert.equal(body.text, "repo,number,project\nacme/shop,7,SUPA-182\n");
+  assert.equal(body.documentId, undefined, "no editing history was started for a look");
+  // Opening a sheet to edit it is still the control plane's.
+  const opened = await open(w, "areas/prs.csv");
+  assert.deepEqual([opened.status, await opened.json()], [409, { error: "not_object" }]);
+  // A member is held back from a private sheet exactly as from a missing one, and its words are never asked for.
+  RULES.notes.push({ path: "areas/held.csv", visibility: "private" });
+  try {
+    w.object.store.rows.putRules(RULES);
+    await workspaceClient(w.env, PWID).rules.put(RULES, "member");
+    w.object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "member", groups: [], at: 1 }]);
+    await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "member", groups: [], at: 1 }]);
+    w.ns.ops.length = 0;
+    const held = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/held.csv", peek: true });
+    const missing = await post(w, `/@${SLUG}${NOTE_READ_PATH}`, { path: "areas/nobody.csv", peek: true });
+    const heldBody = await held.json();
+    assert.deepEqual([held.status, heldBody], [409, { error: "not_object" }]);
+    assert.deepEqual([missing.status, await missing.json()], [held.status, heldBody], "held back and missing answer alike");
+    assert.ok(!w.ns.ops.includes("ws.collab.read"), "the object was asked for a sheet's words this reader may not have");
+  } finally {
+    RULES.notes.pop();
+  }
+});
+
 test("the bare address (no workspace in it) opens the same note", { skip }, async () => {
   const w = await world();
   const response = await open(w, "areas/daniel-2.md", "");

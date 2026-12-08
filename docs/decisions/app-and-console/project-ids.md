@@ -99,7 +99,14 @@ project's panel lists every row of the GitHub source's
 and marked from the row ("live" once deployed, "merged" once merged) where
 GitHub will not answer. The hand-kept `prs:` line stays only as the fallback for
 pull requests from before the labels: its entries the sheet does not name are
-drawn after. Code: `folderPage/projects/sheetPrs.ts`.
+drawn after. Code: `folderPage/projects/sheetPrs.ts`. The sheet is read as a
+peek through the gateway's `/files/read`, in the workspace's object, which
+serves a sheet to a peek alone (an open of one is still the control plane's),
+and is kept per workspace's reader; a read that found nothing is asked again
+next time (2026-12-08: the SUPA-182 panel said "None linked" while the sheet
+named six; every app read of a sheet went to the control plane, and a failed
+one was kept for five minutes, by path, across workspaces). Tests:
+`projectsPrSheet.test.ts`, `noteReadRoute.test.mjs`.
 
 **Out of scope**, as asked: renumbering after a move or merge, and issue or
 ticket ids.
