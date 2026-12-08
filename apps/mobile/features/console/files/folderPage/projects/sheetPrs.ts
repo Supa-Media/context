@@ -9,11 +9,14 @@
  *
  * Each row becomes the entry a `prs:` line would have written (`PrWritten`): its title, and its mark, "live" once
  * deployed, "merged" once merged, so the panel says as much where GitHub will not answer (a private repository).
- * The sheet is read once per tab every five minutes, through the page's own reader at the viewer's clearance.
+ * The sheet is read once per workspace's reader every five minutes, through the page's own reader at the viewer's
+ * clearance; a read that found nothing is asked again next time.
  */
 
 import { useEffect, useState } from "react";
 import type { PrState, PrWritten } from "./prState";
+
+type SheetRead = (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
 
 /** Where the GitHub source keeps its pull requests, under the Data folder. */
 export const PR_SHEET = "github/pull-requests.csv";
@@ -98,25 +101,36 @@ export function withLinePrs(sheet: readonly PrWritten[], line: readonly PrWritte
   return [...sheet, ...line.filter((ref) => !named.has(key(ref)) && !(ref.repo === null && numbers.has(ref.number)))];
 }
 
-const kept = new Map<string, { at: number; text: Promise<string | null> }>();
+/*
+  Kept per reader, then per path: a reader is one workspace's (`folderListSource`), so @supa's sheet is never answered
+  from another workspace's read of the same path. A read that found nothing or failed is not kept, so the next look
+  asks again rather than showing "None linked" for five minutes (SUPA-182 part 4: the panel said none while the sheet
+  named six).
+*/
+let kept = new WeakMap<SheetRead, Map<string, { at: number; text: Promise<string | null> }>>();
 
-/** The sheet's text, read once per tab every five minutes. */
-function sheetText(path: string, read: (path: string) => Promise<{ text: string; encrypted: boolean } | null>, now: number): Promise<string | null> {
-  const hit = kept.get(path);
+/** The sheet's text, read once per reader every five minutes. */
+function sheetText(path: string, read: SheetRead, now: number): Promise<string | null> {
+  const byPath = kept.get(read) ?? new Map<string, { at: number; text: Promise<string | null> }>();
+  kept.set(read, byPath);
+  const hit = byPath.get(path);
   if (hit !== undefined && now - hit.at < KEEP_MS) return hit.text;
-  const text = read(path)
+  const entry = { at: now, text: Promise.resolve<string | null>(null) };
+  entry.text = read(path)
     .then((body) => (body === null || body.encrypted ? null : body.text))
-    .catch(() => null);
-  kept.set(path, { at: now, text });
-  return text;
+    .catch(() => null)
+    .then((text) => {
+      if (text === null && byPath.get(path) === entry) byPath.delete(path);
+      return text;
+    });
+  byPath.set(path, entry);
+  return entry.text;
 }
 
 /** Forget the kept sheet (tests). */
 export function forgetPrSheet(): void {
-  kept.clear();
+  kept = new WeakMap();
 }
-
-type SheetRead = (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
 
 /** The sheet's index (`sheetIndex`), read once and parsed once; empty until read, and where there is no reader. */
 export function useSheetIndex(read: SheetRead | undefined, dataFolder: string, on = true): ReadonlyMap<string, readonly PrWritten[]> {

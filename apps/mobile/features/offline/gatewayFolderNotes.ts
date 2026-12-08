@@ -17,6 +17,7 @@ import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
 import type { ListNote } from "../console/files/listBlock/model";
 import { tableListNotes, type FolderNotesPage } from "./serverLists";
+import { isSheetPath } from "@context/shared/src/fileKinds.cjs";
 
 /** Long enough for a slow link, short enough that the control plane still answers in good time behind it. */
 export const GATEWAY_FOLDER_NOTES_TIMEOUT_MS = 8_000;
@@ -180,7 +181,8 @@ export async function peekNoteThroughGateway(options: {
   path: string;
   fetchImpl?: typeof fetch;
 }): Promise<{ text: string; encrypted: boolean } | null> {
-  if (!options.path.endsWith(".md")) return null;
+  // A note, or a sheet: the gateway serves a sheet to a peek alone (the Projects panel's pull requests, SUPA-182).
+  if (!options.path.endsWith(".md") && !isSheetPath(options.path)) return null;
   try {
     const note = await readNoteThroughGateway({ url: options.url, token: options.token, path: options.path, peek: true, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
     return note === null ? null : { text: note.text, encrypted: note.encrypted };
