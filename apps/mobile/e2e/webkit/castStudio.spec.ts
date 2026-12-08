@@ -381,3 +381,27 @@ test("a refused share says so, and the take can be tried again", async ({ page, 
   await expect(page.getByTestId("studio-record-problem")).toContainText("choose this tab");
   await expect(page.getByTestId("studio-record-export")).toBeEnabled();
 });
+
+test("on a phone the header keeps Back, the title and Record, and the rest is one menu", async ({ page }) => {
+  // Defect A-B3 (2026-12-07): at 390 the frame, pace and Sounds switches lay on top of each other.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(PAGE);
+  await expect(page.getByTestId("cast-studio")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("studio-back")).toBeVisible();
+  await expect(page.getByTestId("studio-record")).toBeVisible();
+  await expect(page.getByTestId("studio-frame-phone")).toHaveCount(0);
+  await expect(page.getByTestId("studio-pace-slow")).toHaveCount(0);
+  await expect(page.getByTestId("studio-sounds-toggle")).toHaveCount(0);
+  const boxes = await Promise.all(["studio-back", "studio-more", "studio-record"].map((id) => page.getByTestId(id).boundingBox()));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width);
+  expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(390);
+
+  await page.getByTestId("studio-more").click();
+  // A pointer's popover opens the page on hover; a thumb's sheet pushes it on a tap.
+  await page.getByTestId("studio-more-pace").hover();
+  await page.getByTestId("studio-more-pace-slow").click();
+  await page.getByTestId("studio-more").click();
+  await expect(page.getByTestId("studio-more-pace")).toContainText("Slow");
+  await page.getByTestId("studio-more-sounds").click();
+  await expect(page.getByTestId("studio-sounds")).toContainText("Sounds in this scene");
+});
