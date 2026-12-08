@@ -10,7 +10,9 @@
  *   days, then carries the history back toward 90 days, a slice a run, by when they were opened. Kept rows opened before that window that still lack a merge commit are asked for it by number, the oldest 50 a run, until each has one.
  * - `deploys.csv`: one row per production deployment (an environment named production or prod), with its commit,
  *   when it started and finished, how it ended, and `run`: the Actions run that made it, from its status's log link,
- *   or "none" when no Actions run did (another app's deploy). Kept 90 days.
+ *   or "none" when no Actions run did (another app's deploy), its `task`, and for a release deployment (task
+ *   "release", one a release run makes to say what it shipped) its `picks`: the main commits a cherry-picked tree
+ *   carries, from its payload. Kept 90 days.
  * - `workflow-runs.csv`: one row per finished Actions run, with its commit, on the repository's default branch, and every run of its
  *   production deploy workflows on any branch, since a deploy may run on a `prod-deploy/<sha>` branch of its own. Which
  *   workflows deploy to production is read from each repository's own workflow list by name (`githubDeploys.js`), so it
@@ -27,7 +29,10 @@
  * Actions run made. Any job that names an environment makes a deployment there, so a replay, nightly or benchmark
  * workflow that borrows the production environment's secrets is no release (Tex Worker, 2026-12-08: Tex pull requests
  * read live about 10 minutes after merge); a deployment kept before `run` was read is none either, since its deploy
- * run, kept beside it, already counts. It ships the commit it deployed and every commit before it on the default
+ * run, kept beside it, already counts. A release run's head and its job deployments are only main's head when it
+ * was dispatched, which may be ahead of what it shipped, so a run that made a release deployment is read from that
+ * deployment alone: it ships its ref (the target) and every commit before it, or for a fast-lane tree cherry-picked
+ * onto production (Tex, tex#678) exactly its picks and nothing merged before them. It ships the commit it deployed and every commit before it on the default
  * branch. Pull requests are squash-merged, so a release's commit is some pull request's merge commit, and the release
  * ships every pull request merged at or before that one. A release is matched by its commit, never by when it
  * started: a deploy that starts after a merge may still be shipping an older commit (2026-11-26: 104 of 573 pull
@@ -92,8 +97,8 @@ export const GITHUB_SETS = Object.freeze([
     key: "id",
     date: "started",
     keepDays: 90,
-    columns: Object.freeze([text("id"), text("repo"), text("sha"), text("environment"), date("started"), date("finished"), text("status"), text("run")]),
-    added: Object.freeze(["run"]),
+    columns: Object.freeze([text("id"), text("repo"), text("sha"), text("environment"), date("started"), date("finished"), text("status"), text("run"), text("task"), text("picks")]),
+    added: Object.freeze(["run", "task", "picks"]),
   }),
   Object.freeze({
     dataset: "workflow-runs",
@@ -174,6 +179,28 @@ function mergeCommitOf(mergeSha) {
 /** The Actions run a deployment status's log link names (`…/actions/runs/<id>/job/<job>`), or "none". */
 const ACTIONS_RUN = /\/actions\/runs\/(\d+)(?:[/?#]|$)/;
 const runOfStatus = (status) => ACTIONS_RUN.exec(String(status?.logUrl ?? ""))?.[1] ?? "none";
+/** A release deployment's task: one the release run makes itself to say what it shipped (its ref is the target). */
+export const RELEASE_TASK = "release";
+/** The most picks a release deployment's row keeps. */
+export const MAX_PICKS = 20;
+const FULL_SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * The main commits a release deployment's payload says it cherry-picked (`{"picks": [sha, ...]}`), space-separated, or
+ * "" for one that shipped its target in order. Only full lowercase shas are kept; anything else in the payload is not.
+ */
+export function picksOf(payload) {
+  let parsed = payload;
+  if (typeof payload === "string") {
+    try {
+      parsed = JSON.parse(payload);
+    } catch {
+      return "";
+    }
+  }
+  const picks = Array.isArray(parsed?.picks) ? parsed.picks : [];
+  return [...new Set(picks.map((sha) => String(sha).trim().toLowerCase()).filter((sha) => FULL_SHA.test(sha)))].slice(0, MAX_PICKS).join(" ");
+}
 
 export function deployRow(repo, node) {
   if (!node || !Number.isInteger(node.databaseId)) return null;
@@ -190,6 +217,8 @@ export function deployRow(repo, node) {
     finished: ended ? iso(node.latestStatus?.createdAt) : "",
     status: clip(state, 20),
     run: runOfStatus(node.latestStatus),
+    task: clip(node.task, 40),
+    picks: String(node.task ?? "") === RELEASE_TASK ? picksOf(node.payload) : "",
   };
 }
 
@@ -334,7 +363,7 @@ export async function mergeShas({ fetcher, token, repo, numbers }) {
 
 /** Production deployments created since `sinceMs`, newest first. */
 async function deployments({ fetcher, token, repo, sinceMs }) {
-  const query = `query($owner:String!,$name:String!,$envs:[String!],$after:String){repository(owner:$owner,name:$name){deployments(first:100,after:$after,environments:$envs,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId commitOid environment createdAt latestStatus{state createdAt logUrl}} pageInfo{hasNextPage endCursor}}}}`;
+  const query = `query($owner:String!,$name:String!,$envs:[String!],$after:String){repository(owner:$owner,name:$name){deployments(first:100,after:$after,environments:$envs,orderBy:{field:CREATED_AT,direction:DESC}){nodes{databaseId commitOid environment createdAt task payload latestStatus{state createdAt logUrl}} pageInfo{hasNextPage endCursor}}}}`;
   const rows = [];
   let after = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -397,19 +426,30 @@ export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
     if (sha.length === 12 && Number.isFinite(at)) mergedAt.set(`${pull.repo} ${sha}`, at);
   }
   const byRepo = new Map();
-  const add = (repo, sha, started, finished) => {
+  const add = (repo, sha, started, finished, picks = "") => {
     const at = Date.parse(started);
     const done = Date.parse(finished);
     if (!Number.isFinite(at) || !Number.isFinite(done)) return;
     const list = byRepo.get(repo) ?? [];
-    list.push({ started: at, done, finished, ships: mergedAt.get(`${repo} ${short(sha)}`) ?? Number.NaN });
+    const picked = picks === "" ? null : new Set(picks.split(" ").map(short));
+    list.push({ started: at, done, finished, picked, ships: mergedAt.get(`${repo} ${short(sha)}`) ?? Number.NaN });
     byRepo.set(repo, list);
   };
   // A run id is its repository's own: a deployment names a run of the repository it was made in.
-  const releaseRuns = new Set(runs.filter((run) => isRelease(run.workflow)).map((run) => `${run.repo} ${String(run.id).split("/")[0]}`));
-  const released = (deploy) => deploy.run === "none" || releaseRuns.has(`${deploy.repo} ${deploy.run}`);
-  for (const deploy of deploys) if (deploy.status === "success" && released(deploy)) add(deploy.repo, deploy.sha, deploy.started, deploy.finished);
-  for (const run of runs) if (run.conclusion === "success" && isRelease(run.workflow)) add(run.repo, runSha(run), run.started, run.finished);
+  const runKey = (repo, id) => `${repo} ${String(id).split("/")[0]}`;
+  const releaseRuns = new Set(runs.filter((run) => isRelease(run.workflow)).map((run) => runKey(run.repo, run.id)));
+  const released = (deploy) => deploy.run === "none" || releaseRuns.has(runKey(deploy.repo, deploy.run));
+  // A release run that made a release deployment said what it shipped: its ref (the target) or, for a tree, its picks.
+  // Its head commit and its other deployments are only main's head when it was dispatched, so they ship nothing. A
+  // release deployment counts when GitHub has since marked it inactive too, from when it was made (once its deploys
+  // were done): a later deployment to the environment supersedes it, which takes nothing back.
+  const isReleaseDeploy = (deploy) => deploy.task === RELEASE_TASK && deploy.run !== "none" && releaseRuns.has(runKey(deploy.repo, deploy.run)) && ["success", "inactive"].includes(deploy.status);
+  const said = new Set(deploys.filter(isReleaseDeploy).map((deploy) => runKey(deploy.repo, deploy.run)));
+  for (const deploy of deploys) {
+    if (isReleaseDeploy(deploy)) add(deploy.repo, deploy.sha, deploy.started, deploy.started, deploy.picks ?? "");
+    else if (deploy.status === "success" && released(deploy) && !said.has(runKey(deploy.repo, deploy.run))) add(deploy.repo, deploy.sha, deploy.started, deploy.finished);
+  }
+  for (const run of runs) if (run.conclusion === "success" && isRelease(run.workflow) && !said.has(runKey(run.repo, run.id))) add(run.repo, runSha(run), run.started, run.finished);
   for (const list of byRepo.values()) list.sort((a, b) => a.started - b.started);
   const filled = [];
   for (const pull of pulls) {
@@ -418,7 +458,8 @@ export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
     const releases = byRepo.get(pull.repo) ?? [];
     if (pull.deployed !== "" && !(releases.length > 0 && merged >= releases[0].started)) continue;
     let first = null;
-    for (const release of releases) if (release.ships >= merged && (first === null || release.done < first.done)) first = release;
+    const ships = (release) => (release.picked === null ? release.ships >= merged : release.picked.has(short(pull.merge_commit)));
+    for (const release of releases) if (ships(release) && (first === null || release.done < first.done)) first = release;
     if (first && first.finished !== pull.deployed) filled.push({ ...pull, deployed: first.finished });
     // A time no release read accounts for came from one that was none (a replay's deployment): the pull request is not live yet.
     else if (!first && pull.deployed !== "" && short(pull.merge_commit).length === 12) filled.push({ ...pull, deployed: "" });

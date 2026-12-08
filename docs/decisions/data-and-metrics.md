@@ -261,8 +261,17 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   2026-12-08). Other production deploy workflows still count as deploys
   but release nothing alone: Tex's "Deploy Tex Lab Runner (production)" is
   dispatched from main to update its runner only (Tex Worker, 2026-12-08).
-  A time no release read accounts for is emptied once the releases reach
-  back to its merge. A
+  A release run's head and its job deployments are only main's head when it
+  was dispatched, which can be ahead of what it shipped (Tex ships an older
+  target while a behavior change waits on staging, or a fast-lane tree
+  cherry-picked onto production, tex#678). So a release run can make a
+  deployment of its own, task `release`, ref the target, payload
+  `{"picks": [main shas]}` for a tree: Context reads only that deployment
+  for that run, shipping the target's history in order or exactly the picks
+  (`deploys.csv` `task` and `picks`; Tex Worker, 2026-12-08). Context's
+  read-only App reads no commits, so this is how a release names a tree's
+  pull requests. A time no release read accounts for is emptied once the
+  releases reach back to its merge. A
   deployment alone is not enough: GitHub marks every older production
   deployment `inactive`, stamped when it was superseded, so matching only
   `success` gave every pull request the one live deployment and open to live
