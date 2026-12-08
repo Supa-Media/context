@@ -33,8 +33,9 @@
  *    its head ref's name ..." and "an owner installs GitHub: ..." fail.
  * 15. `fillDeployed` counting every successful deployment again (no `run` check): "a replay run's production
  *    deployment on main does not make a pull request live ..." fails.
- * 16. `fillDeployed` counting a run by its workflow's name, not `deploy` "yes", or no longer emptying a time no
- *    release accounts for: the same test fails.
+ * 16. `fillDeployed` counting every `deploy` "yes" run (or its deployment) as a release, not only Deploy to
+ *    Production's, or no longer emptying a time no release accounts for: the same test fails.
+ * 18. `isRelease` matching the release name exactly again: the same test fails (Tex's fast lane).
  * 17. `deployRow` reading the whole log link, not its run id: the same test fails.
  * 12. `withinReach` returning `repos` unfiltered: "a person who reaches one repository of an installation ..." fails,
  *    and "a binding kept before its reach was named ..." fails.
@@ -164,8 +165,17 @@ test("a replay run's production deployment on main does not make a pull request 
   assert.deepEqual(fillDeployed([pull], [replay, release], [replayRun, deployRun]).map((row) => row.deployed), ["2026-12-07T13:15:00Z"], "Deploy to Production's own deployment is the release");
   assert.deepEqual(fillDeployed([pull], [replay], [replayRun, deployRun]).map((row) => row.deployed), ["2026-12-07T13:20:00Z"], "its run alone is too");
   assert.deepEqual(fillDeployed([pull], [{ ...replay, run: "none" }], []).map((row) => row.deployed), ["2026-12-07T10:10:00Z"], "a deployment no Actions run made is still a release");
-  const router = { ...deployRun, id: "8003", workflow: "Deploy Router (production)", finished: "2026-12-07T13:05:00Z" };
-  assert.deepEqual(fillDeployed([pull], [], [router]).map((row) => row.deployed), ["2026-12-07T13:05:00Z"], "any of the repository's production deploy workflows releases");
+  // A runner-only dispatch of another production deploy workflow ships no Worker: neither its run nor its deployment
+  // is a release, though the run still counts as a deploy (`deploy` "yes").
+  const runner = { ...deployRun, id: "8003", workflow: "Deploy Tex Lab Runner (production)", finished: "2026-12-07T13:05:00Z" };
+  assert.deepEqual(fillDeployed([pull], [deployment("9003", "8003", "2026-12-07T13:04:00Z")], [runner]), [], "a runner-only dispatch stamps nothing");
+  // A run-name may extend the release workflow's name: Tex's fast lane is still a release.
+  const fastLane = { ...deployRun, id: "8004", workflow: "Deploy to Production (fast lane)", finished: "2026-12-07T13:10:00Z" };
+  assert.deepEqual(fillDeployed([pull], [deployment("9004", "8004", "2026-12-07T13:08:00Z")], [fastLane]).map((row) => row.deployed), ["2026-12-07T13:08:00Z"], "a fast-lane release's deployment counts");
+  assert.deepEqual(fillDeployed([pull], [], [fastLane]).map((row) => row.deployed), ["2026-12-07T13:10:00Z"], "a fast-lane release's run counts");
+  assert.deepEqual(fillDeployed([pull], [], [{ ...fastLane, workflow: "Deploy to Productions" }]), [], "only the name itself or the name and a space");
+  // A component deploy Deploy to Production calls runs inside the caller's run, so its deployment names the caller.
+  assert.deepEqual(fillDeployed([pull], [{ ...release, environment: "production-router" }], [{ ...deployRun, conclusion: "in_progress" }]).map((row) => row.deployed), ["2026-12-07T13:15:00Z"], "a called component's deployment counts under its caller's run");
   // A pull request the replay already stamped is emptied until the real release ships it.
   const stamped = { ...pull, deployed: "2026-12-07T10:10:00Z" };
   const earlier = { ...deployRun, id: "8000", sha: sha(6), started: "2026-12-07T09:30:00Z", finished: "2026-12-07T09:40:00Z" };
