@@ -138,6 +138,7 @@ export function consoleSyncSheet({
 export function consoleSettings({
   openSettingsSection,
   openSettingsHome,
+  changeUsername = false,
   data,
   checkoutReturn,
   router,
@@ -147,6 +148,8 @@ export function consoleSettings({
   openSettingsSection: ReturnType<typeof settingsFromQuery>;
   /** `?settings=home`: opened plainly, so it starts on the list (`SETTINGS_HOME`). */
   openSettingsHome: boolean;
+  /** `?change=username`: Profile opens on the new-username box. */
+  changeUsername?: boolean;
   data: ConsoleData;
   checkoutReturn: ReturnType<typeof checkoutOutcomeFrom>;
   router: ConsoleRouter;
@@ -181,6 +184,7 @@ export function consoleSettings({
         */
         returned={checkoutReturn}
         startOnList={openSettingsHome}
+        changeUsername={changeUsername}
         onSelect={(next) => router.setParams({ settings: next })}
         /*
           A context switch inside settings is a navigation, because the

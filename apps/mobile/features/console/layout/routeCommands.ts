@@ -6,6 +6,7 @@ import {
   useOptionalLocalSearchParams,
 } from "../../app/useOptionalLocalSearchParams";
 import { resolveContextRoute, settingsFromQuery, type ConsoleRoute } from "../nav";
+import { changeUsernameFromQuery } from "../changeUsernameLink";
 import { settingsHomeFromQuery } from "../settings/sections";
 import { formerHandleRedirect } from "../formerHandles";
 import { trashFromQuery } from "../trash/TrashRouteContext";
@@ -41,6 +42,7 @@ export function useConsoleParams() {
     vault?: string | string[];
     tex?: string | string[];
     mail?: string | string[];
+    change?: string | string[];
   }>();
   const openSettingsSection = settingsFromQuery(settingsParams.settings);
   // Opened plainly (`?settings=home`): the list, with the default section behind it.
@@ -69,7 +71,9 @@ export function useConsoleParams() {
   const mailOpen = mailFromQuery(settingsParams.mail);
   // Tex: the rail's tab, or a phone's Tex page (`aside/texAsk.ts`).
   const texOpen = texFromQuery(settingsParams.tex);
-  return { quickParams, openSettingsSection, openSettingsHome, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
+  // `?change=username`: Profile opens on the new-username box (`changeUsernameLink.ts`).
+  const changeUsername = changeUsernameFromQuery(settingsParams.change);
+  return { quickParams, openSettingsSection, openSettingsHome, changeUsername, checkoutReturn, connectAgent, mapOpen, trashOpen, meetingsOpen, vaultOpen, mailOpen, texOpen };
 }
 
 /**

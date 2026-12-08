@@ -2,6 +2,7 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import { texFromQuery, withTexAsk } from "../../../features/console/aside/texAsk";
 import { useConsoleData } from "../../../features/console/ConsoleDataContext";
 import { landingStep } from "../../../features/console/lastPlace";
+import { withSettingsAsk } from "../../../features/console/changeUsernameLink";
 import { useLastPlace } from "../../../features/console/useLastPlace";
 import { MapPane } from "../../../features/console/panes/MapPane";
 
@@ -58,8 +59,11 @@ export default function ConsoleLanding() {
   */
   const step = landingStep(data.contexts, useLastPlace(), !data.loading);
   // `?tex=1` (tex.lc's sign-in) rides the redirect, so the workspace opens on Tex (`aside/texAsk.ts`).
-  const texAsked = texFromQuery(useLocalSearchParams<{ tex?: string | string[] }>().tex);
+  const asked = useLocalSearchParams<{ tex?: string | string[]; settings?: string | string[]; change?: string | string[] }>();
+  const texAsked = texFromQuery(asked.tex);
+  // `?settings=` (and `change=username`, the link Tex texts) ride the redirect too, so `/console?settings=profile`
+  // opens Settings over the person's own workspace without their handle in the link (`changeUsernameLink.ts`).
   if (step.action === "wait") return null;
-  if (step.action === "redirect") return <Redirect href={texAsked ? withTexAsk(step.href) : step.href} />;
+  if (step.action === "redirect") return <Redirect href={withSettingsAsk(texAsked ? withTexAsk(step.href) : step.href, asked.settings, asked.change)} />;
   return <MapPane data={data} />;
 }
