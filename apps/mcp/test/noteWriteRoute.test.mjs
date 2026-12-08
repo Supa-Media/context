@@ -388,12 +388,11 @@ test("a line saved into a memo by anyone but its area's owner or delegate is ref
   assert.equal(posted.status, 200, JSON.stringify(posted.body));
 }));
 
-// Agent proposals (`src/proposals/`, Steve Jobs 2026-12-05; on for everyone 2026-12-07): an AI client's
-// change to a project's priority waits for a person, while the person's own save through this route lands at once.
-// End to end, so the gate is proven to reach the agent's write (`actorFor` carries the client; `identity.cjs`).
-test("a person's write lands at once while an agent's change to a project's priority is held", { skip }, withBucket(async () => {
+// Agent proposals are gone (Dev, 2026-12-08: "remove the proposal thing"): an AI client's change to a project's
+// priority lands at once, as a person's does. Sabotage: putting a hold back on project fields fails this.
+test("an agent's change to a project's priority lands at once", { skip }, withBucket(async () => {
   const key = "notes/0199a000-0000-7000-8000-000000000009.md";
-  const before = "---\nstatus: to do\npriority: 5\n---\n# Menu\n";
+  const before = "---\nstatus: to do\npriority: p3\n---\n# Menu\n";
   const w = await world({
     rows: [
       { id: "d-projects", path: "projects", kind: "folder", at: 5 },
@@ -406,24 +405,12 @@ test("a person's write lands at once while an agent's change to a project's prio
     const raw = await response.text();
     try { return JSON.parse(raw)?.result ?? JSON.parse(raw); } catch { return raw; }
   };
-  const etagOf = async () => /etag: (\S+)/.exec((await rpc(w.aiToken, "read_note", { path: "projects/menu.md" }))?.content?.[0]?.text ?? "")?.[1];
-  const first = await etagOf();
-  assert.ok(first, "the agent reads the note");
-  const agent = await rpc(w.aiToken, "write_note", { path: "projects/menu.md", content: before.replace("priority: 5", "priority: 1"), expected_etag: first });
-  assert.match(agent?.content?.[0]?.text ?? JSON.stringify(agent), /proposed, waiting for a person: priority 1 \(was 5\)/, JSON.stringify(agent));
-  assert.equal(await stored(w, key), before, "the agent's change is held");
-  const mine = await rpc(w.aiToken, "agent_proposals", {});
-  assert.match(mine?.content?.[0]?.text ?? "", /priority 1 \(was 5\) · waiting for a person/);
-  // The app's own client cannot be reached by the agent's token.
-  const id = /id (p_[a-z0-9]{12})/.exec(agent.content[0].text)[1];
-  assert.equal((await send(w, `/@${SLUG}/files/proposals`, { id, action: "approve" }, w.aiToken)).status, 403);
-  // The person's save of the same field lands at once.
-  const opened = await open(w, "projects/menu.md");
-  assert.equal(opened.status, 200, JSON.stringify(opened.body));
-  const saved = await save(w, { path: "projects/menu.md", text: before.replace("priority: 5", "priority: 2"), expectedEtag: opened.body.etag });
-  assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  assert.match(await stored(w, key), /priority: 2/);
-  // And the person answers the agent's proposal in the app.
-  const answered = await answer(await send(w, `/@${SLUG}/files/proposals`, { id, action: "decline", reason: "set by hand" }));
-  assert.deepEqual([answered.status, answered.body.status, answered.body.proposal.reason], [200, "declined", "set by hand"]);
+  const read = await rpc(w.aiToken, "read_note", { path: "projects/menu.md" });
+  const etag = /etag: (\S+)/.exec(read?.content?.[0]?.text ?? "")?.[1];
+  assert.ok(etag, "the agent reads the note");
+  const agent = await rpc(w.aiToken, "write_note", { path: "projects/menu.md", content: before.replace("priority: p3", "priority: p0"), expected_etag: etag });
+  assert.match(agent?.content?.[0]?.text ?? JSON.stringify(agent), /^written: projects\/menu\.md/, JSON.stringify(agent));
+  assert.match(await stored(w, key), /priority: p0/);
+  // The app's old answering door is gone with the proposals.
+  assert.notEqual((await send(w, `/@${SLUG}/files/proposals`, { export: true })).status, 200);
 }));
