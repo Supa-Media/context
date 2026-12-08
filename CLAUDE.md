@@ -424,6 +424,10 @@ checked is not a guard.**
   entry. A PR that adds an app route adds its line; one that opens the step to
   agents deletes its `cant` entry (decided by the owner, 2026-11-08; moved to
   the contract by the owner, 2026-11-29). Context's CI checks the list.
+- **Nothing new goes in Convex outside sign-in.** New state goes in a Durable
+  Object, R2, Analytics Engine or D1. `scripts/check-convex-scope.mjs` fails a
+  new table, index, function or route not in `apps/convex/scope.json`
+  ([convex-auth-only](./docs/decisions/storage-and-credentials/convex-auth-only.md)).
 - **No handwritten file over 1,000 lines.** Check a file's size before adding
   to it, extract a cohesive responsibility first, and run `pnpm architecture`
   before calling work done. See
