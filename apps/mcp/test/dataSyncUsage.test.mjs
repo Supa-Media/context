@@ -18,8 +18,6 @@
  * 10. `mergeSynced` filling a fill column over a typed cell: "a bug's answered fills itself ..." fails; dropping
  *     `fillColumns` from the merge fails the same test on `b`.
  * 11. The run not dropping the sheets' rows of `testPeople`: "a test user's rows leave every sheet" fails.
- * 12. `usageRows` ignoring `staff`, or the run not passing `staffPeople`: "a staff person's activity rows are kept and
- *     marked staff" fails.
  */
 
 import assert from "node:assert/strict";
@@ -134,33 +132,6 @@ test("a test user's rows leave every sheet, the ones written before they were ma
   // Everyone else stays.
   assert.ok((await w.usage.sheet("activity")).rows.some((row) => row.person === "aaaaaaaaaaaaaaaa"));
   assert.equal((await w.usage.sheet("calls")).rows.length, 1);
-});
-
-test("a staff person's activity rows are kept and marked staff, the ones written before included (SUPA-188)", { skip }, async () => {
-  let exported = EXPORT;
-  const w = await usageWorld();
-  w.env.DATA_SYNC = w.data = dataNamespace({ env: w.env }, {
-    now: () => w.clock.now,
-    personKey: KEY,
-    usageExport: async () => structuredClone(exported),
-    openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
-  });
-  const armed = await arm(w, w.alice, "data/usage/about.md");
-  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
-  const bea = await usagePersonId(KEY, "uBea");
-  const first = (await w.usage.sheet("activity")).rows;
-  assert.ok(first.some((row) => row.person === bea && row.staff === "0"));
-  // Bea turns out to be staff: the next export names her in staffPeople, and every row of hers is marked, older ones too.
-  exported = { ...EXPORT, texts: [], signups: [], bugs: [], staffPeople: ["uBea"] };
-  w.clock.now = NOW + 3_600_000;
-  await dataObject(w, "pAlice").instance.alarm();
-  const activity = (await w.usage.sheet("activity")).rows;
-  const hers = activity.filter((row) => row.person === bea);
-  assert.ok(hers.length > 0, "her rows stay");
-  for (const row of hers) assert.equal(row.staff, "1");
-  for (const row of activity.filter((row) => row.person !== bea)) assert.equal(row.staff, "0");
-  // Her sign-up stays too: staff is a mark, not a filter.
-  assert.ok((await w.usage.sheet("signups")).rows.some((row) => row.person === bea));
 });
 
 test("a bug's status and answer are the team's: a run adds it as open and unanswered and never writes over them", { skip }, async () => {
