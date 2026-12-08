@@ -25,6 +25,17 @@ export function createIdentityMethods({ post }) {
     },
 
     /**
+     * The person's own username, from their own chat with Tex (`gatewayRoutes/accountName.ts`): `{ check }` previews a
+     * change (`{ status, username: { state, wanted, refusal } }`), `{ username }` makes it (`{ status: "done", username }`
+     * or `{ status: "not_changed", refusal }`). Null when nothing answered; a group chat's token is always refused.
+     */
+    async accountUsername(accessToken, request) {
+      const body = typeof request?.username === "string" ? { username: request.username } : { check: String(request?.check ?? "") };
+      const parsed = await post("/gateway/account/name", { accessToken, ...body });
+      return parsed && typeof parsed === "object" && typeof parsed.status === "string" ? parsed : null;
+    },
+
+    /**
      * Whose member card a group chat's turn may read (`agent/memberCards.js`; `lib/texIdentity/cards.ts`): the people
      * the tag's grant was minted for, `[{ handle, workspaceId }]`, on an account holder's own tag only, else `null`.
      */

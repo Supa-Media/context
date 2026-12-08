@@ -35,6 +35,7 @@ import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
 import { toolDataSync } from "./dataSync.js";
 import { toolManageMembers } from "./members.js";
+import { toolManageUsername } from "./username.js";
 import { toolSetArea } from "./notes/setArea.js";
 import { toolRedactNote } from "./notes/redact.js";
 import { toolPairDevice } from "./pairDevice.js";
@@ -384,6 +385,9 @@ async function runTool(name, args, store, scope, options = {}) {
     case "manage_members":
       // The routed caller's session, for this turn's egress ledger (`tools/session.js`), as `data_sync` gets it.
       return toolManageMembers(store, args, options.session);
+    case "manage_username":
+      // The routed caller's session too: its client, its ledger and whether this is an approved replay.
+      return toolManageUsername(store, args, options.session);
     case "dream_now":
       return toolDreamNow(store, scope);
     case "run_model":

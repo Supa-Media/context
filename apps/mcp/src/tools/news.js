@@ -40,6 +40,7 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  * @type {ReadonlyArray<{date: string, text: string, newTool?: true}>}
  */
 export const TOOL_NEWS = Object.freeze([
+  { date: "2026-12-08", newTool: true, text: "manage action username (args { new, dry_run? }) changes the person's own username from their own chat with Tex, never a group chat. It waits for their yes, which names the old name, the new one and the changes left; twice in a lifetime, and the old name stays theirs and keeps working. A taken or reserved name, or a third change, is refused in words." },
   { date: "2026-12-08", text: "The id is what makes a project: a note (or a folder's front note) whose front matter holds id: SUPA-12 is a project wherever it sits, and fetch \"SUPA-12\", the Projects List and rows: projects lists read only that. Leave an id: line blank in any note and the save fills it; manage project_ids { path } does the same for one note. A copied id is replaced with a new one. The project panel lists its pull requests from data/github/pull-requests.csv's project column." },
   { date: "2026-12-08", text: "Agent proposals are gone: a change to a project's priority, owner, status or area lands at once again, the agent_proposals tool, fetch \"proposals:\" and write action withdraw no longer exist. A project's priority is p0 to p4 (p0 the most urgent), never a rank number." },
   { date: "2026-12-07", newTool: true, text: "Every project now has a stable id in its note's front matter (id: SUPA-12: the workspace's name and a number that never changes). Context gives a new project its id when its note is saved and keeps it through every rewrite, move and archive; fetch \"SUPA-12\" reads that project. manage action project_ids (owner only; args { dry_run? }) numbers every project made before, oldest first, writing only the id line." },
@@ -642,7 +643,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "08b5c5b0";
+export const TOOL_SHAPE = "5989d3f4";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

@@ -974,6 +974,7 @@ export function createControlPlaneStub(options = {}) {
     calendarCalls: calendar.calls,
     googleChat,
     workspaceSetupCalls: workspaceSetup.calls,
+    usernameStates: workspaceSetup.usernames,
     /** A pending invitation `userId` can answer through `manage join`. */
     addInvitation: workspaceSetup.invite,
     accessTokens,

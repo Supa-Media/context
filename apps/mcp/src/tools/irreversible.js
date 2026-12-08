@@ -4,7 +4,9 @@
  * copy): claiming a workspace's @handle, which is never freed (Dev2,
  * 2026-10-17), and inviting people, because the invitation email cannot be
  * unsent (the owner, 2026-10-20;
- * docs/decisions/gateway-protocol/workspace-setup.md).
+ * docs/decisions/gateway-protocol/workspace-setup.md), and changing a
+ * username, which spends one of two changes in a lifetime (Sayo, 2026-12-08;
+ * `username.js`).
  *
  * `irreversibleOf` answers what the approval says and why it is asked, or null
  * for every other call. A dry run claims nothing and is never held. Every
@@ -16,12 +18,14 @@ import { describeInvitations, invitationsOf } from "./workspaces.js";
 import { slackHeldSummary } from "./connectors.js";
 import { appHeldSummary } from "./apps.js";
 import { answerArgsOf, closesWithoutText } from "./answerReport.js";
+import { usernameHeldSummary } from "./username.js";
 
 const HANDLE_IS_PERMANENT = "a @handle, once claimed, is never given back";
 const EMAIL_IS_SENT = "an invitation is emailed and cannot be unsent";
 const SLACK_IS_READ = "people in Slack read a message the moment it lands";
 const APP_CHANGES = "a change in another app happens there, where Context cannot undo it";
 const TEXT_IS_SENT = "a text cannot be unsent";
+const USERNAME_COUNTS = "a username changes only twice in a lifetime, and a change is never given back";
 
 function slugOf(args) {
   return typeof args.slug === "string" ? args.slug.trim().replace(/^@/, "").toLowerCase() : "";
@@ -38,10 +42,16 @@ function invitedClause(people) {
  * `{ audience, permanent, summary, because, detail? }` for a call that waits, or null; `detail` is what the person
  * reads in full before a yes when the summary cannot hold it (an answer's reply, word for word).
  * `into` is the addressed workspace's @name, for an invite into one that exists;
- * `slack` is where a Slack post goes, by name (`slackPlace`).
+ * `slack` is where a Slack post goes, by name (`slackPlace`);
+ * `username` is what a username change would do (`usernameHoldFacts`), or null when nothing is held.
  */
-export function irreversibleOf(name, args, { into = null, slack = null } = {}) {
+export function irreversibleOf(name, args, { into = null, slack = null, username = null } = {}) {
   const a = args && typeof args === "object" ? args : {};
+  if (name === "manage_username") {
+    // A dry run changes nothing; a change the control plane or the tool refuses runs, and is refused in words.
+    if (a.dry_run === true || username === null) return null;
+    return { audience: "private", permanent: true, summary: oneLine(usernameHeldSummary(username)), because: USERNAME_COUNTS };
+  }
   if (name === "create_workspace") {
     if (a.dry_run === true) return null;
     const invited = invitedClause(a.invite);

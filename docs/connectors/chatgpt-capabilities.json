@@ -83,6 +83,7 @@
     "mail_archive",
     "data_sync",
     "manage_members",
+    "manage_username",
     "pair_device",
     "tex_line",
     "set_area",
@@ -316,6 +317,12 @@
       "capability": "manage.members",
       "tools": [
         "manage_members"
+      ]
+    },
+    {
+      "capability": "manage.username",
+      "tools": [
+        "manage_username"
       ]
     },
     {
