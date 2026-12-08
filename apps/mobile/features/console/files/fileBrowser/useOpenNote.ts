@@ -212,6 +212,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         */
         const source = offline.serverPathOf(path);
         const relabel = (read: OpenNote): OpenNote => (read.path === path ? read : { ...read, path });
+        let forwardedTo: string | null = null;
         let note: OpenNote | null = null;
         let fromCache = false;
         let notice: string | undefined;
@@ -286,7 +287,12 @@ export function useOpenNote(deps: OpenNoteDeps) {
           try {
             const read = ledgerReads.current!.newest(reading, quick.kind === "value" ? quick.value : await reading);
             offline.rememberNote(read);
-            note = relabel(read);
+            // A link to a note's old name, forwarded by the move ledger: it opens at the new name (phone audit
+            // N-H4). Relabelled, it sat under a gone path and fell back to a folder list. Not for an unsent rename.
+            if (early === null && carriedFrom === undefined && source === path && read.path !== path && read.path !== "") {
+              forwardedTo = read.path;
+              note = read;
+            } else note = relabel(read);
             if (early !== null) {
               if (openRun.current !== mine) return;
               const shown = editorRef.current;
@@ -359,8 +365,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
           ? undefined
           : restoreFor({
               note,
-              pending: offline.pendingFor(path),
-              draft: await offline.savedDraft(path),
+              pending: offline.pendingFor(forwardedTo ?? path),
+              draft: await offline.savedDraft(forwardedTo ?? path),
             });
         if (note.encrypted === true) {
           offline.dropQueued(path);
@@ -372,6 +378,8 @@ export function useOpenNote(deps: OpenNoteDeps) {
         if (openRun.current !== mine) return;
         const carried = carriedDraft(carriedFrom, note);
         dispatch({ type: "opened", note, fromCache, notice, restored: restored ?? carried });
+        // Not a navigation: the address is corrected in place (`noteAddress.ts`, a `replace`), so Back never returns to the dead name.
+        if (forwardedTo !== null) setSelectedPath(forwardedTo);
         trackEvent("note_opened", { cached: fromCache });
         if (restored === undefined && carried !== undefined) autosave.edited(path);
       } finally {
