@@ -614,3 +614,55 @@ test("missing onboarding sheets are skipped and said so; the others still fill",
   assert.match(armed.body.last.said, /rungs\.csv is missing, so rungs weren't written\./);
   assert.equal((await w.usage.sheet("calls")).rows.length, 1);
 });
+
+/** A calls.csv text of `count` rows, each `ageDays` old. */
+function callsSheet(count, ageDays) {
+  const at = new Date(NOW - ageDays * DAY).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const lines = ["id,at,tool,ms,ok,client,weight"];
+  for (let i = 0; i < count; i += 1) lines.push(`${NOW - ageDays * DAY}:orient:${i},${at},orient,${i},1,Claude,1`);
+  return `${lines.join("\n")}\n`;
+}
+
+test("a calls sheet past the 50,000-row cap is held back and named; bug-reports.csv still fills and its routing runs", { skip }, async () => {
+  // 2026-12-04 to 12-08: calls.csv passed the cap, and the run stopped at it, so bug-reports.csv (after it) and the
+  // routing of its asks wrote nothing for four days.
+  const w = await usageWorld();
+  w.env.CONTEXT_BUG_ROUTING = "on";
+  // The workspace object's plan, recorded: what reaches it is what the routing read from bug-reports.csv.
+  const planned = [];
+  for (const { store } of w.ns.objects.values()) {
+    store.bugRoutes = {
+      plan: (fields) => (planned.push(fields), { served: true, lines: [], answered: [] }),
+      failed: () => ({ ok: true }),
+    };
+  }
+  await w.alice.bucket.put(`files/${w.usage.ids.calls}.csv`, callsSheet(50_000, 1));
+  const logged = [];
+  const log = console.log;
+  console.log = (line, ...rest) => {
+    logged.push(String(line));
+    log(line, ...rest);
+  };
+  let armed;
+  try {
+    armed = await arm(w, w.alice, "data/usage/about.md");
+  } finally {
+    console.log = log;
+  }
+  assert.equal(armed.body.last.outcome, "failed", JSON.stringify(armed.body.last));
+  assert.match(armed.body.last.said, /The other sheets were written, but data\/usage\/calls\.csv would pass 50,000 rows, so nothing was written\./);
+  assert.equal((await w.usage.sheet("calls")).rows.length, 50_000, "the held-back sheet is left as it was, never cut short");
+  assert.deepEqual((await w.usage.sheet("bugs")).rows.map((row) => row.reference), ["a".repeat(32), "b".repeat(32)]);
+  assert.equal((await w.usage.sheet("rungs")).rows.length, 1, "a sheet after it is written too");
+  assert.deepEqual(planned.flatMap((fields) => fields.reports.map((report) => report.ref)), ["a".repeat(32), "b".repeat(32)], "the bug reports' routing still ran");
+  assert.ok(logged.some((line) => /"event":"bug_routing_done"/.test(line)), logged.join("\n"));
+});
+
+test("calls.csv keeps 8 days, so a sheet the old 14 days filled past the cap fits again", { skip }, async () => {
+  assert.equal(USAGE_SHEETS.calls.keepDays, 8);
+  const w = await usageWorld();
+  await w.alice.bucket.put(`files/${w.usage.ids.calls}.csv`, callsSheet(50_000, 10));
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body.last));
+  assert.deepEqual((await w.usage.sheet("calls")).rows.map((row) => row.tool), ["orient"], "rows older than 8 days age out; this run's row is kept");
+});
