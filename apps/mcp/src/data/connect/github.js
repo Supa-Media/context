@@ -22,8 +22,8 @@
  *   are that count `and refused != yes`, and refused ones a count of their own `where refused = yes`. Kept 30 days: a busy repository runs thousands a week.
  *
  * `deployed` is when the first production release that ships the pull request's merge finished successfully, so
- * "open to live" is `deployed - opened`. A release is a successful run of one of the repository's production deploy
- * workflows (`deploy` "yes"), or a deployment GitHub still says succeeded that one of those runs made, or that no
+ * "open to live" is `deployed - opened`. A release is a successful run of the top-level release workflow
+ * (`RELEASE_WORKFLOW_NAMES`), or a deployment GitHub still says succeeded that one of its runs made, or that no
  * Actions run made. Any job that names an environment makes a deployment there, so a replay, nightly or benchmark
  * workflow that borrows the production environment's secrets is no release (Tex Worker, 2026-12-08: Tex pull requests
  * read live about 10 minutes after merge); a deployment kept before `run` was read is none either, since its deploy
@@ -61,6 +61,14 @@ export const MAX_REPOS = 10;
 export const MERGE_BACKFILL_PER_RUN = 50;
 const MAX_PAGES = 10;
 const PRODUCTION = ["production", "Production", "prod", "Prod"];
+/**
+ * The top-level release workflow, by the name a run row keeps: its successful run, or a deployment one of its jobs
+ * made, fills a pull request's `deployed`. Other production deploy workflows (`deploy` "yes") are counted as deploys
+ * but release nothing alone: Tex's "Deploy Tex Lab Runner (production)" is dispatched from main to update its runner
+ * only and ships no Worker (Tex Worker, 2026-12-08). A component deploy Deploy to Production calls runs inside the
+ * caller's run, so its deployment names the caller's run id and counts.
+ */
+const RELEASE_WORKFLOW_NAMES = new Set(["Deploy to Production"]);
 /** The branch a deploy runs on names its commit, so a run kept before `sha` was read still says what it shipped. */
 const DEPLOY_BRANCH = "prod-deploy/";
 
@@ -374,7 +382,7 @@ const runSha = (run) => run.sha || (String(run.branch ?? "").startsWith(DEPLOY_B
  * `deployed` for each merged pull request: when the first production release of its repository that ships its merge
  * finished. A release ships a pull request when its commit is the merge commit of one merged at or after it (`known`
  * holds every pull request whose merge commit places a release; by default `pulls`). A release is a successful run of
- * a production deploy workflow (`deploy` "yes"), or a deployment still marked success that such a run made, or that
+ * the release workflow (`RELEASE_WORKFLOW_NAMES`), or a deployment still marked success that such a run made, or that
  * no Actions run made (`run` "none"). A row that already has a time is checked again once the releases read reach
  * back to its merge, so a time filled wrong is corrected, and emptied when no release ships its known merge commit;
  * one merged before them keeps what it had. Answers the rows it filled or changed.
@@ -396,10 +404,10 @@ export function fillDeployed(pulls, deploys, runs = [], known = pulls) {
     byRepo.set(repo, list);
   };
   // A run id is its repository's own: a deployment names a run of the repository it was made in.
-  const deployRuns = new Set(runs.filter((run) => run.deploy === "yes").map((run) => `${run.repo} ${String(run.id).split("/")[0]}`));
-  const released = (deploy) => deploy.run === "none" || deployRuns.has(`${deploy.repo} ${deploy.run}`);
+  const releaseRuns = new Set(runs.filter((run) => RELEASE_WORKFLOW_NAMES.has(run.workflow)).map((run) => `${run.repo} ${String(run.id).split("/")[0]}`));
+  const released = (deploy) => deploy.run === "none" || releaseRuns.has(`${deploy.repo} ${deploy.run}`);
   for (const deploy of deploys) if (deploy.status === "success" && released(deploy)) add(deploy.repo, deploy.sha, deploy.started, deploy.finished);
-  for (const run of runs) if (run.conclusion === "success" && run.deploy === "yes") add(run.repo, runSha(run), run.started, run.finished);
+  for (const run of runs) if (run.conclusion === "success" && RELEASE_WORKFLOW_NAMES.has(run.workflow)) add(run.repo, runSha(run), run.started, run.finished);
   for (const list of byRepo.values()) list.sort((a, b) => a.started - b.started);
   const filled = [];
   for (const pull of pulls) {
