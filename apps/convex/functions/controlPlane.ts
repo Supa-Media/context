@@ -48,6 +48,7 @@ import { audienceOfNames } from "./lib/pinnedReaders";
 import { readsAsChat } from "./lib/nodes/chatFolders";
 import { TEX_SETUP_CLIENTS } from "./lib/texSetupRead";
 import { flagsFor } from "./lib/featureFlags";
+import { stagingChatHomeFor } from "./lib/stagingChat";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, internalQuery } from "../_generated/server";
@@ -105,12 +106,16 @@ export const resolveGatewaySession = internalQuery({
     touchDue: v.boolean(),
     flags: v.array(v.string()),
     remember: v.union(v.null(), v.object(grantCache.rememberGrantResolveArgs)),
+    // A staging persona's group grant on a staging-only chat: that chat's home (`lib/stagingChat.ts`). Null for anyone else.
+    stagingChat: v.union(v.null(), v.object({ workspaceId: v.string(), chatHome: v.string() })),
   }),
   handler: async (ctx, args) => {
     const answer = await session.resolveGatewaySessionHandler(ctx, args);
     // The acting person's feature flags, in the same read, for a person their object does not answer for yet
     // (`flagObjects.ts`; one whose object does gets them there).
-    return { ...answer, flags: answer.session === null ? [] : await flagsFor(ctx, answer.session.actorUserId) };
+    if (answer.session === null) return { ...answer, flags: [], stagingChat: null };
+    const stagingChat = await stagingChatHomeFor(ctx, answer.session.texChatId, answer.session.actorUserId);
+    return { ...answer, flags: await flagsFor(ctx, answer.session.actorUserId), stagingChat };
   },
 });
 

@@ -2,11 +2,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { asUser, createUser, createWorkspace, gatewayPost } from "./fixtures.helpers";
 import { migrate, pinnedWorld, type PinnedWorld } from "./pinnedReaders.helpers";
-import { stagingChatRowHolds } from "../functions/textGroupsStaging";
+import { stagingChatRowHolds } from "../functions/lib/stagingChat";
 
 /**
  * THE CONTROL PLANE'S WORD THAT A GROUP CHAT IS STAGING-ONLY (Sayo via Billy, 2026-12-06, six conditions;
- * `functions/textGroupsStaging.ts` `stagingChatHolds`, `lib/gatewayRoutes/sessions.ts`). `GatewayStaging` admits a group
+ * `functions/lib/stagingChat.ts`, read in `controlPlane.resolveGatewaySession`). `GatewayStaging` admits a group
  * grant only on this word (`apps/mcp/src/http/stagingGroup.js`). Fake values only.
  *
  * ## Sabotage record (2026-12-07; each applied, the named test seen failing, reverted)
