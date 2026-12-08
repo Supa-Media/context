@@ -9,8 +9,6 @@ import {
   objectMove,
   objectRestore,
   objectTrash,
-  sendGatewayOp,
-  type ObjectAnswer,
   type ObjectCopyBody,
   type ObjectDuplicateBody,
   type ObjectMoveBody,
@@ -48,9 +46,6 @@ export function useObjectMoves(slugOf: (workspaceId: string) => string | null = 
       duplicate: (workspaceId: string, body: ObjectDuplicateBody): Promise<ObjectMoved | null> => objectDuplicate(target(workspaceId), body),
       visibility: (workspaceId: string, body: ObjectVisibilityBody): Promise<ObjectVisibility | null> =>
         objectNoteVisibility(target(workspaceId), body),
-      // Every agent proposal the person can see, for Download as folders (`proposalsDownload.ts`).
-      proposalsForExport: (workspaceId: string): Promise<ObjectAnswer | null> =>
-        sendGatewayOp(target(workspaceId), "/files/proposals", { export: true }),
     };
   }, [mintGrant, origin, slugOf]);
 }

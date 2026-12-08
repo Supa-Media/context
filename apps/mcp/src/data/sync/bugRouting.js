@@ -39,7 +39,7 @@ async function textOf(object) {
  * The mailbox note a line goes to, made if it is not there yet, then the line appended to it as a mail line. → true
  * when the line is written, false otherwise (the caller hands it back to the object).
  */
-async function appendRoutedLine({ client, store, workspaceId, armedBy, reader, line, now }) {
+export async function appendRoutedLine({ client, store, workspaceId, armedBy, reader, line, now }) {
   try {
     const found = (await client.rows.lookup({ paths: [line.path], ...reader }))?.rows?.[0] ?? null;
     let key = found?.found === true && typeof found.key === "string" ? found.key : null;

@@ -14,12 +14,15 @@ export function createBotMailMethods({ post }) {
      * routine that came due (`workspaceStore/areaRoutines.js`), whose `note` is the routine note; `"comment"` for a comment
      * that tagged the bot, with its `thread`; mail otherwise.
      */
-    async botMail(workspaceId, { bot, area, note, from, type, thread, topic, comment }) {
+    async botMail(workspaceId, { bot, area, note, from, type, thread, topic, comment, form, csv, rows, kinds, batched }) {
       // A wake (`workspaceStore/botWake.js`) names the bot only: asks wait for it unread.
       if (type === "wake") return await post("/gateway/bots/mail", { workspaceId, bot, type }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
       // A comment that tagged the bot (`workspaceStore/commentTags.js`) names its comment thread, and the comment's key,
       // which the webhook call carries as its idempotency key so a retry is recognised as the same comment.
       if (type === "comment") return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, type, thread, ...(typeof comment === "string" && comment !== "" ? { comment } : {}) }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
+      // A form whose playbook names the bot as its handler (`workspaceStore/formRows.js`): the form, its sheet and the
+      // row ids that arrived, never a value.
+      if (type === "form") return await post("/gateway/bots/mail", { workspaceId, bot, area: "", note, from: "form", type, form, csv, rows, kinds, batched: batched === true }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });
       // A mail line's thread and topic ride along (`projects/mail-threading`): a topic is a few words its sender chose.
       const threaded = type !== "routine" && typeof thread === "string" ? { thread, ...(typeof topic === "string" ? { topic } : {}) } : {};
       return await post("/gateway/bots/mail", { workspaceId, bot, area, note, from, ...(type === "routine" ? { type } : {}), ...threaded }, { timeoutMs: BOT_MAIL_TIMEOUT_MS });

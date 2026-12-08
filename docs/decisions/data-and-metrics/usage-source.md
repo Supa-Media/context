@@ -34,8 +34,30 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `tex-replies.csv` (one row per answered text with the seconds to its first
   bubble, and one per text a turn failed to answer; 30 days) and `calls.csv`
   (one row per sampled MCP tool call: tool, ms, ok, the client's product name
-  and Analytics Engine's sample weight; **14 days, not the plan's 30**: about
-  2,600 calls on a busy day would take 30 days past a sheet's 50,000 rows).
+  and Analytics Engine's sample weight; **8 days, not the plan's 30**: its
+  metrics read the last 7, and at 14 it passed a sheet's 50,000 rows on
+  2026-12-04; the cap holds a sheet back whole, never cut short, so the
+  window is what keeps it under; Tex Worker, 2026-12-08).
+- **One sheet past the cap holds back only itself** (2026-12-08): the run
+  still writes every sheet that fits, routes the bug reports, and answers
+  failed naming the sheet it held back. Before, the first refusal stopped the
+  run, and from 2026-12-04 to 12-08 `calls.csv` kept every sheet after it,
+  `bug-reports.csv` and its routing included, from being written.
+- **A run reads back over what the sync missed** (2026-12-08): two days
+  once the sheets have rows, or further, from the earliest of the last good
+  sync, `activity.csv`'s newest day, and the day before the latest run of
+  days it has no rows for (so a gap is still found after a good run has
+  written past it), never more than 30 days. Reading two days alone left the
+  rows of 2026-12-04 to 12-06 unwritten for good.
+- **A stuck sync tells a person** (2026-12-08): the second failed run in a
+  row mails the holder of `bug_area` (or the nearest holder above it) one
+  note through bug routing's mailbox (`src/data/sync/usageAlert.js`); a run
+  after that which still fails sends nothing more, and a good run starts the
+  count again. Off with bug routing. From 2026-12-04 to 12-08 the sync failed
+  every hour and only its page said so.
+- **Test users are left out** (Dev, 2026-12-07): the export names them only in `testPeople`, and the run drops every
+  row of theirs from every sheet, older rows included
+  ([test-users](../app-and-console/test-users.md)).
 - **Where each fact comes from, and nothing new where something exists.**
   Texted: a person's own 1:1 texts, already `agentTurnMarks` in their personal
   workspace (a group's turn runs on its sponsor's grant, so it can't say who
@@ -147,8 +169,7 @@ owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs
   beside the other sheets, so it inherits every check above: the named
   workspace only, armed by an owner, owners only by both renderings,
   re-checked every run, and no sealed folder. Columns: `id`, `at`, `tool`,
-  `action`, `ok`, `cause`, `client`, `surface`, `weight`; 14 days, as
-  `calls.csv` keeps.
+  `action`, `ok`, `cause`, `client`, `surface`, `weight`; 14 days.
 - **Which calls.** Every `send` action but `notify`, by its v2 name or its
   legacy tool name (the catalog in `apps/mcp/src/mcp/connectorCalls.js`); not
   fetch, write, search or orient. From an AI client (`surface` mcp) and from

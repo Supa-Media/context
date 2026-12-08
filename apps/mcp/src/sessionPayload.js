@@ -147,10 +147,22 @@ export function normalizeSession(raw) {
     // The control plane's word that this person is Tex's staging test account (`apps/convex/.../gatewayRoutes/sessions.ts`):
     // only `true` counts. Read by the staging doors alone (`http/stagingPersona.js`), which refuse a session without it.
     ...(raw.texLivePersona === true ? { texLivePersona: true } : {}),
+    // And its word that this group chat is staging Tex's simulated chat, as that chat's own home (`gatewayRoutes/sessions.ts`):
+    // only beside a chat, and only whole. Read by `GatewayStaging` alone (`http/stagingGroup.js`), which admits a group
+    // grant reaching that one home and refuses one without it.
+    ...(texChatId !== null && stagingChatOf(raw.texStagingChat) !== null ? { texStagingChat: stagingChatOf(raw.texStagingChat) } : {}),
     // Who is texting, as their person object keeps it (`personTexting.js`): only on a text's session, and only an
     // object. It decides nothing; it is what Tex is told about them (`agent/identity.js`).
     ...(clientId === TEXTS_CLIENT && raw.texterIdentity !== null && typeof raw.texterIdentity === "object" && !Array.isArray(raw.texterIdentity) ? { texterIdentity: raw.texterIdentity } : {}),
   };
+}
+
+/** The staging-only chat's home, `{ workspaceId, chatHome }`, frozen; anything else is null. */
+function stagingChatOf(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const { workspaceId, chatHome } = value;
+  if (typeof workspaceId !== "string" || workspaceId === "" || typeof chatHome !== "string" || !CHAT_HOME_PATTERN.test(chatHome)) return null;
+  return Object.freeze({ workspaceId, chatHome });
 }
 
 /** A well-formed list of flag ids, or none. */

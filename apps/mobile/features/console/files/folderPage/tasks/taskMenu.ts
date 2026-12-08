@@ -14,7 +14,7 @@
  * task holding subtasks cannot be made a subtask, a project whose status
  * list has no backlog word has no Move to Backlog, and a page nobody can
  * write to gets no menu at all (the caller never opens one). The words are
- * the owner's: Urgent to Low, never `p0`; a due date as "Today".
+ * the owner's: P0 to P4; a due date as "Today".
  *
  * An id is its action and its argument, `status:to do`, parsed back by
  * `taskMenuAction` — a path or a word may hold a colon, so only the first

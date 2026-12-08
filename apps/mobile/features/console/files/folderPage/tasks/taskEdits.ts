@@ -8,7 +8,7 @@
  * task (a note, or a folder's front note), carrying what the keys held before
  * so its undo writes them back — never a guess at a default. A change that
  * would write what is already there is refused before anything is sent, so a
- * selection of five where two already say Urgent writes three notes and says
+ * selection of five where two already say P0 writes three notes and says
  * so, rather than rewriting two to themselves.
  */
 

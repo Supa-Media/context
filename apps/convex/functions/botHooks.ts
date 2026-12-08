@@ -337,7 +337,7 @@ export const authorizeObjectMail = internalMutation({
     area: v.string(),
     note: v.string(),
     from: v.string(),
-    type: v.optional(v.union(v.literal("mail"), v.literal("routine"), v.literal("comment"), v.literal("wake"))),
+    type: v.optional(v.union(v.literal("mail"), v.literal("routine"), v.literal("comment"), v.literal("wake"), v.literal("form"))),
     thread: v.optional(v.string()),
   },
   returns: v.union(v.null(), v.object({ workspaceId: v.id("workspaces"), workspace: v.string() })),
@@ -346,6 +346,12 @@ export const authorizeObjectMail = internalMutation({
     if (workspaceId === null || !NAME.test(args.bot) || !WHO.test(args.from)) return null;
     // A wake (`apps/mcp/src/workspaceStore/botWake.js`) names no note: only the bot, from Context itself.
     if (args.type === "wake") return args.area === "" && args.note === "" && args.from === "context" ? await clearHookCall(ctx, workspaceId, args.bot) : null;
+    // A form's new answers (`apps/mcp/src/workspaceStore/formRows.js`) name the form's playbook, nothing else: the route
+    // (`lib/gatewayRoutes/botMail.ts`) has already held the form, sheet and row ids to their shapes.
+    if (args.type === "form") {
+      if (args.area !== "" || args.from !== "form" || !/^forms\/[^/]{1,120}\/[^/]{1,120}\.playbook\.md$/.test(args.note) || args.note.includes("..")) return null;
+      return await clearHookCall(ctx, workspaceId, args.bot);
+    }
     // A comment that tagged the bot (`apps/mcp/src/workspaceStore/commentTags.js`) is on any note: a Markdown path and
     // a thread id as the comments format writes them (`comments.cjs`), never an area's folder.
     if (args.type === "comment") {
@@ -466,7 +472,7 @@ export const callBotHook = internalAction({
     /** Who asked for a test; absent for mail and a routine, which the workspace's own object noticed. */
     actorUserId: v.optional(v.id("users")),
     payload: v.object({
-      type: v.union(v.literal("test"), v.literal("mail"), v.literal("routine"), v.literal("comment"), v.literal("wake")),
+      type: v.union(v.literal("test"), v.literal("mail"), v.literal("routine"), v.literal("comment"), v.literal("wake"), v.literal("form")),
       workspace: v.string(),
       bot: v.string(),
       from: v.string(),
@@ -477,6 +483,12 @@ export const callBotHook = internalAction({
       topic: v.optional(v.string()),
       /** A comment call's comment key, sent again as `Idempotency-Key` on every attempt of this call. */
       comment_id: v.optional(v.string()),
+      /** A form call's form note, answers sheet, row ids and how each arrived; never a value. */
+      form: v.optional(v.string()),
+      csv: v.optional(v.string()),
+      rows: v.optional(v.array(v.string())),
+      kinds: v.optional(v.array(v.union(v.literal("added"), v.literal("changed")))),
+      batched: v.optional(v.boolean()),
     }),
   },
   returns: outcome,
@@ -515,6 +527,8 @@ export const callBotHook = internalAction({
         // A comment call names its comment, the same on a retry, so a receiver can drop a second delivery.
         const commentId = typeof args.payload.comment_id === "string" && args.payload.comment_id !== "" ? args.payload.comment_id : null;
         if (commentId !== null) headers["idempotency-key"] = `comment:${commentId}`;
+        // A form call names its sheet and rows, the same on a retry, so a receiver can drop a second delivery.
+        if (args.payload.type === "form" && Array.isArray(args.payload.rows)) headers["idempotency-key"] = `form:${args.payload.csv ?? ""}:${args.payload.rows.join(",")}`.slice(0, 200);
         if (header !== null) headers[header.name] = header.value;
         status = await post(url.href, { method: "POST", headers, body });
         if (status !== 0 && status < 500) break;

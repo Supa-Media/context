@@ -5,13 +5,13 @@
 Dev2, 2026-12-06, of the live Projects page beside the mock they approved:
 "the project page looks nothing like the mock, I was promised, fix this".
 
-The ranked List of a projects folder (`folderPage/projects/RankedList.tsx`) is
+The List of a projects folder (`folderPage/projects/RankedList.tsx`) is
 drawn as that mock:
 
 - **Count chips** over the list: active, in progress, to do, need attention,
-  not ranked. Each one filters the list; the chosen one is filled.
-- **One compact row per project**, 36 high with a hairline under it: its rank
-  ("#3", a dash with none), its status mark, its **short name**, then the
+  no priority. Each one filters the list; the chosen one is filled.
+- **One compact row per project**, 36 high with a hairline under it: its
+  priority ("P1", a dash with none; see below), its status mark, its **short name**, then the
   columns Health, Owner, Done (a bar and its percent), Updated ("today",
   "3d") and Links (the pull requests its `prs:` line names).
 - **The short name** is the project's `name:` line, else its folder's name in
@@ -31,28 +31,75 @@ drawn as that mock:
 The Mock Verifier scored the live page 54 of 100 against the approved mock
 (85 ships), so the page follows the mock where it had drifted:
 
-- **Phone rows are one line**, the mock's rank, name, face, bar and percent:
+- **Phone rows are one line**, the mock's priority, name, face, bar and percent:
   the status ring gives its slot to a health dot, drawn only for a row that
   needs a look (Steve Jobs's review of the mock, 2026-12-05), so a name of
   about 22 characters fits at 390. A finished project carries no health.
 - **Group heads** are the mock's small capitals ("RANKED · 7"); count chips
   and health are the shared `Pill` (`selected` for the picked chip, `flat` for
   a row's tag).
-- **The panel** reads in the mock's order: Rank, Owner, Status, Done, Updated,
+- **The panel** reads in the mock's order: Priority, Owner, Status, Done, Updated,
   the latest update, "Pull requests · live state" with each title and state,
-  "Mail and chat" (a `threads:` line) and "Notes in this folder". Moving the
-  rank, Area, Estimate, Tags, Due and subtasks wait under More. On a phone the
+  "Mail and chat" (a `threads:` line) and "Notes in this folder". Area, Estimate, Tags, Due and subtasks wait under More. On a phone the
   panel is the whole page with one way back.
-- **The desktop panel is a column of the page** beside the ranked List: no
+- **The desktop panel is a column of the page** beside the List: no
   card, one hairline rule at its left (`PanelBeside` `flush`). Lying over the
   list on a narrow window it is still a card, lifted off the list.
-- **PR state stays staff-first** behind `projects.pr-state`: most project
-  repositories are private, where GitHub's state reads "unknown", so it waits
-  for a private-repository fallback and a clean two-hour read (Steve Jobs,
-  2026-12-07). Without the flag the section is "Pull requests" with numbers
-  and titles only.
+- **PR state is on for everyone** (Steve Jobs, 2026-12-07, after a clean
+  two-hour staff read): the `projects.pr-state` flag is gone. Each pull
+  request shows GitHub's state, or where GitHub will not answer (most project
+  repositories are private) the mark its `prs:` line writes; one with neither
+  shows no state at all rather than a guess.
+- **The List draws by its own width, not the page's** (Dev2, 2026-12-07: with
+  the panel open in a laptop window the names were squeezed to nothing and
+  "12 PRs" ran past the panel's rule). From 760 (the page column at 1440 is about 800) it is the mock's full table;
+  from 520 (beside an open panel) a row is priority, ring, name, a health dot only
+  when it needs a look, the owner's face, a short bar, Updated and Links, with
+  the chips on one sideways line and Filter and Group on the caption line;
+  under 520 it is the phone's row, the chips wrapping as the mock draws them.
+- **Pull requests open on GitHub** (Dev2, 2026-12-07). In the panel each line
+  is a link; on the List "1 PR" opens it and "N PRs" asks which in a menu. The
+  team's short form ("context#371", "tex#547") is read in the repository the
+  Projects folder's own `repos:` line names (`repos: Supa-Media/context,
+  Supa-Media/tex`); a name no line knows gets no link rather than a guessed
+  one. "N PRs" counts pull requests as the panel reads them, never the digits
+  of a time or run id. A run id, clock time or commit written beside a pull
+  request is never its title, and words written once for several ("#593/#598
+  (addressee facts)") give way to each one's GitHub title where it answers.
+- **More is a quiet button**, as Filter is, not an underlined link; the panel's
+  scroll ends with room for the corner `+`, so its last line clears it.
+- **The Board and Lanes beside the panel** (Steve Jobs, 2026-12-07, UI audit
+  A-H21 and A-P18). The panel is the List's flush page column, not a card.
+  With more columns than room, every column takes one width so the room ends
+  at a column's edge and the rest scroll in sideways (`cutColumnWidth`),
+  never a column cut mid-card. **The lifecycle's waiting box** (A-P19) draws
+  the phone's layout at every width: the words and Open brief on one line,
+  Approve under them. `__tests__/projectsBoardBesidePanel.test.ts` fails if
+  either is reversed.
+
+## Priorities P0 to P4 replace the rank (2026-12-08)
+
+Dev, 2026-12-08: "remove the proposal thing, its stupid, we should probably just have priorities, P0-P4". A project's
+`priority:` is one of `p0` to `p4`, shown as P0 to P4 everywhere (a task's priority too, which was Urgent to Low on four
+steps); a bare number is no priority. It replaces the numeric rank (`priority: 3`, 1 = top, renumbered 1..N on every
+move) and everything that kept it: Up, Down, Remove rank and Rank it last, the `ranked-by`, `ranked-at` and
+`ranked-from` stamps, "Set by", and the "Lint Bot changed rank · Undo" line. Agent proposals went the same day
+([agent proposals](../gateway-protocol/agent-proposals.md)).
+
+- **Group: Priority** is the default: P0 to P4, then No priority, then Finished (every done project, whatever its
+  priority), each group most recently updated first. With nothing filtered, an empty priority still draws its head,
+  `P3 · 0`, as the place to drop on, with no dashed box under it.
+- **A row leads with its priority**, "P0" in ink and semibold, P1 to P4 muted, a dash for none, in a 28-wide slot.
+- **Dropped anywhere in a priority's group**, on its head or any row, a project takes that priority; on No priority it
+  loses it; on Finished it is refused. There is no order inside a group to keep, so a drop among a group's own rows
+  (on the List, the Board or Lanes) changes nothing.
+- **The panel's Priority row** is five pills, P0 to P4, the current one filled; a press writes it, pressing the filled
+  one clears it. Board and Lanes cards carry a flat "P1" pill; a project with none has no priority line.
+- **Ranks already written were mapped once, in the notes**, never in code: ranks 1 and 2 became P0, 3 and 4 P1, 5 and
+  6 P2, 7 and 8 P3, 9 and after P4.
 
 What a "simplification" would cost: the page drifts from the look the owner
 approved, which is the complaint this answers. `__tests__/projectsRankedList.test.ts`
 ("every row has its health pill", "the count chips") and
-`__tests__/projectsRedesign.test.ts` ("projectName") fail if it is reversed.
+`__tests__/projectsRedesign.test.ts` ("projectName", "a rank number, p5, blank and words are no priority") fail if it
+is reversed.

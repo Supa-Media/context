@@ -1,6 +1,7 @@
 // The app saving a whole note through the gateway, into the workspace object (`live/noteWriteRoute.js`).
 //
-// 2026-11-24 (Dev): "if we could migrate off and just use what the mcp uses that would be great", behind a flag.
+// 2026-11-24 (Dev): "if we could migrate off and just use what the mcp uses that would be great", behind a flag
+// (`files.app-saves-in-objects`, launched to everyone and deleted on 2026-12-07).
 // Until then the app's whole-note saves (a new note, the offline outbox's drain) went through the control plane's
 // `files.writeNote`, so a note's text passed through Convex. These cases send what the app sends and check that the
 // save keeps that action's rules exactly, since the outbox depends on them, and that what the route does not settle
@@ -13,8 +14,7 @@
 //  3. The client check dropped → "only the app's own client saves here" fails.
 //  4. `canSee` dropped → "a note held back is answered as a missing one…" fails (the member's save lands).
 //  5. `tier: inherited` replaced by `tier: "private"` → "a new note takes its folder's access…" fails.
-//  6. The flag check dropped → "a person without the flag…" fails.
-//  7. `flags` dropped from the session `sessionFromPayload` builds (`session.js`) → "a save over a note…" fails.
+//  6. A flag check put back in `handleNoteWrite` → "a save over a note…" fails (the session holds no flags).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -33,9 +33,8 @@ import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
-import { APP_SAVES_FLAG, CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
+import { CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
-import { isFlagId } from "../../../packages/shared/src/flags.cjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
 let DatabaseSync = null;
@@ -127,7 +126,7 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ notesHome = "object", flags = [APP_SAVES_FLAG], rows = [], notes = {} } = {}) {
+async function world({ notesHome = "object", flags = [], rows = [], notes = {} } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -226,9 +225,8 @@ const TODO_KEY = "notes/0199a000-0000-7000-8000-000000000001.md";
 const SECRET_KEY = "notes/0199a000-0000-7000-8000-000000000003.md";
 const NOT_SERVED = { status: 409, body: { error: "not_object" } };
 
-test("the save's address is never read as a workspace name, and its flag is a real one", () => {
+test("the save's address is never read as a workspace name", () => {
   assert.deepEqual(splitWorkspacePath(NOTE_WRITE_PATH), { slug: null, path: NOTE_WRITE_PATH });
-  assert.equal(isFlagId(APP_SAVES_FLAG), true);
 });
 
 test("a save over a note, from the version the app read, lands in the object and the next open reads it", { skip }, withBucket(async () => {
@@ -303,15 +301,8 @@ test("only the app's own client saves here; an AI client saves with write_note",
   assert.equal(await stored(w, TODO_KEY), "# Todo\n\nBuy milk.\n");
 }));
 
-test("a person without the flag is handed to the control plane, and nothing is written", { skip }, withBucket(async () => {
-  const w = await world({ flags: [] });
-  w.ns.ops.length = 0;
-  assert.deepEqual(await save(w, { path: "areas/plan.md", text: "# Plan\n" }), NOT_SERVED);
-  assert.ok(!w.ns.ops.includes("put"), w.ns.ops.join(", "));
-}));
-
-/** The handler alone, over a store whose object home is `home`; the session is the app's, with the flag. */
-const APP = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: PWID, actorClientId: "context_console", flags: [APP_SAVES_FLAG] };
+/** The handler alone, over a store whose object home is `home`; the session is the app's. */
+const APP = { scope: "private", scopes: ["context:read", "context:write"], grantedGroups: new Set(), workspaceId: PWID, actorClientId: "context_console", flags: [] };
 const saveRequest = (body) => new Request("https://gateway.test/files/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 test("a workspace whose notes are not in its object yet is handed to the control plane, its object never asked", async () => {
@@ -397,15 +388,12 @@ test("a line saved into a memo by anyone but its area's owner or delegate is ref
   assert.equal(posted.status, 200, JSON.stringify(posted.body));
 }));
 
-// Agent proposals (`src/proposals/`, Steve Jobs 2026-12-05): with `projects.agent-proposals` on, an AI client's
-// change to a project's priority waits for a person, while the person's own save through this route lands at once.
-// End to end, so the flag is proven to reach the agent's write (`actorFor` carries it; `identity.cjs`).
-// Sabotage, confirmed: `flags` dropped from `actorFor` → the agent's write lands and this case fails.
-test("a person's write lands at once while an agent's change to a project's priority is held", { skip }, withBucket(async () => {
+// Agent proposals are gone (Dev, 2026-12-08: "remove the proposal thing"): an AI client's change to a project's
+// priority lands at once, as a person's does. Sabotage: putting a hold back on project fields fails this.
+test("an agent's change to a project's priority lands at once", { skip }, withBucket(async () => {
   const key = "notes/0199a000-0000-7000-8000-000000000009.md";
-  const before = "---\nstatus: to do\npriority: 5\n---\n# Menu\n";
+  const before = "---\nstatus: to do\npriority: p3\n---\n# Menu\n";
   const w = await world({
-    flags: [APP_SAVES_FLAG, "projects.agent-proposals"],
     rows: [
       { id: "d-projects", path: "projects", kind: "folder", at: 5 },
       { id: "f-menu", path: "projects/menu.md", kind: "file", at: 6, storageKey: key, noteId: "0199a000-0000-7000-8000-000000000009", etag: "e-menu" },
@@ -417,24 +405,12 @@ test("a person's write lands at once while an agent's change to a project's prio
     const raw = await response.text();
     try { return JSON.parse(raw)?.result ?? JSON.parse(raw); } catch { return raw; }
   };
-  const etagOf = async () => /etag: (\S+)/.exec((await rpc(w.aiToken, "read_note", { path: "projects/menu.md" }))?.content?.[0]?.text ?? "")?.[1];
-  const first = await etagOf();
-  assert.ok(first, "the agent reads the note");
-  const agent = await rpc(w.aiToken, "write_note", { path: "projects/menu.md", content: before.replace("priority: 5", "priority: 1"), expected_etag: first });
-  assert.match(agent?.content?.[0]?.text ?? JSON.stringify(agent), /proposed, waiting for a person: priority 1 \(was 5\)/, JSON.stringify(agent));
-  assert.equal(await stored(w, key), before, "the agent's change is held");
-  const mine = await rpc(w.aiToken, "agent_proposals", {});
-  assert.match(mine?.content?.[0]?.text ?? "", /priority 1 \(was 5\) · waiting for a person/);
-  // The app's own client cannot be reached by the agent's token.
-  const id = /id (p_[a-z0-9]{12})/.exec(agent.content[0].text)[1];
-  assert.equal((await send(w, `/@${SLUG}/files/proposals`, { id, action: "approve" }, w.aiToken)).status, 403);
-  // The person's save of the same field lands at once.
-  const opened = await open(w, "projects/menu.md");
-  assert.equal(opened.status, 200, JSON.stringify(opened.body));
-  const saved = await save(w, { path: "projects/menu.md", text: before.replace("priority: 5", "priority: 2"), expectedEtag: opened.body.etag });
-  assert.equal(saved.status, 200, JSON.stringify(saved.body));
-  assert.match(await stored(w, key), /priority: 2/);
-  // And the person answers the agent's proposal in the app.
-  const answered = await answer(await send(w, `/@${SLUG}/files/proposals`, { id, action: "decline", reason: "set by hand" }));
-  assert.deepEqual([answered.status, answered.body.status, answered.body.proposal.reason], [200, "declined", "set by hand"]);
+  const read = await rpc(w.aiToken, "read_note", { path: "projects/menu.md" });
+  const etag = /etag: (\S+)/.exec(read?.content?.[0]?.text ?? "")?.[1];
+  assert.ok(etag, "the agent reads the note");
+  const agent = await rpc(w.aiToken, "write_note", { path: "projects/menu.md", content: before.replace("priority: p3", "priority: p0"), expected_etag: etag });
+  assert.match(agent?.content?.[0]?.text ?? JSON.stringify(agent), /^written: projects\/menu\.md/, JSON.stringify(agent));
+  assert.match(await stored(w, key), /priority: p0/);
+  // The app's old answering door is gone with the proposals.
+  assert.notEqual((await send(w, `/@${SLUG}/files/proposals`, { export: true })).status, 200);
 }));

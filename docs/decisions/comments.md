@@ -209,7 +209,24 @@ the comment `@mentions`; the note's owner (its `owner:` front matter, an
 workspace's own person) on a new thread; who commented earlier in that thread
 or already holds an item on it; who subscribed to the note. Someone who is
 owner, mentioned and subscribed at once gets one item. A comment pinned on a
-mock is a thread like any other and is routed the same way.
+mock is a thread like any other and is routed the same way, with one addition.
+
+**A mock's maker is told after the note's owner** (Steve Jobs, 2026-12-06,
+option A of projects/mock-comments-in-mail). When a save through the gateway
+adds an `html-preview` fence or creates a `.html` note, the gateway records who
+made it (`apps/mcp/src/tools/notes/mockMaker.js`) in the workspace object
+(`workspaceStore/mockMakers.js`, `ws.comments.maker`). The maker is the save's
+signer: the bot the connection is bound as for that note, a helper's bot, or
+the session's own person. It is never a field the caller sends and never a line
+in the note, because anyone who may edit the note could change one (option B),
+and making the maker the note's owner (option C) breaks where the owner and the
+maker differ. A pin on that mock, inline or an attached `.html` artifact,
+reaches its maker on the owner's terms (a new thread, or a comment that tags
+nobody) and through the same can-read, mute and unsubscribe filters. A mock with
+no maker recorded, made before this or in the app's editor, falls back to the
+note's owner. An agent's pin keeps the names its `mention` tags, as any comment
+does. The tests that fail if this is reversed are in
+`apps/mcp/test/mockMakers.test.mjs`.
 
 The writer is never told of their own comment, but it is listed for them,
 already answered (never unread, emailed or sent to a webhook), so the person

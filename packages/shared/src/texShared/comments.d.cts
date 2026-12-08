@@ -111,5 +111,6 @@ export declare function deleteComment(
   },
 ): { changes: CommentChange[]; error?: undefined } | { error: string };
 export declare function applyChanges(text: string, changes: readonly CommentChange[]): string;
+export declare function stripBlocks(text: string, info: string): string;
 export declare function stripComments(text: string): string;
 export declare function describeComments(text: string): string | null;

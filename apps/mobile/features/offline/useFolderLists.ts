@@ -3,7 +3,7 @@ import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
-import { folderNotesThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway } from "./gatewayFolderNotes";
+import { folderNotesThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
 import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -146,9 +146,12 @@ export function useFolderLists(
       }
     };
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
-    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture };
+    // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
+    const loadProjects = () => (offline.current ? Promise.resolve(null) : projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }));
+    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects };
     return {
       ...source,
+      loadProjects,
       resolveOwners,
       readPicture,
       keptPicture,

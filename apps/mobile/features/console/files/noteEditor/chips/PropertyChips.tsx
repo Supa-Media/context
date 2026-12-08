@@ -12,7 +12,7 @@ import { OwnerFace, PriorityGlyph, StatusDot } from "../../folderPage/Glyphs";
 import { toneColor, type StatusTone } from "../../folderPage/StatusPill";
 import { OwnerPicker } from "../../folderPage/OwnerPicker";
 import { groupOfStatus, statusMenu, type StatusList } from "../../folderPage/statuses";
-import { ESTIMATES, ESTIMATE_HINTS, priorityWord } from "../../folderPage/taskProps";
+import { ESTIMATES, ESTIMATE_HINTS, priorityWord, type Priority } from "../../folderPage/taskProps";
 import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
@@ -267,7 +267,7 @@ export function valueItems(key: ChipKey, set: readonly SetChip[], statuses: Stat
     }
     case "priority":
       return [
-        ...PRIORITIES.map((id, at) => ({ id: `set:priority:${id}`, label: priorityWord(at as 0 | 1 | 2 | 3), checked: current === id })),
+        ...PRIORITIES.map((id, at) => ({ id: `set:priority:${id}`, label: priorityWord(at as Priority), checked: current === id })),
         ...clear("No priority"),
       ];
     case "estimate":
@@ -298,7 +298,7 @@ function leadFor(key: ChipKey, chip: SetChip | null, statuses: StatusList, color
     case "owner":
       return <OwnerFace face={chip === null ? { kind: "nobody" } : { kind: "person", name: chip.raw }} size={14} />;
     case "priority":
-      return <PriorityGlyph priority={chip === null ? null : (Number(chip.raw.slice(1)) as 0 | 1 | 2 | 3)} />;
+      return <PriorityGlyph priority={chip === null ? null : (Number(chip.raw.slice(1)) as Priority)} />;
     case "due":
       return <Icon name="calendar" size={12} color={chip === null ? colors.chromeMuted : colors.text2} />;
     case "estimate":

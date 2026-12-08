@@ -236,13 +236,42 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   keyed `<run id>/<attempt>`, read once: GitHub's run list answers only the
   latest attempt, so a deploy that failed and passed on a re-run read as one
   success. Failed production deploys are
-  `count(github/workflow-runs.started where deploy = yes and conclusion = failure)`.
+  `count(github/workflow-runs.started where deploy = yes and conclusion = failure and refused != yes)`,
+  and refused deploys, counted beside them and never hidden, are the same with
+  `refused = yes` (Grok Bot for Bug Basher, 2026-12-07): a failed deploy whose
+  only failed job is its workflow's gate (`GATE_JOBS`, only Tex's Deploy to
+  Production and its "What this deploy includes") was refused while deploys
+  were off or production held, not broken. `refused` is read once from the
+  run's jobs; any other failure, a gate failing beside another job included,
+  says "no". The two counts add up to the old one.
   `deploys.csv` is not used for that count: GitHub makes a deployment for
   every job that names an environment, so a nightly benchmark that borrows
   the production environment's secrets reads there as a failed deploy. `deployed` is when the
   first production release that started at or after the merge finished: a
-  successful run of the deploy workflow, or a deployment still marked
-  success, filled in by a later run when the deploy comes after. A
+  successful run of the top-level release workflow (Deploy to Production,
+  `RELEASE_WORKFLOW_NAMES`, matched as a name prefix since a `run-name` such
+  as Tex's "Deploy to Production (fast lane)" extends it), or a deployment still marked success that such
+  a run made (a component it calls runs inside its run), or that no Actions
+  run made (`deploys.csv`'s `run`, read from the
+  deployment status's log link, says which run or `none`), filled in by a
+  later run when the deploy comes after. A deployment made by any other
+  run is no release: about 29 Tex workflows (replay, nightly, AI gates,
+  benchmarks, Lab) run in the production environment for its secrets, and
+  Tex pull requests read live about 10 minutes after merge (Tex Worker,
+  2026-12-08). Other production deploy workflows still count as deploys
+  but release nothing alone: Tex's "Deploy Tex Lab Runner (production)" is
+  dispatched from main to update its runner only (Tex Worker, 2026-12-08).
+  A release run's head and its job deployments are only main's head when it
+  was dispatched, which can be ahead of what it shipped (Tex ships an older
+  target while a behavior change waits on staging, or a fast-lane tree
+  cherry-picked onto production, tex#678). So a release run can make a
+  deployment of its own, task `release`, ref the target, payload
+  `{"picks": [main shas]}` for a tree: Context reads only that deployment
+  for that run, shipping the target's history in order or exactly the picks
+  (`deploys.csv` `task` and `picks`; Tex Worker, 2026-12-08). Context's
+  read-only App reads no commits, so this is how a release names a tree's
+  pull requests. A time no release read accounts for is emptied once the
+  releases reach back to its merge. A
   deployment alone is not enough: GitHub marks every older production
   deployment `inactive`, stamped when it was superseded, so matching only
   `success` gave every pull request the one live deployment and open to live

@@ -57,7 +57,6 @@
     "vote_form",
     "create_form",
     "save_context",
-    "withdraw_proposal",
     "report_problem",
     "move_note",
     "move_notes",
@@ -80,6 +79,7 @@
     "connect_app",
     "run_context_reflection",
     "fill_dates",
+    "project_ids",
     "mail_archive",
     "data_sync",
     "manage_members",
@@ -208,12 +208,6 @@
       "capability": "write.report_problem",
       "tools": [
         "report_problem"
-      ]
-    },
-    {
-      "capability": "write.withdraw",
-      "tools": [
-        "withdraw_proposal"
       ]
     },
     {
@@ -375,6 +369,12 @@
       "capability": "manage.fill_dates",
       "tools": [
         "fill_dates"
+      ]
+    },
+    {
+      "capability": "manage.project_ids",
+      "tools": [
+        "project_ids"
       ]
     },
     {

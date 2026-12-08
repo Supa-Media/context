@@ -83,8 +83,8 @@ const listing = (path: string, entries: FileEntry[]): FolderListing => ({
 });
 
 const NOTES: ListNote[] = [
-  { path: "projects/web/overview.md", updatedAt: 50, properties: { status: "active", owner: "Nora" }, heading: "Website folder", lede: "Publish a folder as a site." },
-  { path: "projects/app/index.md", updatedAt: 40, properties: { status: "paused" } },
+  { path: "projects/web/overview.md", updatedAt: 50, properties: { id: "WS-1", status: "active", owner: "Nora" }, heading: "Website folder", lede: "Publish a folder as a site." },
+  { path: "projects/app/index.md", updatedAt: 40, properties: { id: "WS-2", status: "paused" } },
   { path: "projects/do this/README.md", updatedAt: 30, properties: {}, lede: "Folder placeholder." },
   { path: "projects/loose.md", updatedAt: 20, properties: {} },
 ];
@@ -682,12 +682,14 @@ describe("the Projects List with the redesign on (step 7)", () => {
     projectsLook.redesign = false;
   });
 
-  test("the switch offers List, Board and Lanes, and the List is the ranked one", async () => {
+  test("the switch offers List, Board and Lanes, and the List is grouped P0 to P4", async () => {
     await mount(entry("folder", "projects"), PROJECTS, host([]));
     expect(strip(one("folder-view-switch").textContent)).toBe("ListBoardLanes");
     expect(one("projects-ranked")).toBeTruthy();
-    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["Needs a rank · 4"]);
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["P0 · 0", "P1 · 0", "P2 · 0", "P3 · 0", "P4 · 0", "No priority · 2"]);
     expect(all("projects-toolbar")).toHaveLength(1);
+    // The id is what makes a project (part 4 of SUPA-182): "do this" and loose.md have none, so the List leaves them out.
+    expect(all("projects-row").map((row) => strip(row.textContent))).not.toEqual(expect.arrayContaining([expect.stringMatching(/Do this|Loose/)]));
   });
 
   test("grouping by status is picked from the Group menu and remembered for this folder, with the folder's empty statuses as drop places", async () => {
@@ -696,10 +698,10 @@ describe("the Projects List with the redesign on (step 7)", () => {
     // The menu is placed where the button is measured, which answers a tick later.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await press(one("menu-item-by:status"));
-    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused · 1", "No status · 2", "active · 1", "backlog · 0", "to do · 0", "in progress · 0", "finished · 0"]);
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused · 1", "active · 1", "backlog · 0", "to do · 0", "in progress · 0", "finished · 0"]);
     roots.pop()!();
     await mount(entry("folder", "projects"), PROJECTS, host([]));
-    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused · 1", "No status · 2", "active · 1", "backlog · 0", "to do · 0", "in progress · 0", "finished · 0"]);
+    expect(all("projects-group-head").map((head) => strip(head.textContent))).toEqual(["paused · 1", "active · 1", "backlog · 0", "to do · 0", "in progress · 0", "finished · 0"]);
   });
 
   test("a row opens beside the List in the side panel, where the window has room for one", async () => {

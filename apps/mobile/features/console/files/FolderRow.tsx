@@ -110,7 +110,7 @@ export function FolderRow({
   nameLines?: 1 | 2;
   /** What to call the row in place of its file name: a ranked project's short name. Absent, the file name. */
   title?: string;
-  /** What leads the row in the chevron's place: a ranked project's "#3" (the approved mock, 2026-12-06). */
+  /** What leads the row in the chevron's place: a project's priority, "P1" (Dev, 2026-12-08). */
   lead?: ReactNode;
   /** What stands in the icon's slot in place of the List's status mark: a phone's ranked project draws only its attention dot there (Mock Verifier, 2026-12-07). */
   glyph?: ReactNode;
@@ -503,7 +503,7 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
   picked: { backgroundColor: colors.accent, borderColor: colors.accent },
   /** The chevron gutter, so a file's name lines up with a folder's. */
   chevron: { width: 18, alignItems: "center", justifyContent: "center" },
-  lead: { width: 36, alignItems: "flex-start" },
+  lead: { width: 28, alignItems: "flex-start" },
   /** The arrow as a button: the gutter's own box, so pressing it moves nothing. */
   toggle: { width: 18, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radii.sm, cursor: "pointer" as never },
   toggleHover: { backgroundColor: colors.lineStrong },

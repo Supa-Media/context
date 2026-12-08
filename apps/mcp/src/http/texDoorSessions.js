@@ -46,7 +46,7 @@ export const DOOR_SESSION_MAX = 256;
 /** A session's fields `normalizeSession` reads (`sessionPayload.js`), and of each covered workspace; nothing else. */
 const SESSION_FIELDS = [
   "grantId", "clientId", "clientName", "actorUserId", "scopes", "workspaces", "defaultWorkspaceId", "expiresAt",
-  "toolsListedAt", "flags", "helper", "texChatId", "texTaggerId", "texterIdentity", "texLivePersona",
+  "toolsListedAt", "flags", "helper", "texChatId", "texTaggerId", "texterIdentity", "texLivePersona", "texStagingChat",
 ];
 const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn"];
 

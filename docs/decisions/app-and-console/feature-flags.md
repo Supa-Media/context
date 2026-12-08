@@ -102,7 +102,8 @@ run clean, is the pull request that launches it for everyone. Only
 `mail.in-notes`, which has no staff default. The first two flags launched
 this way are `files.app-saves-in-objects` and `files.app-reads-in-objects`; the reads flag
 launched to everyone and was deleted on 2026-12-02
-([app-reads-through-gateway](../storage-and-credentials/app-reads-through-gateway.md)). The trash list
+([app-reads-through-gateway](../storage-and-credentials/app-reads-through-gateway.md)), and the saves flag on
+2026-12-07 ([app-saves-through-gateway](../storage-and-credentials/app-saves-through-gateway.md)). The trash list
 (`files.app-trash-list-in-objects`) and Shared with me
 (`shares.shared-with-me-in-objects`) followed for staff on 2026-12-06, the off-Convex
 launch dates Steve Jobs agreed (staff first, then everyone).

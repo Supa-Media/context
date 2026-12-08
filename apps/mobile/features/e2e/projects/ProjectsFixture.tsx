@@ -28,8 +28,10 @@ import { FolderView } from "../../console/files/FolderView";
 import type { FolderPageHost } from "../../console/files/folderPage/FolderPage";
 import type { TaskHost } from "../../console/files/folderPage/tasks/taskHost";
 import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditing";
+import type { ProjectCommentsHost } from "../../console/files/folderPage/panel/ProjectComments";
 import type { EditorState } from "../../console/files/editor";
 import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import type { ProjectLifecycleHost } from "../../console/files/folderPage/projects/LifecycleStatus";
 import { ChaosProvider, type ChaosView } from "../../chaos/ChaosContext";
 import { setProjectsRedesign } from "../../console/files/folderPage/projectsLook";
 import { setBots } from "../../console/faces/botIdentity";
@@ -69,12 +71,18 @@ export function ProjectsFixture({
   member = false,
   slowBodies = 0,
   redesign = false,
+  comments = false,
+  lifecycle = false,
   view,
   open,
 }: {
   member?: boolean;
   slowBodies?: number;
   redesign?: boolean;
+  /** `comments=1`: the project panel's Comments section, over the Harbor refit's threads in memory. */
+  comments?: boolean;
+  /** `lifecycle=1`: each project's lifecycle.csv as the panel's Status section, read and approved in memory as Ada. */
+  lifecycle?: boolean;
   view?: FolderPageView;
   /** A row or card to open at once: the first whose text holds this name (its file's, or its heading's). */
   open?: string;
@@ -89,9 +97,10 @@ export function ProjectsFixture({
     return projectsStore({
       canWrite: !member,
       slowBodies,
+      comments,
       ...(mock === undefined ? { seed: redesign ? "redesign" : "busy" } : { files: mock.files }),
     });
-  }, [member, slowBodies, redesign]);
+  }, [member, slowBodies, redesign, comments]);
   // The view the page opens in: remembered for this folder before the page first reads it.
   useState(() => {
     if (view !== undefined) rememberView("ws_fixture", PROJECTS, view);
@@ -138,6 +147,45 @@ export function ProjectsFixture({
     [member, store],
   );
   const editing = useFixtureEditor(store, !member);
+  // The project's comments, read and written in its front note in memory, as Ada (a member reads them, writes nothing).
+  const commentsHost = useMemo<ProjectCommentsHost | undefined>(
+    () =>
+      comments
+        ? {
+            io: {
+              read: async (path) => ({ text: store.text(path) ?? "", etag: "fixture", readOnly: member }),
+              write: async (path, text) => {
+                store.write(path, text);
+              },
+            },
+            me: member ? null : "@ada",
+            members: [
+              { handle: "ada", name: "Ada" },
+              { handle: "bo", name: "Bo" },
+            ],
+            bots: [
+              { handle: "@lint-bot", name: "Lint Bot", kind: "bot" },
+              { handle: "@mail-bot", name: "Mail Bot", kind: "bot" },
+            ],
+          }
+        : undefined,
+    [comments, member, store],
+  );
+  const lifecycleHost = useMemo<ProjectLifecycleHost | undefined>(
+    () =>
+      lifecycle
+        ? {
+            io: {
+              read: async (path) => ({ text: store.text(path) ?? "", etag: "fixture", readOnly: member }),
+              write: async (path, text) => {
+                store.write(path, text);
+              },
+            },
+            me: member ? [] : ["Ada", "@ada"],
+          }
+        : undefined,
+    [lifecycle, member, store],
+  );
   const page = useMemo<FolderPageHost>(
     () => ({
       source: store.source,
@@ -146,8 +194,10 @@ export function ProjectsFixture({
       me: ["Ada"],
       ...(tasks === undefined ? {} : { tasks }),
       editing,
+      ...(commentsHost === undefined ? {} : { comments: commentsHost }),
+      ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }),
     }),
-    [store, tasks, editing],
+    [store, tasks, editing, commentsHost, lifecycleHost],
   );
   const listing = store.listing(folder);
   return (

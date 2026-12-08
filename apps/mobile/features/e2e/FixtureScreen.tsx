@@ -17,10 +17,7 @@ import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../cons
 import { FirstRunStorageFixture } from "../onboarding/FirstRunStorageFixture";
 import { HeardFixture } from "../onboarding/HeardFixture";
 import { VaultImportFixture } from "../onboarding/VaultImportFixture";
-import { prStateLook } from "../console/files/folderPage/panel/PanelProjectRows";
 import { ProjectsFixture } from "./projects/ProjectsFixture";
-import { fixtureProposalsClient } from "./projects/fixtureProposals";
-import { proposalsLook } from "../console/files/folderPage/projects/useAgentProposals";
 import { CastStudioFixture } from "./CastStudioFixture";
 import { LiveMapFixture } from "./LiveMapFixture";
 import { SharedLinkFixture } from "./SharedLinkFixture";
@@ -69,10 +66,8 @@ export interface FixtureParams {
   /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
   /** `screen=projects`: the name of a row or card to open at once, its side panel shown. */
   open?: string | string[];
-  /** `screen=projects`: `1` reads each pull request's state from GitHub in the panel, as `projects.pr-state` does. */
-  prstate?: string | string[];
-  /** `screen=projects`: `1` draws agents' pending changes on the List, as `projects.agent-proposals` does for staff. */
-  proposals?: string | string[];
+  /** `screen=projects`: `1` draws each project's lifecycle.csv as the panel's Status section, approved as Ada (on for everyone). */
+  lifecycle?: string | string[];
   /** `screen=shared-link`: `no` draws a link addressed to a person rather than open to anyone. */
   anyone?: string | string[];
   /** `screen=meeting-card`: which call-audio state to draw; `MeetingCardFixture` lists them. */
@@ -103,6 +98,8 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
+  /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
+  comments?: string | string[];
   failed?: string | string[];
   available?: string | string[];
   /** `screen=resume`: which Resume surface to draw. See `ResumeFixture`. */
@@ -130,16 +127,13 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
     const slow = Number(first(params.slow) ?? "0");
     const view = first(params.view);
     const open = first(params.open);
-    // `prstate=1`: the panel reads each pull request's state from GitHub, as `projects.pr-state` does for staff.
-    prStateLook.forced = first(params.prstate) === "1";
-    // `proposals=1`: invented agent proposals on the List, answered in memory, as `projects.agent-proposals` does for staff.
-    // Made once, so a redraw keeps what was answered.
-    proposalsLook.fixture = first(params.proposals) === "1" ? (proposalsLook.fixture ?? fixtureProposalsClient()) : null;
     return (
       <ProjectsFixture
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
+        comments={first(params.comments) === "1"}
+        lifecycle={first(params.lifecycle) === "1"}
         {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />

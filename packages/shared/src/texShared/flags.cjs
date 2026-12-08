@@ -66,13 +66,6 @@ const FLAGS = Object.freeze({
     added: "2026-11-08",
     expires: "2027-02-06",
   },
-  "files.app-saves-in-objects": {
-    label: "App saves in objects",
-    description: "The app saves whole notes through the gateway into the workspace object, not through Convex.",
-    added: "2026-11-24",
-    expires: "2027-02-21",
-    staff: true,
-  },
   "files.app-trash-list-in-objects": {
     label: "Trash list in objects",
     description: "The app's Trash page lists the trash from the workspace object through the gateway, not from Convex.",
@@ -104,20 +97,6 @@ const FLAGS = Object.freeze({
     description: "A note or folder granted to somebody outside the workspace is judged and read in the workspace object, not from Convex's copy of the rows.",
     added: "2026-11-29",
     expires: "2027-02-26",
-  },
-  "projects.pr-state": {
-    label: "PR state on Projects",
-    description: "A project's side panel shows each pull request its prs: line names with its state from GitHub: open, draft, held, merged or closed.",
-    added: "2026-12-06",
-    expires: "2027-01-05",
-    staff: true,
-  },
-  "projects.agent-proposals": {
-    label: "Agent proposals on Projects",
-    description: "An agent's change to a project's rank, owner, status or area waits on the project's row for a person to approve or decline, instead of landing at once.",
-    added: "2026-12-06",
-    expires: "2027-01-05",
-    staff: true,
   },
   "pages.context-style": {
     label: "Pages in Context's look",

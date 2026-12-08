@@ -1,0 +1,182 @@
+/**
+ * A workspace's project ids, answered by its own object (`docs/decisions/app-and-console/project-ids.md`; `projects/projectPaths.js`
+ * says which note holds one).
+ *
+ * The counter lives here, in the object's SQLite, because the object is the one place every save to the workspace
+ * meets: two agents creating projects at once both ask it, and it answers them one after the other. `projectIdNext`
+ * raises and reads the counter in two statements with no await between them, so no other request runs in between
+ * (a Durable Object runs one request's synchronous code to its end). A counter kept anywhere a read and its write
+ * are two trips apart (a bucket, KV, the gateway) would hand two creates the same number.
+ *
+ * A project is a note whose front matter holds an id (`isProjectId`), wherever it sits (Dev, 2026-12-07). Lookup and the
+ * list read only that; the projects-folder shape (`projectPlace`) decides only which notes the backfill numbers.
+ *
+ * Only this workspace's own ids count: those under a label its counter has handed numbers out under, or the label the
+ * gateway names now (the workspace's name in capitals), so a note holding `id: ENG-42` from somebody else's tracker is
+ * no project here (Bug Basher's review of context#474). The labels are kept beside the counter, so a renamed workspace's
+ * older ids still count.
+ *
+ * Four asks, through `ws.facts` like every facts ask (`serve.js` `answerFacts`):
+ *  - `{ask: "projectIdNext", floor?, label?}` → `{n}`: the next number, never one handed out before, and above `floor`
+ *    (the highest the caller saw in use, so ids written by hand or before the counter are never handed out again);
+ *    `label` is kept as one of the workspace's own.
+ *  - `{ask: "projectIds", roots, label?}` → `{projects: [{path, created, id}], last, top}`: every project the reader may
+ *    see, oldest first, with the id its note holds (null when none), for the backfill (`projects/projectIds.js`); `top`
+ *    is the highest number any own id names, anywhere and whoever may see it, so the backfill hands none out twice.
+ *  - `{ask: "projectIdFind", n, label?}` → `{paths}`: the notes whose own id names `n`, wherever they sit.
+ *  - `{ask: "projectList", label?}` → `{projects: [{path, id, updatedAt}]}`: every note the reader may see whose front
+ *    matter holds an own id, wherever it sits: the Projects List's rows from outside its folder (`live/projectListRoute.js`).
+ */
+
+import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
+
+/** Notes one id scan reads again before it answers from the facts it has (`workspaceStore/facts.js` `READ_BUDGET`). */
+const SCAN_READS = 2_000;
+
+const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_project_ids (k TEXT PRIMARY KEY, v INTEGER NOT NULL)";
+const MAX_ROOTS = 8;
+/** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
+const MAX_LABELS = 32;
+const LABEL_KEY = "label:";
+const PATH_LENGTH = 4096;
+const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+const finite = (value) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value));
+
+function rootsOf(value) {
+  if (!Array.isArray(value)) return projectRoots();
+  return projectRoots(value.filter((root) => typeof root === "string" && root.length <= PATH_LENGTH).slice(0, MAX_ROOTS));
+}
+
+/**
+ * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function}} facts
+ *   `facts.js`'s own helpers over the same object.
+ */
+export function projectIdAsks({ sql, notes, parsed, stale, read }) {
+  sql.exec(SCHEMA);
+
+  /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
+  function propertiesOf(note) {
+    if (stale(note)) read(note);
+    if (!parsed(note)) return null;
+    const row = all(sql.exec("SELECT props FROM ws_facts WHERE key = ?", note.key))[0];
+    if (typeof row?.props !== "string") return null;
+    try {
+      return JSON.parse(row.props)?.properties ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Every project's id-holding note: `[{path, note, properties}]`, unfiltered. */
+  function projects(roots) {
+    const byPath = notes();
+    const folders = new Map();
+    for (const path of byPath.keys()) {
+      const place = projectPlace(path, roots);
+      if (place === null) continue;
+      if (!folders.has(place.folder)) folders.set(place.folder, { place, paths: [] });
+      folders.get(place.folder).paths.push(path);
+    }
+    const found = [];
+    for (const { place, paths } of folders.values()) {
+      const path = place.kind === "note" ? paths[0] : frontNoteOf(paths);
+      if (path === null) continue;
+      const note = byPath.get(path);
+      const properties = propertiesOf(note);
+      if (properties === null || !placeIsProject(place, properties)) continue;
+      found.push({ path, properties });
+    }
+    return found;
+  }
+
+  /**
+   * Every live note whose front matter holds an id: `[{path, id, updatedAt}]`, unfiltered, wherever it sits. Notes whose text
+   * changed are read again first, up to `SCAN_READS`; past it the rest answer from the facts last read.
+   */
+  function idHolders() {
+    const byPath = notes();
+    let left = SCAN_READS;
+    for (const note of byPath.values()) {
+      if (left === 0) break;
+      if (!stale(note)) continue;
+      read(note);
+      left -= 1;
+    }
+    const byKey = new Map();
+    for (const note of byPath.values()) if (typeof note.key === "string" && parsed(note)) byKey.set(note.key, note);
+    const found = [];
+    // Only rows whose facts name an id key at all are parsed (`"id":` in the props JSON).
+    for (const row of all(sql.exec(`SELECT key, props FROM ws_facts WHERE props LIKE '%"${PROJECT_ID_KEY}":%'`))) {
+      const note = byKey.get(row.key);
+      if (note === undefined || typeof row.props !== "string") continue;
+      let value;
+      try {
+        value = JSON.parse(row.props)?.properties?.[PROJECT_ID_KEY];
+      } catch {
+        continue;
+      }
+      if (isProjectId(value)) found.push({ path: note.path, id: String(value).trim(), updatedAt: finite(note.at) });
+    }
+    return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  }
+
+  function created(path) {
+    const row = all(sql.exec("SELECT created, at FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' ORDER BY id LIMIT 1", path))[0];
+    return finite(row?.created) ?? finite(row?.at);
+  }
+
+  /** The label an ask names, in capitals, or null when it names none or no label an id could carry. */
+  const labelOf = (value) => (typeof value === "string" ? projectIdLabel(`${value}-1`) : null);
+
+  /** This workspace's own labels: every one its counter handed numbers out under, and `asked`. */
+  function ownLabels(asked) {
+    const own = new Set(all(sql.exec("SELECT k FROM ws_project_ids WHERE k LIKE 'label:%'")).map((row) => String(row.k).slice(LABEL_KEY.length)));
+    const now = labelOf(asked);
+    if (now !== null) own.add(now);
+    return own;
+  }
+
+  /** Whether `id` is one of the workspace's own. */
+  const isOwn = (own) => (id) => own.has(projectIdLabel(id));
+
+  const last = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'last'"))[0]?.v) ?? 0;
+
+  return {
+    projectIdNext({ floor = 0, label }) {
+      const least = Number.isSafeInteger(floor) && floor > 0 ? floor : 0;
+      const own = labelOf(label);
+      const kept = all(sql.exec("SELECT count(*) AS c FROM ws_project_ids WHERE k LIKE 'label:%'"))[0]?.c ?? 0;
+      if (own !== null && kept < MAX_LABELS) sql.exec("INSERT OR IGNORE INTO ws_project_ids (k, v) VALUES (?, 1)", LABEL_KEY + own);
+      // Two statements, no await between them: atomic in the object (see the module note).
+      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('last', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?) + 1", least + 1, least);
+      return { served: true, n: last() };
+    },
+
+    projectIds({ roots, label }, sees) {
+      const listed = [];
+      for (const { path, properties } of projects(rootsOf(roots))) {
+        if (!sees(path)) continue;
+        const value = properties[PROJECT_ID_KEY];
+        listed.push({ path, created: created(path), id: projectIdNumber(value) === null ? null : String(value).trim() });
+      }
+      listed.sort((a, b) => (a.created ?? Infinity) - (b.created ?? Infinity) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      const own = isOwn(ownLabels(label));
+      const top = idHolders().reduce((high, { id }) => (own(id) ? Math.max(high, projectIdNumber(id) ?? 0) : high), 0);
+      return { served: true, projects: listed, last: last(), top };
+    },
+
+    projectIdFind({ n, label }, sees) {
+      if (!Number.isSafeInteger(n) || n < 1) return { served: true, paths: [] };
+      const own = isOwn(ownLabels(label));
+      const paths = idHolders()
+        .filter(({ path, id }) => sees(path) && own(id) && projectIdNumber(id) === n)
+        .map(({ path }) => path);
+      return { served: true, paths };
+    },
+
+    projectList({ label }, sees) {
+      const own = isOwn(ownLabels(label));
+      return { served: true, projects: idHolders().filter(({ path, id }) => sees(path) && own(id)) };
+    },
+  };
+}

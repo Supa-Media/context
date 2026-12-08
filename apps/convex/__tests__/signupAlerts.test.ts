@@ -230,10 +230,10 @@ describe("a new account", () => {
     const t = setupTest();
     await subscribedStaff(t);
     const userId = await t.run(async (ctx) =>
-      ctx.db.insert("users", { phone: "+15555550123", phoneVerificationTime: Date.now() } as never),
+      ctx.db.insert("users", { phone: "+12125551234", phoneVerificationTime: Date.now() } as never),
     );
     await t.action(internal.functions.signupAlerts.send, { alert: { kind: "account", userId } });
-    expect(alertsTo(STAFF).map((m) => m.subject)).toEqual(["New account: +15555550123"]);
+    expect(alertsTo(STAFF).map((m) => m.subject)).toEqual(["New account: +12125551234"]);
     expect(alertsTo(STAFF)[0]!.html).not.toContain("no email");
 
     mailbox = [];
@@ -246,14 +246,14 @@ describe("a new account", () => {
     const [alert, ...rest] = alertsTo(STAFF);
     expect(rest).toHaveLength(0);
     expect(alert!.subject).toBe("New handle: @maya");
-    expect(alert!.text).toContain("@maya · +15555550123 just picked their handle.");
+    expect(alert!.text).toContain("@maya · +12125551234 just picked their handle.");
   });
 
   test("an account made with its handle already in place names the handle", async () => {
     const t = setupTest();
     await subscribedStaff(t);
     const userId = await t.run(async (ctx) =>
-      ctx.db.insert("users", { phone: "+15555550123", phoneVerificationTime: Date.now() } as never),
+      ctx.db.insert("users", { phone: "+12125551234", phoneVerificationTime: Date.now() } as never),
     );
     await asUser(t, userId).mutation(api.functions.workspaces.createWorkspace, {
       slug: "maya",
@@ -264,6 +264,19 @@ describe("a new account", () => {
     mailbox = [];
     await t.action(internal.functions.signupAlerts.send, { alert: { kind: "account", userId } });
     expect(alertsTo(STAFF).map((m) => m.subject)).toEqual(["New account: @maya"]);
+  });
+
+  // Sabotage (2026-12-07): `aboutTestUser` answering false makes both of these fail with a mail sent.
+  test("a test user is mailed about to nobody: an account with a fictional 555-01XX number (Dev, 2026-12-07)", async () => {
+    const t = setupTest();
+    await subscribedStaff(t);
+    const fictional = await t.run(async (ctx) =>
+      ctx.db.insert("users", { phone: "+12125550177", phoneVerificationTime: Date.now() } as never),
+    );
+    await t.action(internal.functions.signupAlerts.send, { alert: { kind: "account", userId: fictional } });
+    await asUser(t, fictional).mutation(api.functions.workspaces.createWorkspace, { slug: "maya", displayName: "Maya", kind: "personal" });
+    await drainScheduled(t);
+    expect(alertsTo(STAFF)).toHaveLength(0);
   });
 
   test("a shared workspace is not a handle", async () => {
